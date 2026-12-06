@@ -6,7 +6,12 @@
 set -eEu
 
 install_xcode_cloud_brew_dependencies () {
-    brew update && brew install xcodegen pkl getsentry/tools/sentry-cli
+    brew update
+    # Homebrew refuses to install from third-party taps until they're explicitly
+    # trusted — tap + trust getsentry/tools before installing sentry-cli from it.
+    brew tap getsentry/tools
+    brew trust getsentry/tools
+    brew install xcodegen pkl getsentry/tools/sentry-cli
 }
 
 setup_github_actions_environment() {
