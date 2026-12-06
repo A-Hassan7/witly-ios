@@ -166,7 +166,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         isProvisioningComplete = false
         provisioningTask = Task {
             defer { isProvisioningComplete = true }
-            guard let userID = witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
+            guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
             try await provisioning.waitForHomeserverReady()
             return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
         }
