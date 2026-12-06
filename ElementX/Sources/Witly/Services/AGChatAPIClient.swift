@@ -44,12 +44,18 @@ nonisolated struct AGChatAPIError: Error, Sendable {
 /// it is decoded here for contract-completeness but is intentionally **not** wired into session
 /// restore (`WitlyInstallationSessionProvisioning`/`WitlySessionRestorer`); there is no refresh
 /// requirement for this installation-session flow.
+///
+/// `isFirstInstall` is additive: older backend deployments (or any response that simply omits the
+/// field) decode it as `false`, never a decode failure — see the custom `init(from:)` below. `false`
+/// is always the conservative default: a response this client can't positively confirm as "the
+/// backend's attested first install" must never be treated as one.
 nonisolated struct InstallationSessionResponse: Sendable, Codable {
     let homeserverUrl: String
     let matrixUserId: String
     let matrixAccessToken: String
     let matrixDeviceId: String
     let matrixRefreshToken: String?
+    let isFirstInstall: Bool
 
     enum CodingKeys: String, CodingKey {
         case homeserverUrl = "homeserver_url"
@@ -57,6 +63,29 @@ nonisolated struct InstallationSessionResponse: Sendable, Codable {
         case matrixAccessToken = "matrix_access_token"
         case matrixDeviceId = "matrix_device_id"
         case matrixRefreshToken = "matrix_refresh_token"
+        case isFirstInstall = "is_first_install"
+    }
+
+    init(homeserverUrl: String, matrixUserId: String, matrixAccessToken: String, matrixDeviceId: String,
+         matrixRefreshToken: String? = nil, isFirstInstall: Bool = false) {
+        self.homeserverUrl = homeserverUrl
+        self.matrixUserId = matrixUserId
+        self.matrixAccessToken = matrixAccessToken
+        self.matrixDeviceId = matrixDeviceId
+        self.matrixRefreshToken = matrixRefreshToken
+        self.isFirstInstall = isFirstInstall
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        homeserverUrl = try container.decode(String.self, forKey: .homeserverUrl)
+        matrixUserId = try container.decode(String.self, forKey: .matrixUserId)
+        matrixAccessToken = try container.decode(String.self, forKey: .matrixAccessToken)
+        matrixDeviceId = try container.decode(String.self, forKey: .matrixDeviceId)
+        matrixRefreshToken = try container.decodeIfPresent(String.self, forKey: .matrixRefreshToken)
+        // Additive, optional field: absent (older backend/replay without the field) decodes as
+        // `false`, never a decode failure.
+        isFirstInstall = try container.decodeIfPresent(Bool.self, forKey: .isFirstInstall) ?? false
     }
 }
 

@@ -15,6 +15,15 @@ nonisolated struct WitlyInstallationMatrixCredentials: Sendable {
     let accessToken: String
     let homeserverURL: String
     let deviceID: String
+    /// Additive, backend-attested claim: `true` only when the backend's `POST
+    /// /provision/installation-sessions` atomically authorized *this* installation as the single
+    /// one eligible to bootstrap the account's P1 recovery code (see `InstallationSessionResponse`,
+    /// `app/services/installation_enrollment.py` on the backend, and
+    /// `WitlyRecoveryCodeEligibilityGate`). `false` for every other, later installation of the same
+    /// account, and `false` (never a decode failure) if the backend response simply omits the
+    /// field. **Not a device-trust or verification signal of any kind** — see the eligibility gate
+    /// for how this must be combined with local/SDK state before ever being acted on.
+    let isFirstInstall: Bool
 }
 
 nonisolated enum WitlyInstallationSessionError: Error, Sendable {
@@ -54,7 +63,8 @@ struct WitlyInstallationSessionProvisioning {
             return WitlyInstallationMatrixCredentials(userID: response.matrixUserId,
                                                       accessToken: response.matrixAccessToken,
                                                       homeserverURL: response.homeserverUrl,
-                                                      deviceID: response.matrixDeviceId)
+                                                      deviceID: response.matrixDeviceId,
+                                                      isFirstInstall: response.isFirstInstall)
         } catch is AGChatAPIError {
             // Never logs/surfaces the server-supplied `detail` — it could describe internal
             // backend state this client has no business reporting onward.

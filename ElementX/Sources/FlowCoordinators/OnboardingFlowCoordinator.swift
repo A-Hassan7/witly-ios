@@ -60,10 +60,16 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     private var verificationStateCancellable: AnyCancellable?
     
+    /// One-shot, in-memory read of `WitlyFirstInstallVerificationSignal` taken at init — see
+    /// `persistWitlyFirstInstallVerificationIfConfirmed` for how it's used (and always re-checked
+    /// against live state before acting on it).
+    private let isGenuinelyVerifiedWitlyFirstInstall: Bool
+    
     init(isNewLogin: Bool,
          appLockService: AppLockServiceProtocol,
          navigationStackCoordinator: NavigationStackCoordinator,
-         flowParameters: CommonFlowParameters) {
+         flowParameters: CommonFlowParameters,
+         firstInstallVerificationSignal: WitlyFirstInstallVerificationSignal = .shared) {
         self.isNewLogin = isNewLogin
         userSession = flowParameters.userSession
         self.appLockService = appLockService
@@ -76,6 +82,11 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
         windowManager = flowParameters.windowManager
         
         self.navigationStackCoordinator = navigationStackCoordinator
+        
+        // Consumed once, here, so it can only ever apply to this one coordinator instance (see
+        // `WitlyFirstInstallVerificationSignal`'s doc comment) — never a later app launch or a
+        // different (e.g. second) device/session.
+        isGenuinelyVerifiedWitlyFirstInstall = isNewLogin && firstInstallVerificationSignal.take(session: flowParameters.userSession as AnyObject)
         
         stateMachine = .init(state: .initial)
         
@@ -112,9 +123,32 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
             fatalError("This flow coordinator shouldn't have been started")
         }
         
+        persistWitlyFirstInstallVerificationIfConfirmed()
+        
         actionsSubject.send(.requestPresentation(animated: !isNewLogin))
         
         stateMachine.tryEvent(.next)
+    }
+    
+    /// If this coordinator was created immediately after a first-install Witly session that the
+    /// bounded post-restore check (`WitlyFirstInstallVerificationSignal`) observed as `.verified`,
+    /// and the live SDK state **still** genuinely reports `.verified` right now (re-checked here,
+    /// at the actual routing decision point — the signal alone is never treated as proof), persist
+    /// that the same way Element's own QR-login and Classic-app-secrets-import paths already do
+    /// (see `AuthenticationService.loginWithQRCode`/`verifyClientIfPossible`): mark identity
+    /// confirmation as already satisfied, so `requiresVerification` below — completely
+    /// unmodified — naturally skips the identity confirmation screen both now and on every future
+    /// launch, exactly as it already would have after a real walk-through of that screen.
+    ///
+    /// Never flips the flag for anything else: a second device, a bootstrap that failed or hasn't
+    /// finished within the bounded wait, or an account reset all leave this a no-op, falling
+    /// through to the normal verification path with no bypass and no suppressed backup warning.
+    private func persistWitlyFirstInstallVerificationIfConfirmed() {
+        guard isGenuinelyVerifiedWitlyFirstInstall,
+              userSession.sessionSecurityStatePublisher.value.verificationState == .verified,
+              !appSettings.hasRunIdentityConfirmationOnboarding else { return }
+        
+        appSettings.hasRunIdentityConfirmationOnboarding = true
     }
     
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {

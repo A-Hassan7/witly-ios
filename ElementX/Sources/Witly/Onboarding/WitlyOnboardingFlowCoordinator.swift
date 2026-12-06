@@ -48,6 +48,14 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// `isProvisioningLikelyReady()` after its grace period, since a `Task` exposes no such flag.
     private var isProvisioningComplete = false
     
+    /// Bounded window for `markIfGenuinelyVerifiedFirstInstall` to observe the restored first-install
+    /// session's own cross-signing bootstrap (`ClientFactory`'s `autoEnableCrossSigning(true)`)
+    /// settle on `.verified` — deliberately short (and always awaited before handing off to
+    /// `AppCoordinator`, so `OnboardingFlowCoordinator`'s routing decision is made with the result
+    /// already known) rather than an indefinite wait.
+    private static let firstInstallVerificationTimeout: Duration = .seconds(3)
+    private static let firstInstallVerificationPollInterval: Duration = .milliseconds(150)
+    
     init(parameters: WitlyOnboardingFlowCoordinatorParameters) {
         self.parameters = parameters
         navigationStackCoordinator = NavigationStackCoordinator()
@@ -192,6 +200,9 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 
                 switch await sessionRestorer.restore(credentials: credentials) {
                 case .success(let userSession):
+                    if credentials.isFirstInstall {
+                        await markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
+                    }
                     delegate?.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
                 case .failure(let error):
                     WitlyLog.error("Failed restoring provisioned session: \(error)")
@@ -202,6 +213,44 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 showFailureIndicator()
             }
         }
+    }
+    
+    /// For a genuine first install only, `ClientFactory`'s existing `autoEnableCrossSigning(true)`
+    /// lets the Rust SDK bootstrap and self-sign this brand new device as part of restoring the
+    /// session above — no custom cross-signing or self-trust is performed here. This just gives
+    /// that bootstrap a short, bounded window to finish and report `.verified` on the *same*
+    /// restored `userSession`'s live `sessionSecurityStatePublisher` (not the global `AppSettings`
+    /// flag, which proves nothing), so `OnboardingFlowCoordinator` can skip presenting Element's
+    /// identity confirmation screen for the common case of a brand new, genuinely self-verified
+    /// device. Second installs of the same account (`isFirstInstall == false`) never reach this at
+    /// all, and always fall through to the normal verification path.
+    ///
+    /// Bounded clock-based poll rather than an indefinite wait: if the SDK never reports `.verified`
+    /// within the window (slow bootstrap, failure, or it settles on `.unverified`/`.unknown`), this
+    /// simply returns without marking anything, and the existing `OnboardingFlowCoordinator` logic
+    /// runs exactly as it does today — no bypass, no suppressed backup warning. Awaited here (not
+    /// detached) so the signal is already resolved one way or the other by the time
+    /// `OnboardingFlowCoordinator` is created and makes its routing decision just after the
+    /// `delegate?.witlyOnboardingFlowCoordinator(...)` call below — a detached check could easily
+    /// lose that race. The window is short, and onboarding's hand-off already involves other
+    /// unbounded-looking async work (session restore itself), so this adds at most a few bounded
+    /// seconds on top, never an indefinite one.
+    private func markIfGenuinelyVerifiedFirstInstall(userSession: UserSessionProtocol) async {
+        let deadline = ContinuousClock.now.advanced(by: Self.firstInstallVerificationTimeout)
+        
+        while ContinuousClock.now < deadline {
+            if Task.isCancelled {
+                return
+            }
+            if userSession.sessionSecurityStatePublisher.value.verificationState == .verified {
+                WitlyLog.info("First-install session verified within bounded wait")
+                WitlyFirstInstallVerificationSignal.shared.markVerified(session: userSession as AnyObject)
+                return
+            }
+            try? await Task.sleep(for: Self.firstInstallVerificationPollInterval)
+        }
+        
+        WitlyLog.info("First-install session did not verify within the bounded wait; leaving normal verification path in place")
     }
     
     // MARK: - Indicators
