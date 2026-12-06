@@ -17,6 +17,7 @@ nonisolated struct NotificationContentBuilderTests {
     var mediaProvider: MediaProviderMock
     var notificationContent: UNMutableNotificationContent
     
+    @MainActor
     init() {
         notificationContent = .init()
         let stringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder()),
