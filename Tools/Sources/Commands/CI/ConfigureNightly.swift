@@ -4,7 +4,8 @@ import Yams
 
 struct ConfigureNightly: AsyncParsableCommand {
     static let configuration = CommandConfiguration(abstract: "Configures the project for a Nightly build.",
-                                                    discussion: "Adds the Nightly variant to project.yml, updates secrets, runs xcodegen, and generates the app icon banner.")
+                                                    discussion:
+                                                    "Adds the Nightly variant to project.yml, updates secrets, runs xcodegen, and generates the app icon banner.")
     
     @Option(help: "The build number to display on the app icon banner.")
     var buildNumber: String
@@ -17,7 +18,8 @@ struct ConfigureNightly: AsyncParsableCommand {
         try addNightlyVariant()
         
         // See docs/FORKING.md — renders Components/Secrets/Secrets.swift from env vars.
-        try await CI.run(.name("pkl"), ["eval", "-o", "Components/Secrets/Secrets.swift", "Components/Secrets/Secrets.pkl"])
+        try await CI.run(.name("pkl"),
+                         ["eval", "-o", "Components/Secrets/Secrets.swift", "Components/Secrets/Secrets.pkl"])
         try await CI.run(.name("xcodegen"))
         
         try await generateAppIconBanner(buildNumber: buildNumber)
@@ -32,8 +34,12 @@ struct ConfigureNightly: AsyncParsableCommand {
         }
         
         // Check if the nightly variant is already included
-        if projectConfig["include"]?.sequence?.contains(where: { $0.mapping?["path"] == "Components/Variants/Nightly/nightly.yml" }) == false {
-            projectConfig["include"]?.sequence?.append(["path": "Components/Variants/Nightly/nightly.yml"])
+        if projectConfig["include"]?.sequence?.contains(where: {
+            $0.mapping?["path"] == "Components/Variants/Nightly/nightly.yml"
+        }) == false {
+            projectConfig["include"]?.sequence?.append([
+                "path": "Components/Variants/Nightly/nightly.yml"
+            ])
         }
         
         let updatedYAMLString = try Yams.serialize(node: projectConfig)
@@ -42,7 +48,8 @@ struct ConfigureNightly: AsyncParsableCommand {
     
     /// Generates the app icon banner with version and build number.
     private func generateAppIconBanner(buildNumber: String) async throws {
-        let iconPath = "Components/Variants/Nightly/Resources/NightlyAppIcon.icon/Assets/Version.png"
+        let iconPath =
+            "Components/Variants/Nightly/Resources/NightlyAppIcon.icon/Assets/Version.png"
         try await AppIconBanner.parse([iconPath, "--build-number", buildNumber]).run()
     }
 }

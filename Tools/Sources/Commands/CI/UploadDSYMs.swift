@@ -24,7 +24,9 @@ struct UploadDSYMs: AsyncParsableCommand {
     func run() async throws {
         guard let authToken = ProcessInfo.processInfo.environment["SENTRY_AUTH_TOKEN"],
               !authToken.isEmpty else {
-            throw ValidationError("SENTRY_AUTH_TOKEN environment variable is not set.")
+            // Not every fork has a Sentry project configured — skip rather than failing the whole release.
+            logger.warning("\n⚠️ SENTRY_AUTH_TOKEN not set — skipping dSYM upload.\n")
+            return
         }
         
         let command = """
