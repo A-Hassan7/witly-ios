@@ -37,12 +37,13 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private let witlySession = WitlySession()
     private lazy var apiClient = AGChatAPIClient(session: witlySession)
     private lazy var provisioning = WitlyProvisioning(api: apiClient)
+    private lazy var installationProvisioning = WitlyInstallationSessionProvisioning(api: apiClient)
     private lazy var sessionRestorer = WitlySessionRestorer(userSessionStore: parameters.userSessionStore,
                                                             appSettings: parameters.appSettings,
                                                             appHooks: parameters.appHooks)
     
     /// Kicked off as soon as auth succeeds so it can run in parallel with the connect step.
-    private var provisioningTask: Task<WitlyMatrixCredentials, Error>?
+    private var provisioningTask: Task<WitlyInstallationMatrixCredentials, Error>?
     /// Set (success or failure) when `provisioningTask` finishes; checked synchronously by
     /// `isProvisioningLikelyReady()` after its grace period, since a `Task` exposes no such flag.
     private var isProvisioningComplete = false
@@ -165,7 +166,9 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         isProvisioningComplete = false
         provisioningTask = Task {
             defer { isProvisioningComplete = true }
-            return try await provisioning.provision()
+            guard let userID = witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
+            try await provisioning.waitForHomeserverReady()
+            return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
         }
     }
     
@@ -184,7 +187,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         Task {
             do {
                 guard let credentials = try await provisioningTask?.value else {
-                    throw WitlyProvisioningError.missingCredentials
+                    throw WitlyInstallationSessionError.requestFailed
                 }
                 
                 switch await sessionRestorer.restore(credentials: credentials) {

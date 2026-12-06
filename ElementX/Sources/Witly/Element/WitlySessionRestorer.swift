@@ -11,7 +11,7 @@ enum WitlySessionRestoreError: Error {
     case failedBuildingUserSession(UserSessionStoreError)
 }
 
-/// Restores an AGChat-provisioned Matrix session into the Rust SDK and produces an Element
+/// Restores a per-installation AGChat Matrix session into the Rust SDK and produces an Element
 /// `UserSession`, so Witly onboarding can hand back to `AppCoordinator` via the same
 /// `didLoginWithSession` delegate Element's own auth flow uses.
 ///
@@ -21,6 +21,9 @@ enum WitlySessionRestoreError: Error {
 /// `appHooks.clientFactoryHook`) and `UserSessionStore.userSession(for:…)` (which persists the
 /// keychain `RestorationToken`). Restoring directly sidesteps `login()`'s "non-OAuth session with a
 /// refresh token" rejection — our `Session` carries no refresh token and no OAuth data.
+///
+/// `credentials` must come from `WitlyInstallationSessionProvisioning` (this installation's own
+/// per-device session) — never from the legacy shared-identity `WitlyProvisioning` response.
 struct WitlySessionRestorer {
     private let clientFactory: ClientFactoryProtocol
     private let userSessionStore: UserSessionStoreProtocol
@@ -43,7 +46,7 @@ struct WitlySessionRestorer {
         self.cryptoIdentityStore = cryptoIdentityStore
     }
     
-    func restore(credentials: WitlyMatrixCredentials) async -> Result<UserSessionProtocol, WitlySessionRestoreError> {
+    func restore(credentials: WitlyInstallationMatrixCredentials) async -> Result<UserSessionProtocol, WitlySessionRestoreError> {
         let session = Session(accessToken: credentials.accessToken,
                               refreshToken: nil,
                               userId: credentials.userID,

@@ -26,7 +26,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 |---|---|---|
 | `Brand/` | `WitlyColorScheme` (swappable theme value type: accent/gradient, bubble colours, room background — `.violet` default + `.midnight` alt, ported 1:1 from web's `--witly-*` tokens where applicable) + `WitlyThemeStore` (runtime theme switching/persistence) + `WitlyRoomBackground` (solid/gradient/procedural-pattern timeline background) + `WitlyCompoundHook` (the `CompoundHookProtocol` implementation that overrides Compound's action/accent/gradient/bubble tokens). |
 | `Config/` | `WitlyConfig.swift` — backend base URL + Supabase URL/anon key, read from Info.plist with dev fallbacks (`apiBase = https://api.agchat.uk`). |
-| `Element/` | `WitlyAppHooks.swift` (`install(into:)` — the one call site seam #1 invokes), `WitlySessionRestorer.swift` (restores an AGChat-provisioned Matrix session into the Rust SDK via public `ClientFactory`/`UserSessionStore` APIs — no core edit), `WitlyCryptoIdentityStore.swift` (persists the local crypto identity/passphrase in Keychain keyed by device ID, so repeated onboarding runs for the same backend-issued device ID reuse the same Olm/crypto material instead of generating fresh keys each time — see §6 for why this matters). |
+| `Element/` | `WitlyAppHooks.swift` (`install(into:)` — the one call site seam #1 invokes), `WitlySessionRestorer.swift` (restores an AGChat-provisioned Matrix session into the Rust SDK via public `ClientFactory`/`UserSessionStore` APIs — no core edit), `WitlyCryptoIdentityStore.swift` (persists the local crypto identity/passphrase in Keychain keyed by device ID, so repeated onboarding runs for the same backend-issued device ID reuse the same Olm/crypto material instead of generating fresh keys each time — see §6 for why this matters), `WitlyInstallationCredentialStore.swift` (device-local, non-synchronizing installation secret scoped to the Supabase account; see §10). |
 | `Services/` | `SupabaseAuthService.swift` + `SupabaseOAuthPresenter.swift` (Google OAuth via `ASWebAuthenticationSession`, email/phone OTP), `WitlySession.swift`, `AGChatAPIClient.swift` (typed control-plane client: provisioning, bridge CRUD/status, bridge login-flow steps; custom `Self.jsonDecoder` handles Python's naive-UTC timestamps that lack a timezone suffix), `WitlyProvisioning.swift` (homeserver provisioning poll), `WitlyBridgeConnectController.swift` (`ensureBridgeReady` — deploys/polls a bridge, deletes-and-recreates if found already `ERROR`), `WitlyLog.swift`. |
 | `Onboarding/` | `WitlyOnboardingFlowCoordinator.swift` (drives intro → auth → account-setup (if provisioning not yet ready) → connect → session restore; the flow launched by seam #7). Sub-flows: `Intro/` (value-prop + video placeholder, single screen — not a carousel), `Auth/` (Google/email/phone via Supabase), `AccountSetup/` (provisioning-wait screen — rotating emoji + witty line + indeterminate progress bar, shown only while `POST /provision`/`GET /provision/status` is still `PROVISIONING`), `Connect/` (WhatsApp bridge pairing: platform picker → preparing/ready (single merged screen, user stays on the tutorial view until they tap Continue) → phone entry (country-code picker) → pairing code → connected). |
 | `Common/` | `WitlyIndeterminateBar.swift` (progress bar driven by `SwiftUI.TimelineView(.animation)` — see §6 for why it isn't a `repeatForever` animation), `WitlySyncingBanner.swift` (neutral "catching up on older messages…" banner, mounted via the `RoomScreen.swift` seam). |
@@ -100,7 +100,23 @@ Normal, non-bridge Matrix users are completely unaffected by both filters — `i
 
 The following has been committed on `witly` since the fork's earlier state: the room-level "catching up" banner (`RoomScreen.swift` topBanners seam, `PATCHES.md` #12), the full Account Setup screen + flow-coordinator gating fix, the merged Connect preparing/ready screen with tutorial placeholder, the `WitlyIndeterminateBar` `TimelineView` rewrite, the `RoomSummaryProvider.swift` crash fix (`PATCHES.md` #13), the in-room suggestions feature in §7 (seams #9/#10/#11, `Suggestions/`), the Witly panel + response-style controls in §7.5 (seam #14, `Panel/`), the swappable theming system (bubble colours + room background, `PATCHES.md` #15/#16, `Brand/`), and the bridge-ghost crypto/verification noise suppression in §8 (seams #17/#18).
 
-## 10. Build / test commands (inherited from root `AGENTS.md`)
+## 10. P0 — fresh-install Matrix sessions
+
+Fresh onboarding waits for the owner’s homeserver to be ready, then calls
+`POST /provision/installation-sessions` using the signed-in Supabase session
+and the installation secret. `WitlySessionRestorer` uses the device ID supplied
+by this endpoint. It does not fall back to a shared provisioning token or a
+placeholder device ID. Existing SDK sessions still use normal local restoration.
+
+The installation secret is device-local, non-synchronizing, 32 random bytes,
+scoped to the Supabase account. It is persisted to Keychain before use.
+It is not a Matrix recovery code and must not be synced or logged.
+
+No legacy migration, automatic cross-signing, or iCloud recovery is included.
+These local changes are not rollout-ready: verify an Xcode build and a
+two-device fresh-account install against a disposable backend before shipping.
+
+## 11. Build / test commands (inherited from root `AGENTS.md`)
 
 ```bash
 xcodegen                              # regenerate ElementX.xcodeproj from project.yml/target.yml

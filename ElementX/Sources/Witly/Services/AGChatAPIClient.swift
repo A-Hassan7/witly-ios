@@ -37,6 +37,29 @@ nonisolated struct AGChatAPIError: Error, Sendable {
     let detail: String
 }
 
+// MARK: - Installation sessions (P0: per-device Matrix sessions)
+
+/// Response of `POST /provision/installation-sessions`. Field names match the backend 1:1.
+/// `matrixRefreshToken` is only ever present if the backend's Matrix session actually carries one —
+/// it is decoded here for contract-completeness but is intentionally **not** wired into session
+/// restore (`WitlyInstallationSessionProvisioning`/`WitlySessionRestorer`); there is no refresh
+/// requirement for this installation-session flow.
+nonisolated struct InstallationSessionResponse: Sendable, Codable {
+    let homeserverUrl: String
+    let matrixUserId: String
+    let matrixAccessToken: String
+    let matrixDeviceId: String
+    let matrixRefreshToken: String?
+
+    enum CodingKeys: String, CodingKey {
+        case homeserverUrl = "homeserver_url"
+        case matrixUserId = "matrix_user_id"
+        case matrixAccessToken = "matrix_access_token"
+        case matrixDeviceId = "matrix_device_id"
+        case matrixRefreshToken = "matrix_refresh_token"
+    }
+}
+
 // MARK: - Style controls
 
 /// One selectable level of a `WitlyStyleControl` (e.g. "Low"). The backend's underlying
@@ -220,6 +243,13 @@ nonisolated struct AGChatAPIClient: Sendable {
         let _: EmptyResponse = try await request("/provision", method: "DELETE")
     }
     
+    /// Issues this installation's own per-device Matrix session, proven by `installationSecret`
+    /// (never logged — `request(_:method:body:)` only ever logs method + path, never the body).
+    func createInstallationSession(installationSecret: WitlyInstallationSecret) async throws -> InstallationSessionResponse {
+        try await request("/provision/installation-sessions", method: "POST",
+                          body: ["installation_secret": installationSecret.base64URLEncoded])
+    }
+
     // MARK: - AI
     
     /// Kick off an AI generation request. `variables` is feature-specific untyped JSON (e.g.
@@ -324,6 +354,9 @@ nonisolated struct AGChatAPIClient: Sendable {
         }
         
         guard (200..<300).contains(http.statusCode) else {
+            if path == "/provision/installation-sessions" {
+                throw AGChatAPIError(status: http.statusCode, detail: "Installation session request failed")
+            }
             let detail = extractDetail(data, fallback: "\(http.statusCode)")
             WitlyLog.warning("← \(http.statusCode) \(method) \(path): \(detail)")
             throw AGChatAPIError(status: http.statusCode, detail: detail)
