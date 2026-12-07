@@ -309,16 +309,14 @@ struct WitlyOnboardingConnectScreen: View {
 
 private struct WitlyWhatsAppPairingCodeButton: View {
     let code: String
-
+    
     @State private var lastCopiedAt: Date?
-
+    
     var body: some View {
         Button {
             // Temporary and local only: this code is used to link a WhatsApp account.
-            UIPasteboard.general.setItems(
-                [[UTType.utf8PlainText.identifier: code]],
-                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]
-            )
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: code]],
+                                          options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
             lastCopiedAt = Date()
             AccessibilityNotification.Announcement("Pairing code copied").post()
         } label: {

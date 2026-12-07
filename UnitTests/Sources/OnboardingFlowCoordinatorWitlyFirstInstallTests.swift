@@ -25,9 +25,7 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
         
         let clientProxy = ClientProxyMock(.init(deviceID: deviceID))
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
-        userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(
-            .init(verificationState: verificationState, recoveryState: .enabled)
-        ).asCurrentValuePublisher()
+        userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: verificationState, recoveryState: .enabled)).asCurrentValuePublisher()
         
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   bugReportService: BugReportServiceMock(.init()),
@@ -47,7 +45,7 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
         if observedVerifiedFirstInstall {
             firstInstallVerificationSignal.markVerified(session: userSession)
         }
-
+        
         let navigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = OnboardingFlowCoordinator(isNewLogin: true,
                                                     appLockService: AppLockServiceMock(),

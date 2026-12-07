@@ -126,7 +126,7 @@ nonisolated struct SupabaseAuthService: Sendable {
     func signInWithPassword(email: String, password: String) async throws -> SupabaseSession {
         try await postForSession("/auth/v1/token?grant_type=password", body: ["email": email, "password": password])
     }
-
+    
     // MARK: - Phone / SMS OTP (account sign-in — NOT the WhatsApp pairing flow)
     
     func sendPhoneOTP(phone: String, createUser: Bool) async throws {

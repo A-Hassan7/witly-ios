@@ -87,7 +87,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     func canOpenWitlyRecovery(with code: WitlyRecoveryCode) async -> Bool {
         guard encryption.verificationState() == .verified, encryption.recoveryState() == .enabled,
               encryption.backupState() == .enabled, !Task.isCancelled else { return false }
-
+        
         do {
             try await encryption.recover(recoveryKey: code.rawValue)
             return !Task.isCancelled && encryption.verificationState() == .verified
@@ -97,7 +97,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             return false
         }
     }
-
+    
     func enable() async -> Result<Void, SecureBackupControllerError> {
         MXLog.info("Enabling secure backup")
         

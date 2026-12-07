@@ -14,7 +14,7 @@ import Foundation
 nonisolated struct WitlyCanonicalAccount: Equatable, Sendable {
     let userID: String
     let homeserverURL: String
-
+    
     /// A stable, order-independent storage key for this pair.
     ///
     /// **Case is preserved** for the user ID and for the homeserver URL's path — lowercasing either
@@ -30,7 +30,7 @@ nonisolated struct WitlyCanonicalAccount: Equatable, Sendable {
     var canonicalKey: String {
         "v1:\(Self.base64URLEncode(userID)):\(Self.base64URLEncode(Self.normalizedHomeserverURL(homeserverURL)))"
     }
-
+    
     private static func normalizedHomeserverURL(_ rawValue: String) -> String {
         guard var components = URLComponents(string: rawValue) else { return rawValue }
         components.scheme = components.scheme?.lowercased()
@@ -47,7 +47,7 @@ nonisolated struct WitlyCanonicalAccount: Equatable, Sendable {
         }
         return components.string ?? rawValue
     }
-
+    
     private static func base64URLEncode(_ string: String) -> String {
         Data(string.utf8).base64EncodedString()
             .replacingOccurrences(of: "+", with: "-")

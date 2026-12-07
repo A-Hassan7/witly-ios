@@ -923,6 +923,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WaveformCursorView_Previews")
     }
 
+    func testWitlyAuthChoiceCard() async throws {
+        try await performAccessibilityAudit(named: "WitlyAuthChoiceCard_Previews")
+    }
+
     func testWitlyOnboardingAccountSetupScreen() async throws {
         try await performAccessibilityAudit(named: "WitlyOnboardingAccountSetupScreen_Previews")
     }

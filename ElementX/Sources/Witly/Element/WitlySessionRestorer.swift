@@ -152,7 +152,7 @@ struct WitlySessionRestorer {
         let account = WitlyCanonicalAccount(userID: session.userId, homeserverURL: session.homeserverUrl)
         guard (try? WitlyRecoveryPassphraseStagingStore().hasAttemptedMarker(for: account, deviceID: session.deviceId)) == true
         else { return }
-
+        
         let encryption = client.encryption()
         guard await waitForVerifiedDevice(encryption: encryption, timeout: .seconds(3), pollInterval: .milliseconds(150))
         else { return }
@@ -167,7 +167,7 @@ struct WitlySessionRestorer {
                                                          isBackupHealthy: { encryption.backupState() == .enabled })
         WitlyLog.info("Witly pending recovery retry finished: \(outcome)")
     }
-
+    
     private static func recoveryCoordinator(encryption: Encryption, allowsInitialSetup: Bool) -> WitlyRecoveryCodeBootstrapCoordinator {
         WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
             guard allowsInitialSetup else { throw WitlyRecoveryCodeStoreError.conflict }
@@ -178,7 +178,7 @@ struct WitlySessionRestorer {
             try await encryption.recover(recoveryKey: passphrase)
         })
     }
-
+    
     /// Bounded, clock-based poll for this freshly-restored session's own cross-signing bootstrap
     /// (`ClientFactory`'s `autoEnableCrossSigning(true)`) to settle on `.verified` — mirrors
     /// `WitlyOnboardingFlowCoordinator.markIfGenuinelyVerifiedFirstInstall`'s bounded wait, but reads

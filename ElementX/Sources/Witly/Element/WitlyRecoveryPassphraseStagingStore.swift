@@ -39,7 +39,7 @@ import Security
 nonisolated protocol WitlyRecoveryPassphraseStaging: Sendable {
     /// The passphrase already staged for `(account, deviceID)`, if any.
     func stagedPassphrase(for account: WitlyCanonicalAccount, deviceID: String) throws -> String?
-
+    
     /// Returns the passphrase this installation should use for its initial SDK setup
     /// call: the already-staged value if one exists (reusing it — never rotating mid-attempt), or
     /// `passphrase` freshly staged if nothing was staged yet.
@@ -48,18 +48,18 @@ nonisolated protocol WitlyRecoveryPassphraseStaging: Sendable {
     /// caller that lost the race never reads back a value written out from under it — it reads
     /// back the one value the Keychain itself actually accepted. See `WitlyRecoveryPassphraseStageResult`.
     func stagePassphraseIfNeeded(_ passphrase: String, for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseStageResult
-
+    
     /// Whether an "attempted" marker is already recorded for `(account, deviceID)` — i.e. whether a
     /// prior call on this install reached the point of invoking the mutating SDK API with no known
     /// outcome.
     func hasAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> Bool
-
+    
     /// Atomically claims the "attempted" marker for `(account, deviceID)` — a single insertion
     /// attempt, never a read-then-write. Only the caller that observes `.acquired` may go on to
     /// call the mutating SDK API; a caller that observes `.duplicate` must never call it (another
     /// in-flight/prior attempt already owns it) — see `WitlyRecoveryPassphraseMarkerClaim`.
     func claimAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseMarkerClaim
-
+    
     /// Clears both the staged passphrase and the attempted marker for `(account, deviceID)` — only
     /// ever called by the coordinator once bootstrap has been confirmed fully complete (verified
     /// device, healthy backup, code durably saved and read back identical). Never called
@@ -96,20 +96,20 @@ nonisolated enum WitlyRecoveryPassphraseStagingError: Error, Sendable {
 
 final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging, @unchecked Sendable {
     private let service: String
-
+    
     init(service: String = "\(InfoPlistReader.main.baseBundleIdentifier).witly.recoveryPassphraseStaging") {
         self.service = service
     }
-
+    
     private enum ItemKind: String {
         case passphrase
         case attemptedMarker
     }
-
+    
     func stagedPassphrase(for account: WitlyCanonicalAccount, deviceID: String) throws -> String? {
         try load(.passphrase, for: account, deviceID: deviceID)
     }
-
+    
     func stagePassphraseIfNeeded(_ passphrase: String, for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseStageResult {
         // Atomic claim: attempt the insert first. A concurrent/retried caller that loses this race
         // never has to separately read-then-write — `errSecDuplicateItem` itself tells it to go
@@ -126,11 +126,11 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
             return .alreadyStaged(existing)
         }
     }
-
+    
     func hasAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> Bool {
         try load(.attemptedMarker, for: account, deviceID: deviceID) != nil
     }
-
+    
     func claimAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseMarkerClaim {
         // Atomic claim, exactly like the passphrase above: a single insertion attempt, no
         // preceding read. Whichever caller's `SecItemAdd` the Keychain actually accepts is the only
@@ -142,24 +142,24 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
             return .duplicate
         }
     }
-
+    
     func clear(for account: WitlyCanonicalAccount, deviceID: String) throws {
         try delete(.passphrase, for: account, deviceID: deviceID)
         try delete(.attemptedMarker, for: account, deviceID: deviceID)
     }
-
+    
     // MARK: - Private
-
+    
     private enum InsertResult {
         case inserted
         case duplicate
     }
-
+    
     private func insert(_ kind: ItemKind, value: String, for account: WitlyCanonicalAccount, deviceID: String) throws -> InsertResult {
         var query = query(kind, for: account, deviceID: deviceID)
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         query[kSecValueData as String] = Data(value.utf8)
-
+        
         let status = SecItemAdd(query as CFDictionary, nil)
         switch status {
         case errSecSuccess:
@@ -170,12 +170,12 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
             throw WitlyRecoveryPassphraseStagingError.writeFailed
         }
     }
-
+    
     private func load(_ kind: ItemKind, for account: WitlyCanonicalAccount, deviceID: String) throws -> String? {
         var query = query(kind, for: account, deviceID: deviceID)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-
+        
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         switch status {
@@ -190,14 +190,14 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
             throw WitlyRecoveryPassphraseStagingError.readFailed
         }
     }
-
+    
     private func delete(_ kind: ItemKind, for account: WitlyCanonicalAccount, deviceID: String) throws {
         let status = SecItemDelete(query(kind, for: account, deviceID: deviceID) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw WitlyRecoveryPassphraseStagingError.writeFailed
         }
     }
-
+    
     private func query(_ kind: ItemKind, for account: WitlyCanonicalAccount, deviceID: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

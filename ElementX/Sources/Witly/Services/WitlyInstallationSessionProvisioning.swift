@@ -45,18 +45,18 @@ nonisolated enum WitlyInstallationSessionError: Error, Sendable {
 struct WitlyInstallationSessionProvisioning {
     private let api: AGChatAPIClient
     private let credentialStore: WitlyInstallationCredentialStore
-
+    
     init(api: AGChatAPIClient, credentialStore: WitlyInstallationCredentialStore = WitlyInstallationCredentialStore()) {
         self.api = api
         self.credentialStore = credentialStore
     }
-
+    
     /// Issues (or re-issues) this installation's per-device Matrix session for `supabaseUserID`,
     /// proving installation identity with this device's own persisted `WitlyInstallationSecret` —
     /// generated once and reused thereafter, never logged, never sent anywhere but this request body.
     func provisionInstallationSession(supabaseUserID: String) async throws -> WitlyInstallationMatrixCredentials {
         let secret = try credentialStore.secret(forSupabaseUserID: supabaseUserID)
-
+        
         do {
             let response = try await api.createInstallationSession(installationSecret: secret)
             WitlyLog.info("Installation session issued; deviceID=\(response.matrixDeviceId)")

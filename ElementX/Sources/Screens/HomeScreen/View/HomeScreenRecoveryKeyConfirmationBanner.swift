@@ -94,7 +94,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
                 .buttonStyle(.compound(.primary, size: .medium))
                 .accessibilityIdentifier(A11yIdentifiers.homeScreen.recoveryKeyConfirmationBannerContinue)
             }
-
+            
             if state == .recoveryOutOfSync {
                 Button {
                     context.send(viewAction: .resetEncryption)

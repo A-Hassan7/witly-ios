@@ -63,24 +63,24 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
     /// proof that some device has already bootstrapped 4S for this account; this probe never needs
     /// to read the key event itself.
     private static let eventType = "m.secret_storage.default_key"
-
+    
     private let urlSession: URLSession
-
+    
     init(urlSession: URLSession = URLSession(configuration: .ephemeral)) {
         self.urlSession = urlSession
     }
-
+    
     func fetchDefaultKeyRemoteState(homeserverURL: String, userID: String, accessToken: String) async -> WitlyMatrix4SDefaultKeyRemoteState {
         guard !accessToken.isEmpty, let url = Self.accountDataURL(homeserverURL: homeserverURL, userID: userID) else {
             return .indeterminate
         }
-
+        
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.timeoutInterval = 5
         request.cachePolicy = .reloadIgnoringLocalCacheData
-
+        
         let data: Data
         let response: URLResponse
         do {
@@ -89,11 +89,11 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
             // Offline/network failure is never proof of anything — fail closed.
             return .indeterminate
         }
-
+        
         guard let http = response as? HTTPURLResponse, http.url == url else {
             return .indeterminate
         }
-
+        
         switch http.statusCode {
         case 200:
             return .present
@@ -110,7 +110,7 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
             return .indeterminate
         }
     }
-
+    
     private static func accountDataURL(homeserverURL: String, userID: String) -> URL? {
         guard var components = URLComponents(string: homeserverURL),
               components.scheme?.lowercased() == "https",
@@ -124,7 +124,7 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
         components.percentEncodedPath = "\(existingPath)/_matrix/client/v3/user/\(encodedUserID)/account_data/\(eventType)"
         return components.url
     }
-
+    
     private final class RejectRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         func urlSession(_ session: URLSession,
                         task: URLSessionTask,
@@ -134,7 +134,7 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
             completionHandler(nil)
         }
     }
-
+    
     private struct MatrixErrorBody: Decodable {
         let errcode: String
     }

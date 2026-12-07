@@ -56,7 +56,7 @@ nonisolated struct InstallationSessionResponse: Sendable, Codable {
     let matrixDeviceId: String
     let matrixRefreshToken: String?
     let isFirstInstall: Bool
-
+    
     enum CodingKeys: String, CodingKey {
         case homeserverUrl = "homeserver_url"
         case matrixUserId = "matrix_user_id"
@@ -65,7 +65,7 @@ nonisolated struct InstallationSessionResponse: Sendable, Codable {
         case matrixRefreshToken = "matrix_refresh_token"
         case isFirstInstall = "is_first_install"
     }
-
+    
     init(homeserverUrl: String, matrixUserId: String, matrixAccessToken: String, matrixDeviceId: String,
          matrixRefreshToken: String? = nil, isFirstInstall: Bool = false) {
         self.homeserverUrl = homeserverUrl
@@ -75,7 +75,7 @@ nonisolated struct InstallationSessionResponse: Sendable, Codable {
         self.matrixRefreshToken = matrixRefreshToken
         self.isFirstInstall = isFirstInstall
     }
-
+    
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         homeserverUrl = try container.decode(String.self, forKey: .homeserverUrl)
@@ -278,7 +278,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         try await request("/provision/installation-sessions", method: "POST",
                           body: ["installation_secret": installationSecret.base64URLEncoded])
     }
-
+    
     // MARK: - AI
     
     /// Kick off an AI generation request. `variables` is feature-specific untyped JSON (e.g.

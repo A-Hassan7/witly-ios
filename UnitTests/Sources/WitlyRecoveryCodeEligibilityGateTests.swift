@@ -21,16 +21,16 @@ struct WitlyRecoveryCodeEligibilityGateTests {
             }
         }
     }
-
+    
     @Test
     func disabledRecoveryStateWithNoLocalCodeFirstInstallClaimAndConfirmedAbsentRemoteKeyIsEligible() {
         let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
-                                                                     recoveryState: .disabled,
-                                                                     isFirstInstallClaimed: true,
-                                                                     remote4SDefaultKeyState: .absent)
+                                                                    recoveryState: .disabled,
+                                                                    isFirstInstallClaimed: true,
+                                                                    remote4SDefaultKeyState: .absent)
         #expect(eligibility == .eligible)
     }
-
+    
     @Test
     func disabledRecoveryStateWithNoLocalCodeButNoFirstInstallClaimRequiresProofRegardlessOfRemoteState() {
         // Two genuine devices of the same account can both observe this exact local state at the
@@ -44,28 +44,28 @@ struct WitlyRecoveryCodeEligibilityGateTests {
             #expect(eligibility == .requiresFirstInstallProof)
         }
     }
-
+    
     @Test
     func disabledRecoveryStateWithFirstInstallClaimButRemoteKeyPresentIsNeverEligible() {
         // The local SDK state and the backend claim both look fresh, but a live remote probe found
         // an existing 4S default key anyway — never overwrite blindly.
         let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
-                                                                     recoveryState: .disabled,
-                                                                     isFirstInstallClaimed: true,
-                                                                     remote4SDefaultKeyState: .present)
+                                                                    recoveryState: .disabled,
+                                                                    isFirstInstallClaimed: true,
+                                                                    remote4SDefaultKeyState: .present)
         #expect(eligibility == .recoveryAlreadyConfigured)
     }
-
+    
     @Test
     func disabledRecoveryStateWithFirstInstallClaimButIndeterminateRemoteProbeIsNeverEligible() {
         // Offline/network failure/unparseable response is never proof of absence — fail closed.
         let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
-                                                                     recoveryState: .disabled,
-                                                                     isFirstInstallClaimed: true,
-                                                                     remote4SDefaultKeyState: .indeterminate)
+                                                                    recoveryState: .disabled,
+                                                                    isFirstInstallClaimed: true,
+                                                                    remote4SDefaultKeyState: .indeterminate)
         #expect(eligibility == .indeterminate)
     }
-
+    
     @Test
     func enabledOrIncompleteRecoveryStateIsNeverEligibleRegardlessOfRemoteState() {
         for state: SecureBackupRecoveryState in [.enabled, .incomplete] {
@@ -80,7 +80,7 @@ struct WitlyRecoveryCodeEligibilityGateTests {
             }
         }
     }
-
+    
     @Test
     func indeterminateRecoveryStateIsNeverEligibleRegardlessOfRemoteState() {
         for state: SecureBackupRecoveryState in [.unknown, .settingUp] {

@@ -18,32 +18,32 @@ struct WitlyOnboardingAuthViewModelTests {
     private func makeViewModel(intent: WitlyOnboardingAuthIntent = .signUp) -> WitlyOnboardingAuthViewModel {
         WitlyOnboardingAuthViewModel(witlySession: WitlySession(), presentationAnchor: UIWindow(), intent: intent)
     }
-
+    
     // MARK: - Chooser routing
-
+    
     @Test
     func showEmailPasswordSwitchesMode() {
         let viewModel = makeViewModel()
         viewModel.process(viewAction: .showEmailPassword)
         #expect(viewModel.state.mode == .emailPassword)
     }
-
+    
     @Test
     func showMobileNumberSwitchesMode() {
         let viewModel = makeViewModel()
         viewModel.process(viewAction: .showMobileNumber)
         #expect(viewModel.state.mode == .mobileNumber)
     }
-
+    
     @Test
     func tappedUnsupportedProviderShowsExplanationWithoutAuthenticating() {
         let viewModel = makeViewModel()
         viewModel.process(viewAction: .tappedUnsupportedProvider(.passkey))
         #expect(viewModel.state.mode == .unsupportedProvider(.passkey))
     }
-
+    
     // MARK: - Back navigation (each mode returns to exactly where it came from)
-
+    
     @Test
     func goBackFromEmailPasswordReturnsToChooser() {
         let viewModel = makeViewModel()
@@ -51,7 +51,7 @@ struct WitlyOnboardingAuthViewModelTests {
         viewModel.process(viewAction: .goBack)
         #expect(viewModel.state.mode == .chooser)
     }
-
+    
     @Test
     func goBackFromMobileNumberReturnsToChooser() {
         let viewModel = makeViewModel()
@@ -59,7 +59,7 @@ struct WitlyOnboardingAuthViewModelTests {
         viewModel.process(viewAction: .goBack)
         #expect(viewModel.state.mode == .chooser)
     }
-
+    
     @Test
     func goBackFromUnsupportedProviderReturnsToChooser() {
         let viewModel = makeViewModel()
@@ -67,7 +67,7 @@ struct WitlyOnboardingAuthViewModelTests {
         viewModel.process(viewAction: .goBack)
         #expect(viewModel.state.mode == .chooser)
     }
-
+    
     @Test
     func goBackFromEmailCodeReturnsToEmailPasswordNotChooser() {
         let viewModel = makeViewModel()
@@ -76,7 +76,7 @@ struct WitlyOnboardingAuthViewModelTests {
         viewModel.process(viewAction: .goBack)
         #expect(viewModel.state.mode == .emailPassword)
     }
-
+    
     @Test
     func goBackFromPhoneCodeReturnsToMobileNumberNotChooser() {
         let viewModel = makeViewModel()
@@ -85,29 +85,29 @@ struct WitlyOnboardingAuthViewModelTests {
         viewModel.process(viewAction: .goBack)
         #expect(viewModel.state.mode == .mobileNumber)
     }
-
+    
     // MARK: - Disabled provider status (Apple/Microsoft not enabled in Supabase yet)
-
+    
     @Test
     func continueWithAppleRoutesToUnsupportedWhenCapabilityDisabled() {
         let viewModel = makeViewModel()
         #expect(viewModel.state.capabilities.isAppleSignInEnabled == false)
-
+        
         viewModel.process(viewAction: .continueWithApple)
-
+        
         #expect(viewModel.state.mode == .unsupportedProvider(.apple))
     }
-
+    
     @Test
     func continueWithMicrosoftRoutesToUnsupportedWhenCapabilityDisabled() {
         let viewModel = makeViewModel()
         #expect(viewModel.state.capabilities.isMicrosoftSignInEnabled == false)
-
+        
         viewModel.process(viewAction: .continueWithMicrosoft)
-
+        
         #expect(viewModel.state.mode == .unsupportedProvider(.microsoft))
     }
-
+    
     @Test
     func disabledProvidersNeverRouteToGoogle() {
         // Regression guard: an unsupported Apple/Microsoft tap must never fall back to `.chooser`
@@ -122,9 +122,9 @@ struct WitlyOnboardingAuthViewModelTests {
             Issue.record("Expected .unsupportedProvider(.apple), got \(viewModel.state.mode)")
         }
     }
-
+    
     // MARK: - Intent is fixed for the screen's lifetime
-
+    
     @Test
     func intentIsPreservedFromInitialization() {
         #expect(makeViewModel(intent: .signUp).state.intent == .signUp)
@@ -141,13 +141,13 @@ struct WitlySupportedOAuthProviderTests {
         #expect(WitlySupportedOAuthProvider.google.supabaseProviderID == "google")
         #expect(WitlySupportedOAuthProvider.google.scopes == nil)
     }
-
+    
     @Test
     func appleMapsToAppleProviderIDWithEmailScope() {
         #expect(WitlySupportedOAuthProvider.apple.supabaseProviderID == "apple")
         #expect(WitlySupportedOAuthProvider.apple.scopes == "email")
     }
-
+    
     @Test
     func microsoftMapsToAzureProviderIDWithEmailScope() {
         #expect(WitlySupportedOAuthProvider.microsoft.supabaseProviderID == "azure")

@@ -74,7 +74,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                     state.securityBannerMode = .show(.witlyStoragePending)
                     return
                 }
-
+                
                 switch securityState.recoveryState {
                 case .enabled:
                     state.securityBannerMode = .none

@@ -77,7 +77,7 @@ nonisolated enum WitlyRecoveryCodeEligibilityGate {
                          isFirstInstallClaimed: Bool,
                          remote4SDefaultKeyState: WitlyMatrix4SDefaultKeyRemoteState) -> WitlyRecoveryCodeEligibility {
         guard !hasStoredCodeLocally else { return .alreadyStored }
-
+        
         switch recoveryState {
         case .disabled:
             guard isFirstInstallClaimed else { return .requiresFirstInstallProof }

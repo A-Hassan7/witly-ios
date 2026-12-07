@@ -245,7 +245,8 @@ struct WitlyOnboardingAuthScreen: View {
                     .font(.compound.bodySMSemibold)
                     .foregroundColor(.compound.textPrimary)
                 TextField("you@example.com", text: $context.emailAddress)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default, accessibilityIdentifier: "witlyEmailField"))
+                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                              accessibilityIdentifier: "witlyEmailField"))
                     .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -256,7 +257,8 @@ struct WitlyOnboardingAuthScreen: View {
                     .font(.compound.bodySMSemibold)
                     .foregroundColor(.compound.textPrimary)
                 SecureField("At least 8 characters", text: $context.password)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default, accessibilityIdentifier: "witlyPasswordField"))
+                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                              accessibilityIdentifier: "witlyPasswordField"))
             }
             
             Button(emailPasswordSubmitTitle) {
@@ -303,7 +305,8 @@ struct WitlyOnboardingAuthScreen: View {
                     .font(.compound.bodySMSemibold)
                     .foregroundColor(.compound.textPrimary)
                 TextField("+1 555 555 5555", text: $context.phoneNumber)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default, accessibilityIdentifier: "witlyPhoneField"))
+                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                              accessibilityIdentifier: "witlyPhoneField"))
                     .keyboardType(.phonePad)
             }
             
@@ -316,7 +319,8 @@ struct WitlyOnboardingAuthScreen: View {
     
     // MARK: - OTP code entry (email or phone)
     
-    private func codeContent(destination: String, sendAction: WitlyOnboardingAuthViewAction, verifyAction: WitlyOnboardingAuthViewAction) -> some View {
+    private func codeContent(destination: String, sendAction: WitlyOnboardingAuthViewAction,
+                             verifyAction: WitlyOnboardingAuthViewAction) -> some View {
         VStack(spacing: 16) {
             Text("We sent a code to \(destination)")
                 .font(.compound.bodyMD)
@@ -324,7 +328,8 @@ struct WitlyOnboardingAuthScreen: View {
                 .multilineTextAlignment(.center)
             
             TextField("Enter code", text: $context.code)
-                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default, accessibilityIdentifier: "witlyCodeField"))
+                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                          accessibilityIdentifier: "witlyCodeField"))
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
             

@@ -29,11 +29,11 @@ nonisolated protocol WitlyRecoveryStoragePendingIndicating: Sendable {
     /// unconfirmed after a genuine SDK-side recovery mutation. Fails closed: a genuine read error is
     /// reported as pending (never silently treated as "no gap").
     func isStoragePending(for userID: String, deviceID: String) -> Bool
-
+    
     /// Records that `userID`'s recovery code may not be durably/correctly stored despite the SDK's
     /// own recovery state already having been genuinely mutated. Idempotent.
     func markStoragePending(for userID: String, deviceID: String) throws
-
+    
     /// Clears the pending indicator for `userID` — only ever called once this installation has
     /// positively confirmed (read back, byte-for-byte) that its own recovery code is durably stored.
     func clearStoragePending(for userID: String, deviceID: String)
@@ -42,16 +42,16 @@ nonisolated protocol WitlyRecoveryStoragePendingIndicating: Sendable {
 /// Keychain-backed `WitlyRecoveryStoragePendingIndicating`.
 final class WitlyRecoveryStoragePendingIndicatorStore: WitlyRecoveryStoragePendingIndicating, @unchecked Sendable {
     private let service: String
-
+    
     init(service: String = "\(InfoPlistReader.main.baseBundleIdentifier).witly.recoveryStoragePending") {
         self.service = service
     }
-
+    
     func isStoragePending(for userID: String, deviceID: String) -> Bool {
         var query = query(for: userID, deviceID: deviceID)
         query[kSecReturnData as String] = false
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-
+        
         let status = SecItemCopyMatching(query as CFDictionary, nil)
         switch status {
         case errSecSuccess:
@@ -64,18 +64,18 @@ final class WitlyRecoveryStoragePendingIndicatorStore: WitlyRecoveryStoragePendi
             return true
         }
     }
-
+    
     func markStoragePending(for userID: String, deviceID: String) throws {
         var query = query(for: userID, deviceID: deviceID)
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         query[kSecValueData as String] = Data("1".utf8)
-
+        
         let status = SecItemAdd(query as CFDictionary, nil)
         guard status == errSecSuccess || status == errSecDuplicateItem else {
             throw WitlyRecoveryPassphraseStagingError.writeFailed
         }
     }
-
+    
     func clearStoragePending(for userID: String, deviceID: String) {
         let status = SecItemDelete(query(for: userID, deviceID: deviceID) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
@@ -83,7 +83,7 @@ final class WitlyRecoveryStoragePendingIndicatorStore: WitlyRecoveryStoragePendi
             return
         }
     }
-
+    
     private func query(for userID: String, deviceID: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

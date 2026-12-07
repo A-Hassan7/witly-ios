@@ -12,7 +12,7 @@ import SwiftUI
 
 struct SecureBackupScreen: View {
     @Bindable var context: SecureBackupScreenViewModel.Context
-    var recoveryCodeClient: ClientProxyProtocol? = nil
+    var recoveryCodeClient: ClientProxyProtocol?
     
     var body: some View {
         Form {

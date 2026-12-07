@@ -43,18 +43,32 @@ nonisolated enum WitlyDiagnosticsFailureCode: String, Sendable {
     /// invalid credentials or codes, validation rejections) and so must not prompt. Only the error's
     /// type and status are inspected — never its message.
     static func classify(_ error: Error) -> WitlyDiagnosticsFailureCode? {
-        if error is CancellationError { return nil }
+        if error is CancellationError {
+            return nil
+        }
         
         switch error {
         case let error as SupabaseAuthError:
-            if error.message == "cancelled" { return nil }
-            if error.status == SupabaseAuthError.oauthCallbackTimeoutStatus { return .timeout }
-            if error.status == -1 { return .invalidResponse }
-            if error.status >= 500 { return .serverError }
+            if error.message == "cancelled" {
+                return nil
+            }
+            if error.status == SupabaseAuthError.oauthCallbackTimeoutStatus {
+                return .timeout
+            }
+            if error.status == -1 {
+                return .invalidResponse
+            }
+            if error.status >= 500 {
+                return .serverError
+            }
             return nil
         case let error as AGChatAPIError:
-            if error.status == -1 { return .timeout }
-            if error.status >= 500 { return .serverError }
+            if error.status == -1 {
+                return .timeout
+            }
+            if error.status >= 500 {
+                return .serverError
+            }
             return .requestRejected
         case let error as WitlyBridgeConnectError:
             switch error {
@@ -206,7 +220,7 @@ nonisolated struct WitlySentryEnvelopeSender: WitlyDiagnosticsSender {
         
         var data = try JSONSerialization.data(withJSONObject: envelopeHeader, options: [.sortedKeys])
         data.append(0x0A)
-        data.append(try JSONSerialization.data(withJSONObject: itemHeader, options: [.sortedKeys]))
+        try data.append(JSONSerialization.data(withJSONObject: itemHeader, options: [.sortedKeys]))
         data.append(0x0A)
         data.append(body)
         data.append(0x0A)
@@ -214,7 +228,7 @@ nonisolated struct WitlySentryEnvelopeSender: WitlyDiagnosticsSender {
     }
 }
 
-private nonisolated final class RedirectDenier: NSObject, URLSessionTaskDelegate {
+private final nonisolated class RedirectDenier: NSObject, URLSessionTaskDelegate {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)
@@ -241,7 +255,9 @@ final class WitlyDiagnosticsReporter {
     private var draft: Draft?
     private var isSending = false
     
-    var isAvailable: Bool { sender != nil }
+    var isAvailable: Bool {
+        sender != nil
+    }
     
     init(sender: (any WitlyDiagnosticsSender)?,
          build: String = "unknown",

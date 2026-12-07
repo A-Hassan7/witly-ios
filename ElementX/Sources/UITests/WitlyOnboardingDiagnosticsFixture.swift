@@ -94,7 +94,7 @@ private nonisolated struct WitlyUITestsDiagnosticsSender: WitlyDiagnosticsSender
 
 // MARK: - Synthetic failure
 
-private nonisolated final class WitlyUITestsServiceUnavailableURLProtocol: URLProtocol {
+private final nonisolated class WitlyUITestsServiceUnavailableURLProtocol: URLProtocol {
     override class func canInit(with request: URLRequest) -> Bool {
         true
     }

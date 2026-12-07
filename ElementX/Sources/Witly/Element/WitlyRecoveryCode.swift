@@ -18,10 +18,11 @@ import Foundation
 nonisolated struct WitlyRecoveryCode: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     let rawValue: String
     
-    init(rawValue: String) {
-        self.rawValue = rawValue
+    var description: String {
+        "WitlyRecoveryCode(redacted)"
     }
     
-    var description: String { "WitlyRecoveryCode(redacted)" }
-    var debugDescription: String { description }
+    var debugDescription: String {
+        description
+    }
 }

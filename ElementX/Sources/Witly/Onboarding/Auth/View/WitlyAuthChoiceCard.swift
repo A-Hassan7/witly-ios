@@ -84,7 +84,8 @@ private struct WitlyAuthChoiceCardButtonStyle: ButtonStyle {
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: minimumHeight)
             .background {
-                shape.fill(configuration.isPressed ? Color.compound.bgSubtleSecondary : Color.compound.bgCanvasDefault)
+                shape.fill(configuration.isPressed
+                    ? Color.compound.bgSubtleSecondary : Color.compound.bgCanvasDefault)
                 shape.strokeBorder(Color.compound.borderInteractiveSecondary)
             }
             .contentShape(.interaction, shape)

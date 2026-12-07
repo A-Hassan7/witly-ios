@@ -47,7 +47,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
     private let persister: WitlyRecoveryCodePersister
     private let storagePending: WitlyRecoveryStoragePendingIndicating
     private let generatePassphrase: @Sendable () throws -> String
-
+    
     init(enableRecovery: @escaping @Sendable (String) async throws -> Void,
          recoverExisting: @escaping @Sendable (String) async throws -> Void,
          remote4SDefaultKeyProbe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe(),
@@ -60,11 +60,11 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         self.remote4SDefaultKeyProbe = remote4SDefaultKeyProbe
         self.passphraseStaging = passphraseStaging
         self.codeStore = codeStore
-        self.persister = WitlyRecoveryCodePersister(store: codeStore)
+        persister = WitlyRecoveryCodePersister(store: codeStore)
         self.storagePending = storagePending
         self.generatePassphrase = generatePassphrase
     }
-
+    
     @MainActor
     func attemptBootstrap(for account: WitlyCanonicalAccount,
                           deviceID: String,
@@ -74,17 +74,17 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
                           recoveryState: @Sendable () -> SecureBackupRecoveryState,
                           isVerifiedDevice: @Sendable () -> Bool,
                           isBackupHealthy: @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
-        guard (isFirstInstallClaimed || resumeExistingOnly), !deviceID.isEmpty else {
+        guard isFirstInstallClaimed || resumeExistingOnly, !deviceID.isEmpty else {
             return .notEligible(.requiresFirstInstallProof)
         }
         guard isVerifiedDevice(), !Task.isCancelled else { return .deviceNotVerified }
-
+        
         let attemptID = account.canonicalKey + ":" + Data(deviceID.utf8).base64EncodedString()
         guard Self.activeAttempts.insert(attemptID).inserted else {
             return .blockedByAmbiguousPriorAttempt
         }
         defer { Self.activeAttempts.remove(attemptID) }
-
+        
         let didAttempt: Bool
         let storedCode: WitlyRecoveryCode?
         do {
@@ -94,11 +94,13 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
             return .persistenceFailed
         }
         let isPending = storagePending.isStoragePending(for: account.userID, deviceID: deviceID)
-        if !isPending, storedCode != nil { return .notEligible(.alreadyStored) }
+        if !isPending, storedCode != nil {
+            return .notEligible(.alreadyStored)
+        }
         guard !resumeExistingOnly || (didAttempt && isPending) else {
             return .notEligible(.requiresFirstInstallProof)
         }
-
+        
         let remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
                                                                                    userID: account.userID,
                                                                                    accessToken: accessToken)
@@ -131,7 +133,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
                                                                     remote4SDefaultKeyState: remoteState)
         guard eligibility == .eligible else { return .notEligible(eligibility) }
         guard isVerifiedDevice(), !Task.isCancelled else { return .deviceNotVerified }
-
+        
         let passphrase: String
         do {
             let candidate = try passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID) ?? generatePassphrase()
@@ -145,11 +147,11 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         } catch {
             return .persistenceFailed
         }
-
+        
         guard isVerifiedDevice(), recoveryState() == .disabled, !Task.isCancelled else {
             return .blockedByAmbiguousPriorAttempt
         }
-
+        
         do {
             try await enableRecovery(passphrase)
         } catch {
@@ -160,7 +162,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
                             recoveryState: recoveryState, isVerifiedDevice: isVerifiedDevice,
                             isBackupHealthy: isBackupHealthy)
     }
-
+    
     @MainActor
     private func finish(passphrase: String,
                         for account: WitlyCanonicalAccount,
@@ -190,7 +192,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         // Retain the marker even on success. A temporarily missing sync item is not a new account.
         return .completed
     }
-
+    
     /// A fresh, high-entropy (256-bit), CSPRNG passphrase — `SecRandomCopyBytes`-backed, matching
     /// this repo's existing convention for secret generation (see
     /// `EncryptionKeyProvider`/`WitlyInstallationCredentialStore`). Hex-encoded so it's safe to pass

@@ -163,7 +163,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         state.errorMessage = nil
         let startedAt = Date()
         defer {
-            if generation == self.generation { state.isLoading = false }
+            if generation == self.generation {
+                state.isLoading = false
+            }
         }
         
         do {

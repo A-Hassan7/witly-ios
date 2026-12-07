@@ -9,18 +9,18 @@ import Foundation
 /// The consumer must also recheck live SDK verification before completing identity confirmation.
 final class WitlyFirstInstallVerificationSignal: @unchecked Sendable {
     static let shared = WitlyFirstInstallVerificationSignal()
-
+    
     private let lock = NSLock()
     private weak var verifiedSession: AnyObject?
-
+    
     init() { }
-
+    
     func markVerified(session: AnyObject) {
         lock.lock()
         defer { lock.unlock() }
         verifiedSession = session
     }
-
+    
     func take(session: AnyObject) -> Bool {
         lock.lock()
         defer { lock.unlock() }

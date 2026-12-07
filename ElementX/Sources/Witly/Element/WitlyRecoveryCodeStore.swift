@@ -52,21 +52,21 @@ nonisolated enum WitlyRecoveryCodeStoreError: Error, Sendable, Equatable {
 /// accounts sharing a device/iCloud Keychain never see or overwrite each other's code.
 final class WitlyRecoveryCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendable {
     private let service: String
-
+    
     init(service: String = "\(InfoPlistReader.main.baseBundleIdentifier).witly.recoveryCode") {
         self.service = service
     }
-
+    
     func loadCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? {
         try loadStoredCode(for: account)
     }
-
+    
     func saveCode(_ code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) throws {
         var query = query(for: account)
         query[kSecAttrSynchronizable as String] = true
         query[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
         query[kSecValueData as String] = Data(code.rawValue.utf8)
-
+        
         let status = SecItemAdd(query as CFDictionary, nil)
         switch status {
         case errSecSuccess:
@@ -85,9 +85,9 @@ final class WitlyRecoveryCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendabl
             throw WitlyRecoveryCodeStoreError.writeFailed
         }
     }
-
+    
     // MARK: - Private
-
+    
     private func loadStoredCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? {
         var query = query(for: account)
         // Matched explicitly against `true` — the exact value `saveCode` writes with — rather than
@@ -98,10 +98,10 @@ final class WitlyRecoveryCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendabl
         query[kSecAttrSynchronizable as String] = true
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
-
+        
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
-
+        
         switch status {
         case errSecSuccess:
             guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else {
@@ -114,7 +114,7 @@ final class WitlyRecoveryCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendabl
             throw WitlyRecoveryCodeStoreError.readFailed
         }
     }
-
+    
     private func query(for account: WitlyCanonicalAccount) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,

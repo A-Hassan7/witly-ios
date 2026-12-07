@@ -8,20 +8,20 @@ import Testing
 
 struct WitlyFirstInstallVerificationSignalTests {
     private final class Session { }
-
+    
     @Test
     func onlyExactSessionCanConsumeSignalOnce() {
         let signal = WitlyFirstInstallVerificationSignal()
         let first = Session()
         let other = Session()
-
+        
         signal.markVerified(session: first)
-
+        
         #expect(!signal.take(session: other))
         #expect(signal.take(session: first))
         #expect(!signal.take(session: first))
     }
-
+    
     @Test
     func signalDoesNotRetainDiscardedSession() {
         let signal = WitlyFirstInstallVerificationSignal()
@@ -32,7 +32,7 @@ struct WitlyFirstInstallVerificationSignalTests {
             signal.markVerified(session: session)
             #expect(discarded != nil)
         }
-
+        
         #expect(discarded == nil)
         #expect(!signal.take(session: Session()))
     }

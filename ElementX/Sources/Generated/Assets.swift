@@ -24,6 +24,8 @@ internal typealias AssetImageTypeAlias = ImageAsset.Image
 
 // swiftlint:disable identifier_name line_length nesting type_body_length type_name
 internal enum Asset {
+  internal static let witlyGoogleMark = ImageAsset(name: "WitlyGoogleMark")
+  internal static let witlyMicrosoftMark = ImageAsset(name: "WitlyMicrosoftMark")
   internal enum Colors {
     internal static let accentColor = ColorAsset(name: "colors/accent-color")
     internal static let backgroundColor = ColorAsset(name: "colors/background-color")

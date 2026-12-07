@@ -14,7 +14,7 @@ struct WitlyInstallationSessionResponseTests {
     private func decode(_ json: String) throws -> InstallationSessionResponse {
         try JSONDecoder().decode(InstallationSessionResponse.self, from: Data(json.utf8))
     }
-
+    
     @Test
     func missingIsFirstInstallDecodesAsFalse() throws {
         let response = try decode("""
@@ -25,10 +25,10 @@ struct WitlyInstallationSessionResponseTests {
             "matrix_device_id": "device"
         }
         """)
-
+        
         #expect(response.isFirstInstall == false)
     }
-
+    
     @Test
     func explicitFalseIsFirstInstallDecodesAsFalse() throws {
         let response = try decode("""
@@ -40,10 +40,10 @@ struct WitlyInstallationSessionResponseTests {
             "is_first_install": false
         }
         """)
-
+        
         #expect(response.isFirstInstall == false)
     }
-
+    
     @Test
     func explicitTrueIsFirstInstallDecodesAsTrue() throws {
         let response = try decode("""
@@ -55,7 +55,7 @@ struct WitlyInstallationSessionResponseTests {
             "is_first_install": true
         }
         """)
-
+        
         #expect(response.isFirstInstall == true)
     }
 }

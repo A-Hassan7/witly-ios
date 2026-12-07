@@ -64,8 +64,10 @@ final class SupabaseOAuthPresenter: NSObject {
     /// itself has no knowledge of capability flags, it only builds the correct Supabase request.
     func signIn(with provider: WitlySupportedOAuthProvider) async -> Result<SupabaseSession, SupabaseAuthError> {
         var components = URLComponents(string: "\(WitlyConfig.supabaseURL)/auth/v1/authorize")!
-        var queryItems = [URLQueryItem(name: "provider", value: provider.supabaseProviderID),
-                          URLQueryItem(name: "redirect_to", value: Self.redirectURL.absoluteString)]
+        var queryItems = [
+            URLQueryItem(name: "provider", value: provider.supabaseProviderID),
+            URLQueryItem(name: "redirect_to", value: Self.redirectURL.absoluteString)
+        ]
         if let scopes = provider.scopes {
             queryItems.append(.init(name: "scopes", value: scopes))
         }
@@ -75,8 +77,9 @@ final class SupabaseOAuthPresenter: NSObject {
         do {
             callbackURL = try await authorize(at: components.url!)
         } catch {
-            if let failure = error as CallbackFailure, failure == .timedOut {
-                return .failure(SupabaseAuthError(message: "OAuth callback timed out", status: SupabaseAuthError.oauthCallbackTimeoutStatus))
+            if let failure = error as? CallbackFailure, failure == .timedOut {
+                return .failure(SupabaseAuthError(message: "OAuth callback timed out",
+                                                  status: SupabaseAuthError.oauthCallbackTimeoutStatus))
             }
             if error.isOAuthUserCancellation {
                 return .failure(SupabaseAuthError(message: "cancelled", status: -1))
@@ -122,9 +125,11 @@ final class SupabaseOAuthPresenter: NSObject {
             callbackID = id
             callbackContinuation = continuation
             
-            let session = ASWebAuthenticationSession(url: url, callback: .customScheme("witly")) { [weak self] url, error in
+            let session = ASWebAuthenticationSession(url: url, callback: .customScheme("witly")) {
+                [weak self] url, error in
                 Task { @MainActor in
-                    let result: Result<URL?, any Error> = error.map { .failure($0) } ?? .success(url)
+                    let result: Result<URL?, any Error> =
+                        error.map { .failure($0) } ?? .success(url)
                     self?.finishCallback(id: id, with: result)
                 }
             }
@@ -157,7 +162,9 @@ final class SupabaseOAuthPresenter: NSObject {
         callbackTimeout = nil
         let session = activeSession
         activeSession = nil
-        if cancelSession { session?.cancel() }
+        if cancelSession {
+            session?.cancel()
+        }
         continuation.resume(with: result)
     }
     
@@ -170,7 +177,8 @@ final class SupabaseOAuthPresenter: NSObject {
               components.path.isEmpty, components.query == nil,
               let fragment = components.percentEncodedFragment
         else { return nil }
-        let params = fragment.split(separator: "&").reduce(into: [String: String]()) { result, pair in
+        let params = fragment.split(separator: "&").reduce(into: [String: String]()) {
+            result, pair in
             let parts = pair.split(separator: "=", maxSplits: 1)
             guard parts.count == 2 else { return }
             result[String(parts[0])] = String(parts[1]).removingPercentEncoding

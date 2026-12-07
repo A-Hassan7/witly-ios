@@ -40,7 +40,7 @@ nonisolated struct WitlyRecoveryCodePersister: Sendable {
     private let store: WitlyRecoveryCodeStoring
     private let retryCount: Int
     private let retryDelay: Duration
-
+    
     init(store: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
          retryCount: Int = 3,
          retryDelay: Duration = .milliseconds(250)) {
@@ -48,7 +48,7 @@ nonisolated struct WitlyRecoveryCodePersister: Sendable {
         self.retryCount = retryCount
         self.retryDelay = retryDelay
     }
-
+    
     /// Persists `code` for `account`, retrying only on a genuine, transient store failure.
     func persist(_ code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) async -> WitlyRecoveryCodePersistenceResult {
         for attempt in 1...retryCount {

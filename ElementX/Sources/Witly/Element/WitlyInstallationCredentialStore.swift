@@ -15,11 +15,7 @@ import Foundation
 /// repo requires for secret-carrying types.
 nonisolated struct WitlyInstallationSecret: Sendable, Equatable, CustomStringConvertible, CustomDebugStringConvertible {
     let rawValue: Data
-
-    init(rawValue: Data) {
-        self.rawValue = rawValue
-    }
-
+    
     /// Base64url (RFC 4648 §5), no padding — the exact wire format `installation_secret` expects.
     var base64URLEncoded: String {
         rawValue.base64EncodedString()
@@ -27,9 +23,14 @@ nonisolated struct WitlyInstallationSecret: Sendable, Equatable, CustomStringCon
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
     }
-
-    var description: String { "WitlyInstallationSecret(redacted)" }
-    var debugDescription: String { description }
+    
+    var description: String {
+        "WitlyInstallationSecret(redacted)"
+    }
+    
+    var debugDescription: String {
+        description
+    }
 }
 
 /// Thrown by `WitlyInstallationCredentialStore` on a genuine Keychain read/write failure — never
@@ -60,14 +61,14 @@ struct WitlyInstallationCredentialStore {
     /// `POST /provision/installation-sessions`'s agreed `installation_secret` length: 32 random
     /// bytes (256 bits) before base64url encoding.
     static let byteCount = 32
-
+    
     private let keychain: Keychain
     /// Injectable so tests can supply deterministic bytes without touching Security.framework.
     /// Reuses the same injectable randomness abstraction as `WitlySessionRestorer`'s crypto
     /// passphrase generation (`EncryptionKeyProviderProtocol`/`SymmetricKey(size: .bits256)`),
     /// which already yields exactly 32 bytes of `SecRandomCopyBytes`-backed randomness.
     private let randomBytesProvider: EncryptionKeyProviderProtocol
-
+    
     init(keychainService: String = "\(InfoPlistReader.main.baseBundleIdentifier).witly.installationCredential",
          randomBytesProvider: EncryptionKeyProviderProtocol = EncryptionKeyProvider()) {
         keychain = Keychain(service: keychainService)
@@ -75,7 +76,7 @@ struct WitlyInstallationCredentialStore {
             .synchronizable(false)
         self.randomBytesProvider = randomBytesProvider
     }
-
+    
     /// The persisted secret for `supabaseUserID`, generating and persisting a new cryptographically
     /// random one on first use for this (install, account) pair. Stable thereafter.
     ///
@@ -87,13 +88,13 @@ struct WitlyInstallationCredentialStore {
             guard data.count == Self.byteCount else { throw WitlyInstallationCredentialStoreError.readFailed }
             return WitlyInstallationSecret(rawValue: data)
         }
-
+        
         let generated = WitlyInstallationSecret(rawValue: randomBytesProvider.generateKey())
         guard generated.rawValue.count == Self.byteCount else { throw WitlyInstallationCredentialStoreError.writeFailed }
         try keychain.set(generated.rawValue, key: supabaseUserID)
         return generated
     }
-
+    
     /// Removes the persisted secret for `supabaseUserID` on this install only — e.g. signing that
     /// account out of this device. Never touches any other account's secret.
     func clear(forSupabaseUserID supabaseUserID: String) {

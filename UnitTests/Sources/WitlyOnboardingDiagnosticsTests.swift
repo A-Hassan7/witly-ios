@@ -101,7 +101,7 @@ struct WitlyOnboardingDiagnosticsTests {
     @Test
     func unavailableReporterProducesNoPrompt() {
         #expect(WitlyDiagnosticsReporter.unavailable.capture(flow: .signUp, stage: .emailPassword,
-                                                               code: .network, startedAt: Date()) == nil)
+                                                             code: .network, startedAt: Date()) == nil)
     }
     
     @Test
@@ -246,10 +246,12 @@ struct WitlyOnboardingDiagnosticsTests {
     }
 }
 
-private nonisolated final class RecordingSender: WitlyDiagnosticsSender {
+private final nonisolated class RecordingSender: WitlyDiagnosticsSender {
     private let lock: OSAllocatedUnfairLock<(events: [WitlyDiagnosticsEvent], failures: Int)>
     
-    var events: [WitlyDiagnosticsEvent] { lock.withLock { $0.events } }
+    var events: [WitlyDiagnosticsEvent] {
+        lock.withLock { $0.events }
+    }
     
     init(failures: Int = 0) {
         lock = OSAllocatedUnfairLock(initialState: ([], failures))
@@ -262,11 +264,13 @@ private nonisolated final class RecordingSender: WitlyDiagnosticsSender {
             state.failures -= 1
             return true
         }
-        if shouldFail { throw WitlyDiagnosticsSendError.rejected }
+        if shouldFail {
+            throw WitlyDiagnosticsSendError.rejected
+        }
     }
 }
 
-private nonisolated final class StubURLProtocol: URLProtocol {
+private final nonisolated class StubURLProtocol: URLProtocol {
     struct State {
         var status = 200
         var requests: [URLRequest] = []
@@ -278,8 +282,13 @@ private nonisolated final class StubURLProtocol: URLProtocol {
         state.withLock { $0 = State(status: status) }
     }
     
-    override class func canInit(with request: URLRequest) -> Bool { true }
-    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
     
     override func startLoading() {
         let status = Self.state.withLock { state -> Int in
