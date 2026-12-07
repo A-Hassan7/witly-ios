@@ -12,6 +12,7 @@ import SwiftUI
 
 struct SecureBackupScreen: View {
     @Bindable var context: SecureBackupScreenViewModel.Context
+    var recoveryCodeClient: ClientProxyProtocol? = nil
     
     var body: some View {
         Form {
@@ -77,6 +78,9 @@ struct SecureBackupScreen: View {
         Section {
             switch context.viewState.recoveryState {
             case .enabled:
+                if let recoveryCodeClient {
+                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient)
+                }
                 ListRow(label: .default(title: L10n.screenChatBackupRecoveryActionChange,
                                         description: L10n.screenChatBackupRecoveryActionChangeDescription,
                                         icon: \.key),

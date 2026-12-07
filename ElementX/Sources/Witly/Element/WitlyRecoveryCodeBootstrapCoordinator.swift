@@ -1,0 +1,204 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+import Security
+
+/// Outcome of `WitlyRecoveryCodeBootstrapCoordinator.attemptBootstrap`.
+nonisolated enum WitlyRecoveryCodeBootstrapOutcome: Equatable, Sendable {
+    /// A code was generated, durably saved and read back identical, and this device/backup are
+    /// both confirmed healthy — the account's P1 recovery-code bootstrap is genuinely complete.
+    case completed
+    /// SDK setup returned, but verification, backup health or task liveness isn't confirmed.
+    /// The pending indicator and device-local passphrase are retained for safe reconciliation.
+    case completedPendingVerification
+    /// This device/session is not currently a verified Matrix device. The mutating SDK API is
+    /// never even attempted in this case — checked before any staging/marker write, immediately
+    /// before the mutating call, and (alongside backup health) again after it returns.
+    case deviceNotVerified
+    /// Local/SDK/backend signals don't currently permit bootstrapping (see
+    /// `WitlyRecoveryCodeEligibilityGate` for what each case means).
+    case notEligible(WitlyRecoveryCodeEligibility)
+    /// A prior or concurrent attempt cannot safely be reconciled in this call.
+    case blockedByAmbiguousPriorAttempt
+    /// The SDK call failed; a remote mutation is possible, so the attempt marker is retained.
+    case generationFailed
+    /// A code was generated, and the SDK's own recovery state was genuinely mutated, but this
+    /// install's local copy could not be durably saved and confirmed identical (a genuine, repeated
+    /// Keychain error, or a read-back mismatch) — or the staging layer itself could not be
+    /// read/written. `WitlyRecoveryStoragePendingIndicating` is marked in this case so the
+    /// account's "set up recovery" banner is kept visible until storage is actually confirmed — see
+    /// that type's own doc comment.
+    case persistenceFailed
+}
+
+/// Initial setup and nonrotating reconciliation on the verified, backend-claimed first device.
+struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
+    // MainActor serialises in-process entry, including across instances. A durable, per-device
+    // Keychain claim separately prevents duplicate initial setup across restarts and processes.
+    @MainActor private static var activeAttempts = Set<String>()
+    private let enableRecovery: @Sendable (String) async throws -> Void
+    private let recoverExisting: @Sendable (String) async throws -> Void
+    private let remote4SDefaultKeyProbe: WitlyMatrix4SDefaultKeyProbing
+    private let passphraseStaging: WitlyRecoveryPassphraseStaging
+    private let codeStore: WitlyRecoveryCodeStoring
+    private let persister: WitlyRecoveryCodePersister
+    private let storagePending: WitlyRecoveryStoragePendingIndicating
+    private let generatePassphrase: @Sendable () throws -> String
+
+    init(enableRecovery: @escaping @Sendable (String) async throws -> Void,
+         recoverExisting: @escaping @Sendable (String) async throws -> Void,
+         remote4SDefaultKeyProbe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe(),
+         passphraseStaging: WitlyRecoveryPassphraseStaging = WitlyRecoveryPassphraseStagingStore(),
+         codeStore: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
+         storagePending: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore(),
+         generatePassphrase: @escaping @Sendable () throws -> String = WitlyRecoveryCodeBootstrapCoordinator.generateCSPRNGPassphrase) {
+        self.enableRecovery = enableRecovery
+        self.recoverExisting = recoverExisting
+        self.remote4SDefaultKeyProbe = remote4SDefaultKeyProbe
+        self.passphraseStaging = passphraseStaging
+        self.codeStore = codeStore
+        self.persister = WitlyRecoveryCodePersister(store: codeStore)
+        self.storagePending = storagePending
+        self.generatePassphrase = generatePassphrase
+    }
+
+    @MainActor
+    func attemptBootstrap(for account: WitlyCanonicalAccount,
+                          deviceID: String,
+                          accessToken: String,
+                          isFirstInstallClaimed: Bool,
+                          resumeExistingOnly: Bool = false,
+                          recoveryState: @Sendable () -> SecureBackupRecoveryState,
+                          isVerifiedDevice: @Sendable () -> Bool,
+                          isBackupHealthy: @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
+        guard (isFirstInstallClaimed || resumeExistingOnly), !deviceID.isEmpty else {
+            return .notEligible(.requiresFirstInstallProof)
+        }
+        guard isVerifiedDevice(), !Task.isCancelled else { return .deviceNotVerified }
+
+        let attemptID = account.canonicalKey + ":" + Data(deviceID.utf8).base64EncodedString()
+        guard Self.activeAttempts.insert(attemptID).inserted else {
+            return .blockedByAmbiguousPriorAttempt
+        }
+        defer { Self.activeAttempts.remove(attemptID) }
+
+        let didAttempt: Bool
+        let storedCode: WitlyRecoveryCode?
+        do {
+            didAttempt = try passphraseStaging.hasAttemptedMarker(for: account, deviceID: deviceID)
+            storedCode = try codeStore.loadCode(for: account)
+        } catch {
+            return .persistenceFailed
+        }
+        let isPending = storagePending.isStoragePending(for: account.userID, deviceID: deviceID)
+        if !isPending, storedCode != nil { return .notEligible(.alreadyStored) }
+        guard !resumeExistingOnly || (didAttempt && isPending) else {
+            return .notEligible(.requiresFirstInstallProof)
+        }
+
+        let remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
+                                                                                   userID: account.userID,
+                                                                                   accessToken: accessToken)
+        if didAttempt {
+            // Resume only this device's own pending attempt after the server reports a default key.
+            // recoverExisting opens the existing store with the staged credential; it never calls
+            // enableRecovery, replaces a key, or tries to repair a backup.
+            guard isPending, remoteState == .present, isVerifiedDevice(), !Task.isCancelled else {
+                return .blockedByAmbiguousPriorAttempt
+            }
+            do {
+                guard let staged = try passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID),
+                      !staged.isEmpty,
+                      storedCode == nil || storedCode == WitlyRecoveryCode(rawValue: staged)
+                else { return .blockedByAmbiguousPriorAttempt }
+                try await recoverExisting(staged)
+                return await finish(passphrase: staged, for: account, deviceID: deviceID,
+                                    recoveryState: recoveryState, isVerifiedDevice: isVerifiedDevice,
+                                    isBackupHealthy: isBackupHealthy)
+            } catch {
+                return .blockedByAmbiguousPriorAttempt
+            }
+        }
+        guard !resumeExistingOnly, !isPending, storedCode == nil else {
+            return .blockedByAmbiguousPriorAttempt
+        }
+        let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
+                                                                    recoveryState: recoveryState(),
+                                                                    isFirstInstallClaimed: true,
+                                                                    remote4SDefaultKeyState: remoteState)
+        guard eligibility == .eligible else { return .notEligible(eligibility) }
+        guard isVerifiedDevice(), !Task.isCancelled else { return .deviceNotVerified }
+
+        let passphrase: String
+        do {
+            let candidate = try passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID) ?? generatePassphrase()
+            switch try passphraseStaging.stagePassphraseIfNeeded(candidate, for: account, deviceID: deviceID) {
+            case .staged(let staged), .alreadyStaged(let staged): passphrase = staged
+            }
+            guard try passphraseStaging.claimAttemptedMarker(for: account, deviceID: deviceID) == .acquired else {
+                return .blockedByAmbiguousPriorAttempt
+            }
+            try storagePending.markStoragePending(for: account.userID, deviceID: deviceID)
+        } catch {
+            return .persistenceFailed
+        }
+
+        guard isVerifiedDevice(), recoveryState() == .disabled, !Task.isCancelled else {
+            return .blockedByAmbiguousPriorAttempt
+        }
+
+        do {
+            try await enableRecovery(passphrase)
+        } catch {
+            // A thrown SDK call can have completed a remote mutation. Keep the marker.
+            return .generationFailed
+        }
+        return await finish(passphrase: passphrase, for: account, deviceID: deviceID,
+                            recoveryState: recoveryState, isVerifiedDevice: isVerifiedDevice,
+                            isBackupHealthy: isBackupHealthy)
+    }
+
+    @MainActor
+    private func finish(passphrase: String,
+                        for account: WitlyCanonicalAccount,
+                        deviceID: String,
+                        recoveryState: @Sendable () -> SecureBackupRecoveryState,
+                        isVerifiedDevice: @Sendable () -> Bool,
+                        isBackupHealthy: @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
+        // Store the same validated high-entropy passphrase on normal completion and after
+        // interruption; the transient SDK-returned export key is never a competing value.
+        guard !passphrase.isEmpty, !Task.isCancelled, isVerifiedDevice(),
+              recoveryState() == .enabled, isBackupHealthy()
+        else { return .completedPendingVerification }
+        let code = WitlyRecoveryCode(rawValue: passphrase)
+        guard await persister.persist(code, for: account) == .persisted else { return .persistenceFailed }
+        do {
+            guard try codeStore.loadCode(for: account) == code else { return .persistenceFailed }
+        } catch {
+            return .persistenceFailed
+        }
+        guard !Task.isCancelled, isVerifiedDevice(), recoveryState() == .enabled, isBackupHealthy() else {
+            return .completedPendingVerification
+        }
+        storagePending.clearStoragePending(for: account.userID, deviceID: deviceID)
+        guard !storagePending.isStoragePending(for: account.userID, deviceID: deviceID) else {
+            return .persistenceFailed
+        }
+        // Retain the marker even on success. A temporarily missing sync item is not a new account.
+        return .completed
+    }
+
+    /// A fresh, high-entropy (256-bit), CSPRNG passphrase — `SecRandomCopyBytes`-backed, matching
+    /// this repo's existing convention for secret generation (see
+    /// `EncryptionKeyProvider`/`WitlyInstallationCredentialStore`). Hex-encoded so it's safe to pass
+    /// as a plain string to `Encryption.enableRecovery(passphrase:)` without further escaping.
+    nonisolated static func generateCSPRNGPassphrase() throws -> String {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)
+        guard status == errSecSuccess else { throw WitlyRecoveryCodeStoreError.writeFailed }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }
+}

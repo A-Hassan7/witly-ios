@@ -1,0 +1,161 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Foundation
+import Synchronization
+import Testing
+
+struct WitlyRecoveryBootstrapTests {
+    @Test
+    func resumesAnInterruptedAttemptWithoutEnablingAgain() async {
+        let fixture = RecoveryFixture()
+        let coordinator = fixture.coordinator()
+        let outcome = await fixture.run(coordinator)
+        #expect(outcome == .completed)
+        #expect(fixture.state.withLock { $0.enableCalls } == 0)
+        #expect(fixture.state.withLock { $0.recoverCalls } == 1)
+        #expect(fixture.state.withLock { $0.saved?.rawValue } == "staged-test-code")
+        #expect(!fixture.state.withLock { $0.pending })
+    }
+
+    @Test
+    func rejectsUnknownRemoteStateAndMismatchedStoredCode() async {
+        let fixture = RecoveryFixture()
+        fixture.state.withLock { $0.remote = .indeterminate }
+        let coordinator = fixture.coordinator()
+        #expect(await fixture.run(coordinator) == .blockedByAmbiguousPriorAttempt)
+
+        fixture.state.withLock {
+            $0.remote = .present
+            $0.saved = WitlyRecoveryCode(rawValue: "existing-test-code")
+        }
+        #expect(await fixture.run(coordinator) == .blockedByAmbiguousPriorAttempt)
+        #expect(fixture.state.withLock { $0.saved?.rawValue } == "existing-test-code")
+        #expect(fixture.state.withLock { $0.recoverCalls } == 0)
+        #expect(fixture.state.withLock { $0.enableCalls } == 0)
+        #expect(fixture.state.withLock { $0.pending })
+    }
+
+    @Test
+    func unverifiedOrNonFirstDeviceCannotResume() async {
+        let fixture = RecoveryFixture()
+        let coordinator = fixture.coordinator()
+        #expect(await fixture.run(coordinator, first: false) == .notEligible(.requiresFirstInstallProof))
+        #expect(await fixture.run(coordinator, verified: false) == .deviceNotVerified)
+        #expect(fixture.state.withLock { $0.recoverCalls } == 0)
+        #expect(fixture.state.withLock { $0.pending })
+    }
+
+    @Test
+    func unhealthyBackupKeepsPendingAndDoesNotSaveCode() async {
+        let fixture = RecoveryFixture()
+        let coordinator = fixture.coordinator()
+        #expect(await fixture.run(coordinator, healthy: false) == .completedPendingVerification)
+        #expect(fixture.state.withLock { $0.recoverCalls } == 1)
+        #expect(fixture.state.withLock { $0.saved } == nil)
+        #expect(fixture.state.withLock { $0.pending })
+    }
+
+    @Test
+    func relaunchCanResumeButCannotStartFreshRecovery() async {
+        let pending = RecoveryFixture()
+        let pendingCoordinator = pending.coordinator()
+        #expect(await pending.run(pendingCoordinator, first: false, resumeOnly: true) == .completed)
+        #expect(pending.state.withLock { $0.enableCalls } == 0)
+        #expect(pending.state.withLock { $0.recoverCalls } == 1)
+
+        let fresh = RecoveryFixture()
+        fresh.state.withLock {
+            $0.attempted = false
+            $0.pending = false
+            $0.remote = .absent
+            $0.recovery = .disabled
+        }
+        let freshCoordinator = fresh.coordinator()
+        #expect(await fresh.run(freshCoordinator, first: false, resumeOnly: true) == .notEligible(.requiresFirstInstallProof))
+        #expect(fresh.state.withLock { $0.enableCalls } == 0)
+        #expect(fresh.state.withLock { $0.recoverCalls } == 0)
+    }
+
+    @Test
+    func freshSetupSavesTheSamePassphraseThatInterruptedSetupUses() async {
+        let fixture = RecoveryFixture()
+        fixture.state.withLock {
+            $0.attempted = false
+            $0.pending = false
+            $0.remote = .absent
+            $0.recovery = .disabled
+        }
+        let coordinator = fixture.coordinator()
+        #expect(await fixture.run(coordinator) == .completed)
+        #expect(fixture.state.withLock { $0.enableCalls } == 1)
+        #expect(fixture.state.withLock { $0.recoverCalls } == 0)
+        #expect(fixture.state.withLock { $0.saved?.rawValue } == "staged-test-code")
+    }
+}
+
+private nonisolated final class RecoveryFixture: WitlyRecoveryPassphraseStaging, WitlyRecoveryStoragePendingIndicating,
+    WitlyRecoveryCodeStoring, WitlyMatrix4SDefaultKeyProbing, Sendable {
+    struct State: Sendable {
+        var remote = WitlyMatrix4SDefaultKeyRemoteState.present
+        var recovery = SecureBackupRecoveryState.enabled
+        var attempted = true
+        var pending = true
+        var saved: WitlyRecoveryCode?
+        var enableCalls = 0
+        var recoverCalls = 0
+    }
+
+    let state = Mutex(State())
+    private let account = WitlyCanonicalAccount(userID: "@review-\(UUID().uuidString):example.org", homeserverURL: "https://example.org")
+
+    @MainActor
+    func coordinator() -> WitlyRecoveryCodeBootstrapCoordinator {
+        WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { _ in
+            self.state.withLock {
+                $0.enableCalls += 1
+                $0.recovery = .enabled
+            }
+        }, recoverExisting: { passphrase in
+            guard passphrase == "staged-test-code" else { throw WitlyRecoveryCodeStoreError.conflict }
+            self.state.withLock { $0.recoverCalls += 1 }
+        }, remote4SDefaultKeyProbe: self, passphraseStaging: self, codeStore: self, storagePending: self)
+    }
+
+    @MainActor
+    func run(_ coordinator: WitlyRecoveryCodeBootstrapCoordinator, first: Bool = true, verified: Bool = true,
+             healthy: Bool = true, resumeOnly: Bool = false) async -> WitlyRecoveryCodeBootstrapOutcome {
+        await coordinator.attemptBootstrap(for: account, deviceID: "TEST-DEVICE", accessToken: "test-token",
+                                           isFirstInstallClaimed: first, resumeExistingOnly: resumeOnly,
+                                           recoveryState: { self.state.withLock { $0.recovery } },
+                                           isVerifiedDevice: { verified }, isBackupHealthy: { healthy })
+    }
+
+    func stagedPassphrase(for account: WitlyCanonicalAccount, deviceID: String) throws -> String? { "staged-test-code" }
+    func stagePassphraseIfNeeded(_ passphrase: String, for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseStageResult {
+        .alreadyStaged("staged-test-code")
+    }
+    func hasAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> Bool { state.withLock { $0.attempted } }
+    func claimAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseMarkerClaim {
+        state.withLock {
+            guard !$0.attempted else { return .duplicate }
+            $0.attempted = true
+            return .acquired
+        }
+    }
+    func clear(for account: WitlyCanonicalAccount, deviceID: String) throws { Issue.record("Attempt marker must stay set") }
+
+    func isStoragePending(for userID: String, deviceID: String) -> Bool { state.withLock { $0.pending } }
+    func markStoragePending(for userID: String, deviceID: String) throws { state.withLock { $0.pending = true } }
+    func clearStoragePending(for userID: String, deviceID: String) { state.withLock { $0.pending = false } }
+
+    func loadCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? { state.withLock { $0.saved } }
+    func saveCode(_ code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) throws { state.withLock { $0.saved = code } }
+
+    func fetchDefaultKeyRemoteState(homeserverURL: String, userID: String, accessToken: String) async -> WitlyMatrix4SDefaultKeyRemoteState {
+        state.withLock { $0.remote }
+    }
+}

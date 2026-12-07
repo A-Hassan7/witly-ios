@@ -28,6 +28,26 @@ nonisolated enum WitlyConfig {
         plistString("WitlySupabaseKey") ?? devSupabaseKey
     }
     
+    // MARK: - Sign-up provider capabilities
+    //
+    // Absent by default. Add the Info.plist key as a Boolean for a configured build.
+    // Apple and Microsoft use web OAuth; passkey has no implementation yet.
+    
+    /// Whether Apple's web OAuth provider is configured in Supabase.
+    static var isAppleSignInEnabled: Bool {
+        plistBool("WitlyAppleSignInEnabled")
+    }
+    
+    /// Whether Microsoft (Supabase "azure" provider) sign-in is fully configured.
+    static var isMicrosoftSignInEnabled: Bool {
+        plistBool("WitlyMicrosoftSignInEnabled")
+    }
+    
+    /// Whether to show the unavailable passkey row. This cannot enable authentication.
+    static var isPasskeySignInEnabled: Bool {
+        plistBool("WitlyPasskeySignInEnabled")
+    }
+    
     // MARK: - Dev fallbacks (Simulator-first; overridden by Info.plist in prod)
     
     // The backend API base for local dev. Points at the deployed control plane; override via
@@ -43,6 +63,11 @@ nonisolated enum WitlyConfig {
             return nil
         }
         return value
+    }
+    
+    /// Absent/unparseable defaults to `false` — a capability must be explicitly turned on.
+    private static func plistBool(_ key: String) -> Bool {
+        (Bundle.main.object(forInfoDictionaryKey: key) as? NSNumber)?.boolValue ?? false
     }
 }
 

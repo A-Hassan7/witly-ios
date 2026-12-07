@@ -96,7 +96,7 @@ target's `sources` already includes the whole `Sources` folder recursively).
 | Bridge identity classification | `ElementX/Sources/Witly/Element/WitlyBridgeIdentity.swift` | `WitlyBridgeIdentity.isBridgeGhost(userID:)` — recognises mautrix bridge ghost Matrix IDs by localpart prefix (`whatsapp_` today; add Meta/Instagram/Telegram prefixes here when those bridges ship). The single place bridge-ghost detection lives; nothing else hardcodes a `@whatsapp_` check. |
 | Encryption-authenticity suppression | `ElementX/Sources/Witly/Element/WitlyEncryptionAuthenticity.swift` | `EncryptionAuthenticity.witlyFiltered(senderID:)` + `EventBasedTimelineItemProtocol.witlyVisibleEncryptionAuthenticity` — hides the `mismatchedSender` shield for recognised bridge ghosts only (seam #17), leaving every other authenticity state and `properties.encryptionAuthenticity` itself untouched. |
 | Verification-state suppression | `ElementX/Sources/Witly/Element/WitlyVerificationState.swift` | `UserIdentityVerificationState.witlyEffective(for:identity:)` — forces `.notVerified` for recognised bridge ghosts across every verification-badge/violation surface (seam #18). |
-| Networking | `ElementX/Sources/Witly/Services/{WitlySession,SupabaseAuthService,SupabaseOAuthPresenter,AGChatAPIClient,WitlyProvisioning,WitlyBridgeConnectController,WitlyLog}.swift` | Supabase auth (Google OAuth via `ASWebAuthenticationSession` + email/phone OTP), AGChat control-plane client (provisioning + bridge/login endpoints), homeserver provisioning poll, WhatsApp bridge deploy/login helper. |
+| Networking | `ElementX/Sources/Witly/Services/{WitlySession,SupabaseAuthService,SupabaseOAuthPresenter,AGChatAPIClient,WitlyProvisioning,WitlyBridgeConnectController,WitlyLog}.swift` | Supabase auth: email/phone OTP + email/password sign-up and sign-in (`SupabaseAuthService`), and OAuth via `ASWebAuthenticationSession` (`SupabaseOAuthPresenter`) generalized over `WitlySupportedOAuthProvider` (Google/Apple/Microsoft — explicit Supabase provider IDs `google`/`apple`/`azure`); AGChat control-plane client (provisioning + bridge/login endpoints), homeserver provisioning poll, WhatsApp bridge deploy/login helper. |
 | Session restore | `ElementX/Sources/Witly/Element/{WitlySessionRestorer,WitlyCryptoIdentityStore}.swift` | Restores an AGChat-provisioned Matrix session into the Rust SDK via public `ClientFactory`/`UserSessionStore` APIs (no core edit); persists the local crypto identity per device ID so repeated onboarding runs reuse it instead of generating a fresh one each time (see seam #7's sibling bug fix history). |
 | First-install verification signal | `ElementX/Sources/Witly/Element/WitlyFirstInstallVerificationSignal.swift` | One-shot, purely in-memory (never persisted) handoff keyed by exact session object identity, written by `WitlyOnboardingFlowCoordinator.markIfGenuinelyVerifiedFirstInstall` (seam #21) and consumed exactly once by `OnboardingFlowCoordinator.init` (seam #20). Not itself trusted as proof — every consumer re-checks the live SDK verification state before acting. |
 | Onboarding UI | `ElementX/Sources/Witly/Onboarding/` (`WitlyOnboardingFlowCoordinator` + `Intro/`, `Auth/`, `Connect/`) | Intro (value-prop + video placeholder) → auth (Google/email/phone) → connect (WhatsApp bridge pairing state machine w/ country-code phone picker). Launched by seam #7. |
@@ -142,3 +142,56 @@ target's `sources` already includes the whole `Sources` folder recursively).
 Witly attaches primarily via `AppHooks` (Element's own fork-extension API, used internally for their
 commercial/enterprise builds — actively maintained, not a deprecated path). Where a hook doesn't reach
 (confirmed case-by-case, not assumed), a minimal core seam is added above instead.
+
+## Sign-up provider release checklist (Apple / Microsoft / Passkey)
+
+The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple and Microsoft as equal-weight rows
+next to Google, and conditionally shows Passkey — but each is gated behind an explicit `WitlyConfig`
+capability flag (`isAppleSignInEnabled`/`isMicrosoftSignInEnabled`/`isPasskeySignInEnabled`, read from
+Info.plist) that defaults to `false`. **As of this writing none of the three are enabled
+in Supabase** (confirmed by product) — flipping a flag on before the corresponding steps below are done
+will route users into OAuth that fails server-side (passkey remains unavailable regardless). This is the exact checklist for each:
+
+### Apple (`WitlyAppleSignInEnabled`)
+
+1. Supabase Dashboard → Authentication → Providers → Apple: configure the Services ID, Team ID, Key ID
+   and private key for a "Sign in with Apple" association, and add `witly://auth-callback` to the
+   Redirect URLs allow-list (same requirement Google already has, see the fork-configuration note
+   above).
+2. No new Xcode entitlement is required for this specific flow: `SupabaseOAuthPresenter.signIn(with:
+   .apple)` goes through Supabase's generic web `/auth/v1/authorize` redirect (`ASWebAuthenticationSession`),
+   the same mechanism Google already uses — not Apple's native `ASAuthorizationController`/
+   `com.apple.developer.applesignin` entitlement path. (A future switch to the native Apple API, if ever
+   wanted for a more native button, *would* need that entitlement — out of scope here.)
+3. Set the Boolean `WitlyAppleSignInEnabled` in the app Info.plist and its source `ElementX/SupportingFiles/target.yml` once step 1 is live.
+
+### Microsoft (`WitlyMicrosoftSignInEnabled`)
+
+1. Register an app in Microsoft Entra ID (Azure AD), add `https://<supabase-project>.supabase.co/auth/v1/callback`
+   as a redirect URI there.
+2. Supabase Dashboard → Authentication → Providers → Azure: configure the resulting Application
+   (client) ID + secret, then add `witly://auth-callback` to the Redirect URLs allow-list.
+3. Set the Boolean `WitlyMicrosoftSignInEnabled` in the same files once step 2 is live. `SupabaseOAuthPresenter.signIn(with:
+   .microsoft)` maps to Supabase's `azure` provider ID with an explicit `scopes=email` query parameter —
+   no app-side config beyond the flag.
+
+### Passkey (`WitlyPasskeySignInEnabled`)
+
+**Deliberately unwired, not a flag flip.** This repo's Supabase client is a handrolled Auth REST layer
+(`SupabaseAuthService`/`SupabaseOAuthPresenter`, no Supabase SDK dependency), and Supabase's passkey/WebAuthn
+support is documented as experimental in the Supabase Swift SDK; this app does not implement that ceremony. Flipping
+`WitlyPasskeySignInEnabled` today only reveals the chooser row; tapping it still routes to the honest
+"not available yet" explanation (`WitlyUnsupportedAuthProvider.passkey`) — **the row never performs a
+partial/faked ceremony**, and it never will until all of the following are true:
+
+1. Add the Supabase Swift SDK as a real `Package.swift` dependency (not done — out of scope for this
+   pass per explicit instruction not to add dependencies just to expose a button) and confirm it exposes
+   a passkey/WebAuthn registration + authentication API in a released (non-experimental) state, or an
+   explicitly-accepted experimental one.
+2. Register an associated domain (`webcredentials:<domain>`) for Witly and re-add the
+   `com.apple.developer.associated-domains` entitlement removed in the fork-configuration section above
+   (needs a paid Apple Developer account/team — `app.yml`'s `DEVELOPMENT_TEAM` must be set) — relying
+   party ID must match the Supabase project's configured RP ID.
+3. Configure the relying party on the Supabase project per Supabase's passkey setup docs.
+4. Only then flip `WitlyPasskeySignInEnabled` and replace the `.tappedUnsupportedProvider(.passkey)`
+   routing in `WitlyOnboardingAuthViewModel` with a real ceremony call.

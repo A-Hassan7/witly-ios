@@ -81,6 +81,23 @@ class SecureBackupController: SecureBackupControllerProtocol {
         })
     }
     
+    /// Check that the saved Witly credential still opens the current Matrix secret store.
+    /// Only called following device-owner authentication on the already-verified first device.
+    /// This imports existing secrets locally; it never resets, repairs or enables backup.
+    func canOpenWitlyRecovery(with code: WitlyRecoveryCode) async -> Bool {
+        guard encryption.verificationState() == .verified, encryption.recoveryState() == .enabled,
+              encryption.backupState() == .enabled, !Task.isCancelled else { return false }
+
+        do {
+            try await encryption.recover(recoveryKey: code.rawValue)
+            return !Task.isCancelled && encryption.verificationState() == .verified
+                && encryption.recoveryState() == .enabled && encryption.backupState() == .enabled
+        } catch {
+            // Do not expose the key or SDK error. The code may have been changed elsewhere.
+            return false
+        }
+    }
+
     func enable() async -> Result<Void, SecureBackupControllerError> {
         MXLog.info("Enabling secure backup")
         

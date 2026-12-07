@@ -33,6 +33,15 @@ nonisolated struct SupabaseAuthError: Error, Sendable {
     let status: Int
 }
 
+/// Result of an email + password sign-up attempt. See `SupabaseAuthService.signUpWithPassword`.
+nonisolated enum SupabaseSignUpOutcome: Sendable {
+    /// A session was established immediately (project auto-confirms new emails).
+    case session(SupabaseSession)
+    /// The account was created but needs email confirmation before a session exists; nothing has
+    /// been provisioned and no Matrix/backend work should start yet.
+    case confirmationRequired
+}
+
 /// Thin wrappers around the Supabase Auth REST API (no Supabase SDK), ported 1:1 from the web fork's
 /// `supabaseAuth.ts`. Google OAuth is handled separately by `SupabaseOAuthSession`
 /// (`ASWebAuthenticationSession`); this type covers email/phone OTP + the token lifecycle.
@@ -63,8 +72,8 @@ nonisolated struct SupabaseAuthService: Sendable {
     // MARK: - Email magic-link / OTP
     
     /// Send a passwordless email OTP (also creates the account on first use).
-    func sendEmailOTP(email: String, redirectTo: String?) async throws {
-        var body: [String: Any] = ["email": email, "create_user": true]
+    func sendEmailOTP(email: String, redirectTo: String?, createUser: Bool) async throws {
+        var body: [String: Any] = ["email": email, "create_user": createUser]
         if let redirectTo {
             body["options"] = ["email_redirect_to": redirectTo]
         }
@@ -75,10 +84,51 @@ nonisolated struct SupabaseAuthService: Sendable {
         try await postForSession("/auth/v1/verify", body: ["type": "email", "email": email, "token": token])
     }
     
+    // MARK: - Email + password
+    
+    /// Creates an account with an email + password, mirroring `POST /auth/v1/signup`.
+    ///
+    /// Supabase's response shape is the *only* reliable signal for which branch happened (the HTTP
+    /// status is 200 either way): when the project requires email confirmation the response is a
+    /// bare user object with **no** `access_token`, and no session is established yet; when
+    /// confirmation isn't required (or the project auto-confirms), the response carries a full
+    /// session, same shape as the OTP/OAuth flows.
+    ///
+    /// The password is sent exactly once, directly to this configured Supabase endpoint over HTTPS,
+    /// and is never logged, persisted or returned — only the resulting outcome is.
+    func signUpWithPassword(email: String, password: String) async throws -> SupabaseSignUpOutcome {
+        let data = try await post("/auth/v1/signup", body: ["email": email, "password": password])
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw SupabaseAuthError(message: "Invalid signup response", status: -1)
+        }
+        let decoder = JSONDecoder()
+        if object["access_token"] != nil {
+            let session = try decoder.decode(SupabaseSession.self, from: data)
+            guard !session.accessToken.isEmpty, !session.refreshToken.isEmpty else {
+                throw SupabaseAuthError(message: "Invalid signup session", status: -1)
+            }
+            return .session(session)
+        }
+        _ = try decoder.decode(SupabaseUser.self, from: data)
+        return .confirmationRequired
+    }
+    
+    /// Signs in an existing account with email + password, mirroring
+    /// `POST /auth/v1/token?grant_type=password`. Unlike `signUpWithPassword`, this never creates an
+    /// account — a non-existent email or wrong password both surface as the same generic
+    /// `SupabaseAuthError` (400/401), deliberately not distinguished so sign-in failures never leak
+    /// which emails are registered.
+    ///
+    /// The password is sent exactly once, directly to this configured Supabase endpoint over HTTPS,
+    /// and is never logged, persisted or returned.
+    func signInWithPassword(email: String, password: String) async throws -> SupabaseSession {
+        try await postForSession("/auth/v1/token?grant_type=password", body: ["email": email, "password": password])
+    }
+
     // MARK: - Phone / SMS OTP (account sign-in — NOT the WhatsApp pairing flow)
     
-    func sendPhoneOTP(phone: String) async throws {
-        try await postVoid("/auth/v1/otp", body: ["phone": phone, "create_user": true])
+    func sendPhoneOTP(phone: String, createUser: Bool) async throws {
+        try await postVoid("/auth/v1/otp", body: ["phone": phone, "create_user": createUser])
     }
     
     func verifyPhoneOTP(phone: String, token: String) async throws -> SupabaseSession {

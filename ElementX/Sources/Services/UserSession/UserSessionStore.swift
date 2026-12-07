@@ -142,7 +142,10 @@ class UserSessionStore: UserSessionStoreProtocol {
             
             Task(priority: .low) { await appHooks.remoteSettingsHook.updateCache(using: client) }
             
-            return try await .success(setupProxyForClient(client))
+            let clientProxy = try await setupProxyForClient(client)
+            // Resume only this verified device's own interrupted Witly recovery setup.
+            await WitlySessionRestorer.resumePendingRecovery(client: client, expectedSession: credentials.restorationToken.session)
+            return .success(clientProxy)
         } catch UserSessionStoreError.failedSettingUpClientProxy(let error) {
             // If this has failed, there is likely something wrong with the creation of the sync service
             // There is nothing we can do, but at the same time we don't want the user to the get logged out

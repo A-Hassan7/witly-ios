@@ -78,8 +78,10 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         let coordinator = WitlyOnboardingIntroCoordinator()
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
-            case .getStarted, .signIn:
-                self?.presentAuth()
+            case .getStarted:
+                self?.presentAuth(intent: .signUp)
+            case .signIn:
+                self?.presentAuth(intent: .signIn)
             }
         }
         .store(in: &cancellables)
@@ -87,9 +89,10 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.setRootCoordinator(coordinator)
     }
     
-    private func presentAuth() {
+    private func presentAuth(intent: WitlyOnboardingAuthIntent) {
         let authParameters = WitlyOnboardingAuthCoordinatorParameters(witlySession: witlySession,
-                                                                      presentationAnchor: parameters.presentationAnchor)
+                                                                      presentationAnchor: parameters.presentationAnchor,
+                                                                      intent: intent)
         let coordinator = WitlyOnboardingAuthCoordinator(parameters: authParameters)
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {

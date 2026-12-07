@@ -22,6 +22,7 @@ enum SecureBackupScreenCoordinatorAction {
 
 final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     private var viewModel: SecureBackupScreenViewModelProtocol
+    private let clientProxy: ClientProxyProtocol
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -31,6 +32,7 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: SecureBackupScreenCoordinatorParameters) {
+        clientProxy = parameters.clientProxy
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
                                                 chatBackupDetailsURL: parameters.appSettings.chatBackupDetailsURL)
@@ -51,6 +53,6 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(SecureBackupScreen(context: viewModel.context))
+        AnyView(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy))
     }
 }

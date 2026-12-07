@@ -31,19 +31,25 @@ struct WitlySessionRestorer {
     private let cryptoIdentityStore: WitlyCryptoIdentityStore
     private let appSettings: AppSettings
     private let appHooks: AppHooks
+    private let recoveryBootstrapVerificationTimeout: Duration
+    private let recoveryBootstrapVerificationPollInterval: Duration
     
     init(userSessionStore: UserSessionStoreProtocol,
          appSettings: AppSettings,
          appHooks: AppHooks,
          clientFactory: ClientFactoryProtocol = ClientFactory(),
          encryptionKeyProvider: EncryptionKeyProviderProtocol = EncryptionKeyProvider(),
-         cryptoIdentityStore: WitlyCryptoIdentityStore = WitlyCryptoIdentityStore()) {
+         cryptoIdentityStore: WitlyCryptoIdentityStore = WitlyCryptoIdentityStore(),
+         recoveryBootstrapVerificationTimeout: Duration = .seconds(3),
+         recoveryBootstrapVerificationPollInterval: Duration = .milliseconds(150)) {
         self.userSessionStore = userSessionStore
         self.appSettings = appSettings
         self.appHooks = appHooks
         self.clientFactory = clientFactory
         self.encryptionKeyProvider = encryptionKeyProvider
         self.cryptoIdentityStore = cryptoIdentityStore
+        self.recoveryBootstrapVerificationTimeout = recoveryBootstrapVerificationTimeout
+        self.recoveryBootstrapVerificationPollInterval = recoveryBootstrapVerificationPollInterval
     }
     
     func restore(credentials: WitlyInstallationMatrixCredentials) async -> Result<UserSessionProtocol, WitlySessionRestoreError> {
@@ -84,6 +90,14 @@ struct WitlySessionRestorer {
             
             switch await userSessionStore.userSession(for: client, sessionDirectories: sessionDirectories, passphrase: passphrase) {
             case .success(let userSession):
+                // Persist the Matrix session before any remote recovery mutation. Otherwise a
+                // force-quit after the recovery write could leave no session to resume on launch.
+                if credentials.isFirstInstall,
+                   let saved = try? userSessionStore.clientSessionDelegate.retrieveSessionFromKeychain(userId: credentials.userID),
+                   saved.userId == credentials.userID, saved.deviceId == credentials.deviceID,
+                   saved.accessToken == credentials.accessToken {
+                    await attemptRecoveryBootstrap(client: client, credentials: credentials)
+                }
                 WitlyLog.info("Provisioned session restored; user session ready")
                 return .success(userSession)
             case .failure(let error):
@@ -93,6 +107,108 @@ struct WitlySessionRestorer {
         } catch {
             WitlyLog.error("Failed restoring provisioned session: \(error)")
             return .failure(.failedRestoringSession(error))
+        }
+    }
+    
+    // MARK: - Recovery bootstrap
+    
+    /// Attempts the account's P1 recovery-code bootstrap using the pinned raw SDK surface directly
+    /// off `client` (`MatrixRustSDK.ClientProtocol`/`Encryption`) — never through
+    /// `ClientProxy`/`SecureBackupControllerProtocol`, and never the `generateRecoveryKey` wrapper
+    /// (see `WitlyRecoveryCodeBootstrapCoordinator`'s doc comment for why). Best-effort: any
+    /// non-`.completed` outcome is logged (never the passphrase/recovery key themselves — the
+    /// outcome enum carries no secret material) and never fails session restore itself — recovery
+    /// bootstrap is strictly additive to a successful login.
+    private func attemptRecoveryBootstrap(client: ClientProtocol, credentials: WitlyInstallationMatrixCredentials) async {
+        let encryption = client.encryption()
+        let account = WitlyCanonicalAccount(userID: credentials.userID, homeserverURL: credentials.homeserverURL)
+        
+        guard await Self.waitForVerifiedDevice(encryption: encryption,
+                                               timeout: recoveryBootstrapVerificationTimeout,
+                                               pollInterval: recoveryBootstrapVerificationPollInterval) else { return }
+        
+        let coordinator = Self.recoveryCoordinator(encryption: encryption, allowsInitialSetup: true)
+        
+        let outcome = await coordinator.attemptBootstrap(for: account,
+                                                         deviceID: credentials.deviceID,
+                                                         accessToken: credentials.accessToken,
+                                                         isFirstInstallClaimed: credentials.isFirstInstall,
+                                                         recoveryState: { Self.mapRecoveryState(encryption.recoveryState()) },
+                                                         isVerifiedDevice: { encryption.verificationState() == .verified },
+                                                         isBackupHealthy: { encryption.backupState() == .enabled })
+        WitlyLog.info("Witly recovery-code bootstrap attempt finished with outcome: \(outcome)")
+    }
+    
+    /// A normal relaunch may only reconcile a pending, durable first-device attempt. It may
+    /// never generate recovery material, provision a new device, or rotate any existing key.
+    static func resumePendingRecovery(client: ClientProtocol, expectedSession: Session) async {
+        let indicator = WitlyRecoveryStoragePendingIndicatorStore()
+        guard indicator.isStoragePending(for: expectedSession.userId, deviceID: expectedSession.deviceId),
+              let session = try? client.session(),
+              session.userId == expectedSession.userId,
+              session.deviceId == expectedSession.deviceId,
+              !session.deviceId.isEmpty, !session.accessToken.isEmpty
+        else { return }
+        let account = WitlyCanonicalAccount(userID: session.userId, homeserverURL: session.homeserverUrl)
+        guard (try? WitlyRecoveryPassphraseStagingStore().hasAttemptedMarker(for: account, deviceID: session.deviceId)) == true
+        else { return }
+
+        let encryption = client.encryption()
+        guard await waitForVerifiedDevice(encryption: encryption, timeout: .seconds(3), pollInterval: .milliseconds(150))
+        else { return }
+        let coordinator = recoveryCoordinator(encryption: encryption, allowsInitialSetup: false)
+        let outcome = await coordinator.attemptBootstrap(for: account,
+                                                         deviceID: session.deviceId,
+                                                         accessToken: session.accessToken,
+                                                         isFirstInstallClaimed: false,
+                                                         resumeExistingOnly: true,
+                                                         recoveryState: { Self.mapRecoveryState(encryption.recoveryState()) },
+                                                         isVerifiedDevice: { encryption.verificationState() == .verified },
+                                                         isBackupHealthy: { encryption.backupState() == .enabled })
+        WitlyLog.info("Witly pending recovery retry finished: \(outcome)")
+    }
+
+    private static func recoveryCoordinator(encryption: Encryption, allowsInitialSetup: Bool) -> WitlyRecoveryCodeBootstrapCoordinator {
+        WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
+            guard allowsInitialSetup else { throw WitlyRecoveryCodeStoreError.conflict }
+            _ = try await encryption.enableRecovery(waitForBackupsToUpload: false,
+                                                    passphrase: passphrase,
+                                                    progressListener: SDKListener.onMainActor { _ in })
+        }, recoverExisting: { passphrase in
+            try await encryption.recover(recoveryKey: passphrase)
+        })
+    }
+
+    /// Bounded, clock-based poll for this freshly-restored session's own cross-signing bootstrap
+    /// (`ClientFactory`'s `autoEnableCrossSigning(true)`) to settle on `.verified` — mirrors
+    /// `WitlyOnboardingFlowCoordinator.markIfGenuinelyVerifiedFirstInstall`'s bounded wait, but reads
+    /// the raw `Encryption.verificationState()` directly rather than waiting for a UI publisher.
+    private static func waitForVerifiedDevice(encryption: Encryption, timeout: Duration, pollInterval: Duration) async -> Bool {
+        let deadline = ContinuousClock.now.advanced(by: timeout)
+        
+        while ContinuousClock.now < deadline {
+            if Task.isCancelled {
+                return false
+            }
+            if encryption.verificationState() == .verified {
+                return true
+            }
+            try? await Task.sleep(for: pollInterval)
+        }
+        
+        return encryption.verificationState() == .verified
+    }
+    
+    /// Maps the raw SDK's `RecoveryState` to `SecureBackupRecoveryState` identically to
+    /// `SecureBackupController`'s own listener mapping (`.settingUp` is never produced here — it's
+    /// only ever set locally by a progress listener mid-`enableRecovery` call, not a state the raw
+    /// SDK itself reports from `recoveryState()`).
+    private nonisolated static func mapRecoveryState(_ state: RecoveryState) -> SecureBackupRecoveryState {
+        switch state {
+        case .unknown: .unknown
+        case .enabled: .enabled
+        case .disabled: .disabled
+        case .incomplete: .incomplete
         }
     }
 }

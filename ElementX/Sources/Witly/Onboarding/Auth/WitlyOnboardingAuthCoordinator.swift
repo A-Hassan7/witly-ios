@@ -9,6 +9,9 @@ import SwiftUI
 struct WitlyOnboardingAuthCoordinatorParameters {
     let witlySession: WitlySession
     let presentationAnchor: UIWindow
+    /// Whether the user tapped "Get started" or "Sign in" on the intro screen — see
+    /// `WitlyOnboardingAuthIntent`.
+    let intent: WitlyOnboardingAuthIntent
 }
 
 enum WitlyOnboardingAuthCoordinatorAction {
@@ -26,7 +29,8 @@ final class WitlyOnboardingAuthCoordinator: CoordinatorProtocol {
     
     init(parameters: WitlyOnboardingAuthCoordinatorParameters) {
         viewModel = WitlyOnboardingAuthViewModel(witlySession: parameters.witlySession,
-                                                 presentationAnchor: parameters.presentationAnchor)
+                                                 presentationAnchor: parameters.presentationAnchor,
+                                                 intent: parameters.intent)
     }
     
     func start() {

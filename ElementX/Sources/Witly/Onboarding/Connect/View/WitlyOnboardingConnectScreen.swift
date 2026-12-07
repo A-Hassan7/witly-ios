@@ -5,6 +5,7 @@
 
 import Compound
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// The connect step of onboarding: picker (WhatsApp today, others "coming soon") → preparing →
 /// phone entry → pairing code → connected. Mirrors the web fork's `ConnectDialog`.
@@ -253,9 +254,8 @@ struct WitlyOnboardingConnectScreen: View {
                         .foregroundColor(.compound.textCriticalPrimary)
                         .multilineTextAlignment(.center)
                 } else if let code = context.viewState.pairingCode {
-                    Text(code)
-                        .font(.system(.largeTitle, design: .monospaced).bold())
-                        .foregroundColor(.compound.textActionAccent)
+                    WitlyWhatsAppPairingCodeButton(code: code)
+                        .id(code)
                     HStack(spacing: 8) {
                         ProgressView()
                         Text("Waiting for your phone…")
@@ -296,6 +296,50 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .finish)
             }
             .buttonStyle(.compound(.primary))
+        }
+    }
+}
+
+private struct WitlyWhatsAppPairingCodeButton: View {
+    let code: String
+
+    @State private var lastCopiedAt: Date?
+
+    var body: some View {
+        Button {
+            // Temporary and local only: this code is used to link a WhatsApp account.
+            UIPasteboard.general.setItems(
+                [[UTType.utf8PlainText.identifier: code]],
+                options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)]
+            )
+            lastCopiedAt = Date()
+            AccessibilityNotification.Announcement("Pairing code copied").post()
+        } label: {
+            VStack(spacing: 4) {
+                Text(code)
+                    .font(.system(.largeTitle, design: .monospaced).bold())
+                    .foregroundColor(.compound.textActionAccent)
+                    .multilineTextAlignment(.center)
+                Label(lastCopiedAt == nil ? "Tap to copy" : "Copied", systemImage: lastCopiedAt == nil ? "doc.on.doc" : "checkmark")
+                    .font(.compound.bodySM)
+                    .foregroundColor(.compound.textSecondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Copy WhatsApp pairing code")
+        .accessibilityValue(code)
+        .accessibilityIdentifier("witlyCopyWhatsAppPairingCode")
+        .task(id: lastCopiedAt) {
+            guard lastCopiedAt != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(2))
+                lastCopiedAt = nil
+            } catch is CancellationError {
+                // A newer tap or moving away cancels the old confirmation.
+            } catch { }
         }
     }
 }

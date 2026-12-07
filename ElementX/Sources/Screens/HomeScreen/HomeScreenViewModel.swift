@@ -66,7 +66,18 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .sink { [weak self] securityState in
                 guard let self else { return }
                 
+                let client = userSession.clientProxy
+                if let deviceID = client.deviceID,
+                   WitlyRecoveryStoragePendingIndicatorStore().isStoragePending(for: client.userID, deviceID: deviceID) {
+                    // An interrupted Witly attempt must not offer paths that could reset or
+                    // rotate the remote key, regardless of the SDK's current snapshot.
+                    state.securityBannerMode = .show(.witlyStoragePending)
+                    return
+                }
+
                 switch securityState.recoveryState {
+                case .enabled:
+                    state.securityBannerMode = .none
                 case .disabled:
                     if !state.securityBannerMode.isDismissed {
                         state.securityBannerMode = .show(.setUpRecovery)

@@ -11,7 +11,7 @@ import Compound
 import SwiftUI
 
 struct HomeScreenRecoveryKeyConfirmationBanner: View {
-    enum State { case setUpRecovery, recoveryOutOfSync }
+    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending }
     let state: State
     var context: HomeScreenViewModel.Context
     
@@ -19,6 +19,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         switch state {
         case .setUpRecovery: L10n.bannerSetUpRecoveryTitle
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerTitle
+        case .witlyStoragePending: "Recovery setup isn’t finished"
         }
     }
     
@@ -26,20 +27,23 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         switch state {
         case .setUpRecovery: L10n.bannerSetUpRecoveryContent
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerMessage
+        case .witlyStoragePending: "Witly hasn’t confirmed that your recovery code is saved. Don’t rely on this device to recover chats yet."
         }
     }
     
-    var actionTitle: String {
+    var actionTitle: String? {
         switch state {
         case .setUpRecovery: L10n.bannerSetUpRecoverySubmit
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerPrimaryButtonTitle
+        case .witlyStoragePending: nil
         }
     }
     
-    var primaryAction: HomeScreenViewAction {
+    var primaryAction: HomeScreenViewAction? {
         switch state {
         case .setUpRecovery: .setupRecovery
         case .recoveryOutOfSync: .confirmRecoveryKey
+        case .witlyStoragePending: nil
         }
     }
     
@@ -80,15 +84,17 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
     
     var buttons: some View {
         VStack(spacing: 16) {
-            Button {
-                context.send(viewAction: primaryAction)
-            } label: {
-                Text(actionTitle)
-                    .frame(maxWidth: .infinity)
+            if let actionTitle, let primaryAction {
+                Button {
+                    context.send(viewAction: primaryAction)
+                } label: {
+                    Text(actionTitle)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.compound(.primary, size: .medium))
+                .accessibilityIdentifier(A11yIdentifiers.homeScreen.recoveryKeyConfirmationBannerContinue)
             }
-            .buttonStyle(.compound(.primary, size: .medium))
-            .accessibilityIdentifier(A11yIdentifiers.homeScreen.recoveryKeyConfirmationBannerContinue)
-            
+
             if state == .recoveryOutOfSync {
                 Button {
                     context.send(viewAction: .resetEncryption)
