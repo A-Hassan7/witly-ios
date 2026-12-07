@@ -146,10 +146,10 @@ commercial/enterprise builds — actively maintained, not a deprecated path). Wh
 
 ## Sign-up provider release checklist (Apple / Microsoft / Passkey)
 
-The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple and Microsoft as equal-weight rows
-next to Google, and conditionally shows Passkey — but each is gated behind an explicit `WitlyConfig`
-capability flag (`isAppleSignInEnabled`/`isMicrosoftSignInEnabled`/`isPasskeySignInEnabled`, read from
-Info.plist) that defaults to `false`. **As of this writing none of the three are enabled
+The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple, Microsoft and Passkey as rows, but
+Apple and Microsoft are each gated behind an explicit `WitlyConfig` capability flag
+(`isAppleSignInEnabled`/`isMicrosoftSignInEnabled`, read from Info.plist) that defaults to `false`;
+Passkey has no flag and is always dimmed. **As of this writing none of the three are enabled
 in Supabase** (confirmed by product) — flipping a flag on before the corresponding steps below are done
 will route users into OAuth that fails server-side (passkey remains unavailable regardless). This is the exact checklist for each:
 
@@ -176,12 +176,12 @@ will route users into OAuth that fails server-side (passkey remains unavailable 
    .microsoft)` maps to Supabase's `azure` provider ID with an explicit `scopes=email` query parameter —
    no app-side config beyond the flag.
 
-### Passkey (`WitlyPasskeySignInEnabled`)
+### Passkey
 
-**Deliberately unwired, not a flag flip.** This repo's Supabase client is a handrolled Auth REST layer
+**Deliberately unwired.** This repo's Supabase client is a handrolled Auth REST layer
 (`SupabaseAuthService`/`SupabaseOAuthPresenter`, no Supabase SDK dependency), and Supabase's passkey/WebAuthn
-support is documented as experimental in the Supabase Swift SDK; this app does not implement that ceremony. Flipping
-`WitlyPasskeySignInEnabled` today only reveals the chooser row; tapping it still routes to the honest
+support is documented as experimental in the Supabase Swift SDK; this app does not implement that ceremony. The
+chooser row is always shown, dimmed; tapping it routes to the honest
 "not available yet" explanation (`WitlyUnsupportedAuthProvider.passkey`) — **the row never performs a
 partial/faked ceremony**, and it never will until all of the following are true:
 
@@ -194,7 +194,7 @@ partial/faked ceremony**, and it never will until all of the following are true:
    (needs a paid Apple Developer account/team — `app.yml`'s `DEVELOPMENT_TEAM` must be set) — relying
    party ID must match the Supabase project's configured RP ID.
 3. Configure the relying party on the Supabase project per Supabase's passkey setup docs.
-4. Only then flip `WitlyPasskeySignInEnabled` and replace the `.tappedUnsupportedProvider(.passkey)`
+4. Only then mark the row available and replace the `.tappedUnsupportedProvider(.passkey)`
    routing in `WitlyOnboardingAuthViewModel` with a real ceremony call.
 
 ## Auth chooser: cards, brand marks and layout
@@ -205,17 +205,20 @@ locally with Compound colour tokens (`bgCanvasDefault`, `bgSubtleSecondary` when
 `borderInteractiveSecondary`, `textPrimary`/`textDisabled`, `iconSecondary`) and Compound fonts. Intent:
 
 - Order: Google, Apple, Microsoft (centered icon + name), a small "or" divider, then Email & password,
-  Mobile number and (flag-gated) Passkey as leading-icon rows with chevrons. Options stay collapsed.
+  Mobile number and Passkey as leading-icon rows with chevrons. Options stay collapsed.
 - Chooser is one scrollable column in `FullscreenDialog`'s main content (empty bottom content, so no pinned
   gap): 20pt gutters via `horizontalPadding: 20`, a left-aligned "✨ Witly" wordmark
   (`WitlyOnboardingBrandLabel`, shared with the intro screen), title/subtitle, then the cards with a 24pt
-  gap. Form modes keep the centered header, default padding and Back button.
+  gap. Form modes keep the default padding; the header and form are one vertically centered block with no
+  bottom Back button — the navigation bar's back button returns from a form to the chooser (not the intro),
+  and the chooser and forms swap with a horizontal slide transition.
 - Min height 52pt (scaled with Dynamic Type), 8pt stack gap, 24pt icon slot, chevron flips for RTL.
 - The tap target is the whole card (`contentShape` applied after sizing), including blank trailing space.
   Accessibility IDs (`witly*ProviderRow`, `witlyEmailPasswordRow`, ...) are unchanged.
-- Marks: Google `WitlyGoogleMark` (stock iOS artwork, 20pt, cropped only — not resized or recoloured) and
-  Microsoft `WitlyMicrosoftMark` (original four-colour mark, drawn at 22pt, never dimmed even when unavailable —
-  the muted title and "Not available yet" status signal that) live in `Assets.xcassets`;
+- Marks: Google `WitlyGoogleMark` (vector SVG with a transparent background, 20pt) and
+  Microsoft `WitlyMicrosoftMark` (original four-colour mark, drawn at 22pt) live in `Assets.xcassets`;
+  unavailable cards are dimmed to 50% opacity as a whole (no status text; VoiceOver still reads
+  "Not available yet" as the hint);
   Apple uses the system `apple.logo` SF Symbol (22pt, adaptive black/white). No letter icons or runtime assets.
 - Provenance: <https://developers.google.com/identity/branding-guidelines> and
   <https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps>.

@@ -73,11 +73,9 @@ enum WitlyOnboardingAuthMode: Equatable {
 struct WitlyAuthCapabilities: Equatable {
     var isAppleSignInEnabled = false
     var isMicrosoftSignInEnabled = false
-    var isPasskeySignInEnabled = false
     
     static let current = WitlyAuthCapabilities(isAppleSignInEnabled: WitlyConfig.isAppleSignInEnabled,
-                                               isMicrosoftSignInEnabled: WitlyConfig.isMicrosoftSignInEnabled,
-                                               isPasskeySignInEnabled: WitlyConfig.isPasskeySignInEnabled)
+                                               isMicrosoftSignInEnabled: WitlyConfig.isMicrosoftSignInEnabled)
 }
 
 struct WitlyOnboardingAuthViewState: BindableState {

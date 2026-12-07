@@ -5,8 +5,11 @@
   },
   "images": [
     {
-      "filename": "google.png",
+      "filename": "google.svg",
       "idiom": "universal"
     }
-  ]
+  ],
+  "properties": {
+    "preserves-vector-representation": true
+  }
 }

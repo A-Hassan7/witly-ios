@@ -27,46 +27,36 @@ struct WitlyAuthChoiceCard: View {
     let title: String
     let icon: Icon
     let layout: Layout
-    /// A short status shown when the card can't sign in yet, e.g. "Not available yet".
-    var unavailableStatus: String?
+    /// Unavailable cards are only dimmed; tapping one still explains why it can't sign in yet.
+    var isAvailable = true
     var accessibilityHint = ""
     let action: () -> Void
-    
-    private var isAvailable: Bool {
-        unavailableStatus == nil
-    }
     
     var body: some View {
         Button(action: action) {
             label
         }
         .buttonStyle(WitlyAuthChoiceCardButtonStyle())
-        .foregroundColor(isAvailable ? .compound.textPrimary : .compound.textDisabled)
+        .foregroundColor(.compound.textPrimary)
+        .opacity(isAvailable ? 1 : 0.5)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(title)
-        .accessibilityHint(unavailableStatus ?? accessibilityHint)
+        .accessibilityHint(isAvailable ? accessibilityHint : "Not available yet")
     }
     
     @ViewBuilder
     private var label: some View {
         switch layout {
         case .provider:
-            VStack(spacing: 2) {
-                HStack(spacing: 8) {
-                    WitlyAuthChoiceIcon(icon: icon)
-                    Text(title)
-                        .font(.compound.bodyLGSemibold)
-                }
-                if let unavailableStatus {
-                    Text(unavailableStatus)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textSecondary)
-                }
+            HStack(alignment: .center, spacing: 8) {
+                WitlyAuthChoiceIcon(icon: icon)
+                Text(title)
+                    .font(.compound.bodyLGSemibold)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
         case .entry:
-            HStack(spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
                 WitlyAuthChoiceIcon(icon: icon)
                 Text(title)
                     .font(.compound.bodyLGSemibold)
@@ -150,7 +140,7 @@ struct WitlyAuthChoiceCard_Previews: PreviewProvider, TestablePreview {
     static var previews: some View {
         VStack(spacing: 8) {
             WitlyAuthChoiceCard(title: "Continue with Google", icon: .google, layout: .provider) { }
-            WitlyAuthChoiceCard(title: "Continue with Apple", icon: .apple, layout: .provider, unavailableStatus: "Not available yet") { }
+            WitlyAuthChoiceCard(title: "Continue with Apple", icon: .apple, layout: .provider, isAvailable: false) { }
             WitlyAuthChoiceCard(title: "Continue with Microsoft", icon: .microsoft, layout: .provider) { }
             WitlyAuthChoiceCard(title: "Email & password", icon: .system("envelope"), layout: .entry) { }
         }

@@ -10,26 +10,48 @@ import SwiftUI
 /// against Supabase. The chooser (`WitlyOnboardingAuthMode.chooser`) shows three equal-weight,
 /// native-styled provider rows (Google/Apple/Microsoft) followed by "Email & password" and "Mobile
 /// number" entries that only open their dedicated forms once tapped — nothing is submitted from the
-/// chooser itself. Passkey is only shown at all once `WitlyConfig.isPasskeySignInEnabled` is true
-/// (see `WitlyUnsupportedAuthProvider.passkey`); Apple/Microsoft are always shown, but render an
-/// honest, accessible "not available yet" status instead of initiating a sign-in while their
-/// respective capability flag is off — tapping either explains exactly why rather than silently
-/// doing nothing or falling back to another provider.
+/// chooser itself. Apple, Microsoft and Passkey are always shown; while unavailable they're only
+/// dimmed, and tapping one explains exactly why rather than silently doing nothing or falling back
+/// to another provider. Once a form is open, the navigation bar's back button returns to the
+/// chooser (not the intro) — see `goBack` in the view model.
 struct WitlyOnboardingAuthScreen: View {
     @Bindable var context: WitlyOnboardingAuthViewModel.Context
     
+    private var isChooser: Bool {
+        context.viewState.mode == .chooser
+    }
+    
     var body: some View {
-        Group {
-            if context.viewState.mode == .chooser {
+        ZStack {
+            if isChooser {
                 chooserDialog
+                    .transition(.move(edge: .leading))
             } else {
                 formDialog
+                    .transition(.move(edge: .trailing))
             }
         }
+        .animation(.easeInOut(duration: 0.3), value: isChooser)
+        .clipped()
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
         .disabled(context.viewState.isLoading)
         .interactiveDismissDisabled()
+        .navigationBarBackButtonHidden(!isChooser)
+        .toolbar {
+            if !isChooser {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button {
+                        context.send(viewAction: .goBack)
+                    } label: {
+                        Image(systemName: "chevron.backward")
+                            .fontWeight(.semibold)
+                    }
+                    .accessibilityLabel(L10n.actionBack)
+                    .accessibilityIdentifier("witlyAuthBackButton")
+                }
+            }
+        }
         .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
                                share: { context.send(viewAction: .shareDiagnostics) },
                                dismiss: { context.send(viewAction: .dismissDiagnostics) })
@@ -52,21 +74,24 @@ struct WitlyOnboardingAuthScreen: View {
         }
     }
     
+    // Header and form sit together as one block, vertically centered (scrolls if it overflows).
     private var formDialog: some View {
-        FullscreenDialog {
-            header(alignment: .center)
-        } bottomContent: {
-            VStack(spacing: 16) {
-                errorLabel
-                content
-                loadingIndicator
-                
-                Button(L10n.actionBack) {
-                    context.send(viewAction: .goBack)
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 24) {
+                    header(alignment: .center)
+                    VStack(spacing: 16) {
+                        errorLabel
+                        content
+                        loadingIndicator
+                    }
                 }
-                .buttonStyle(.compound(.tertiary, size: .small))
-                .accessibilityIdentifier("witlyAuthBackButton")
+                .readableFrame()
+                .padding(.horizontal, 16)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollDismissesKeyboard(.interactively)
         }
     }
     
@@ -147,8 +172,8 @@ struct WitlyOnboardingAuthScreen: View {
     
     private var chooserContent: some View {
         VStack(spacing: 16) {
-            // A disabled provider never fakes a tap action: it shows an honest "Not available yet"
-            // status and routes to the capability-gated explanation instead of signing in.
+            // A disabled provider never fakes a tap action: it's only dimmed, and tapping it routes
+            // to the capability-gated explanation instead of signing in.
             VStack(spacing: 8) {
                 WitlyAuthChoiceCard(title: "Continue with Google", icon: .google, layout: .provider,
                                     accessibilityHint: "Signs in with your Google account") {
@@ -157,14 +182,14 @@ struct WitlyOnboardingAuthScreen: View {
                 .accessibilityIdentifier("witlyGoogleProviderRow")
                 
                 WitlyAuthChoiceCard(title: "Continue with Apple", icon: .apple, layout: .provider,
-                                    unavailableStatus: context.viewState.capabilities.isAppleSignInEnabled ? nil : "Not available yet",
+                                    isAvailable: context.viewState.capabilities.isAppleSignInEnabled,
                                     accessibilityHint: "Signs in with your Apple account") {
                     context.send(viewAction: .continueWithApple)
                 }
                 .accessibilityIdentifier("witlyAppleProviderRow")
                 
                 WitlyAuthChoiceCard(title: "Continue with Microsoft", icon: .microsoft, layout: .provider,
-                                    unavailableStatus: context.viewState.capabilities.isMicrosoftSignInEnabled ? nil : "Not available yet",
+                                    isAvailable: context.viewState.capabilities.isMicrosoftSignInEnabled,
                                     accessibilityHint: "Signs in with your Microsoft account") {
                     context.send(viewAction: .continueWithMicrosoft)
                 }
@@ -193,17 +218,14 @@ struct WitlyOnboardingAuthScreen: View {
                 }
                 .accessibilityIdentifier("witlyMobileNumberRow")
                 
-                // Only ever shown once the local build/runtime config says a passkey ceremony is
-                // genuinely available — see `WitlyUnsupportedAuthProvider.passkey`. Even then,
-                // tapping it still routes to the gated explanation screen rather than performing any
-                // ceremony: no partial/faked passkey flow exists in this handrolled Auth REST client.
-                if context.viewState.capabilities.isPasskeySignInEnabled {
-                    WitlyAuthChoiceCard(title: "Passkey", icon: .system("person.badge.key"), layout: .entry,
-                                        accessibilityHint: "Explains passkey availability") {
-                        context.send(viewAction: .tappedUnsupportedProvider(.passkey))
-                    }
-                    .accessibilityIdentifier("witlyPasskeyRow")
+                // No passkey ceremony exists in this handrolled Auth REST client, so the row is
+                // always dimmed and tapping it routes to the explanation screen.
+                WitlyAuthChoiceCard(title: "Passkey", icon: .system("person.badge.key"), layout: .entry,
+                                    isAvailable: false,
+                                    accessibilityHint: "Explains passkey availability") {
+                    context.send(viewAction: .tappedUnsupportedProvider(.passkey))
                 }
+                .accessibilityIdentifier("witlyPasskeyRow")
             }
         }
     }
@@ -213,7 +235,7 @@ struct WitlyOnboardingAuthScreen: View {
             .fill(Color.compound.borderInteractiveSecondary)
             .frame(height: 1)
     }
-
+    
     // MARK: - Email + password
     
     private var emailPasswordContent: some View {
