@@ -12,6 +12,8 @@ struct WitlyOnboardingAuthCoordinatorParameters {
     /// Whether the user tapped "Get started" or "Sign in" on the intro screen — see
     /// `WitlyOnboardingAuthIntent`.
     let intent: WitlyOnboardingAuthIntent
+    var authService: SupabaseAuthService = .init()
+    var diagnostics: WitlyDiagnosticsReporter = .unavailable
 }
 
 enum WitlyOnboardingAuthCoordinatorAction {
@@ -30,7 +32,9 @@ final class WitlyOnboardingAuthCoordinator: CoordinatorProtocol {
     init(parameters: WitlyOnboardingAuthCoordinatorParameters) {
         viewModel = WitlyOnboardingAuthViewModel(witlySession: parameters.witlySession,
                                                  presentationAnchor: parameters.presentationAnchor,
-                                                 intent: parameters.intent)
+                                                 intent: parameters.intent,
+                                                 authService: parameters.authService,
+                                                 diagnostics: parameters.diagnostics)
     }
     
     func start() {

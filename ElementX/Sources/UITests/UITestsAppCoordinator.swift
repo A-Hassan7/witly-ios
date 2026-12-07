@@ -295,6 +295,10 @@ class MockScreen: Identifiable {
             let navigationStackCoordinator = NavigationStackCoordinator()
             navigationStackCoordinator.setRootCoordinator(coordinator)
             return navigationStackCoordinator
+        #if DEBUG
+        case .witlyDiagnosticsSignUp, .witlyDiagnosticsWhatsAppConnect:
+            return WitlyOnboardingDiagnosticsFixture.makeCoordinator(for: id)
+        #endif
         case .roomPlainNoAvatar:
             let navigationStackCoordinator = NavigationStackCoordinator()
             let parameters = RoomScreenCoordinatorParameters(userSession: UserSessionMock(.init()),

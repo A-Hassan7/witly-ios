@@ -89,10 +89,15 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.setRootCoordinator(coordinator)
     }
     
+    private func makeDiagnosticsReporter() -> WitlyDiagnosticsReporter {
+        WitlyDiagnosticsReporter.live(dsn: parameters.appSettings.bugReportSentryURL?.absoluteString)
+    }
+    
     private func presentAuth(intent: WitlyOnboardingAuthIntent) {
         let authParameters = WitlyOnboardingAuthCoordinatorParameters(witlySession: witlySession,
                                                                       presentationAnchor: parameters.presentationAnchor,
-                                                                      intent: intent)
+                                                                      intent: intent,
+                                                                      diagnostics: makeDiagnosticsReporter())
         let coordinator = WitlyOnboardingAuthCoordinator(parameters: authParameters)
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
@@ -157,7 +162,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentConnect() {
-        let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession))
+        let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
+                                                                              diagnostics: makeDiagnosticsReporter()))
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
             case .finished:

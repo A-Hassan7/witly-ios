@@ -89,6 +89,7 @@ struct WitlyOnboardingAuthViewState: BindableState {
     var capabilities = WitlyAuthCapabilities.current
     var isLoading = false
     var errorMessage: String?
+    var diagnosticsPrompt: WitlyDiagnosticsPrompt?
     
     var bindings: WitlyOnboardingAuthViewStateBindings
 }
@@ -116,6 +117,8 @@ enum WitlyOnboardingAuthViewAction {
     case sendPhoneCode
     case verifyPhoneCode
     case goBack
+    case shareDiagnostics
+    case dismissDiagnostics
 }
 
 enum WitlyOnboardingAuthViewModelAction {

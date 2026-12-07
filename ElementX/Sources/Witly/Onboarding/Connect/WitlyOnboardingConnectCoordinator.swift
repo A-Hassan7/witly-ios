@@ -8,6 +8,8 @@ import SwiftUI
 
 struct WitlyOnboardingConnectCoordinatorParameters {
     let witlySession: WitlySession
+    var prepareBridge: (@Sendable () async throws -> Void)?
+    var diagnostics: WitlyDiagnosticsReporter = .unavailable
 }
 
 enum WitlyOnboardingConnectCoordinatorAction {
@@ -26,7 +28,9 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: WitlyOnboardingConnectCoordinatorParameters) {
-        viewModel = WitlyOnboardingConnectViewModel(witlySession: parameters.witlySession)
+        viewModel = WitlyOnboardingConnectViewModel(witlySession: parameters.witlySession,
+                                                    prepareBridge: parameters.prepareBridge,
+                                                    diagnostics: parameters.diagnostics)
     }
     
     func start() {

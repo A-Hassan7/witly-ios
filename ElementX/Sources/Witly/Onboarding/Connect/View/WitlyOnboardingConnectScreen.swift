@@ -30,6 +30,10 @@ struct WitlyOnboardingConnectScreen: View {
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()
+        .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
+                               share: { context.send(viewAction: .shareDiagnostics) },
+                               dismiss: { context.send(viewAction: .dismissDiagnostics) })
+        .onDisappear { context.send(viewAction: .dismissDiagnostics) }
     }
     
     // MARK: - Picker
@@ -53,6 +57,7 @@ struct WitlyOnboardingConnectScreen: View {
                                 enabled: true) {
                         context.send(viewAction: .connectWhatsApp)
                     }
+                    .accessibilityIdentifier("witlyConnectWhatsAppRow")
                     platformRow(emoji: "📸", name: "Instagram", subtitle: "Coming soon", enabled: false,
                                 action: nil)
                     platformRow(emoji: "💬", name: "Messenger", subtitle: "Coming soon", enabled: false,
@@ -132,10 +137,12 @@ struct WitlyOnboardingConnectScreen: View {
                         .font(.compound.bodySM)
                         .foregroundColor(.compound.textCriticalPrimary)
                         .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("witlyConnectErrorMessage")
                     Button(L10n.actionRetry) {
                         context.send(viewAction: .retryPrepare)
                     }
                     .buttonStyle(.compound(.primary))
+                    .accessibilityIdentifier("witlyConnectRetryButton")
                 } else {
                     Text("Getting WhatsApp ready…")
                         .font(.compound.headingMDBold)

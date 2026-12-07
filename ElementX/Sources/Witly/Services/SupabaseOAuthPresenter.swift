@@ -73,20 +73,11 @@ final class SupabaseOAuthPresenter: NSObject {
         
         let callbackURL: URL?
         do {
-            callbackURL = try await withCheckedThrowingContinuation { continuation in
-                let session = ASWebAuthenticationSession(url: components.url!, callback: .customScheme("witly")) { url, error in
-                    if let error {
-                        continuation.resume(throwing: error)
-                    } else {
-                        continuation.resume(returning: url)
-                    }
-                }
-                session.presentationContextProvider = self
-                session.prefersEphemeralWebBrowserSession = false
-                self.activeSession = session
-                session.start()
-            }
+            callbackURL = try await authorize(at: components.url!)
         } catch {
+            if let failure = error as CallbackFailure, failure == .timedOut {
+                return .failure(SupabaseAuthError(message: "OAuth callback timed out", status: SupabaseAuthError.oauthCallbackTimeoutStatus))
+            }
             if error.isOAuthUserCancellation {
                 return .failure(SupabaseAuthError(message: "cancelled", status: -1))
             }
@@ -115,7 +106,60 @@ final class SupabaseOAuthPresenter: NSObject {
     
     // MARK: - Private
     
+    private enum CallbackFailure: Error {
+        case couldNotStart, timedOut
+    }
+    
     private var activeSession: ASWebAuthenticationSession?
+    private var callbackID: UUID?
+    private var callbackTimeout: Task<Void, Never>?
+    private var callbackContinuation: CheckedContinuation<URL?, any Error>?
+    
+    private func authorize(at url: URL) async throws -> URL? {
+        guard callbackContinuation == nil else { throw CallbackFailure.couldNotStart }
+        return try await withCheckedThrowingContinuation { continuation in
+            let id = UUID()
+            callbackID = id
+            callbackContinuation = continuation
+            
+            let session = ASWebAuthenticationSession(url: url, callback: .customScheme("witly")) { [weak self] url, error in
+                Task { @MainActor in
+                    let result: Result<URL?, any Error> = error.map { .failure($0) } ?? .success(url)
+                    self?.finishCallback(id: id, with: result)
+                }
+            }
+            session.presentationContextProvider = self
+            session.prefersEphemeralWebBrowserSession = false
+            activeSession = session
+            
+            guard session.start() else {
+                finishCallback(id: id, with: .failure(CallbackFailure.couldNotStart))
+                return
+            }
+            
+            // The callback can fail to return at all. Leave time for provider sign-in and MFA.
+            callbackTimeout = Task { [weak self] in
+                do {
+                    try await Task.sleep(for: .seconds(300))
+                } catch {
+                    return
+                }
+                self?.finishCallback(id: id, with: .failure(CallbackFailure.timedOut), cancelSession: true)
+            }
+        }
+    }
+    
+    private func finishCallback(id: UUID, with result: Result<URL?, any Error>, cancelSession: Bool = false) {
+        guard callbackID == id, let continuation = callbackContinuation else { return }
+        callbackID = nil
+        callbackContinuation = nil
+        callbackTimeout?.cancel()
+        callbackTimeout = nil
+        let session = activeSession
+        activeSession = nil
+        if cancelSession { session?.cancel() }
+        continuation.resume(with: result)
+    }
     
     /// Google/magic-link redirects carry the session in the URL **fragment**, e.g.
     /// `witly://auth-callback#access_token=…&refresh_token=…&expires_in=…`.

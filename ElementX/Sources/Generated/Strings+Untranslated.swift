@@ -24,6 +24,20 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenSearchTabChats: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_chats") }
   /// Messages
   internal static var screenSearchTabMessages: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_messages") }
+  /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
+  internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_not_sent_message") }
+  /// Diagnostics not sent
+  internal static var screenWitlyDiagnosticsNotSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_not_sent_title") }
+  /// We can send one report to help us fix this. It contains only the step that failed, an error category, the app build, how long the attempt took and the time. It never includes your email, phone number, password, codes, messages or account details. Nothing is sent unless you choose to share.
+  internal static var screenWitlyDiagnosticsOfferMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_offer_message") }
+  /// Share diagnostics?
+  internal static var screenWitlyDiagnosticsOfferTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_offer_title") }
+  /// Thanks, the report was sent.
+  internal static var screenWitlyDiagnosticsSentMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_message") }
+  /// Diagnostics sent
+  internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
+  /// Share diagnostics
+  internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

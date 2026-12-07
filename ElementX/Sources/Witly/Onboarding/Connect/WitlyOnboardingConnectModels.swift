@@ -20,6 +20,7 @@ enum WitlyOnboardingConnectPhase: Equatable {
 struct WitlyOnboardingConnectViewState: BindableState {
     var phase: WitlyOnboardingConnectPhase = .picker
     var errorMessage: String?
+    var diagnosticsPrompt: WitlyDiagnosticsPrompt?
     var pairingCode: String?
     var isLoading = false
     
@@ -38,6 +39,8 @@ enum WitlyOnboardingConnectViewAction {
     case submitPhone
     case startOver
     case finish
+    case shareDiagnostics
+    case dismissDiagnostics
 }
 
 enum WitlyOnboardingConnectViewModelAction {

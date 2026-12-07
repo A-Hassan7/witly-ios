@@ -30,6 +30,10 @@ struct WitlyOnboardingAuthScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .disabled(context.viewState.isLoading)
         .interactiveDismissDisabled()
+        .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
+                               share: { context.send(viewAction: .shareDiagnostics) },
+                               dismiss: { context.send(viewAction: .dismissDiagnostics) })
+        .onDisappear { context.send(viewAction: .dismissDiagnostics) }
     }
     
     // The chooser is one scrollable column (in FullscreenDialog's main content, so there's no
