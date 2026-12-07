@@ -30,6 +30,10 @@ struct WitlyOnboardingConnectScreen: View {
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()
+        .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
+                               share: { context.send(viewAction: .shareDiagnostics) },
+                               dismiss: { context.send(viewAction: .dismissDiagnostics) })
+        .onDisappear { context.send(viewAction: .dismissDiagnostics) }
     }
     
     // MARK: - Picker

@@ -24,20 +24,38 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     private let witlySession: WitlySession
     private let authService: SupabaseAuthService
     private let oauthPresenter: SupabaseOAuthPresenter
+    private let diagnostics: WitlyDiagnosticsReporter
     
     private let actionsSubject: PassthroughSubject<WitlyOnboardingAuthViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyOnboardingAuthViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(witlySession: WitlySession, presentationAnchor: UIWindow, intent: WitlyOnboardingAuthIntent) {
+    init(witlySession: WitlySession, presentationAnchor: UIWindow, intent: WitlyOnboardingAuthIntent,
+         authService: SupabaseAuthService = SupabaseAuthService(),
+         diagnostics: WitlyDiagnosticsReporter = .unavailable) {
         self.witlySession = witlySession
-        authService = SupabaseAuthService()
+        self.authService = authService
+        self.diagnostics = diagnostics
         oauthPresenter = SupabaseOAuthPresenter(presentationAnchor: presentationAnchor)
         super.init(initialViewState: .init(intent: intent, bindings: .init()))
     }
     
     override func process(viewAction: WitlyOnboardingAuthViewAction) {
+        switch viewAction {
+        case .shareDiagnostics:
+            shareDiagnostics()
+            return
+        case .dismissDiagnostics:
+            clearDiagnostics()
+            return
+        default:
+            break
+        }
+        
+        guard !state.isLoading else { return }
+        // Any new attempt or navigation drops a pending diagnostics draft.
+        clearDiagnostics()
         state.errorMessage = nil
         
         switch viewAction {
@@ -75,10 +93,44 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             Task { await verifyPhoneCode() }
         case .goBack:
             goBack()
+        case .shareDiagnostics, .dismissDiagnostics:
+            break
         }
     }
     
     // MARK: - Private
+    
+    private var diagnosticsFlow: WitlyDiagnosticsFlow {
+        state.intent == .signUp ? .signUp : .signIn
+    }
+    
+    private func reportFailure(_ error: Error, stage: WitlyDiagnosticsStage, startedAt: Date) {
+        guard let code = WitlyDiagnosticsFailureCode.classify(error) else { return }
+        state.diagnosticsPrompt = diagnostics.capture(flow: diagnosticsFlow, stage: stage, code: code, startedAt: startedAt)
+    }
+    
+    private func shareDiagnostics() {
+        guard var prompt = state.diagnosticsPrompt, prompt.phase == .offer || prompt.phase == .notSent else { return }
+        prompt.phase = .sending
+        state.diagnosticsPrompt = prompt
+        
+        Task {
+            let sent = await diagnostics.send(eventID: prompt.eventID)
+            guard state.diagnosticsPrompt?.eventID == prompt.eventID else { return }
+            if sent {
+                state.diagnosticsPrompt?.phase = .sent
+            } else if diagnostics.hasDraft(eventID: prompt.eventID) {
+                state.diagnosticsPrompt?.phase = .notSent
+            } else {
+                state.diagnosticsPrompt = nil
+            }
+        }
+    }
+    
+    private func clearDiagnostics() {
+        state.diagnosticsPrompt = nil
+        diagnostics.discard()
+    }
     
     /// Deliberately a plain switch over the *current* mode (no separate navigation stack) — each
     /// mode has exactly one place it can have been reached from, so this is enough to always land
@@ -100,8 +152,10 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     }
     
     private func signIn(with provider: WitlySupportedOAuthProvider) async {
+        guard !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
+        let startedAt = Date()
         
         switch await oauthPresenter.signIn(with: provider) {
         case .success(let session):
@@ -114,6 +168,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // provider's sign-in failed.
             WitlyLog.error("\(provider.supabaseProviderID) sign-in failed")
             state.errorMessage = "Sign-in failed. Please try again."
+            reportFailure(error, stage: provider.diagnosticsStage, startedAt: startedAt)
         }
     }
     
@@ -138,7 +193,9 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             return
         }
         
+        guard !state.isLoading else { return }
         state.isLoading = true
+        let startedAt = Date()
         // Cleared unconditionally and immediately after the single request that needs it — the
         // password is never kept in state, logged, or persisted beyond this point.
         defer {
@@ -161,9 +218,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // the submitted email.
             WitlyLog.error("Email/password sign-up failed (status \(error.status))")
             state.errorMessage = "Couldn't create your account. Please try again."
+            reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         } catch {
             WitlyLog.error("Email/password sign-up failed with an unexpected error")
             state.errorMessage = "Couldn't create your account. Please try again."
+            reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         }
     }
     
@@ -175,7 +234,9 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             return
         }
         
+        guard !state.isLoading else { return }
         state.isLoading = true
+        let startedAt = Date()
         // Cleared unconditionally and immediately after the single request that needs it — the
         // password is never kept in state, logged, or persisted beyond this point.
         defer {
@@ -193,9 +254,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // Only the HTTP status is logged.
             WitlyLog.error("Email/password sign-in failed (status \(error.status))")
             state.errorMessage = "Incorrect email or password."
+            reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         } catch {
             WitlyLog.error("Email/password sign-in failed with an unexpected error")
             state.errorMessage = "Incorrect email or password."
+            reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         }
     }
     
@@ -206,8 +269,10 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             return
         }
         
+        guard !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
+        let startedAt = Date()
         
         do {
             try await authService.sendEmailOTP(email: email, redirectTo: nil, createUser: state.intent == .signUp)
@@ -215,14 +280,17 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         } catch {
             WitlyLog.error("Failed sending email OTP")
             state.errorMessage = "Couldn't send the code. Please try again."
+            reportFailure(error, stage: .emailOTPSend, startedAt: startedAt)
         }
     }
     
     private func verifyEmailCode() async {
         guard case .emailCode(let email) = state.mode else { return }
         
+        guard !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
+        let startedAt = Date()
         
         do {
             let session = try await authService.verifyEmailOTP(email: email, token: state.bindings.code)
@@ -231,6 +299,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         } catch {
             WitlyLog.error("Failed verifying email OTP")
             state.errorMessage = "That code didn't work. Please try again."
+            reportFailure(error, stage: .emailOTPVerify, startedAt: startedAt)
         }
     }
     
@@ -241,8 +310,10 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             return
         }
         
+        guard !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
+        let startedAt = Date()
         
         do {
             try await authService.sendPhoneOTP(phone: phone, createUser: state.intent == .signUp)
@@ -250,14 +321,17 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         } catch {
             WitlyLog.error("Failed sending phone OTP")
             state.errorMessage = "Couldn't send the code. Please try again."
+            reportFailure(error, stage: .phoneOTPSend, startedAt: startedAt)
         }
     }
     
     private func verifyPhoneCode() async {
         guard case .phoneCode(let phone) = state.mode else { return }
         
+        guard !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
+        let startedAt = Date()
         
         do {
             let session = try await authService.verifyPhoneOTP(phone: phone, token: state.bindings.code)
@@ -266,6 +340,17 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         } catch {
             WitlyLog.error("Failed verifying phone OTP")
             state.errorMessage = "That code didn't work. Please try again."
+            reportFailure(error, stage: .phoneOTPVerify, startedAt: startedAt)
+        }
+    }
+}
+
+private extension WitlySupportedOAuthProvider {
+    var diagnosticsStage: WitlyDiagnosticsStage {
+        switch self {
+        case .google: .oauthGoogle
+        case .apple: .oauthApple
+        case .microsoft: .oauthMicrosoft
         }
     }
 }

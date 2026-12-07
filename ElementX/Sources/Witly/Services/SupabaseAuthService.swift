@@ -29,6 +29,8 @@ nonisolated struct SupabaseUser: Sendable, Codable {
 /// Carries the HTTP status so callers can distinguish a definitive rejection (400/401 — the session
 /// is truly dead) from a transient network/server error that must NOT destroy the session.
 nonisolated struct SupabaseAuthError: Error, Sendable {
+    static let oauthCallbackTimeoutStatus = -2
+    
     let message: String
     let status: Int
 }
