@@ -28,6 +28,11 @@ git checkout witly && git merge upstream/develop               # or merge a newe
 # re-check each seam below still applies (esp. AppHooks signatures); regenerate with `xcodegen`; build
 ```
 
+## Witly diagnostics handoff
+
+For current Sentry behaviour, pilot scope, and the steps to resume deferred crash-only work, read the
+[Witly Sentry runbook](docs/witly-sentry-logging.md).
+
 ## AppHooks (the preferred attach point — no core edit)
 
 `ElementX/Sources/AppHooks/AppHooks.swift` is Element's own fork-extension seam: a set of `@AppHook`

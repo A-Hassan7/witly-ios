@@ -15,7 +15,11 @@ After making the changes, run `xcodegen` to regenerate the project.
 
 ### Runtime Configuration
 
-Once your project is configured and compiles, you'll likely want to tweak how the app works. [AppSettings.swift](../ElementX/Sources/Application/AppSettings.swift) contains all of the settings used by the app at runtime.
+Once your project is configured and compiles, you'll likely want to tweak how the app works. [AppSettings.swift](../ElementX/Sources/Application/Settings/AppSettings.swift) contains all of the settings used by the app at runtime.
+
+### Witly crash reporting and telemetry
+
+See the [Witly Sentry runbook](witly-sentry-logging.md) for the consent gate, internal TestFlight smoke test, and debug-symbol upload prerequisites.
 
 ### Authentication
 
