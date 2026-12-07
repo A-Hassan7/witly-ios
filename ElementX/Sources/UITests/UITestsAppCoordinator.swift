@@ -287,6 +287,14 @@ class MockScreen: Identifiable {
                                                                            isModallyPresented: true))
             navigationStackCoordinator.setRootCoordinator(coordinator)
             return navigationStackCoordinator
+        case .witlyOnboardingAuth:
+            // The test opens forms only; it does not initiate OAuth or submit credentials.
+            let coordinator = WitlyOnboardingAuthCoordinator(parameters: .init(witlySession: WitlySession(),
+                                                                               presentationAnchor: UIWindow(),
+                                                                               intent: .signUp))
+            let navigationStackCoordinator = NavigationStackCoordinator()
+            navigationStackCoordinator.setRootCoordinator(coordinator)
+            return navigationStackCoordinator
         case .roomPlainNoAvatar:
             let navigationStackCoordinator = NavigationStackCoordinator()
             let parameters = RoomScreenCoordinatorParameters(userSession: UserSessionMock(.init()),

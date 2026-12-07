@@ -36,13 +36,7 @@ struct WitlyOnboardingIntroScreen: View {
     }
     
     private var brand: some View {
-        HStack(spacing: 8) {
-            Text("✨")
-                .font(.title2)
-            Text("Witly")
-                .font(.compound.headingMDBold)
-                .foregroundColor(.compound.textPrimary)
-        }
+        WitlyOnboardingBrandLabel()
     }
     
     private var headline: some View {
@@ -84,6 +78,19 @@ struct WitlyOnboardingIntroScreen: View {
                 Text("Already have an account? Sign in")
             }
             .buttonStyle(.compound(.tertiary, size: .small))
+        }
+    }
+}
+
+/// The compact "✨ Witly" wordmark shared by the intro and auth chooser.
+struct WitlyOnboardingBrandLabel: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("✨")
+                .font(.title2)
+            Text("Witly")
+                .font(.compound.headingMDBold)
+                .foregroundColor(.compound.textPrimary)
         }
     }
 }

@@ -43,6 +43,7 @@ enum UITestsScreenIdentifier: String {
     case roomWithOutgoingPolls
     case roomWithUndisclosedPolls
     case serverSelection
+    case witlyOnboardingAuth
     case sessionVerification
     case startChatFlow
     case userSessionScreen

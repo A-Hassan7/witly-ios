@@ -19,32 +19,11 @@ struct WitlyOnboardingAuthScreen: View {
     @Bindable var context: WitlyOnboardingAuthViewModel.Context
     
     var body: some View {
-        FullscreenDialog {
-            header
-        } bottomContent: {
-            VStack(spacing: 16) {
-                if let errorMessage = context.viewState.errorMessage {
-                    Text(errorMessage)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .multilineTextAlignment(.center)
-                        .accessibilityIdentifier("witlyAuthErrorMessage")
-                }
-                
-                content
-                
-                if context.viewState.isLoading {
-                    ProgressView()
-                        .accessibilityIdentifier("witlyAuthLoadingIndicator")
-                }
-                
-                if context.viewState.mode != .chooser {
-                    Button(L10n.actionBack) {
-                        context.send(viewAction: .goBack)
-                    }
-                    .buttonStyle(.compound(.tertiary, size: .small))
-                    .accessibilityIdentifier("witlyAuthBackButton")
-                }
+        Group {
+            if context.viewState.mode == .chooser {
+                chooserDialog
+            } else {
+                formDialog
             }
         }
         .background()
@@ -53,21 +32,77 @@ struct WitlyOnboardingAuthScreen: View {
         .interactiveDismissDisabled()
     }
     
-    private var header: some View {
-        VStack(spacing: 8) {
-            BigIcon(icon: \.userProfileSolid)
-                .padding(.bottom, 8)
+    // The chooser is one scrollable column (in FullscreenDialog's main content, so there's no
+    // pinned bottom gap) with 20pt gutters and a left-aligned header.
+    private var chooserDialog: some View {
+        FullscreenDialog(topPadding: UIConstants.titleTopPaddingToNavigationBar, horizontalPadding: 20) {
+            VStack(alignment: .leading, spacing: 24) {
+                WitlyOnboardingBrandLabel()
+                header(alignment: .leading)
+                errorLabel
+                content
+                loadingIndicator
+            }
+        } bottomContent: {
+            EmptyView()
+        }
+    }
+    
+    private var formDialog: some View {
+        FullscreenDialog {
+            header(alignment: .center)
+        } bottomContent: {
+            VStack(spacing: 16) {
+                errorLabel
+                content
+                loadingIndicator
+                
+                Button(L10n.actionBack) {
+                    context.send(viewAction: .goBack)
+                }
+                .buttonStyle(.compound(.tertiary, size: .small))
+                .accessibilityIdentifier("witlyAuthBackButton")
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var errorLabel: some View {
+        if let errorMessage = context.viewState.errorMessage {
+            Text(errorMessage)
+                .font(.compound.bodySM)
+                .foregroundColor(.compound.textCriticalPrimary)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("witlyAuthErrorMessage")
+        }
+    }
+    
+    @ViewBuilder
+    private var loadingIndicator: some View {
+        if context.viewState.isLoading {
+            ProgressView()
+                .accessibilityIdentifier("witlyAuthLoadingIndicator")
+        }
+    }
+    
+    private func header(alignment: HorizontalAlignment) -> some View {
+        VStack(alignment: alignment, spacing: 8) {
+            if alignment == .center {
+                BigIcon(icon: \.userProfileSolid)
+                    .padding(.bottom, 8)
+            }
             Text(headerTitle)
                 .font(.compound.headingMDBold)
                 .foregroundColor(.compound.textPrimary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
                 .accessibilityAddTraits(.isHeader)
             Text(headerSubtitle)
                 .font(.compound.bodyMD)
                 .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
         }
-        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
+        .padding(.horizontal, alignment == .center ? 16 : 0)
     }
     
     private var headerTitle: String {
@@ -107,37 +142,49 @@ struct WitlyOnboardingAuthScreen: View {
     // MARK: - Chooser (default landing content)
     
     private var chooserContent: some View {
-        VStack(spacing: 24) {
-            VStack(spacing: 12) {
-                providerRow(title: "Continue with Google", systemImage: "g.circle.fill", isEnabled: true) {
+        VStack(spacing: 16) {
+            // A disabled provider never fakes a tap action: it shows an honest "Not available yet"
+            // status and routes to the capability-gated explanation instead of signing in.
+            VStack(spacing: 8) {
+                WitlyAuthChoiceCard(title: "Continue with Google", icon: .google, layout: .provider,
+                                    accessibilityHint: "Signs in with your Google account") {
                     context.send(viewAction: .continueWithGoogle)
                 }
                 .accessibilityIdentifier("witlyGoogleProviderRow")
                 
-                providerRow(title: "Continue with Apple",
-                           systemImage: "apple.logo",
-                           isEnabled: context.viewState.capabilities.isAppleSignInEnabled) {
+                WitlyAuthChoiceCard(title: "Continue with Apple", icon: .apple, layout: .provider,
+                                    unavailableStatus: context.viewState.capabilities.isAppleSignInEnabled ? nil : "Not available yet",
+                                    accessibilityHint: "Signs in with your Apple account") {
                     context.send(viewAction: .continueWithApple)
                 }
                 .accessibilityIdentifier("witlyAppleProviderRow")
                 
-                providerRow(title: "Continue with Microsoft",
-                           systemImage: "m.circle.fill",
-                           isEnabled: context.viewState.capabilities.isMicrosoftSignInEnabled) {
+                WitlyAuthChoiceCard(title: "Continue with Microsoft", icon: .microsoft, layout: .provider,
+                                    unavailableStatus: context.viewState.capabilities.isMicrosoftSignInEnabled ? nil : "Not available yet",
+                                    accessibilityHint: "Signs in with your Microsoft account") {
                     context.send(viewAction: .continueWithMicrosoft)
                 }
                 .accessibilityIdentifier("witlyMicrosoftProviderRow")
             }
             
-            Divider()
+            HStack(spacing: 12) {
+                chooserSeparatorLine
+                Text("or")
+                    .font(.compound.bodySM)
+                    .foregroundColor(.compound.textSecondary)
+                chooserSeparatorLine
+            }
+            .accessibilityHidden(true)
             
-            VStack(spacing: 12) {
-                chooserListRow(title: "Email & password", systemImage: "envelope") {
+            VStack(spacing: 8) {
+                WitlyAuthChoiceCard(title: "Email & password", icon: .system("envelope"), layout: .entry,
+                                    accessibilityHint: "Opens the email and password form") {
                     context.send(viewAction: .showEmailPassword)
                 }
                 .accessibilityIdentifier("witlyEmailPasswordRow")
                 
-                chooserListRow(title: "Mobile number", systemImage: "phone") {
+                WitlyAuthChoiceCard(title: "Mobile number", icon: .system("phone"), layout: .entry,
+                                    accessibilityHint: "Opens the mobile number form") {
                     context.send(viewAction: .showMobileNumber)
                 }
                 .accessibilityIdentifier("witlyMobileNumberRow")
@@ -147,7 +194,8 @@ struct WitlyOnboardingAuthScreen: View {
                 // tapping it still routes to the gated explanation screen rather than performing any
                 // ceremony: no partial/faked passkey flow exists in this handrolled Auth REST client.
                 if context.viewState.capabilities.isPasskeySignInEnabled {
-                    chooserListRow(title: "Passkey", systemImage: "person.badge.key") {
+                    WitlyAuthChoiceCard(title: "Passkey", icon: .system("person.badge.key"), layout: .entry,
+                                        accessibilityHint: "Explains passkey availability") {
                         context.send(viewAction: .tappedUnsupportedProvider(.passkey))
                     }
                     .accessibilityIdentifier("witlyPasskeyRow")
@@ -156,57 +204,12 @@ struct WitlyOnboardingAuthScreen: View {
         }
     }
     
-    /// An equal-weight provider row (Google/Apple/Microsoft). Visually identical across providers —
-    /// only the icon/title differ — and purely state-driven on whether it's enabled: a disabled row
-    /// never fakes a tap action, it carries an honest, VoiceOver-readable "Not available yet" status
-    /// and routes `onTap` to the capability-gated explanation instead of attempting to sign in.
-    private func providerRow(title: String, systemImage: String, isEnabled: Bool, onTap: @escaping () -> Void) -> some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 18, weight: .semibold))
-                    .frame(width: 24)
-                Text(title)
-                    .font(.compound.bodyLGSemibold)
-                Spacer()
-                if !isEnabled {
-                    Text("Not available yet")
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textSecondary)
-                }
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .padding(.horizontal, 16)
-            .background(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.compound.borderInteractivePrimary))
-        }
-        .buttonStyle(.plain)
-        .foregroundColor(isEnabled ? .compound.textPrimary : .compound.textDisabled)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint(isEnabled ? "" : "Not available yet")
+    private var chooserSeparatorLine: some View {
+        Rectangle()
+            .fill(Color.compound.borderInteractiveSecondary)
+            .frame(height: 1)
     }
-    
-    /// A plain, native-styled chevron row for the two always-available dedicated forms.
-    private func chooserListRow(title: String, systemImage: String, onTap: @escaping () -> Void) -> some View {
-        Button(action: onTap) {
-            HStack(spacing: 12) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 16, weight: .semibold))
-                    .frame(width: 24)
-                Text(title)
-                    .font(.compound.bodyMDSemibold)
-                Spacer()
-                CompoundIcon(\.chevronRight, size: .small, relativeTo: .compound.bodyMD)
-                    .foregroundColor(.compound.iconSecondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
-            .padding(.horizontal, 16)
-        }
-        .buttonStyle(.plain)
-        .foregroundColor(.compound.textPrimary)
-    }
-    
+
     // MARK: - Email + password
     
     private var emailPasswordContent: some View {

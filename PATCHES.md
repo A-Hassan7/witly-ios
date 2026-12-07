@@ -195,3 +195,28 @@ partial/faked ceremony**, and it never will until all of the following are true:
 3. Configure the relying party on the Supabase project per Supabase's passkey setup docs.
 4. Only then flip `WitlyPasskeySignInEnabled` and replace the `.tappedUnsupportedProvider(.passkey)`
    routing in `WitlyOnboardingAuthViewModel` with a real ceremony call.
+
+## Auth chooser: cards, brand marks and layout
+
+`WitlyOnboardingAuthScreen`'s chooser uses `WitlyAuthChoiceCard` (new, `Witly/Onboarding/Auth/View/`), a single
+local button primitive: Compound's button styles are capsules, so the brand's 16pt rounded card is drawn
+locally with Compound colour tokens (`bgCanvasDefault`, `bgSubtleSecondary` when pressed,
+`borderInteractiveSecondary`, `textPrimary`/`textDisabled`, `iconSecondary`) and Compound fonts. Intent:
+
+- Order: Google, Apple, Microsoft (centered icon + name), a small "or" divider, then Email & password,
+  Mobile number and (flag-gated) Passkey as leading-icon rows with chevrons. Options stay collapsed.
+- Chooser is one scrollable column in `FullscreenDialog`'s main content (empty bottom content, so no pinned
+  gap): 20pt gutters via `horizontalPadding: 20`, a left-aligned "✨ Witly" wordmark
+  (`WitlyOnboardingBrandLabel`, shared with the intro screen), title/subtitle, then the cards with a 24pt
+  gap. Form modes keep the centered header, default padding and Back button.
+- Min height 52pt (scaled with Dynamic Type), 8pt stack gap, 24pt icon slot, chevron flips for RTL.
+- The tap target is the whole card (`contentShape` applied after sizing), including blank trailing space.
+  Accessibility IDs (`witly*ProviderRow`, `witlyEmailPasswordRow`, ...) are unchanged.
+- Marks: Google `WitlyGoogleMark` (stock iOS artwork, 20pt, cropped only — not resized or recoloured) and
+  Microsoft `WitlyMicrosoftMark` (original four-colour mark, drawn at 22pt, never dimmed even when unavailable —
+  the muted title and "Not available yet" status signal that) live in `Assets.xcassets`;
+  Apple uses the system `apple.logo` SF Symbol (22pt, adaptive black/white). No letter icons or runtime assets.
+- Provenance: <https://developers.google.com/identity/branding-guidelines> and
+  <https://learn.microsoft.com/en-us/entra/identity-platform/howto-add-branding-in-apps>.
+- Coverage: `WitlyOnboardingAuthUITests` checks the equal-width cards and taps blank trailing space to open
+  the email and mobile forms without authenticating.
