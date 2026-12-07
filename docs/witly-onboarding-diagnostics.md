@@ -58,3 +58,32 @@ user/device info or Matrix IDs.
 - [ ] Verify VoiceOver, OAuth cancellation and timeout, invalid credentials, and repeated pairing polls.
 - [ ] Review the privacy notice and App Store disclosures before public rollout.
 - [ ] Run `swift run tools ci unit-tests` (`WitlyOnboardingDiagnosticsTests`).
+- [ ] Run the UI tests below.
+
+## UI tests
+
+`WitlyOnboardingDiagnosticsUITests` run the real sign-up and WhatsApp connect screens in the existing `UITests`
+scheme (DEBUG-only `UI_TESTS_SCREEN` fixtures `witlyDiagnosticsSignUp` and `witlyDiagnosticsWhatsAppConnect`,
+in `ElementX/Sources/UITests/WitlyOnboardingDiagnosticsFixture.swift`). Nothing reaches the network or Sentry:
+
+- Sign-up: a `URLProtocol` returns a synthetic 503 to the auth service for the normal email/password form.
+- Connect: the view model's injectable bridge-prepare closure throws a synthetic failure.
+- The sender is a recorder that builds the real envelope and shows the count and fields (flow, stage, code,
+  fingerprint, top-level keys, tag keys, event ID shape) as the label of `witlyDiagnosticsFixtureRecord` in the
+  fixture host. The production views expose nothing.
+
+Each test asserts: the failure keeps its inline error; **Not now** sends zero; a repeat failure and **Share
+diagnostics** sends exactly one report with the allowlisted fields; and the screen stays usable afterwards.
+Not covered: native crashes, live Sentry delivery, or the other onboarding stages. The diagnostics unit suite
+separately checks the HTTPS transport with mocked responses.
+
+On a macOS runner with the repo's Xcode tooling and simulator runtime installed:
+
+```bash
+xcodegen generate
+swift run tools ci ui-tests --device-type iPhone --test-name "WitlyOnboardingDiagnosticsUITests"
+```
+
+The existing **UI Tests** GitHub workflow regenerates the Xcode project before testing. To run just these
+cases there, dispatch it with `test_name` set to `WitlyOnboardingDiagnosticsUITests`. No DSN or test credentials
+are needed for these cases.

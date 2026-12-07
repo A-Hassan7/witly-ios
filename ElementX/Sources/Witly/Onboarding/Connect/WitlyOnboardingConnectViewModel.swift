@@ -20,7 +20,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     }
     
     private let api: AGChatAPIClient
-    private let connectController: WitlyBridgeConnectController
+    private let prepareBridge: @Sendable () async throws -> Void
     private let diagnostics: WitlyDiagnosticsReporter
     
     private var loginId: String?
@@ -36,9 +36,14 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(witlySession: WitlySession, diagnostics: WitlyDiagnosticsReporter = .unavailable) {
-        api = AGChatAPIClient(session: witlySession)
-        connectController = WitlyBridgeConnectController(api: api)
+    /// `prepareBridge` replaces the real bridge deploy/poll step; `nil` uses the production controller.
+    init(witlySession: WitlySession,
+         prepareBridge: (@Sendable () async throws -> Void)? = nil,
+         diagnostics: WitlyDiagnosticsReporter = .unavailable) {
+        let api = AGChatAPIClient(session: witlySession)
+        let connectController = WitlyBridgeConnectController(api: api)
+        self.api = api
+        self.prepareBridge = prepareBridge ?? { _ = try await connectController.ensureBridgeReady(service: .whatsapp) }
         self.diagnostics = diagnostics
         super.init(initialViewState: .init(bindings: .init()))
     }
@@ -134,7 +139,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         
         workTask = Task {
             do {
-                _ = try await connectController.ensureBridgeReady(service: .whatsapp)
+                try await prepareBridge()
                 guard isCurrent(generation) else { return }
                 // I2-3: don't auto-advance — let the user confirm before moving to phone entry.
                 state.phase = .ready

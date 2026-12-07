@@ -35,6 +35,9 @@ jobs:
       - name: Setup environment
         run: source ci_scripts/ci_common.sh && setup_github_actions_environment
 
+      - name: Generate Xcode project
+        run: xcodegen generate
+
       - name: Run tests
         run: |
           args=(--device-type "${{ matrix.device }}")
