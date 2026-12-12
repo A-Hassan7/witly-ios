@@ -170,7 +170,9 @@ struct WitlyInstagramLoginTests {
         ("FI.MAU.META_RATE_LIMITED", .rateLimited),
         ("FI.MAU.META_ACCOUNT_SUSPENDED", .accountSuspended),
         ("FI.MAU.META_AFAD_STOPPED", .expired),
-        ("M_NOT_FOUND", .expired)
+        ("M_NOT_FOUND", .expired),
+        ("FI.MAU.META_CAA_FAILED", .stepFailed),
+        ("FI.MAU.META_WEB_CHECKPOINT_FAILED", .stepFailed)
     ])
     func knownBridgeCodesMapToWitlyOutcomes(code: String, expected: WitlyInstagramLoginError) {
         #expect(WitlyInstagramLoginError.classify(apiError(400, code: code)) == expected)
@@ -509,5 +511,24 @@ struct WitlyInstagramWebChallengeViewModelTests {
         await waitFor { viewModel.state.errorMessage != nil }
         #expect(viewModel.state.phase == .instagramLogin)
         #expect(viewModel.state.errorMessage?.contains("FI.MAU") == false)
+    }
+}
+
+struct WitlyInstagramFlowFallbackTests {
+    @Test
+    func aFlowThatAlreadyFailedIsSkippedWhileAnotherIsAvailable() async throws {
+        let api = FakeLoginAPI(flows: ["android", "instagram-password"],
+                               starts: ["android": credentialsStep, "instagram-password": credentialsStep],
+                               submits: [.success(completeStep)])
+        let started = try await WitlyInstagramLogin(api: api).start(username: "a", password: "b", avoiding: ["android"])
+        #expect(started.flowID == "instagram-password")
+        #expect(await api.startedFlows == ["instagram-password"])
+    }
+    
+    @Test
+    func ifEveryFlowFailedTheyAreTriedAgainRatherThanGivingUp() async throws {
+        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep], submits: [.success(completeStep)])
+        let started = try await WitlyInstagramLogin(api: api).start(username: "a", password: "b", avoiding: ["android"])
+        #expect(started.flowID == "android")
     }
 }

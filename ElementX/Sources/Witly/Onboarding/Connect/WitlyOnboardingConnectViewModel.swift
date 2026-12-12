@@ -30,6 +30,10 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private var currentStep: LoginStep?
     /// Bumped whenever an attempt starts, restarts or ends, so work from an older attempt can tell it's stale.
     private var generation = 0
+    /// The Instagram flow the current login runs on, and flows that failed mid-login this session — the
+    /// next attempt skips those so a retry isn't the same failure again. Internal; never shown.
+    private var activeInstagramFlow: String?
+    private var failedInstagramFlows: Set<String> = []
     private var workTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
     
@@ -49,8 +53,14 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         let api = AGChatAPIClient(session: witlySession)
         let connectController = WitlyBridgeConnectController(api: api)
         self.api = api
-        self.prepareBridge = prepareBridge ?? { _ = try await connectController.ensureBridgeReady(service: .whatsapp) }
-        self.prepareInstagramBridge = prepareInstagramBridge ?? { _ = try await connectController.ensureBridgeReady(service: .instagram) }
+        self.prepareBridge =
+            prepareBridge ?? {
+                _ = try await connectController.ensureBridgeReady(service: .whatsapp)
+            }
+        self.prepareInstagramBridge =
+            prepareInstagramBridge ?? {
+                _ = try await connectController.ensureBridgeReady(service: .instagram)
+            }
         self.instagramLogin = instagramLogin ?? WitlyInstagramLogin(api: api)
         self.diagnostics = diagnostics
         super.init(initialViewState: .init(bindings: .init()))
@@ -91,14 +101,18 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             let generation = beginAttempt()
             workTask = Task { await startInstagramLogin(generation: generation) }
         case .submitInstagramVerification:
-            guard !state.isLoading, case .instagramVerification(let prompt) = state.phase else { return }
+            guard !state.isLoading, case .instagramVerification(let prompt) = state.phase else {
+                return
+            }
             let generation = beginAttempt()
             workTask = Task { await submitInstagramVerification(prompt, generation: generation) }
         case .finishWebChallenge(let cookies):
             guard case .instagramWebChallenge(let challenge) = state.phase else { return }
             state.bindings.isShowingWebChallenge = false
             let generation = beginAttempt()
-            workTask = Task { await submitWebChallenge(challenge, cookies: cookies, generation: generation) }
+            workTask = Task {
+                await submitWebChallenge(challenge, cookies: cookies, generation: generation)
+            }
         case .cancelWebChallenge:
             state.bindings.isShowingWebChallenge = false
         case .reopenWebChallenge:
@@ -139,13 +153,16 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     }
     
     private func reportFailure(_ error: Error, stage: WitlyDiagnosticsStage, startedAt: Date) {
-        let code = error is PairingFailure ? .invalidResponse : WitlyDiagnosticsFailureCode.classify(error)
+        let code =
+            error is PairingFailure ? .invalidResponse : WitlyDiagnosticsFailureCode.classify(error)
         guard let code else { return }
         state.diagnosticsPrompt = diagnostics.capture(flow: .whatsAppConnect, stage: stage, code: code, startedAt: startedAt)
     }
     
     private func shareDiagnostics() {
-        guard var prompt = state.diagnosticsPrompt, prompt.phase == .offer || prompt.phase == .notSent else { return }
+        guard var prompt = state.diagnosticsPrompt,
+              prompt.phase == .offer || prompt.phase == .notSent
+        else { return }
         prompt.phase = .sending
         state.diagnosticsPrompt = prompt
         
@@ -248,7 +265,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private func pollPairing(generation: Int) async {
         let startedAt = Date()
         
-        while isCurrent(generation), state.phase == .pairing, let loginId, let stepId = currentStep?.stepId {
+        while isCurrent(generation), state.phase == .pairing, let loginId,
+              let stepId = currentStep?.stepId {
             do {
                 let step = try await api.submitBridgeLoginStep(service: .whatsapp, loginId: loginId,
                                                                stepId: stepId, stepType: "display_and_wait", data: [:])
@@ -270,7 +288,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         switch step.type {
         case "display_and_wait":
             guard loginId != nil, !step.stepId.isEmpty,
-                  let pairingCode = step.displayAndWait?.data ?? state.pairingCode, !pairingCode.isEmpty
+                  let pairingCode = step.displayAndWait?.data ?? state.pairingCode,
+                  !pairingCode.isEmpty
             else { throw PairingFailure.invalidStep }
             state.pairingCode = pairingCode
             state.phase = .pairing
@@ -301,9 +320,10 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         
         do {
-            let progress = try await instagramLogin.start(username: username, password: password)
+            let started = try await instagramLogin.start(username: username, password: password, avoiding: failedInstagramFlows)
             guard isCurrent(generation) else { return }
-            handleInstagram(progress, generation: generation)
+            activeInstagramFlow = started.flowID
+            handleInstagram(started.progress, generation: generation)
         } catch {
             guard isCurrent(generation) else { return }
             handleInstagramFailure(error)
@@ -313,7 +333,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private func submitInstagramVerification(_ prompt: WitlyLoginPrompt, generation: Int) async {
         var values: [String: String] = [:]
         for field in prompt.fields {
-            values[field.id] = state.bindings.verificationValues[field.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            values[field.id] =
+                state.bindings.verificationValues[field.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         }
         state.offersOpenInstagram = false
         guard values.values.allSatisfy({ !$0.isEmpty }) else {
@@ -404,6 +425,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         // Never log the error itself: it can describe a user's credentials or account.
         WitlyLog.error("Instagram login step failed")
         let failure = WitlyInstagramLoginError.classify(error)
+        if failure == .stepFailed, let flow = activeInstagramFlow {
+            failedInstagramFlows.insert(flow)
+        }
         let verifying: Bool
         if case .instagramVerification = state.phase {
             verifying = true
@@ -412,7 +436,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         
         state.errorMessage = Self.instagramMessage(for: failure, verifying: verifying)
-        state.offersOpenInstagram = failure == .verificationRequiredInInstagram || failure == .unsupportedStep
+        state.offersOpenInstagram =
+            failure == .verificationRequiredInInstagram || failure == .unsupportedStep
         // A wrong code can be retried on the same step; any other failure ends the bridge's login.
         if !(verifying && failure == .rejected) {
             state.phase = .instagramLogin
@@ -437,9 +462,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .expired:
             "That login expired. Please log in again."
         case .rejected:
-            verifying ? "That code didn't work. Check it and try again." : "That didn't work. Check your username and password and try again."
+            verifying
+                ? "That code didn't work. Check it and try again."
+                : "That didn't work. Check your username and password and try again."
         case .unsupportedStep:
             "Instagram asked for a step Witly can't complete yet. Finish it in Instagram, then log in here again."
+        case .stepFailed:
+            "Instagram couldn't complete that sign-in step. Please try again."
         case .failed:
             "Couldn't reach Instagram. Please try again."
         }

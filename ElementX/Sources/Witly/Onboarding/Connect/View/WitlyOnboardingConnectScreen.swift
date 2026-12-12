@@ -409,7 +409,8 @@ struct WitlyOnboardingConnectScreen: View {
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text(prompt.instructions ?? "Instagram needs one more thing to finish logging you in.")
+                Text(prompt.instructions
+                    ?? "Instagram needs one more thing to finish logging you in.")
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -477,7 +478,8 @@ struct WitlyOnboardingConnectScreen: View {
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text(wait.instructions ?? "Open Instagram on your phone and approve this login attempt.")
+                Text(wait.instructions
+                    ?? "Open Instagram on your phone and approve this login attempt.")
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -580,7 +582,8 @@ private struct WitlyWhatsAppPairingCodeButton: View {
                     .font(.system(.largeTitle, design: .monospaced).bold())
                     .foregroundColor(.compound.textActionAccent)
                     .multilineTextAlignment(.center)
-                Label(lastCopiedAt == nil ? "Tap to copy" : "Copied", systemImage: lastCopiedAt == nil ? "doc.on.doc" : "checkmark")
+                Label(lastCopiedAt == nil ? "Tap to copy" : "Copied",
+                      systemImage: lastCopiedAt == nil ? "doc.on.doc" : "checkmark")
                     .font(.compound.bodySM)
                     .foregroundColor(.compound.textSecondary)
             }

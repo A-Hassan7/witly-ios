@@ -32,7 +32,8 @@ nonisolated struct WitlyWebChallenge: Equatable, Sendable, Identifiable {
     /// Instagram's own pages, plus Facebook's for Meta's sign-in redirects. Subframes (e.g. the CAPTCHA
     /// widget) aren't restricted — only top-level navigation.
     static func isTrustedPageURL(_ url: URL) -> Bool {
-        guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil || url.port == 443,
+        guard url.scheme == "https", url.user == nil, url.password == nil,
+              url.port == nil || url.port == 443,
               let host = url.host?.lowercased()
         else {
             return false
@@ -43,8 +44,10 @@ nonisolated struct WitlyWebChallenge: Equatable, Sendable, Identifiable {
     /// Builds the challenge from a `cookies` step, refusing anything that isn't a trusted URL with a valid
     /// logged-in pattern and at least one required cookie.
     static func make(from step: LoginStep, loginId: String) throws -> WitlyWebChallenge {
-        guard let params = step.cookies, let rawURL = params.url, let url = URL(string: rawURL), isTrustedPageURL(url),
-              let pattern = params.waitForURLPattern, (try? NSRegularExpression(pattern: pattern)) != nil,
+        guard let params = step.cookies, let rawURL = params.url, let url = URL(string: rawURL),
+              isTrustedPageURL(url),
+              let pattern = params.waitForURLPattern,
+              (try? NSRegularExpression(pattern: pattern)) != nil,
               let fields = params.fields, !fields.isEmpty
         else {
             throw WitlyInstagramLoginError.unsupportedStep
@@ -66,7 +69,9 @@ nonisolated struct WitlyWebChallenge: Equatable, Sendable, Identifiable {
     /// Whether `url` is the page the bridge says a finished login lands on. Reaching it isn't enough on its
     /// own — `values(from:)` must also find the session cookies.
     func isDone(_ url: URL?) -> Bool {
-        guard let url, Self.isTrustedPageURL(url), let regex = try? NSRegularExpression(pattern: doneURLPattern) else {
+        guard let url, Self.isTrustedPageURL(url),
+              let regex = try? NSRegularExpression(pattern: doneURLPattern)
+        else {
             return false
         }
         let string = url.absoluteString
@@ -92,7 +97,8 @@ nonisolated struct WitlyWebChallenge: Equatable, Sendable, Identifiable {
     }
     
     private static func domain(_ cookieDomain: String, matches wanted: String) -> Bool {
-        let cookieDomain = cookieDomain.hasPrefix(".") ? String(cookieDomain.dropFirst()) : cookieDomain
+        let cookieDomain =
+            cookieDomain.hasPrefix(".") ? String(cookieDomain.dropFirst()) : cookieDomain
         let wanted = wanted.hasPrefix(".") ? String(wanted.dropFirst()) : wanted
         return cookieDomain == wanted || cookieDomain.hasSuffix(".\(wanted)")
     }

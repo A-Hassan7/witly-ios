@@ -68,7 +68,8 @@ nonisolated struct InstallationSessionResponse: Sendable, Codable {
         case isFirstInstall = "is_first_install"
     }
     
-    init(homeserverUrl: String, matrixUserId: String, matrixAccessToken: String, matrixDeviceId: String,
+    init(homeserverUrl: String, matrixUserId: String, matrixAccessToken: String,
+         matrixDeviceId: String,
          matrixRefreshToken: String? = nil, isFirstInstall: Bool = false) {
         self.homeserverUrl = homeserverUrl
         self.matrixUserId = matrixUserId
@@ -323,7 +324,8 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// Issues this installation's own per-device Matrix session, proven by `installationSecret`
     /// (never logged — `request(_:method:body:)` only ever logs method + path, never the body).
-    func createInstallationSession(installationSecret: WitlyInstallationSecret) async throws -> InstallationSessionResponse {
+    func createInstallationSession(installationSecret: WitlyInstallationSecret) async throws
+        -> InstallationSessionResponse {
         try await request("/provision/installation-sessions", method: "POST",
                           body: ["installation_secret": installationSecret.base64URLEncoded])
     }
@@ -443,7 +445,9 @@ nonisolated struct AGChatAPIClient: Sendable {
             }
             let detail = extractDetail(data, fallback: "\(http.statusCode)")
             // Bridge login errors concern a user's credentials, so only the status is logged for them.
-            WitlyLog.warning(path.contains("/login") ? "← \(http.statusCode) \(method) \(path)" : "← \(http.statusCode) \(method) \(path): \(detail)")
+            WitlyLog.warning(path.contains("/login")
+                ? "← \(http.statusCode) \(method) \(path)"
+                : "← \(http.statusCode) \(method) \(path): \(detail)")
             throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data))
         }
         
