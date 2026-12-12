@@ -103,8 +103,10 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
             return .accountSuspended
         case "FI.MAU.META_AFAD_STOPPED", "M_NOT_FOUND":
             return .expired
-        case "FI.MAU.META_CAA_FAILED", "FI.MAU.META_CAA_CLIENT_HTTP_FAILED", "FI.MAU.META_CAA_REQUEST_FAILED",
-             "FI.MAU.META_WEB_CHECKPOINT_FAILED", "FI.MAU.META_CLIENT_HTTP_FAILED", "FI.MAU.IG_MISSING_AUTH",
+        case "FI.MAU.META_CAA_FAILED", "FI.MAU.META_CAA_CLIENT_HTTP_FAILED",
+             "FI.MAU.META_CAA_REQUEST_FAILED",
+             "FI.MAU.META_WEB_CHECKPOINT_FAILED", "FI.MAU.META_CLIENT_HTTP_FAILED",
+             "FI.MAU.IG_MISSING_AUTH",
              "FI.MAU.META_TOKEN_EXCHANGE_FAILED", "FI.MAU.META_INBOX_LOAD_FAILED":
             return .stepFailed
         default:
