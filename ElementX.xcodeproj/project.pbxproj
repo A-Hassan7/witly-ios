@@ -61,6 +61,7 @@
 		065EAB39F3F3AB4F6BD2A362 /* AppLockSetupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19DD166C3625EE426203FA29 /* AppLockSetupTests.swift */; };
 		0668BECCF11E8EE6936CDF16 /* TimelineItemMenuActionProviderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C98C243A90369929D669873D /* TimelineItemMenuActionProviderTests.swift */; };
 		066A1E9B94723EE9F3038044 /* Strings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EBB5D698CE9A25BB553A2D /* Strings.swift */; };
+		06B1B5ADBB3E5A1E1573F9D6 /* WitlyInstagramWebChallenge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B6E03D1AB84CBDD9C21FECF /* WitlyInstagramWebChallenge.swift */; };
 		06B55882911B4BF5B14E9851 /* URL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227AC5D71A4CE43512062243 /* URL.swift */; };
 		06D17F7813AA931FF18FD5D0 /* SDKListener.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE5CD2993048222B64C45006 /* SDKListener.swift */; };
 		06D3942496E9E0E655F14D21 /* NotificationManagerProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = A057F2FDC14866C3026A89A4 /* NotificationManagerProtocol.swift */; };
@@ -317,6 +318,7 @@
 		2EAA1B35D9CA24F090F48792 /* SpaceRoomListProxyProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = EACD4855BDAD0799FD86B7B5 /* SpaceRoomListProxyProtocol.swift */; };
 		2EC87478DBF1E40F94ABD8E8 /* WitlyAuthChoiceCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 69E803D8A73D9F1E8B0491A4 /* WitlyAuthChoiceCard.swift */; };
 		2F2906AE9BC3D0E79A6F98F8 /* Bundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = B6E89E530A8E92EC44301CA1 /* Bundle.swift */; };
+		2F4A40168D854A0C76E758E5 /* WitlyInstagramChallengeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBDAB5B68BE84C4E236F4C0C /* WitlyInstagramChallengeSheet.swift */; };
 		2F6207CB5C4715FE313B1E95 /* TimelineViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6509708F54FC883604DFDC95 /* TimelineViewModelTests.swift */; };
 		2F623DA1122140A987B34D08 /* NotificationSettingsEditScreenViewModelProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA7BB497B2F539C17E88F6B7 /* NotificationSettingsEditScreenViewModelProtocol.swift */; };
 		2F94054F50E312AF30BE07F3 /* String.swift in Sources */ = {isa = PBXBuildFile; fileRef = 40B21E611DADDEF00307E7AC /* String.swift */; };
@@ -2705,6 +2707,7 @@
 		8AE78FA0011E07920AE83135 /* PlainMentionBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlainMentionBuilder.swift; sourceTree = "<group>"; };
 		8AFCE895ECFFA53FEE64D62B /* MediaLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaLoader.swift; sourceTree = "<group>"; };
 		8B35734F3743563566413C9A /* UserProfileScreenHook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserProfileScreenHook.swift; sourceTree = "<group>"; };
+		8B6E03D1AB84CBDD9C21FECF /* WitlyInstagramWebChallenge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyInstagramWebChallenge.swift; sourceTree = "<group>"; };
 		8B89D6C760E8CAE29CA28FB1 /* CompoundHook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompoundHook.swift; sourceTree = "<group>"; };
 		8BCCE3D12B0A9C6E559B5B5A /* EmojiProviderProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiProviderProtocol.swift; sourceTree = "<group>"; };
 		8BD9C9A31D9AB3B6D8128E69 /* KnockRequestsListScreenModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnockRequestsListScreenModels.swift; sourceTree = "<group>"; };
@@ -3008,6 +3011,7 @@
 		BB6ED50FE104992419310EEB /* NotificationHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationHandler.swift; sourceTree = "<group>"; };
 		BB816D9211DB9971E3F51ADC /* WitlyOnboardingFlowCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyOnboardingFlowCoordinator.swift; sourceTree = "<group>"; };
 		BB8BC4C791D0E88CFCF4E5DF /* ServerSelectionScreenCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSelectionScreenCoordinator.swift; sourceTree = "<group>"; };
+		BBDAB5B68BE84C4E236F4C0C /* WitlyInstagramChallengeSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyInstagramChallengeSheet.swift; sourceTree = "<group>"; };
 		BBEC57C204D77908E355EF42 /* AudioRecorderProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRecorderProtocol.swift; sourceTree = "<group>"; };
 		BC2E7CEE6E9314FD69FE0ED9 /* ThreadTimelineScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThreadTimelineScreen.swift; sourceTree = "<group>"; };
 		BC8AA23D4F37CC26564F63C5 /* LayoutMocks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LayoutMocks.swift; sourceTree = "<group>"; };
@@ -5182,6 +5186,7 @@
 				505DED57BD5592F2F071D82B /* WitlyAIStreamClient.swift */,
 				218AAF7FAD89CC0686ADB824 /* WitlyBridgeConnectController.swift */,
 				806A2CBAEDE1128C8BE575AE /* WitlyInstagramLogin.swift */,
+				8B6E03D1AB84CBDD9C21FECF /* WitlyInstagramWebChallenge.swift */,
 				2E359A3ADFCFC92161635609 /* WitlyInstallationSessionProvisioning.swift */,
 				6A97753D551C9F947B4F1A23 /* WitlyLog.swift */,
 				E5074E1A3ADB94BF80E8A623 /* WitlyOnboardingDiagnostics.swift */,
@@ -6826,6 +6831,7 @@
 		B8E5235A26D3B7D2993C2864 /* View */ = {
 			isa = PBXGroup;
 			children = (
+				BBDAB5B68BE84C4E236F4C0C /* WitlyInstagramChallengeSheet.swift */,
 				910B31F726007FF6B741E30C /* WitlyOnboardingConnectScreen.swift */,
 			);
 			path = View;
@@ -10061,7 +10067,9 @@
 				74195A2B55DB9629BEBCE08F /* WitlyEncryptionAuthenticity.swift in Sources */,
 				38C9016E7629838D89970DA9 /* WitlyFirstInstallVerificationSignal.swift in Sources */,
 				58F6D1B7DED284D853869DD4 /* WitlyIndeterminateBar.swift in Sources */,
+				2F4A40168D854A0C76E758E5 /* WitlyInstagramChallengeSheet.swift in Sources */,
 				18B953E3B96066FC611A08B1 /* WitlyInstagramLogin.swift in Sources */,
+				06B1B5ADBB3E5A1E1573F9D6 /* WitlyInstagramWebChallenge.swift in Sources */,
 				01E52108D4FC2E2EFEC80D78 /* WitlyInstallationCredentialStore.swift in Sources */,
 				D8B116B4ACE2BEE29D797874 /* WitlyInstallationSessionProvisioning.swift in Sources */,
 				41DE8DA3BD7FA6A865EF2606 /* WitlyLog.swift in Sources */,

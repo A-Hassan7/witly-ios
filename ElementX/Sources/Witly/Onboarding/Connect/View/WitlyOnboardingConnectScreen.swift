@@ -30,6 +30,8 @@ struct WitlyOnboardingConnectScreen: View {
                 instagramVerification(prompt)
             case .instagramWaiting(let wait):
                 instagramWaiting(wait)
+            case .instagramWebChallenge:
+                instagramWebChallenge
             case .connected:
                 connected
             }
@@ -37,6 +39,13 @@ struct WitlyOnboardingConnectScreen: View {
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()
+        .sheet(isPresented: $context.isShowingWebChallenge) {
+            if case .instagramWebChallenge(let challenge) = context.viewState.phase {
+                WitlyInstagramChallengeSheet(challenge: challenge,
+                                             onFinished: { context.send(viewAction: .finishWebChallenge(cookies: $0)) },
+                                             onCancel: { context.send(viewAction: .cancelWebChallenge) })
+            }
+        }
         .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
                                share: { context.send(viewAction: .shareDiagnostics) },
                                dismiss: { context.send(viewAction: .dismissDiagnostics) })
@@ -490,6 +499,41 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .startOver)
             }
             .buttonStyle(.compound(.tertiary))
+        }
+    }
+    
+    private var instagramWebChallenge: some View {
+        FullscreenDialog {
+            VStack(spacing: 16) {
+                instagramMark(size: 44)
+                Text("Finish the check on Instagram")
+                    .font(.compound.headingMDBold)
+                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Instagram needs to confirm it's you. We'll open Instagram in a secure window: sign in there if asked and complete the check. Witly never sees your password, and only receives the session needed to link your chats.")
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.horizontal, 16)
+        } bottomContent: {
+            VStack(spacing: 12) {
+                instagramErrorBlock
+                if context.viewState.isLoading {
+                    ProgressView()
+                }
+                Button(context.viewState.isLoading ? "Just a sec…" : "Open Instagram") {
+                    context.send(viewAction: .reopenWebChallenge)
+                }
+                .buttonStyle(.compound(.primary))
+                .disabled(context.viewState.isLoading)
+                .accessibilityIdentifier("witlyInstagramOpenChallengeButton")
+                Button(L10n.actionStartOver) {
+                    context.send(viewAction: .startOver)
+                }
+                .buttonStyle(.compound(.tertiary))
+            }
         }
     }
     

@@ -55,14 +55,16 @@ nonisolated struct WitlyLoginWait: Equatable, Sendable {
 nonisolated enum WitlyLoginProgress: Equatable, Sendable {
     case input(WitlyLoginPrompt)
     case wait(WitlyLoginWait)
+    /// The bridge handed the login to a browser (CAPTCHA, checkpoint, fresh sign-in).
+    case webChallenge(WitlyWebChallenge)
     case complete
 }
 
 nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     /// The bridge doesn't offer a username/password login this app can drive.
     case passwordLoginUnavailable
-    /// Instagram wants a check (security checkpoint, CAPTCHA, consent, recovery) that has to be done
-    /// in Instagram itself — the bridge ends the login and gives no way to resume it.
+    /// Instagram wants a check (security checkpoint, CAPTCHA, consent, recovery) that the bridge can't
+    /// hand to the in-app browser, so it has to be done in Instagram itself.
     case verificationRequiredInInstagram
     case rateLimited
     case accountSuspended
@@ -70,7 +72,7 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     case expired
     /// The bridge rejected the request (typically a wrong username, password or code).
     case rejected
-    /// A step this app can't render (e.g. cookies or a choice list).
+    /// A step this app can't render (e.g. a choice list) or a browser step with an untrusted URL.
     case unsupportedStep
     case failed
     
@@ -85,11 +87,14 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
         switch api.code {
         case "FI.MAU.META_CHECKPOINT_ERROR", "FI.MAU.META_CHALLENGE_ERROR", "FI.MAU.META_CONSENT_ERROR",
              "FI.MAU.META_GOOGLE_RECAPTCHA", "FI.MAU.META_ACCOUNT_RECOVERY_REQUIRED",
-             "FI.MAU.META_PASSWORD_RESET_REQUIRED", "FI.MAU.META_UNSUPPORTED_LOGIN_STEP":
+             "FI.MAU.META_PASSWORD_RESET_REQUIRED", "FI.MAU.META_UNSUPPORTED_LOGIN_STEP",
+             "FI.MAU.META_WEB_CHECKPOINT_CAPTCHA", "FI.MAU.META_UNSUPPORTED_WEB_CHECKPOINT",
+             "FI.MAU.META_UNSUPPORTED_CAA_STEP", "FI.MAU.META_RISKY_CONTACT_POINT", "FI.MAU.META_NO_CHALLENGE",
+             "FI.MAU.IG_CAA_FALLBACK_DISABLED":
             return .verificationRequiredInInstagram
         case "FI.MAU.META_RATE_LIMITED":
             return .rateLimited
-        case "FI.MAU.META_ACCOUNT_SUSPENDED":
+        case "FI.MAU.META_ACCOUNT_SUSPENDED", "FI.MAU.META_ACCOUNT_PENDING_DELETION":
             return .accountSuspended
         case "FI.MAU.META_AFAD_STOPPED", "M_NOT_FOUND":
             return .expired
@@ -103,8 +108,8 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
 /// state of its own: every call gets the step it continues from, so a retry is just a new `start`.
 /// Nothing here logs or stores credentials, codes or step payloads.
 nonisolated struct WitlyInstagramLogin: Sendable {
-    /// Username/password flows the bridge may advertise, most preferred first. Anything else
-    /// (`instagram` is the browser-cookies flow) is never used.
+    /// Username/password flows the bridge may advertise, most preferred first. The `instagram` flow is a
+    /// manual cookie paste and is never used; browser verification only ever comes as a step of these flows.
     static let passwordFlowIDs = ["android", "instagram-password"]
     
     private let api: any WitlyBridgeLoginAPI
@@ -144,6 +149,13 @@ nonisolated struct WitlyInstagramLogin: Sendable {
         return try await finish(Self.progress(from: step, loginId: wait.loginId))
     }
     
+    /// Resumes the same bridge login with the cookies the in-app browser collected for `challenge`.
+    func submitCookies(_ challenge: WitlyWebChallenge, values: [String: String]) async throws -> WitlyLoginProgress {
+        let step = try await api.submitBridgeLoginStep(service: .instagram, loginId: challenge.loginId, stepId: challenge.stepId,
+                                                       stepType: "cookies", data: values)
+        return try await finish(Self.progress(from: step, loginId: challenge.loginId))
+    }
+    
     /// `complete` only counts once the backend agrees the bridge is logged in — not merely deployed.
     private func finish(_ progress: WitlyLoginProgress) async throws -> WitlyLoginProgress {
         guard progress == .complete else { return progress }
@@ -173,8 +185,11 @@ nonisolated struct WitlyInstagramLogin: Sendable {
             let data = step.displayAndWait?.type == "code" ? step.displayAndWait?.data : nil
             return .wait(WitlyLoginWait(loginId: loginId, stepId: step.stepId, instructions: step.instructions,
                                         displayCode: data))
+        case "cookies":
+            guard let loginId, !step.stepId.isEmpty else { throw WitlyInstagramLoginError.unsupportedStep }
+            return try .webChallenge(WitlyWebChallenge.make(from: step, loginId: loginId))
         default:
-            // `cookies` and anything new: never silently handled.
+            // Anything new: never silently handled.
             throw WitlyInstagramLoginError.unsupportedStep
         }
     }

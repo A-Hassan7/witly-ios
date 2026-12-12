@@ -306,3 +306,208 @@ struct WitlyInstagramConnectViewModelTests {
         #expect(await api.startedFlows.isEmpty)
     }
 }
+
+// MARK: - Web challenge (CAPTCHA / checkpoint handed to the in-app browser)
+
+private let webChallengeStep = step("""
+{"login_id": "l1", "type": "cookies", "step_id": "fi.mau.meta.instagram.web_challenge",
+ "instructions": "Finish the verification in the browser",
+ "cookies": {"url": "https://www.instagram.com/challenge/abc/",
+  "wait_for_url_pattern": "^https://www\\\\.instagram\\\\.com/(?:direct/(?:inbox/|t/[0-9]+/)?|accounts/onetap/)?(?:\\\\?.*)?$",
+  "fields": [
+   {"id": "sessionid", "required": true, "sources": [{"type": "cookie", "name": "sessionid", "cookie_domain": "instagram.com"}]},
+   {"id": "csrftoken", "required": true, "sources": [{"type": "cookie", "name": "csrftoken", "cookie_domain": "instagram.com"}]},
+   {"id": "rur", "required": false, "sources": [{"type": "cookie", "name": "rur", "cookie_domain": "instagram.com"}]}]}}
+""")
+
+private func webStep(url: String) -> LoginStep {
+    step("""
+    {"login_id": "l1", "type": "cookies", "step_id": "web",
+     "cookies": {"url": "\(url)", "wait_for_url_pattern": "^https://www\\\\.instagram\\\\.com/$",
+      "fields": [{"id": "sessionid", "required": true, "sources": [{"type": "cookie", "name": "sessionid", "cookie_domain": "instagram.com"}]}]}}
+    """)
+}
+
+private func cookie(_ name: String, _ value: String = "v", domain: String = ".instagram.com", expires: Date? = nil) -> HTTPCookie {
+    var properties: [HTTPCookiePropertyKey: Any] = [.name: name, .value: value, .domain: domain, .path: "/"]
+    if let expires {
+        properties[.expires] = expires
+    }
+    return HTTPCookie(properties: properties)!
+}
+
+private func challenge() throws -> WitlyWebChallenge {
+    guard case .webChallenge(let challenge) = try WitlyInstagramLogin.progress(from: webChallengeStep) else {
+        throw WitlyInstagramLoginError.unsupportedStep
+    }
+    return challenge
+}
+
+struct WitlyInstagramWebChallengeTests {
+    @Test
+    func aCookiesStepBecomesABrowserChallengeFromTheBridgesOwnParameters() throws {
+        let challenge = try challenge()
+        #expect(challenge.url.absoluteString == "https://www.instagram.com/challenge/abc/")
+        #expect(challenge.loginId == "l1" && challenge.stepId == "fi.mau.meta.instagram.web_challenge")
+        #expect(challenge.cookies.map(\.id) == ["sessionid", "csrftoken", "rur"])
+        #expect(challenge.cookies.map(\.isRequired) == [true, true, false])
+    }
+    
+    @Test(arguments: [
+        "http://www.instagram.com/challenge/",
+        "https://instagram.com.evil.example/challenge/",
+        "https://evil.example/instagram.com/",
+        "https://user:pw@www.instagram.com/",
+        "https://www.instagram.com:8443/",
+        "javascript:alert(1)"
+    ])
+    func untrustedChallengeURLsAreNeverOpened(url: String) {
+        #expect(throws: WitlyInstagramLoginError.unsupportedStep) {
+            try WitlyInstagramLogin.progress(from: webStep(url: url))
+        }
+    }
+    
+    @Test
+    func aBrowserStepWithoutAPatternOrCookiesIsRefused() {
+        let noPattern = step("""
+        {"login_id": "l1", "type": "cookies", "step_id": "w",
+         "cookies": {"url": "https://www.instagram.com/", "fields": [{"id": "sessionid", "required": true}]}}
+        """)
+        let noFields = step("""
+        {"login_id": "l1", "type": "cookies", "step_id": "w",
+         "cookies": {"url": "https://www.instagram.com/", "wait_for_url_pattern": "^https://x$"}}
+        """)
+        #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: noPattern) }
+        #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: noFields) }
+    }
+    
+    @Test
+    func landingOnTheLoggedInPageIsRecognisedButTheChallengePageIsNot() throws {
+        let challenge = try challenge()
+        #expect(challenge.isDone(URL(string: "https://www.instagram.com/")))
+        #expect(challenge.isDone(URL(string: "https://www.instagram.com/direct/inbox/")))
+        #expect(!challenge.isDone(URL(string: "https://www.instagram.com/challenge/abc/")))
+        #expect(!challenge.isDone(URL(string: "https://www.instagram.com/accounts/login/")))
+        #expect(!challenge.isDone(URL(string: "https://evil.example/")))
+        #expect(!challenge.isDone(nil))
+    }
+    
+    @Test
+    func cookiesAreOnlyReleasedOnceEveryRequiredOneExists() throws {
+        let challenge = try challenge()
+        #expect(challenge.values(from: [cookie("csrftoken")]) == nil)
+        #expect(challenge.values(from: [cookie("sessionid"), cookie("csrftoken"), cookie("unrelated", "secret")]) == ["sessionid": "v", "csrftoken": "v"])
+        #expect(challenge.values(from: [cookie("sessionid"), cookie("csrftoken"), cookie("rur", "r")])?["rur"] == "r")
+    }
+    
+    @Test
+    func wrongDomainEmptyAndExpiredCookiesDoNotCount() throws {
+        let challenge = try challenge()
+        let jar = [cookie("sessionid", domain: ".evil.example"), cookie("csrftoken", ""), cookie("sessionid", expires: Date(timeIntervalSinceNow: -60))]
+        #expect(challenge.values(from: jar + [cookie("csrftoken")]) == nil)
+        #expect(challenge.values(from: [cookie("sessionid", domain: "www.instagram.com"), cookie("csrftoken", domain: "instagram.com")]) != nil)
+    }
+    
+    @Test
+    func navigationIsLimitedToInstagramAndFacebook() throws {
+        #expect(try WitlyWebChallenge.isTrustedPageURL(#require(URL(string: "https://www.instagram.com/accounts/login/"))))
+        #expect(try WitlyWebChallenge.isTrustedPageURL(#require(URL(string: "https://www.facebook.com/login/"))))
+        #expect(try !WitlyWebChallenge.isTrustedPageURL(#require(URL(string: "https://www.google.com/recaptcha/"))))
+    }
+    
+    @Test
+    func submittingCookiesResumesTheSameLogin() async throws {
+        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+                               submits: [.success(webChallengeStep), .success(completeStep)])
+        let login = WitlyInstagramLogin(api: api)
+        guard case .webChallenge(let challenge) = try await login.start(username: "a", password: "b") else {
+            Issue.record("expected a browser challenge"); return
+        }
+        #expect(try await login.submitCookies(challenge, values: ["sessionid": "s", "csrftoken": "c"]) == .complete)
+        #expect(await api.submitted.last?.stepType == "cookies")
+        #expect(await api.submitted.last?.data == ["sessionid": "s", "csrftoken": "c"])
+    }
+    
+    @Test
+    func theCookieLoginFlowIsNeverStarted() async {
+        let api = FakeLoginAPI(flows: ["instagram"], starts: ["instagram": webChallengeStep])
+        await #expect(throws: WitlyInstagramLoginError.passwordLoginUnavailable) {
+            try await WitlyInstagramLogin(api: api).start(username: "a", password: "b")
+        }
+        #expect(await api.startedFlows.isEmpty)
+    }
+}
+
+@MainActor
+struct WitlyInstagramWebChallengeViewModelTests {
+    private func makeViewModel(_ api: FakeLoginAPI) -> WitlyOnboardingConnectViewModel {
+        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
+                                        instagramLogin: WitlyInstagramLogin(api: api))
+    }
+    
+    private func waitFor(_ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+    
+    private func logIn(_ viewModel: WitlyOnboardingConnectViewModel) async {
+        viewModel.process(viewAction: .connectInstagram)
+        await waitFor { viewModel.state.phase == .instagramLogin }
+        viewModel.context.instagramUsername = "ali"
+        viewModel.context.instagramPassword = "pw"
+        viewModel.process(viewAction: .submitInstagramCredentials)
+        await waitFor {
+            if case .instagramWebChallenge = viewModel.state.phase {
+                true
+            } else {
+                false
+            }
+        }
+    }
+    
+    @Test
+    func aChallengeOpensTheBrowserSheetAndTheLoginContinuesAfterwards() async {
+        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+                               submits: [.success(webChallengeStep), .success(completeStep)])
+        let viewModel = makeViewModel(api)
+        await logIn(viewModel)
+        
+        guard case .instagramWebChallenge = viewModel.state.phase else { Issue.record("expected the challenge phase"); return }
+        #expect(viewModel.context.isShowingWebChallenge)
+        #expect(viewModel.context.instagramPassword.isEmpty)
+        
+        viewModel.process(viewAction: .finishWebChallenge(cookies: ["sessionid": "s", "csrftoken": "c"]))
+        #expect(!viewModel.context.isShowingWebChallenge)
+        await waitFor { viewModel.state.phase == .connected }
+        #expect(viewModel.state.phase == .connected)
+        #expect(await api.submitted.last?.stepType == "cookies")
+    }
+    
+    @Test
+    func cancellingTheSheetSubmitsNothingAndCanBeReopened() async {
+        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep], submits: [.success(webChallengeStep)])
+        let viewModel = makeViewModel(api)
+        await logIn(viewModel)
+        
+        viewModel.process(viewAction: .cancelWebChallenge)
+        #expect(!viewModel.context.isShowingWebChallenge)
+        #expect(await api.submitted.count == 1)
+        
+        viewModel.process(viewAction: .reopenWebChallenge)
+        #expect(viewModel.context.isShowingWebChallenge)
+    }
+    
+    @Test
+    func aFailureAfterTheBrowserReturnsToTheFormWithAMessage() async {
+        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+                               submits: [.success(webChallengeStep), .failure(apiError(400, code: "FI.MAU.META_CHECKPOINT_ERROR"))])
+        let viewModel = makeViewModel(api)
+        await logIn(viewModel)
+        
+        viewModel.process(viewAction: .finishWebChallenge(cookies: ["sessionid": "s", "csrftoken": "c"]))
+        await waitFor { viewModel.state.errorMessage != nil }
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(viewModel.state.errorMessage?.contains("FI.MAU") == false)
+    }
+}

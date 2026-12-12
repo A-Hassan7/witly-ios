@@ -94,6 +94,16 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             guard !state.isLoading, case .instagramVerification(let prompt) = state.phase else { return }
             let generation = beginAttempt()
             workTask = Task { await submitInstagramVerification(prompt, generation: generation) }
+        case .finishWebChallenge(let cookies):
+            guard case .instagramWebChallenge(let challenge) = state.phase else { return }
+            state.bindings.isShowingWebChallenge = false
+            let generation = beginAttempt()
+            workTask = Task { await submitWebChallenge(challenge, cookies: cookies, generation: generation) }
+        case .cancelWebChallenge:
+            state.bindings.isShowingWebChallenge = false
+        case .reopenWebChallenge:
+            guard case .instagramWebChallenge = state.phase else { return }
+            state.bindings.isShowingWebChallenge = true
         case .startOver:
             beginAttempt()
             loginId = nil
@@ -102,6 +112,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             state.offersOpenInstagram = false
             state.pairingCode = nil
             state.isLoading = false
+            state.bindings.isShowingWebChallenge = false
             clearInstagramSecrets()
             state.phase = state.platform == .instagram ? .instagramLogin : .phone
         case .skip, .finish:
@@ -328,6 +339,28 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
+    /// Resumes the same bridge login with the cookies the in-app browser collected. They are only passed
+    /// through to the backend: never stored in state, logged or shown.
+    private func submitWebChallenge(_ challenge: WitlyWebChallenge, cookies: [String: String], generation: Int) async {
+        state.isLoading = true
+        state.errorMessage = nil
+        state.offersOpenInstagram = false
+        defer {
+            if generation == self.generation {
+                state.isLoading = false
+            }
+        }
+        
+        do {
+            let progress = try await instagramLogin.submitCookies(challenge, values: cookies)
+            guard isCurrent(generation) else { return }
+            handleInstagram(progress, generation: generation)
+        } catch {
+            guard isCurrent(generation) else { return }
+            handleInstagramFailure(error)
+        }
+    }
+    
     /// Long-polls while Instagram waits for the user to approve the login elsewhere.
     private func pollInstagramApproval(_ wait: WitlyLoginWait, generation: Int) async {
         do {
@@ -360,6 +393,10 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .complete:
             clearInstagramSecrets()
             state.phase = .connected
+        case .webChallenge(let challenge):
+            state.bindings.instagramPassword = ""
+            state.phase = .instagramWebChallenge(challenge)
+            state.bindings.isShowingWebChallenge = true
         }
     }
     
@@ -402,7 +439,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .rejected:
             verifying ? "That code didn't work. Check it and try again." : "That didn't work. Check your username and password and try again."
         case .unsupportedStep:
-            "Instagram asked for a check Witly can't complete yet. Finish it in Instagram, then log in here again."
+            "Instagram asked for a step Witly can't complete yet. Finish it in Instagram, then log in here again."
         case .failed:
             "Couldn't reach Instagram. Please try again."
         }

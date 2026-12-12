@@ -233,6 +233,40 @@ nonisolated struct LoginStepDisplayAndWait: Sendable, Codable {
     }
 }
 
+/// A `cookies` step: the bridge hands the login to a browser. The client loads `url`, and once the page
+/// reaches a URL matching `waitForURLPattern` it submits the cookies named in `fields`.
+nonisolated struct LoginStepCookieSource: Sendable, Codable {
+    let type: String
+    let name: String?
+    let cookieDomain: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case type
+        case name
+        case cookieDomain = "cookie_domain"
+    }
+}
+
+nonisolated struct LoginStepCookieField: Sendable, Codable {
+    let id: String
+    let required: Bool?
+    let sources: [LoginStepCookieSource]?
+}
+
+nonisolated struct LoginStepCookies: Sendable, Codable {
+    let url: String?
+    let userAgent: String?
+    let fields: [LoginStepCookieField]?
+    let waitForURLPattern: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case url
+        case userAgent = "user_agent"
+        case fields
+        case waitForURLPattern = "wait_for_url_pattern"
+    }
+}
+
 /// Matches the mautrix bridgev2 provisioning API's `LoginStep` shape.
 nonisolated struct LoginStep: Sendable, Codable {
     let loginId: String?
@@ -241,6 +275,7 @@ nonisolated struct LoginStep: Sendable, Codable {
     let instructions: String?
     let displayAndWait: LoginStepDisplayAndWait?
     let userInput: LoginStepUserInput?
+    let cookies: LoginStepCookies?
     
     enum CodingKeys: String, CodingKey {
         case loginId = "login_id"
@@ -249,6 +284,7 @@ nonisolated struct LoginStep: Sendable, Codable {
         case instructions
         case displayAndWait = "display_and_wait"
         case userInput = "user_input"
+        case cookies
     }
 }
 
