@@ -89,25 +89,17 @@ struct WitlyInstagramLoginTests {
     // MARK: - Flow selection
     
     @Test
-    func startsTheAdvertisedPasswordFlowAndNeverTheCookiesFlow() async throws {
+    func usesOnlyTheWebPasswordFlowNeverAndroidOrTheCookiesFlow() async throws {
         let api = FakeLoginAPI(flows: ["instagram", "instagram-password", "android"],
                                starts: ["android": credentialsStep, "instagram-password": credentialsStep],
                                submits: [.success(codeStep)])
         let progress = try await WitlyInstagramLogin(api: api).start(username: "ali", password: "pw")
         
-        #expect(await api.startedFlows == ["android"])
+        #expect(await api.startedFlows == ["instagram-password"])
         #expect(await api.submitted.first?.data == ["username": "ali", "password": "pw"])
         #expect(await api.submitted.first?.stepType == "user_input")
         guard case .input(let prompt) = progress else { Issue.record("expected a prompt"); return }
         #expect(prompt.fields.map(\.kind) == [.code])
-    }
-    
-    @Test
-    func fallsBackToTheWebPasswordFlowWhenAndroidIsNotAdvertised() async throws {
-        let api = FakeLoginAPI(flows: ["instagram", "instagram-password"], starts: ["instagram-password": credentialsStep],
-                               submits: [.success(completeStep)])
-        _ = try await WitlyInstagramLogin(api: api).start(username: "ali", password: "pw")
-        #expect(await api.startedFlows == ["instagram-password"])
     }
     
     @Test
@@ -121,7 +113,7 @@ struct WitlyInstagramLoginTests {
     
     @Test
     func aFlowWhoseFirstStepIsNotCredentialsIsNotUsed() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": cookiesStep])
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": cookiesStep])
         await #expect(throws: WitlyInstagramLoginError.unsupportedStep) {
             try await WitlyInstagramLogin(api: api).start(username: "ali", password: "pw")
         }
@@ -132,10 +124,10 @@ struct WitlyInstagramLoginTests {
     
     @Test
     func completeCountsOnlyOnceTheBackendReportsConnected() async throws {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep], submits: [.success(completeStep)])
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep], submits: [.success(completeStep)])
         #expect(try await WitlyInstagramLogin(api: api).start(username: "a", password: "b") == .complete)
         
-        let notConnected = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep], submits: [.success(completeStep)])
+        let notConnected = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep], submits: [.success(completeStep)])
         await notConnected.setLoginStatus("LOGGED_OUT")
         await #expect(throws: WitlyInstagramLoginError.failed) {
             try await WitlyInstagramLogin(api: notConnected).start(username: "a", password: "b")
@@ -144,7 +136,7 @@ struct WitlyInstagramLoginTests {
     
     @Test
     func approvalStepsAreWaitedOnWithAnEmptyBody() async throws {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.success(approvalStep), .success(completeStep)])
         let login = WitlyInstagramLogin(api: api)
         guard case .wait(let wait) = try await login.start(username: "a", password: "b") else {
@@ -221,7 +213,7 @@ struct WitlyInstagramConnectViewModelTests {
     
     @Test
     func twoFactorIsPartOfTheSameFlowAndTheSecretsAreCleared() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.success(codeStep), .success(completeStep)])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
@@ -247,7 +239,7 @@ struct WitlyInstagramConnectViewModelTests {
     
     @Test
     func aCheckpointReturnsToTheFormWithGuidanceNotRawErrors() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.failure(apiError(400, code: "FI.MAU.META_CHECKPOINT_ERROR"))])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
@@ -261,7 +253,7 @@ struct WitlyInstagramConnectViewModelTests {
     
     @Test
     func aWrongCodeCanBeRetriedOnTheSameStep() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.success(codeStep), .failure(apiError(400, code: nil)), .success(completeStep)])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
@@ -286,7 +278,7 @@ struct WitlyInstagramConnectViewModelTests {
     
     @Test
     func cancellingClearsTheSecrets() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.failure(apiError(400, code: nil))])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
@@ -299,7 +291,7 @@ struct WitlyInstagramConnectViewModelTests {
     
     @Test
     func emptyCredentialsAreNotSent() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep])
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep])
         let viewModel = makeViewModel(api)
         viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
@@ -419,7 +411,7 @@ struct WitlyInstagramWebChallengeTests {
     
     @Test
     func submittingCookiesResumesTheSameLogin() async throws {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.success(webChallengeStep), .success(completeStep)])
         let login = WitlyInstagramLogin(api: api)
         guard case .webChallenge(let challenge) = try await login.start(username: "a", password: "b") else {
@@ -432,7 +424,7 @@ struct WitlyInstagramWebChallengeTests {
     
     @Test
     func theCookieLoginFlowIsNeverStarted() async {
-        let api = FakeLoginAPI(flows: ["instagram"], starts: ["instagram": webChallengeStep])
+        let api = FakeLoginAPI(flows: ["instagram", "android"], starts: ["instagram": webChallengeStep, "android": credentialsStep])
         await #expect(throws: WitlyInstagramLoginError.passwordLoginUnavailable) {
             try await WitlyInstagramLogin(api: api).start(username: "a", password: "b")
         }
@@ -470,7 +462,7 @@ struct WitlyInstagramWebChallengeViewModelTests {
     
     @Test
     func aChallengeOpensTheBrowserSheetAndTheLoginContinuesAfterwards() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.success(webChallengeStep), .success(completeStep)])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
@@ -488,7 +480,7 @@ struct WitlyInstagramWebChallengeViewModelTests {
     
     @Test
     func cancellingTheSheetSubmitsNothingAndCanBeReopened() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep], submits: [.success(webChallengeStep)])
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep], submits: [.success(webChallengeStep)])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
         
@@ -502,7 +494,7 @@ struct WitlyInstagramWebChallengeViewModelTests {
     
     @Test
     func aFailureAfterTheBrowserReturnsToTheFormWithAMessage() async {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep],
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
                                submits: [.success(webChallengeStep), .failure(apiError(400, code: "FI.MAU.META_CHECKPOINT_ERROR"))])
         let viewModel = makeViewModel(api)
         await logIn(viewModel)
@@ -511,24 +503,5 @@ struct WitlyInstagramWebChallengeViewModelTests {
         await waitFor { viewModel.state.errorMessage != nil }
         #expect(viewModel.state.phase == .instagramLogin)
         #expect(viewModel.state.errorMessage?.contains("FI.MAU") == false)
-    }
-}
-
-struct WitlyInstagramFlowFallbackTests {
-    @Test
-    func aFlowThatAlreadyFailedIsSkippedWhileAnotherIsAvailable() async throws {
-        let api = FakeLoginAPI(flows: ["android", "instagram-password"],
-                               starts: ["android": credentialsStep, "instagram-password": credentialsStep],
-                               submits: [.success(completeStep)])
-        let started = try await WitlyInstagramLogin(api: api).start(username: "a", password: "b", avoiding: ["android"])
-        #expect(started.flowID == "instagram-password")
-        #expect(await api.startedFlows == ["instagram-password"])
-    }
-    
-    @Test
-    func ifEveryFlowFailedTheyAreTriedAgainRatherThanGivingUp() async throws {
-        let api = FakeLoginAPI(flows: ["android"], starts: ["android": credentialsStep], submits: [.success(completeStep)])
-        let started = try await WitlyInstagramLogin(api: api).start(username: "a", password: "b", avoiding: ["android"])
-        #expect(started.flowID == "android")
     }
 }

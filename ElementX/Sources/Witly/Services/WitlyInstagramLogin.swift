@@ -74,8 +74,7 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     case rejected
     /// A step this app can't render (e.g. a choice list) or a browser step with an untrusted URL.
     case unsupportedStep
-    /// Instagram refused a sign-in step mid-flow (e.g. approving from another device) — typically worth
-    /// retrying, and a retry uses the other username/password flow.
+    /// Instagram refused a sign-in step mid-flow — typically worth retrying.
     case stepFailed
     case failed
     
@@ -119,9 +118,10 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
 /// state of its own: every call gets the step it continues from, so a retry is just a new `start`.
 /// Nothing here logs or stores credentials, codes or step payloads.
 nonisolated struct WitlyInstagramLogin: Sendable {
-    /// Username/password flows the bridge may advertise, most preferred first. The `instagram` flow is a
-    /// manual cookie paste and is never used; browser verification only ever comes as a step of these flows.
-    static let passwordFlowIDs = ["android", "instagram-password"]
+    /// The only flow used: the bridge's web username/password flow. `android` (Android emulation) is
+    /// deliberately ignored — Instagram rejects its approve-from-another-device step — and `instagram` is a
+    /// manual cookie paste. Browser verification arrives as a step of this flow.
+    static let passwordFlowIDs = ["instagram-password"]
     
     private let api: any WitlyBridgeLoginAPI
     
@@ -129,21 +129,12 @@ nonisolated struct WitlyInstagramLogin: Sendable {
         self.api = api
     }
     
-    /// Picks the advertised username/password flow and starts it with the credentials. Each candidate is
-    /// verified by its first step actually asking for a username and password.
+    /// Starts the advertised username/password flow with the credentials, after checking its first step
+    /// really asks for a username and password.
     func start(username: String, password: String) async throws -> WitlyLoginProgress {
-        try await start(username: username, password: password, avoiding: []).progress
-    }
-    
-    /// `avoiding` holds flows that already failed mid-login for this user; they're skipped while another
-    /// candidate exists, so a retry doesn't repeat the same failure.
-    func start(username: String, password: String, avoiding: Set<String>) async throws -> (flowID: String, progress: WitlyLoginProgress) {
         let advertised = try await api.bridgeLoginFlows(service: .instagram).map(\.id)
-        let available = Self.passwordFlowIDs.filter(advertised.contains)
-        let preferred = available.filter { !avoiding.contains($0) }
-        let candidates = preferred.isEmpty ? available : preferred
         
-        for flowID in candidates {
+        for flowID in Self.passwordFlowIDs.filter(advertised.contains) {
             let first = try await api.startBridgeLogin(service: .instagram, flowId: flowID)
             guard case .input(let prompt) = try Self.progress(from: first), prompt.isCredentials,
                   let usernameField = prompt.fields.first(where: { $0.kind == .username }),
@@ -151,8 +142,7 @@ nonisolated struct WitlyInstagramLogin: Sendable {
             else {
                 continue
             }
-            let progress = try await submit(prompt, values: [usernameField.id: username, passwordField.id: password])
-            return (flowID, progress)
+            return try await submit(prompt, values: [usernameField.id: username, passwordField.id: password])
         }
         throw WitlyInstagramLoginError.passwordLoginUnavailable
     }

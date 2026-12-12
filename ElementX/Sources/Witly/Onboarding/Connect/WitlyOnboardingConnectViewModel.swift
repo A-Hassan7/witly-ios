@@ -30,10 +30,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private var currentStep: LoginStep?
     /// Bumped whenever an attempt starts, restarts or ends, so work from an older attempt can tell it's stale.
     private var generation = 0
-    /// The Instagram flow the current login runs on, and flows that failed mid-login this session — the
-    /// next attempt skips those so a retry isn't the same failure again. Internal; never shown.
-    private var activeInstagramFlow: String?
-    private var failedInstagramFlows: Set<String> = []
     private var workTask: Task<Void, Never>?
     private var pairingTask: Task<Void, Never>?
     
@@ -320,10 +316,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         
         do {
-            let started = try await instagramLogin.start(username: username, password: password, avoiding: failedInstagramFlows)
+            let progress = try await instagramLogin.start(username: username, password: password)
             guard isCurrent(generation) else { return }
-            activeInstagramFlow = started.flowID
-            handleInstagram(started.progress, generation: generation)
+            handleInstagram(progress, generation: generation)
         } catch {
             guard isCurrent(generation) else { return }
             handleInstagramFailure(error)
@@ -425,9 +420,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         // Never log the error itself: it can describe a user's credentials or account.
         WitlyLog.error("Instagram login step failed")
         let failure = WitlyInstagramLoginError.classify(error)
-        if failure == .stepFailed, let flow = activeInstagramFlow {
-            failedInstagramFlows.insert(flow)
-        }
         let verifying: Bool
         if case .instagramVerification = state.phase {
             verifying = true
