@@ -10,9 +10,10 @@ typealias WitlyOnboardingConnectViewModelType = StateStoreViewModelV2<WitlyOnboa
 
 private let whatsAppFlowID = "phone"
 
-/// Drives the WhatsApp connect step: deploy/register the bridge, phone-number login, pairing-code
-/// long-poll, then completion — mirroring the web fork's `ConnectDialog` state machine against the
-/// same `/bridges/whatsapp/...` provisioning endpoints.
+/// Drives the connect step: deploy/register the bridge, then either WhatsApp's phone-number login and
+/// pairing-code long-poll, or Instagram's username/password login (plus any verification step the
+/// bridge raises) — mirroring the web fork's `ConnectDialog` state machine against the same
+/// `/bridges/{service}/...` provisioning endpoints.
 final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType,
     WitlyOnboardingConnectViewModelProtocol {
     private enum PairingFailure: Error {
@@ -21,6 +22,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     
     private let api: AGChatAPIClient
     private let prepareBridge: @Sendable () async throws -> Void
+    private let prepareInstagramBridge: @Sendable () async throws -> Void
+    private let instagramLogin: WitlyInstagramLogin
     private let diagnostics: WitlyDiagnosticsReporter
     
     private var loginId: String?
@@ -36,14 +39,19 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         actionsSubject.eraseToAnyPublisher()
     }
     
-    /// `prepareBridge` replaces the real bridge deploy/poll step; `nil` uses the production controller.
+    /// `prepareBridge`/`prepareInstagramBridge` replace the real bridge deploy/poll step; `nil` uses the
+    /// production controller. `instagramLogin` is injectable for the same reason.
     init(witlySession: WitlySession,
          prepareBridge: (@Sendable () async throws -> Void)? = nil,
+         prepareInstagramBridge: (@Sendable () async throws -> Void)? = nil,
+         instagramLogin: WitlyInstagramLogin? = nil,
          diagnostics: WitlyDiagnosticsReporter = .unavailable) {
         let api = AGChatAPIClient(session: witlySession)
         let connectController = WitlyBridgeConnectController(api: api)
         self.api = api
         self.prepareBridge = prepareBridge ?? { _ = try await connectController.ensureBridgeReady(service: .whatsapp) }
+        self.prepareInstagramBridge = prepareInstagramBridge ?? { _ = try await connectController.ensureBridgeReady(service: .instagram) }
+        self.instagramLogin = instagramLogin ?? WitlyInstagramLogin(api: api)
         self.diagnostics = diagnostics
         super.init(initialViewState: .init(bindings: .init()))
     }
@@ -64,7 +72,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         clearDiagnostics()
         
         switch viewAction {
-        case .connectWhatsApp, .retryPrepare:
+        case .connectWhatsApp:
+            state.platform = .whatsapp
+            prepare()
+        case .connectInstagram:
+            state.platform = .instagram
+            prepare()
+        case .retryPrepare:
             prepare()
         case .confirmReady:
             state.phase = .phone
@@ -72,16 +86,27 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             guard !state.isLoading else { return }
             let generation = beginAttempt()
             workTask = Task { await startLogin(generation: generation) }
+        case .submitInstagramCredentials:
+            guard !state.isLoading else { return }
+            let generation = beginAttempt()
+            workTask = Task { await startInstagramLogin(generation: generation) }
+        case .submitInstagramVerification:
+            guard !state.isLoading, case .instagramVerification(let prompt) = state.phase else { return }
+            let generation = beginAttempt()
+            workTask = Task { await submitInstagramVerification(prompt, generation: generation) }
         case .startOver:
             beginAttempt()
             loginId = nil
             currentStep = nil
             state.errorMessage = nil
+            state.offersOpenInstagram = false
             state.pairingCode = nil
             state.isLoading = false
-            state.phase = .phone
+            clearInstagramSecrets()
+            state.phase = state.platform == .instagram ? .instagramLogin : .phone
         case .skip, .finish:
             beginAttempt()
+            clearInstagramSecrets()
             actionsSubject.send(.finished)
         case .shareDiagnostics, .dismissDiagnostics:
             break
@@ -135,19 +160,29 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         let generation = beginAttempt()
         state.phase = .preparing
         state.errorMessage = nil
+        state.offersOpenInstagram = false
+        let platform = state.platform
         let startedAt = Date()
         
         workTask = Task {
             do {
-                try await prepareBridge()
+                switch platform {
+                case .whatsapp:
+                    try await prepareBridge()
+                case .instagram:
+                    try await prepareInstagramBridge()
+                }
                 guard isCurrent(generation) else { return }
-                // I2-3: don't auto-advance — let the user confirm before moving to phone entry.
-                state.phase = .ready
+                // I2-3: WhatsApp doesn't auto-advance — the wait shows how connecting works, so let the
+                // user confirm. Instagram has nothing to read, so go straight to the login form.
+                state.phase = platform == .instagram ? .instagramLogin : .ready
             } catch {
                 guard isCurrent(generation) else { return }
-                WitlyLog.error("Failed preparing WhatsApp bridge")
+                WitlyLog.error("Failed preparing \(platform.name) bridge")
                 state.errorMessage = "That didn't work. Please try again."
-                reportFailure(error, stage: .bridgePrepare, startedAt: startedAt)
+                if platform == .whatsapp {
+                    reportFailure(error, stage: .bridgePrepare, startedAt: startedAt)
+                }
             }
         }
     }
@@ -232,6 +267,144 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             state.phase = .connected
         default:
             throw PairingFailure.invalidStep
+        }
+    }
+    
+    // MARK: - Instagram
+    
+    private func startInstagramLogin(generation: Int) async {
+        let username = state.bindings.instagramUsername.trimmingCharacters(in: .whitespacesAndNewlines)
+        let password = state.bindings.instagramPassword
+        state.offersOpenInstagram = false
+        guard !username.isEmpty, !password.isEmpty else {
+            state.errorMessage = "Enter your Instagram username and password."
+            return
+        }
+        
+        state.isLoading = true
+        state.errorMessage = nil
+        defer {
+            if generation == self.generation {
+                state.isLoading = false
+            }
+        }
+        
+        do {
+            let progress = try await instagramLogin.start(username: username, password: password)
+            guard isCurrent(generation) else { return }
+            handleInstagram(progress, generation: generation)
+        } catch {
+            guard isCurrent(generation) else { return }
+            handleInstagramFailure(error)
+        }
+    }
+    
+    private func submitInstagramVerification(_ prompt: WitlyLoginPrompt, generation: Int) async {
+        var values: [String: String] = [:]
+        for field in prompt.fields {
+            values[field.id] = state.bindings.verificationValues[field.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
+        state.offersOpenInstagram = false
+        guard values.values.allSatisfy({ !$0.isEmpty }) else {
+            state.errorMessage = "Enter the code to continue."
+            return
+        }
+        
+        state.isLoading = true
+        state.errorMessage = nil
+        defer {
+            if generation == self.generation {
+                state.isLoading = false
+            }
+        }
+        
+        do {
+            let progress = try await instagramLogin.submit(prompt, values: values)
+            guard isCurrent(generation) else { return }
+            handleInstagram(progress, generation: generation)
+        } catch {
+            guard isCurrent(generation) else { return }
+            handleInstagramFailure(error)
+        }
+    }
+    
+    /// Long-polls while Instagram waits for the user to approve the login elsewhere.
+    private func pollInstagramApproval(_ wait: WitlyLoginWait, generation: Int) async {
+        do {
+            let progress = try await instagramLogin.wait(wait)
+            guard isCurrent(generation) else { return }
+            handleInstagram(progress, generation: generation)
+        } catch {
+            guard isCurrent(generation) else { return }
+            handleInstagramFailure(error)
+        }
+    }
+    
+    private func handleInstagram(_ progress: WitlyLoginProgress, generation: Int) {
+        state.errorMessage = nil
+        state.offersOpenInstagram = false
+        switch progress {
+        case .input(let prompt) where prompt.isCredentials:
+            // The bridge asking for credentials again means it didn't accept them.
+            state.phase = .instagramLogin
+            state.errorMessage = Self.instagramMessage(for: .rejected, verifying: false)
+        case .input(let prompt):
+            state.bindings.instagramPassword = ""
+            state.bindings.verificationValues = [:]
+            state.phase = .instagramVerification(prompt)
+        case .wait(let wait):
+            state.bindings.instagramPassword = ""
+            state.phase = .instagramWaiting(wait)
+            pairingTask?.cancel()
+            pairingTask = Task { await pollInstagramApproval(wait, generation: generation) }
+        case .complete:
+            clearInstagramSecrets()
+            state.phase = .connected
+        }
+    }
+    
+    private func handleInstagramFailure(_ error: Error) {
+        // Never log the error itself: it can describe a user's credentials or account.
+        WitlyLog.error("Instagram login step failed")
+        let failure = WitlyInstagramLoginError.classify(error)
+        let verifying: Bool
+        if case .instagramVerification = state.phase {
+            verifying = true
+        } else {
+            verifying = false
+        }
+        
+        state.errorMessage = Self.instagramMessage(for: failure, verifying: verifying)
+        state.offersOpenInstagram = failure == .verificationRequiredInInstagram || failure == .unsupportedStep
+        // A wrong code can be retried on the same step; any other failure ends the bridge's login.
+        if !(verifying && failure == .rejected) {
+            state.phase = .instagramLogin
+        }
+    }
+    
+    private func clearInstagramSecrets() {
+        state.bindings.instagramPassword = ""
+        state.bindings.verificationValues = [:]
+    }
+    
+    static func instagramMessage(for failure: WitlyInstagramLoginError, verifying: Bool) -> String {
+        switch failure {
+        case .passwordLoginUnavailable:
+            "Logging in to Instagram isn't available right now. Please try again later."
+        case .verificationRequiredInInstagram:
+            "Instagram wants to check it's you first. Open Instagram, complete the security check, then log in here again."
+        case .rateLimited:
+            "Instagram is limiting login attempts right now. Wait a few minutes, then try again."
+        case .accountSuspended:
+            "Instagram says this account is suspended. Open Instagram to review it."
+        case .expired:
+            "That login expired. Please log in again."
+        case .rejected:
+            verifying ? "That code didn't work. Check it and try again." : "That didn't work. Check your username and password and try again."
+        case .unsupportedStep:
+            "Instagram asked for a check Witly can't complete yet. Finish it in Instagram, then log in here again."
+        case .failed:
+            "Couldn't reach Instagram. Please try again."
         }
     }
 }

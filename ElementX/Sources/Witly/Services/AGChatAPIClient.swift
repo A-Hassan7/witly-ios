@@ -35,6 +35,8 @@ nonisolated struct ProvisionStatusResponse: Sendable, Codable {
 nonisolated struct AGChatAPIError: Error, Sendable {
     let status: Int
     let detail: String
+    /// The bridge's own error code on a failed bridge login call (e.g. a security checkpoint); `nil` otherwise.
+    var code: String?
 }
 
 // MARK: - Installation sessions (P0: per-device Matrix sessions)
@@ -151,6 +153,7 @@ nonisolated struct SuggestionsResponse: Sendable, Codable {
 
 nonisolated enum BridgeService: String, Sendable, Codable {
     case whatsapp
+    case instagram
     case meta
     case telegram
 }
@@ -194,6 +197,16 @@ nonisolated struct BridgeStatusResponse: Sendable, Codable {
     var isReadyForLogin: Bool {
         deployStatus == "READY" && registrationStatus == "REGISTERED"
     }
+}
+
+nonisolated struct BridgeLoginFlow: Sendable, Codable {
+    let id: String
+    let name: String?
+    let description: String?
+}
+
+nonisolated struct BridgeLoginFlowsResponse: Sendable, Codable {
+    let flows: [BridgeLoginFlow]
 }
 
 nonisolated struct LoginStepField: Sendable, Codable {
@@ -327,6 +340,12 @@ nonisolated struct AGChatAPIClient: Sendable {
         let _: EmptyResponse = try await request("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)
     }
     
+    /// The login flows the bridge advertises (flow ids are internal — never show them to the user).
+    func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow] {
+        let response: BridgeLoginFlowsResponse = try await request("/bridges/\(service.rawValue)/login/flows", method: "GET")
+        return response.flows
+    }
+    
     /// Start a login flow (e.g. `flowId: "phone"` for WhatsApp) and return the first step.
     func startBridgeLogin(service: BridgeService, flowId: String) async throws -> LoginStep {
         try await request("/bridges/\(service.rawValue)/login/start", method: "POST",
@@ -387,8 +406,9 @@ nonisolated struct AGChatAPIClient: Sendable {
                 throw AGChatAPIError(status: http.statusCode, detail: "Installation session request failed")
             }
             let detail = extractDetail(data, fallback: "\(http.statusCode)")
-            WitlyLog.warning("← \(http.statusCode) \(method) \(path): \(detail)")
-            throw AGChatAPIError(status: http.statusCode, detail: detail)
+            // Bridge login errors concern a user's credentials, so only the status is logged for them.
+            WitlyLog.warning(path.contains("/login") ? "← \(http.statusCode) \(method) \(path)" : "← \(http.statusCode) \(method) \(path): \(detail)")
+            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data))
         }
         
         if http.statusCode == 204 || data.isEmpty {
@@ -422,6 +442,10 @@ nonisolated struct AGChatAPIClient: Sendable {
         }
         return decoder
     }()
+    
+    private func extractCode(_ data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"] as? String
+    }
     
     private func extractDetail(_ data: Data, fallback: String) -> String {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

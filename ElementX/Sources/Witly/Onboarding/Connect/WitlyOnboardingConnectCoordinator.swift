@@ -9,6 +9,8 @@ import SwiftUI
 struct WitlyOnboardingConnectCoordinatorParameters {
     let witlySession: WitlySession
     var prepareBridge: (@Sendable () async throws -> Void)?
+    var prepareInstagramBridge: (@Sendable () async throws -> Void)?
+    var instagramLogin: WitlyInstagramLogin?
     var diagnostics: WitlyDiagnosticsReporter = .unavailable
 }
 
@@ -16,8 +18,9 @@ enum WitlyOnboardingConnectCoordinatorAction {
     case finished
 }
 
-/// The final onboarding step: connect WhatsApp (phone number → pairing code), or skip for now.
-/// Other platforms are shown as "coming soon" — their bridges don't exist yet.
+/// The final onboarding step: connect WhatsApp (phone number → pairing code) or Instagram (username and
+/// password, plus any verification step), or skip for now. Messenger and Discord are shown as "coming
+/// soon" — their bridges aren't enabled yet.
 final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyOnboardingConnectViewModelProtocol
     private var cancellables = Set<AnyCancellable>()
@@ -30,6 +33,8 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     init(parameters: WitlyOnboardingConnectCoordinatorParameters) {
         viewModel = WitlyOnboardingConnectViewModel(witlySession: parameters.witlySession,
                                                     prepareBridge: parameters.prepareBridge,
+                                                    prepareInstagramBridge: parameters.prepareInstagramBridge,
+                                                    instagramLogin: parameters.instagramLogin,
                                                     diagnostics: parameters.diagnostics)
     }
     
