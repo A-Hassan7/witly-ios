@@ -178,7 +178,16 @@ nonisolated struct WitlyInstagramLogin: Sendable {
     }
     
     static func progress(from step: LoginStep, loginId: String? = nil) throws -> WitlyLoginProgress {
-        let loginId = step.loginId ?? loginId
+        do {
+            return try parse(step, loginId: step.loginId ?? loginId)
+        } catch {
+            // Type and id only — never instructions, fields, URLs or values — so a refusal is diagnosable.
+            WitlyLog.warning("Refused Instagram login step type=\(step.type) id=\(step.stepId)")
+            throw error
+        }
+    }
+    
+    private static func parse(_ step: LoginStep, loginId: String?) throws -> WitlyLoginProgress {
         switch step.type {
         case "complete":
             return .complete

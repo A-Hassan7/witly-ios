@@ -7,12 +7,12 @@ import Compound
 import SwiftUI
 import WebKit
 
-/// The in-app browser for an Instagram verification the bridge hands to a browser. It loads the bridge's
-/// trusted instagram.com URL in a throwaway (non-persistent) web view so nothing from the user's Safari
-/// session leaks in or is left behind, lets the user sign in and solve the CAPTCHA / checkpoint on
-/// Instagram's own pages, and only once the page reaches the logged-in URL the bridge named *and* the
-/// session cookies it asked for exist does it hand exactly those cookies back. Nothing is captured
-/// before that, and Cancel returns nothing.
+/// The in-app browser for an Instagram verification the bridge hands to a browser (bridgev2 `cookies`
+/// step) — the same mechanism Beeper uses. It loads the bridge's trusted instagram.com URL in a throwaway
+/// (non-persistent) web view, runs the bridge's own scripts on trusted pages (for Instagram's CAPTCHA,
+/// `extractJS` draws the reCAPTCHA over instagram.com and resolves with the solved token), and closes
+/// itself as soon as every requested value has been collected (and the bridge's "finished" URL, if any,
+/// is reached). Only the values the bridge asked for are handed back; Cancel returns nothing.
 struct WitlyInstagramChallengeSheet: View {
     let challenge: WitlyWebChallenge
     let onFinished: ([String: String]) -> Void
@@ -23,35 +23,27 @@ struct WitlyInstagramChallengeSheet: View {
     
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                Text("Complete the check on Instagram. Witly continues automatically once you're signed in.")
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                
-                ZStack {
-                    WitlyChallengeWebView(challenge: challenge, reloadToken: reloadToken,
-                                          onFinished: onFinished,
-                                          onLoadFailed: { loadFailed = true },
-                                          onLoadStarted: { loadFailed = false })
-                    if loadFailed {
-                        VStack(spacing: 12) {
-                            Text("Couldn't load Instagram. Check your connection and try again.")
-                                .font(.compound.bodyMD)
-                                .foregroundColor(.compound.textSecondary)
-                                .multilineTextAlignment(.center)
-                            Button(L10n.actionRetry) {
-                                reloadToken += 1
-                            }
-                            .buttonStyle(.compound(.primary))
-                            .accessibilityIdentifier("witlyInstagramChallengeRetry")
+            ZStack {
+                WitlyChallengeWebView(challenge: challenge, reloadToken: reloadToken,
+                                      onFinished: onFinished,
+                                      onLoadFailed: { loadFailed = true },
+                                      onLoadStarted: { loadFailed = false })
+                    .ignoresSafeArea(edges: .bottom)
+                if loadFailed {
+                    VStack(spacing: 12) {
+                        Text("Couldn't load Instagram. Check your connection and try again.")
+                            .font(.compound.bodyMD)
+                            .foregroundColor(.compound.textSecondary)
+                            .multilineTextAlignment(.center)
+                        Button(L10n.actionRetry) {
+                            reloadToken += 1
                         }
-                        .padding(24)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.compound.bgCanvasDefault)
+                        .buttonStyle(.compound(.primary))
+                        .accessibilityIdentifier("witlyInstagramChallengeRetry")
                     }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.compound.bgCanvasDefault)
                 }
             }
             .background(Color.compound.bgCanvasDefault)
@@ -64,6 +56,8 @@ struct WitlyInstagramChallengeSheet: View {
                 }
             }
         }
+        .presentationDetents([.large])
+        .presentationDragIndicator(.visible)
     }
 }
 
@@ -81,32 +75,41 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        if let initJS = challenge.initJS {
+            configuration.userContentController.addUserScript(WKUserScript(source: Coordinator.guarded(initJS),
+                                                                           injectionTime: .atDocumentStart,
+                                                                           forMainFrameOnly: true))
+        }
         
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
-        if let userAgent = challenge.userAgent {
+        if let userAgent = challenge.userAgent, !userAgent.isEmpty {
             webView.customUserAgent = userAgent
         }
         context.coordinator.attach(webView)
-        webView.load(URLRequest(url: challenge.url))
+        context.coordinator.load(webView)
         return webView
     }
     
     func updateUIView(_ webView: WKWebView, context: Context) {
         guard context.coordinator.lastReloadToken != reloadToken else { return }
         context.coordinator.lastReloadToken = reloadToken
-        webView.load(URLRequest(url: challenge.url))
+        context.coordinator.load(webView)
     }
     
-    final class Coordinator: NSObject, WKNavigationDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         private let challenge: WitlyWebChallenge
         private let onFinished: ([String: String]) -> Void
         private let onLoadFailed: () -> Void
         private let onLoadStarted: () -> Void
         private var urlObservation: NSKeyValueObservation?
         private var hasFinished = false
-        private var recheckCount = 0
+        /// Values the bridge's `extractJS` resolved with so far; never logged.
+        private var scriptResult: [String: String] = [:]
+        private var scriptRunningFor: URL?
+        private var cookieRecheckTask: Task<Void, Never>?
         var lastReloadToken = 0
         
         init(challenge: WitlyWebChallenge, onFinished: @escaping ([String: String]) -> Void,
@@ -117,6 +120,13 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
             self.onLoadStarted = onLoadStarted
         }
         
+        /// The bridge's scripts only ever run on a trusted Instagram/Facebook origin.
+        static func guarded(_ source: String) -> String {
+            """
+            (() => { if (!/(^|\\.)(instagram|facebook)\\.com$/.test(location.hostname) || location.protocol !== 'https:') return; \(source)\n })();
+            """
+        }
+        
         func attach(_ webView: WKWebView) {
             // Instagram is a single-page app: sign-in can change the URL without a navigation event.
             urlObservation = webView.observe(\.url, options: [.new]) { [weak self] webView, _ in
@@ -124,25 +134,50 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
             }
         }
         
+        func load(_ webView: WKWebView) {
+            scriptRunningFor = nil
+            let store = webView.configuration.websiteDataStore.httpCookieStore
+            let cookies = challenge.initialCookies.compactMap { cookie -> HTTPCookie? in
+                var properties: [HTTPCookiePropertyKey: Any] = [.name: cookie.name, .value: cookie.value,
+                                                                .domain: cookie.domain, .path: cookie.path ?? "/"]
+                if cookie.secure == true {
+                    properties[.secure] = "TRUE"
+                }
+                return HTTPCookie(properties: properties)
+            }
+            Task { @MainActor in
+                for cookie in cookies {
+                    await store.setCookie(cookie)
+                }
+                webView.load(URLRequest(url: challenge.url))
+            }
+        }
+        
+        // MARK: Navigation
+        
         func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
             guard let url = navigationAction.request.url else {
                 decisionHandler(.cancel)
                 return
             }
-            // Only top-level navigation is restricted; the CAPTCHA widget lives in subframes.
+            // Only top-level navigation is restricted; the reCAPTCHA iframe (fbsbx.com) lives in a subframe.
             if navigationAction.targetFrame?.isMainFrame == false || url.absoluteString == "about:blank" {
                 decisionHandler(.allow)
             } else if WitlyWebChallenge.isTrustedPageURL(url) {
-                if navigationAction.targetFrame == nil {
-                    webView.load(navigationAction.request)
-                    decisionHandler(.cancel)
-                } else {
-                    decisionHandler(.allow)
-                }
+                decisionHandler(.allow)
             } else {
                 decisionHandler(.cancel)
             }
+        }
+        
+        /// `target=_blank` links open in the same view (still subject to the policy above).
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            if let url = navigationAction.request.url, WitlyWebChallenge.isTrustedPageURL(url) {
+                webView.load(navigationAction.request)
+            }
+            return nil
         }
         
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -150,6 +185,7 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
         }
         
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            runExtractScript(webView)
             checkCompletion(webView)
         }
         
@@ -162,26 +198,59 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
         }
         
         private func report(_ error: Error) {
-            guard (error as NSError).code != NSURLErrorCancelled else { return }
+            let code = (error as NSError).code
+            // Cancelled navigations, and "frame load interrupted" when a policy decision blocks one, aren't failures.
+            guard code != NSURLErrorCancelled, code != 102 else { return }
             onLoadFailed()
         }
         
-        /// Done only when the page is the bridge's logged-in URL *and* every required cookie exists; the
-        /// cookie can land a moment after the URL changes, so a few short re-checks are made.
-        private func checkCompletion(_ webView: WKWebView) {
-            guard !hasFinished, challenge.isDone(webView.url) else { return }
+        // MARK: Collecting values
+        
+        /// Runs the bridge's `extractJS` once per document. It returns a promise (for the CAPTCHA: resolved
+        /// with `{captcha_token}` once solved); the resolved object is kept and completion re-checked.
+        private func runExtractScript(_ webView: WKWebView) {
+            guard let extractJS = challenge.extractJS, let url = webView.url,
+                  WitlyWebChallenge.isTrustedPageURL(url), scriptRunningFor != url
+            else {
+                return
+            }
+            scriptRunningFor = url
+            let body = "const p = await (\(extractJS));\nreturn (p && typeof p === 'object') ? JSON.stringify(p) : null;"
+            Task { @MainActor [weak self, weak webView] in
+                guard let webView else { return }
+                let result = try? await webView.callAsyncJavaScript(body, contentWorld: .page)
+                guard let self, !hasFinished else { return }
+                if let json = result as? String, let data = json.data(using: .utf8),
+                   let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    for (key, value) in object {
+                        if let string = value as? String {
+                            scriptResult[key] = string
+                        }
+                    }
+                } else if scriptRunningFor == webView.url {
+                    // The page replaced its document before the promise settled; allow a re-run.
+                    scriptRunningFor = nil
+                }
+                checkCompletion(webView)
+            }
+        }
+        
+        /// Finishes once the bridge's "finished" URL (if any) is reached and every required value exists.
+        /// Cookies can land a moment after the URL changes, so a few short re-checks are made.
+        private func checkCompletion(_ webView: WKWebView, attempt: Int = 0) {
+            guard !hasFinished, challenge.isAtDoneURL(webView.url) else { return }
             webView.configuration.websiteDataStore.httpCookieStore.getAllCookies { [weak self, weak webView] cookies in
                 guard let self, !hasFinished else { return }
-                if let values = challenge.values(from: cookies) {
+                if let values = challenge.values(cookies: cookies, scriptResult: scriptResult) {
                     hasFinished = true
+                    cookieRecheckTask?.cancel()
                     onFinished(values)
-                } else if recheckCount < 6, let webView {
-                    recheckCount += 1
-                    Task { @MainActor [weak self, weak webView] in
+                } else if attempt < 6, let webView {
+                    cookieRecheckTask?.cancel()
+                    cookieRecheckTask = Task { @MainActor [weak self, weak webView] in
                         try? await Task.sleep(for: .seconds(1))
-                        if let webView {
-                            self?.checkCompletion(webView)
-                        }
+                        guard !Task.isCancelled, let webView else { return }
+                        self?.checkCompletion(webView, attempt: attempt + 1)
                     }
                 }
             }

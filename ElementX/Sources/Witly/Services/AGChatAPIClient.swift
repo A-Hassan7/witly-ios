@@ -234,8 +234,9 @@ nonisolated struct LoginStepDisplayAndWait: Sendable, Codable {
     }
 }
 
-/// A `cookies` step: the bridge hands the login to a browser. The client loads `url`, and once the page
-/// reaches a URL matching `waitForURLPattern` it submits the cookies named in `fields`.
+/// A `cookies` step (bridgev2 `LoginCookiesParams`): the bridge hands the login to a browser. The client
+/// loads `url`, collects each field from its sources (cookies, or the result of `extractJS`) and submits
+/// them; `waitForURLPattern`, when set, is the URL the page must reach before the browser closes itself.
 nonisolated struct LoginStepCookieSource: Sendable, Codable {
     let type: String
     let name: String?
@@ -254,17 +255,41 @@ nonisolated struct LoginStepCookieField: Sendable, Codable {
     let sources: [LoginStepCookieSource]?
 }
 
+nonisolated struct LoginStepInitialCookie: Sendable, Codable {
+    let name: String
+    let value: String
+    let domain: String
+    let path: String?
+    let secure: Bool?
+    let httpOnly: Bool?
+    
+    enum CodingKeys: String, CodingKey {
+        case name, value, domain, path, secure
+        case httpOnly = "http_only"
+    }
+}
+
 nonisolated struct LoginStepCookies: Sendable, Codable {
     let url: String?
     let userAgent: String?
+    let userAgentHints: [String]?
+    let initialCookies: [LoginStepInitialCookie]?
     let fields: [LoginStepCookieField]?
+    let extractJS: String?
+    let initJS: String?
     let waitForURLPattern: String?
+    let hidden: Bool?
     
     enum CodingKeys: String, CodingKey {
         case url
         case userAgent = "user_agent"
+        case userAgentHints = "user_agent_hints"
+        case initialCookies = "initial_cookies"
         case fields
+        case extractJS = "extract_js"
+        case initJS = "init_js"
         case waitForURLPattern = "wait_for_url_pattern"
+        case hidden
     }
 }
 

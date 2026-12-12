@@ -343,8 +343,8 @@ struct WitlyInstagramWebChallengeTests {
         let challenge = try challenge()
         #expect(challenge.url.absoluteString == "https://www.instagram.com/challenge/abc/")
         #expect(challenge.loginId == "l1" && challenge.stepId == "fi.mau.meta.instagram.web_challenge")
-        #expect(challenge.cookies.map(\.id) == ["sessionid", "csrftoken", "rur"])
-        #expect(challenge.cookies.map(\.isRequired) == [true, true, false])
+        #expect(challenge.fields.map(\.id) == ["sessionid", "csrftoken", "rur"])
+        #expect(challenge.fields.map(\.isRequired) == [true, true, false])
     }
     
     @Test(arguments: [
@@ -362,44 +362,54 @@ struct WitlyInstagramWebChallengeTests {
     }
     
     @Test
-    func aBrowserStepWithoutAPatternOrCookiesIsRefused() {
-        let noPattern = step("""
-        {"login_id": "l1", "type": "cookies", "step_id": "w",
-         "cookies": {"url": "https://www.instagram.com/", "fields": [{"id": "sessionid", "required": true}]}}
-        """)
+    func aBrowserStepWithoutFieldsOrHiddenOrWithABadPatternIsRefused() {
         let noFields = step("""
         {"login_id": "l1", "type": "cookies", "step_id": "w",
          "cookies": {"url": "https://www.instagram.com/", "wait_for_url_pattern": "^https://x$"}}
         """)
-        #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: noPattern) }
-        #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: noFields) }
+        let hidden = step("""
+        {"login_id": "l1", "type": "cookies", "step_id": "w",
+         "cookies": {"url": "https://www.instagram.com/", "hidden": true, "fields": [{"id": "sessionid", "required": true}]}}
+        """)
+        let badPattern = step("""
+        {"login_id": "l1", "type": "cookies", "step_id": "w",
+         "cookies": {"url": "https://www.instagram.com/", "wait_for_url_pattern": "([", "fields": [{"id": "sessionid", "required": true}]}}
+        """)
+        let scriptFieldWithoutScript = step("""
+        {"login_id": "l1", "type": "cookies", "step_id": "w",
+         "cookies": {"url": "https://www.instagram.com/",
+          "fields": [{"id": "captcha_token", "required": true, "sources": [{"type": "special", "name": "captcha_token"}]}]}}
+        """)
+        for refused in [noFields, hidden, badPattern, scriptFieldWithoutScript] {
+            #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: refused) }
+        }
     }
     
     @Test
     func landingOnTheLoggedInPageIsRecognisedButTheChallengePageIsNot() throws {
         let challenge = try challenge()
-        #expect(challenge.isDone(URL(string: "https://www.instagram.com/")))
-        #expect(challenge.isDone(URL(string: "https://www.instagram.com/direct/inbox/")))
-        #expect(!challenge.isDone(URL(string: "https://www.instagram.com/challenge/abc/")))
-        #expect(!challenge.isDone(URL(string: "https://www.instagram.com/accounts/login/")))
-        #expect(!challenge.isDone(URL(string: "https://evil.example/")))
-        #expect(!challenge.isDone(nil))
+        #expect(challenge.isAtDoneURL(URL(string: "https://www.instagram.com/")))
+        #expect(challenge.isAtDoneURL(URL(string: "https://www.instagram.com/direct/inbox/")))
+        #expect(!challenge.isAtDoneURL(URL(string: "https://www.instagram.com/challenge/abc/")))
+        #expect(!challenge.isAtDoneURL(URL(string: "https://www.instagram.com/accounts/login/")))
+        #expect(!challenge.isAtDoneURL(URL(string: "https://evil.example/")))
+        #expect(!challenge.isAtDoneURL(nil))
     }
     
     @Test
     func cookiesAreOnlyReleasedOnceEveryRequiredOneExists() throws {
         let challenge = try challenge()
-        #expect(challenge.values(from: [cookie("csrftoken")]) == nil)
-        #expect(challenge.values(from: [cookie("sessionid"), cookie("csrftoken"), cookie("unrelated", "secret")]) == ["sessionid": "v", "csrftoken": "v"])
-        #expect(challenge.values(from: [cookie("sessionid"), cookie("csrftoken"), cookie("rur", "r")])?["rur"] == "r")
+        #expect(challenge.values(cookies: [cookie("csrftoken")]) == nil)
+        #expect(challenge.values(cookies: [cookie("sessionid"), cookie("csrftoken"), cookie("unrelated", "secret")]) == ["sessionid": "v", "csrftoken": "v"])
+        #expect(challenge.values(cookies: [cookie("sessionid"), cookie("csrftoken"), cookie("rur", "r")])?["rur"] == "r")
     }
     
     @Test
     func wrongDomainEmptyAndExpiredCookiesDoNotCount() throws {
         let challenge = try challenge()
         let jar = [cookie("sessionid", domain: ".evil.example"), cookie("csrftoken", ""), cookie("sessionid", expires: Date(timeIntervalSinceNow: -60))]
-        #expect(challenge.values(from: jar + [cookie("csrftoken")]) == nil)
-        #expect(challenge.values(from: [cookie("sessionid", domain: "www.instagram.com"), cookie("csrftoken", domain: "instagram.com")]) != nil)
+        #expect(challenge.values(cookies: jar + [cookie("csrftoken")]) == nil)
+        #expect(challenge.values(cookies: [cookie("sessionid", domain: "www.instagram.com"), cookie("csrftoken", domain: "instagram.com")]) != nil)
     }
     
     @Test
@@ -503,5 +513,80 @@ struct WitlyInstagramWebChallengeViewModelTests {
         await waitFor { viewModel.state.errorMessage != nil }
         #expect(viewModel.state.phase == .instagramLogin)
         #expect(viewModel.state.errorMessage?.contains("FI.MAU") == false)
+    }
+}
+
+// MARK: - Instagram reCAPTCHA (bridge step fi.mau.meta.instagram.web_captcha)
+
+/// Shape from mautrix-meta v0.2611.0 `instagramAuthPlatformCaptchaStep`: no URL pattern, one `special`
+/// field filled by `extract_js`, which resolves with `{captcha_token}` once the reCAPTCHA is solved.
+private let captchaStep = step("""
+{"login_id": "l1", "type": "cookies", "step_id": "fi.mau.meta.instagram.web_captcha",
+ "instructions": "Complete Instagram's CAPTCHA in the embedded browser.",
+ "cookies": {"url": "https://www.instagram.com/accounts/login/", "user_agent": "Mozilla/5.0 Test",
+  "extract_js": "(config => Promise.resolve({captcha_token: 't'}))({})",
+  "fields": [{"id": "captcha_token", "required": true, "sources": [{"type": "special", "name": "captcha_token"}]}]}}
+""")
+
+struct WitlyInstagramCaptchaTests {
+    private func captcha() throws -> WitlyWebChallenge {
+        guard case .webChallenge(let challenge) = try WitlyInstagramLogin.progress(from: captchaStep) else {
+            throw WitlyInstagramLoginError.unsupportedStep
+        }
+        return challenge
+    }
+    
+    @Test
+    func theCaptchaStepBecomesABrowserChallengeThatRunsTheBridgeScript() throws {
+        let challenge = try captcha()
+        #expect(challenge.url.absoluteString == "https://www.instagram.com/accounts/login/")
+        #expect(challenge.doneURLPattern == nil)
+        #expect(challenge.extractJS?.isEmpty == false)
+        #expect(challenge.userAgent == "Mozilla/5.0 Test")
+        #expect(challenge.fields == [WitlyWebChallengeField(id: "captcha_token", isRequired: true, cookieName: nil,
+                                                            cookieDomain: nil, fromScript: true)])
+    }
+    
+    @Test
+    func withNoPatternAnyTrustedPageCountsButOthersNever() throws {
+        let challenge = try captcha()
+        #expect(challenge.isAtDoneURL(URL(string: "https://www.instagram.com/accounts/login/")))
+        #expect(!challenge.isAtDoneURL(URL(string: "https://evil.example/")))
+        #expect(!challenge.isAtDoneURL(nil))
+    }
+    
+    @Test
+    func onlyTheSolvedTokenIsHandedBackAndNothingBeforeIt() throws {
+        let challenge = try captcha()
+        #expect(challenge.values(cookies: [cookie("sessionid")]) == nil)
+        #expect(challenge.values(cookies: [], scriptResult: ["captcha_token": "  "]) == nil)
+        #expect(challenge.values(cookies: [cookie("sessionid")], scriptResult: ["captcha_token": "tok", "extra": "x"])
+            == ["captcha_token": "tok"])
+    }
+    
+    @Test
+    func submittingTheTokenResumesTheSameLogin() async throws {
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
+                               submits: [.success(captchaStep), .success(completeStep)])
+        let login = WitlyInstagramLogin(api: api)
+        guard case .webChallenge(let challenge) = try await login.start(username: "a", password: "b") else {
+            Issue.record("expected the CAPTCHA browser step"); return
+        }
+        #expect(try await login.submitCookies(challenge, values: ["captcha_token": "tok"]) == .complete)
+        #expect(await api.submitted.last?.stepType == "cookies")
+        #expect(await api.submitted.last?.data == ["captcha_token": "tok"])
+    }
+    
+    @Test
+    func aRejectedCaptchaComesBackAsAFreshCaptchaStep() async throws {
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
+                               submits: [.success(captchaStep), .success(captchaStep)])
+        let login = WitlyInstagramLogin(api: api)
+        guard case .webChallenge(let challenge) = try await login.start(username: "a", password: "b") else {
+            Issue.record("expected the CAPTCHA browser step"); return
+        }
+        guard case .webChallenge = try await login.submitCookies(challenge, values: ["captcha_token": "tok"]) else {
+            Issue.record("expected another CAPTCHA step"); return
+        }
     }
 }
