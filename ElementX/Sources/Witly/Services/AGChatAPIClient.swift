@@ -324,13 +324,16 @@ nonisolated struct LoginStep: Sendable, Codable {
 nonisolated struct AGChatAPIClient: Sendable {
     private let session: WitlySession
     private let urlSession: URLSession
+    /// This installation's Matrix device: the backend only starts a bridge login once it has keys.
+    private let matrixDeviceID: String?
     private var baseURL: String {
         WitlyConfig.apiBase
     }
     
-    init(session: WitlySession, urlSession: URLSession = .shared) {
+    init(session: WitlySession, urlSession: URLSession = .shared, matrixDeviceID: String? = nil) {
         self.session = session
         self.urlSession = urlSession
+        self.matrixDeviceID = matrixDeviceID
     }
     
     // MARK: - Provision
@@ -411,8 +414,11 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// Start a login flow (e.g. `flowId: "phone"` for WhatsApp) and return the first step.
     func startBridgeLogin(service: BridgeService, flowId: String) async throws -> LoginStep {
-        try await request("/bridges/\(service.rawValue)/login/start", method: "POST",
-                          body: ["flow_id": flowId])
+        let headers = matrixDeviceID.map { ["X-Matrix-Device-Id": $0] } ?? [:]
+        return try await WitlyEncryptionGateRetry.run {
+            try await request("/bridges/\(service.rawValue)/login/start", method: "POST",
+                              body: ["flow_id": flowId], headers: headers)
+        }
     }
     
     /// Submit data for the current step and advance the flow. `data: [:]` for `display_and_wait`, which
@@ -428,6 +434,7 @@ nonisolated struct AGChatAPIClient: Sendable {
     // MARK: - Request helper
     
     private func request<T: Decodable>(_ path: String, method: String, body: [String: Any]? = nil,
+                                       headers: [String: String] = [:],
                                        timeout: TimeInterval = 30, retried: Bool = false) async throws -> T {
         let token = try await session.validToken()
         
@@ -436,6 +443,9 @@ nonisolated struct AGChatAPIClient: Sendable {
         request.timeoutInterval = timeout
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        for (name, value) in headers {
+            request.setValue(value, forHTTPHeaderField: name)
+        }
         if let body {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
         }
@@ -461,7 +471,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         if http.statusCode == 401, !retried {
             WitlyLog.warning("401 on \(path) — refreshing token and retrying")
             _ = try await session.forceRefresh()
-            return try await self.request(path, method: method, body: body, timeout: timeout, retried: true)
+            return try await self.request(path, method: method, body: body, headers: headers, timeout: timeout, retried: true)
         }
         
         guard (200..<300).contains(http.statusCode) else {

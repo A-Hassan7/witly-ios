@@ -8,6 +8,7 @@ import SwiftUI
 
 struct WitlyOnboardingConnectCoordinatorParameters {
     let witlySession: WitlySession
+    var matrixDeviceID: String?
     var prepareBridge: (@Sendable () async throws -> Void)?
     var prepareInstagramBridge: (@Sendable () async throws -> Void)?
     var instagramLogin: WitlyInstagramLogin?
@@ -32,6 +33,7 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     
     init(parameters: WitlyOnboardingConnectCoordinatorParameters) {
         viewModel = WitlyOnboardingConnectViewModel(witlySession: parameters.witlySession,
+                                                    matrixDeviceID: parameters.matrixDeviceID,
                                                     prepareBridge: parameters.prepareBridge,
                                                     prepareInstagramBridge: parameters.prepareInstagramBridge,
                                                     instagramLogin: parameters.instagramLogin,

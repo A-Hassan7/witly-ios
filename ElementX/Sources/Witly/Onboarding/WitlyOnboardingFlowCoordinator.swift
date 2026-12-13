@@ -42,11 +42,9 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                                                             appSettings: parameters.appSettings,
                                                             appHooks: parameters.appHooks)
     
-    /// Kicked off as soon as auth succeeds so it can run in parallel with the connect step.
-    private var provisioningTask: Task<WitlyInstallationMatrixCredentials, Error>?
-    /// Set (success or failure) when `provisioningTask` finishes; checked synchronously by
-    /// `isProvisioningLikelyReady()` after its grace period, since a `Task` exposes no such flag.
-    private var isProvisioningComplete = false
+    /// Provisioning, session restore and encryption setup, started as soon as auth succeeds. Connect
+    /// is only shown once it's ready, so the bridge can share its history keys with this device.
+    private var sessionGate: WitlyOnboardingSessionGate?
     
     /// Bounded window for `markIfGenuinelyVerifiedFirstInstall` to observe the restored first-install
     /// session's own cross-signing bootstrap (`ClientFactory`'s `autoEnableCrossSigning(true)`)
@@ -127,7 +125,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 return
             }
             
-            if await isProvisioningLikelyReady() {
+            if await isSessionLikelyReady() {
                 presentConnect()
             } else {
                 presentAccountSetup()
@@ -154,8 +152,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator)
         
         Task {
-            // Errors surface later at the actual restore step; this screen has no error UI (I2-2).
-            _ = try? await provisioningTask?.value
+            // Waits through retries; the gate shows a failure indicator on each failed attempt.
+            guard await (try? sessionGate?.readySession()) != nil else { return }
             navigationStackCoordinator.pop()
             presentConnect()
         }
@@ -163,6 +161,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     private func presentConnect() {
         let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
+                                                                              matrixDeviceID: sessionGate?.deviceID,
                                                                               diagnostics: makeDiagnosticsReporter()))
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
@@ -177,48 +176,45 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Provisioning & session restore
     
-    /// Fires as soon as auth succeeds so it's likely already `READY` by the time the user finishes
-    /// the connect step, avoiding any loading UI in the common case.
+    /// Fires as soon as auth succeeds: provision, restore the session once, start sync and wait for
+    /// the device's encryption keys. Usually done by the time the user reaches "Connect".
     private func beginProvisioning() {
-        isProvisioningComplete = false
-        provisioningTask = Task {
-            defer { isProvisioningComplete = true }
+        sessionGate?.cancel()
+        let preparer = WitlyMatrixSessionPreparer(restore: { [sessionRestorer] credentials in
+            await sessionRestorer.restore(credentials: credentials)
+        }, readiness: { clientProxy in
+            await WitlyEncryptionReadiness().prepare(clientProxy: clientProxy)
+        })
+        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning] in
             guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
             try await provisioning.waitForHomeserverReady()
             return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
-        }
+        }, preparer: preparer, onFailure: { [weak self] in
+            self?.showFailureIndicator()
+        }, onReady: { [weak self] userSession, credentials in
+            if credentials.isFirstInstall {
+                await self?.markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
+            }
+        })
+        sessionGate = gate
+        gate.start()
     }
     
-    /// Waits out a short grace period so a fast provision never flashes the account-setup screen
-    /// at all. Deliberately doesn't race against `provisioningTask` directly in a `TaskGroup`: an
-    /// unbounded `await task.value` inside a task-group child doesn't respect `cancelAll()` (it
-    /// only stops checking for cancellation at its own suspension points, of which there are none
-    /// here), so `withTaskGroup` wouldn't actually return until the real (potentially 30-60s)
-    /// provisioning finished — silently defeating the whole point of the race.
-    private func isProvisioningLikelyReady() async -> Bool {
+    /// Waits out a short grace period so an already-ready session never flashes the account-setup screen.
+    private func isSessionLikelyReady() async -> Bool {
         try? await Task.sleep(for: .milliseconds(300))
-        return isProvisioningComplete
+        return sessionGate?.isReady ?? false
     }
     
     private func finishOnboarding() {
         Task {
             do {
-                guard let credentials = try await provisioningTask?.value else {
+                guard let userSession = try await sessionGate?.readySession() else {
                     throw WitlyInstallationSessionError.requestFailed
                 }
-                
-                switch await sessionRestorer.restore(credentials: credentials) {
-                case .success(let userSession):
-                    if credentials.isFirstInstall {
-                        await markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
-                    }
-                    delegate?.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
-                case .failure(let error):
-                    WitlyLog.error("Failed restoring provisioned session: \(error)")
-                    showFailureIndicator()
-                }
+                delegate?.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
             } catch {
-                WitlyLog.error("Provisioning failed: \(error)")
+                WitlyLog.error("Onboarding session not ready: \(error)")
                 showFailureIndicator()
             }
         }

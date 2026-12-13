@@ -42,11 +42,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     /// `prepareBridge`/`prepareInstagramBridge` replace the real bridge deploy/poll step; `nil` uses the
     /// production controller. `instagramLogin` is injectable for the same reason.
     init(witlySession: WitlySession,
+         matrixDeviceID: String? = nil,
          prepareBridge: (@Sendable () async throws -> Void)? = nil,
          prepareInstagramBridge: (@Sendable () async throws -> Void)? = nil,
          instagramLogin: WitlyInstagramLogin? = nil,
          diagnostics: WitlyDiagnosticsReporter = .unavailable) {
-        let api = AGChatAPIClient(session: witlySession)
+        let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
         self.api = api
         self.prepareBridge =
