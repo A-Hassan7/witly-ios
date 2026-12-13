@@ -35,6 +35,8 @@ nonisolated struct ProvisionStatusResponse: Sendable, Codable {
 nonisolated struct AGChatAPIError: Error, Sendable {
     let status: Int
     let detail: String
+    /// The bridge's own error code on a failed bridge login call (e.g. a security checkpoint); `nil` otherwise.
+    var code: String?
 }
 
 // MARK: - Installation sessions (P0: per-device Matrix sessions)
@@ -66,7 +68,8 @@ nonisolated struct InstallationSessionResponse: Sendable, Codable {
         case isFirstInstall = "is_first_install"
     }
     
-    init(homeserverUrl: String, matrixUserId: String, matrixAccessToken: String, matrixDeviceId: String,
+    init(homeserverUrl: String, matrixUserId: String, matrixAccessToken: String,
+         matrixDeviceId: String,
          matrixRefreshToken: String? = nil, isFirstInstall: Bool = false) {
         self.homeserverUrl = homeserverUrl
         self.matrixUserId = matrixUserId
@@ -151,6 +154,7 @@ nonisolated struct SuggestionsResponse: Sendable, Codable {
 
 nonisolated enum BridgeService: String, Sendable, Codable {
     case whatsapp
+    case instagram
     case meta
     case telegram
 }
@@ -196,6 +200,16 @@ nonisolated struct BridgeStatusResponse: Sendable, Codable {
     }
 }
 
+nonisolated struct BridgeLoginFlow: Sendable, Codable {
+    let id: String
+    let name: String?
+    let description: String?
+}
+
+nonisolated struct BridgeLoginFlowsResponse: Sendable, Codable {
+    let flows: [BridgeLoginFlow]
+}
+
 nonisolated struct LoginStepField: Sendable, Codable {
     let type: String
     let id: String
@@ -220,6 +234,65 @@ nonisolated struct LoginStepDisplayAndWait: Sendable, Codable {
     }
 }
 
+/// A `cookies` step (bridgev2 `LoginCookiesParams`): the bridge hands the login to a browser. The client
+/// loads `url`, collects each field from its sources (cookies, or the result of `extractJS`) and submits
+/// them; `waitForURLPattern`, when set, is the URL the page must reach before the browser closes itself.
+nonisolated struct LoginStepCookieSource: Sendable, Codable {
+    let type: String
+    let name: String?
+    let cookieDomain: String?
+    
+    enum CodingKeys: String, CodingKey {
+        case type
+        case name
+        case cookieDomain = "cookie_domain"
+    }
+}
+
+nonisolated struct LoginStepCookieField: Sendable, Codable {
+    let id: String
+    let required: Bool?
+    let sources: [LoginStepCookieSource]?
+}
+
+nonisolated struct LoginStepInitialCookie: Sendable, Codable {
+    let name: String
+    let value: String
+    let domain: String
+    let path: String?
+    let secure: Bool?
+    let httpOnly: Bool?
+    
+    enum CodingKeys: String, CodingKey {
+        case name, value, domain, path, secure
+        case httpOnly = "http_only"
+    }
+}
+
+nonisolated struct LoginStepCookies: Sendable, Codable {
+    let url: String?
+    let userAgent: String?
+    let userAgentHints: [String]?
+    let initialCookies: [LoginStepInitialCookie]?
+    let fields: [LoginStepCookieField]?
+    let extractJS: String?
+    let initJS: String?
+    let waitForURLPattern: String?
+    let hidden: Bool?
+    
+    enum CodingKeys: String, CodingKey {
+        case url
+        case userAgent = "user_agent"
+        case userAgentHints = "user_agent_hints"
+        case initialCookies = "initial_cookies"
+        case fields
+        case extractJS = "extract_js"
+        case initJS = "init_js"
+        case waitForURLPattern = "wait_for_url_pattern"
+        case hidden
+    }
+}
+
 /// Matches the mautrix bridgev2 provisioning API's `LoginStep` shape.
 nonisolated struct LoginStep: Sendable, Codable {
     let loginId: String?
@@ -228,6 +301,7 @@ nonisolated struct LoginStep: Sendable, Codable {
     let instructions: String?
     let displayAndWait: LoginStepDisplayAndWait?
     let userInput: LoginStepUserInput?
+    let cookies: LoginStepCookies?
     
     enum CodingKeys: String, CodingKey {
         case loginId = "login_id"
@@ -236,6 +310,7 @@ nonisolated struct LoginStep: Sendable, Codable {
         case instructions
         case displayAndWait = "display_and_wait"
         case userInput = "user_input"
+        case cookies
     }
 }
 
@@ -274,7 +349,8 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// Issues this installation's own per-device Matrix session, proven by `installationSecret`
     /// (never logged — `request(_:method:body:)` only ever logs method + path, never the body).
-    func createInstallationSession(installationSecret: WitlyInstallationSecret) async throws -> InstallationSessionResponse {
+    func createInstallationSession(installationSecret: WitlyInstallationSecret) async throws
+        -> InstallationSessionResponse {
         try await request("/provision/installation-sessions", method: "POST",
                           body: ["installation_secret": installationSecret.base64URLEncoded])
     }
@@ -325,6 +401,12 @@ nonisolated struct AGChatAPIClient: Sendable {
     /// Runs several sequential remote calls server-side (unregister, k8s delete), so allow longer than the default.
     func deleteBridge(service: BridgeService) async throws {
         let _: EmptyResponse = try await request("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)
+    }
+    
+    /// The login flows the bridge advertises (flow ids are internal — never show them to the user).
+    func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow] {
+        let response: BridgeLoginFlowsResponse = try await request("/bridges/\(service.rawValue)/login/flows", method: "GET")
+        return response.flows
     }
     
     /// Start a login flow (e.g. `flowId: "phone"` for WhatsApp) and return the first step.
@@ -387,8 +469,11 @@ nonisolated struct AGChatAPIClient: Sendable {
                 throw AGChatAPIError(status: http.statusCode, detail: "Installation session request failed")
             }
             let detail = extractDetail(data, fallback: "\(http.statusCode)")
-            WitlyLog.warning("← \(http.statusCode) \(method) \(path): \(detail)")
-            throw AGChatAPIError(status: http.statusCode, detail: detail)
+            // Bridge login errors concern a user's credentials, so only the status is logged for them.
+            WitlyLog.warning(path.contains("/login")
+                ? "← \(http.statusCode) \(method) \(path)"
+                : "← \(http.statusCode) \(method) \(path): \(detail)")
+            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data))
         }
         
         if http.statusCode == 204 || data.isEmpty {
@@ -422,6 +507,10 @@ nonisolated struct AGChatAPIClient: Sendable {
         }
         return decoder
     }()
+    
+    private func extractCode(_ data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"] as? String
+    }
     
     private func extractDetail(_ data: Data, fallback: String) -> String {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

@@ -141,12 +141,12 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// connect step as normal, so this can only ever skip a genuinely redundant setup, never hide a
     /// real failure.
     private func hasConnectedBridge() async -> Bool {
-        do {
-            let status = try await apiClient.bridgeStatus(service: .whatsapp)
-            return status.loginStatus == "CONNECTED"
-        } catch {
-            return false
+        for service in [BridgeService.whatsapp, .instagram] {
+            if let status = try? await apiClient.bridgeStatus(service: service), status.loginStatus == "CONNECTED" {
+                return true
+            }
         }
+        return false
     }
     
     private func presentAccountSetup() {

@@ -14,11 +14,11 @@ nonisolated enum WitlyBridgeIdentity {
     /// `appservice.username_template` config (e.g. `infrastructure/bridges/whatsapp/config.yaml`'s
     /// `username_template: whatsapp_{{.}}`). Mirrors the equivalent classifier on web
     /// (`client/witly-web/apps/web/src/matrix/platformDetection.ts`'s `GHOST_PREFIXES`).
-    private static let ghostLocalpartPrefixes = ["whatsapp_"]
+    private static let ghostLocalpartPrefixes = ["whatsapp_", "instagram_"]
     
     /// Exact bridge-bot localparts (`appservice.bot.username` in each bridge's config.yaml — a
     /// single fixed account per bridge, unlike the per-contact ghost prefixes above).
-    private static let botLocalparts = ["whatsappbot"]
+    private static let botLocalparts = ["whatsappbot", "instagrambot"]
     
     /// True if `userID` (a full `@localpart:server` Matrix ID) is a recognised bridge ghost.
     static func isBridgeGhost(userID: String) -> Bool {
