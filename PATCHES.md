@@ -149,8 +149,8 @@ commercial/enterprise builds — actively maintained, not a deprecated path). Wh
 The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple, Microsoft and Passkey as rows, but
 Apple and Microsoft are each gated behind an explicit `WitlyConfig` capability flag
 (`isAppleSignInEnabled`/`isMicrosoftSignInEnabled`, read from Info.plist) that defaults to `false`;
-Passkey has no flag and is always dimmed. **As of this writing none of the three are enabled
-in Supabase** (confirmed by product) — flipping a flag on before the corresponding steps below are done
+Passkey has no flag and is always dimmed. **Apple is enabled (provider configured in Supabase); Microsoft
+and Passkey are not** — flipping a flag on before the corresponding steps below are done
 will route users into OAuth that fails server-side (passkey remains unavailable regardless). This is the exact checklist for each:
 
 ### Apple (`WitlyAppleSignInEnabled`)

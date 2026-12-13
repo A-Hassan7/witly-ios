@@ -111,6 +111,8 @@
 			<string>$(PILLS_UT_TYPE_IDENTIFIER)</string>
 		</dict>
 	</array>
+	<key>WitlyAppleSignInEnabled</key>
+	<true/>
 	<key>appGroupIdentifier</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
 	<key>baseBundleIdentifier</key>

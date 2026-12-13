@@ -91,7 +91,7 @@ struct WitlyOnboardingAuthViewModelTests {
     @Test
     func continueWithAppleRoutesToUnsupportedWhenCapabilityDisabled() {
         let viewModel = makeViewModel()
-        #expect(viewModel.state.capabilities.isAppleSignInEnabled == false)
+        viewModel.state.capabilities.isAppleSignInEnabled = false
         
         viewModel.process(viewAction: .continueWithApple)
         
