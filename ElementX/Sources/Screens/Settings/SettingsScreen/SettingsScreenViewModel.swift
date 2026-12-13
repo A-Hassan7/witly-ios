@@ -22,7 +22,8 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(userSession: UserSessionProtocol, appSettings: AppSettings, isBugReportServiceEnabled: Bool, isInSecondaryWindow: Bool, userIndicatorController: UserIndicatorControllerProtocol) {
+    init(userSession: UserSessionProtocol, appSettings: AppSettings, isBugReportServiceEnabled: Bool,
+         isInSecondaryWindow: Bool, userIndicatorController: UserIndicatorControllerProtocol) {
         self.appSettings = appSettings
         clientProxy = userSession.clientProxy
         self.userIndicatorController = userIndicatorController
@@ -90,7 +91,9 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             }
             await userSession.clientProxy.loadUserProfileIfNeeded()
         }
-        Task { await state.accountProfileURL = userSession.clientProxy.accountURL(action: .profile) }
+        Task {
+            await state.accountProfileURL = userSession.clientProxy.accountURL(action: .profile)
+        }
     }
     
     override func process(viewAction: SettingsScreenViewAction) {
@@ -115,7 +118,7 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             state.bindings.isShowingCustomStatusField = false
         case .linkNewDevice:
             actionsSubject.send(.linkNewDevice)
-        case let .manageAccount(url):
+        case .manageAccount(let url):
             actionsSubject.send(.manageAccount(url: url))
         case .analytics:
             actionsSubject.send(.analytics)
@@ -141,6 +144,8 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             appSettings.developerOptionsEnabled.toggle()
         case .developerOptions:
             actionsSubject.send(.developerOptions)
+        case .witlyPlatforms:
+            actionsSubject.send(.witlyPlatforms)
         case .deactivateAccount:
             actionsSubject.send(.deactivateAccount)
         }

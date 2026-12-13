@@ -24,6 +24,7 @@ enum SettingsScreenViewModelAction {
     case advancedSettings
     case labs
     case developerOptions
+    case witlyPlatforms // WITLY SEAM (temporary)
     case logout
     case deactivateAccount
 }
@@ -94,6 +95,7 @@ enum SettingsScreenViewAction {
     case notifications
     case enableDeveloperOptions
     case developerOptions
+    case witlyPlatforms // WITLY SEAM (temporary)
     case advancedSettings
     case labs
     case logout
