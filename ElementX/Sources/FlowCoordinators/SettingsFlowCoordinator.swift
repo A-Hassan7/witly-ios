@@ -91,11 +91,11 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     startEncryptionSettingsFlow()
                 case .userDetails:
                     presentUserDetailsEditScreen()
-                case let .userStatusEmojiPicker(continuation):
+                case .userStatusEmojiPicker(let continuation):
                     presentEmojiPicker(emojiPickerContinuation: continuation)
                 case .linkNewDevice:
                     startLinkNewDeviceFlow()
-                case let .manageAccount(url):
+                case .manageAccount(let url):
                     presentAccountManagementURL(url)
                 case .analytics:
                     presentAnalyticsScreen()
@@ -119,6 +119,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     presentLabs()
                 case .developerOptions:
                     presentDeveloperOptions()
+                case .witlyPlatforms:
+                    presentWitlyPlatforms()
                 case .deactivateAccount:
                     presentDeactivateAccount()
                 }
@@ -126,6 +128,19 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         navigationStackCoordinator.setRootCoordinator(settingsScreenCoordinator, animated: animated)
+    }
+    
+    // WITLY SEAM (temporary): reuses the onboarding Connect step so extra platforms can be connected
+    // from a signed-in session. Remove with the "Platforms" row; see PATCHES.md.
+    private func presentWitlyPlatforms() {
+        let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: WitlySession(),
+                                                                              matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
+                                                                              diagnostics: .live(dsn: flowParameters.appSettings.bugReportSentryURL?.absoluteString)))
+        coordinator.actionsPublisher
+            .sink { [weak self] _ in self?.navigationStackCoordinator.pop() }
+            .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator)
     }
     
     private func presentLabs() {

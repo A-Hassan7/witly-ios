@@ -14,9 +14,8 @@ struct SettingsScreen: View {
     @Bindable var context: SettingsScreenViewModel.Context
     
     private var shouldHideManageAccountSection: Bool {
-        context.viewState.accountProfileURL == nil &&
-            !context.viewState.showBlockedUsers &&
-            !context.viewState.showLinkNewDeviceButton
+        context.viewState.accountProfileURL == nil && !context.viewState.showBlockedUsers
+            && !context.viewState.showLinkNewDeviceButton
     }
     
     var body: some View {
@@ -73,7 +72,8 @@ struct SettingsScreen: View {
                             HStack(spacing: 6) {
                                 Text(context.viewState.userProfile.displayName ?? "")
                                 
-                                if let statusEmoji = context.viewState.userProfile.status.displayed?.emoji {
+                                if let statusEmoji = context.viewState.userProfile.status
+                                    .displayed?.emoji {
                                     Text(String(statusEmoji))
                                 }
                             }
@@ -124,7 +124,8 @@ struct SettingsScreen: View {
             case .secureBackup:
                 ListRow(label: .default(title: L10n.commonEncryption,
                                         icon: \.key),
-                        details: context.viewState.showSecuritySectionBadge ? .icon(securitySectionBadge) : nil,
+                        details: context.viewState.showSecuritySectionBadge
+                            ? .icon(securitySectionBadge) : nil,
                         kind: .navigationLink { context.send(viewAction: .secureBackup) })
                     .accessibilityIdentifier(A11yIdentifiers.settingsScreen.secureBackup)
             default:
@@ -232,6 +233,14 @@ struct SettingsScreen: View {
     
     private var developerOptionsSection: some View {
         Section {
+            // WITLY SEAM (temporary): multi-platform testing entry, see PATCHES.md.
+            ListRow(label: .default(title: "Platforms",
+                                    icon: \.chatSolid),
+                    kind: .navigationLink {
+                        context.send(viewAction: .witlyPlatforms)
+                    })
+                    .accessibilityIdentifier("witlyPlatformsRow")
+            
             ListRow(label: .default(title: L10n.commonDeveloperOptions,
                                     icon: \.code),
                     kind: .navigationLink {
@@ -262,7 +271,8 @@ struct SettingsScreen: View {
     
     private var versionText: Text {
         // Let's not snapshot a changing version string.
-        let shortVersion = ProcessInfo.isRunningTests ? "0.0.0" : InfoPlistReader.main.bundleShortVersionString
+        let shortVersion =
+            ProcessInfo.isRunningTests ? "0.0.0" : InfoPlistReader.main.bundleShortVersionString
         let version = ProcessInfo.isRunningTests ? "1" : InfoPlistReader.main.bundleVersion
         return Text(L10n.settingsVersionNumber(shortVersion, version))
     }
@@ -301,7 +311,9 @@ struct SettingsScreen_Previews: PreviewProvider, TestablePreview {
         ElementNavigationStack {
             SettingsScreen(context: bugReportDisabledViewModel.context)
         }
-        .snapshotPreferences(expect: bugReportDisabledViewModel.context.observe(\.viewState.accountProfileURL).map { $0 != nil })
+        .snapshotPreferences(expect: bugReportDisabledViewModel.context.observe(\.viewState.accountProfileURL).map {
+            $0 != nil
+        })
         .frame(height: 1050)
         .previewLayout(.sizeThatFits)
         .previewDisplayName("Bug report disabled")

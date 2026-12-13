@@ -34,6 +34,7 @@ enum SettingsScreenCoordinatorAction {
     case advancedSettings
     case labs
     case developerOptions
+    case witlyPlatforms // WITLY SEAM (temporary)
     case deactivateAccount
 }
 
@@ -65,11 +66,11 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.dismiss)
                 case .userDetails:
                     actionsSubject.send(.userDetails)
-                case let .userStatusEmojiPicker(continuation):
+                case .userStatusEmojiPicker(let continuation):
                     actionsSubject.send(.userStatusEmojiPicker(continuation))
                 case .linkNewDevice:
                     actionsSubject.send(.linkNewDevice)
-                case let .manageAccount(url):
+                case .manageAccount(let url):
                     actionsSubject.send(.manageAccount(url: url))
                 case .analytics:
                     actionsSubject.send(.analytics)
@@ -91,6 +92,8 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.labs)
                 case .developerOptions:
                     actionsSubject.send(.developerOptions)
+                case .witlyPlatforms:
+                    actionsSubject.send(.witlyPlatforms)
                 case .logout:
                     actionsSubject.send(.logout)
                 case .deactivateAccount:
