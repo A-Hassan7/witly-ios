@@ -4,6 +4,7 @@
 //
 
 @testable import ElementX
+import Foundation
 import Testing
 
 /// `is_first_install` is an additive field on `POST /provision/installation-sessions`'s response —
