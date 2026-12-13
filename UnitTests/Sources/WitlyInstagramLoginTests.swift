@@ -246,7 +246,6 @@ struct WitlyInstagramConnectViewModelTests {
         await waitFor(viewModel) { viewModel.state.errorMessage != nil }
         
         #expect(viewModel.state.phase == .instagramLogin)
-        #expect(viewModel.state.offersOpenInstagram)
         #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .verificationRequiredInInstagram, verifying: false))
         #expect(viewModel.state.errorMessage?.contains("FI.MAU") == false)
     }

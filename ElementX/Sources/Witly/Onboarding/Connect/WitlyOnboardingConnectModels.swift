@@ -42,8 +42,6 @@ struct WitlyOnboardingConnectViewState: BindableState {
     var phase: WitlyOnboardingConnectPhase = .picker
     var platform: WitlyConnectPlatform = .whatsapp
     var errorMessage: String?
-    /// Set when `errorMessage` is Instagram asking for a check that only Instagram itself can complete.
-    var offersOpenInstagram = false
     var diagnosticsPrompt: WitlyDiagnosticsPrompt?
     var pairingCode: String?
     var isLoading = false

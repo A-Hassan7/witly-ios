@@ -339,12 +339,6 @@ struct WitlyOnboardingConnectScreen: View {
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("witlyInstagramErrorMessage")
             }
-            if context.viewState.offersOpenInstagram {
-                // Fixed, trusted destination: only Instagram itself can complete these checks.
-                Link("Open Instagram", destination: URL(string: "https://www.instagram.com/")!)
-                    .font(.compound.bodyMDSemibold)
-                    .accessibilityIdentifier("witlyInstagramOpenLink")
-            }
         }
     }
     
@@ -513,7 +507,7 @@ struct WitlyOnboardingConnectScreen: View {
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text("Instagram needs to confirm it's you. We'll open Instagram in a secure window: sign in there if asked and complete the check. Witly never sees your password, and only receives the session needed to link your chats.")
+                Text("Instagram needs to confirm it's you. Complete the check in the secure window. Witly never sees your password, and only receives the session needed to link your chats.")
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)
@@ -525,7 +519,7 @@ struct WitlyOnboardingConnectScreen: View {
                 if context.viewState.isLoading {
                     ProgressView()
                 }
-                Button(context.viewState.isLoading ? "Just a sec…" : "Open Instagram") {
+                Button(context.viewState.isLoading ? "Just a sec…" : "Reopen verification") {
                     context.send(viewAction: .reopenWebChallenge)
                 }
                 .buttonStyle(.compound(.primary))

@@ -119,7 +119,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             loginId = nil
             currentStep = nil
             state.errorMessage = nil
-            state.offersOpenInstagram = false
             state.pairingCode = nil
             state.isLoading = false
             state.bindings.isShowingWebChallenge = false
@@ -184,7 +183,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         let generation = beginAttempt()
         state.phase = .preparing
         state.errorMessage = nil
-        state.offersOpenInstagram = false
         let platform = state.platform
         let startedAt = Date()
         
@@ -301,7 +299,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private func startInstagramLogin(generation: Int) async {
         let username = state.bindings.instagramUsername.trimmingCharacters(in: .whitespacesAndNewlines)
         let password = state.bindings.instagramPassword
-        state.offersOpenInstagram = false
         guard !username.isEmpty, !password.isEmpty else {
             state.errorMessage = "Enter your Instagram username and password."
             return
@@ -331,7 +328,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             values[field.id] =
                 state.bindings.verificationValues[field.id]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         }
-        state.offersOpenInstagram = false
         guard values.values.allSatisfy({ !$0.isEmpty }) else {
             state.errorMessage = "Enter the code to continue."
             return
@@ -360,7 +356,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private func submitWebChallenge(_ challenge: WitlyWebChallenge, cookies: [String: String], generation: Int) async {
         state.isLoading = true
         state.errorMessage = nil
-        state.offersOpenInstagram = false
         defer {
             if generation == self.generation {
                 state.isLoading = false
@@ -391,7 +386,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     
     private func handleInstagram(_ progress: WitlyLoginProgress, generation: Int) {
         state.errorMessage = nil
-        state.offersOpenInstagram = false
         switch progress {
         case .input(let prompt) where prompt.isCredentials:
             // The bridge asking for credentials again means it didn't accept them.
@@ -428,8 +422,6 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         
         state.errorMessage = Self.instagramMessage(for: failure, verifying: verifying)
-        state.offersOpenInstagram =
-            failure == .verificationRequiredInInstagram || failure == .unsupportedStep
         // A wrong code can be retried on the same step; any other failure ends the bridge's login.
         if !(verifying && failure == .rejected) {
             state.phase = .instagramLogin
@@ -446,7 +438,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .passwordLoginUnavailable:
             "Logging in to Instagram isn't available right now. Please try again later."
         case .verificationRequiredInInstagram:
-            "Instagram wants to check it's you first. Open Instagram, complete the security check, then log in here again."
+            "Instagram needs a verification Witly can't complete right now. Please try again later."
         case .rateLimited:
             "Instagram is limiting login attempts right now. Wait a few minutes, then try again."
         case .accountSuspended:
@@ -458,7 +450,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
                 ? "That code didn't work. Check it and try again."
                 : "That didn't work. Check your username and password and try again."
         case .unsupportedStep:
-            "Instagram asked for a step Witly can't complete yet. Finish it in Instagram, then log in here again."
+            "Instagram asked for a step Witly can't complete yet. Please try again later."
         case .stepFailed:
             "Instagram couldn't complete that sign-in step. Please try again."
         case .failed:
