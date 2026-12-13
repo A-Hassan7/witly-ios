@@ -291,6 +291,7 @@ private final nonisolated class StubURLProtocol: URLProtocol {
     }
     
     override func startLoading() {
+        let request = request
         let status = Self.state.withLock { state -> Int in
             state.requests.append(request)
             return state.status
