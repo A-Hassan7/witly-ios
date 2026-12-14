@@ -15,7 +15,7 @@ nonisolated struct WitlyDeletionChallenge: Equatable, Sendable {
 
 /// The explicit re-authentication methods that are already supported by Witly sign-in. Only the
 /// method matching the account's linked provider is ever offered.
-nonisolated enum WitlyReauthMethod: Equatable, Sendable {
+nonisolated enum WitlyReauthMethod: Hashable, Sendable {
     case google
     case apple
     case microsoft
