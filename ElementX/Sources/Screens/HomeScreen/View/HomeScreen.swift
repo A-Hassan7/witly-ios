@@ -50,7 +50,7 @@ struct HomeScreen: View {
         if let selectedSpace = context.viewState.selectedSpaceFilter {
             selectedSpace.room.name
         } else {
-            L10n.screenRoomlistMainSpaceTitle
+            UntranslatedL10n.screenRoomlistMainTitle
         }
     }
     
@@ -73,16 +73,18 @@ struct HomeScreen: View {
         }
         .backportSharedBackgroundVisibility(.hidden)
         
-        ToolbarItem(placement: .primaryAction) {
-            if #available(iOS 26, *) {
-                newRoomButton
-            } else {
-                newRoomButton
-                    .buttonStyle(.compound(.super, size: .toolbarIcon))
+        if WitlyInbox.showsHeaderNewChatButton {
+            ToolbarItem(placement: .primaryAction) {
+                if #available(iOS 26, *) {
+                    newRoomButton
+                } else {
+                    newRoomButton
+                        .buttonStyle(.compound(.super, size: .toolbarIcon))
+                }
             }
         }
         
-        if context.viewState.shouldShowSpaceFilters {
+        if context.viewState.shouldShowSpaceFilters, WitlyInbox.showsHeaderSpaceFilterButton {
             if #available(iOS 26, *) {
                 ToolbarSpacer(.fixed, placement: .primaryAction)
             }

@@ -322,6 +322,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             return .placeholder(room: room)
         }
         
+        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect)
+        
         var attributedLastMessage: AttributedString?
         var lastMessageDate: Date?
         var lastMessageState: RoomSummary.LastMessageState?

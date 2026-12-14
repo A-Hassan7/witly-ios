@@ -175,7 +175,9 @@ private extension View {
     func roomListSearchable(isEnabled: Bool, isSearchFieldFocused: Binding<Bool>, searchQuery: Binding<String>) -> some View {
         if isEnabled {
             isSearching(isSearchFieldFocused)
-                .searchable(text: searchQuery, placement: .navigationBarDrawer(displayMode: .always))
+                .searchable(text: searchQuery,
+                            placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: UntranslatedL10n.screenRoomlistSearchPrompt)
                 .compoundSearchField()
                 .disableAutocorrection(true)
         } else {

@@ -1,0 +1,46 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+/// Customer-visible inbox chrome decisions (Phase 1 UX v0.5). Each flag only hides a surface; the
+/// underlying coordinators, view actions and room-list filters stay in place so they can come back.
+///
+/// Platform classification, badges and multi-select are intentionally not here: they ship in the next slice.
+/// Everything here is read from main-actor UI code, so it keeps the target's default isolation
+/// (it references `RoomListFilter`, which is main-actor by default).
+enum WitlyInbox {
+    /// The bottom Spaces/Chats tab switcher. The Spaces tab and its flow coordinator are still built and started.
+    static let showsSpacesTab = false
+    /// The new-chat plus button in the inbox header.
+    static let showsHeaderNewChatButton = false
+    /// The space-filter button in the inbox header.
+    static let showsHeaderSpaceFilterButton = false
+    
+    /// The legacy "get started by messaging someone" copy and start-chat button in the empty state.
+    static let showsEmptyStateStartChat = false
+    
+    /// Room-list filters offered as chips (Element's own order is kept).
+    static func isFilterVisible(_ filter: RoomListFilter) -> Bool {
+        switch filter {
+        case .unreads, .favourites, .rooms: true
+        case .mentions, .people, .invites, .lowPriority: false
+        }
+    }
+}
+
+extension RoomEventStringBuilder {
+    /// A builder that renders messages without the "Sender:" prefix, for direct rooms where the sender is
+    /// implied. The prefix is never stripped from a built string: the builder just isn't asked to add it,
+    /// so state/membership sentences and emotes are untouched.
+    nonisolated func witlyPreviewBuilder(isDirect: Bool) -> RoomEventStringBuilder {
+        guard isDirect else { return self }
+        
+        return RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder,
+                                      messageEventStringBuilder: .init(attributedStringBuilder: messageEventStringBuilder.attributedStringBuilder,
+                                                                       style: .plain),
+                                      shouldPrefixSenderName: false)
+    }
+}

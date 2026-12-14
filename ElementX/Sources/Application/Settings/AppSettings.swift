@@ -347,7 +347,7 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: RoomListActivityVisibility.current)
     var roomListActivityVisibility: RoomListActivityVisibility
     
-    @UserPreference(defaultValue: false)
+    @UserPreference(defaultValue: true)
     var roomListNotificationCountEnabled: Bool
     
     // MARK: - Room Screen
@@ -404,7 +404,7 @@ final nonisolated class AppSettings: @unchecked Sendable {
     // MARK: - Feature Flags
     
     /// Others
-    @UserPreference(defaultValue: false)
+    @UserPreference(defaultValue: true)
     var fuzzyRoomListSearchEnabled: Bool
     
     @UserPreference(defaultValue: false)

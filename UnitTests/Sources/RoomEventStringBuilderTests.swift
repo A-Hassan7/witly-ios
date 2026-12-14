@@ -58,6 +58,25 @@ struct RoomEventStringBuilderTests {
         #expect(otherPollString?.string == "Bob: Poll: Which is better?", "Everyone else's polls should be prefixed with their display name.")
     }
     
+    @Test
+    func witlyDirectRoomPreviewHasNoSenderPrefixButGroupKeepsIt() {
+        let bobMessage = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")
+        let bobPoll = makePollItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")
+        
+        let directBuilder = stringBuilder.witlyPreviewBuilder(isDirect: true)
+        #expect(directBuilder.buildAttributedString(for: bobMessage)?.string == "Hello, World!")
+        #expect(directBuilder.buildAttributedString(for: makeMessageItem(senderID: ownUserID, senderDisplayName: "Alice"))?.string == "Hello, World!")
+        #expect(directBuilder.buildAttributedString(for: bobPoll)?.string == "Poll: Which is better?")
+        
+        let groupBuilder = stringBuilder.witlyPreviewBuilder(isDirect: false)
+        #expect(groupBuilder.buildAttributedString(for: bobMessage)?.string == "Bob: Hello, World!")
+        #expect(groupBuilder.buildAttributedString(for: makeMessageItem(senderID: ownUserID, senderDisplayName: "Alice"))?.string == "You: Hello, World!")
+        
+        // A message that merely looks like a prefix is left alone: nothing is stripped from strings.
+        let lookalike = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob", message: "Note: bring snacks")
+        #expect(directBuilder.buildAttributedString(for: lookalike)?.string == "Note: bring snacks")
+    }
+    
     // MARK: - Helpers
     
     private enum MockMessageType { case textMessage, emote }

@@ -99,6 +99,11 @@ import SwiftUI
         selectedTab = tabModules.first?.details.tag
     }
     
+    /// The only tab when there is just one, so no tab bar/rail is shown (the Witly inbox has no tab switcher).
+    fileprivate var witlySingleTabModule: TabModule? {
+        tabModules.count == 1 ? tabModules.first : nil
+    }
+    
     /// The currently selected tab's tag.
     var selectedTab: Tag? {
         didSet {
@@ -387,7 +392,10 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
     
     @ViewBuilder
     var tabView: some View {
-        if horizontalSizeClass == .regular, #available(iOS 26, *) {
+        if let module = navigationTabCoordinator.witlySingleTabModule {
+            module.coordinator?.toPresentable()
+                .id(module.id)
+        } else if horizontalSizeClass == .regular, #available(iOS 26, *) {
             tabRailLayout
         } else {
             tabViewLayout

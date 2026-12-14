@@ -33,7 +33,7 @@ enum RoomListFilter: Int, CaseIterable, Identifiable {
         case .people:
             return L10n.screenRoomlistFilterPeople
         case .rooms:
-            return L10n.screenRoomlistFilterRooms
+            return UntranslatedL10n.screenRoomlistFilterGroups
         case .unreads:
             return L10n.screenRoomlistFilterUnreads
         case .mentions:
@@ -97,7 +97,7 @@ struct RoomListFiltersState {
     }
     
     var availableFilters: [RoomListFilter] {
-        var availableFilters = OrderedSet(RoomListFilter.availableFilters)
+        var availableFilters = OrderedSet(RoomListFilter.availableFilters.filter(WitlyInbox.isFilterVisible))
         
         if !appSettings.lowPriorityFilterEnabled {
             availableFilters.remove(.lowPriority)

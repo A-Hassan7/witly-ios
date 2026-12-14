@@ -21,21 +21,23 @@ struct HomeScreenEmptyStateView: View {
                 .foregroundColor(.compound.textSecondary)
                 .multilineTextAlignment(.center)
             
-            Text(L10n.screenRoomlistEmptyMessage)
-                .font(.compound.bodyLG)
-                .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(.center)
-                .padding(.bottom, 12)
-            
-            Button { context.send(viewAction: .startChat) } label: {
-                Label(L10n.actionStartChat, icon: \.compose)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundColor(.compound.textOnSolidPrimary)
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 22)
+            if WitlyInbox.showsEmptyStateStartChat {
+                Text(L10n.screenRoomlistEmptyMessage)
+                    .font(.compound.bodyLG)
+                    .foregroundColor(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.bottom, 12)
+                
+                Button { context.send(viewAction: .startChat) } label: {
+                    Label(L10n.actionStartChat, icon: \.compose)
+                        .font(.compound.bodyLGSemibold)
+                        .foregroundColor(.compound.textOnSolidPrimary)
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 22)
+                }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
             }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
         }
         .padding(16)
     }

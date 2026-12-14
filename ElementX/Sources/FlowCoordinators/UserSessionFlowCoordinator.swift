@@ -122,9 +122,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                               flowParameters: flowParameters)
         
         var tabs: [NavigationTabCoordinator<HomeTab>.Tab] = [
-            .init(coordinator: chatsSplitCoordinator, details: chatsTabDetails),
-            .init(coordinator: spacesSplitCoordinator, details: spacesTabDetails)
+            .init(coordinator: chatsSplitCoordinator, details: chatsTabDetails)
         ]
+        if WitlyInbox.showsSpacesTab {
+            tabs.append(.init(coordinator: spacesSplitCoordinator, details: spacesTabDetails))
+        }
         if let searchTabNavigationStackCoordinator, let searchTabDetails {
             tabs.append(.init(coordinator: searchTabNavigationStackCoordinator, details: searchTabDetails))
         }
