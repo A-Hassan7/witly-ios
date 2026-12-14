@@ -116,7 +116,7 @@ struct HomeScreenContent: View {
         if context.viewState.shouldShowFilters || context.viewState.shouldShowBanner {
             VStack(spacing: 0) {
                 if context.viewState.shouldShowFilters {
-                    RoomListFiltersView(state: $context.filtersState)
+                    RoomListFiltersView(state: $context.filtersState, isFilterVisible: WitlyInbox.isFilterVisible)
                 }
                 
                 if case let .show(state) = context.viewState.securityBannerMode {

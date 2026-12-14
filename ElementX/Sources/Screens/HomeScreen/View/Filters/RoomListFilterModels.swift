@@ -97,7 +97,7 @@ struct RoomListFiltersState {
     }
     
     var availableFilters: [RoomListFilter] {
-        var availableFilters = OrderedSet(RoomListFilter.availableFilters.filter(WitlyInbox.isFilterVisible))
+        var availableFilters = OrderedSet(RoomListFilter.availableFilters)
         
         if !appSettings.lowPriorityFilterEnabled {
             availableFilters.remove(.lowPriority)

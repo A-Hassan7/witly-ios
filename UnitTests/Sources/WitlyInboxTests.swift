@@ -8,26 +8,38 @@ import Testing
 
 struct WitlyInboxTests {
     @Test
-    func onlyUnreadsFavouritesAndGroupsAreOffered() {
+    func onlyUnreadsFavouritesAndGroupsChipsAreOffered() {
         let state = RoomListFiltersState(appSettings: .volatile())
-        #expect(state.availableFilters == [.unreads, .favourites, .rooms])
+        #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
     @Test
-    func enablingHiddenUpstreamFlagsDoesNotRevealOtherFilters() {
+    func enablingHiddenUpstreamFlagsDoesNotRevealOtherChips() {
         let settings = AppSettings.volatile()
         settings.mentionsFilterEnabled = true
         settings.lowPriorityFilterEnabled = true
         
         let state = RoomListFiltersState(appSettings: settings)
-        #expect(state.availableFilters == [.unreads, .favourites, .rooms])
+        #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
     @Test
-    func activeFilterStillHidesIncompatibleOnes() {
+    func activeChipHidesIncompatibleChipsAndClearRestoresAll() {
         var state = RoomListFiltersState(appSettings: .volatile())
         state.activateFilter(.favourites)
-        #expect(state.availableFilters == [.unreads, .rooms])
+        #expect(state.activeFilters.elements.filter(WitlyInbox.isFilterVisible) == [.favourites])
+        #expect(visibleAvailable(state) == [.unreads, .rooms])
+        
+        state.clearFilters()
+        #expect(!state.isFiltering)
+        #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
+    }
+    
+    @Test
+    func upstreamFilterStateStillOffersEveryFilter() {
+        let state = RoomListFiltersState(appSettings: .volatile())
+        #expect(state.availableFilters.contains(.people))
+        #expect(state.availableFilters.contains(.invites))
     }
     
     @Test
@@ -50,5 +62,10 @@ struct WitlyInboxTests {
         
         #expect(!settings.roomListNotificationCountEnabled)
         #expect(!settings.fuzzyRoomListSearchEnabled)
+    }
+    
+    // The same predicate `HomeScreenContent` passes to `RoomListFiltersView`.
+    private func visibleAvailable(_ state: RoomListFiltersState) -> [RoomListFilter] {
+        state.availableFilters.filter(WitlyInbox.isFilterVisible)
     }
 }

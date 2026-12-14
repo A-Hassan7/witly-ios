@@ -12,7 +12,17 @@ import SwiftUI
 struct RoomListFiltersView: View {
     let leadingID = "leading"
     @Binding var state: RoomListFiltersState
+    /// Opt-in chip policy; every filter is shown by default.
+    var isFilterVisible: (RoomListFilter) -> Bool = { _ in true }
     @Namespace private var namespace
+    
+    private var visibleActiveFilters: [RoomListFilter] {
+        state.activeFilters.elements.filter(isFilterVisible)
+    }
+    
+    private var visibleAvailableFilters: [RoomListFilter] {
+        state.availableFilters.filter(isFilterVisible)
+    }
     
     /// When you connect a mouse on macOS the scrollbars aren't hidden. This is some extra padding
     /// applied to the scroll view content to make sure the bars don't overlap the filters.
@@ -34,14 +44,14 @@ struct RoomListFiltersView: View {
                             clearButton(scrollViewProxy: proxy)
                         }
                         
-                        ForEach(state.activeFilters) { filter in
+                        ForEach(visibleActiveFilters) { filter in
                             RoomListFilterView(filter: filter,
                                                isActive: getBinding(for: filter, scrollViewProxy: proxy))
                                 .matchedGeometryEffect(id: filter.id, in: namespace)
                                 // This will make the animation always render the enabled ones on top
                                 .zIndex(1)
                         }
-                        ForEach(state.availableFilters) { filter in
+                        ForEach(visibleAvailableFilters) { filter in
                             RoomListFilterView(filter: filter,
                                                isActive: getBinding(for: filter, scrollViewProxy: proxy))
                                 .matchedGeometryEffect(id: filter.id, in: namespace)
