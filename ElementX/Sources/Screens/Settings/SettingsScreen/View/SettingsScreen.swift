@@ -15,7 +15,9 @@ struct SettingsScreen: View {
     
     var body: some View {
         Form {
-            // WITLY SEAM (settings IA): Profile + Account + Connected / Preferences group / About group.
+            // WITLY SEAM (settings IA): Profile / Account + Connected / Preferences group / About group.
+            profileSection
+            
             accountManagementSection
             
             manageMyAppSection
@@ -76,7 +78,7 @@ struct SettingsScreen: View {
         return displayName
     }
     
-    private var accountManagementSection: some View {
+    private var profileSection: some View {
         Section {
             profileRow
             
@@ -85,7 +87,11 @@ struct SettingsScreen: View {
                     context.send(viewAction: .userStatus(action))
                 }
             }
-            
+        }
+    }
+    
+    private var accountManagementSection: some View {
+        Section {
             ListRow(label: .default(title: UntranslatedL10n.screenWitlyAccountTitle,
                                     icon: \.userProfile),
                     kind: .navigationLink {

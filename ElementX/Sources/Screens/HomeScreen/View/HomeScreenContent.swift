@@ -119,10 +119,10 @@ struct HomeScreenContent: View {
                 if context.viewState.shouldShowFilters {
                     RoomListFiltersView(state: $context.filtersState,
                                         isFilterVisible: WitlyInbox.isFilterVisible,
-                                        trailingChip: AnyView(WitlyPlatformFilterChip(selection: $context.selectedPlatforms,
-                                                                                      status: context.viewState.platformIndexStatus)),
-                                        hasTrailingSelection: !context.selectedPlatforms.isEmpty,
-                                        clearTrailingSelection: { context.selectedPlatforms = [] })
+                                        leadingChip: AnyView(WitlyPlatformFilterChip(selection: $context.selectedPlatforms,
+                                                                                     status: context.viewState.platformIndexStatus)),
+                                        hasLeadingSelection: !context.selectedPlatforms.isEmpty,
+                                        clearLeadingSelection: { context.selectedPlatforms = [] })
                     
                     if !context.selectedPlatforms.isEmpty, context.viewState.platformIndexStatus != .ready {
                         WitlyPlatformIndexStatusView(status: context.viewState.platformIndexStatus)

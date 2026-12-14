@@ -119,7 +119,7 @@ struct WitlyAccountManagementTests {
     @Test
     func noAllocationIsLoadedIntoViewState() async {
         let viewModel = WitlyAccountManagementScreenViewModel(accountService: StubAccountService(identityResult: .failure(StubError()),
-                                                                                              creditsResult: .success(.noAllocation)))
+                                                                                                 creditsResult: .success(.noAllocation)))
         await viewModel.load()
         #expect(viewModel.context.viewState.credits == .noAllocation)
     }
