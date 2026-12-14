@@ -23,14 +23,12 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
     }
     
     init(userSession: UserSessionProtocol, appSettings: AppSettings, isBugReportServiceEnabled: Bool,
-         isInSecondaryWindow: Bool, userIndicatorController: UserIndicatorControllerProtocol,
-         witlyAccountService: WitlyAccountServiceProtocol? = nil) {
+         isInSecondaryWindow: Bool, userIndicatorController: UserIndicatorControllerProtocol) {
         self.appSettings = appSettings
         clientProxy = userSession.clientProxy
         self.userIndicatorController = userIndicatorController
         
-        super.init(initialViewState: .init(deviceID: userSession.clientProxy.deviceID,
-                                           userProfile: userSession.clientProxy.userProfilePublisher.value,
+        super.init(initialViewState: .init(userProfile: userSession.clientProxy.userProfilePublisher.value,
                                            showLinkNewDeviceButton: appSettings.linkNewDeviceEnabled,
                                            showAccountDeactivation: userSession.clientProxy.canDeactivateAccount,
                                            showDeveloperOptions: appSettings.developerOptionsEnabled,
@@ -95,11 +93,6 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         Task {
             await state.accountProfileURL = userSession.clientProxy.accountURL(action: .profile)
         }
-        
-        if let witlyAccountService {
-            // A failed lookup leaves the identity blank rather than guessing one.
-            Task { state.witlyIdentity = try? await witlyAccountService.identity() }
-        }
     }
     
     override func process(viewAction: SettingsScreenViewAction) {
@@ -142,10 +135,6 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.secureBackup)
         case .notifications:
             actionsSubject.send(.notifications)
-        case .advancedSettings:
-            actionsSubject.send(.advancedSettings)
-        case .labs:
-            actionsSubject.send(.labs)
         case .enableDeveloperOptions:
             appSettings.developerOptionsEnabled.toggle()
         case .developerOptions:

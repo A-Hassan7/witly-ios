@@ -10,7 +10,7 @@ typealias WitlyPlatformsViewModelType = StateStoreViewModelV2<WitlyPlatformsView
 
 /// The backend surface the platforms screen needs; injected so tests and previews use synthetic services.
 nonisolated protocol WitlyPlatformsService: Sendable {
-    func bridges() async throws -> [BridgeStatusResponse]
+    func bridgeList() async throws -> WitlyBridgeList
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome
 }
 
@@ -28,6 +28,12 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     private let service: any WitlyPlatformsService
     /// Bumped by every load so only the newest load may write its result.
     private var loadGeneration = 0
+    /// Ordering clock for local events (removal start/answer, connect hand-off). A load that started before
+    /// a platform's latest event describes an older server state and must not overwrite that platform.
+    private var eventClock = 0
+    private var lastEvent: [WitlyPlatform: Int] = [:]
+    /// Platforms seen connected on this screen: lets a later LOGGED_OUT read as "Disconnected".
+    private var previouslyConnected: Set<WitlyPlatform> = []
     
     private let actionsSubject: PassthroughSubject<WitlyPlatformsViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyPlatformsViewModelAction, Never> {
@@ -46,9 +52,10 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         case .connect(let platform):
             connect(platform)
         case .requestRemoval(let platform):
-            guard row(for: platform)?.status == .connected, row(for: platform)?.removal != .removing else { return }
+            guard canRemove(platform) else { return }
             state.bindings.platformPendingRemoval = platform
         case .confirmRemoval(let platform):
+            guard state.bindings.platformPendingRemoval == platform else { return }
             state.bindings.platformPendingRemoval = nil
             Task { await remove(platform) }
         case .cancelRemoval:
@@ -57,45 +64,45 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     }
     
     /// Loads every platform's status in one request. A failed load marks the rows `unknown` rather than
-    /// keeping a state that can no longer be vouched for.
+    /// keeping a state that can no longer be vouched for. Platforms are resolved independently: a bad row
+    /// for one never changes what a valid row for the other says.
     func refresh() async {
         loadGeneration += 1
         let generation = loadGeneration
+        let startedAt = eventClock
         
         // A retry visibly re-checks instead of leaving the previous "unavailable" on screen.
-        for index in state.rows.indices where state.rows[index].status == .unknown && state.rows[index].removal != .removing {
+        for index in state.rows.indices where state.rows[index].status == .unknown && !state.rows[index].removal.isInFlight {
             state.rows[index].status = .checking
         }
         
-        let bridges: [BridgeStatusResponse]?
+        let statuses: [WitlyPlatform: WitlyPlatformStatus]?
         do {
-            bridges = try await service.bridges()
+            statuses = try await service.bridgeList().statuses()
         } catch {
             WitlyLog.warning("Couldn't load platform status")
-            bridges = nil
+            statuses = nil
         }
         guard generation == loadGeneration else { return }
         
-        for index in state.rows.indices where state.rows[index].removal != .removing {
+        for index in state.rows.indices {
             let platform = state.rows[index].platform
-            let newStatus: WitlyPlatformStatus = if let bridges {
-                WitlyPlatformStatus(bridge: bridges.first { $0.service == platform.service })
-            } else {
-                .unknown
-            }
-            apply(newStatus, toRowAt: index)
+            guard state.rows[index].removal != .removing, (lastEvent[platform] ?? 0) <= startedAt else { continue }
+            apply(statuses?[platform] ?? .unknown, toRowAt: index)
         }
     }
     
     /// Permanently removes one platform. `204` is completion; `202` is only "queued" and never reported
     /// as success until a later status check shows the platform gone.
     func remove(_ platform: WitlyPlatform) async {
-        guard let row = row(for: platform), row.status == .connected, row.removal != .removing else { return }
+        guard canRemove(platform) else { return }
+        recordEvent(for: platform)
         update(platform) { $0.removal = .removing }
         
         do {
             switch try await service.removeBridge(service: platform.service) {
             case .completed:
+                previouslyConnected.remove(platform)
                 update(platform) {
                     $0.removal = .removed
                     $0.status = .checking
@@ -107,6 +114,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             WitlyLog.error("Failed removing \(platform.name)")
             update(platform) { $0.removal = .failed }
         }
+        recordEvent(for: platform)
         
         // Whatever the outcome, the server's own status has the final word.
         await refresh()
@@ -114,26 +122,53 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     
     // MARK: - Private
     
-    private func connect(_ platform: WitlyPlatform) {
-        guard let row = row(for: platform), row.removal != .removing else { return }
-        switch row.status {
-        case .notConfigured, .readyToLink, .loggedOut:
-            update(platform) { $0.removal = .idle }
-            actionsSubject.send(.connect(platform, reusingExistingBridge: row.status.hasExistingBridge))
-        case .checking, .connected, .unknown:
-            break
-        }
+    private func canRemove(_ platform: WitlyPlatform) -> Bool {
+        guard let row = row(for: platform) else { return false }
+        return row.status == .connected && !row.removal.isInFlight
     }
     
-    private func apply(_ status: WitlyPlatformStatus, toRowAt index: Int) {
+    private func connect(_ platform: WitlyPlatform) {
+        guard let row = row(for: platform), row.status.allowsConnect, !row.removal.isInFlight else { return }
+        recordEvent(for: platform)
+        update(platform) { $0.removal = .idle }
+        actionsSubject.send(.connect(platform, reusingExistingBridge: row.status.hasExistingBridge))
+    }
+    
+    private func recordEvent(for platform: WitlyPlatform) {
+        eventClock += 1
+        lastEvent[platform] = eventClock
+    }
+    
+    private func apply(_ fetchedStatus: WitlyPlatformStatus, toRowAt index: Int) {
+        let platform = state.rows[index].platform
+        var status = fetchedStatus
+        switch status {
+        case .connected, .interrupted:
+            previouslyConnected.insert(platform)
+        case .readyToLink where previouslyConnected.contains(platform):
+            status = .disconnected
+        case .notConfigured:
+            previouslyConnected.remove(platform)
+        default:
+            break
+        }
+        
         state.rows[index].status = status
         switch (status, state.rows[index].removal) {
         case (.notConfigured, .queued), (.notConfigured, .failed):
             state.rows[index].removal = .removed
-        case (.readyToLink, .removed), (.loggedOut, .removed), (.connected, .removed):
+        case (.removing, .failed):
+            state.rows[index].removal = .queued
+        case (.notConfigured, _), (.unknown, _), (.checking, _):
+            break
+        case (_, .removed):
             state.rows[index].removal = .idle
         default:
             break
+        }
+        
+        if state.bindings.platformPendingRemoval == platform, status != .connected {
+            state.bindings.platformPendingRemoval = nil
         }
     }
     

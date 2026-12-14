@@ -31,8 +31,6 @@ enum SettingsScreenCoordinatorAction {
     case linkNewDevice
     case manageAccount(url: URL)
     case notifications
-    case advancedSettings
-    case labs
     case developerOptions
     case witlyPlatforms // WITLY SEAM
     case witlyPrivacySecurity // WITLY SEAM
@@ -58,8 +56,7 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                                             appSettings: parameters.appSettings,
                                             isBugReportServiceEnabled: parameters.isBugReportServiceEnabled,
                                             isInSecondaryWindow: parameters.isInSecondaryWindow,
-                                            userIndicatorController: parameters.userIndicatorController,
-                                            witlyAccountService: WitlyAccountService(session: WitlySession())) // WITLY SEAM (account)
+                                            userIndicatorController: parameters.userIndicatorController)
         
         viewModel.actions
             .sink { [weak self] action in
@@ -90,10 +87,6 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.secureBackup)
                 case .notifications:
                     actionsSubject.send(.notifications)
-                case .advancedSettings:
-                    actionsSubject.send(.advancedSettings)
-                case .labs:
-                    actionsSubject.send(.labs)
                 case .developerOptions:
                     actionsSubject.send(.developerOptions)
                 case .witlyPlatforms:

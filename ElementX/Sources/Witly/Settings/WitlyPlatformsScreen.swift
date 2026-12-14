@@ -12,12 +12,28 @@ struct WitlyPlatformsScreen: View {
     var body: some View {
         Form {
             Section {
-                ForEach(context.viewState.rows) { row in
+                Text(UntranslatedL10n.screenWitlyPlatformsIntro)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .padding(.horizontal, ListRowPadding.horizontal)
+            }
+            
+            ForEach(context.viewState.rows) { row in
+                Section {
                     WitlyPlatformRowView(row: row, context: context)
+                } header: {
+                    if row.id == context.viewState.rows.first?.id {
+                        Text(UntranslatedL10n.screenWitlyPlatformsSectionTitle)
+                            .compoundListSectionHeader()
+                    }
+                } footer: {
+                    if row.id == context.viewState.rows.last?.id {
+                        Text(UntranslatedL10n.screenWitlyPlatformsFooter)
+                            .compoundListSectionFooter()
+                    }
                 }
-            } footer: {
-                Text("Your platforms stay separate: changing one never affects another.")
-                    .compoundListSectionFooter()
             }
         }
         .compoundList()
@@ -35,7 +51,7 @@ struct WitlyPlatformsScreen: View {
                 context.send(viewAction: .cancelRemoval)
             }
         } message: { platform in
-            Text("This permanently removes \(platform.name) from Witly. Your other platforms and your account aren't affected.")
+            Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other platforms aren't affected.")
         }
     }
     
@@ -59,52 +75,61 @@ private struct WitlyPlatformRowView: View {
     
     var body: some View {
         ListRow(kind: .custom {
-            HStack(spacing: 12) {
-                Image(row.platform.markAssetName)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 32, height: 32)
-                    .accessibilityHidden(true)
-                
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(row.platform.name)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundColor(.compound.textPrimary)
-                    Text(subtitle)
-                        .font(.compound.bodySM)
-                        .foregroundColor(subtitleColor)
-                        .accessibilityIdentifier("witlyPlatformStatus.\(row.platform.name)")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    Image(row.platform.markAssetName)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 32, height: 32)
+                        .accessibilityHidden(true)
+                    
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.platform.name)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundColor(.compound.textPrimary)
+                        Text(subtitle)
+                            .font(.compound.bodySM)
+                            .foregroundColor(subtitleColor)
+                            .accessibilityIdentifier("witlyPlatformStatus.\(row.platform.name)")
+                    }
+                    
+                    Spacer(minLength: 8)
                 }
                 
-                Spacer(minLength: 8)
+                Text(syncDescription)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
                 
                 trailing
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, ListRowPadding.horizontal)
-            .padding(.vertical, 8)
+            .padding(.vertical, 12)
             .accessibilityElement(children: .contain)
         })
     }
     
     @ViewBuilder
     private var trailing: some View {
-        if row.removal == .removing || row.status == .checking {
+        if row.removal == .removing || row.status == .checking || row.status == .removing {
             ProgressView()
+        } else if row.removal == .queued {
+            actionButton("Check again", action: .refresh)
         } else {
             switch row.status {
             case .notConfigured, .readyToLink:
                 actionButton("Connect", action: .connect(row.platform))
-            case .loggedOut:
+            case .disconnected:
                 actionButton("Reconnect", action: .connect(row.platform))
             case .connected:
                 Button("Remove platform", role: .destructive) {
                     context.send(viewAction: .requestRemoval(row.platform))
                 }
-                .buttonStyle(.compound(.tertiary, size: .small))
+                .buttonStyle(.compound(.tertiary, size: .medium))
                 .accessibilityIdentifier("witlyPlatformRemove.\(row.platform.name)")
-            case .unknown:
+            case .unknown, .settingUp, .needsAttention, .interrupted:
                 actionButton("Check again", action: .refresh)
-            case .checking:
+            case .checking, .removing:
                 EmptyView()
             }
         }
@@ -112,8 +137,28 @@ private struct WitlyPlatformRowView: View {
     
     private func actionButton(_ title: String, action: WitlyPlatformsViewAction) -> some View {
         Button(title) { context.send(viewAction: action) }
-            .buttonStyle(.compound(.secondary, size: .small))
+            .buttonStyle(.compound(.secondary, size: .medium))
             .accessibilityIdentifier("witlyPlatformAction.\(row.platform.name)")
+    }
+    
+    private var syncDescription: String {
+        switch row.removal {
+        case .removing: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemoving
+        case .queued: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemovalQueued
+        case .failed: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemovalFailed
+        case .removed, .idle:
+            switch row.status {
+            case .checking: return UntranslatedL10n.screenWitlyPlatformsDescriptionChecking
+            case .notConfigured, .readyToLink: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnect(row.platform.name)
+            case .settingUp: return UntranslatedL10n.screenWitlyPlatformsDescriptionSettingUp
+            case .needsAttention: return UntranslatedL10n.screenWitlyPlatformsDescriptionNeedsAttention
+            case .connected: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnected
+            case .disconnected: return UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect(row.platform.name)
+            case .interrupted: return UntranslatedL10n.screenWitlyPlatformsDescriptionInterrupted
+            case .removing: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemoving
+            case .unknown: return UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
+            }
+        }
     }
     
     private var subtitle: String {
@@ -126,9 +171,13 @@ private struct WitlyPlatformRowView: View {
             switch row.status {
             case .checking: return "Checking…"
             case .notConfigured, .readyToLink: return "Not connected"
+            case .settingUp: return "Setting up…"
+            case .needsAttention: return "Setup didn't finish. Try again later."
             case .connected: return "Connected"
-            case .loggedOut: return "Signed out"
-            case .unknown: return "Couldn't check just now"
+            case .disconnected: return "Disconnected"
+            case .interrupted: return "Connection interrupted. Reconnecting…"
+            case .removing: return "Removing…"
+            case .unknown: return "Status unavailable right now"
             }
         }
     }
@@ -141,8 +190,8 @@ private struct WitlyPlatformRowView: View {
 // MARK: - Previews
 
 private nonisolated struct PreviewService: WitlyPlatformsService {
-    func bridges() async throws -> [BridgeStatusResponse] {
-        []
+    func bridgeList() async throws -> WitlyBridgeList {
+        WitlyBridgeList(entries: [])
     }
     
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
@@ -153,7 +202,7 @@ private nonisolated struct PreviewService: WitlyPlatformsService {
 struct WitlyPlatformsScreen_Previews: PreviewProvider, TestablePreview {
     static let mixedViewModel = WitlyPlatformsViewModel(service: PreviewService(),
                                                         initialState: .init(rows: [.init(platform: .whatsapp, status: .connected),
-                                                                                   .init(platform: .instagram, status: .loggedOut)]))
+                                                                                   .init(platform: .instagram, status: .disconnected)]))
     static let unavailableViewModel = WitlyPlatformsViewModel(service: PreviewService(),
                                                               initialState: .init(rows: [.init(platform: .whatsapp, status: .unknown),
                                                                                          .init(platform: .instagram, status: .notConfigured)]))
@@ -165,7 +214,7 @@ struct WitlyPlatformsScreen_Previews: PreviewProvider, TestablePreview {
         ElementNavigationStack {
             WitlyPlatformsScreen(context: mixedViewModel.context)
         }
-        .previewDisplayName("Connected and signed out")
+        .previewDisplayName("Connected and disconnected")
         
         ElementNavigationStack {
             WitlyPlatformsScreen(context: unavailableViewModel.context)

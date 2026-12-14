@@ -7,13 +7,14 @@ import Combine
 @testable import ElementX
 import Foundation
 import Testing
+import UIKit
 
 /// Synthetic backend: scripted `GET /bridges` answers (optionally delayed) and `DELETE` outcomes.
 /// Proves the app's handling only; no real service or account is involved.
 private actor FakePlatformsService: WitlyPlatformsService {
     struct Load {
         var delay: Duration = .zero
-        var result: Result<[BridgeStatusResponse], Error>
+        var result: Result<WitlyBridgeList, Error>
     }
     
     private var loads: [Load]
@@ -26,7 +27,7 @@ private actor FakePlatformsService: WitlyPlatformsService {
         self.removals = removals
     }
     
-    func bridges() async throws -> [BridgeStatusResponse] {
+    func bridgeList() async throws -> WitlyBridgeList {
         loadCount += 1
         let load = loads.count > 1 ? loads.removeFirst() : loads[0]
         if load.delay > .zero {
@@ -43,69 +44,201 @@ private actor FakePlatformsService: WitlyPlatformsService {
 
 private struct Outage: Error { }
 
-private func bridge(_ service: String,
-                    deploy: String = "READY",
-                    registration: String = "REGISTERED",
-                    login: String = "CONNECTED",
-                    remote: String = "CONNECTED",
-                    stale: Bool? = false) -> BridgeStatusResponse {
+/// One `GET /bridges` row as the backend serialises it.
+private func bridgeJSON(_ service: String,
+                        deploy: String = "READY",
+                        registration: String = "REGISTERED",
+                        login: String = "CONNECTED",
+                        remote: String = "CONNECTED",
+                        stale: Bool? = false) -> String {
     let staleJSON = stale.map { ", \"status_stale\": \($0)" } ?? ""
-    return try! JSONDecoder().decode(BridgeStatusResponse.self, from: Data("""
+    return """
     {"bridge_id": "b-\(service)", "service": "\(service)", "deploy_status": "\(deploy)",
      "registration_status": "\(registration)", "login_status": "\(login)", "remote_state": "\(remote)",
-     "remote_state_checked_at": null\(staleJSON)}
-    """.utf8))
+     "remote_state_checked_at": "2026-01-01T00:00:00"\(staleJSON)}
+    """
+}
+
+private func decodeList(_ json: String) -> WitlyBridgeList {
+    try! JSONDecoder().decode(WitlyBridgeList.self, from: Data(json.utf8))
+}
+
+private func list(_ rows: String...) -> WitlyBridgeList {
+    decodeList("[\(rows.joined(separator: ","))]")
+}
+
+private func success(_ rows: String...) -> Result<WitlyBridgeList, Error> {
+    .success(decodeList("[\(rows.joined(separator: ","))]"))
 }
 
 @MainActor
 struct WitlyPlatformsTests {
-    // MARK: - Status mapping
+    @Test
+    func eachPlatformHasItsCanonicalMark() {
+        for platform in WitlyPlatform.allCases {
+            #expect(UIImage(named: platform.markAssetName) != nil)
+        }
+    }
+    
+    // MARK: - Decoding
     
     @Test
-    func onlyFreshReadyStatusesAreTrusted() {
-        #expect(WitlyPlatformStatus(bridge: nil) == .notConfigured)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp")) == .connected)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", remote: "BACKFILLING")) == .connected)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", remote: "LOGGED_OUT")) == .loggedOut)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", remote: "BAD_CREDENTIALS")) == .loggedOut)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", login: "NOT_STARTED", remote: "NOT_PROVISIONED")) == .readyToLink)
+    func listDecodesBothWireShapes() {
+        let item = bridgeJSON("whatsapp")
         
-        // Stale, unflagged (older backend) and not-ready answers never claim a state.
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", stale: true)) == .unknown)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", remote: "LOGGED_OUT", stale: true)) == .unknown)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", stale: nil)) == .unknown)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", deploy: "PROVISIONING")) == .unknown)
-        #expect(WitlyPlatformStatus(bridge: bridge("whatsapp", registration: "PENDING", remote: "LOGGED_OUT")) == .unknown)
+        let bare = decodeList("[\(item)]")
+        let wrapped = decodeList("{\"bridges\": [\(item)]}")
+        
+        #expect(bare == wrapped)
+        #expect(bare.statuses()[.whatsapp] == .connected)
     }
     
     @Test
-    func listDecodesBothShapesAndSkipsUnknownServices() throws {
-        let item = #"{"bridge_id":"b","service":"whatsapp","deploy_status":"READY","registration_status":"REGISTERED","login_status":"CONNECTED","remote_state":"CONNECTED","status_stale":false}"#
-        let other = #"{"bridge_id":"c","service":"somethingnew","deploy_status":"READY"}"#
+    func nonListBodiesAreNotAuthoritative() {
+        for body in ["{}", "null", "\"ok\"", "{\"bridges\": null}", "{\"bridges\": {}}"] {
+            #expect(throws: (any Error).self) {
+                try JSONDecoder().decode(WitlyBridgeList.self, from: Data(body.utf8))
+            }
+        }
+    }
+    
+    @Test
+    func rowsAreClassifiedWithoutFailingTheList() {
+        let decoded = decodeList("""
+        [\(bridgeJSON("whatsapp")), \(bridgeJSON("messenger")), {"bridge_id": "x"}, 7, null,
+         {"service": "instagram", "deploy_status": "READY"}, {"service": 5}, {"service": ""}]
+        """)
         
-        let bare = try JSONDecoder().decode(BridgeListResponse.self, from: Data("[\(item),\(other)]".utf8))
-        let wrapped = try JSONDecoder().decode(BridgeListResponse.self, from: Data("{\"bridges\":[\(other),\(item)]}".utf8))
+        #expect(decoded.entries.count == 8)
+        #expect(decoded.entries.filter { $0 == .unidentifiable }.count == 5)
+        #expect(decoded.entries.filter { $0 == .unsupportedService }.count == 1)
+        #expect(decoded.entries.contains(.platform(.instagram, nil)))
+    }
+    
+    // MARK: - Absence and presence
+    
+    @Test
+    func onlyAnAttributableListWithoutTheRowMeansNeverConfigured() {
+        #expect(list().statuses() == [.whatsapp: .notConfigured, .instagram: .notConfigured])
+        #expect(decodeList("{\"bridges\": []}").statuses()[.whatsapp] == .notConfigured)
         
-        #expect(bare.bridges.map(\.service) == [.whatsapp])
-        #expect(wrapped.bridges.first?.statusStale == false)
+        let otherServicesOnly = list(bridgeJSON("messenger"), bridgeJSON("discord"), bridgeJSON("somethingnew"))
+        #expect(otherServicesOnly.statuses() == [.whatsapp: .notConfigured, .instagram: .notConfigured])
+        
+        let unattributable = decodeList("[{\"bridge_id\": \"x\"}, \(bridgeJSON("instagram"))]")
+        #expect(unattributable.statuses()[.whatsapp] == .unknown)
+        #expect(unattributable.statuses()[.instagram] == .connected)
+    }
+    
+    @Test
+    func presentButNotReadyRowsAreNeverNotConfigured() {
+        func status(_ json: String) -> WitlyPlatformStatus? {
+            list(json).statuses()[.whatsapp]
+        }
+        
+        #expect(status(bridgeJSON("whatsapp", deploy: "PROVISIONING", registration: "PENDING", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")) == .settingUp)
+        #expect(status(bridgeJSON("whatsapp", registration: "PENDING", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")) == .settingUp)
+        #expect(status(bridgeJSON("whatsapp", deploy: "ERROR", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")) == .needsAttention)
+        #expect(status(bridgeJSON("whatsapp", registration: "ERROR", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")) == .needsAttention)
+        #expect(status(bridgeJSON("whatsapp", deploy: "DELETING")) == .removing)
+    }
+    
+    @Test
+    func staleUnknownMalformedAndContradictoryRowsClaimNothing() {
+        let unclaimed = [
+            bridgeJSON("whatsapp", stale: true),
+            bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT", stale: true),
+            bridgeJSON("whatsapp", stale: nil),
+            bridgeJSON("whatsapp", deploy: "SOMETHING_NEW"),
+            bridgeJSON("whatsapp", remote: "SOMETHING_NEW"),
+            bridgeJSON("whatsapp", login: "CONNECTED", remote: "LOGGED_OUT"),
+            bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "CONNECTED"),
+            bridgeJSON("whatsapp", login: "ERROR", remote: "NOT_PROVISIONED"),
+            #"{"service": "whatsapp"}"#,
+            #"{"service": "whatsapp", "deploy_status": null, "registration_status": 1}"#
+        ]
+        
+        for json in unclaimed {
+            #expect(list(json).statuses()[.whatsapp] == .unknown, "\(json)")
+        }
+    }
+    
+    @Test
+    func duplicatedRowsFailClosedForThatPlatformOnly() {
+        let statuses = list(bridgeJSON("whatsapp"), bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT"), bridgeJSON("instagram")).statuses()
+        
+        #expect(statuses[.whatsapp] == .unknown)
+        #expect(statuses[.instagram] == .connected)
+    }
+    
+    @Test
+    func aWrongServiceOrMalformedRowNeverTouchesTheOtherPlatform() {
+        let statuses = list(#"{"service": "instagram", "deploy_status": "READY"}"#, bridgeJSON("whatsapp", remote: "BACKFILLING")).statuses()
+        
+        #expect(statuses[.instagram] == .unknown)
+        #expect(statuses[.whatsapp] == .connected)
+        
+        let swapped = list(bridgeJSON("instagram", login: "LOGGED_OUT", remote: "LOGGED_OUT")).statuses()
+        #expect(swapped[.whatsapp] == .notConfigured)
+    }
+    
+    @Test
+    func readyFirstLoginAndDisconnectedAreDistinct() {
+        func status(login: String, remote: String) -> WitlyPlatformStatus? {
+            list(bridgeJSON("whatsapp", login: login, remote: remote)).statuses()[.whatsapp]
+        }
+        
+        #expect(status(login: "LOGGED_OUT", remote: "NOT_PROVISIONED") == .readyToLink)
+        #expect(status(login: "LOGGED_OUT", remote: "LOGGED_OUT") == .readyToLink)
+        #expect(status(login: "LOGGING_IN", remote: "LOGGED_OUT") == .readyToLink)
+        #expect(status(login: "LOGGED_OUT", remote: "BAD_CREDENTIALS") == .disconnected)
+        #expect(status(login: "DISCONNECTED", remote: "LOGGED_OUT") == .disconnected)
+        #expect(WitlyPlatformStatus.readyToLink.hasExistingBridge)
+        #expect(!WitlyPlatformStatus.notConfigured.hasExistingBridge)
+    }
+    
+    @Test
+    func transientRemoteIssueIsNeitherSignOutNorRemovable() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", remote: "TRANSIENT_DISCONNECT")))])
+        var actions: [WitlyPlatformsViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        await viewModel.refresh()
+        
+        #expect(status(.whatsapp, in: viewModel) == .interrupted)
+        viewModel.process(viewAction: .connect(.whatsapp))
+        viewModel.process(viewAction: .requestRemoval(.whatsapp))
+        
+        #expect(actions.isEmpty)
+        #expect(viewModel.state.bindings.platformPendingRemoval == nil)
+        cancellable.cancel()
+    }
+    
+    @Test
+    func aLinkedPlatformThatLaterReadsLoggedOutIsDisconnected() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                              .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))])
+        await viewModel.refresh()
+        await viewModel.refresh()
+        
+        #expect(status(.whatsapp, in: viewModel) == .disconnected)
     }
     
     // MARK: - Loading
     
     @Test
     func loadPopulatesEachPlatformIndependently() async {
-        let viewModel = makeViewModel(loads: [.init(result: .success([bridge("whatsapp"), bridge("instagram", remote: "LOGGED_OUT")]))])
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))])
         #expect(viewModel.state.rows.map(\.status) == [.checking, .checking])
         
         await viewModel.refresh()
         
         #expect(status(.whatsapp, in: viewModel) == .connected)
-        #expect(status(.instagram, in: viewModel) == .loggedOut)
+        #expect(status(.instagram, in: viewModel) == .disconnected)
     }
     
     @Test
     func failedLoadIsUnknownNotAnOutageOrLogout() async {
-        let viewModel = makeViewModel(loads: [.init(result: .success([bridge("whatsapp")])),
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"))),
                                               .init(result: .failure(Outage()))])
         await viewModel.refresh()
         await viewModel.refresh()
@@ -117,7 +250,7 @@ struct WitlyPlatformsTests {
     @Test
     func retryShowsCheckingThenRecovers() async {
         let viewModel = makeViewModel(loads: [.init(result: .failure(Outage())),
-                                              .init(delay: .milliseconds(50), result: .success([bridge("whatsapp")]))])
+                                              .init(delay: .milliseconds(50), result: success(bridgeJSON("whatsapp")))])
         await viewModel.refresh()
         #expect(status(.whatsapp, in: viewModel) == .unknown)
         
@@ -130,8 +263,8 @@ struct WitlyPlatformsTests {
     
     @Test
     func newestConcurrentLoadWins() async {
-        let service = FakePlatformsService(loads: [.init(delay: .milliseconds(200), result: .success([bridge("whatsapp")])),
-                                                   .init(result: .success([]))])
+        let service = FakePlatformsService(loads: [.init(delay: .milliseconds(200), result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success())])
         let viewModel = WitlyPlatformsViewModel(service: service)
         
         let older = Task { await viewModel.refresh() }
@@ -144,11 +277,29 @@ struct WitlyPlatformsTests {
         #expect(status(.whatsapp, in: viewModel) == .notConfigured)
     }
     
+    @Test
+    func loadStartedBeforeAConnectHandOffDoesNotOverwriteThatPlatform() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "NOT_PROVISIONED"))),
+                                                   .init(delay: .milliseconds(100), result: success(bridgeJSON("instagram", login: "LOGGED_OUT", remote: "LOGGED_OUT")))])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        
+        let slowLoad = Task { await viewModel.refresh() }
+        while await service.loadCount < 2 {
+            await Task.yield()
+        }
+        viewModel.process(viewAction: .connect(.whatsapp))
+        await slowLoad.value
+        
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        #expect(status(.instagram, in: viewModel) == .readyToLink)
+    }
+    
     // MARK: - Actions
     
     @Test
     func connectAndReconnectAreOfferedOnlyWhenTheStatusAllowsIt() async {
-        let viewModel = makeViewModel(loads: [.init(result: .success([bridge("instagram", remote: "LOGGED_OUT"), bridge("whatsapp", stale: true)]))])
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS"), bridgeJSON("whatsapp", stale: true)))])
         var actions: [WitlyPlatformsViewModelAction] = []
         let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
         
@@ -167,19 +318,41 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func notConfiguredConnectCreatesANewBridge() async {
-        let viewModel = makeViewModel(loads: [.init(result: .success([]))])
+    func readyForFirstLoginReusesTheExistingBridgeAndAbsenceCreatesOne() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")))])
         var actions: [WitlyPlatformsViewModelAction] = []
         let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
         await viewModel.refresh()
         
         viewModel.process(viewAction: .connect(.whatsapp))
+        viewModel.process(viewAction: .connect(.instagram))
         
-        guard case .connect(.whatsapp, let reusing) = actions.first else {
-            Issue.record("Expected a WhatsApp connect action")
+        guard actions.count == 2, case .connect(.whatsapp, let whatsappReuses) = actions[0], case .connect(.instagram, let instagramReuses) = actions[1] else {
+            Issue.record("Expected two connect actions")
             return
         }
-        #expect(!reusing)
+        #expect(whatsappReuses)
+        #expect(!instagramReuses)
+        cancellable.cancel()
+    }
+    
+    @Test
+    func platformsThatAreStillBeingSetUpOrRemovedOfferNoActionButChecking() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", deploy: "PROVISIONING", registration: "PENDING", login: "LOGGED_OUT", remote: "NOT_PROVISIONED"),
+                                                                    bridgeJSON("instagram", deploy: "DELETING")))])
+        var actions: [WitlyPlatformsViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        await viewModel.refresh()
+        
+        for platform in WitlyPlatform.allCases {
+            viewModel.process(viewAction: .connect(platform))
+            viewModel.process(viewAction: .requestRemoval(platform))
+        }
+        
+        #expect(actions.isEmpty)
+        #expect(viewModel.state.bindings.platformPendingRemoval == nil)
+        #expect(status(.whatsapp, in: viewModel) == .settingUp)
+        #expect(status(.instagram, in: viewModel) == .removing)
         cancellable.cancel()
     }
     
@@ -187,7 +360,7 @@ struct WitlyPlatformsTests {
     
     @Test
     func removalNeedsAConnectedPlatformAndExplicitConfirmation() async {
-        let viewModel = makeViewModel(loads: [.init(result: .success([bridge("whatsapp"), bridge("instagram", remote: "LOGGED_OUT")]))])
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))])
         await viewModel.refresh()
         
         viewModel.process(viewAction: .requestRemoval(.instagram))
@@ -197,12 +370,27 @@ struct WitlyPlatformsTests {
         #expect(viewModel.state.bindings.platformPendingRemoval == .whatsapp)
         viewModel.process(viewAction: .cancelRemoval)
         #expect(viewModel.state.bindings.platformPendingRemoval == nil)
+        
+        viewModel.process(viewAction: .confirmRemoval(.whatsapp)) // nothing was pending
+        #expect(row(.whatsapp, in: viewModel).removal == .idle)
+    }
+    
+    @Test
+    func aPendingConfirmationIsDroppedWhenThePlatformIsNoLongerConnected() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                              .init(result: success(bridgeJSON("whatsapp", stale: true)))])
+        await viewModel.refresh()
+        viewModel.process(viewAction: .requestRemoval(.whatsapp))
+        
+        await viewModel.refresh()
+        
+        #expect(viewModel.state.bindings.platformPendingRemoval == nil)
     }
     
     @Test
     func completedRemovalIsConfirmedAndLeavesOtherPlatformsAlone() async {
-        let service = FakePlatformsService(loads: [.init(result: .success([bridge("whatsapp"), bridge("instagram")])),
-                                                   .init(result: .success([bridge("instagram")]))],
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram"))),
+                                                   .init(result: success(bridgeJSON("instagram")))],
                                            removals: [.success(.completed)])
         let viewModel = WitlyPlatformsViewModel(service: service)
         await viewModel.refresh()
@@ -217,17 +405,21 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func queuedRemovalIsNotSuccessUntilTheStatusShowsItGone() async {
-        let service = FakePlatformsService(loads: [.init(result: .success([bridge("whatsapp")])),
-                                                   .init(result: .success([bridge("whatsapp")])),
-                                                   .init(result: .success([]))],
+    func queuedRemovalIsNotSuccessUntilAbsenceIsProven() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", deploy: "DELETING"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", stale: true))),
+                                                   .init(result: success())],
                                            removals: [.success(.queued)])
         let viewModel = WitlyPlatformsViewModel(service: service)
         await viewModel.refresh()
         
         await viewModel.remove(.whatsapp)
         #expect(row(.whatsapp, in: viewModel).removal == .queued)
-        #expect(status(.whatsapp, in: viewModel) == .connected)
+        #expect(status(.whatsapp, in: viewModel) == .removing)
+        
+        await viewModel.refresh() // stale
+        #expect(row(.whatsapp, in: viewModel).removal == .queued)
         
         await viewModel.refresh()
         #expect(row(.whatsapp, in: viewModel).removal == .removed)
@@ -235,22 +427,80 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func failedRemovalIsReportedAndReconciled() async {
-        let service = FakePlatformsService(loads: [.init(result: .success([bridge("whatsapp")]))],
+    func aMalformedOrUnattributableListNeverConfirmsAQueuedRemoval() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", deploy: "DELETING"))),
+                                                   .init(result: success(#"{"bridge_id": "x"}"#)),
+                                                   .init(result: .failure(Outage()))],
+                                           removals: [.success(.queued)])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        await viewModel.remove(.whatsapp)
+        
+        await viewModel.refresh()
+        #expect(row(.whatsapp, in: viewModel).removal == .queued)
+        await viewModel.refresh()
+        #expect(row(.whatsapp, in: viewModel).removal == .queued)
+    }
+    
+    @Test
+    func actionsOnAPlatformWaitWhileItsRemovalIsQueued() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))],
+                                           removals: [.success(.queued)])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        var actions: [WitlyPlatformsViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        await viewModel.refresh()
+        await viewModel.remove(.whatsapp) // queued; the follow-up load still reads it as connected
+        
+        viewModel.process(viewAction: .requestRemoval(.whatsapp))
+        viewModel.process(viewAction: .connect(.whatsapp))
+        await viewModel.remove(.whatsapp)
+        
+        #expect(viewModel.state.bindings.platformPendingRemoval == nil)
+        #expect(actions.isEmpty)
+        #expect(await service.removedServices == [.whatsapp])
+        
+        viewModel.process(viewAction: .connect(.instagram)) // the other platform stays manageable
+        #expect(actions.count == 1)
+        cancellable.cancel()
+    }
+    
+    @Test
+    func failedRemovalIsReportedThenConfirmedByAbsence() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success(bridgeJSON("whatsapp"))),
+                                                   .init(result: success())],
                                            removals: [.failure(Outage())])
         let viewModel = WitlyPlatformsViewModel(service: service)
         await viewModel.refresh()
         
         await viewModel.remove(.whatsapp)
-        
         #expect(row(.whatsapp, in: viewModel).removal == .failed)
         #expect(status(.whatsapp, in: viewModel) == .connected)
+        
+        await viewModel.refresh()
+        #expect(row(.whatsapp, in: viewModel).removal == .removed)
+    }
+    
+    @Test
+    func reopeningTheScreenShowsAServerSideRemovalAndThenItsCompletion() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", deploy: "DELETING"), bridgeJSON("instagram"))),
+                                                   .init(result: success(bridgeJSON("instagram")))])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .removing)
+        #expect(status(.instagram, in: viewModel) == .connected)
+        
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .notConfigured)
     }
     
     @Test
     func loadFinishingDuringRemovalDoesNotOverwriteThatRow() async {
-        let service = FakePlatformsService(loads: [.init(result: .success([bridge("whatsapp"), bridge("instagram")])),
-                                                   .init(delay: .milliseconds(100), result: .success([bridge("whatsapp", remote: "LOGGED_OUT"), bridge("instagram", remote: "LOGGED_OUT")]))],
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram"))),
+                                                   .init(delay: .milliseconds(100), result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT"), bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))],
                                            removals: [.success(.queued)])
         let viewModel = WitlyPlatformsViewModel(service: service)
         await viewModel.refresh()
@@ -263,7 +513,7 @@ struct WitlyPlatformsTests {
         await slowLoad.value
         
         #expect(status(.whatsapp, in: viewModel) == .connected)
-        #expect(status(.instagram, in: viewModel) == .loggedOut)
+        #expect(status(.instagram, in: viewModel) == .disconnected)
     }
     
     // MARK: - Helpers

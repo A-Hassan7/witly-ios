@@ -7,13 +7,6 @@ import Combine
 import SwiftUI
 
 struct WitlyAccountManagementScreenViewState: BindableState {
-    enum Identity: Equatable {
-        case loading
-        case unavailable
-        case available(WitlyAccountIdentity)
-    }
-    
-    var identity = Identity.loading
     var credits = WitlyCreditsState.loading
     /// Whether the deletion flow is available in this build; the row is hidden otherwise.
     var canDeleteAccount = false
@@ -32,7 +25,7 @@ enum WitlyAccountManagementScreenViewModelAction {
 
 typealias WitlyAccountManagementScreenViewModelType = StateStoreViewModelV2<WitlyAccountManagementScreenViewState, WitlyAccountManagementScreenViewAction>
 
-/// Loads the sign-up identity and credit balance. Deletion is delegated to the flow coordinator.
+/// Loads the credit balance. Logout and deletion are delegated to the flow coordinator.
 class WitlyAccountManagementScreenViewModel: WitlyAccountManagementScreenViewModelType {
     private let accountService: WitlyAccountServiceProtocol
     
@@ -63,18 +56,8 @@ class WitlyAccountManagementScreenViewModel: WitlyAccountManagementScreenViewMod
     
     /// Exposed so tests can await the initial load.
     func load() async {
-        state.identity = .loading
         state.credits = .loading
-        
-        async let identity = try? accountService.identity()
-        async let credits = try? accountService.credits()
-        
-        if let identity = await identity {
-            state.identity = .available(identity)
-        } else {
-            state.identity = .unavailable
-        }
-        state.credits = await credits ?? .unavailable
+        state.credits = await (try? accountService.credits()) ?? .unavailable
     }
 }
 

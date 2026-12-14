@@ -12,33 +12,132 @@ struct WitlyAppearanceScreen: View {
     var body: some View {
         Form {
             Section {
-                ListRow(label: .plain(title: UntranslatedL10n.screenWitlyPreferencesAppearanceMode),
-                        kind: .picker(selection: appearanceBinding,
-                                      items: [AppAppearance.system, .light, .dark].map { (title: $0.name, tag: $0) }))
+                ForEach([AppAppearance.system, .light, .dark], id: \.self) { appearance in
+                    ListRow(label: .plain(title: appearance.name),
+                            kind: .selection(isSelected: context.viewState.appearance == appearance) {
+                                context.send(viewAction: .selectAppearance(appearance))
+                            })
+                }
+            } header: {
+                Text(UntranslatedL10n.screenWitlyPreferencesAppearanceMode)
+                    .compoundListSectionHeader()
+            } footer: {
+                Text(UntranslatedL10n.screenWitlyPreferencesAppearanceModeFooter)
+                    .compoundListSectionFooter()
             }
             
             Section {
-                ListRow(label: .plain(title: UntranslatedL10n.screenWitlyPreferencesAppearanceTheme),
-                        kind: .picker(selection: themeBinding,
-                                      items: WitlyColorScheme.all.map { (title: $0.localizedName, tag: $0.id) }))
+                WitlyThemeGrid(themes: WitlyColorScheme.all,
+                               selectedThemeID: context.viewState.theme.id) { theme in
+                    context.send(viewAction: .selectTheme(theme))
+                }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            } header: {
+                Text(UntranslatedL10n.screenWitlyPreferencesAppearanceTheme)
+                    .compoundListSectionHeader()
+            } footer: {
+                Text(UntranslatedL10n.screenWitlyPreferencesAppearanceThemeFooter)
+                    .compoundListSectionFooter()
             }
         }
         .compoundList()
         .navigationTitle(L10n.commonAppearance)
         .navigationBarTitleDisplayMode(.inline)
     }
+}
+
+/// Two equal cards side by side; stacked when text is at an accessibility size.
+private struct WitlyThemeGrid: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
-    private var appearanceBinding: Binding<AppAppearance> {
-        Binding(get: { context.viewState.appearance },
-                set: { context.send(viewAction: .selectAppearance($0)) })
+    let themes: [WitlyColorScheme]
+    let selectedThemeID: String
+    let onSelect: (WitlyColorScheme) -> Void
+    
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
+            ForEach(themes) { theme in
+                WitlyThemePreviewCard(theme: theme, isSelected: selectedThemeID == theme.id) {
+                    onSelect(theme)
+                }
+            }
+        }
+        .padding(.horizontal, ListRowPadding.horizontal)
+    }
+}
+
+private struct WitlyThemePreviewCard: View {
+    private static let cornerRadius: CGFloat = 12
+    
+    let theme: WitlyColorScheme
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 0) {
+                preview
+                details
+            }
+            .frame(maxWidth: .infinity)
+            .background(Color.compound.bgCanvasDefault)
+            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+            .overlay {
+                RoundedRectangle(cornerRadius: Self.cornerRadius)
+                    .stroke(isSelected ? theme.accent : Color.compound.borderDisabled, lineWidth: isSelected ? 2 : 1)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(theme.localizedName), \(theme.localizedAccents)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier("witlyTheme.\(theme.id)")
     }
     
-    private var themeBinding: Binding<String> {
-        Binding(get: { context.viewState.theme.id },
-                set: { id in
-                    guard let theme = WitlyColorScheme.all.first(where: { $0.id == id }) else { return }
-                    context.send(viewAction: .selectTheme(theme))
-                })
+    private var preview: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(LinearGradient(colors: theme.gradientStops, startPoint: .leading, endPoint: .trailing))
+                .frame(width: 40, height: 4)
+            bubble(UntranslatedL10n.screenWitlyPreferencesAppearancePreviewIncoming, color: theme.bubbleIncoming)
+            bubble(UntranslatedL10n.screenWitlyPreferencesAppearancePreviewOutgoing, color: theme.bubbleOutgoing)
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.compound.bgSubtleSecondary)
+        .accessibilityHidden(true)
+    }
+    
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 4) {
+                Text(theme.localizedName)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundColor(.compound.textPrimary)
+                if isSelected {
+                    CompoundIcon(\.check)
+                        .foregroundColor(theme.accent)
+                }
+            }
+            Text(theme.localizedAccents)
+                .font(.compound.bodySM)
+                .foregroundColor(.compound.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+    }
+    
+    private func bubble(_ text: String, color: Color) -> some View {
+        Text(text)
+            .font(.compound.bodySM)
+            .foregroundColor(.compound.textPrimary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(color, in: RoundedRectangle(cornerRadius: 10))
     }
 }
 
@@ -59,6 +158,13 @@ private extension WitlyColorScheme {
         default: UntranslatedL10n.screenWitlyPreferencesAppearanceThemeViolet
         }
     }
+    
+    var localizedAccents: String {
+        switch id {
+        case WitlyColorScheme.midnight.id: UntranslatedL10n.screenWitlyPreferencesAppearanceThemeMidnightAccents
+        default: UntranslatedL10n.screenWitlyPreferencesAppearanceThemeVioletAccents
+        }
+    }
 }
 
 // MARK: - Previews
@@ -70,5 +176,12 @@ struct WitlyAppearanceScreen_Previews: PreviewProvider {
         ElementNavigationStack {
             WitlyAppearanceScreen(context: viewModel.context)
         }
+        
+        ElementNavigationStack {
+            WitlyAppearanceScreen(context: viewModel.context)
+        }
+        .previewDisplayName("Dark, large text")
+        .preferredColorScheme(.dark)
+        .dynamicTypeSize(.accessibility2)
     }
 }

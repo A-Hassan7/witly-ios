@@ -36,9 +36,15 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenSearchTabChats: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_chats") }
   /// Messages
   internal static var screenSearchTabMessages: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_messages") }
-  /// You have no AI credits left.
+  /// You've used all of your AI credits for this allowance.
   internal static var screenWitlyAccountCreditsExhausted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_exhausted") }
-  /// %1$@ of %2$@ credits remaining
+  /// No AI credits are allocated to your account.
+  internal static var screenWitlyAccountCreditsNoAllocation: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_no_allocation") }
+  /// %1$d%% remaining
+  internal static func screenWitlyAccountCreditsPercentRemaining(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_percent_remaining", p1)
+  }
+  /// %1$@ / %2$@ credits remaining
   internal static func screenWitlyAccountCreditsRemaining(_ p1: Any, _ p2: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_remaining", String(describing: p1), String(describing: p2))
   }
@@ -46,6 +52,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountCreditsSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_section_title") }
   /// Your credit balance isn't available right now.
   internal static var screenWitlyAccountCreditsUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_unavailable") }
+  /// Permanently deletes your Witly account. This can't be undone.
+  internal static var screenWitlyAccountDeleteSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_delete_subtitle") }
   /// Code
   internal static var screenWitlyAccountDeletionCode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_code") }
   /// Type DELETE in capital letters to permanently delete your Witly account.
@@ -58,6 +66,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionDeleting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_deleting") }
   /// This confirmation expired or is no longer valid. Nothing was deleted. Start again to continue.
   internal static var screenWitlyAccountDeletionErrorChallengeExpired: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_challenge_expired") }
+  /// Account deletion checks are temporarily unavailable. Nothing was changed. Try again later.
+  internal static var screenWitlyAccountDeletionErrorChallengeUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_challenge_unavailable") }
   /// That sign-in belongs to a different account. Use the sign-in method for this account. Nothing was changed.
   internal static var screenWitlyAccountDeletionErrorDifferentAccount: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_different_account") }
   /// We need a fresh sign-in to continue. Confirm it's you again.
@@ -98,10 +108,16 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionOutcomeUnknownTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_outcome_unknown_title") }
   /// Password
   internal static var screenWitlyAccountDeletionPassword: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_password") }
+  /// We received your request and are still finishing it. You're still signed in. We won't try again automatically; check back later.
+  internal static var screenWitlyAccountDeletionPendingMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_message") }
+  /// Deletion in progress
+  internal static var screenWitlyAccountDeletionPendingTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_title") }
   /// Sign in again with the method you used for this account. This sign-in is only used to confirm the deletion and doesn't change who you're signed in as.
   internal static var screenWitlyAccountDeletionReauthMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_reauth_message") }
   /// Confirm it's you
   internal static var screenWitlyAccountDeletionReauthTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_reauth_title") }
+  /// Account deletion
+  internal static var screenWitlyAccountDeletionSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_section_title") }
   /// Send code
   internal static var screenWitlyAccountDeletionSendCode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_send_code") }
   /// Verify
@@ -114,8 +130,12 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountIdentityProvider: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_identity_provider") }
   /// Sign-up details
   internal static var screenWitlyAccountIdentitySectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_identity_section_title") }
-  /// Your sign-up details aren't available right now.
+  /// Your sign-in details aren't available right now.
   internal static var screenWitlyAccountIdentityUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_identity_unavailable") }
+  /// Log out from this device. Your account and platforms remain active.
+  internal static var screenWitlyAccountLogoutSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_logout_subtitle") }
+  /// Log out
+  internal static var screenWitlyAccountLogoutTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_logout_title") }
   /// Apple
   internal static var screenWitlyAccountProviderApple: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_provider_apple") }
   /// Email
@@ -124,8 +144,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountProviderGoogle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_provider_google") }
   /// Phone
   internal static var screenWitlyAccountProviderPhone: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_provider_phone") }
-  /// Sign-up details and AI credits.
-  internal static var screenWitlyAccountSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_subtitle") }
+  /// Account
+  internal static var screenWitlyAccountSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_section_title") }
   /// Account management
   internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_title") }
   /// This chat is a continuation of another chat
@@ -162,10 +182,24 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyChatInviteUnknownProfile: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_invite_unknown_profile") }
   /// You do not have permission to post to this chat
   internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_no_permission_to_post") }
+  /// This chat has been replaced
+  internal static var screenWitlyChatReplacedA11y: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_a11y") }
   /// Jump to new chat
   internal static var screenWitlyChatReplacedAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_action") }
+  /// This chat has been replaced
+  internal static var screenWitlyChatReplacedListDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_list_description") }
   /// This chat has been replaced and is no longer active
   internal static var screenWitlyChatReplacedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_message") }
+  /// Your report was submitted successfully, but we couldn't leave the chat. Please try again.
+  internal static var screenWitlyChatReportLeaveFailedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_report_leave_failed_message") }
+  /// Unable to leave chat
+  internal static var screenWitlyChatReportLeaveFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_report_leave_failed_title") }
+  /// Chat reported
+  internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_reported") }
+  /// Chat reported and left
+  internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_reported_and_left") }
+  /// Unsupported call. Ask the caller to try again using the latest version of the app.
+  internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_unsupported_call") }
   /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
   internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_not_sent_message") }
   /// Diagnostics not sent
@@ -184,16 +218,60 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device
   internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_title") }
+  /// Checking sync status…
+  internal static var screenWitlyPlatformsDescriptionChecking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_checking") }
+  /// Connect to sync your %1$@ chats.
+  internal static func screenWitlyPlatformsDescriptionConnect(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connect", String(describing: p1))
+  }
+  /// Chats are synced to this inbox.
+  internal static var screenWitlyPlatformsDescriptionConnected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connected") }
+  /// Syncing is paused while the connection recovers.
+  internal static var screenWitlyPlatformsDescriptionInterrupted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_interrupted") }
+  /// Setup didn't finish. Check again to retry.
+  internal static var screenWitlyPlatformsDescriptionNeedsAttention: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_needs_attention") }
+  /// Reconnect to resume syncing your %1$@ chats.
+  internal static func screenWitlyPlatformsDescriptionReconnect(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_reconnect", String(describing: p1))
+  }
+  /// Removal didn't finish. Try again.
+  internal static var screenWitlyPlatformsDescriptionRemovalFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_removal_failed") }
+  /// Removal is in progress. Check again soon.
+  internal static var screenWitlyPlatformsDescriptionRemovalQueued: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_removal_queued") }
+  /// Removing this platform from your inbox…
+  internal static var screenWitlyPlatformsDescriptionRemoving: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_removing") }
+  /// Setting up. Check again soon.
+  internal static var screenWitlyPlatformsDescriptionSettingUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_setting_up") }
+  /// We can't confirm the sync status right now.
+  internal static var screenWitlyPlatformsDescriptionUnknown: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_unknown") }
+  /// Removing one platform will not affect the other.
+  internal static var screenWitlyPlatformsFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_footer") }
+  /// Manage the apps connected to your Witly inbox.
+  internal static var screenWitlyPlatformsIntro: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_intro") }
+  /// Your platforms
+  internal static var screenWitlyPlatformsSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_section_title") }
   /// Connected platforms
   internal static var screenWitlyPlatformsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_title") }
   /// Mode
   internal static var screenWitlyPreferencesAppearanceMode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_mode") }
+  /// System follows your device’s light or dark appearance.
+  internal static var screenWitlyPreferencesAppearanceModeFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_mode_footer") }
+  /// Are you free later?
+  internal static var screenWitlyPreferencesAppearancePreviewIncoming: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_preview_incoming") }
+  /// Yes, see you then.
+  internal static var screenWitlyPreferencesAppearancePreviewOutgoing: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_preview_outgoing") }
   /// Theme
   internal static var screenWitlyPreferencesAppearanceTheme: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_theme") }
+  /// Changes colours and chat styling. Independent of display mode.
+  internal static var screenWitlyPreferencesAppearanceThemeFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_theme_footer") }
   /// Midnight
   internal static var screenWitlyPreferencesAppearanceThemeMidnight: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_theme_midnight") }
+  /// Teal accents
+  internal static var screenWitlyPreferencesAppearanceThemeMidnightAccents: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_theme_midnight_accents") }
   /// Violet
   internal static var screenWitlyPreferencesAppearanceThemeViolet: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_theme_violet") }
+  /// Purple accents
+  internal static var screenWitlyPreferencesAppearanceThemeVioletAccents: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_theme_violet_accents") }
   /// Preferences
   internal static var screenWitlyPreferencesTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_title") }
   /// Data sharing
@@ -212,6 +290,18 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyPrivacySecurityShareAnalyticsSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_share_analytics_subtitle") }
   /// Privacy & Security
   internal static var screenWitlyPrivacySecurityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_title") }
+  /// Change photo
+  internal static var screenWitlyProfileChangePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_change_photo") }
+  /// Your name and photo are how you appear in Witly.
+  internal static var screenWitlyProfileHelper: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_helper") }
+  /// These details identify your Witly account and can't be edited here.
+  internal static var screenWitlyProfileIdentityHelper: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_identity_helper") }
+  /// Sign-in method
+  internal static var screenWitlyProfileIdentityMethod: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_identity_method") }
+  /// Sign-in details · Read only
+  internal static var screenWitlyProfileIdentityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_identity_title") }
+  /// Profile
+  internal static var screenWitlyProfileTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_title") }
   /// Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.
   /// No one besides the chat members will be able to read messages. This may stop bots and connected platforms from working correctly.
   /// We do not recommend enabling encryption for chats that anyone can find and join.

@@ -24,6 +24,7 @@ struct WitlyAccountDeletionScreen: View {
             case .deleting: deletingSection
             case .unavailable: unavailableSection
             case .outcomeUnknown: outcomeUnknownSection
+            case .deletionPending: deletionPendingSection
             }
             
             if let message = context.viewState.failure?.message {
@@ -153,6 +154,15 @@ struct WitlyAccountDeletionScreen: View {
         }
     }
     
+    private var deletionPendingSection: some View {
+        Section {
+            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionPendingTitle), kind: .label)
+            bodyText(UntranslatedL10n.screenWitlyAccountDeletionPendingMessage)
+            ListRow(label: .action(title: L10n.actionClose, icon: \.close),
+                    kind: .button { context.send(viewAction: .close) })
+        }
+    }
+    
     private func bodyText(_ text: String) -> some View {
         Text(text)
             .font(.compound.bodyMD)
@@ -192,7 +202,8 @@ extension WitlyAccountDeletionError {
         case .invalidSessionClaims: UntranslatedL10n.screenWitlyAccountDeletionErrorInvalidSessionClaims
         case .reauthUnavailable: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthUnavailable
         case .rejected: UntranslatedL10n.screenWitlyAccountDeletionErrorRejected
-        case .outcomeUnknown: nil // The dedicated screen carries the explanation.
+        case .challengeUnavailable: UntranslatedL10n.screenWitlyAccountDeletionErrorChallengeUnavailable
+        case .outcomeUnknown, .deletionPending: nil // The dedicated screens carry the explanation.
         }
     }
 }

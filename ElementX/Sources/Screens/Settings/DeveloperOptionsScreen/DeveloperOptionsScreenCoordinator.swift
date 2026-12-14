@@ -11,10 +11,12 @@ import SwiftUI
 
 enum DeveloperOptionsScreenCoordinatorAction {
     case clearCache
+    case labs
 }
 
 final class DeveloperOptionsScreenCoordinator: CoordinatorProtocol {
     private var viewModel: DeveloperOptionsScreenViewModelProtocol
+    private let advancedSettingsViewModel: AdvancedSettingsScreenViewModel?
     
     private let actionsSubject: PassthroughSubject<DeveloperOptionsScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -23,10 +25,18 @@ final class DeveloperOptionsScreenCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(appSettings: AppSettings, appHooks: AppHooks, clientProxy: ClientProxyProtocol?) {
+    /// `advancedSettingsParameters` is nil when signed out, which hides Labs and the Advanced controls.
+    init(appSettings: AppSettings, appHooks: AppHooks, clientProxy: ClientProxyProtocol?,
+         advancedSettingsParameters: AdvancedSettingsScreenCoordinatorParameters? = nil) {
         viewModel = DeveloperOptionsScreenViewModel(developerOptions: appSettings,
                                                     appHooks: appHooks,
                                                     clientProxy: clientProxy)
+        advancedSettingsViewModel = advancedSettingsParameters.map {
+            AdvancedSettingsScreenViewModel(advancedSettings: $0.appSettings,
+                                            analytics: $0.analytics,
+                                            clientProxy: $0.clientProxy,
+                                            userIndicatorController: $0.userIndicatorController)
+        }
         
         viewModel.actions
             .sink { [weak self] action in
@@ -35,12 +45,15 @@ final class DeveloperOptionsScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .clearCache:
                     actionsSubject.send(.clearCache)
+                case .labs:
+                    actionsSubject.send(.labs)
                 }
             }
             .store(in: &cancellables)
     }
     
     func toPresentable() -> AnyView {
-        AnyView(DeveloperOptionsScreen(context: viewModel.context))
+        AnyView(DeveloperOptionsScreen(context: viewModel.context,
+                                       advancedSettingsContext: advancedSettingsViewModel?.context))
     }
 }

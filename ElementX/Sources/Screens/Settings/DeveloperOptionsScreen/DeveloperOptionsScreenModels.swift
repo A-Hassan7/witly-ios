@@ -10,6 +10,7 @@ import Foundation
 
 enum DeveloperOptionsScreenViewModelAction {
     case clearCache
+    case labs
 }
 
 struct DeveloperOptionsScreenViewState: BindableState {
@@ -17,6 +18,8 @@ struct DeveloperOptionsScreenViewState: BindableState {
     var storeSizes: [StoreSize]?
     let shouldShowClearCache: Bool
     let isSignedIn: Bool
+    /// Diagnostic only; nowhere else in Settings.
+    let deviceID: String?
     
     var bindings: DeveloperOptionsScreenViewStateBindings
     
@@ -46,6 +49,7 @@ struct DeveloperOptionsScreenViewStateBindings {
 
 enum DeveloperOptionsScreenViewAction {
     case clearCache
+    case labs
     case markAllRoomsAsRead
 }
 

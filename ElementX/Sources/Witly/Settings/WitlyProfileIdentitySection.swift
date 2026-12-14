@@ -6,46 +6,72 @@
 import Compound
 import SwiftUI
 
-/// Read-only sign-up identity for the Profile destination: the verified Supabase email/phone and
-/// provider. Never a Matrix ID, and nothing is guessed when the data is absent.
+/// What the Profile identity section shows. Only verified details are `available`; a failed lookup or an
+/// identity without a provider or verified contact is `unavailable`, never a guess.
+nonisolated enum WitlyProfileIdentityState: Equatable, Sendable {
+    case loading
+    case unavailable
+    case available(WitlyAccountIdentity)
+    
+    init(identity: WitlyAccountIdentity?) {
+        guard let identity, identity.provider != nil || identity.primaryContact != nil else {
+            self = .unavailable
+            return
+        }
+        self = .available(identity)
+    }
+}
+
+/// Read-only verified sign-in identifier and method for the Profile destination. Never a Matrix ID.
 struct WitlyProfileIdentitySection: View {
     let accountService: WitlyAccountServiceProtocol
     
-    @State private var identity: WitlyAccountIdentity?
-    @State private var hasLoaded = false
+    @State private var state = WitlyProfileIdentityState.loading
     
     init(accountService: WitlyAccountServiceProtocol = WitlyAccountService(session: WitlySession())) {
         self.accountService = accountService
     }
     
     var body: some View {
-        Group {
-            if hasLoaded, let identity, identity.provider != nil || identity.primaryContact != nil {
-                Section {
-                    if let provider = identity.provider {
-                        ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityProvider),
-                                details: .title(provider.displayName),
-                                kind: .label)
-                    }
-                    if let email = identity.verifiedEmail {
-                        ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityEmail),
-                                details: .title(email),
-                                kind: .label)
-                    }
-                    if let phone = identity.verifiedPhone {
-                        ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityPhone),
-                                details: .title(phone),
-                                kind: .label)
-                    }
-                } header: {
-                    Text(UntranslatedL10n.screenWitlyAccountIdentitySectionTitle)
-                        .compoundListSectionHeader()
+        Section {
+            switch state {
+            case .loading:
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+            case .unavailable:
+                Text(UntranslatedL10n.screenWitlyAccountIdentityUnavailable)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .padding(.horizontal, ListRowPadding.horizontal)
+                    .padding(.vertical, 12)
+            case .available(let identity):
+                if let provider = identity.provider {
+                    ListRow(label: .plain(title: UntranslatedL10n.screenWitlyProfileIdentityMethod),
+                            details: .title(provider.displayName),
+                            kind: .label)
+                }
+                if let email = identity.verifiedEmail {
+                    ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityEmail),
+                            details: .title(email),
+                            kind: .label)
+                }
+                if let phone = identity.verifiedPhone {
+                    ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityPhone),
+                            details: .title(phone),
+                            kind: .label)
                 }
             }
+        } header: {
+            Text(UntranslatedL10n.screenWitlyProfileIdentityTitle)
+                .compoundListSectionHeader()
+        } footer: {
+            Text(UntranslatedL10n.screenWitlyProfileIdentityHelper)
+                .compoundListSectionFooter()
         }
         .task {
-            identity = try? await accountService.identity()
-            hasLoaded = true
+            let identity = try? await accountService.identity()
+            state = WitlyProfileIdentityState(identity: identity)
         }
     }
 }

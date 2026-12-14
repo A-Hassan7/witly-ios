@@ -25,6 +25,7 @@ class DeveloperOptionsScreenViewModel: DeveloperOptionsScreenViewModelType, Deve
         super.init(initialViewState: .init(appHooks: appHooks,
                                            shouldShowClearCache: clientProxy != nil,
                                            isSignedIn: clientProxy != nil,
+                                           deviceID: clientProxy?.deviceID,
                                            bindings: .init(developerOptions: developerOptions)))
         
         Task {
@@ -57,6 +58,8 @@ class DeveloperOptionsScreenViewModel: DeveloperOptionsScreenViewModelType, Deve
         switch viewAction {
         case .clearCache:
             actionsSubject.send(.clearCache)
+        case .labs:
+            actionsSubject.send(.labs)
         case .markAllRoomsAsRead:
             Task {
                 await self.clientProxy?.markAllRoomsAsRead()

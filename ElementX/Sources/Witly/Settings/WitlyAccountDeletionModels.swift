@@ -91,13 +91,17 @@ nonisolated enum WitlyAccountDeletionError: Error, Equatable, Sendable {
     case rejected
     /// The destructive request may or may not have completed. Never retried automatically.
     case outcomeUnknown
+    /// The server accepted the request (structured 503 `deletion_pending`) but hasn't completed it.
+    case deletionPending
+    /// The challenge service is temporarily down; nothing was sent that could delete anything.
+    case challengeUnavailable
 }
 
 /// Pure parsing of the backend contract so it can be tested without networking.
 nonisolated enum WitlyAccountDeletionResponses {
     private struct ChallengeBody: Decodable {
         let challengeID: String?
-        let expiresAt: String?
+        let expiresAt: ExpiryValue?
         let ttlSeconds: Int?
         let maxAuthAgeSeconds: Int?
         
@@ -109,12 +113,29 @@ nonisolated enum WitlyAccountDeletionResponses {
         }
     }
     
+    /// The deployed API sends integer Unix seconds; ISO 8601 strings are accepted for compatibility.
+    private enum ExpiryValue: Decodable {
+        case epochSeconds(Double)
+        case text(String)
+        
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let value = try? container.decode(Double.self) {
+                self = .epochSeconds(value)
+            } else {
+                self = try .text(container.decode(String.self))
+            }
+        }
+    }
+    
     static func challenge(status: Int, data: Data, now: Date) throws -> WitlyDeletionChallenge {
         switch status {
         case 200, 201:
             break
         case 401:
             throw WitlyAccountDeletionError.notSignedIn
+        case 503:
+            throw errorCode(in: data) == "deletion_pending" ? WitlyAccountDeletionError.deletionPending : .challengeUnavailable
         case 500...:
             throw WitlyAccountDeletionError.networkUnavailable
         default:
@@ -130,7 +151,19 @@ nonisolated enum WitlyAccountDeletionResponses {
             throw WitlyAccountDeletionError.unavailable
         }
         
-        let expiresAt = body.expiresAt.flatMap(parseDate) ?? now.addingTimeInterval(TimeInterval(ttl))
+        // A present but unparseable or already-past expiry is never replaced by a default.
+        let expiresAt: Date
+        switch body.expiresAt {
+        case nil:
+            expiresAt = now.addingTimeInterval(TimeInterval(ttl))
+        case .epochSeconds(let seconds):
+            guard seconds.isFinite, seconds > 0, seconds < 253_402_300_800 else { throw WitlyAccountDeletionError.unavailable }
+            expiresAt = Date(timeIntervalSince1970: seconds)
+        case .text(let string):
+            guard let date = parseDate(string) else { throw WitlyAccountDeletionError.unavailable }
+            expiresAt = date
+        }
+        guard expiresAt > now else { throw WitlyAccountDeletionError.challengeExpired }
         return WitlyDeletionChallenge(challengeID: challengeID, expiresAt: expiresAt, ttlSeconds: ttl, maxAuthAgeSeconds: maxAuthAge)
     }
     
@@ -139,6 +172,10 @@ nonisolated enum WitlyAccountDeletionResponses {
     static func deletionFailure(status: Int, data: Data) -> WitlyAccountDeletionError? {
         if status == 204 {
             return nil
+        }
+        
+        if status == 503, errorCode(in: data) == "deletion_pending" {
+            return .deletionPending
         }
         
         if let code = errorCode(in: data) {

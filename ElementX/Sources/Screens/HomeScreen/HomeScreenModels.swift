@@ -236,7 +236,7 @@ struct HomeScreenRoom: Identifiable, Equatable {
     
     var displayedLastMessage: AttributedString? {
         if isTombstoned {
-            AttributedString(L10n.screenRoomlistTombstonedRoomDescription)
+            AttributedString(UntranslatedL10n.screenWitlyChatReplacedListDescription)
         } else if lastMessageState == .failed {
             AttributedString(L10n.commonMessageFailedToSend)
         } else {

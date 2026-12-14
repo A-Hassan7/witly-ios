@@ -116,10 +116,6 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     presentBlockedUsersScreen()
                 case .notifications:
                     presentNotificationSettings()
-                case .advancedSettings:
-                    presentAdvancedSettings()
-                case .labs:
-                    presentLabs()
                 case .developerOptions:
                     presentDeveloperOptions()
                 case .witlyPlatforms:
@@ -330,18 +326,14 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator)
     }
     
-    private func presentAdvancedSettings() {
-        let coordinator = AdvancedSettingsScreenCoordinator(parameters: .init(appSettings: flowParameters.appSettings,
-                                                                              analytics: flowParameters.analytics,
-                                                                              clientProxy: flowParameters.userSession.clientProxy,
-                                                                              userIndicatorController: flowParameters.userIndicatorController))
-        navigationStackCoordinator.push(coordinator)
-    }
-    
     private func presentDeveloperOptions() {
         let coordinator = DeveloperOptionsScreenCoordinator(appSettings: flowParameters.appSettings,
                                                             appHooks: flowParameters.appHooks,
-                                                            clientProxy: flowParameters.userSession.clientProxy)
+                                                            clientProxy: flowParameters.userSession.clientProxy,
+                                                            advancedSettingsParameters: .init(appSettings: flowParameters.appSettings,
+                                                                                              analytics: flowParameters.analytics,
+                                                                                              clientProxy: flowParameters.userSession.clientProxy,
+                                                                                              userIndicatorController: flowParameters.userIndicatorController))
         
         coordinator.actions
             .sink { [weak self] action in
@@ -350,6 +342,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 switch action {
                 case .clearCache:
                     actionsSubject.send(.clearCache)
+                case .labs:
+                    presentLabs()
                 }
             }
             .store(in: &cancellables)

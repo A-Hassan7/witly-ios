@@ -56,10 +56,12 @@ nonisolated struct WitlyAccountIdentity: Equatable, Sendable {
     }
 }
 
-/// AI token balance for the account screen. Anything missing or failed is `unavailable`, never zero.
+/// AI token balance for the account screen. Values are backend-authoritative: missing or failed is
+/// `unavailable` (never zero) and an allowance of zero is `noAllocation` (never "exhausted").
 nonisolated enum WitlyCreditsState: Equatable, Sendable {
     case loading
     case unavailable
+    case noAllocation
     case available(remaining: Int, allocated: Int)
     
     init(response: WitlyCreditsResponse) {
@@ -67,13 +69,20 @@ nonisolated enum WitlyCreditsState: Equatable, Sendable {
             self = .unavailable
             return
         }
-        self = .available(remaining: max(remaining, 0), allocated: max(allocated, 0))
+        self = allocated > 0 ? .available(remaining: max(remaining, 0), allocated: allocated) : .noAllocation
     }
     
-    /// 0...1 progress of the remaining allowance; 0 when nothing is allocated.
+    /// 0...1 progress of the remaining allowance; 0 unless there is a positive allowance.
     var fraction: Double {
-        guard case let .available(remaining, allocated) = self, allocated > 0 else { return 0 }
+        guard case let .available(remaining, allocated) = self else { return 0 }
         return min(Double(remaining) / Double(allocated), 1)
+    }
+    
+    /// Whole-number percentage remaining. Rounded down, but never 0% while credits remain.
+    var remainingPercentage: Int? {
+        guard case let .available(remaining, _) = self else { return nil }
+        let percentage = Int((fraction * 100).rounded(.down))
+        return remaining > 0 ? max(percentage, 1) : 0
     }
     
     var isExhausted: Bool {

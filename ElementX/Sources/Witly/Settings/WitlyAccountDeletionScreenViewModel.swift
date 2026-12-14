@@ -16,6 +16,8 @@ enum WitlyAccountDeletionStep: Equatable {
     case unavailable
     /// The delete request may have completed; there is deliberately no retry.
     case outcomeUnknown
+    /// The server accepted the request but hasn't completed it. The session is kept; no retry.
+    case deletionPending
 }
 
 struct WitlyAccountDeletionScreenViewState: BindableState {
@@ -144,7 +146,7 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
         } catch is CancellationError {
             state.step = .explain
         } catch let error as WitlyAccountDeletionError {
-            fail(error, step: Self.isTerminalBeforeDeletion(error) ? .unavailable : .explain)
+            fail(error, step: Self.stepAfterChallengeFailure(error))
         } catch {
             fail(.networkUnavailable, step: .explain)
         }
@@ -245,6 +247,8 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
         switch error {
         case .outcomeUnknown:
             fail(error, step: .outcomeUnknown)
+        case .deletionPending:
+            fail(error, step: .deletionPending)
         case .freshAuthRequired, .invalidSessionClaims:
             credential = nil
             state.bindings.confirmation = ""
@@ -278,8 +282,12 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
         state.bindings = .init()
     }
     
-    private static func isTerminalBeforeDeletion(_ error: WitlyAccountDeletionError) -> Bool {
-        error == .unavailable || error == .reauthUnavailable
+    private static func stepAfterChallengeFailure(_ error: WitlyAccountDeletionError) -> WitlyAccountDeletionStep {
+        switch error {
+        case .unavailable, .reauthUnavailable: .unavailable
+        case .deletionPending: .deletionPending
+        default: .explain
+        }
     }
 }
 

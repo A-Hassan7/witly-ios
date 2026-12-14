@@ -17,6 +17,11 @@ struct UserDetailsEditScreen: View {
         Form {
             Section {
                 avatar
+                
+                changePhotoButton
+            } footer: {
+                Text(UntranslatedL10n.screenWitlyProfileHelper)
+                    .compoundListSectionFooter()
             }
             
             nameSection
@@ -25,7 +30,7 @@ struct UserDetailsEditScreen: View {
         }
         .compoundList()
         .scrollDismissesKeyboard(.immediately)
-        .navigationTitle(L10n.screenEditProfileTitle)
+        .navigationTitle(UntranslatedL10n.screenWitlyProfileTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(context.viewState.canSave)
         .toolbar { toolbar }
@@ -70,6 +75,18 @@ struct UserDetailsEditScreen: View {
         .buttonStyle(EditAvatarButtonStyle())
         .disabled(!context.viewState.canEditAvatar)
         .accessibilityLabel(L10n.a11yEditAvatar)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .listRowBackground(Color.clear)
+    }
+    
+    // WITLY SEAM (profile): visible text affordance for the avatar picker.
+    private var changePhotoButton: some View {
+        Button(UntranslatedL10n.screenWitlyProfileChangePhoto) {
+            context.send(viewAction: .presentMediaSource)
+        }
+        .font(.compound.bodyMDSemibold)
+        .foregroundColor(.compound.textActionAccent)
+        .disabled(!context.viewState.canEditAvatar)
         .frame(maxWidth: .infinity, alignment: .center)
         .listRowBackground(Color.clear)
     }

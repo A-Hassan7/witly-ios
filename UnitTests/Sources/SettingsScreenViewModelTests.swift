@@ -172,12 +172,30 @@ struct SettingsScreenViewModelTests {
         try await deferred.fulfill()
     }
     
+    // MARK: - Developer options (WITLY SEAM (developer))
+    
+    @Test
+    mutating func unlockingDeveloperOptionsShowsSingleEntry() async throws {
+        let appSettings = AppSettings.volatile()
+        appSettings.developerOptionsEnabled = false
+        setupViewModel(appSettings: appSettings)
+        #expect(!context.viewState.showDeveloperOptions)
+        
+        let unlocked = deferFulfillment(context.observe(\.viewState.showDeveloperOptions)) { $0 }
+        context.send(viewAction: .enableDeveloperOptions)
+        try await unlocked.fulfill()
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0.isDeveloperOptions }
+        context.send(viewAction: .developerOptions)
+        try await deferred.fulfill()
+    }
+    
     // MARK: - Helpers
     
-    private mutating func setupViewModel(status: UserStatus = .init()) {
+    private mutating func setupViewModel(status: UserStatus = .init(), appSettings: AppSettings = .volatile()) {
         clientProxy = ClientProxyMock(.init(userID: "", status: status))
         viewModel = SettingsScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                            appSettings: AppSettings.volatile(),
+                                            appSettings: appSettings,
                                             isBugReportServiceEnabled: true,
                                             isInSecondaryWindow: false,
                                             userIndicatorController: UserIndicatorControllerMock())
@@ -223,6 +241,13 @@ private extension SettingsScreenViewModelAction {
     var isLogout: Bool {
         switch self {
         case .logout: true
+        default: false
+        }
+    }
+    
+    var isDeveloperOptions: Bool {
+        switch self {
+        case .developerOptions: true
         default: false
         }
     }

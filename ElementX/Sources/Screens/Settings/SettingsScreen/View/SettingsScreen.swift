@@ -13,35 +13,14 @@ import SwiftUI
 struct SettingsScreen: View {
     @Bindable var context: SettingsScreenViewModel.Context
     
-    private var shouldHideManageAccountSection: Bool {
-        context.viewState.accountProfileURL == nil && !context.viewState.showBlockedUsers
-            && !context.viewState.showLinkNewDeviceButton
-    }
-    
     var body: some View {
         Form {
-            userSection
-            
-            if context.viewState.showUserStatusInput {
-                userStatusSection
-            }
-            
-            // WITLY SEAM: Account management, then Connected platforms directly beneath it.
+            // WITLY SEAM (settings IA): Profile + Account + Connected / Preferences group / About group.
             accountManagementSection
-            
-            witlyConnectedSection
-            
-            if !shouldHideManageAccountSection {
-                manageAccountSection
-            }
             
             manageMyAppSection
             
             generalSection
-            
-            if context.viewState.showDeveloperOptions {
-                developerOptionsSection
-            }
         }
         .compoundList()
         .navigationTitle(L10n.commonSettings)
@@ -57,77 +36,69 @@ struct SettingsScreen: View {
         }
     }
     
-    private var userSection: some View {
-        Section {
-            ListRow(kind: .custom {
-                Button {
-                    context.send(viewAction: .userDetails)
-                } label: {
-                    HStack(spacing: 12) {
-                        LoadableAvatarImage(url: context.viewState.userProfile.avatarURL,
-                                            name: context.viewState.userProfile.displayName,
-                                            contentID: context.viewState.userProfile.id,
-                                            avatarSize: .user(on: .settings),
-                                            mediaProvider: context.mediaProvider)
-                            .accessibilityHidden(true)
+    private var profileRow: some View {
+        ListRow(kind: .custom {
+            Button {
+                context.send(viewAction: .userDetails)
+            } label: {
+                HStack(spacing: 12) {
+                    LoadableAvatarImage(url: context.viewState.userProfile.avatarURL,
+                                        name: context.viewState.userProfile.displayName,
+                                        contentID: context.viewState.userProfile.id,
+                                        avatarSize: .user(on: .settings),
+                                        mediaProvider: context.mediaProvider)
+                        .accessibilityHidden(true)
+                    
+                    HStack(spacing: 6) {
+                        Text(profileTitle)
                         
-                        VStack(alignment: .leading, spacing: 2) {
-                            HStack(spacing: 6) {
-                                Text(context.viewState.userProfile.displayName ?? "")
-                                
-                                if let statusEmoji = context.viewState.userProfile.status
-                                    .displayed?.emoji {
-                                    Text(String(statusEmoji))
-                                }
-                            }
-                            .font(.compound.headingMD)
-                            .foregroundColor(.compound.textPrimary)
-                            
-                            // WITLY SEAM (account): verified sign-up identity only, never the Matrix ID.
-                            if let contact = context.viewState.witlyIdentity?.primaryContact {
-                                Text(contact)
-                                    .font(.compound.bodySM)
-                                    .foregroundColor(.compound.textSecondary)
-                            }
-                            
-                            if let provider = context.viewState.witlyIdentity?.provider {
-                                Text(provider.displayName)
-                                    .font(.compound.bodyXS)
-                                    .foregroundColor(.compound.textSecondary)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 2)
-                                    .background(Color.compound.bgSubtleSecondary, in: Capsule())
-                            }
+                        if let statusEmoji = context.viewState.userProfile.status.displayed?.emoji {
+                            Text(String(statusEmoji))
                         }
-                        
-                        Spacer()
-                        
-                        ListRowAccessory.navigationLink
                     }
-                    .padding(.horizontal, ListRowPadding.horizontal)
-                    .padding(.vertical, 8)
+                    .font(.compound.headingMD)
+                    .foregroundColor(.compound.textPrimary)
+                    
+                    Spacer()
+                    
+                    ListRowAccessory.navigationLink
                 }
-            })
+                .padding(.horizontal, ListRowPadding.horizontal)
+                .padding(.vertical, 8)
+            }
+        })
+    }
+    
+    private var profileTitle: String {
+        guard let displayName = context.viewState.userProfile.displayName, !displayName.isEmpty else {
+            return UntranslatedL10n.screenWitlyProfileTitle
         }
+        return displayName
     }
     
     private var accountManagementSection: some View {
         Section {
+            profileRow
+            
+            if context.viewState.showUserStatusInput {
+                SettingsScreenUserStatusRow(mode: context.viewState.userStatusRowMode) { action in
+                    context.send(viewAction: .userStatus(action))
+                }
+            }
+            
             ListRow(label: .default(title: UntranslatedL10n.screenWitlyAccountTitle,
-                                    description: UntranslatedL10n.screenWitlyAccountSubtitle,
                                     icon: \.userProfile),
                     kind: .navigationLink {
                         context.send(viewAction: .witlyAccountManagement)
                     })
                     .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.settingsRow)
-        }
-    }
-    
-    private var userStatusSection: some View {
-        Section {
-            SettingsScreenUserStatusRow(mode: context.viewState.userStatusRowMode) { action in
-                context.send(viewAction: .userStatus(action))
-            }
+            
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle,
+                                    icon: \.chatSolid),
+                    kind: .navigationLink {
+                        context.send(viewAction: .witlyPlatforms)
+                    })
+                    .accessibilityIdentifier("witlyConnectedRow")
         }
     }
     
@@ -157,11 +128,7 @@ struct SettingsScreen: View {
                         context.send(viewAction: .witlyPrivacySecurity)
                     })
                     .accessibilityIdentifier(WitlyPrivacySecurityA11yIdentifiers.settingsRow)
-        }
-    }
-    
-    private var manageAccountSection: some View {
-        Section {
+            
             if let url = context.viewState.accountProfileURL {
                 ListRow(label: .default(title: L10n.actionManageAccountAndDevices,
                                         icon: \.userProfile),
@@ -207,46 +174,16 @@ struct SettingsScreen: View {
                         })
                         .accessibilityIdentifier(A11yIdentifiers.settingsScreen.reportBug)
             }
-        } footer: {
-            if !context.viewState.showDeveloperOptions {
-                versionSection
+            
+            // WITLY SEAM (developer): the only developer entry; Labs and the Advanced controls nest inside it.
+            if context.viewState.showDeveloperOptions {
+                ListRow(label: .default(title: L10n.commonDeveloperOptions,
+                                        icon: \.code),
+                        kind: .navigationLink {
+                            context.send(viewAction: .developerOptions)
+                        })
+                        .accessibilityIdentifier(A11yIdentifiers.settingsScreen.developerOptions)
             }
-        }
-    }
-    
-    // WITLY SEAM: directly under Account management.
-    private var witlyConnectedSection: some View {
-        Section {
-            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle,
-                                    icon: \.chatSolid),
-                    kind: .navigationLink {
-                        context.send(viewAction: .witlyPlatforms)
-                    })
-                    .accessibilityIdentifier("witlyConnectedRow")
-        }
-    }
-    
-    private var developerOptionsSection: some View {
-        Section {
-            ListRow(label: .default(title: L10n.commonAdvancedSettings,
-                                    icon: \.settings),
-                    kind: .navigationLink {
-                        context.send(viewAction: .advancedSettings)
-                    })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.advancedSettings)
-            
-            ListRow(label: .default(title: L10n.screenAdvancedSettingsLabs,
-                                    icon: \.labs),
-                    kind: .navigationLink {
-                        context.send(viewAction: .labs)
-                    })
-            
-            ListRow(label: .default(title: L10n.commonDeveloperOptions,
-                                    icon: \.code),
-                    kind: .navigationLink {
-                        context.send(viewAction: .developerOptions)
-                    })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.developerOptions)
         } footer: {
             versionSection
         }
@@ -256,10 +193,6 @@ struct SettingsScreen: View {
         VStack(spacing: 0) {
             versionText
                 .frame(maxWidth: .infinity)
-            
-            if let deviceID = context.viewState.deviceID {
-                Text(deviceID)
-            }
         }
         .compoundListSectionFooter()
         .textSelection(.enabled)

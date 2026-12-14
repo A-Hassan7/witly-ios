@@ -38,15 +38,56 @@ struct WitlyAccountDeletionTests {
     
     @Test
     func challengeDecodesWithAndWithoutFractionalSeconds() throws {
+        let now = referenceDate.addingTimeInterval(-60)
         let body = #"{"challenge_id":"c1","expires_at":"2027-01-15T08:00:00.500Z","ttl_seconds":300,"max_auth_age_seconds":120}"#
-        let challenge = try WitlyAccountDeletionResponses.challenge(status: 200, data: Data(body.utf8), now: referenceDate)
+        let challenge = try WitlyAccountDeletionResponses.challenge(status: 200, data: Data(body.utf8), now: now)
         #expect(challenge.challengeID == "c1")
         #expect(challenge.ttlSeconds == 300)
         #expect(challenge.maxAuthAgeSeconds == 120)
         
         let plain = #"{"challenge_id":"c1","expires_at":"2027-01-15T08:00:00Z","ttl_seconds":300,"max_auth_age_seconds":120}"#
-        let plainChallenge = try WitlyAccountDeletionResponses.challenge(status: 201, data: Data(plain.utf8), now: referenceDate)
+        let plainChallenge = try WitlyAccountDeletionResponses.challenge(status: 201, data: Data(plain.utf8), now: now)
         #expect(plainChallenge.expiresAt == challenge.expiresAt.addingTimeInterval(-0.5))
+    }
+    
+    @Test
+    func challengeAcceptsTheCanonicalIntegerWirePayload() throws {
+        let now = referenceDate
+        let expiry = Int(now.timeIntervalSince1970) + 300
+        let body = #"{"challenge_id":"c1","expires_at":\#(expiry),"ttl_seconds":300,"max_auth_age_seconds":120}"#
+        let challenge = try WitlyAccountDeletionResponses.challenge(status: 200, data: Data(body.utf8), now: now)
+        #expect(challenge.expiresAt == now.addingTimeInterval(300))
+        #expect(challenge.challengeID == "c1")
+    }
+    
+    @Test
+    func challengeNeverSilentlyAcceptsPastOrInvalidExpiry() {
+        func decode(_ expiry: String) throws -> WitlyDeletionChallenge {
+            let body = #"{"challenge_id":"c1","expires_at":\#(expiry),"ttl_seconds":300,"max_auth_age_seconds":120}"#
+            return try WitlyAccountDeletionResponses.challenge(status: 200, data: Data(body.utf8), now: referenceDate)
+        }
+        let past = Int(referenceDate.timeIntervalSince1970) - 1
+        #expect(throws: WitlyAccountDeletionError.challengeExpired) { try decode("\(past)") }
+        #expect(throws: WitlyAccountDeletionError.challengeExpired) { try decode("\"2020-01-01T00:00:00Z\"") }
+        #expect(throws: WitlyAccountDeletionError.unavailable) { try decode("-5") }
+        #expect(throws: WitlyAccountDeletionError.unavailable) { try decode("0") }
+        #expect(throws: WitlyAccountDeletionError.unavailable) { try decode("\"not a date\"") }
+        #expect(throws: WitlyAccountDeletionError.unavailable) { try decode("true") }
+        #expect(throws: WitlyAccountDeletionError.unavailable) { try decode("1e999") }
+    }
+    
+    @Test
+    func challengeServiceOutcomesAreDistinct() {
+        let pending = Data(#"{"detail":{"code":"deletion_pending"}}"#.utf8)
+        #expect(throws: WitlyAccountDeletionError.deletionPending) {
+            try WitlyAccountDeletionResponses.challenge(status: 503, data: pending, now: referenceDate)
+        }
+        #expect(throws: WitlyAccountDeletionError.challengeUnavailable) {
+            try WitlyAccountDeletionResponses.challenge(status: 503, data: Data(), now: referenceDate)
+        }
+        #expect(throws: WitlyAccountDeletionError.networkUnavailable) {
+            try WitlyAccountDeletionResponses.challenge(status: 502, data: Data(), now: referenceDate)
+        }
     }
     
     @Test
@@ -60,7 +101,7 @@ struct WitlyAccountDeletionTests {
         #expect(throws: WitlyAccountDeletionError.notSignedIn) {
             try WitlyAccountDeletionResponses.challenge(status: 401, data: Data(), now: referenceDate)
         }
-        #expect(throws: WitlyAccountDeletionError.networkUnavailable) {
+        #expect(throws: WitlyAccountDeletionError.challengeUnavailable) {
             try WitlyAccountDeletionResponses.challenge(status: 503, data: Data(), now: referenceDate)
         }
     }
@@ -83,6 +124,58 @@ struct WitlyAccountDeletionTests {
         #expect(failure(408) == .outcomeUnknown)
         #expect(failure(500) == .outcomeUnknown)
         #expect(failure(200) == .outcomeUnknown)
+        #expect(failure(202) == .outcomeUnknown)
+        #expect(failure(503, #"{"detail":{"code":"deletion_pending"}}"#) == .deletionPending)
+        #expect(failure(503) == .outcomeUnknown)
+        #expect(failure(500, #"{"detail":{"code":"deletion_pending"}}"#) == .outcomeUnknown)
+        #expect(failure(401) == .rejected)
+        #expect(failure(403) == .rejected)
+    }
+    
+    @Test
+    func pendingDeletionKeepsTheSessionAndNeverSendsAgain() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.deleteError = WitlyAccountDeletionError.deletionPending
+        let viewModel = makeViewModel(service: service)
+        var emitted = [WitlyAccountDeletionScreenViewModelAction]()
+        let subscription = viewModel.actionsPublisher.sink { emitted.append($0) }
+        defer { subscription.cancel() }
+        
+        await viewModel.begin()
+        await viewModel.submitReauthentication()
+        viewModel.context.confirmation = "DELETE"
+        await viewModel.submitDeletion()
+        
+        #expect(viewModel.context.viewState.step == .deletionPending)
+        #expect(viewModel.context.viewState.failure == .deletionPending)
+        #expect(viewModel.context.confirmation.isEmpty)
+        #expect(viewModel.context.secret.isEmpty)
+        #expect(emitted.isEmpty)
+        
+        viewModel.context.confirmation = "DELETE"
+        await viewModel.submitDeletion()
+        #expect(service.deleteCalls == 1)
+        #expect(emitted.isEmpty)
+    }
+    
+    @Test
+    func authorizationFailuresNeverEmitAccountDeleted() async {
+        for status in [401, 403] {
+            let service = MockDeletionService(now: referenceDate)
+            service.deleteError = WitlyAccountDeletionResponses.deletionFailure(status: status, data: Data())
+            let viewModel = makeViewModel(service: service)
+            var emitted = 0
+            let subscription = viewModel.actionsPublisher.sink { _ in emitted += 1 }
+            
+            await viewModel.begin()
+            await viewModel.submitReauthentication()
+            viewModel.context.confirmation = "DELETE"
+            await viewModel.submitDeletion()
+            
+            #expect(emitted == 0)
+            #expect(viewModel.context.viewState.failure == .rejected)
+            subscription.cancel()
+        }
     }
     
     @Test

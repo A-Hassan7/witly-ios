@@ -17,7 +17,6 @@ struct WitlyAccountManagementScreen: View {
     
     var body: some View {
         Form {
-            identitySection
             creditsSection
             sessionSection
             if context.viewState.canDeleteAccount {
@@ -29,46 +28,17 @@ struct WitlyAccountManagementScreen: View {
         .navigationBarTitleDisplayMode(.inline)
     }
     
-    private var identitySection: some View {
-        Section {
-            switch context.viewState.identity {
-            case .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-            case .unavailable:
-                unavailableRow(UntranslatedL10n.screenWitlyAccountIdentityUnavailable)
-            case .available(let identity):
-                if let provider = identity.provider {
-                    ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityProvider),
-                            details: .title(provider.displayName),
-                            kind: .label)
-                }
-                if let email = identity.verifiedEmail {
-                    ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityEmail),
-                            details: .title(email),
-                            kind: .label)
-                }
-                if let phone = identity.verifiedPhone {
-                    ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountIdentityPhone),
-                            details: .title(phone),
-                            kind: .label)
-                }
-                if identity.provider == nil, identity.primaryContact == nil {
-                    unavailableRow(UntranslatedL10n.screenWitlyAccountIdentityUnavailable)
-                }
-            }
-        } header: {
-            Text(UntranslatedL10n.screenWitlyAccountIdentitySectionTitle)
-                .compoundListSectionHeader()
-        }
-    }
-    
     private var sessionSection: some View {
         Section {
-            ListRow(label: .action(title: L10n.screenSignoutPreferenceItem, icon: \.close, role: .destructive),
+            ListRow(label: .action(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, icon: \.close, role: .destructive),
                     kind: .button { context.send(viewAction: .logout) })
                 .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.logout)
+        } header: {
+            Text(UntranslatedL10n.screenWitlyAccountSectionTitle)
+                .compoundListSectionHeader()
+        } footer: {
+            Text(UntranslatedL10n.screenWitlyAccountLogoutSubtitle)
+                .compoundListSectionFooter()
         }
     }
     
@@ -77,6 +47,12 @@ struct WitlyAccountManagementScreen: View {
             ListRow(label: .action(title: L10n.actionDeleteAccount, icon: \.delete, role: .destructive),
                     kind: .button { context.send(viewAction: .deleteAccount) })
                 .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.settingsRow)
+        } header: {
+            Text(UntranslatedL10n.screenWitlyAccountDeletionSectionTitle)
+                .compoundListSectionHeader()
+        } footer: {
+            Text(UntranslatedL10n.screenWitlyAccountDeleteSubtitle)
+                .compoundListSectionFooter()
         }
     }
     
@@ -91,6 +67,8 @@ struct WitlyAccountManagementScreen: View {
                 unavailableRow(UntranslatedL10n.screenWitlyAccountCreditsUnavailable)
                 ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart),
                         kind: .button { context.send(viewAction: .reload) })
+            case .noAllocation:
+                unavailableRow(UntranslatedL10n.screenWitlyAccountCreditsNoAllocation)
             case .available(let remaining, let allocated):
                 creditsRow(remaining: remaining, allocated: allocated)
             }
@@ -101,15 +79,22 @@ struct WitlyAccountManagementScreen: View {
     }
     
     private func creditsRow(remaining: Int, allocated: Int) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(context.viewState.credits.isExhausted
-                ? UntranslatedL10n.screenWitlyAccountCreditsExhausted
-                : UntranslatedL10n.screenWitlyAccountCreditsRemaining(remaining.formatted(), allocated.formatted()))
+        let credits = context.viewState.credits
+        let percentage = UntranslatedL10n.screenWitlyAccountCreditsPercentRemaining(credits.remainingPercentage ?? 0)
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(UntranslatedL10n.screenWitlyAccountCreditsRemaining(remaining.formatted(), allocated.formatted()))
                 .font(.compound.bodyMD)
                 .foregroundColor(.compound.textPrimary)
             
-            ProgressView(value: context.viewState.credits.fraction)
+            ProgressView(value: credits.fraction)
+                .tint(credits.isExhausted ? .compound.iconCriticalPrimary : .compound.iconAccentPrimary)
                 .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.creditsProgress)
+                .accessibilityLabel(UntranslatedL10n.screenWitlyAccountCreditsSectionTitle)
+                .accessibilityValue(percentage)
+            
+            Text(credits.isExhausted ? UntranslatedL10n.screenWitlyAccountCreditsExhausted : percentage)
+                .font(.compound.bodySM)
+                .foregroundColor(credits.isExhausted ? .compound.textCriticalPrimary : .compound.textSecondary)
         }
         .padding(.horizontal, ListRowPadding.horizontal)
         .padding(.vertical, 12)
@@ -145,6 +130,8 @@ struct WitlyAccountManagementScreen_Previews: PreviewProvider {
     }
     
     static let viewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .available(remaining: 1200, allocated: 5000)))
+    static let noAllocationViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .noAllocation))
+    static let unavailableViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .unavailable))
     static let exhaustedViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .available(remaining: 0, allocated: 5000)))
     
     static var previews: some View {
@@ -157,5 +144,15 @@ struct WitlyAccountManagementScreen_Previews: PreviewProvider {
             WitlyAccountManagementScreen(context: exhaustedViewModel.context)
         }
         .previewDisplayName("Exhausted")
+        
+        ElementNavigationStack {
+            WitlyAccountManagementScreen(context: noAllocationViewModel.context)
+        }
+        .previewDisplayName("No allocation")
+        
+        ElementNavigationStack {
+            WitlyAccountManagementScreen(context: unavailableViewModel.context)
+        }
+        .previewDisplayName("Unavailable")
     }
 }

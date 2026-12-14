@@ -79,8 +79,8 @@ struct WitlyAccountManagementTests {
         #expect(exhausted.isExhausted)
         #expect(exhausted.fraction == 0)
         
-        let noAllocation = WitlyCreditsState(response: .init(tokensRemaining: 0, tokensAllocated: 0))
-        #expect(noAllocation.fraction == 0)
+        #expect(exhausted == .available(remaining: 0, allocated: 100))
+        #expect(exhausted.remainingPercentage == 0)
         
         let over = WitlyCreditsState(response: .init(tokensRemaining: 150, tokensAllocated: 100))
         #expect(over.fraction == 1)
@@ -89,17 +89,68 @@ struct WitlyAccountManagementTests {
         #expect(negative == .available(remaining: 0, allocated: 100))
     }
     
+    // MARK: Profile identity
+    
+    @Test
+    func nonDefaultAllowanceIsShownAsReported() {
+        let state = WitlyCreditsState(response: .init(tokensRemaining: 1234, tokensAllocated: 20000))
+        #expect(state == .available(remaining: 1234, allocated: 20000))
+        #expect(state.remainingPercentage == 6)
+        #expect(state.fraction == 0.0617)
+    }
+    
+    @Test
+    func percentageNeverReadsZeroWhileCreditsRemain() {
+        #expect(WitlyCreditsState.available(remaining: 1, allocated: 1000).remainingPercentage == 1)
+        #expect(WitlyCreditsState.available(remaining: 999, allocated: 1000).remainingPercentage == 99)
+        #expect(WitlyCreditsState.available(remaining: 5, allocated: 5).remainingPercentage == 100)
+        #expect(WitlyCreditsState.unavailable.remainingPercentage == nil)
+    }
+    
+    @Test
+    func zeroAllocationIsNeitherExhaustedNorUnavailable() {
+        let state = WitlyCreditsState(response: .init(tokensRemaining: 0, tokensAllocated: 0))
+        #expect(state == .noAllocation)
+        #expect(!state.isExhausted)
+        #expect(state.fraction == 0)
+        #expect(state.remainingPercentage == nil)
+    }
+    
+    @Test
+    func noAllocationIsLoadedIntoViewState() async {
+        let viewModel = WitlyAccountManagementScreenViewModel(accountService: StubAccountService(identityResult: .failure(StubError()),
+                                                                                              creditsResult: .success(.noAllocation)))
+        await viewModel.load()
+        #expect(viewModel.context.viewState.credits == .noAllocation)
+    }
+    
+    @Test
+    func profileIdentityShowsOnlyVerifiedDetails() {
+        let verified = WitlyAccountIdentity(user: user(email: "a@example.com", emailConfirmedAt: "x", provider: "google"))
+        #expect(WitlyProfileIdentityState(identity: verified) == .available(verified))
+        
+        let providerOnly = WitlyAccountIdentity(user: user(provider: "apple"))
+        #expect(WitlyProfileIdentityState(identity: providerOnly) == .available(providerOnly))
+    }
+    
+    @Test
+    func profileIdentityIsUnavailableWhenMissingOrUnverified() {
+        #expect(WitlyProfileIdentityState(identity: nil) == .unavailable)
+        
+        let unverified = WitlyAccountIdentity(user: user(email: "a@example.com", phone: "+15550100"))
+        #expect(WitlyProfileIdentityState(identity: unverified) == .unavailable)
+    }
+    
     // MARK: View model
     
     @Test
-    func loadsIdentityAndCredits() async {
+    func loadsCredits() async {
         let identity = WitlyAccountIdentity(user: user(email: "a@example.com", emailConfirmedAt: "x", provider: "email"))
         let service = StubAccountService(identityResult: .success(identity),
                                          creditsResult: .success(.available(remaining: 10, allocated: 20)))
         let viewModel = WitlyAccountManagementScreenViewModel(accountService: service)
         await viewModel.load()
         
-        #expect(viewModel.context.viewState.identity == .available(identity))
         #expect(viewModel.context.viewState.credits == .available(remaining: 10, allocated: 20))
     }
     
@@ -110,7 +161,6 @@ struct WitlyAccountManagementTests {
         let viewModel = WitlyAccountManagementScreenViewModel(accountService: service)
         await viewModel.load()
         
-        #expect(viewModel.context.viewState.identity == .unavailable)
         #expect(viewModel.context.viewState.credits == .unavailable)
     }
     

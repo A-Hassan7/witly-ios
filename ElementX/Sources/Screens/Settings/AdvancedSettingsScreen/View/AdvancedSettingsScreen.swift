@@ -10,6 +10,20 @@ import Compound
 import SwiftUI
 
 struct AdvancedSettingsScreen: View {
+    @Bindable var context: AdvancedSettingsScreenViewModel.Context
+    
+    var body: some View {
+        Form {
+            AdvancedSettingsSections(context: context)
+        }
+        .compoundList()
+        .navigationTitle(L10n.commonAdvancedSettings)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The five Advanced controls, embedded in Developer options (WITLY SEAM (developer)).
+struct AdvancedSettingsSections: View {
     static let measurementFormatter = {
         let formatter = MeasurementFormatter()
         formatter.unitOptions = .providedUnit
@@ -20,7 +34,7 @@ struct AdvancedSettingsScreen: View {
     @Bindable var context: AdvancedSettingsScreenViewModel.Context
     
     var body: some View {
-        Form {
+        Group {
             // WITLY SEAM (preferences): Appearance moved to Witly Preferences; Share presence hidden.
             Section {
                 ListRow(label: .plain(title: L10n.actionViewSource,
@@ -39,9 +53,6 @@ struct AdvancedSettingsScreen: View {
             timelineMediaSection
             liveLocationSection
         }
-        .compoundList()
-        .navigationTitle(L10n.commonAdvancedSettings)
-        .navigationBarTitleDisplayMode(.inline)
     }
     
     @ViewBuilder

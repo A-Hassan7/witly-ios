@@ -6,6 +6,7 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
+import Compound
 import SwiftUI
 
 struct DeveloperOptionsScreen: View {
@@ -13,17 +14,42 @@ struct DeveloperOptionsScreen: View {
     @State private var showMarkAllRoomsAsReadAlert = false
     
     @Bindable var context: DeveloperOptionsScreenViewModel.Context
+    let advancedSettingsContext: AdvancedSettingsScreenViewModel.Context?
     
     @State private var showConfetti = false
     @State private var elementCallURLOverrideString: String
     
-    init(context: DeveloperOptionsScreenViewModel.Context) {
+    init(context: DeveloperOptionsScreenViewModel.Context,
+         advancedSettingsContext: AdvancedSettingsScreenViewModel.Context? = nil) {
         self.context = context
+        self.advancedSettingsContext = advancedSettingsContext
         elementCallURLOverrideString = context.elementCallBaseURLOverride?.absoluteString ?? ""
     }
     
     var body: some View {
         Form {
+            // WITLY SEAM (developer): Labs and the Advanced controls nest here; device ID is diagnostics only.
+            if context.viewState.isSignedIn {
+                Section(L10n.commonAdvancedSettings) {
+                    ListRow(label: .default(title: L10n.screenAdvancedSettingsLabs,
+                                            icon: \.labs),
+                            kind: .navigationLink {
+                                context.send(viewAction: .labs)
+                            })
+                }
+            }
+            
+            if let advancedSettingsContext {
+                AdvancedSettingsSections(context: advancedSettingsContext)
+            }
+            
+            if let deviceID = context.viewState.deviceID {
+                Section("Diagnostics") {
+                    LabeledContent("Device ID", value: deviceID)
+                        .textSelection(.enabled)
+                }
+            }
+            
             if let storeSizes = context.viewState.storeSizes {
                 Section("Usage") {
                     ForEach(storeSizes) { storeSize in

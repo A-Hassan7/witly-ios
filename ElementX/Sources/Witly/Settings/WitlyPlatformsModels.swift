@@ -5,7 +5,7 @@
 
 import Foundation
 
-enum WitlyPlatform: CaseIterable, Identifiable, Equatable {
+nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable, Sendable {
     case whatsapp
     case instagram
     
@@ -34,7 +34,7 @@ enum WitlyPlatform: CaseIterable, Identifiable, Equatable {
         }
     }
     
-    var connectPlatform: WitlyConnectPlatform {
+    @MainActor var connectPlatform: WitlyConnectPlatform {
         switch self {
         case .whatsapp: .whatsapp
         case .instagram: .instagram
@@ -42,64 +42,112 @@ enum WitlyPlatform: CaseIterable, Identifiable, Equatable {
     }
 }
 
-/// What the app can honestly say about one platform. `unknown` is the stable answer whenever the backend
-/// couldn't confirm a fresh state (stale, unreachable, failed or still setting up) — it never implies an
-/// outage or a logout.
-enum WitlyPlatformStatus: Equatable {
+/// What the app can honestly say about one platform. Only a fresh, valid list with no row for the platform
+/// yields `notConfigured`; every other uncertainty is `unknown` (or a more specific present state), and none
+/// of them implies an outage or a sign-out.
+nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     case checking
+    /// Authoritative absence: the platform was never set up, or its removal is complete.
     case notConfigured
-    /// A valid bridge exists but nothing is linked yet: connecting must not create it again.
+    /// A bridge row exists but is still being deployed or registered.
+    case settingUp
+    /// A bridge row exists but its deployment or registration failed.
+    case needsAttention
+    /// A valid bridge exists but no account is linked yet: connecting must not create it again.
     case readyToLink
     case connected
-    /// Linked before, now signed out or revoked.
-    case loggedOut
+    /// Linked before, now disconnected (signed out or credentials revoked).
+    case disconnected
+    /// Linked, but the remote connection is temporarily down. Not a sign-out.
+    case interrupted
+    /// The server is removing this platform.
+    case removing
+    /// Stale, malformed, duplicated, contradictory or unreachable: nothing can be claimed.
     case unknown
     
-    init(bridge: BridgeStatusResponse?) {
-        guard let bridge else {
+    /// Maps one bridge row. Health-derived states need a fresh answer (a missing flag counts as not fresh);
+    /// combinations the backend never produces are `unknown` rather than interpreted.
+    init(row: WitlyBridgeRow) {
+        switch row.deploy {
+        case .deleting:
+            self = .removing
+            return
+        case .deleted:
             self = .notConfigured
             return
+        case .provisioning:
+            self = .settingUp
+            return
+        case .error:
+            self = .needsAttention
+            return
+        case .ready:
+            break
         }
         
-        // Only a fresh answer is trusted; a missing flag (older backend) counts as not fresh.
-        guard bridge.statusStale == false else {
+        switch row.registration {
+        case .pending:
+            self = .settingUp
+            return
+        case .error:
+            self = .needsAttention
+            return
+        case .registered:
+            break
+        }
+        
+        guard row.statusStale == false else {
             self = .unknown
             return
         }
         
-        let isLinked = bridge.loginStatus == "CONNECTED"
-        switch bridge.remoteState {
-        case .notProvisioned:
-            if isLinked {
-                self = .unknown
-            } else {
-                self = bridge.isReadyForLogin ? .readyToLink : .notConfigured
-            }
-        case .loggedOut, .badCredentials:
-            self = bridge.isReadyForLogin ? .loggedOut : .unknown
-        case .connected, .backfilling, .transientDisconnect:
-            self = bridge.isReadyForLogin && isLinked ? .connected : .unknown
+        switch (row.remote, row.login) {
+        // The bridge reports LOGGED_OUT both before a first login and after a remote logout, so
+        // (.loggedOut, .loggedOut) can't prove a previous link; the view model adds that from what it saw.
+        case (.notProvisioned, .loggedOut), (.notProvisioned, .loggingIn),
+             (.loggedOut, .loggedOut), (.loggedOut, .loggingIn):
+            self = .readyToLink
+        case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected):
+            self = .disconnected
+        case (.connected, .connected), (.backfilling, .connected):
+            self = .connected
+        case (.transientDisconnect, .connected):
+            self = .interrupted
+        default:
+            self = .unknown
         }
     }
     
     /// A bridge row exists on the server, so connecting must reuse it rather than `POST` a new one.
     var hasExistingBridge: Bool {
         switch self {
-        case .readyToLink, .loggedOut, .connected: true
-        case .checking, .notConfigured, .unknown: false
+        case .readyToLink, .disconnected, .connected, .interrupted: true
+        case .checking, .notConfigured, .settingUp, .needsAttention, .removing, .unknown: false
+        }
+    }
+    
+    var allowsConnect: Bool {
+        switch self {
+        case .notConfigured, .readyToLink, .disconnected: true
+        case .checking, .settingUp, .needsAttention, .connected, .interrupted, .removing, .unknown: false
         }
     }
 }
 
 /// Progress of a permanent removal, shown on the row of the platform being removed only.
-enum WitlyPlatformRemoval: Equatable {
+nonisolated enum WitlyPlatformRemoval: Equatable, Sendable {
     case idle
     case removing
     /// The server accepted the request (202) but hasn't finished: not a success yet.
     case queued
     case failed
-    /// Confirmed by a `204` or by an independent status check.
+    /// Confirmed by a `204` or by a later fresh status that shows the platform gone.
     case removed
+    
+    /// Sent but unconfirmed: conflicting actions on the platform wait.
+    var isInFlight: Bool {
+        self == .removing || self == .queued
+    }
 }
 
 struct WitlyPlatformRow: Equatable, Identifiable {

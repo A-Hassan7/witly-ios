@@ -218,33 +218,6 @@ nonisolated enum BridgeRemovalOutcome: Sendable, Equatable {
     case queued
 }
 
-/// `GET /bridges` body: a bare array or `{"bridges": [...]}`. Entries that don't decode (e.g. a service
-/// this client has no case for) are dropped rather than failing the whole list.
-nonisolated struct BridgeListResponse: Sendable, Decodable {
-    let bridges: [BridgeStatusResponse]
-    
-    private struct Entry: Decodable {
-        let bridge: BridgeStatusResponse?
-        
-        init(from decoder: Decoder) throws {
-            bridge = try? BridgeStatusResponse(from: decoder)
-        }
-    }
-    
-    private enum CodingKeys: String, CodingKey {
-        case bridges
-    }
-    
-    init(from decoder: Decoder) throws {
-        if let entries = try? [Entry](from: decoder) {
-            bridges = entries.compactMap(\.bridge)
-        } else {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            bridges = try container.decode([Entry].self, forKey: .bridges).compactMap(\.bridge)
-        }
-    }
-}
-
 nonisolated struct BridgeLoginFlow: Sendable, Codable {
     let id: String
     let name: String?
@@ -456,13 +429,12 @@ nonisolated struct AGChatAPIClient: Sendable {
         let _: EmptyResponse = try await request("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)
     }
     
-    /// Every bridge the account has, from `GET /bridges`. Entries for services this client doesn't know are skipped.
-    func bridges() async throws -> [BridgeStatusResponse] {
-        let response: BridgeListResponse = try await request("/bridges", method: "GET")
-        return response.bridges
+    /// Every bridge the account has, from `GET /bridges`, decoded row by row (see `WitlyBridgeList`).
+    func bridgeList() async throws -> WitlyBridgeList {
+        try await request("/bridges", method: "GET")
     }
     
-    /// Permanently removes the bridge. `204` means it is gone; `202` means removal was only queued.
+    /// Permanently removes the bridge. Only an explicit `204` means it is gone; any other success is only queued.
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
         let (_, statusCode) = try await send("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)
         return statusCode == 204 ? .completed : .queued

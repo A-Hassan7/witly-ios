@@ -47,7 +47,7 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
                 await leaveRoom(showLoading: false)
             } else {
                 hideLoadingIndicator()
-                userIndicatorController.submitIndicator(.init(title: L10n.dialogRoomReported, icon: \.check))
+                userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyChatReported, icon: \.check))
                 actionsSubject.send(.dismiss(shouldLeaveRoom: false))
             }
         case .failure:
@@ -70,12 +70,12 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
         
         switch result {
         case .success:
-            userIndicatorController.submitIndicator(.init(title: L10n.dialogRoomReportedAndLeft, icon: \.check))
+            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyChatReportedAndLeft, icon: \.check))
             actionsSubject.send(.dismiss(shouldLeaveRoom: true))
         case .failure:
             state.bindings.alert = .init(id: .leaveRoomFailed,
-                                         title: L10n.screenReportRoomLeaveFailedAlertTitle,
-                                         message: L10n.screenReportRoomLeaveFailedAlertMessage,
+                                         title: UntranslatedL10n.screenWitlyChatReportLeaveFailedTitle,
+                                         message: UntranslatedL10n.screenWitlyChatReportLeaveFailedMessage,
                                          primaryButton: .init(title: L10n.actionDismiss, role: .cancel) { [weak self] in self?.actionsSubject.send(.dismiss(shouldLeaveRoom: false)) },
                                          secondaryButton: .init(title: L10n.actionTryAgain) { [weak self] in Task { await self?.leaveRoom(showLoading: true) } })
         }
