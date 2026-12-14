@@ -9,6 +9,7 @@
 import Compound
 import SentrySwiftUI
 import SwiftUI
+import SwiftUIIntrospect
 
 struct HomeScreenContent: View {
     @ObservedObject var context: HomeScreenViewModel.Context
@@ -192,6 +193,13 @@ private extension View {
                             prompt: UntranslatedL10n.screenRoomlistSearchPrompt)
                 .compoundSearchField()
                 .disableAutocorrection(true)
+                .introspect(.viewController, on: .supportedVersions) { controller in
+                    // WITLY SEAM: iOS 26 moves toolbar-integrated search to the bottom; keep it stacked above the filters.
+                    if #available(iOS 26.0, *) {
+                        controller.navigationItem.searchBarPlacementAllowsToolbarIntegration = false
+                        controller.navigationItem.preferredSearchBarPlacement = .stacked
+                    }
+                }
         } else {
             self
         }

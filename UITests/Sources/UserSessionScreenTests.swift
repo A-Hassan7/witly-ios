@@ -337,6 +337,43 @@ class UserSessionScreenTests: XCTestCase {
         app.buttons[A11yIdentifiers.settingsScreen.done].tap()
     }
     
+    func testWitlyInboxSearchAboveCarouselAndFiltersChats() {
+        let app = XCUIApplication()
+        app.launchEnvironment["UI_TESTS_SCREEN"] = UITestsScreenIdentifier.userSessionScreen.rawValue
+        app.launch()
+        
+        let room = app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)]
+        XCTAssertTrue(room.waitForExistence(timeout: 10))
+        let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Unread")).firstMatch
+        let field = app.searchFields["Search chats"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        guard field.waitForExistence(timeout: 5) else {
+            XCTFail("Expected the inherited Search chats field")
+            return
+        }
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Witly inbox search position"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertLessThanOrEqual(field.frame.maxY, chip.frame.minY,
+                                 "Search field (\(field.frame)) should be above the carousel (\(chip.frame))")
+        
+        field.tap()
+        let nonmatching = "zzzznochat"
+        field.typeText(nonmatching)
+        let hidden = NSPredicate(format: "exists == false")
+        expectation(for: hidden, evaluatedWith: room)
+        waitForExpectations(timeout: 8)
+        
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: nonmatching.count) + "Foundation")
+        XCTAssertTrue(room.waitForExistence(timeout: 8))
+        let close = app.buttons.matching(NSPredicate(format: "label IN %@", ["Close", "Cancel"])).firstMatch
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        close.tap()
+        XCTAssertTrue(chip.waitForExistence(timeout: 8))
+        XCTAssertTrue(room.waitForExistence(timeout: 8))
+    }
+    
     func testWitlyPhaseOneInboxSmoke() {
         let app = XCUIApplication()
         app.launchEnvironment["UI_TESTS_SCREEN"] = UITestsScreenIdentifier.userSessionScreen.rawValue
