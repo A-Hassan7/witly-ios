@@ -14,8 +14,14 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenHomeTabSearch: String { return UntranslatedL10n.tr("Untranslated", "screen_home_tab_search") }
   /// Groups
   internal static var screenRoomlistFilterGroups: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_filter_groups") }
+  /// Platforms
+  internal static var screenRoomlistFilterPlatforms: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_filter_platforms") }
   /// Witly
   internal static var screenRoomlistMainTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_main_title") }
+  /// Finding your chats…
+  internal static var screenRoomlistPlatformsIndexing: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_platforms_indexing") }
+  /// Some chats couldn’t be checked yet, so they may be missing.
+  internal static var screenRoomlistPlatformsPartial: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_platforms_partial") }
   /// Search chats
   internal static var screenRoomlistSearchPrompt: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_search_prompt") }
   /// Search for chats and messages
@@ -30,44 +36,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenSearchTabChats: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_chats") }
   /// Messages
   internal static var screenSearchTabMessages: String { return UntranslatedL10n.tr("Untranslated", "screen_search_tab_messages") }
-  /// This chat is a continuation of another chat
-  internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_continuation_message") }
-  /// Public chat
-  internal static var screenWitlyChatInfoBadgePublic: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_badge_public") }
-  /// Leave chat
-  internal static var screenWitlyChatInfoLeaveAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_action") }
-  /// Are you sure that you want to leave this chat? You're the only person here. If you leave, no one will be able to join in the future, including you.
-  internal static var screenWitlyChatInfoLeaveEmptySubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_empty_subtitle") }
-  /// You're the only owner of this chat. You need to transfer ownership to someone else before you leave the chat.
-  internal static var screenWitlyChatInfoLeaveOwnerSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_owner_subtitle") }
-  /// Are you sure that you want to leave this chat? This chat is not public and you won't be able to rejoin without an invite.
-  internal static var screenWitlyChatInfoLeavePrivateSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_private_subtitle") }
-  /// Are you sure that you want to leave the chat?
-  internal static var screenWitlyChatInfoLeaveSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_subtitle") }
-  /// Leaving chat
-  internal static var screenWitlyChatInfoLeavingIndicator: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leaving_indicator") }
-  /// They will be able to join this chat again if invited.
-  internal static var screenWitlyChatInfoMemberRemoveDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_member_remove_description") }
-  /// Failed muting this chat, please try again.
-  internal static var screenWitlyChatInfoMuteError: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_mute_error") }
-  /// Report chat
-  internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_report_action") }
-  /// Chat info
-  internal static var screenWitlyChatInfoTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_title") }
-  /// What is this chat about?
-  internal static var screenWitlyChatInfoTopicPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_topic_placeholder") }
-  /// Failed unmuting this chat, please try again.
-  internal static var screenWitlyChatInfoUnmuteError: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_unmute_error") }
-  /// Unable to update chat
-  internal static var screenWitlyChatInfoUpdateErrorTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_update_error_title") }
-  /// This user ID can't be found, so the invite might not be received.
-  internal static var screenWitlyChatInviteUnknownProfile: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_invite_unknown_profile") }
-  /// You do not have permission to post to this chat
-  internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_no_permission_to_post") }
-  /// Jump to new chat
-  internal static var screenWitlyChatReplacedAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_action") }
-  /// This chat has been replaced and is no longer active
-  internal static var screenWitlyChatReplacedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_message") }
   /// You have no AI credits left.
   internal static var screenWitlyAccountCreditsExhausted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_exhausted") }
   /// %1$@ of %2$@ credits remaining
@@ -160,6 +128,44 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_subtitle") }
   /// Account management
   internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_title") }
+  /// This chat is a continuation of another chat
+  internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_continuation_message") }
+  /// Public chat
+  internal static var screenWitlyChatInfoBadgePublic: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_badge_public") }
+  /// Leave chat
+  internal static var screenWitlyChatInfoLeaveAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_action") }
+  /// Are you sure that you want to leave this chat? You're the only person here. If you leave, no one will be able to join in the future, including you.
+  internal static var screenWitlyChatInfoLeaveEmptySubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_empty_subtitle") }
+  /// You're the only owner of this chat. You need to transfer ownership to someone else before you leave the chat.
+  internal static var screenWitlyChatInfoLeaveOwnerSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_owner_subtitle") }
+  /// Are you sure that you want to leave this chat? This chat is not public and you won't be able to rejoin without an invite.
+  internal static var screenWitlyChatInfoLeavePrivateSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_private_subtitle") }
+  /// Are you sure that you want to leave the chat?
+  internal static var screenWitlyChatInfoLeaveSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leave_subtitle") }
+  /// Leaving chat
+  internal static var screenWitlyChatInfoLeavingIndicator: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_leaving_indicator") }
+  /// They will be able to join this chat again if invited.
+  internal static var screenWitlyChatInfoMemberRemoveDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_member_remove_description") }
+  /// Failed muting this chat, please try again.
+  internal static var screenWitlyChatInfoMuteError: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_mute_error") }
+  /// Report chat
+  internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_report_action") }
+  /// Chat info
+  internal static var screenWitlyChatInfoTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_title") }
+  /// What is this chat about?
+  internal static var screenWitlyChatInfoTopicPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_topic_placeholder") }
+  /// Failed unmuting this chat, please try again.
+  internal static var screenWitlyChatInfoUnmuteError: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_unmute_error") }
+  /// Unable to update chat
+  internal static var screenWitlyChatInfoUpdateErrorTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_info_update_error_title") }
+  /// This user ID can't be found, so the invite might not be received.
+  internal static var screenWitlyChatInviteUnknownProfile: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_invite_unknown_profile") }
+  /// You do not have permission to post to this chat
+  internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_no_permission_to_post") }
+  /// Jump to new chat
+  internal static var screenWitlyChatReplacedAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_action") }
+  /// This chat has been replaced and is no longer active
+  internal static var screenWitlyChatReplacedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_replaced_message") }
   /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
   internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_not_sent_message") }
   /// Diagnostics not sent
@@ -178,20 +184,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device
   internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_title") }
-  /// Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.
-  /// No one besides the chat members will be able to read messages. This may stop bots and connected platforms from working correctly.
-  /// We do not recommend enabling encryption for chats that anyone can find and join.
-  internal static var screenWitlySecurityEncryptionAlertDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_security_encryption_alert_description") }
-  /// %1$@ (%2$@) shared this message since you were not in the chat when it was sent.
-  internal static func screenWitlySecurityKeyForwardedKnownProfile(_ p1: Any, _ p2: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_witly_security_key_forwarded_known_profile", String(describing: p1), String(describing: p2))
-  }
-  /// %1$@ shared this message since you were not in the chat when it was sent.
-  internal static func screenWitlySecurityKeyForwardedUnknownProfile(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_witly_security_key_forwarded_unknown_profile", String(describing: p1))
-  }
-  /// Security and recovery
-  internal static var screenWitlySecurityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_security_title") }
   /// Connected platforms
   internal static var screenWitlyPlatformsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_title") }
   /// Mode
@@ -220,6 +212,20 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyPrivacySecurityShareAnalyticsSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_share_analytics_subtitle") }
   /// Privacy & Security
   internal static var screenWitlyPrivacySecurityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_title") }
+  /// Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.
+  /// No one besides the chat members will be able to read messages. This may stop bots and connected platforms from working correctly.
+  /// We do not recommend enabling encryption for chats that anyone can find and join.
+  internal static var screenWitlySecurityEncryptionAlertDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_security_encryption_alert_description") }
+  /// %1$@ (%2$@) shared this message since you were not in the chat when it was sent.
+  internal static func screenWitlySecurityKeyForwardedKnownProfile(_ p1: Any, _ p2: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_security_key_forwarded_known_profile", String(describing: p1), String(describing: p2))
+  }
+  /// %1$@ shared this message since you were not in the chat when it was sent.
+  internal static func screenWitlySecurityKeyForwardedUnknownProfile(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_security_key_forwarded_unknown_profile", String(describing: p1))
+  }
+  /// Security and recovery
+  internal static var screenWitlySecurityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_security_title") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

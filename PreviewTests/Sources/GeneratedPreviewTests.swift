@@ -1650,6 +1650,20 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyPlatformViews() async throws {
+        for (index, preview) in WitlyPlatformViews_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyPlatformsScreen() async throws {
+        for (index, preview) in WitlyPlatformsScreen_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlySuggestionsBarView() async throws {
         for (index, preview) in WitlySuggestionsBarView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
