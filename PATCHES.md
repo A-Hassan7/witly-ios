@@ -218,6 +218,12 @@ Witly attaches primarily via `AppHooks` (Element's own fork-extension API, used 
 commercial/enterprise builds — actively maintained, not a deprecated path). Where a hook doesn't reach
 (confirmed case-by-case, not assumed), a minimal core seam is added above instead.
 
+## Account deletion flag (`WitlyAccountDeletionEnabled`)
+
+The Boolean is set to `true` in `ElementX/SupportingFiles/target.yml` and the tracked `Info.plist` for this
+release candidate; the runtime default stays `false` when the key is absent. Flag activation ships only after
+approved, coordinated web/backend verification. There is no legacy fallback.
+
 ## Sign-up provider release checklist (Apple / Microsoft / Passkey)
 
 The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple, Microsoft and Passkey as rows, but

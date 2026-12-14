@@ -84,6 +84,7 @@ targets:
         productionAppName: $(PRODUCTION_APP_NAME)
         isNightlyBuild: $(IS_NIGHTLY_BUILD)
         ITSAppUsesNonExemptEncryption: false
+        WitlyAccountDeletionEnabled: true
         WitlyAppleSignInEnabled: true
         NSUserActivityTypes: [INSendMessageIntent, INStartCallIntent]
         NSCameraUsageDescription: To take pictures or videos and send them as a message $(APP_DISPLAY_NAME) needs access to the camera.
