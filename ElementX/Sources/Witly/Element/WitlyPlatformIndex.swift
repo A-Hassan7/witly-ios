@@ -122,7 +122,7 @@ final class WitlyPlatformIndex {
             
             func addNext() {
                 guard let source = iterator.next() else { return }
-                group.addTask { (source.id, await source.loadEvidence()) }
+                group.addTask { await (source.id, source.loadEvidence()) }
             }
             
             for _ in 0..<max(1, maxConcurrent) {
@@ -158,6 +158,8 @@ final class WitlyPlatformIndex {
     }
     
     private nonisolated struct EmptyListing: WitlyPlatformRoomListing {
-        func rooms() -> [WitlyPlatformRoomSource] { [] }
+        func rooms() -> [WitlyPlatformRoomSource] {
+            []
+        }
     }
 }

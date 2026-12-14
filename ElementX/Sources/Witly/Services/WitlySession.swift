@@ -249,7 +249,9 @@ actor WitlySession {
         let identifier = persistence.identifier
         let (removed, epoch) = Self.epochs.withLock { table -> (Bool?, UInt64) in
             var epoch = table[identifier, default: 0]
-            if let expectedEpoch, expectedEpoch != epoch { return (nil, epoch) }
+            if let expectedEpoch, expectedEpoch != epoch {
+                return (nil, epoch)
+            }
             epoch += 1
             table[identifier] = epoch
             do {

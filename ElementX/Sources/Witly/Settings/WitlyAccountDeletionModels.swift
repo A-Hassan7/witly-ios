@@ -137,7 +137,9 @@ nonisolated enum WitlyAccountDeletionResponses {
     /// Maps the answer to `DELETE /account`. Only a 204 is success; anything that doesn't prove the
     /// request was rejected is reported as an uncertain outcome.
     static func deletionFailure(status: Int, data: Data) -> WitlyAccountDeletionError? {
-        if status == 204 { return nil }
+        if status == 204 {
+            return nil
+        }
         
         if let code = errorCode(in: data) {
             switch code {
@@ -160,8 +162,12 @@ nonisolated enum WitlyAccountDeletionResponses {
     
     static func errorCode(in data: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
-        if let code = object["code"] as? String { return code }
-        if let detail = object["detail"] as? [String: Any], let code = detail["code"] as? String { return code }
+        if let code = object["code"] as? String {
+            return code
+        }
+        if let detail = object["detail"] as? [String: Any], let code = detail["code"] as? String {
+            return code
+        }
         return nil
     }
     

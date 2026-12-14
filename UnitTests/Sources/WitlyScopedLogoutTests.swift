@@ -98,7 +98,7 @@ struct WitlyScopedLogoutTests {
     func expiredAccessTokenIsRefreshedBeforeRevocation() async throws {
         let harness = Harness()
         let rotated = harness.freshSession()
-        harness.stub.respond(path: Harness.tokenPath, status: 200, body: try JSONEncoder().encode(rotated))
+        try harness.stub.respond(path: Harness.tokenPath, status: 200, body: JSONEncoder().encode(rotated))
         harness.stub.respond(path: Harness.logoutPath, status: 204)
         let session = harness.makeSession()
         await session.establish(from: harness.freshSession(expiresIn: 0))
@@ -141,7 +141,7 @@ struct WitlyScopedLogoutTests {
     @Test
     func refreshFinishingAfterSignOutCannotRestoreCredentials() async throws {
         let harness = Harness()
-        harness.stub.respond(path: Harness.tokenPath, status: 200, body: try JSONEncoder().encode(harness.freshSession()), hold: true)
+        try harness.stub.respond(path: Harness.tokenPath, status: 200, body: JSONEncoder().encode(harness.freshSession()), hold: true)
         harness.stub.respond(path: Harness.logoutPath, status: 204)
         let refreshing = harness.makeSession()
         let signingOut = harness.makeSession()
@@ -306,7 +306,9 @@ private nonisolated struct StubTransport {
     
     func waitUntilRequested(path: String) async throws {
         for _ in 0..<500 {
-            if !requests(path: path).isEmpty { return }
+            if !requests(path: path).isEmpty {
+                return
+            }
             try await Task.sleep(for: .milliseconds(10))
         }
         throw URLError(.timedOut)

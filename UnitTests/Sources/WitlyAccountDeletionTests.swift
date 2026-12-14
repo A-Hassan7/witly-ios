@@ -374,7 +374,9 @@ private final class MockDeletionService: WitlyAccountDeletionServiceProtocol {
     
     func requestChallenge() async throws -> WitlyDeletionChallenge {
         challengeCalls += 1
-        if let challengeError { throw challengeError }
+        if let challengeError {
+            throw challengeError
+        }
         return try challengeResult.get()
     }
     
@@ -387,6 +389,8 @@ private final class MockDeletionService: WitlyAccountDeletionServiceProtocol {
     func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws {
         deleteCalls += 1
         lastDeletedChallengeID = challenge.challengeID
-        if let deleteError { throw deleteError }
+        if let deleteError {
+            throw deleteError
+        }
     }
 }

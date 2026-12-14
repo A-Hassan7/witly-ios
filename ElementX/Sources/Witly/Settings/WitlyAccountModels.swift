@@ -97,10 +97,10 @@ nonisolated struct WitlyAccountService: WitlyAccountServiceProtocol {
     }
     
     func identity() async throws -> WitlyAccountIdentity {
-        WitlyAccountIdentity(user: try await session.authenticatedUser())
+        try await WitlyAccountIdentity(user: session.authenticatedUser())
     }
     
     func credits() async throws -> WitlyCreditsState {
-        WitlyCreditsState(response: try await apiClient.getCredits())
+        try await WitlyCreditsState(response: apiClient.getCredits())
     }
 }

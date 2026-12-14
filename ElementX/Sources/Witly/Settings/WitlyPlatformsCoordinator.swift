@@ -89,11 +89,11 @@ final class WitlyPlatformsFlowCoordinator {
         }
         
         let connectCoordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
-                                                                                    matrixDeviceID: matrixDeviceID,
-                                                                                    prepareBridge: prepareBridge,
-                                                                                    prepareInstagramBridge: prepareInstagramBridge,
-                                                                                    diagnostics: diagnostics,
-                                                                                    initialPlatform: platform.connectPlatform))
+                                                                                     matrixDeviceID: matrixDeviceID,
+                                                                                     prepareBridge: prepareBridge,
+                                                                                     prepareInstagramBridge: prepareInstagramBridge,
+                                                                                     diagnostics: diagnostics,
+                                                                                     initialPlatform: platform.connectPlatform))
         connectCoordinator.actionsPublisher
             .sink { [weak self] _ in self?.navigationStackCoordinator.pop() }
             .store(in: &cancellables)

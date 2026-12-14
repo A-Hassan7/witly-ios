@@ -9,7 +9,9 @@ enum WitlyPlatform: CaseIterable, Identifiable, Equatable {
     case whatsapp
     case instagram
     
-    var id: Self { self }
+    var id: Self {
+        self
+    }
     
     var name: String {
         switch self {
@@ -105,7 +107,9 @@ struct WitlyPlatformRow: Equatable, Identifiable {
     var status: WitlyPlatformStatus = .checking
     var removal: WitlyPlatformRemoval = .idle
     
-    var id: WitlyPlatform { platform }
+    var id: WitlyPlatform {
+        platform
+    }
 }
 
 struct WitlyPlatformsViewState: BindableState {

@@ -264,7 +264,7 @@ class ClientProxy: ClientProxyProtocol {
             .eraseToAnyPublisher()
         platformIndex = WitlyPlatformIndex(listing: WitlyClientRoomListing(client: client),
                                            ownUserID: (try? client.userId()) ?? "",
-                                           signal: platformIndexSignal)        
+                                           signal: platformIndexSignal)
         syncServiceStateUpdateTaskHandle = createSyncServiceStateObserver(syncService)
         roomListStateUpdateTaskHandle = createRoomListServiceObserver(roomListService)
         roomListStateLoadingStateUpdateTaskHandle = createRoomListLoadingStateUpdateObserver(roomListService)

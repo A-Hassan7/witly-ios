@@ -62,7 +62,9 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
         do {
             (data, response) = try await urlSession.data(for: request)
         } catch {
-            if error is CancellationError || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                throw CancellationError()
+            }
             throw WitlyAccountDeletionError.networkUnavailable
         }
         guard let http = response as? HTTPURLResponse else { throw WitlyAccountDeletionError.unavailable }
@@ -142,9 +144,13 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
     }
     
     private static func reauthError(_ error: Error) -> WitlyAccountDeletionError {
-        if error is CancellationError { return .reauthCancelled }
+        if error is CancellationError {
+            return .reauthCancelled
+        }
         guard let authError = error as? SupabaseAuthError else { return .networkUnavailable }
-        if authError.status == -1, authError.message == "cancelled" { return .reauthCancelled }
+        if authError.status == -1, authError.message == "cancelled" {
+            return .reauthCancelled
+        }
         if authError.status == SupabaseAuthError.oauthCallbackTimeoutStatus || authError.status >= 500 {
             return .networkUnavailable
         }

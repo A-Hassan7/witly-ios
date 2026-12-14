@@ -341,20 +341,20 @@ class UserSessionScreenTests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment["UI_TESTS_SCREEN"] = UITestsScreenIdentifier.userSessionScreen.rawValue
         app.launch()
-
+        
         XCTAssertTrue(app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)].waitForExistence(timeout: 10.0))
         XCTAssertTrue(app.staticTexts["Witly"].firstMatch.waitForExistence(timeout: 5.0))
-
+        
         // Persistent chips: Element's visible filters plus Witly's platform chip.
         for label in ["Unread", "Favourites", "Groups", "Platforms"] {
             let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             XCTAssertTrue(chip.waitForExistence(timeout: 5.0), "Missing inbox chip: \(label)")
         }
-
+        
         XCTAssertFalse(app.buttons[A11yIdentifiers.homeScreen.startChat].exists)
         XCTAssertFalse(app.buttons[A11yIdentifiers.homeScreen.spaceFilters].exists)
     }
-
+    
     func testRoomCreation() {
         let app = Application.launch(.userSessionScreen)
         

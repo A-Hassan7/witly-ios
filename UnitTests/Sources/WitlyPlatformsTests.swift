@@ -129,7 +129,7 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func newestConcurrentLoadWins() async throws {
+    func newestConcurrentLoadWins() async {
         let service = FakePlatformsService(loads: [.init(delay: .milliseconds(200), result: .success([bridge("whatsapp")])),
                                                    .init(result: .success([]))])
         let viewModel = WitlyPlatformsViewModel(service: service)
@@ -248,7 +248,7 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func loadFinishingDuringRemovalDoesNotOverwriteThatRow() async throws {
+    func loadFinishingDuringRemovalDoesNotOverwriteThatRow() async {
         let service = FakePlatformsService(loads: [.init(result: .success([bridge("whatsapp"), bridge("instagram")])),
                                                    .init(delay: .milliseconds(100), result: .success([bridge("whatsapp", remote: "LOGGED_OUT"), bridge("instagram", remote: "LOGGED_OUT")]))],
                                            removals: [.success(.queued)])

@@ -141,8 +141,13 @@ private struct WitlyPlatformRowView: View {
 // MARK: - Previews
 
 private nonisolated struct PreviewService: WitlyPlatformsService {
-    func bridges() async throws -> [BridgeStatusResponse] { [] }
-    func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome { .completed }
+    func bridges() async throws -> [BridgeStatusResponse] {
+        []
+    }
+    
+    func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
+        .completed
+    }
 }
 
 struct WitlyPlatformsScreen_Previews: PreviewProvider, TestablePreview {

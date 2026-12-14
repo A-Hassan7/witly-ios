@@ -169,7 +169,9 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
     func submitReauthentication() async {
         guard let method = state.selectedMethod, challengeIsLive() else { return }
         let secret = state.bindings.secret
-        if !method.isOAuth, secret.isEmpty { return }
+        if !method.isOAuth, secret.isEmpty {
+            return
+        }
         
         state.isWorking = true
         state.failure = nil
