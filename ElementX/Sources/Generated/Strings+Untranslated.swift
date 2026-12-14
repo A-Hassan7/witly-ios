@@ -12,6 +12,12 @@ import Foundation
 internal nonisolated enum UntranslatedL10n {
   /// Search
   internal static var screenHomeTabSearch: String { return UntranslatedL10n.tr("Untranslated", "screen_home_tab_search") }
+  /// Groups
+  internal static var screenRoomlistFilterGroups: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_filter_groups") }
+  /// Witly
+  internal static var screenRoomlistMainTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_main_title") }
+  /// Search chats
+  internal static var screenRoomlistSearchPrompt: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_search_prompt") }
   /// Search for chats and messages
   internal static var screenSearchEmptyStateMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_search_empty_state_message") }
   /// Start searching...
