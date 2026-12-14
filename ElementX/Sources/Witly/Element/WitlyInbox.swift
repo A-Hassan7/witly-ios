@@ -8,7 +8,8 @@ import Foundation
 /// Customer-visible inbox chrome decisions (Phase 1 UX v0.5). Each flag only hides a surface; the
 /// underlying coordinators, view actions and room-list filters stay in place so they can come back.
 ///
-/// Platform classification, badges and multi-select are intentionally not here: they ship in the next slice.
+/// Platform provenance, badges and the platform filter live in `WitlyPlatformIdentity`, `WitlyPlatformIndex`,
+/// `WitlyInboxFilter` and `WitlyPlatformViews`.
 /// Everything here is read from main-actor UI code, so it keeps the target's default isolation
 /// (it references `RoomListFilter`, which is main-actor by default).
 enum WitlyInbox {

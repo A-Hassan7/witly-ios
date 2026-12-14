@@ -62,6 +62,8 @@ class ClientProxy: ClientProxyProtocol {
     
     private(set) var staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol
     
+    let platformIndex: WitlyPlatformIndex
+    
     let notificationSettings: NotificationSettingsProxyProtocol
     
     let secureBackupController: SecureBackupControllerProtocol
@@ -253,6 +255,16 @@ class ClientProxy: ClientProxyProtocol {
         staticRoomSummaryProvider = configuredAppService.staticRoomSummaryProvider
         eventStringBuilder = configuredAppService.eventStringBuilder
         
+        let platformIndexSignal = staticRoomSummaryProvider.statePublisher
+            .combineLatest(staticRoomSummaryProvider.roomListPublisher)
+            .map { state, summaries in
+                WitlyPlatformIndexSignal(isRoomListLoaded: state.isLoaded,
+                                         platforms: Dictionary(summaries.map { ($0.id, $0.platform) }, uniquingKeysWith: { first, _ in first }))
+            }
+            .eraseToAnyPublisher()
+        platformIndex = WitlyPlatformIndex(listing: WitlyClientRoomListing(client: client),
+                                           ownUserID: (try? client.userId()) ?? "",
+                                           signal: platformIndexSignal)        
         syncServiceStateUpdateTaskHandle = createSyncServiceStateObserver(syncService)
         roomListStateUpdateTaskHandle = createRoomListServiceObserver(roomListService)
         roomListStateLoadingStateUpdateTaskHandle = createRoomListLoadingStateUpdateObserver(roomListService)

@@ -113,6 +113,9 @@ struct HomeScreenViewState: BindableState {
     var shouldShowSpaceFilters = false
     var selectedSpaceFilter: SpaceServiceFilter?
     
+    /// Witly: how complete the platform index behind the platform filter currently is.
+    var platformIndexStatus: WitlyPlatformIndexSnapshot.Status = .indexing
+    
     /// Inline room list search is disabled when the dedicated global search tab is shown instead (see `UserSessionFlowCoordinator`).
     var isRoomListSearchEnabled = true
     
@@ -139,7 +142,7 @@ struct HomeScreenViewState: BindableState {
     
     var shouldShowEmptyFilterState: Bool {
         !bindings.isSearchFieldFocused &&
-            (bindings.filtersState.isFiltering || selectedSpaceFilter != nil) &&
+            (bindings.filtersState.isFiltering || selectedSpaceFilter != nil || !bindings.selectedPlatforms.isEmpty) &&
             visibleRooms.isEmpty
     }
     
@@ -154,6 +157,8 @@ struct HomeScreenViewState: BindableState {
 
 struct HomeScreenViewStateBindings {
     var filtersState: RoomListFiltersState
+    /// Witly: platforms selected in the inbox filter; any of them matches (OR), combined with the chips (AND).
+    var selectedPlatforms: Set<WitlyPlatformIdentity> = []
     var searchQuery = ""
     var isSearchFieldFocused = false
     
@@ -225,6 +230,9 @@ struct HomeScreenRoom: Identifiable, Equatable {
     let canonicalAlias: String?
     
     let isTombstoned: Bool
+    
+    /// Witly: locally proven bridge platform, `unknown` is never labelled.
+    var platform: WitlyPlatformIdentity = .unknown
     
     var displayedLastMessage: AttributedString? {
         if isTombstoned {
@@ -305,7 +313,8 @@ extension HomeScreenRoom {
                   avatar: summary.avatar,
                   statusEmoji: summary.statusEmoji,
                   canonicalAlias: summary.canonicalAlias,
-                  isTombstoned: summary.isTombstoned)
+                  isTombstoned: summary.isTombstoned,
+                  platform: summary.platform)
     }
 }
 

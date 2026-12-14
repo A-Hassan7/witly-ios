@@ -39,6 +39,8 @@ struct HomeScreenRoomCell: View {
             }
             .padding(.horizontal, horizontalInsets)
             .accessibilityElement(children: .combine)
+            // Unknown platforms stay unlabelled.
+            .accessibilityValue(room.platform.displayName ?? "")
         }
         .buttonStyle(HomeScreenRoomCellButtonStyle(isSelected: isSelected))
         .accessibilityIdentifier(A11yIdentifiers.homeScreen.roomName(room.name))
@@ -53,6 +55,10 @@ struct HomeScreenRoomCell: View {
                             mediaProvider: mediaProvider)
                 .dynamicTypeSize(dynamicTypeSize < .accessibility1 ? dynamicTypeSize : .accessibility1)
                 .accessibilityHidden(true)
+                .overlay(alignment: .bottomTrailing) {
+                    WitlyPlatformBadge(platform: room.platform)
+                        .offset(x: 3, y: 3)
+                }
         }
     }
     

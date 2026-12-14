@@ -87,6 +87,32 @@ final class RoomSummaryProviderTests {
         #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == .all(filters: [.all(filters: [.favourite, .joined])] + baseFilters + [.identifiers(identifiers: ["SomeRoom"])]))
     }
     
+    @Test
+    func emptyRoomIdentifierSetMatchesNothing() async {
+        setup()
+        await Task.yield()
+        
+        roomSummaryProvider.setFilter(.rooms(roomsIDs: [], filters: []))
+        await Task.yield()
+        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == RoomListEntriesDynamicFilterKind.none)
+        
+        roomSummaryProvider.setFilter(.searchInRooms(query: "Alice", roomsIDs: []))
+        await Task.yield()
+        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == RoomListEntriesDynamicFilterKind.none)
+    }
+    
+    @Test
+    func searchInRoomsKeepsFuzzySearchAndIdentifiers() async {
+        setup()
+        await Task.yield()
+        
+        roomSummaryProvider.setFilter(.searchInRooms(query: "Alice", roomsIDs: ["SomeRoom"]))
+        await Task.yield()
+        
+        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last ==
+            .all(filters: [.fuzzyMatchRoomName(pattern: "Alice"), .identifiers(identifiers: ["SomeRoom"])] + baseFilters))
+    }
+    
     // MARK: - Helpers
     
     private func setup(isLowPriorityFilterEnabled: Bool = false) {

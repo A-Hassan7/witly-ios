@@ -14,6 +14,10 @@ struct RoomListFiltersView: View {
     @Binding var state: RoomListFiltersState
     /// Opt-in chip policy; every filter is shown by default.
     var isFilterVisible: (RoomListFilter) -> Bool = { _ in true }
+    /// Witly: an extra chip appended to the row, and whether it should enable the clear button.
+    var trailingChip: AnyView?
+    var hasTrailingSelection = false
+    var clearTrailingSelection: () -> Void = { }
     @Namespace private var namespace
     
     private var visibleActiveFilters: [RoomListFilter] {
@@ -40,7 +44,7 @@ struct RoomListFiltersView: View {
                         .id(leadingID)
                     
                     HStack(spacing: 8) {
-                        if state.isFiltering {
+                        if state.isFiltering || hasTrailingSelection {
                             clearButton(scrollViewProxy: proxy)
                         }
                         
@@ -56,6 +60,8 @@ struct RoomListFiltersView: View {
                                                isActive: getBinding(for: filter, scrollViewProxy: proxy))
                                 .matchedGeometryEffect(id: filter.id, in: namespace)
                         }
+                        
+                        trailingChip
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, macScrollBarPadding)
@@ -71,6 +77,7 @@ struct RoomListFiltersView: View {
         Button {
             withAnimation(.easeInOut(duration: 0.2).disabledDuringTests()) {
                 state.clearFilters()
+                clearTrailingSelection()
                 scrollViewProxy.scrollTo(leadingID, anchor: .leading)
             }
         } label: {

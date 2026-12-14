@@ -59,6 +59,7 @@ extension ClientProxyMock {
         roomSummaryProvider = configuration.roomSummaryProvider
         alternateRoomSummaryProvider = RoomSummaryProviderMock(.init())
         staticRoomSummaryProvider = RoomSummaryProviderMock(.init())
+        platformIndex = .inert()
         
         roomDirectorySearchProxyReturnValue = configuration.roomDirectorySearchProxy
         

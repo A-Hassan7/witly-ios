@@ -155,6 +155,9 @@ protocol ClientProxyProtocol: AnyObject {
     /// Used for listing rooms, can't be filtered nor its state observed
     var staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol { get }
     
+    /// Witly: complete local index of which rooms belong to which bridged platform.
+    var platformIndex: WitlyPlatformIndex { get }
+    
     var roomsToAwait: Set<String> { get set }
     
     var notificationSettings: NotificationSettingsProxyProtocol { get }

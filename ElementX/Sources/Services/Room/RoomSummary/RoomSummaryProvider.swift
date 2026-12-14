@@ -166,7 +166,23 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                     [.normalizedMatchRoomName(pattern: query)] + baseFilter
                 }
             _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .all(filters: filters))
+        case .searchInRooms(let query, let roomIDs):
+            guard !roomIDs.isEmpty else {
+                _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .none)
+                return
+            }
+            
+            let searchFilter: RoomListEntriesDynamicFilterKind =
+                appSettings.fuzzyRoomListSearchEnabled ? .fuzzyMatchRoomName(pattern: query) : .normalizedMatchRoomName(pattern: query)
+            let filters = [searchFilter, .identifiers(identifiers: Array(roomIDs))] + baseFilter
+            _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .all(filters: filters))
         case .rooms(let roomIDs, let filters):
+            // An explicit empty ID set must match nothing, never everything.
+            guard !roomIDs.isEmpty else {
+                _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .none)
+                return
+            }
+            
             var rustFilters = filters.map(\.rustFilter) + baseFilter
             
             rustFilters.append(.identifiers(identifiers: Array(roomIDs)))
@@ -410,7 +426,11 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            activeCallIntent: activeCallIntent.map { .init(rustCallIntent: $0) },
                            isMarkedUnread: roomInfo.isMarkedUnread,
                            isFavourite: roomInfo.isFavourite,
-                           isTombstoned: roomInfo.successorRoom != nil)
+                           isTombstoned: roomInfo.successorRoom != nil,
+                           platform: .classify(creators: roomInfo.creators ?? [],
+                                               serviceMembers: roomInfo.serviceMembers,
+                                               isSpace: roomInfo.isSpace,
+                                               ownUserID: room.ownUserId()))
     }
     
     private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary],

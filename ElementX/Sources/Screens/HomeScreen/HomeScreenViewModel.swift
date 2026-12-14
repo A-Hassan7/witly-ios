@@ -175,15 +175,30 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         let isSearchFieldFocused = context.$viewState.map(\.bindings.isSearchFieldFocused)
         let searchQuery = context.$viewState.map(\.bindings.searchQuery)
         let activeFilters = context.$viewState.map(\.bindings.filtersState.activeFilters)
+        let selectedPlatforms = context.$viewState.map(\.bindings.selectedPlatforms)
         isSearchFieldFocused
             .combineLatest(searchQuery, activeFilters, spaceFilterSubject)
-            .removeDuplicates { $0 == $1 }
-            .sink { [weak self] isSearchFieldFocused, _, _, _ in
+            .combineLatest(selectedPlatforms)
+            .removeDuplicates { $0.0 == $1.0 && $0.1 == $1.1 }
+            .sink { [weak self] filterInputs, _ in
                 guard let self else { return }
+                let isSearchFieldFocused = filterInputs.0
                 // isSearchFieldFocused` is sometimes turning to true after cancelling the search. So to be extra sure we are updating the values correctly we read them directly in the next run loop, and we add a small delay if the value has changed
                 let delay = isSearchFieldFocused == self.context.viewState.bindings.isSearchFieldFocused ? 0.0 : 0.05
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     self.updateFilter()
+                }
+            }
+            .store(in: &cancellables)
+        
+        userSession.clientProxy.platformIndex.snapshotPublisher
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] snapshot in
+                guard let self else { return }
+                state.platformIndexStatus = snapshot.status
+                if !state.bindings.selectedPlatforms.isEmpty {
+                    updateFilter()
                 }
             }
             .store(in: &cancellables)
@@ -314,16 +329,11 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         if state.shouldHideRoomList {
             roomSummaryProvider?.setFilter(.excludeAll)
         } else {
-            if state.bindings.isSearchFieldFocused {
-                roomSummaryProvider?.setFilter(.search(query: state.bindings.searchQuery))
-            } else {
-                if let spaceFilter = spaceFilterSubject.value {
-                    roomSummaryProvider?.setFilter(.rooms(roomsIDs: spaceFilter.descendants,
-                                                          filters: state.bindings.filtersState.activeFilters.set))
-                } else {
-                    roomSummaryProvider?.setFilter(.all(filters: state.bindings.filtersState.activeFilters.set))
-                }
-            }
+            roomSummaryProvider?.setFilter(WitlyInboxFilter.providerFilter(searchQuery: state.bindings.isSearchFieldFocused ? state.bindings.searchQuery : nil,
+                                                                           chips: state.bindings.filtersState.activeFilters.set,
+                                                                           spaceRoomIDs: spaceFilterSubject.value?.descendants,
+                                                                           platforms: state.bindings.selectedPlatforms,
+                                                                           index: userSession.clientProxy.platformIndex.snapshotPublisher.value))
         }
     }
     

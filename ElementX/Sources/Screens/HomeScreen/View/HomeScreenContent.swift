@@ -116,7 +116,19 @@ struct HomeScreenContent: View {
         if context.viewState.shouldShowFilters || context.viewState.shouldShowBanner {
             VStack(spacing: 0) {
                 if context.viewState.shouldShowFilters {
-                    RoomListFiltersView(state: $context.filtersState, isFilterVisible: WitlyInbox.isFilterVisible)
+                    RoomListFiltersView(state: $context.filtersState,
+                                        isFilterVisible: WitlyInbox.isFilterVisible,
+                                        trailingChip: AnyView(WitlyPlatformFilterChip(selection: $context.selectedPlatforms,
+                                                                                      status: context.viewState.platformIndexStatus)),
+                                        hasTrailingSelection: !context.selectedPlatforms.isEmpty,
+                                        clearTrailingSelection: { context.selectedPlatforms = [] })
+                    
+                    if !context.selectedPlatforms.isEmpty, context.viewState.platformIndexStatus != .ready {
+                        WitlyPlatformIndexStatusView(status: context.viewState.platformIndexStatus)
+                            .padding(.horizontal, 16)
+                            .padding(.bottom, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
                 
                 if case let .show(state) = context.viewState.securityBannerMode {

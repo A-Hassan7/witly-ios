@@ -42,6 +42,8 @@ enum RoomSummaryProviderFilter: Equatable {
     case all(filters: Set<RoomListFilter>)
     /// Include only rooms from the given that satisfy the given filters
     case rooms(roomsIDs: Set<String>, filters: Set<RoomListFilter>)
+    /// Like `search` but limited to the given rooms. An empty set matches nothing.
+    case searchInRooms(query: String, roomsIDs: Set<String>)
 }
 
 // sourcery: AutoMockable

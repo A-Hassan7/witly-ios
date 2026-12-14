@@ -2343,6 +2343,11 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
         set(value) { underlyingStaticRoomSummaryProvider = value }
     }
     nonisolated(unsafe) var underlyingStaticRoomSummaryProvider: StaticRoomSummaryProviderProtocol!
+    var platformIndex: WitlyPlatformIndex {
+        get { return underlyingPlatformIndex }
+        set(value) { underlyingPlatformIndex = value }
+    }
+    nonisolated(unsafe) var underlyingPlatformIndex: WitlyPlatformIndex!
     var roomsToAwait: Set<String> {
         get { return underlyingRoomsToAwait }
         set(value) { underlyingRoomsToAwait = value }

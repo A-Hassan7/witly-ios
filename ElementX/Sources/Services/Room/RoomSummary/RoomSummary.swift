@@ -56,6 +56,9 @@ nonisolated struct RoomSummary {
     let isFavourite: Bool
     let isTombstoned: Bool
     
+    /// Witly: locally proven bridge platform. Defaulted so existing initialisers keep compiling.
+    var platform: WitlyPlatformIdentity = .unknown
+    
     var hasUnreadMessages: Bool {
         unreadMessagesCount > 0
     }
