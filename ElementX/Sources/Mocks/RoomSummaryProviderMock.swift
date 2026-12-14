@@ -51,6 +51,14 @@ extension RoomSummaryProviderMock {
                 }
                 
                 roomListSubject.send(rooms)
+            case let .searchInRooms(query, roomsIDs):
+                var rooms = initialRooms.filter { roomsIDs.contains($0.id) }
+                
+                if !query.isEmpty {
+                    rooms = rooms.filter { $0.name.localizedCaseInsensitiveContains(query) }
+                }
+                
+                roomListSubject.send(rooms)
             case let .rooms(_, filters), let .all(filters):
                 var rooms = initialRooms
                 
