@@ -24,6 +24,22 @@ nonisolated struct SupabaseUser: Sendable, Codable {
     let id: String
     let email: String?
     let phone: String?
+    // Optional so sessions decoded from older payloads and existing call sites are unaffected.
+    var emailConfirmedAt: String?
+    var phoneConfirmedAt: String?
+    var appMetadata: SupabaseAppMetadata?
+    
+    enum CodingKeys: String, CodingKey {
+        case id, email, phone
+        case emailConfirmedAt = "email_confirmed_at"
+        case phoneConfirmedAt = "phone_confirmed_at"
+        case appMetadata = "app_metadata"
+    }
+}
+
+nonisolated struct SupabaseAppMetadata: Sendable, Codable, Equatable {
+    let provider: String?
+    let providers: [String]?
 }
 
 /// Carries the HTTP status so callers can distinguish a definitive rejection (400/401 — the session
@@ -33,6 +49,15 @@ nonisolated struct SupabaseAuthError: Error, Sendable {
     
     let message: String
     let status: Int
+    /// GoTrue's machine-readable `error_code`, when the response carried one.
+    var errorCode: String?
+    
+    /// Documented GoTrue codes proving the session (or its refresh token) no longer exists, as opposed
+    /// to a generic 401/403/404 from a proxy, gateway or misconfiguration.
+    var provesSessionIsGone: Bool {
+        guard let errorCode else { return false }
+        return ["session_not_found", "refresh_token_not_found", "refresh_token_already_used"].contains(errorCode)
+    }
 }
 
 /// Result of an email + password sign-up attempt. See `SupabaseAuthService.signUpWithPassword`.
@@ -44,21 +69,38 @@ nonisolated enum SupabaseSignUpOutcome: Sendable {
     case confirmationRequired
 }
 
+/// Result of revoking the *current* Supabase session server-side.
+nonisolated enum SupabaseRevocationResult: Sendable, Equatable {
+    /// GoTrue confirmed (2xx) the session was revoked.
+    case revoked
+    /// GoTrue rejected the access token (401/403/404): the session no longer exists or was already revoked.
+    case alreadyInvalid
+    /// Transport failure, timeout or server error: revocation is unconfirmed.
+    case failed
+}
+
 /// Thin wrappers around the Supabase Auth REST API (no Supabase SDK), ported 1:1 from the web fork's
 /// `supabaseAuth.ts`. Google OAuth is handled separately by `SupabaseOAuthSession`
 /// (`ASWebAuthenticationSession`); this type covers email/phone OTP + the token lifecycle.
 nonisolated struct SupabaseAuthService: Sendable {
     private let urlSession: URLSession
+    private let baseURLOverride: String?
+    private let apiKeyOverride: String?
     private var baseURL: String {
-        WitlyConfig.supabaseURL
+        baseURLOverride ?? WitlyConfig.supabaseURL
     }
     
     private var apiKey: String {
-        WitlyConfig.supabaseKey
+        apiKeyOverride ?? WitlyConfig.supabaseKey
     }
     
-    init(urlSession: URLSession = .shared) {
+    /// Upper bound for the revocation call so an offline logout never hangs the UI.
+    static let revocationTimeout: TimeInterval = 10
+    
+    init(urlSession: URLSession = .shared, baseURL: String? = nil, apiKey: String? = nil) {
         self.urlSession = urlSession
+        baseURLOverride = baseURL
+        apiKeyOverride = apiKey
     }
     
     // MARK: - Token lifecycle
@@ -139,12 +181,26 @@ nonisolated struct SupabaseAuthService: Sendable {
     
     // MARK: - Sign out
     
-    func signOut(accessToken: String) async {
-        var request = URLRequest(url: url("/auth/v1/logout"))
+    /// Revokes only the session identified by `accessToken` (`POST /auth/v1/logout?scope=local`).
+    /// GoTrue's default scope is `global` (every session of the user), so the scope is always explicit
+    /// here; `global` and `others` are deliberately not exposed.
+    func revokeCurrentSession(accessToken: String) async -> SupabaseRevocationResult {
+        var request = URLRequest(url: url("/auth/v1/logout?scope=local"))
         request.httpMethod = "POST"
+        request.timeoutInterval = Self.revocationTimeout
         applyHeaders(&request)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        _ = try? await urlSession.data(for: request)
+        
+        guard let (data, response) = try? await urlSession.data(for: request),
+              let http = response as? HTTPURLResponse else {
+            return .failed
+        }
+        if (200..<300).contains(http.statusCode) {
+            return .revoked
+        }
+        // A bare 401/403/404 is ambiguous (gateway, proxy, bad key, expired JWT); only GoTrue's own
+        // error code proves the session is already gone.
+        return errorCode(in: data) == "session_not_found" ? .alreadyInvalid : .failed
     }
     
     // MARK: - Request helpers
@@ -196,8 +252,14 @@ nonisolated struct SupabaseAuthService: Sendable {
             throw SupabaseAuthError(message: "No HTTP response", status: -1)
         }
         guard (200..<300).contains(http.statusCode) else {
-            throw SupabaseAuthError(message: extractError(data, fallback: "\(http.statusCode)"), status: http.statusCode)
+            throw SupabaseAuthError(message: extractError(data, fallback: "\(http.statusCode)"),
+                                    status: http.statusCode,
+                                    errorCode: errorCode(in: data))
         }
+    }
+    
+    private func errorCode(in data: Data) -> String? {
+        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error_code"] as? String
     }
     
     private func extractError(_ data: Data, fallback: String) -> String {

@@ -17,15 +17,11 @@ struct UserDetailsEditScreen: View {
         Form {
             Section {
                 avatar
-            } footer: {
-                Text(context.viewState.currentUserProfile.id)
-                    .frame(maxWidth: .infinity)
-                    .font(.compound.bodyLG)
-                    .foregroundColor(.compound.textPrimary)
-                    .padding(.bottom, 16)
             }
             
             nameSection
+            
+            WitlyProfileIdentitySection() // WITLY SEAM (profile-identity): verified read-only identity replaces the Matrix ID footer.
         }
         .compoundList()
         .scrollDismissesKeyboard(.immediately)

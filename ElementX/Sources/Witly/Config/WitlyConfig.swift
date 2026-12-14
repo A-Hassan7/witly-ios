@@ -44,6 +44,15 @@ nonisolated enum WitlyConfig {
         plistBool("WitlyMicrosoftSignInEnabled")
     }
     
+    // MARK: - Account deletion capability
+    
+    /// Whether the account-deletion backend (`/account/deletion-challenge`, `DELETE /account`) is
+    /// deployed. Absent by default: the in-app delete flow stays unavailable until a build opts in
+    /// with the `WitlyAccountDeletionEnabled` Boolean Info.plist key.
+    static var isAccountDeletionEnabled: Bool {
+        plistBool("WitlyAccountDeletionEnabled")
+    }
+    
     // MARK: - Dev fallbacks (Simulator-first; overridden by Info.plist in prod)
     
     // The backend API base for local dev. Points at the deployed control plane; override via

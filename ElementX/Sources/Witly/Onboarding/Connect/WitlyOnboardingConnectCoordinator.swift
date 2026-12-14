@@ -13,6 +13,8 @@ struct WitlyOnboardingConnectCoordinatorParameters {
     var prepareInstagramBridge: (@Sendable () async throws -> Void)?
     var instagramLogin: WitlyInstagramLogin?
     var diagnostics: WitlyDiagnosticsReporter = .unavailable
+    /// When set, the picker is skipped and this platform's login starts straight away.
+    var initialPlatform: WitlyConnectPlatform?
 }
 
 enum WitlyOnboardingConnectCoordinatorAction {
@@ -37,7 +39,8 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
                                                     prepareBridge: parameters.prepareBridge,
                                                     prepareInstagramBridge: parameters.prepareInstagramBridge,
                                                     instagramLogin: parameters.instagramLogin,
-                                                    diagnostics: parameters.diagnostics)
+                                                    diagnostics: parameters.diagnostics,
+                                                    initialPlatform: parameters.initialPlatform)
     }
     
     func start() {

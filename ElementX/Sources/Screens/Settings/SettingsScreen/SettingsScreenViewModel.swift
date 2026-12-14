@@ -23,7 +23,8 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
     }
     
     init(userSession: UserSessionProtocol, appSettings: AppSettings, isBugReportServiceEnabled: Bool,
-         isInSecondaryWindow: Bool, userIndicatorController: UserIndicatorControllerProtocol) {
+         isInSecondaryWindow: Bool, userIndicatorController: UserIndicatorControllerProtocol,
+         witlyAccountService: WitlyAccountServiceProtocol? = nil) {
         self.appSettings = appSettings
         clientProxy = userSession.clientProxy
         self.userIndicatorController = userIndicatorController
@@ -94,6 +95,11 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
         Task {
             await state.accountProfileURL = userSession.clientProxy.accountURL(action: .profile)
         }
+        
+        if let witlyAccountService {
+            // A failed lookup leaves the identity blank rather than guessing one.
+            Task { state.witlyIdentity = try? await witlyAccountService.identity() }
+        }
     }
     
     override func process(viewAction: SettingsScreenViewAction) {
@@ -146,6 +152,12 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.developerOptions)
         case .witlyPlatforms:
             actionsSubject.send(.witlyPlatforms)
+        case .witlyPrivacySecurity:
+            actionsSubject.send(.witlyPrivacySecurity)
+        case .witlyPreferences:
+            actionsSubject.send(.witlyPreferences)
+        case .witlyAccountManagement:
+            actionsSubject.send(.witlyAccountManagement)
         case .deactivateAccount:
             actionsSubject.send(.deactivateAccount)
         }

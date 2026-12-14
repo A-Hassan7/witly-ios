@@ -26,6 +26,11 @@ struct SettingsScreen: View {
                 userStatusSection
             }
             
+            // WITLY SEAM: Account management, then Connected platforms directly beneath it.
+            accountManagementSection
+            
+            witlyConnectedSection
+            
             if !shouldHideManageAccountSection {
                 manageAccountSection
             }
@@ -33,8 +38,6 @@ struct SettingsScreen: View {
             manageMyAppSection
             
             generalSection
-            
-            signOutSection
             
             if context.viewState.showDeveloperOptions {
                 developerOptionsSection
@@ -80,9 +83,21 @@ struct SettingsScreen: View {
                             .font(.compound.headingMD)
                             .foregroundColor(.compound.textPrimary)
                             
-                            Text(context.viewState.userProfile.id)
-                                .font(.compound.bodySM)
-                                .foregroundColor(.compound.textSecondary)
+                            // WITLY SEAM (account): verified sign-up identity only, never the Matrix ID.
+                            if let contact = context.viewState.witlyIdentity?.primaryContact {
+                                Text(contact)
+                                    .font(.compound.bodySM)
+                                    .foregroundColor(.compound.textSecondary)
+                            }
+                            
+                            if let provider = context.viewState.witlyIdentity?.provider {
+                                Text(provider.displayName)
+                                    .font(.compound.bodyXS)
+                                    .foregroundColor(.compound.textSecondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 2)
+                                    .background(Color.compound.bgSubtleSecondary, in: Capsule())
+                            }
                         }
                         
                         Spacer()
@@ -96,6 +111,18 @@ struct SettingsScreen: View {
         }
     }
     
+    private var accountManagementSection: some View {
+        Section {
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyAccountTitle,
+                                    description: UntranslatedL10n.screenWitlyAccountSubtitle,
+                                    icon: \.userProfile),
+                    kind: .navigationLink {
+                        context.send(viewAction: .witlyAccountManagement)
+                    })
+                    .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.settingsRow)
+        }
+    }
+    
     private var userStatusSection: some View {
         Section {
             SettingsScreenUserStatusRow(mode: context.viewState.userStatusRowMode) { action in
@@ -106,6 +133,14 @@ struct SettingsScreen: View {
     
     private var manageMyAppSection: some View {
         Section {
+            // WITLY SEAM (preferences): Appearance lives here, see PATCHES.md.
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPreferencesTitle,
+                                    icon: \.settings),
+                    kind: .navigationLink {
+                        context.send(viewAction: .witlyPreferences)
+                    })
+                    .accessibilityIdentifier(WitlyPreferencesA11yIdentifiers.settingsRow)
+            
             ListRow(label: .default(title: L10n.screenNotificationSettingsTitle,
                                     icon: \.notifications),
                     kind: .navigationLink {
@@ -113,24 +148,15 @@ struct SettingsScreen: View {
                     })
                     .accessibilityIdentifier(A11yIdentifiers.settingsScreen.notifications)
             
-            ListRow(label: .default(title: L10n.commonScreenLock,
+            // WITLY SEAM: replaces the Screen lock / Encryption rows, see PATCHES.md.
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPrivacySecurityTitle,
                                     icon: \.lock),
+                    details: context.viewState.securitySectionMode == .secureBackup && context.viewState.showSecuritySectionBadge
+                        ? .icon(securitySectionBadge) : nil,
                     kind: .navigationLink {
-                        context.send(viewAction: .appLock)
+                        context.send(viewAction: .witlyPrivacySecurity)
                     })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.screenLock)
-            
-            switch context.viewState.securitySectionMode {
-            case .secureBackup:
-                ListRow(label: .default(title: L10n.commonEncryption,
-                                        icon: \.key),
-                        details: context.viewState.showSecuritySectionBadge
-                            ? .icon(securitySectionBadge) : nil,
-                        kind: .navigationLink { context.send(viewAction: .secureBackup) })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.secureBackup)
-            default:
-                EmptyView()
-            }
+                    .accessibilityIdentifier(WitlyPrivacySecurityA11yIdentifiers.settingsRow)
         }
     }
     
@@ -166,19 +192,6 @@ struct SettingsScreen: View {
     
     private var generalSection: some View {
         Section {
-            ListRow(label: .default(title: L10n.commonAdvancedSettings,
-                                    icon: \.settings),
-                    kind: .navigationLink {
-                        context.send(viewAction: .advancedSettings)
-                    })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.advancedSettings)
-            
-            ListRow(label: .default(title: L10n.screenAdvancedSettingsLabs,
-                                    icon: \.labs),
-                    kind: .navigationLink {
-                        context.send(viewAction: .labs)
-                    })
-            
             ListRow(label: .default(title: L10n.commonAbout,
                                     icon: \.info),
                     kind: .navigationLink {
@@ -194,36 +207,6 @@ struct SettingsScreen: View {
                         })
                         .accessibilityIdentifier(A11yIdentifiers.settingsScreen.reportBug)
             }
-            
-            if context.viewState.showAnalyticsSettings {
-                ListRow(label: .default(title: L10n.commonAnalytics,
-                                        icon: \.chart),
-                        kind: .navigationLink {
-                            context.send(viewAction: .analytics)
-                        })
-                        .accessibilityIdentifier(A11yIdentifiers.settingsScreen.analytics)
-            }
-        }
-    }
-    
-    private var signOutSection: some View {
-        Section {
-            ListRow(label: .action(title: L10n.screenSignoutPreferenceItem,
-                                   icon: \.close,
-                                   role: .destructive),
-                    kind: .button {
-                        context.send(viewAction: .logout)
-                    })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.logout)
-            
-            if context.viewState.showAccountDeactivation {
-                ListRow(label: .action(title: L10n.actionDeleteAccount,
-                                       icon: \.delete,
-                                       role: .destructive),
-                        kind: .navigationLink {
-                            context.send(viewAction: .deactivateAccount)
-                        })
-            }
         } footer: {
             if !context.viewState.showDeveloperOptions {
                 versionSection
@@ -231,15 +214,32 @@ struct SettingsScreen: View {
         }
     }
     
-    private var developerOptionsSection: some View {
+    // WITLY SEAM: directly under Account management.
+    private var witlyConnectedSection: some View {
         Section {
-            // WITLY SEAM (temporary): multi-platform testing entry, see PATCHES.md.
-            ListRow(label: .default(title: "Platforms",
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle,
                                     icon: \.chatSolid),
                     kind: .navigationLink {
                         context.send(viewAction: .witlyPlatforms)
                     })
-                    .accessibilityIdentifier("witlyPlatformsRow")
+                    .accessibilityIdentifier("witlyConnectedRow")
+        }
+    }
+    
+    private var developerOptionsSection: some View {
+        Section {
+            ListRow(label: .default(title: L10n.commonAdvancedSettings,
+                                    icon: \.settings),
+                    kind: .navigationLink {
+                        context.send(viewAction: .advancedSettings)
+                    })
+                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.advancedSettings)
+            
+            ListRow(label: .default(title: L10n.screenAdvancedSettingsLabs,
+                                    icon: \.labs),
+                    kind: .navigationLink {
+                        context.send(viewAction: .labs)
+                    })
             
             ListRow(label: .default(title: L10n.commonDeveloperOptions,
                                     icon: \.code),

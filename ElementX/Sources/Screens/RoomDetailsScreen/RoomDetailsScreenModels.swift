@@ -197,14 +197,14 @@ struct LeaveRoomAlertItem: AlertProtocol {
     let cancelTitle = L10n.actionCancel
     
     var title: String {
-        isDM ? L10n.actionLeaveConversation : L10n.actionLeaveRoom
+        isDM ? L10n.actionLeaveConversation : UntranslatedL10n.screenWitlyChatInfoLeaveAction
     }
     
     var subtitle: String {
         switch state {
-        case .empty: return L10n.leaveRoomAlertEmptySubtitle
-        case .private: return isDM ? L10n.leaveConversationAlertSubtitle : L10n.leaveRoomAlertPrivateSubtitle
-        case .public: return L10n.leaveRoomAlertSubtitle
+        case .empty: return UntranslatedL10n.screenWitlyChatInfoLeaveEmptySubtitle
+        case .private: return isDM ? L10n.leaveConversationAlertSubtitle : UntranslatedL10n.screenWitlyChatInfoLeavePrivateSubtitle
+        case .public: return UntranslatedL10n.screenWitlyChatInfoLeaveSubtitle
         }
     }
 }

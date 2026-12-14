@@ -194,7 +194,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             if isLastOwner {
                 state.bindings.alertInfo = .init(id: .lastOwner,
                                                  title: L10n.leaveRoomAlertSelectNewOwnerTitle,
-                                                 message: L10n.leaveRoomAlertSelectNewOwnerSubtitle,
+                                                 message: UntranslatedL10n.screenWitlyChatInfoLeaveOwnerSubtitle,
                                                  primaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil),
                                                  secondaryButton: .init(title: L10n.leaveRoomAlertSelectNewOwnerAction, role: .destructive) { [weak self] in
                                                      self?.actionsSubject.send(.transferOwnership)
@@ -400,7 +400,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             } catch {
                 state.bindings.alertInfo = AlertInfo(id: .alert,
                                                      title: L10n.commonError,
-                                                     message: L10n.screenRoomDetailsErrorUnmuting)
+                                                     message: UntranslatedL10n.screenWitlyChatInfoUnmuteError)
             }
         default:
             do {
@@ -408,7 +408,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             } catch {
                 state.bindings.alertInfo = AlertInfo(id: .alert,
                                                      title: L10n.commonError,
-                                                     message: L10n.screenRoomDetailsErrorMuting)
+                                                     message: UntranslatedL10n.screenWitlyChatInfoMuteError)
             }
         }
         state.isProcessingMuteToggleAction = false
@@ -426,7 +426,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     private static let leaveRoomLoadingID = "LeaveRoomLoading"
     
     private func leaveRoom() async {
-        userIndicatorController.submitIndicator(UserIndicator(id: Self.leaveRoomLoadingID, type: .modal, title: L10n.commonLeavingRoom,
+        userIndicatorController.submitIndicator(UserIndicator(id: Self.leaveRoomLoadingID, type: .modal, title: UntranslatedL10n.screenWitlyChatInfoLeavingIndicator,
                                                               persistent: true))
         let result = await roomProxy.leaveRoom()
         userIndicatorController.retractIndicatorWithId(Self.leaveRoomLoadingID)

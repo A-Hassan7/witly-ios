@@ -21,18 +21,10 @@ struct AdvancedSettingsScreen: View {
     
     var body: some View {
         Form {
+            // WITLY SEAM (preferences): Appearance moved to Witly Preferences; Share presence hidden.
             Section {
-                ListRow(label: .plain(title: L10n.commonAppearance),
-                        kind: .picker(selection: $context.appAppearance,
-                                      items: AppAppearance.allCases.map { (title: $0.name, tag: $0) }))
-                
-                ListRow(label: .plain(title: L10n.actionViewSource,
                                       description: L10n.screenAdvancedSettingsViewSourceDescription),
                         kind: .toggle($context.viewSourceEnabled))
-                
-                ListRow(label: .plain(title: L10n.screenAdvancedSettingsSharePresence,
-                                      description: L10n.screenAdvancedSettingsSharePresenceDescription),
-                        kind: .toggle($context.sharePresence))
                 
                 ListRow(label: .plain(title: L10n.screenAdvancedSettingsMediaCompressionTitle,
                                       description: L10n.screenAdvancedSettingsMediaCompressionDescription),
@@ -140,19 +132,6 @@ struct AdvancedSettingsScreen: View {
         } footer: {
             Text(context.viewState.liveLocationUpdateFooterAttributedString)
                 .compoundListSectionFooter()
-        }
-    }
-}
-
-private extension AppAppearance {
-    var name: String {
-        switch self {
-        case .system:
-            L10n.themeSystem
-        case .light:
-            L10n.themeLight
-        case .dark:
-            L10n.themeDark
         }
     }
 }

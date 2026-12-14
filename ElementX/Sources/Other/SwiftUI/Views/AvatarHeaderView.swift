@@ -233,7 +233,7 @@ struct AvatarHeaderView<Footer: View>: View {
                                icon: \.lockOff,
                                style: .info)
                 case .public:
-                    BadgeLabel(title: L10n.screenRoomDetailsBadgePublic,
+                    BadgeLabel(title: UntranslatedL10n.screenWitlyChatInfoBadgePublic,
                                icon: \.public,
                                style: .info)
                 case .verified:

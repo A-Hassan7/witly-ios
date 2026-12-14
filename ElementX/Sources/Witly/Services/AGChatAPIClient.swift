@@ -130,6 +130,16 @@ nonisolated struct WitlyCatalogPrompt: Sendable, Codable {
     }
 }
 
+nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
+    let tokensRemaining: Int?
+    let tokensAllocated: Int?
+    
+    enum CodingKeys: String, CodingKey {
+        case tokensRemaining = "tokens_remaining"
+        case tokensAllocated = "tokens_allocated"
+    }
+}
+
 nonisolated struct WitlyCatalogResponse: Sendable, Codable {
     let prompts: [WitlyCatalogPrompt]
 }
@@ -184,6 +194,8 @@ nonisolated struct BridgeStatusResponse: Sendable, Codable {
     /// unreachable, `remoteState` is left at its last-known value rather than reset, so check this
     /// for staleness before trusting it after a long gap. `nil` if it's never been checked.
     let remoteStateCheckedAt: Date?
+    /// Set by the backend when `remoteState` could not be refreshed recently. Absent on older backends.
+    let statusStale: Bool?
     
     enum CodingKeys: String, CodingKey {
         case bridgeId = "bridge_id"
@@ -193,10 +205,43 @@ nonisolated struct BridgeStatusResponse: Sendable, Codable {
         case loginStatus = "login_status"
         case remoteState = "remote_state"
         case remoteStateCheckedAt = "remote_state_checked_at"
+        case statusStale = "status_stale"
     }
     
     var isReadyForLogin: Bool {
         deployStatus == "READY" && registrationStatus == "REGISTERED"
+    }
+}
+
+nonisolated enum BridgeRemovalOutcome: Sendable, Equatable {
+    case completed
+    case queued
+}
+
+/// `GET /bridges` body: a bare array or `{"bridges": [...]}`. Entries that don't decode (e.g. a service
+/// this client has no case for) are dropped rather than failing the whole list.
+nonisolated struct BridgeListResponse: Sendable, Decodable {
+    let bridges: [BridgeStatusResponse]
+    
+    private struct Entry: Decodable {
+        let bridge: BridgeStatusResponse?
+        
+        init(from decoder: Decoder) throws {
+            bridge = try? BridgeStatusResponse(from: decoder)
+        }
+    }
+    
+    private enum CodingKeys: String, CodingKey {
+        case bridges
+    }
+    
+    init(from decoder: Decoder) throws {
+        if let entries = try? [Entry](from: decoder) {
+            bridges = entries.compactMap(\.bridge)
+        } else {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            bridges = try container.decode([Entry].self, forKey: .bridges).compactMap(\.bridge)
+        }
     }
 }
 
@@ -389,6 +434,11 @@ nonisolated struct AGChatAPIClient: Sendable {
         try await request("/ai/catalog", method: "GET")
     }
     
+    /// The caller's AI token balance. Fields are optional so a partial payload reads as unavailable.
+    func getCredits() async throws -> WitlyCreditsResponse {
+        try await request("/ai/credits", method: "GET")
+    }
+    
     // MARK: - Bridges
     
     /// Deploy (idempotent) the bridge for `service`. Returns 200 if already active, 202 if newly created.
@@ -404,6 +454,18 @@ nonisolated struct AGChatAPIClient: Sendable {
     /// Runs several sequential remote calls server-side (unregister, k8s delete), so allow longer than the default.
     func deleteBridge(service: BridgeService) async throws {
         let _: EmptyResponse = try await request("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)
+    }
+    
+    /// Every bridge the account has, from `GET /bridges`. Entries for services this client doesn't know are skipped.
+    func bridges() async throws -> [BridgeStatusResponse] {
+        let response: BridgeListResponse = try await request("/bridges", method: "GET")
+        return response.bridges
+    }
+    
+    /// Permanently removes the bridge. `204` means it is gone; `202` means removal was only queued.
+    func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
+        let (_, statusCode) = try await send("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)
+        return statusCode == 204 ? .completed : .queued
     }
     
     /// The login flows the bridge advertises (flow ids are internal — never show them to the user).
@@ -435,7 +497,18 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     private func request<T: Decodable>(_ path: String, method: String, body: [String: Any]? = nil,
                                        headers: [String: String] = [:],
-                                       timeout: TimeInterval = 30, retried: Bool = false) async throws -> T {
+                                       timeout: TimeInterval = 30) async throws -> T {
+        let (data, statusCode) = try await send(path, method: method, body: body, headers: headers, timeout: timeout)
+        if statusCode == 204 || data.isEmpty {
+            return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
+        }
+        return try Self.jsonDecoder.decode(T.self, from: data)
+    }
+    
+    /// Performs an authenticated request and returns the raw body with its (2xx) status code.
+    private func send(_ path: String, method: String, body: [String: Any]? = nil,
+                      headers: [String: String] = [:],
+                      timeout: TimeInterval = 30, retried: Bool = false) async throws -> (Data, Int) {
         let token = try await session.validToken()
         
         var request = URLRequest(url: URL(string: baseURL + path)!)
@@ -471,7 +544,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         if http.statusCode == 401, !retried {
             WitlyLog.warning("401 on \(path) — refreshing token and retrying")
             _ = try await session.forceRefresh()
-            return try await self.request(path, method: method, body: body, headers: headers, timeout: timeout, retried: true)
+            return try await send(path, method: method, body: body, headers: headers, timeout: timeout, retried: true)
         }
         
         guard (200..<300).contains(http.statusCode) else {
@@ -486,10 +559,7 @@ nonisolated struct AGChatAPIClient: Sendable {
             throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data))
         }
         
-        if http.statusCode == 204 || data.isEmpty {
-            return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
-        }
-        return try Self.jsonDecoder.decode(T.self, from: data)
+        return (data, http.statusCode)
     }
     
     /// The backend emits naive (no timezone suffix) UTC timestamps, e.g. `remote_state_checked_at`

@@ -49,4 +49,22 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
         
         throw WitlyBridgeConnectError.timedOut
     }
+    
+    /// Readiness for a bridge that already exists (reconnecting): only reads status, never `POST`s, so a
+    /// valid bridge is not re-created and a failed one is not deleted.
+    func awaitExistingBridgeReady(service: BridgeService) async throws {
+        for attempt in 0..<maxAttempts {
+            let status = try await api.bridgeStatus(service: service)
+            if status.deployStatus == "ERROR" {
+                throw WitlyBridgeConnectError.failed("The connection service isn't available. Please try again.")
+            }
+            if status.isReadyForLogin {
+                return
+            }
+            if attempt < maxAttempts - 1 {
+                try await Task.sleep(for: pollInterval)
+            }
+        }
+        throw WitlyBridgeConnectError.timedOut
+    }
 }

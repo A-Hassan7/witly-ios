@@ -30,6 +30,9 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var encryptionSettingsFlowCoordinator: EncryptionSettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var linkNewDeviceFlowCoordinator: LinkNewDeviceFlowCoordinator?
+    // periphery:ignore - retaining purpose
+    private var witlyPlatformsFlowCoordinator: WitlyPlatformsFlowCoordinator? // WITLY SEAM
+    private var witlyAccountDeletionCoordinator: WitlyAccountDeletionScreenCoordinator? // WITLY SEAM (account-deletion)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -121,6 +124,12 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     presentDeveloperOptions()
                 case .witlyPlatforms:
                     presentWitlyPlatforms()
+                case .witlyPrivacySecurity:
+                    presentWitlyPrivacySecurity()
+                case .witlyPreferences:
+                    presentWitlyPreferences()
+                case .witlyAccountManagement:
+                    presentWitlyAccountManagement()
                 case .deactivateAccount:
                     presentDeactivateAccount()
                 }
@@ -130,14 +139,48 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.setRootCoordinator(settingsScreenCoordinator, animated: animated)
     }
     
-    // WITLY SEAM (temporary): reuses the onboarding Connect step so extra platforms can be connected
-    // from a signed-in session. Remove with the "Platforms" row; see PATCHES.md.
+    // WITLY SEAM: Settings → Connected. All logic lives in Witly/Settings; see PATCHES.md.
     private func presentWitlyPlatforms() {
-        let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: WitlySession(),
-                                                                              matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
-                                                                              diagnostics: .live(dsn: flowParameters.appSettings.bugReportSentryURL?.absoluteString)))
+        let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
+                                                            witlySession: WitlySession(),
+                                                            matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
+                                                            diagnostics: .live(dsn: flowParameters.appSettings.bugReportSentryURL?.absoluteString))
+        witlyPlatformsFlowCoordinator = flowCoordinator
+        flowCoordinator.start()
+    }
+    
+    // WITLY SEAM (preferences): Preferences menu, then the dedicated Appearance screen on the same stack.
+    private func presentWitlyPreferences() {
+        let coordinator = WitlyPreferencesScreenCoordinator()
         coordinator.actionsPublisher
-            .sink { [weak self] _ in self?.navigationStackCoordinator.pop() }
+            .sink { [weak self] action in
+                guard let self else { return }
+                switch action {
+                case .appearance:
+                    navigationStackCoordinator.push(WitlyAppearanceScreenCoordinator(parameters: .init(appSettings: flowParameters.appSettings)))
+                }
+            }
+            .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator)
+    }
+    
+    // WITLY SEAM: pushes the Privacy & Security parent, then the original screens on top of it so
+    // back returns here. See PATCHES.md.
+    private func presentWitlyPrivacySecurity() {
+        let coordinator = WitlyPrivacySecurityScreenCoordinator(parameters: .init(userSession: flowParameters.userSession,
+                                                                                  appSettings: flowParameters.appSettings))
+        coordinator.actionsPublisher
+            .sink { [weak self] action in
+                switch action {
+                case .recoveryCode:
+                    self?.startEncryptionSettingsFlow()
+                case .screenLock:
+                    self?.presentAppLockSetupFlow()
+                case .shareAnalytics:
+                    self?.presentAnalyticsScreen()
+                }
+            }
             .store(in: &cancellables)
         
         navigationStackCoordinator.push(coordinator)
@@ -312,6 +355,54 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         navigationStackCoordinator.push(coordinator)
+    }
+    
+    // WITLY SEAM (account) — Account management, with the gated deletion entry (account-deletion).
+    private func presentWitlyAccountManagement() {
+        let coordinator = WitlyAccountManagementScreenCoordinator(parameters: .init(accountService: WitlyAccountService(session: WitlySession()),
+                                                                                    canDeleteAccount: WitlyConfig.isAccountDeletionEnabled))
+        coordinator.actionsPublisher
+            .sink { [weak self] action in
+                switch action {
+                case .logout: self?.actionsSubject.send(.runLogoutFlow)
+                case .deleteAccount: self?.presentWitlyAccountDeletion()
+                }
+            }
+            .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator)
+    }
+    
+    private func presentWitlyAccountDeletion() {
+        let session = WitlySession()
+        let windowManager = flowParameters.windowManager
+        let deletionService = WitlyAccountDeletionService(session: session) { provider in
+            await SupabaseOAuthPresenter(presentationAnchor: windowManager.mainWindow, prefersEphemeralSession: true).signIn(with: provider)
+        }
+        let coordinator = WitlyAccountDeletionScreenCoordinator(parameters: .init(accountService: WitlyAccountService(session: session),
+                                                                                  deletionService: deletionService))
+        witlyAccountDeletionCoordinator = coordinator
+        
+        coordinator.actionsPublisher
+            .sink { [weak self] action in
+                switch action {
+                case .close:
+                    self?.navigationStackCoordinator.pop()
+                    self?.witlyAccountDeletionCoordinator = nil
+                case .accountDeleted:
+                    // Only emitted after a confirmed 204. Clears this device's Witly session, then reuses the existing teardown.
+                    Task { [weak self] in
+                        await session.clear()
+                        self?.witlyAccountDeletionCoordinator = nil
+                        self?.actionsSubject.send(.forceLogout)
+                    }
+                }
+            }
+            .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator) { [weak self] in
+            self?.witlyAccountDeletionCoordinator = nil
+        }
     }
     
     private func presentDeactivateAccount() {

@@ -50,12 +50,15 @@ enum WitlySupportedOAuthProvider: Equatable {
 final class SupabaseOAuthPresenter: NSObject {
     private let authService: SupabaseAuthService
     private let presentationAnchor: UIWindow
+    /// Re-authentication must not reuse or leave behind browser cookies/SSO state.
+    private let prefersEphemeralSession: Bool
     
     static let redirectURL = URL(string: "witly://auth-callback")!
     
-    init(authService: SupabaseAuthService = SupabaseAuthService(), presentationAnchor: UIWindow) {
+    init(authService: SupabaseAuthService = SupabaseAuthService(), presentationAnchor: UIWindow, prefersEphemeralSession: Bool = false) {
         self.authService = authService
         self.presentationAnchor = presentationAnchor
+        self.prefersEphemeralSession = prefersEphemeralSession
     }
     
     /// Presents the given provider's consent screen and, on success, resolves the Supabase session.
@@ -134,7 +137,7 @@ final class SupabaseOAuthPresenter: NSObject {
                 }
             }
             session.presentationContextProvider = self
-            session.prefersEphemeralWebBrowserSession = false
+            session.prefersEphemeralWebBrowserSession = prefersEphemeralSession
             activeSession = session
             
             guard session.start() else {

@@ -32,7 +32,7 @@ struct TimelineStartRoomTimelineView: View {
     
     private var upgradeDialogue: some View {
         VStack(spacing: 16) {
-            Text(L10n.screenRoomTimelineUpgradedRoomMessage)
+            Text(UntranslatedL10n.screenWitlyChatContinuationMessage)
                 .font(.compound.bodyMD)
                 .foregroundColor(.compound.textPrimary)
             Button {

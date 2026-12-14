@@ -160,7 +160,7 @@ class RoomDetailsEditScreenViewModel: RoomDetailsEditScreenViewModelType, RoomDe
             actionsSubject.send(.saveFinished)
         } catch {
             state.bindings.alertInfo = .init(id: .saveError,
-                                             title: L10n.screenRoomDetailsEditionErrorTitle,
+                                             title: UntranslatedL10n.screenWitlyChatInfoUpdateErrorTitle,
                                              message: L10n.screenRoomDetailsEditionError)
         }
     }

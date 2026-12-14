@@ -22,7 +22,7 @@ struct UserProfileListRow: View {
     }
     
     private var subtitle: String? {
-        guard !isUnknownProfile else { return L10n.commonInviteUnknownProfile }
+        guard !isUnknownProfile else { return UntranslatedL10n.screenWitlyChatInviteUnknownProfile }
         
         if let membershipText = membership?.localizedDescription {
             return membershipText

@@ -304,14 +304,14 @@ struct RoomScreen: View {
     
     private var tombstonedDialogue: some View {
         VStack(spacing: 16) {
-            Text(L10n.screenRoomTimelineTombstonedRoomMessage)
+            Text(UntranslatedL10n.screenWitlyChatReplacedMessage)
                 .font(.compound.bodyMD)
                 .foregroundStyle(.compound.textPrimary)
             
             Button {
                 context.send(viewAction: .displaySuccessorRoom)
             } label: {
-                Text(L10n.screenRoomTimelineTombstonedRoomAction)
+                Text(UntranslatedL10n.screenWitlyChatReplacedAction)
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.compound(.primary, size: .medium))

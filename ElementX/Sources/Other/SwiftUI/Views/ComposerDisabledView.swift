@@ -11,7 +11,7 @@ import SwiftUI
 
 struct ComposerDisabledView: View {
     var body: some View {
-        Text(L10n.screenRoomTimelineNoPermissionToPost)
+        Text(UntranslatedL10n.screenWitlyChatNoPermissionToPost)
             .font(.compound.bodyLG)
             .foregroundStyle(.compound.textDisabled)
             .multilineTextAlignment(.center)

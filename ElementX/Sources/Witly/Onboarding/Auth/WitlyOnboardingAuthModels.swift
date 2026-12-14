@@ -32,17 +32,17 @@ enum WitlyUnsupportedAuthProvider: Equatable {
         }
     }
     
-    /// Exact, honest reason this provider isn't offered yet — never a generic "coming soon": each
-    /// one names the specific missing piece so the explanation stays accurate as pieces land. Kept
-    /// in sync with the capability-flag comments in `WitlyConfig`.
+    /// Plain, honest reason this provider isn't offered yet, with the options that do work. Setup
+    /// details (providers, domains) stay in the `WitlyConfig` capability-flag comments, not in
+    /// customer copy.
     var unavailableReason: String {
         switch self {
         case .apple:
-            "Sign in with Apple isn't enabled on this account yet — it needs an Apple sign-in provider configured on the server."
+            "Sign in with Apple isn't available yet. Use email, phone or one of the other sign-in options instead."
         case .microsoft:
-            "Microsoft sign-in isn't enabled on this account yet — it needs a Microsoft sign-in provider configured on the server."
+            "Microsoft sign-in isn't available yet. Use email, phone or one of the other sign-in options instead."
         case .passkey:
-            "Passkeys aren't available yet — this needs an associated domain and relying-party setup that isn't configured yet. Use email, phone or one of the sign-in options above instead."
+            "Passkeys aren't available yet. Use email, phone or one of the other sign-in options instead."
         }
     }
 }

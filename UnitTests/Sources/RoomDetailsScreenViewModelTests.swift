@@ -54,7 +54,7 @@ struct RoomDetailsScreenViewModelTests {
         try await deferred.fulfill()
         
         #expect(context.viewState.bindings.leaveRoomAlertItem?.state == .public)
-        #expect(context.viewState.bindings.leaveRoomAlertItem?.subtitle == L10n.leaveRoomAlertSubtitle)
+        #expect(context.viewState.bindings.leaveRoomAlertItem?.subtitle == UntranslatedL10n.screenWitlyChatInfoLeaveSubtitle)
     }
     
     @Test
@@ -75,7 +75,7 @@ struct RoomDetailsScreenViewModelTests {
         try await deferred.fulfill()
         
         #expect(context.viewState.bindings.leaveRoomAlertItem?.state == .private)
-        #expect(context.viewState.bindings.leaveRoomAlertItem?.subtitle == L10n.leaveRoomAlertPrivateSubtitle)
+        #expect(context.viewState.bindings.leaveRoomAlertItem?.subtitle == UntranslatedL10n.screenWitlyChatInfoLeavePrivateSubtitle)
     }
     
     @Test
@@ -92,7 +92,7 @@ struct RoomDetailsScreenViewModelTests {
         
         context.send(viewAction: .processTapLeave)
         #expect(context.leaveRoomAlertItem?.state == .empty)
-        #expect(context.leaveRoomAlertItem?.subtitle == L10n.leaveRoomAlertEmptySubtitle)
+        #expect(context.leaveRoomAlertItem?.subtitle == UntranslatedL10n.screenWitlyChatInfoLeaveEmptySubtitle)
     }
     
     @Test
@@ -580,7 +580,7 @@ struct RoomDetailsScreenViewModelTests {
         
         let expectedAlertInfo = AlertInfo(id: RoomDetailsScreenErrorType.alert,
                                           title: L10n.commonError,
-                                          message: L10n.screenRoomDetailsErrorUnmuting)
+                                          message: UntranslatedL10n.screenWitlyChatInfoUnmuteError)
         
         #expect(context.viewState.bindings.alertInfo?.id == expectedAlertInfo.id)
         #expect(context.viewState.bindings.alertInfo?.title == expectedAlertInfo.title)
@@ -609,7 +609,7 @@ struct RoomDetailsScreenViewModelTests {
         
         let expectedAlertInfo = AlertInfo(id: RoomDetailsScreenErrorType.alert,
                                           title: L10n.commonError,
-                                          message: L10n.screenRoomDetailsErrorMuting)
+                                          message: UntranslatedL10n.screenWitlyChatInfoMuteError)
         
         #expect(context.viewState.bindings.alertInfo?.id == expectedAlertInfo.id)
         #expect(context.viewState.bindings.alertInfo?.title == expectedAlertInfo.title)
@@ -797,5 +797,29 @@ struct RoomDetailsScreenViewModelTests {
             state.details.historySharingState == .shared
         }
         try await deferredShared.fulfill()
+    }
+    
+    // MARK: - Customer copy
+    
+    @Test
+    func chatInfoAndSecurityCopyAvoidsInternalTermsAndKeepsPlaceholders() {
+        let plain = [UntranslatedL10n.screenWitlyChatInfoTitle,
+                     UntranslatedL10n.screenWitlyChatInfoLeaveAction,
+                     UntranslatedL10n.screenWitlyChatInfoLeaveOwnerSubtitle,
+                     UntranslatedL10n.screenWitlyChatInfoMemberRemoveDescription,
+                     UntranslatedL10n.screenWitlyChatInfoMuteError,
+                     UntranslatedL10n.screenWitlyChatInviteUnknownProfile,
+                     UntranslatedL10n.screenWitlyChatReplacedMessage,
+                     UntranslatedL10n.screenWitlySecurityEncryptionAlertDescription,
+                     UntranslatedL10n.screenWitlySecurityTitle]
+        for string in plain {
+            #expect(!string.lowercased().contains("room"), "\(string)")
+            #expect(!string.contains("Matrix"), "\(string)")
+        }
+        
+        let known = UntranslatedL10n.screenWitlySecurityKeyForwardedKnownProfile("Alex", "@alex:example.org")
+        #expect(known.hasPrefix("Alex (@alex:example.org) shared this message"))
+        #expect(UntranslatedL10n.screenWitlySecurityKeyForwardedUnknownProfile("@alex:example.org").hasPrefix("@alex:example.org shared"))
+        #expect(UntranslatedL10n.screenWitlySecurityEncryptionAlertDescription.contains("cannot be disabled"))
     }
 }

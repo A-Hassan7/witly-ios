@@ -60,7 +60,7 @@ struct RoomDetailsScreen: View {
                 }
             }
         }
-        .navigationTitle(L10n.screenRoomDetailsTitle)
+        .navigationTitle(UntranslatedL10n.screenWitlyChatInfoTitle)
         .navigationBarTitleDisplayMode(.inline)
         .track(screen: .RoomDetails)
         .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
@@ -312,7 +312,7 @@ struct RoomDetailsScreen: View {
     private var reportRoomSection: some View {
         Section {
             if context.viewState.reportRoomEnabled {
-                ListRow(label: .action(title: L10n.actionReportRoom,
+                ListRow(label: .action(title: UntranslatedL10n.screenWitlyChatInfoReportAction,
                                        icon: \.chatProblem,
                                        role: .destructive),
                         kind: .button { context.send(viewAction: .processTapReport) })
@@ -322,7 +322,7 @@ struct RoomDetailsScreen: View {
     
     private var leaveRoomSection: some View {
         Section {
-            ListRow(label: .action(title: L10n.screenRoomDetailsLeaveRoomTitle,
+            ListRow(label: .action(title: UntranslatedL10n.screenWitlyChatInfoLeaveAction,
                                    icon: \.leave,
                                    role: .destructive),
                     kind: .button { context.send(viewAction: .processTapLeave) })

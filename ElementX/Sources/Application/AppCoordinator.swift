@@ -59,6 +59,9 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
     private var appLockSetupFlowCoordinator: AppLockSetupFlowCoordinator?
     private var userSessionFlowCoordinator: UserSessionFlowCoordinator?
     private var softLogoutCoordinator: SoftLogoutScreenCoordinator?
+    // WITLY SEAM: only an explicit customer Log out may revoke the Witly (Supabase) session
+    private var witlyLogoutIntent = WitlyLogoutIntentTracker()
+    private let witlyLogoutHandler = WitlyExplicitLogoutHandler(signer: WitlySession())
     private var appDelegateObserver: AnyCancellable?
     private var userSessionObserver: AnyCancellable?
     private var clientProxyObserver: AnyCancellable?
@@ -818,7 +821,11 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
                 
                 switch action {
                 case .logout:
+                    // Only this path is an explicit customer request; the state machine may ignore the
+                    // event (already signing out), so an unconsumed intent is discarded right after.
+                    witlyLogoutIntent.markExplicit()
                     stateMachine.processEvent(.signOut(isSoft: false, disableAppLock: false))
+                    _ = witlyLogoutIntent.consume()
                 case .clearCache:
                     stateMachine.processEvent(.clearCache)
                 case .forceLogout:
@@ -837,6 +844,9 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
     }
     
     private func logout(isSoft: Bool) {
+        // Consumed first so a system-initiated logout can never inherit an explicit intent.
+        let witlyIntent = witlyLogoutIntent.consume()
+        
         guard let userSession else {
             fatalError("User session not setup")
         }
@@ -876,7 +886,15 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
             analyticsService.optOut()
             analyticsService.resetConsentState()
             
+            // WITLY SEAM: after Matrix logout + local teardown; revokes only this device's Supabase session.
+            let witlyOutcome = await witlyLogoutHandler.completeLogout(intent: witlyIntent)
+            
             stateMachine.processEvent(.completedSigningOut)
+            
+            if let witlyOutcome, !witlyOutcome.isFullyConfirmed {
+                userIndicatorController.submitIndicator(UserIndicator(title: UntranslatedL10n.screenWitlyLogoutUnconfirmedTitle,
+                                                                      message: UntranslatedL10n.screenWitlyLogoutUnconfirmedMessage))
+            }
             
             hideLoadingIndicator()
         }

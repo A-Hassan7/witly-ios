@@ -18,7 +18,7 @@ struct ReportRoomScreen: View {
             leaveRoomSection
         }
         .compoundList()
-        .navigationTitle(L10n.screenReportRoomTitle)
+        .navigationTitle(UntranslatedL10n.screenWitlyChatInfoReportAction)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
         .alert(item: $context.alert)
@@ -37,7 +37,7 @@ struct ReportRoomScreen: View {
     
     private var leaveRoomSection: some View {
         Section {
-            ListRow(label: .plain(title: L10n.actionLeaveRoom),
+            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyChatInfoLeaveAction),
                     kind: .toggle($context.shouldLeaveRoom))
         }
     }

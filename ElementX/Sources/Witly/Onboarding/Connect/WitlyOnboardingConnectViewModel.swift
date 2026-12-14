@@ -46,7 +46,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
          prepareBridge: (@Sendable () async throws -> Void)? = nil,
          prepareInstagramBridge: (@Sendable () async throws -> Void)? = nil,
          instagramLogin: WitlyInstagramLogin? = nil,
-         diagnostics: WitlyDiagnosticsReporter = .unavailable) {
+         diagnostics: WitlyDiagnosticsReporter = .unavailable,
+         initialPlatform: WitlyConnectPlatform? = nil) {
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
         self.api = api
@@ -61,6 +62,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         self.instagramLogin = instagramLogin ?? WitlyInstagramLogin(api: api)
         self.diagnostics = diagnostics
         super.init(initialViewState: .init(bindings: .init()))
+        
+        // Entered for a specific platform (Settings): skip the picker.
+        if let initialPlatform {
+            state.platform = initialPlatform
+            prepare()
+        }
     }
     
     override func process(viewAction: WitlyOnboardingConnectViewAction) {

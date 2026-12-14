@@ -1,0 +1,155 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import Testing
+
+@MainActor
+struct WitlyAccountManagementTests {
+    // MARK: Identity
+    
+    @Test
+    func onlyVerifiedContactsAreShown() {
+        let verified = WitlyAccountIdentity(user: user(email: "a@example.com", emailConfirmedAt: "2026-01-01"))
+        #expect(verified.verifiedEmail == "a@example.com")
+        #expect(verified.primaryContact == "a@example.com")
+        
+        let unverified = WitlyAccountIdentity(user: user(email: "a@example.com", phone: "+15550100"))
+        #expect(unverified.verifiedEmail == nil)
+        #expect(unverified.verifiedPhone == nil)
+        #expect(unverified.primaryContact == nil)
+    }
+    
+    @Test
+    func phoneIsUsedWhenThereIsNoVerifiedEmail() {
+        let identity = WitlyAccountIdentity(user: user(phone: "+15550100", phoneConfirmedAt: "2026-01-01"))
+        #expect(identity.primaryContact == "+15550100")
+    }
+    
+    @Test
+    func providerComesFromAppMetadataAndIsNeverGuessed() {
+        #expect(WitlyAccountIdentity(user: user(provider: "google")).provider == .google)
+        #expect(WitlyAccountIdentity(user: user(provider: "Apple")).provider == .apple)
+        #expect(WitlyAccountIdentity(user: user(provider: "github")).provider == .other("github"))
+        #expect(WitlyAccountIdentity(user: user(provider: nil)).provider == nil)
+        #expect(WitlyAccountIdentity(user: user(provider: "")).provider == nil)
+    }
+    
+    @Test
+    func supabaseUserDecodesProviderAndConfirmations() throws {
+        let json = """
+        {"id":"u1","email":"a@example.com","email_confirmed_at":"2026-01-01T00:00:00Z",
+         "app_metadata":{"provider":"google","providers":["google"]}}
+        """
+        let decoded = try JSONDecoder().decode(SupabaseUser.self, from: Data(json.utf8))
+        let identity = WitlyAccountIdentity(user: decoded)
+        #expect(identity.verifiedEmail == "a@example.com")
+        #expect(identity.provider == .google)
+        #expect(identity.verifiedPhone == nil)
+        
+        let bare = try JSONDecoder().decode(SupabaseUser.self, from: Data(#"{"id":"u2"}"#.utf8))
+        #expect(WitlyAccountIdentity(user: bare).primaryContact == nil)
+    }
+    
+    // MARK: Credits
+    
+    @Test
+    func creditsDecodeFromTheBackendKeys() throws {
+        let json = #"{"tokens_remaining":40,"tokens_allocated":100}"#
+        let response = try JSONDecoder().decode(WitlyCreditsResponse.self, from: Data(json.utf8))
+        let state = WitlyCreditsState(response: response)
+        #expect(state == .available(remaining: 40, allocated: 100))
+        #expect(state.fraction == 0.4)
+        #expect(!state.isExhausted)
+    }
+    
+    @Test
+    func missingCreditFieldsAreUnavailableNotZero() {
+        #expect(WitlyCreditsState(response: .init(tokensRemaining: nil, tokensAllocated: 100)) == .unavailable)
+        #expect(WitlyCreditsState(response: .init(tokensRemaining: 5, tokensAllocated: nil)) == .unavailable)
+    }
+    
+    @Test
+    func zeroAndOutOfRangeCreditsAreHandled() {
+        let exhausted = WitlyCreditsState(response: .init(tokensRemaining: 0, tokensAllocated: 100))
+        #expect(exhausted.isExhausted)
+        #expect(exhausted.fraction == 0)
+        
+        let noAllocation = WitlyCreditsState(response: .init(tokensRemaining: 0, tokensAllocated: 0))
+        #expect(noAllocation.fraction == 0)
+        
+        let over = WitlyCreditsState(response: .init(tokensRemaining: 150, tokensAllocated: 100))
+        #expect(over.fraction == 1)
+        
+        let negative = WitlyCreditsState(response: .init(tokensRemaining: -3, tokensAllocated: 100))
+        #expect(negative == .available(remaining: 0, allocated: 100))
+    }
+    
+    // MARK: View model
+    
+    @Test
+    func loadsIdentityAndCredits() async {
+        let identity = WitlyAccountIdentity(user: user(email: "a@example.com", emailConfirmedAt: "x", provider: "email"))
+        let service = StubAccountService(identityResult: .success(identity),
+                                         creditsResult: .success(.available(remaining: 10, allocated: 20)))
+        let viewModel = WitlyAccountManagementScreenViewModel(accountService: service)
+        await viewModel.load()
+        
+        #expect(viewModel.context.viewState.identity == .available(identity))
+        #expect(viewModel.context.viewState.credits == .available(remaining: 10, allocated: 20))
+    }
+    
+    @Test
+    func failuresBecomeUnavailable() async {
+        let service = StubAccountService(identityResult: .failure(StubError()),
+                                         creditsResult: .failure(StubError()))
+        let viewModel = WitlyAccountManagementScreenViewModel(accountService: service)
+        await viewModel.load()
+        
+        #expect(viewModel.context.viewState.identity == .unavailable)
+        #expect(viewModel.context.viewState.credits == .unavailable)
+    }
+    
+    @Test
+    func logoutIsForwardedToTheCoordinatorFlow() {
+        let service = StubAccountService(identityResult: .failure(StubError()),
+                                         creditsResult: .failure(StubError()))
+        let viewModel = WitlyAccountManagementScreenViewModel(accountService: service)
+        var received: [WitlyAccountManagementScreenViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { received.append($0) }
+        
+        viewModel.context.send(viewAction: .logout)
+        
+        #expect(received == [.logout])
+        cancellable.cancel()
+    }
+    
+    // MARK: Helpers
+    
+    private func user(email: String? = nil, phone: String? = nil,
+                      emailConfirmedAt: String? = nil, phoneConfirmedAt: String? = nil,
+                      provider: String? = nil) -> SupabaseUser {
+        SupabaseUser(id: "u", email: email, phone: phone,
+                     emailConfirmedAt: emailConfirmedAt, phoneConfirmedAt: phoneConfirmedAt,
+                     appMetadata: provider.map { SupabaseAppMetadata(provider: $0, providers: nil) })
+    }
+    
+    private struct StubError: Error { }
+    
+    private struct StubAccountService: WitlyAccountServiceProtocol {
+        let identityResult: Result<WitlyAccountIdentity, Error>
+        let creditsResult: Result<WitlyCreditsState, Error>
+        
+        func identity() async throws -> WitlyAccountIdentity {
+            try identityResult.get()
+        }
+        
+        func credits() async throws -> WitlyCreditsState {
+            try creditsResult.get()
+        }
+    }
+}

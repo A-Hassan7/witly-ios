@@ -24,7 +24,10 @@ enum SettingsScreenViewModelAction {
     case advancedSettings
     case labs
     case developerOptions
-    case witlyPlatforms // WITLY SEAM (temporary)
+    case witlyPlatforms // WITLY SEAM
+    case witlyPrivacySecurity // WITLY SEAM
+    case witlyPreferences // WITLY SEAM (preferences)
+    case witlyAccountManagement // WITLY SEAM (account)
     case logout
     case deactivateAccount
 }
@@ -42,7 +45,8 @@ struct SettingsScreenViewState: BindableState {
     var accountProfileURL: URL?
     var showAccountDeactivation: Bool
     var showDeveloperOptions: Bool
-    
+    /// Verified Supabase sign-up identity; nil until loaded or when unavailable (never a Matrix ID).
+    var witlyIdentity: WitlyAccountIdentity? // WITLY SEAM (account)
     var securitySectionMode = SettingsScreenSecuritySectionMode.none
     var showSecuritySectionBadge = false
     
@@ -95,7 +99,10 @@ enum SettingsScreenViewAction {
     case notifications
     case enableDeveloperOptions
     case developerOptions
-    case witlyPlatforms // WITLY SEAM (temporary)
+    case witlyPlatforms // WITLY SEAM
+    case witlyPrivacySecurity // WITLY SEAM
+    case witlyPreferences // WITLY SEAM (preferences)
+    case witlyAccountManagement // WITLY SEAM (account)
     case advancedSettings
     case labs
     case logout
