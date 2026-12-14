@@ -23,6 +23,7 @@ struct AdvancedSettingsScreen: View {
         Form {
             // WITLY SEAM (preferences): Appearance moved to Witly Preferences; Share presence hidden.
             Section {
+                ListRow(label: .plain(title: L10n.screenAdvancedSettingsViewSourceTitle,
                                       description: L10n.screenAdvancedSettingsViewSourceDescription),
                         kind: .toggle($context.viewSourceEnabled))
                 
