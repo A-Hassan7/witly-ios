@@ -28,7 +28,9 @@ enum WitlyOnboardingConnectPhase: Equatable {
     case slackEmailCode
     case slackWorkspace([String])
     case slackMFA
-    /// The bridge needs a browser/CAPTCHA/provider step the app can't do. Nothing is opened or submitted.
+    /// The human check Slack raises before it emails a code. Nothing is loaded until the user starts it.
+    case slackCaptcha(WitlySlackCaptchaChallenge)
+    /// The bridge needs a browser/provider step the app can't do. Nothing is opened or submitted.
     case slackBrowserRequired
     /// Slack sign-in can't be used (flag off, email flow not advertised, unsupported step, not confirmed).
     case slackUnavailable
@@ -60,6 +62,7 @@ struct WitlyOnboardingConnectViewState: BindableState {
     var isLoading = false
     /// True while a rate limit keeps Slack submits disabled.
     var isSlackCoolingDown = false
+    var slackCaptchaPresentationID: UUID?
     
     var bindings: WitlyOnboardingConnectViewStateBindings
 }
@@ -78,6 +81,8 @@ struct WitlyOnboardingConnectViewStateBindings {
     var slackEmailCode = ""
     var slackMFACode = ""
     var isConfirmingSlackStartOver = false
+    /// Whether the Slack-only human check sheet is up. Each presentation is a fresh challenge.
+    var isShowingSlackCaptcha = false
 }
 
 /// The keyboard a Slack step asks for; the view maps it to UIKit.
@@ -123,10 +128,27 @@ enum WitlyOnboardingConnectViewAction {
     case chooseSlackWorkspace(String)
     case requestSlackStartOver
     case confirmSlackStartOver
+    /// The user tapped to start the Slack human check; this is what opens its sheet.
+    case openSlackCaptcha
+    case cancelSlackCaptcha
+    /// The user's own widget produced a pass result. The token is never kept in state.
+    case finishSlackCaptcha(presentationID: UUID?, token: String)
     /// The app left the foreground: typed secrets go, the attempt stays (the user may be fetching the code).
     case slackSceneInactive
     /// The screen went away: the attempt is dropped.
     case slackSceneInvalidated
+}
+
+extension WitlyOnboardingConnectViewAction: CustomStringConvertible {
+    /// Only the case name for actions that carry a secret, so no token or cookie value can reach a log.
+    var description: String {
+        switch self {
+        case .finishWebChallenge: "finishWebChallenge"
+        case .finishSlackCaptcha: "finishSlackCaptcha"
+        case .chooseSlackWorkspace: "chooseSlackWorkspace"
+        default: "WitlyOnboardingConnectViewAction"
+        }
+    }
 }
 
 enum WitlyOnboardingConnectViewModelAction {

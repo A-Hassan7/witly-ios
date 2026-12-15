@@ -112,6 +112,11 @@
 "screen_witly_security_title" = "Security and recovery";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
+"screen_witly_slack_captcha_button" = "Start Slack check";
+"screen_witly_slack_captcha_failed" = "Couldn't complete the Slack check. Try again.";
+"screen_witly_slack_captcha_message" = "Before Slack emails you a code, it asks for a human check provided by Slack and Google reCAPTCHA. Only its pass result is sent on to request your code. Nothing is sent until you finish the check.";
+"screen_witly_slack_captcha_sheet_title" = "Slack check";
+"screen_witly_slack_captcha_title" = "Slack needs a quick check";
 "screen_witly_slack_code_message" = "Enter the code Slack emailed you. It has six letters or numbers.";
 "screen_witly_slack_code_placeholder" = "Email code";
 "screen_witly_slack_code_title" = "Check your email";
@@ -119,6 +124,7 @@
 "screen_witly_slack_email_placeholder" = "Email address";
 "screen_witly_slack_email_submit" = "Email me a code";
 "screen_witly_slack_email_title" = "Sign in to Slack";
+"screen_witly_slack_error_captcha_rejected" = "Slack didn't accept that check or it expired. Start a new check when you're ready. Nothing is retried automatically.";
 "screen_witly_slack_error_code_invalid" = "Enter the six-character code from the email.";
 "screen_witly_slack_error_code_rejected" = "That code didn't work or has expired.";
 "screen_witly_slack_error_device_not_ready" = "This device isn't ready for Slack sign-in yet. Try again in a moment.";

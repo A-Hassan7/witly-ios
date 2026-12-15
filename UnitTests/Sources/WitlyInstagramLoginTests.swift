@@ -21,6 +21,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     
     private(set) var startedFlows: [String] = []
     private(set) var submitted: [(stepType: String, data: [String: String])] = []
+    private(set) var submittedTargets: [(loginID: String, stepID: String)] = []
     
     init(flows: [String], starts: [String: LoginStep], submits: [Result<LoginStep, Error>] = []) {
         self.flows = flows
@@ -46,6 +47,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
                                data: [String: String]) async throws -> LoginStep {
         submitted.append((stepType, data))
+        submittedTargets.append((loginId, stepId))
         return try submits.removeFirst().get()
     }
     
@@ -612,9 +614,79 @@ private let slackWorkspaceStep = slackInputStep(WitlySlackStepID.selectWorkspace
 private let slackCompleteStep = step("""
 {"login_id": "sl1", "type": "complete", "step_id": "done"}
 """)
-private let slackCaptchaStep = step("""
-{"login_id": "sl1", "type": "cookies", "step_id": "\(WitlySlackStepID.emailCaptcha)"}
+private let slackWorkspaceBrowserStep = step("""
+{"login_id": "sl1", "type": "cookies", "step_id": "\(WitlySlackStepID.workspaceBrowser)"}
 """)
+
+/// A public Google test-style key shape: 40 characters of letters, digits, `-` and `_`.
+private let slackTestSiteKey = "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
+private let slackTestToken = String(repeating: "a1B2", count: 30) + "-_.="
+
+/// The pinned bridge script (mautrix/slack v0.2611.0 `login-email-captcha.js`), byte for byte.
+private let slackCaptchaTemplate = #"""
+config => {
+  if (!window.__mautrixSlackCaptchaPromise) {
+    window.__mautrixSlackCaptchaPromise = new Promise((resolve, reject) => {
+      window.__mautrixSlackRecaptchaLoaded = () => {
+        const overlay = document.createElement('div')
+        // Google's reCAPTCHA challenge popup uses z-index 2000000000.
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:1999999999;' +
+          'background:#fff;display:flex;align-items:center;' +
+          'justify-content:center;padding:2rem'
+
+        const content = document.createElement('div')
+        content.style.cssText = 'display:flex;flex-direction:column;gap:1rem;' +
+          'align-items:center;text-align:center;font:16px sans-serif;color:#1d1c1d'
+
+        const heading = document.createElement('strong')
+        heading.textContent = 'Complete the Slack verification'
+        const challenge = document.createElement('div')
+        content.append(heading, challenge)
+        overlay.append(content)
+        document.body.append(overlay)
+
+        grecaptcha.render(challenge, {
+          sitekey: config.siteKey,
+          callback: token => resolve({ captcha_token: token }),
+          'error-callback': () => reject(new Error('Slack reCAPTCHA failed')),
+          'expired-callback': () => reject(new Error('Slack reCAPTCHA token expired')),
+        })
+      }
+
+      const script = document.createElement('script')
+      script.src = 'https://www.google.com/recaptcha/api.js?render=explicit&onload=__mautrixSlackRecaptchaLoaded'
+      script.async = true
+      script.defer = true
+      script.onerror = () => reject(new Error('failed to load Slack reCAPTCHA'))
+      document.head.append(script)
+    })
+  }
+
+  return window.__mautrixSlackCaptchaPromise
+}
+
+"""#
+
+/// What the bridge sends as `extract_js`: `"(" + template + ")(" + {"siteKey": …} + ")"`.
+private func slackCaptchaExtractJS(siteKey: String = slackTestSiteKey, template: String = slackCaptchaTemplate) -> String {
+    "(" + template + ")(" + "{\"siteKey\":\"\(siteKey)\"}" + ")"
+}
+
+private func slackCaptchaStep(_ mutate: (inout [String: Any]) -> Void = { _ in }, loginID: String? = "sl1") -> LoginStep {
+    var cookies: [String: Any] = [
+        "url": "https://slack.com/signin",
+        "extract_js": slackCaptchaExtractJS(),
+        "fields": [["id": "captcha_token", "required": true, "sources": [["type": "special", "name": "captcha_token"]]]]
+    ]
+    mutate(&cookies)
+    var json: [String: Any] = ["type": "cookies", "step_id": WitlySlackStepID.emailCaptcha, "cookies": cookies]
+    if let loginID {
+        json["login_id"] = loginID
+    }
+    return try! JSONDecoder().decode(LoginStep.self, from: JSONSerialization.data(withJSONObject: json))
+}
+
+private let slackTestChallenge = WitlySlackCaptchaChallenge(siteKey: slackTestSiteKey, loginID: "sl1")
 
 struct WitlySlackLoginTests {
     @Test
@@ -626,7 +698,137 @@ struct WitlySlackLoginTests {
             Issue.record("unexpected stage"); return
         }
         #expect(options == ["Acme", "Globex"])
-        #expect(try WitlySlackLogin.stage(for: slackCaptchaStep) == .browserRequired)
+        #expect(try WitlySlackLogin.stage(for: slackCaptchaStep()) == .captcha(slackTestChallenge))
+        #expect(try WitlySlackLogin.stage(for: slackWorkspaceBrowserStep) == .browserRequired)
+    }
+    
+    @Test
+    func theCaptchaPromptIsTheKnownStepAndField() throws {
+        #expect(slackTestChallenge.prompt == WitlySlackPrompt(loginID: "sl1", stepID: WitlySlackStepID.emailCaptcha, fieldID: "captcha_token"))
+        #expect(try WitlySlackLogin.stage(for: slackCaptchaStep()).prompt == slackTestChallenge.prompt)
+    }
+    
+    @Test
+    func aCaptchaStepThatDiffersInAnyWayIsUnsupported() {
+        let mutations: [(inout [String: Any]) -> Void] = [
+            { $0["url"] = "https://slack.com/signin?x=1" },
+            { $0["url"] = "https://slack.com/signin/" },
+            { $0["url"] = "http://slack.com/signin" },
+            { $0["url"] = "https://evil.example/signin" },
+            { $0["url"] = "https://user@slack.com/signin" },
+            { $0["url"] = nil },
+            { $0["hidden"] = true },
+            { $0["init_js"] = "alert(1)" },
+            { $0["user_agent"] = "Agent" },
+            { $0["user_agent_hints"] = ["hint"] },
+            { $0["initial_cookies"] = [["name": "a", "value": "b", "domain": "slack.com"]] },
+            { $0["wait_for_url_pattern"] = "^https://slack.com/" },
+            { $0["extract_js"] = "alert(1)" },
+            { $0["extract_js"] = nil },
+            { $0["extract_js"] = slackCaptchaExtractJS(template: slackCaptchaTemplate.replacingOccurrences(of: "1999999999", with: "1999999998")) },
+            { $0["extract_js"] = slackCaptchaExtractJS() + ";alert(1)" },
+            { $0["extract_js"] = "x" + slackCaptchaExtractJS() },
+            { $0["extract_js"] = slackCaptchaExtractJS(siteKey: "key\"});alert(1);//aaaaaaaaaaaaaaaaaaaa") },
+            { $0["extract_js"] = slackCaptchaExtractJS(siteKey: "key\\u0022aaaaaaaaaaaaaaaaaaaaaaaaaa") },
+            { $0["extract_js"] = slackCaptchaExtractJS(siteKey: "short") },
+            { $0["extract_js"] = slackCaptchaExtractJS(siteKey: String(repeating: "a", count: 81)) },
+            { $0["fields"] = [Any]() },
+            { $0["fields"] = [["id": "captcha_token", "required": true, "sources": [["type": "special", "name": "captcha_token"]]],
+                              ["id": "extra", "required": true, "sources": [["type": "special", "name": "extra"]]]] },
+            { $0["fields"] = [["id": "other", "required": true, "sources": [["type": "special", "name": "captcha_token"]]]] },
+            { $0["fields"] = [["id": "captcha_token", "required": false, "sources": [["type": "special", "name": "captcha_token"]]]] },
+            { $0["fields"] = [["id": "captcha_token", "required": true, "sources": [["type": "cookie", "name": "captcha_token", "cookie_domain": "slack.com"]]]] },
+            { $0["fields"] = [["id": "captcha_token", "required": true, "sources": [["type": "special", "name": "session"]]]] },
+            { $0["fields"] = [["id": "captcha_token", "required": true, "sources": [["type": "special", "name": "captcha_token"],
+                                                                                    ["type": "cookie", "name": "d", "cookie_domain": "slack.com"]]]] }
+        ]
+        for (index, mutate) in mutations.enumerated() {
+            #expect(throws: WitlySlackLoginError.unsupportedStep, "mutation \(index)") { try WitlySlackLogin.stage(for: slackCaptchaStep(mutate)) }
+        }
+        
+        let userInput = slackInputStep(WitlySlackStepID.emailCaptcha, fieldID: "captcha_token")
+        #expect(throws: WitlySlackLoginError.unsupportedStep) { try WitlySlackLogin.stage(for: slackCaptchaStep(loginID: nil)) }
+        #expect(throws: WitlySlackLoginError.unsupportedStep) { try WitlySlackLogin.stage(for: slackCaptchaStep(loginID: "")) }
+        #expect(throws: WitlySlackLoginError.unsupportedStep) { try WitlySlackLogin.stage(for: userInput) }
+    }
+    
+    @Test
+    func theSiteKeyIsOnlyReadAsDataFromTheExactTemplate() {
+        #expect(WitlySlackCaptchaChallenge.siteKey(fromExtractJS: slackCaptchaExtractJS()) == slackTestSiteKey)
+        #expect(WitlySlackCaptchaChallenge.siteKey(fromExtractJS: slackCaptchaExtractJS(siteKey: "a-b_" + String(repeating: "Z9", count: 8))) == "a-b_" + String(repeating: "Z9", count: 8))
+        #expect(WitlySlackCaptchaChallenge.siteKey(fromExtractJS: nil) == nil)
+        #expect(WitlySlackCaptchaChallenge.siteKey(fromExtractJS: "") == nil)
+        #expect(WitlySlackCaptchaChallenge.siteKey(fromExtractJS: slackCaptchaExtractJS(siteKey: "")) == nil)
+        #expect(WitlySlackCaptchaChallenge.siteKey(fromExtractJS: slackCaptchaExtractJS(siteKey: "has space aaaaaaaaaaaaaaaaaaaaaa")) == nil)
+    }
+    
+    @Test
+    func onlyTheExactSigninPageAndGoogleFramesAreAllowed() throws {
+        for good in ["https://slack.com/signin", "https://slack.com:443/signin", "https://SLACK.com/signin"] {
+            #expect(WitlySlackCaptchaChallenge.isCaptchaPageURL(URL(string: good)), "\(good)")
+        }
+        for bad in ["http://slack.com/signin", "https://slack.com/signin?a=b", "https://slack.com/signin?", "https://slack.com/signin#x",
+                    "https://slack.com/signin/", "https://slack.com/signin2", "https://slack.com/", "https://slack.com:8443/signin",
+                    "https://slack.com/%73ignin", "https://slack.com/signin%2F",
+                    "https://u:p@slack.com/signin", "https://app.slack.com/signin", "https://slack.com.evil.example/signin",
+                    "javascript:alert(1)", "about:blank"] {
+            #expect(!WitlySlackCaptchaChallenge.isCaptchaPageURL(URL(string: bad)), "\(bad)")
+        }
+        #expect(!WitlySlackCaptchaChallenge.isCaptchaPageURL(nil))
+        
+        for good in ["https://www.google.com/recaptcha/api2/anchor?ar=1&k=x", "https://www.recaptcha.net/recaptcha/api2/bframe",
+                     "about:blank", "about:srcdoc"] {
+            #expect(try WitlySlackCaptchaChallenge.isProviderFrameURL(#require(URL(string: good))), "\(good)")
+        }
+        for bad in ["http://www.google.com/recaptcha/api2/anchor", "https://www.google.com/search", "https://evil.example/recaptcha/api2/anchor",
+                    "https://google.com.evil.example/recaptcha/api2/anchor", "https://slack.com/signin", "javascript:alert(1)",
+                    "data:text/html,x", "https://www.google.com:8443/recaptcha/api2/anchor", "https://u@www.google.com/recaptcha/api2/anchor"] {
+            #expect(try !WitlySlackCaptchaChallenge.isProviderFrameURL(#require(URL(string: bad))), "\(bad)")
+        }
+    }
+    
+    @Test
+    func captchaTokensMustBePlainAndBounded() {
+        #expect(WitlySlackCaptchaChallenge.validToken(slackTestToken) == slackTestToken)
+        for bad in ["", "short", String(repeating: "a", count: 16385), slackTestToken + " ", slackTestToken + "\n", slackTestToken + "\"",
+                    slackTestToken + "}", slackTestToken + ";"] {
+            #expect(WitlySlackCaptchaChallenge.validToken(bad) == nil, "\(bad.count)")
+        }
+    }
+    
+    @Test
+    func aCaptchaTokenIsSubmittedOnTheSameLoginAndStep() async throws {
+        let api = FakeLoginAPI(flows: ["email"], starts: [:], submits: [.success(slackCodeStep)])
+        let progress = try await WitlySlackLogin(api: api, matrixDeviceID: "DEV").submitCaptcha(slackTestChallenge, token: slackTestToken)
+        
+        guard case .stage(.emailCode) = progress else {
+            Issue.record("expected the code step"); return
+        }
+        let submitted = await api.submitted
+        let targets = await api.submittedTargets
+        #expect(submitted.count == 1)
+        #expect(submitted[0].stepType == "cookies")
+        #expect(submitted[0].data == ["captcha_token": slackTestToken])
+        #expect(targets[0].loginID == "sl1")
+        #expect(targets[0].stepID == WitlySlackStepID.emailCaptcha)
+    }
+    
+    @Test
+    func aCaptchaResponseForAnotherLoginOrABadTokenIsRefused() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: [:], submits: [.success(slackInputStep(WitlySlackStepID.enterEmailCode, fieldID: "code", type: "2fa_code", loginID: "other"))])
+        let login = WitlySlackLogin(api: api, matrixDeviceID: "DEV")
+        
+        await #expect(throws: WitlySlackLoginError.rejected) { try await login.submitCaptcha(slackTestChallenge, token: "bad token") }
+        #expect(await api.submitted.isEmpty)
+        await #expect(throws: WitlySlackLoginError.unsupportedStep) { try await login.submitCaptcha(slackTestChallenge, token: slackTestToken) }
+    }
+    
+    @Test
+    func theBrowserStepAfterTheCaptchaStaysUnsupported() async throws {
+        let api = FakeLoginAPI(flows: ["email"], starts: [:], submits: [.success(slackWorkspaceBrowserStep)])
+        let progress = try await WitlySlackLogin(api: api, matrixDeviceID: "DEV").submitCaptcha(slackTestChallenge, token: slackTestToken)
+        
+        #expect(progress == .stage(.browserRequired))
     }
     
     @Test
@@ -786,6 +988,16 @@ struct WitlySlackConnectViewModelTests {
         return (viewModel, api)
     }
     
+    /// Email submitted; the bridge answered with the pinned CAPTCHA step. `submits` are the later bridge answers.
+    private func atCaptchaStep(submits: [Result<LoginStep, Error>] = []) async -> (WitlyOnboardingConnectViewModel, FakeLoginAPI) {
+        let first: [Result<LoginStep, Error>] = [.success(slackCaptchaStep())]
+        let (viewModel, api) = await atEmailStep(submits: first + submits)
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackCaptcha(slackTestChallenge) }
+        return (viewModel, api)
+    }
+    
     @Test
     func theFlagOffMakesSlackUnavailableWithoutContactingTheBridge() async {
         let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
@@ -885,13 +1097,151 @@ struct WitlySlackConnectViewModelTests {
     
     @Test
     func aBrowserOnlyStepExplainsItCannotFinishInTheApp() async {
-        let (viewModel, api) = await atEmailStep(submits: [.success(slackCaptchaStep)])
+        let (viewModel, api) = await atEmailStep(submits: [.success(slackWorkspaceBrowserStep)])
         viewModel.state.bindings.slackEmail = "a@example.com"
         viewModel.process(viewAction: .submitSlackEmail)
         await waitFor(viewModel) { viewModel.state.phase == .slackBrowserRequired }
         
         #expect(viewModel.state.phase == .slackBrowserRequired)
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(viewModel.state.phase == .slackBrowserRequired)
         #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func theCaptchaIsOfferedAfterTheEmailButNothingStartsUntilTheUserTaps() async {
+        let (viewModel, api) = await atCaptchaStep()
+        
+        #expect(viewModel.state.phase == .slackCaptcha(slackTestChallenge))
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        #expect(viewModel.state.phase == .slackCaptcha(slackTestChallenge))
+        #expect(await api.submitted.count == 1)
+        
+        viewModel.process(viewAction: .openSlackCaptcha)
+        #expect(viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func aUserCompletedCaptchaIsSubmittedOnceOnTheSameAttemptThenTheCodeIsAsked() async {
+        let (viewModel, api) = await atCaptchaStep(submits: [.success(slackCodeStep)])
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmailCode }
+        
+        #expect(viewModel.state.phase == .slackEmailCode)
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        let submitted = await api.submitted
+        let targets = await api.submittedTargets
+        #expect(submitted.count == 2)
+        #expect(submitted[1].stepType == "cookies")
+        #expect(submitted[1].data == ["captcha_token": slackTestToken])
+        #expect(targets[1].loginID == "sl1")
+        #expect(targets[1].stepID == WitlySlackStepID.emailCaptcha)
+        
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        #expect(await api.submitted.count == 2)
+    }
+    
+    @Test
+    func cancellingTheCaptchaSendsNothingAndAFreshChallengeNeedsAnotherTap() async {
+        let (viewModel, api) = await atCaptchaStep()
+        viewModel.process(viewAction: .openSlackCaptcha)
+        let cancelledPresentation = viewModel.state.slackCaptchaPresentationID
+        viewModel.process(viewAction: .cancelSlackCaptcha)
+        
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        #expect(viewModel.state.phase == .slackCaptcha(slackTestChallenge))
+        #expect(await api.submitted.count == 1)
+        
+        viewModel.process(viewAction: .openSlackCaptcha)
+        #expect(viewModel.state.slackCaptchaPresentationID != cancelledPresentation)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: cancelledPresentation, token: slackTestToken))
+        #expect(viewModel.state.bindings.isShowingSlackCaptcha)
+    }
+    
+    @Test
+    func aSameStepResponseKeepsTheCaptchaAndNeverRetriesOrReopensByItself() async {
+        let (viewModel, api) = await atCaptchaStep(submits: [.success(slackCaptchaStep())])
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        await waitFor(viewModel) { viewModel.state.errorMessage != nil }
+        try? await Task.sleep(for: .milliseconds(100))
+        
+        #expect(viewModel.state.phase == .slackCaptcha(slackTestChallenge))
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorCaptchaRejected)
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(!viewModel.state.isLoading)
+        #expect(await api.submitted.count == 2)
+        
+        viewModel.process(viewAction: .openSlackCaptcha)
+        #expect(viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(viewModel.state.errorMessage == nil)
+    }
+    
+    @Test
+    func aRejectedCaptchaCanBeStartedAgainOnlyByTheUser() async {
+        let (viewModel, api) = await atCaptchaStep(submits: [.failure(AGChatAPIError(status: 400, detail: "x"))])
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        await waitFor(viewModel) { viewModel.state.errorMessage != nil }
+        
+        #expect(viewModel.state.phase == .slackCaptcha(slackTestChallenge))
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorCaptchaRejected)
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(await api.submitted.count == 2)
+    }
+    
+    @Test
+    func leavingTheSceneWhileTheCaptchaIsOpenClosesItAndSendsNothing() async {
+        let (viewModel, api) = await atCaptchaStep()
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .slackSceneInactive)
+        
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(viewModel.state.phase == .slackCaptcha(slackTestChallenge))
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        #expect(await api.submitted.count == 1)
+        
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .slackSceneInvalidated)
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(viewModel.state.phase == .slackStartOverRequired)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func aResultThatArrivesAfterTheAttemptWasDroppedIsIgnored() async {
+        let (viewModel, api) = await atCaptchaStep(submits: [.success(slackCodeStep)])
+        viewModel.process(viewAction: .openSlackCaptcha)
+        viewModel.process(viewAction: .finishSlackCaptcha(presentationID: viewModel.state.slackCaptchaPresentationID, token: slackTestToken))
+        viewModel.process(viewAction: .slackSceneInvalidated)
+        try? await Task.sleep(for: .milliseconds(100))
+        
+        #expect(viewModel.state.phase == .slackStartOverRequired)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func aMalformedCaptchaStepMakesSlackUnavailableInsteadOfBeingGuessedAt() async {
+        let (viewModel, api) = await atEmailStep(submits: [.success(slackCaptchaStep { $0["init_js"] = "alert(1)" })])
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackUnavailable }
+        
+        #expect(viewModel.state.phase == .slackUnavailable)
+        viewModel.process(viewAction: .openSlackCaptcha)
+        #expect(!viewModel.state.bindings.isShowingSlackCaptcha)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func theCaptchaActionDescriptionNeverShowsTheToken() {
+        #expect(!"\(WitlyOnboardingConnectViewAction.finishSlackCaptcha(presentationID: UUID(), token: slackTestToken))".contains(slackTestToken))
     }
     
     @Test

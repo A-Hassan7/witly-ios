@@ -182,7 +182,14 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             state.bindings.isConfirmingSlackStartOver = true
         case .confirmSlackStartOver:
             confirmSlackStartOver()
+        case .openSlackCaptcha:
+            openSlackCaptcha()
+        case .cancelSlackCaptcha:
+            closeSlackCaptcha()
+        case .finishSlackCaptcha(let presentationID, let token):
+            finishSlackCaptcha(presentationID: presentationID, token: token)
         case .slackSceneInactive:
+            closeSlackCaptcha()
             clearSlackSecrets(keepEmail: false)
         case .slackSceneInvalidated:
             invalidateSlackAttempt()
@@ -438,6 +445,31 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         runSlackSubmit { try await $0.chooseWorkspace(prompt, options: options, choice: option) }
     }
     
+    /// Opening the sheet is the only thing that starts the human check, and only the user's tap does it.
+    /// Every opening is a fresh challenge: nothing is resent and no earlier result is reused.
+    private func openSlackCaptcha() {
+        guard state.platform == .slack, isSlackLoginEnabled, !state.isLoading, !state.isSlackCoolingDown,
+              case .slackCaptcha(let challenge) = state.phase, slackPrompt == challenge.prompt else { return }
+        state.errorMessage = nil
+        state.slackCaptchaPresentationID = UUID()
+        state.bindings.isShowingSlackCaptcha = true
+    }
+    
+    /// The widget's pass result goes to the bridge once, for the very challenge on screen. A result for a
+    /// sheet that was cancelled, a step that moved on, or an attempt that was dropped is ignored.
+    private func finishSlackCaptcha(presentationID: UUID?, token: String) {
+        guard state.platform == .slack, isSlackLoginEnabled, !state.isLoading, !state.isSlackCoolingDown,
+              state.bindings.isShowingSlackCaptcha, let presentationID, presentationID == state.slackCaptchaPresentationID,
+              case .slackCaptcha(let challenge) = state.phase, slackPrompt == challenge.prompt else { return }
+        closeSlackCaptcha()
+        runSlackSubmit { try await $0.submitCaptcha(challenge, token: token) }
+    }
+    
+    private func closeSlackCaptcha() {
+        state.slackCaptchaPresentationID = nil
+        state.bindings.isShowingSlackCaptcha = false
+    }
+    
     /// One request at a time, tied to its own attempt: a result that arrives after the attempt was dropped,
     /// restarted or superseded is ignored.
     private func runSlackSubmit(_ operation: @escaping @Sendable (WitlySlackLogin) async throws -> WitlySlackProgress) {
@@ -487,6 +519,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         // Never log the error: it can describe the user's account or the code they typed.
         WitlyLog.error("Slack sign-in step failed")
         let isEmailStep = state.phase == .slackEmail
+        let isCaptchaStep = Self.isSlackCaptcha(state.phase)
         switch WitlySlackLoginError.classify(error) {
         case .rejected:
             applySlackRejection()
@@ -502,7 +535,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .unavailable:
             clearSlackSecrets(keepEmail: isEmailStep)
             // The email may have been sent even though the answer was lost, so this never claims otherwise.
-            state.errorMessage = isEmailStep
+            state.errorMessage = isEmailStep || isCaptchaStep
                 ? UntranslatedL10n.screenWitlySlackErrorEmailUnconfirmed
                 : UntranslatedL10n.screenWitlySlackErrorUnavailable
         case .deviceNotReady:
@@ -528,6 +561,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             recordRejectedSlackCode()
         case .slackWorkspace:
             state.errorMessage = UntranslatedL10n.screenWitlySlackErrorWorkspaceRejected
+        case .slackCaptcha:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorCaptchaRejected
         default:
             state.errorMessage = UntranslatedL10n.screenWitlySlackErrorSetup
         }
@@ -598,6 +633,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         state.isSlackCoolingDown = false
         state.isLoading = false
         state.bindings.isConfirmingSlackStartOver = false
+        closeSlackCaptcha()
         slackPrompt = nil
         slackThrottle = WitlySlackCodeThrottle()
         clearSlackSecrets(keepEmail: false)
@@ -617,13 +653,19 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .emailCode: .slackEmailCode
         case .workspace(_, let options): .slackWorkspace(options)
         case .mfa: .slackMFA
+        case .captcha(let challenge): .slackCaptcha(challenge)
         case .browserRequired: .slackBrowserRequired
         }
     }
     
+    private static func isSlackCaptcha(_ phase: WitlyOnboardingConnectPhase) -> Bool {
+        if case .slackCaptcha = phase { return true }
+        return false
+    }
+    
     private static func isSlackAttemptActive(_ phase: WitlyOnboardingConnectPhase) -> Bool {
         switch phase {
-        case .preparing, .slackEmail, .slackEmailCode, .slackWorkspace, .slackMFA: true
+        case .preparing, .slackEmail, .slackEmailCode, .slackWorkspace, .slackMFA, .slackCaptcha: true
         default: false
         }
     }

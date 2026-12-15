@@ -257,3 +257,230 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
         }
     }
 }
+
+// MARK: - Slack human check
+
+/// The Slack-only sheet for the human check Slack raises before it emails a sign-in code. It loads exactly
+/// `https://slack.com/signin` in a throwaway (non-persistent) web view and draws Google's reCAPTCHA over it
+/// with app-owned code. The bridge's script is never run, no cookie is read or set, and nothing but the
+/// widget's pass result (after the user completes it) is handed back. Cancel returns nothing.
+struct WitlySlackCaptchaSheet: View {
+    let siteKey: String
+    let onFinished: (String) -> Void
+    let onCancel: () -> Void
+    
+    @State private var loadFailed = false
+    @State private var reloadToken = 0
+    
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                WitlySlackCaptchaWebView(siteKey: siteKey, reloadToken: reloadToken,
+                                         onFinished: onFinished,
+                                         onFailed: { loadFailed = true },
+                                         onLoadStarted: { loadFailed = false })
+                    .ignoresSafeArea(edges: .bottom)
+                if loadFailed {
+                    VStack(spacing: 12) {
+                        Text(UntranslatedL10n.screenWitlySlackCaptchaFailed)
+                            .font(.compound.bodyMD)
+                            .foregroundColor(.compound.textSecondary)
+                            .multilineTextAlignment(.center)
+                        Button(L10n.actionRetry) {
+                            reloadToken += 1
+                        }
+                        .buttonStyle(.compound(.primary))
+                        .accessibilityIdentifier("witlySlackCaptchaRetry")
+                    }
+                    .padding(24)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.compound.bgCanvasDefault)
+                }
+            }
+            .background(Color.compound.bgCanvasDefault)
+            .navigationTitle(UntranslatedL10n.screenWitlySlackCaptchaSheetTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(L10n.actionCancel, action: onCancel)
+                        .accessibilityIdentifier("witlySlackCaptchaCancel")
+                }
+            }
+        }
+        .interactiveDismissDisabled()
+        .presentationDetents([.large])
+    }
+}
+
+private struct WitlySlackCaptchaWebView: UIViewRepresentable {
+    let siteKey: String
+    let reloadToken: Int
+    let onFinished: (String) -> Void
+    let onFailed: () -> Void
+    let onLoadStarted: () -> Void
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator(siteKey: siteKey, onFinished: onFinished, onFailed: onFailed, onLoadStarted: onLoadStarted)
+    }
+    
+    func makeUIView(context: Context) -> WKWebView {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        
+        let webView = WKWebView(frame: .zero, configuration: configuration)
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+        webView.allowsBackForwardNavigationGestures = false
+        context.coordinator.load(webView)
+        return webView
+    }
+    
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        guard context.coordinator.lastReloadToken != reloadToken else { return }
+        context.coordinator.lastReloadToken = reloadToken
+        context.coordinator.load(webView)
+    }
+    
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.invalidate(uiView)
+    }
+    
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+        /// App-owned. Draws Google's widget and resolves with the user's own pass result. It only reads `siteKey`.
+        private static let widgetScript = """
+        const host = document.createElement('div');
+        host.style.cssText = 'position:fixed;inset:0;z-index:1999999999;background:#fff;display:flex;align-items:center;justify-content:center;padding:2rem';
+        const box = document.createElement('div');
+        host.append(box);
+        document.body.append(host);
+        return await new Promise((resolve, reject) => {
+          window.__witlyRecaptchaLoaded = () => {
+            try {
+              grecaptcha.render(box, {
+                sitekey: siteKey,
+                callback: token => resolve(String(token)),
+                'error-callback': () => reject(new Error('error')),
+                'expired-callback': () => reject(new Error('expired'))
+              });
+            } catch (error) {
+              reject(error);
+            }
+          };
+          const script = document.createElement('script');
+          script.src = 'https://www.google.com/recaptcha/api.js?render=explicit&onload=__witlyRecaptchaLoaded';
+          script.async = true;
+          script.onerror = () => reject(new Error('load'));
+          document.head.append(script);
+        });
+        """
+        
+        private let siteKey: String
+        private let onFinished: (String) -> Void
+        private let onFailed: () -> Void
+        private let onLoadStarted: () -> Void
+        private var hasFinished = false
+        /// Counts main-frame navigations so a result from an earlier page load is never accepted.
+        private var navigationGeneration = 0
+        private var scriptStartedForGeneration: Int?
+        var lastReloadToken = 0
+        
+        init(siteKey: String, onFinished: @escaping (String) -> Void,
+             onFailed: @escaping () -> Void, onLoadStarted: @escaping () -> Void) {
+            self.siteKey = siteKey
+            self.onFinished = onFinished
+            self.onFailed = onFailed
+            self.onLoadStarted = onLoadStarted
+        }
+        
+        /// The only request made before the user acts is Slack's own sign-in page, and only once the sheet is open.
+        func load(_ webView: WKWebView) {
+            guard let url = URL(string: WitlySlackCaptchaChallenge.pageURLString) else { return }
+            navigationGeneration += 1
+            webView.load(URLRequest(url: url))
+        }
+        
+        func invalidate(_ webView: WKWebView) {
+            navigationGeneration += 1
+            hasFinished = true
+            webView.navigationDelegate = nil
+            webView.uiDelegate = nil
+            webView.stopLoading()
+        }
+        
+        // MARK: Navigation
+        
+        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                     decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            let isSubframe = navigationAction.targetFrame?.isMainFrame == false
+            let isAllowed = isSubframe ? WitlySlackCaptchaChallenge.isProviderFrameURL(url) : WitlySlackCaptchaChallenge.isCaptchaPageURL(url)
+            decisionHandler(isAllowed ? .allow : .cancel)
+        }
+        
+        /// Nothing ever opens a second window.
+        func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                     for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+            nil
+        }
+        
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            navigationGeneration += 1
+            scriptStartedForGeneration = nil
+            onLoadStarted()
+        }
+        
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            showWidget(in: webView)
+        }
+        
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+        
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+        
+        private func report(_ error: Error) {
+            let code = (error as NSError).code
+            // Cancelled navigations, and "frame load interrupted" when a policy decision blocks one, aren't failures.
+            guard code != NSURLErrorCancelled, code != 102, !hasFinished else { return }
+            onFailed()
+        }
+        
+        // MARK: Widget
+        
+        /// Evaluated once per page load, and only while the top-level page is exactly Slack's sign-in URL.
+        private func showWidget(in webView: WKWebView) {
+            guard !hasFinished, scriptStartedForGeneration != navigationGeneration,
+                  WitlySlackCaptchaChallenge.isCaptchaPageURL(webView.url) else { return }
+            let generation = navigationGeneration
+            let siteKey = siteKey
+            scriptStartedForGeneration = generation
+            Task { @MainActor [weak self, weak webView] in
+                guard let webView, let self, !hasFinished, generation == navigationGeneration,
+                      WitlySlackCaptchaChallenge.isCaptchaPageURL(webView.url) else { return }
+                let result: Any?
+                do {
+                    result = try await webView.callAsyncJavaScript(Self.widgetScript, arguments: ["siteKey": siteKey],
+                                                                   contentWorld: .page)
+                } catch {
+                    guard !hasFinished, generation == navigationGeneration else { return }
+                    onFailed()
+                    return
+                }
+                guard !hasFinished, generation == navigationGeneration,
+                      WitlySlackCaptchaChallenge.isCaptchaPageURL(webView.url) else { return }
+                guard let token = (result as? String).flatMap(WitlySlackCaptchaChallenge.validToken) else {
+                    onFailed()
+                    return
+                }
+                hasFinished = true
+                onFinished(token)
+            }
+        }
+    }
+}

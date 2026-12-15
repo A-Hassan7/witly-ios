@@ -41,6 +41,8 @@ struct WitlyOnboardingConnectScreen: View {
                 slackWorkspace(options)
             case .slackMFA:
                 slackMFA
+            case .slackCaptcha:
+                slackCaptcha
             case .slackBrowserRequired:
                 slackNotice(title: UntranslatedL10n.screenWitlySlackBrowserRequiredTitle,
                             message: UntranslatedL10n.screenWitlySlackBrowserRequiredMessage,
@@ -63,6 +65,13 @@ struct WitlyOnboardingConnectScreen: View {
                 WitlyInstagramChallengeSheet(challenge: challenge,
                                              onFinished: { context.send(viewAction: .finishWebChallenge(cookies: $0)) },
                                              onCancel: { context.send(viewAction: .cancelWebChallenge) })
+            }
+        }
+        .sheet(isPresented: $context.isShowingSlackCaptcha) {
+            if case .slackCaptcha(let challenge) = context.viewState.phase, let presentationID = context.viewState.slackCaptchaPresentationID {
+                WitlySlackCaptchaSheet(siteKey: challenge.siteKey,
+                                       onFinished: { context.send(viewAction: .finishSlackCaptcha(presentationID: presentationID, token: $0)) },
+                                       onCancel: { context.send(viewAction: .cancelSlackCaptcha) })
             }
         }
         .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
@@ -637,6 +646,18 @@ struct WitlyOnboardingConnectScreen: View {
         }
     }
     
+    /// The user starts the Slack human check themselves; nothing loads or is sent before this tap.
+    private var slackCaptcha: some View {
+        slackStep(title: UntranslatedL10n.screenWitlySlackCaptchaTitle,
+                  message: UntranslatedL10n.screenWitlySlackCaptchaMessage,
+                  buttonTitle: UntranslatedL10n.screenWitlySlackCaptchaButton,
+                  buttonAction: .openSlackCaptcha,
+                  identifier: "witlySlackCaptcha",
+                  showsStartOver: true) {
+            EmptyView()
+        }
+    }
+    
     /// Options are the server's own strings: shown verbatim (no markdown or link detection), line-limited,
     /// and sent back by value.
     private func slackWorkspace(_ options: [String]) -> some View {
@@ -871,6 +892,9 @@ struct WitlyOnboardingConnectScreen_Previews: PreviewProvider, TestablePreview {
     static let slackCodeViewModel = slackViewModel(.slackEmailCode, error: UntranslatedL10n.screenWitlySlackErrorCodeRejected)
     static let slackWorkspaceViewModel = slackViewModel(.slackWorkspace(["Acme", "Globex"]))
     static let slackMFAViewModel = slackViewModel(.slackMFA)
+    static let slackCaptchaViewModel = slackViewModel(.slackCaptcha(WitlySlackCaptchaChallenge(siteKey: "preview-site-key-0000000000", loginID: "preview-login")))
+    static let slackCaptchaRejectedViewModel = slackViewModel(.slackCaptcha(WitlySlackCaptchaChallenge(siteKey: "preview-site-key-0000000000", loginID: "preview-login")),
+                                                              error: UntranslatedL10n.screenWitlySlackErrorCaptchaRejected)
     static let slackBrowserViewModel = slackViewModel(.slackBrowserRequired)
     static let slackUnavailableViewModel = slackViewModel(.slackUnavailable)
     static let slackStartOverViewModel = slackViewModel(.slackStartOverRequired, error: UntranslatedL10n.screenWitlySlackErrorExpired)
@@ -885,6 +909,10 @@ struct WitlyOnboardingConnectScreen_Previews: PreviewProvider, TestablePreview {
             .previewDisplayName("Slack workspace")
         WitlyOnboardingConnectScreen(context: slackMFAViewModel.context)
             .previewDisplayName("Slack two-step verification")
+        WitlyOnboardingConnectScreen(context: slackCaptchaViewModel.context)
+            .previewDisplayName("Slack human check")
+        WitlyOnboardingConnectScreen(context: slackCaptchaRejectedViewModel.context)
+            .previewDisplayName("Slack human check rejected")
         WitlyOnboardingConnectScreen(context: slackBrowserViewModel.context)
             .previewDisplayName("Slack browser step unsupported")
         WitlyOnboardingConnectScreen(context: slackUnavailableViewModel.context)

@@ -328,6 +328,16 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_browser_required_message") }
   /// Slack needs a sign-in step Witly can't do yet
   internal static var screenWitlySlackBrowserRequiredTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_browser_required_title") }
+  /// Start Slack check
+  internal static var screenWitlySlackCaptchaButton: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_captcha_button") }
+  /// Couldn't complete the Slack check. Try again.
+  internal static var screenWitlySlackCaptchaFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_captcha_failed") }
+  /// Before Slack emails you a code, it asks for a human check provided by Slack and Google reCAPTCHA. Only its pass result is sent on to request your code. Nothing is sent until you finish the check.
+  internal static var screenWitlySlackCaptchaMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_captcha_message") }
+  /// Slack check
+  internal static var screenWitlySlackCaptchaSheetTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_captcha_sheet_title") }
+  /// Slack needs a quick check
+  internal static var screenWitlySlackCaptchaTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_captcha_title") }
   /// Enter the code Slack emailed you. It has six letters or numbers.
   internal static var screenWitlySlackCodeMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_code_message") }
   /// Email code
@@ -342,6 +352,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySlackEmailSubmit: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_email_submit") }
   /// Sign in to Slack
   internal static var screenWitlySlackEmailTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_email_title") }
+  /// Slack didn't accept that check or it expired. Start a new check when you're ready. Nothing is retried automatically.
+  internal static var screenWitlySlackErrorCaptchaRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_captcha_rejected") }
   /// Enter the six-character code from the email.
   internal static var screenWitlySlackErrorCodeInvalid: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_code_invalid") }
   /// That code didn't work or has expired.
