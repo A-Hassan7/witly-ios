@@ -115,6 +115,8 @@
 	<true/>
 	<key>WitlyAppleSignInEnabled</key>
 	<true/>
+	<key>WitlySlackLoginEnabled</key>
+	<true/>
 	<key>appGroupIdentifier</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
 	<key>baseBundleIdentifier</key>

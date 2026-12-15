@@ -55,8 +55,8 @@ nonisolated enum WitlyConfig {
     
     // MARK: - Slack pilot
     
-    /// Whether Settings may start the Slack email sign-in. Absent by default (off); a pilot build opts in
-    /// with the `WitlySlackLoginEnabled` Boolean Info.plist key. Never consulted by onboarding.
+    /// Whether Settings may start Slack email sign-in. Witly builds set the `WitlySlackLoginEnabled`
+    /// Info.plist Boolean to true; false or absent turns it off. Slack is not in the onboarding picker.
     static var isSlackLoginEnabled: Bool {
         plistBool("WitlySlackLoginEnabled")
     }

@@ -71,6 +71,8 @@ Known limits (deliberate, not omissions):
 
 ### 4.2 Slack email sign-in (flag `WitlySlackLoginEnabled`, Settings only)
 
+Witly builds enable this flag by default in `ElementX/SupportingFiles/target.yml` and the generated `Info.plist`. An explicit false or missing key disables the sign-in entry point.
+
 `WitlySlackLogin` (in `Services/WitlyInstagramLogin.swift`) is stateless like the Instagram one. Only the advertised `email` flow is started (never another platform's/flow), and only with a non-empty Matrix device ID. Steps are the closed set `WitlySlackStepID.all` (type must match the ID; one field; `select` options are opaque, non-empty, unique); anything else → unavailable, and browser/CAPTCHA steps → a screen saying provider sign-in can't finish in the app (no cookies, scripts or URLs are ever submitted or opened). The Connect view model holds one typed phase per step, ties every request to its attempt (stale results are dropped), clears code/MFA values at submit and on any accepted step, error, scene change or teardown, rate-limits code submits (`WitlySlackCodeThrottle`), never retries or resends silently, and requires the user to confirm Start over. First connect = one `POST /bridges/slack` then status reads (`ensureNewBridgeReadyWithoutRecreate`); Reconnect only reads status; nothing here issues `DELETE` or logout. `complete` needs a fresh `login_status == CONNECTED`; Slack `BACKFILLING` while connected shows as "importing history".
 
 ## 5. Web/iOS parity status (verified against `docs/witly/parity-ledger.md`)
