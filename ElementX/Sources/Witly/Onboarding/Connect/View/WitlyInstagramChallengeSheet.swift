@@ -260,10 +260,11 @@ private struct WitlyChallengeWebView: UIViewRepresentable {
 
 // MARK: - Slack human check
 
-/// The Slack-only sheet for the human check Slack raises before it emails a sign-in code. It loads exactly
-/// `https://slack.com/signin` in a throwaway (non-persistent) web view and draws Google's reCAPTCHA over it
-/// with app-owned code. The bridge's script is never run, no cookie is read or set, and nothing but the
-/// widget's pass result (after the user completes it) is handed back. Cancel returns nothing.
+/// The Slack-only sheet for the human check Slack raises before it emails a sign-in code. It loads an empty
+/// app-owned page whose base URL is `https://slack.com/signin` in a throwaway (non-persistent) web view and draws
+/// Google's reCAPTCHA over it with app-owned code. Slack's own page is never fetched, the bridge's script is never run,
+/// no cookie is read or set, and nothing but the widget's pass result (after the user completes it) is handed back.
+/// Cancel returns nothing.
 struct WitlySlackCaptchaSheet: View {
     let siteKey: String
     let onFinished: (String) -> Void
@@ -374,11 +375,15 @@ private struct WitlySlackCaptchaWebView: UIViewRepresentable {
         });
         """
         
+        private static let blankPage = "<!doctype html><html><head><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body></body></html>"
+        
         private let siteKey: String
         private let onFinished: (String) -> Void
         private let onFailed: () -> Void
         private let onLoadStarted: () -> Void
         private var hasFinished = false
+        /// Set by `load` and used up by the one main-frame navigation it starts; any other main-frame load is refused.
+        private var allowsOwnPageLoad = false
         /// Counts main-frame navigations so a result from an earlier page load is never accepted.
         private var navigationGeneration = 0
         private var scriptStartedForGeneration: Int?
@@ -392,11 +397,13 @@ private struct WitlySlackCaptchaWebView: UIViewRepresentable {
             self.onLoadStarted = onLoadStarted
         }
         
-        /// The only request made before the user acts is Slack's own sign-in page, and only once the sheet is open.
+        /// Slack's own sign-in page is never fetched (it sends mobile browsers to /download). An empty app-owned page
+        /// is loaded with Slack's origin as its base URL, which is what the widget's site key is bound to.
         func load(_ webView: WKWebView) {
             guard let url = URL(string: WitlySlackCaptchaChallenge.pageURLString) else { return }
             navigationGeneration += 1
-            webView.load(URLRequest(url: url))
+            allowsOwnPageLoad = true
+            webView.loadHTMLString(Self.blankPage, baseURL: url)
         }
         
         func invalidate(_ webView: WKWebView) {
@@ -416,7 +423,16 @@ private struct WitlySlackCaptchaWebView: UIViewRepresentable {
                 return
             }
             let isSubframe = navigationAction.targetFrame?.isMainFrame == false
-            let isAllowed = isSubframe ? WitlySlackCaptchaChallenge.isProviderFrameURL(url) : WitlySlackCaptchaChallenge.isCaptchaPageURL(url)
+            let isAllowed: Bool
+            if isSubframe {
+                isAllowed = WitlySlackCaptchaChallenge.isProviderFrameURL(url)
+            } else {
+                isAllowed = allowsOwnPageLoad && WitlySlackCaptchaChallenge.isCaptchaPageURL(url)
+                allowsOwnPageLoad = false
+                if !isAllowed {
+                    onFailed()
+                }
+            }
             decisionHandler(isAllowed ? .allow : .cancel)
         }
         
