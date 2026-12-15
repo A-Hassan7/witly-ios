@@ -224,8 +224,14 @@ internal nonisolated enum UntranslatedL10n {
   internal static func screenWitlyPlatformsDescriptionConnect(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connect", String(describing: p1))
   }
+  /// Connecting %1$@ isn't available in this version yet.
+  internal static func screenWitlyPlatformsDescriptionConnectUnavailable(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connect_unavailable", String(describing: p1))
+  }
   /// Chats are synced to this inbox.
   internal static var screenWitlyPlatformsDescriptionConnected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connected") }
+  /// Syncing to this inbox. Older messages may still be importing.
+  internal static var screenWitlyPlatformsDescriptionConnectedImporting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connected_importing") }
   /// Syncing is paused while the connection recovers.
   internal static var screenWitlyPlatformsDescriptionInterrupted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_interrupted") }
   /// Setup didn't finish. Check again to retry.
@@ -244,12 +250,14 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyPlatformsDescriptionSettingUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_setting_up") }
   /// We can't confirm the sync status right now.
   internal static var screenWitlyPlatformsDescriptionUnknown: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_unknown") }
-  /// Removing one platform will not affect the other.
+  /// Removing one platform will not affect the others.
   internal static var screenWitlyPlatformsFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_footer") }
   /// Manage the apps connected to your Witly inbox.
   internal static var screenWitlyPlatformsIntro: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_intro") }
   /// Your platforms
   internal static var screenWitlyPlatformsSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_section_title") }
+  /// Connected · Importing history
+  internal static var screenWitlyPlatformsSubtitleConnectedImporting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_subtitle_connected_importing") }
   /// Connected platforms
   internal static var screenWitlyPlatformsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_title") }
   /// Mode
@@ -316,6 +324,82 @@ internal nonisolated enum UntranslatedL10n {
   }
   /// Security and recovery
   internal static var screenWitlySecurityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_security_title") }
+  /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
+  internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_browser_required_message") }
+  /// Slack needs a sign-in step Witly can't do yet
+  internal static var screenWitlySlackBrowserRequiredTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_browser_required_title") }
+  /// Enter the code Slack emailed you. It has six letters or numbers.
+  internal static var screenWitlySlackCodeMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_code_message") }
+  /// Email code
+  internal static var screenWitlySlackCodePlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_code_placeholder") }
+  /// Check your email
+  internal static var screenWitlySlackCodeTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_code_title") }
+  /// Enter the email address you use for Slack. Slack will email you a code.
+  internal static var screenWitlySlackEmailMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_email_message") }
+  /// Email address
+  internal static var screenWitlySlackEmailPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_email_placeholder") }
+  /// Email me a code
+  internal static var screenWitlySlackEmailSubmit: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_email_submit") }
+  /// Sign in to Slack
+  internal static var screenWitlySlackEmailTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_email_title") }
+  /// Enter the six-character code from the email.
+  internal static var screenWitlySlackErrorCodeInvalid: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_code_invalid") }
+  /// That code didn't work or has expired.
+  internal static var screenWitlySlackErrorCodeRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_code_rejected") }
+  /// This device isn't ready for Slack sign-in yet. Try again in a moment.
+  internal static var screenWitlySlackErrorDeviceNotReady: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_device_not_ready") }
+  /// Enter a valid email address.
+  internal static var screenWitlySlackErrorEmailInvalid: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_email_invalid") }
+  /// Slack didn't accept that email address. Check it and try again.
+  internal static var screenWitlySlackErrorEmailRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_email_rejected") }
+  /// We couldn't confirm that request. An email may already be on its way. Check your inbox, or try again.
+  internal static var screenWitlySlackErrorEmailUnconfirmed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_email_unconfirmed") }
+  /// Finishing secure setup on this device. Try again in a moment.
+  internal static var screenWitlySlackErrorEncryptionNotReady: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_encryption_not_ready") }
+  /// This sign-in expired. Start over to get a new code.
+  internal static var screenWitlySlackErrorExpired: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_expired") }
+  /// This sign-in was interrupted. Start over to continue.
+  internal static var screenWitlySlackErrorInterrupted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_interrupted") }
+  /// Enter the 6-digit code.
+  internal static var screenWitlySlackErrorMfaInvalid: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_mfa_invalid") }
+  /// That code didn't work. Check it and try again.
+  internal static var screenWitlySlackErrorMfaRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_mfa_rejected") }
+  /// Slack hasn't confirmed the connection yet. Check Connected platforms again soon.
+  internal static var screenWitlySlackErrorNotConfirmed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_not_confirmed") }
+  /// Slack is limiting attempts right now. Wait a few minutes, then try again.
+  internal static var screenWitlySlackErrorRateLimited: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_rate_limited") }
+  /// Couldn't set up the Slack connection. Please try again.
+  internal static var screenWitlySlackErrorSetup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_setup") }
+  /// Too many incorrect codes. Start over to get a new code.
+  internal static var screenWitlySlackErrorTooManyAttempts: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_too_many_attempts") }
+  /// Couldn't reach Slack. Try again. This won't send another code.
+  internal static var screenWitlySlackErrorUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_unavailable") }
+  /// Wait a moment before trying again.
+  internal static var screenWitlySlackErrorWait: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_wait") }
+  /// Couldn't choose that workspace. Try again.
+  internal static var screenWitlySlackErrorWorkspaceRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_workspace_rejected") }
+  /// Enter the 6-digit code from your authenticator app.
+  internal static var screenWitlySlackMfaMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_mfa_message") }
+  /// 6-digit code
+  internal static var screenWitlySlackMfaPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_mfa_placeholder") }
+  /// Two-step verification
+  internal static var screenWitlySlackMfaTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_mfa_title") }
+  /// Start over
+  internal static var screenWitlySlackStartOver: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_start_over") }
+  /// We'll email a new code.
+  internal static var screenWitlySlackStartOverConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_start_over_confirm_message") }
+  /// Start over?
+  internal static var screenWitlySlackStartOverConfirmTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_start_over_confirm_title") }
+  /// Email sign-in for Slack isn't available right now. Please try again later.
+  internal static var screenWitlySlackUnavailableMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_unavailable_message") }
+  /// Slack sign-in isn't available
+  internal static var screenWitlySlackUnavailableTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_unavailable_title") }
+  /// Pick the Slack workspace to connect.
+  internal static var screenWitlySlackWorkspaceMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_workspace_message") }
+  /// Choose a workspace
+  internal static var screenWitlySlackWorkspaceTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_workspace_title") }
+  /// Witly replies aren't available in this chat.
+  internal static var screenWitlySuggestionsUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_unavailable") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

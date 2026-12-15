@@ -27,6 +27,7 @@ internal enum Asset {
   internal static let witlyGoogleMark = ImageAsset(name: "WitlyGoogleMark")
   internal static let witlyInstagramMark = ImageAsset(name: "WitlyInstagramMark")
   internal static let witlyMicrosoftMark = ImageAsset(name: "WitlyMicrosoftMark")
+  internal static let witlySlackMark = ImageAsset(name: "WitlySlackMark")
   internal static let witlyWhatsAppMark = ImageAsset(name: "WitlyWhatsAppMark")
   internal enum Colors {
     internal static let accentColor = ColorAsset(name: "colors/accent-color")

@@ -79,19 +79,23 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     private func presentConnect(_ platform: WitlyPlatform, reusingExistingBridge: Bool) {
+        guard WitlyPlatform.connectable(isSlackLoginEnabled: WitlyConfig.isSlackLoginEnabled).contains(platform) else { return }
         var prepareBridge: (@Sendable () async throws -> Void)?
         var prepareInstagramBridge: (@Sendable () async throws -> Void)?
+        var prepareSlackBridge: (@Sendable () async throws -> Void)?
         
         if reusingExistingBridge {
             let controller = WitlyBridgeConnectController(api: AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID))
             prepareBridge = { try await controller.awaitExistingBridgeReady(service: .whatsapp) }
             prepareInstagramBridge = { try await controller.awaitExistingBridgeReady(service: .instagram) }
+            prepareSlackBridge = { try await controller.awaitExistingBridgeReady(service: .slack) }
         }
         
         let connectCoordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
                                                                                      matrixDeviceID: matrixDeviceID,
                                                                                      prepareBridge: prepareBridge,
                                                                                      prepareInstagramBridge: prepareInstagramBridge,
+                                                                                     prepareSlackBridge: prepareSlackBridge,
                                                                                      diagnostics: diagnostics,
                                                                                      initialPlatform: platform.connectPlatform))
         connectCoordinator.actionsPublisher

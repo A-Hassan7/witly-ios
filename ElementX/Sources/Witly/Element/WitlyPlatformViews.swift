@@ -175,10 +175,11 @@ struct WitlyPlatformViews_Previews: PreviewProvider, TestablePreview {
         HStack {
             WitlyPlatformBadge(platform: .whatsapp)
             WitlyPlatformBadge(platform: .instagram)
+            WitlyPlatformBadge(platform: .slack)
             WitlyPlatformBadge(platform: .unknown)
         }
         
         WitlyPlatformFilterSheet(selection: .constant([.whatsapp]), status: .indexing)
-        WitlyPlatformFilterSheet(selection: .constant([.whatsapp, .instagram]), status: .partial(unresolvedRooms: 2))
+        WitlyPlatformFilterSheet(selection: .constant([.whatsapp, .instagram, .slack]), status: .partial(unresolvedRooms: 2))
     }
 }

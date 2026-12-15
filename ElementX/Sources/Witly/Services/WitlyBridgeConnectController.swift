@@ -10,16 +10,45 @@ nonisolated enum WitlyBridgeConnectError: Error, Sendable {
     case timedOut
 }
 
+nonisolated protocol WitlyBridgeProvisioningAPI: Sendable {
+    func postBridge(service: BridgeService) async throws -> BridgeStatusResponse
+    func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse
+    func deleteBridge(service: BridgeService) async throws
+}
+
+extension AGChatAPIClient: WitlyBridgeProvisioningAPI { }
+
 /// Ensures a bridge is deployed + registered and ready to accept a login, polling
 /// `GET /bridges/{service}/status` after an idempotent `POST /bridges/{service}`.
 /// Ported from the web fork's `connectController.ts`.
 nonisolated struct WitlyBridgeConnectController: Sendable {
-    private let api: AGChatAPIClient
-    private let pollInterval: Duration = .seconds(3)
-    private let maxAttempts = 40 // ~2 minutes
+    private let api: any WitlyBridgeProvisioningAPI
+    private let pollInterval: Duration
+    private let maxAttempts: Int
     
-    init(api: AGChatAPIClient) {
+    init(api: any WitlyBridgeProvisioningAPI, pollInterval: Duration = .seconds(3), maxAttempts: Int = 40 /* ~2 minutes */ ) {
         self.api = api
+        self.pollInterval = pollInterval
+        self.maxAttempts = maxAttempts
+    }
+    
+    /// First Slack connection: one idempotent `POST`, then status reads only. An `ERROR` row is reported as
+    /// needing attention and is never deleted or recreated from here.
+    func ensureNewBridgeReadyWithoutRecreate(service: BridgeService) async throws {
+        var status = try await api.postBridge(service: service)
+        for attempt in 0..<maxAttempts {
+            if status.deployStatus == "ERROR" {
+                throw WitlyBridgeConnectError.failed("The connection service needs attention. Please try again later.")
+            }
+            if status.isReadyForLogin {
+                return
+            }
+            if attempt < maxAttempts - 1 {
+                try await Task.sleep(for: pollInterval)
+                status = try await api.bridgeStatus(service: service)
+            }
+        }
+        throw WitlyBridgeConnectError.timedOut
     }
     
     func ensureBridgeReady(service: BridgeService, onProgress: (@Sendable (String) -> Void)? = nil) async throws -> BridgeStatusResponse {

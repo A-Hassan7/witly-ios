@@ -226,6 +226,12 @@ The Boolean is set to `true` in `ElementX/SupportingFiles/target.yml` and the tr
 release candidate; the runtime default stays `false` when the key is absent. Flag activation ships only after
 approved, coordinated web/backend verification. There is no legacy fallback.
 
+## Slack pilot flag (`WitlySlackLoginEnabled`)
+
+Boolean read by `WitlyConfig.isSlackLoginEnabled`; **absent from `target.yml`/`Info.plist`, so off by default**. When off, Slack is never connectable (Settings shows it as "unavailable"; a direct Connect lands on an unavailable screen without contacting the bridge). Settings → Connected is the only entry point; Slack is not in the onboarding picker. The email flow and step types match the [pinned mautrix Slack source (v0.2611.0)](https://github.com/mautrix/slack/blob/v0.2611.0/pkg/connector/login-email.go). Before enabling in a pilot build, run the simulator and the approved synthetic-workspace checks. The bundled pilot mark still needs brand approval for general release.
+
+Seam #9 also passes the room's `infoPublisher` into `WitlyRoomSuggestionsViewModel` as `availability` (`WitlyAIPolicy`): a same-homeserver `slackbot` as creator **or** functional member, or room info that can't be read, switches Witly AI off for that room (bar shows an unavailable line; `generate`, `regenerate`, panel intent and `openWitly` are all refused). Non-Slack rooms are unaffected. Removing the argument restores the default (`allowed`, previews only).
+
 ## Sign-up provider release checklist (Apple / Microsoft / Passkey)
 
 The sign-up chooser (`WitlyOnboardingAuthScreen`) always shows Apple, Microsoft and Passkey as rows, but

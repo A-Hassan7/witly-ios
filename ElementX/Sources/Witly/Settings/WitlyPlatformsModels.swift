@@ -8,6 +8,7 @@ import Foundation
 nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable, Sendable {
     case whatsapp
     case instagram
+    case slack
     
     var id: Self {
         self
@@ -17,6 +18,7 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         switch self {
         case .whatsapp: "WhatsApp"
         case .instagram: "Instagram"
+        case .slack: "Slack"
         }
     }
     
@@ -24,6 +26,7 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         switch self {
         case .whatsapp: "WitlyWhatsAppMark"
         case .instagram: "WitlyInstagramMark"
+        case .slack: "WitlySlackMark"
         }
     }
     
@@ -31,13 +34,25 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         switch self {
         case .whatsapp: .whatsapp
         case .instagram: .instagram
+        case .slack: .slack
         }
+    }
+    
+    /// Whether a connected row is told apart from one that is still importing history. Only Slack reports it.
+    var reportsHistoryImport: Bool {
+        self == .slack
+    }
+    
+    /// The platforms Settings may offer Connect/Reconnect for. Slack's pilot sign-in is opt-in per build.
+    static func connectable(isSlackLoginEnabled: Bool) -> Set<WitlyPlatform> {
+        isSlackLoginEnabled ? [.whatsapp, .instagram, .slack] : [.whatsapp, .instagram]
     }
     
     @MainActor var connectPlatform: WitlyConnectPlatform {
         switch self {
         case .whatsapp: .whatsapp
         case .instagram: .instagram
+        case .slack: .slack
         }
     }
 }
@@ -56,6 +71,8 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     /// A valid bridge exists but no account is linked yet: connecting must not create it again.
     case readyToLink
     case connected
+    /// Slack only: connected while the bridge is still importing history. Never means the import is done.
+    case connectedImportingHistory
     /// Linked before, now disconnected (signed out or credentials revoked).
     case disconnected
     /// Linked, but the remote connection is temporarily down. Not a sign-out.
@@ -67,7 +84,7 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     
     /// Maps one bridge row. Health-derived states need a fresh answer (a missing flag counts as not fresh);
     /// combinations the backend never produces are `unknown` rather than interpreted.
-    init(row: WitlyBridgeRow) {
+    init(row: WitlyBridgeRow, reportsHistoryImport: Bool = false) {
         switch row.deploy {
         case .deleting:
             self = .removing
@@ -109,8 +126,10 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
             self = .readyToLink
         case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected):
             self = .disconnected
-        case (.connected, .connected), (.backfilling, .connected):
+        case (.connected, .connected):
             self = .connected
+        case (.backfilling, .connected):
+            self = reportsHistoryImport ? .connectedImportingHistory : .connected
         case (.transientDisconnect, .connected):
             self = .interrupted
         default:
@@ -121,15 +140,20 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     /// A bridge row exists on the server, so connecting must reuse it rather than `POST` a new one.
     var hasExistingBridge: Bool {
         switch self {
-        case .readyToLink, .disconnected, .connected, .interrupted: true
+        case .readyToLink, .disconnected, .connected, .connectedImportingHistory, .interrupted: true
         case .checking, .notConfigured, .settingUp, .needsAttention, .removing, .unknown: false
         }
+    }
+    
+    /// The account is linked and syncing, whether or not older history is still being imported.
+    var isConnected: Bool {
+        self == .connected || self == .connectedImportingHistory
     }
     
     var allowsConnect: Bool {
         switch self {
         case .notConfigured, .readyToLink, .disconnected: true
-        case .checking, .settingUp, .needsAttention, .connected, .interrupted, .removing, .unknown: false
+        case .checking, .settingUp, .needsAttention, .connected, .connectedImportingHistory, .interrupted, .removing, .unknown: false
         }
     }
 }
@@ -162,6 +186,8 @@ struct WitlyPlatformRow: Equatable, Identifiable {
 
 struct WitlyPlatformsViewState: BindableState {
     var rows = WitlyPlatform.allCases.map { WitlyPlatformRow(platform: $0) }
+    /// Platforms Connect/Reconnect may start for; others show their status and removal only.
+    var connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: false)
     var bindings = WitlyPlatformsViewStateBindings()
 }
 

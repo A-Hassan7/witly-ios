@@ -10,16 +10,18 @@ import Foundation
 nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable {
     case whatsapp
     case instagram
+    case slack
     case unknown
     
     /// The platforms offered in the inbox filter.
-    static let selectable: [WitlyPlatformIdentity] = [.whatsapp, .instagram]
+    static let selectable: [WitlyPlatformIdentity] = [.whatsapp, .instagram, .slack]
     
     /// Brand name; nil for `unknown`, which is never labelled.
     var displayName: String? {
         switch self {
         case .whatsapp: "WhatsApp"
         case .instagram: "Instagram"
+        case .slack: "Slack"
         case .unknown: nil
         }
     }
@@ -29,6 +31,7 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
         switch self {
         case .whatsapp: "WitlyWhatsAppMark"
         case .instagram: "WitlyInstagramMark"
+        case .slack: "WitlySlackMark"
         case .unknown: nil
         }
     }
@@ -38,6 +41,7 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
         switch self {
         case .whatsapp: "whatsappbot"
         case .instagram: "instagrambot"
+        case .slack: "slackbot"
         case .unknown: nil
         }
     }
@@ -66,11 +70,18 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
         return platform
     }
     
+    /// True when this platform's exact same-homeserver bot is a creator or a service member. Deliberately weaker
+    /// than `classify`, for callers that must fail safe on partial evidence.
+    func hasBotEvidence(creators: [String], serviceMembers: [String], ownUserID: String) -> Bool {
+        guard let server = Self.server(of: ownUserID), let botID = botID(server: server) else { return false }
+        return creators.contains(botID) || serviceMembers.contains(botID)
+    }
+    
     private func botID(server: String) -> String? {
         botLocalpart.map { "@\($0):\(server)" }
     }
     
-    private static func server(of userID: String) -> String? {
+    static func server(of userID: String) -> String? {
         guard userID.hasPrefix("@"), let colonIndex = userID.firstIndex(of: ":") else { return nil }
         let server = userID[userID.index(after: colonIndex)...]
         return server.isEmpty ? nil : String(server)

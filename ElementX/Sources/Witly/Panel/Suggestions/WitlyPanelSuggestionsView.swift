@@ -33,6 +33,10 @@ struct WitlyPanelSuggestionsView: View {
     @ViewBuilder
     private var suggestionsSection: some View {
         switch viewModel.state.phase {
+        case .unavailable:
+            Text(UntranslatedL10n.screenWitlySuggestionsUnavailable)
+                .font(.compound.bodyMD)
+                .foregroundStyle(.compound.textSecondary)
         case .idle:
             Text("No suggestions yet — describe what you want to say below, or wait for the next message.")
                 .font(.compound.bodyMD)

@@ -119,7 +119,9 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         witlySuggestionsViewModel = WitlyRoomSuggestionsViewModel(roomID: parameters.roomProxy.id,
                                                                   timelineController: parameters.timelineController,
                                                                   apiClient: AGChatAPIClient(session: WitlySession()),
-                                                                  styleControlsStore: WitlyStyleControlsStore(clientProxy: parameters.userSession.clientProxy))
+                                                                  styleControlsStore: WitlyStyleControlsStore(clientProxy: parameters.userSession.clientProxy),
+                                                                  availability: WitlyAIPolicy.availabilityPublisher(info: parameters.roomProxy.infoPublisher,
+                                                                                                                    ownUserID: parameters.roomProxy.ownUserID))
         
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.shareText(text) }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in

@@ -5,6 +5,7 @@
 
 @testable import ElementX
 import Foundation
+import Synchronization
 import Testing
 
 /// Step and error shapes follow docs/mobile-integration.md (flat mautrix v3 steps; backend errors carry
@@ -16,6 +17,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     var starts: [String: LoginStep]
     var submits: [Result<LoginStep, Error>]
     var loginStatus = "CONNECTED"
+    var statusStale = false
     
     private(set) var startedFlows: [String] = []
     private(set) var submitted: [(stepType: String, data: [String: String])] = []
@@ -29,6 +31,8 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     func setLoginStatus(_ status: String) {
         loginStatus = status
     }
+    
+    func setStatusStale(_ stale: Bool) { statusStale = stale }
     
     func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow] {
         flows.map { BridgeLoginFlow(id: $0, name: nil, description: nil) }
@@ -47,8 +51,8 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
         try JSONDecoder().decode(BridgeStatusResponse.self, from: Data("""
-        {"bridge_id": "b", "service": "instagram", "deploy_status": "READY", "registration_status": "REGISTERED",
-         "login_status": "\(loginStatus)", "remote_state": "CONNECTED", "remote_state_checked_at": null}
+        {"bridge_id": "b", "service": "\(service.rawValue)", "deploy_status": "READY", "registration_status": "REGISTERED",
+         "login_status": "\(loginStatus)", "remote_state": "CONNECTED", "remote_state_checked_at": null, "status_stale": \(statusStale)}
         """.utf8))
     }
 }
@@ -148,7 +152,7 @@ struct WitlyInstagramLoginTests {
     }
     
     @Test
-    func stepsThatCannotBeRenderedAreRefusedNotGuessed() throws {
+    func stepsThatCannotBeRenderedAreRefusedNotGuessed() {
         #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: cookiesStep) }
         #expect(throws: WitlyInstagramLoginError.unsupportedStep) { try WitlyInstagramLogin.progress(from: selectStep) }
     }
@@ -587,5 +591,357 @@ struct WitlyInstagramCaptchaTests {
         guard case .webChallenge = try await login.submitCookies(challenge, values: ["captcha_token": "tok"]) else {
             Issue.record("expected another CAPTCHA step"); return
         }
+    }
+}
+
+// MARK: - Slack email sign-in
+
+/// Synthetic flat steps shaped like the documented bridge contract; no live Slack is involved.
+private func slackInputStep(_ stepID: String, fieldID: String, type: String = "string", options: [String]? = nil, loginID: String = "sl1") -> LoginStep {
+    let optionsJSON = options.map { ", \"options\": [" + $0.map { "\"\($0)\"" }.joined(separator: ",") + "]" } ?? ""
+    return step("""
+    {"login_id": "\(loginID)", "type": "user_input", "step_id": "\(stepID)",
+     "user_input": {"fields": [{"type": "\(type)", "id": "\(fieldID)", "name": "Label"\(optionsJSON)}]}}
+    """)
+}
+
+private let slackEmailStep = slackInputStep(WitlySlackStepID.enterEmail, fieldID: "email", type: "email")
+private let slackCodeStep = slackInputStep(WitlySlackStepID.enterEmailCode, fieldID: "code", type: "2fa_code")
+private let slackMFAStep = slackInputStep(WitlySlackStepID.twoFactor, fieldID: "totp", type: "2fa_code")
+private let slackWorkspaceStep = slackInputStep(WitlySlackStepID.selectWorkspace, fieldID: "team", type: "select", options: ["Acme", "Globex"])
+private let slackCompleteStep = step("""
+{"login_id": "sl1", "type": "complete", "step_id": "done"}
+""")
+private let slackCaptchaStep = step("""
+{"login_id": "sl1", "type": "cookies", "step_id": "\(WitlySlackStepID.emailCaptcha)"}
+""")
+
+struct WitlySlackLoginTests {
+    @Test
+    func stepsMapToExactlyOneTypedStage() throws {
+        #expect(try WitlySlackLogin.stage(for: slackEmailStep) == .email(.init(loginID: "sl1", stepID: WitlySlackStepID.enterEmail, fieldID: "email")))
+        guard case .emailCode = try WitlySlackLogin.stage(for: slackCodeStep),
+              case .mfa = try WitlySlackLogin.stage(for: slackMFAStep),
+              case .workspace(_, let options) = try WitlySlackLogin.stage(for: slackWorkspaceStep) else {
+            Issue.record("unexpected stage"); return
+        }
+        #expect(options == ["Acme", "Globex"])
+        #expect(try WitlySlackLogin.stage(for: slackCaptchaStep) == .browserRequired)
+    }
+    
+    @Test
+    func theKnownStepIDsArePinned() {
+        #expect(WitlySlackStepID.all == ["fi.mau.slack.login.enter_email", "fi.mau.slack.login.enter_email_code",
+                                         "fi.mau.slack.login.select_workspace", "fi.mau.slack.login.two_factor",
+                                         "fi.mau.slack.login.email_captcha", "fi.mau.slack.login.workspace_browser"])
+    }
+    
+    @Test
+    func unknownMismatchedOrMalformedStepsAreUnsupported() {
+        let unknown = slackInputStep("fi.mau.slack.login.something_new", fieldID: "x")
+        let wrongType = step("{\"login_id\": \"sl1\", \"type\": \"display_and_wait\", \"step_id\": \"\(WitlySlackStepID.enterEmail)\"}")
+        let noLogin = step("{\"type\": \"user_input\", \"step_id\": \"\(WitlySlackStepID.enterEmail)\", \"user_input\": {\"fields\": [{\"type\": \"email\", \"id\": \"email\", \"name\": \"E\"}]}}")
+        let twoFields = step("""
+        {"login_id": "sl1", "type": "user_input", "step_id": "\(WitlySlackStepID.enterEmail)",
+         "user_input": {"fields": [{"type": "email", "id": "a", "name": "A"}, {"type": "email", "id": "b", "name": "B"}]}}
+        """)
+        let duplicateOptions = slackInputStep(WitlySlackStepID.selectWorkspace, fieldID: "team", type: "select", options: ["A", "A"])
+        let noOptions = slackInputStep(WitlySlackStepID.selectWorkspace, fieldID: "team", type: "select", options: [])
+        let wrongFieldType = slackInputStep(WitlySlackStepID.selectWorkspace, fieldID: "team", type: "string", options: ["A"])
+        
+        for candidate in [unknown, wrongType, noLogin, twoFields, duplicateOptions, noOptions, wrongFieldType,
+                          slackInputStep(WitlySlackStepID.enterEmail, fieldID: "email", type: "password")] {
+            #expect(throws: WitlySlackLoginError.unsupportedStep) { try WitlySlackLogin.stage(for: candidate) }
+        }
+    }
+    
+    @Test
+    func startRequiresADeviceIDAndNeverContactsTheBridgeWithoutOne() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
+        for deviceID in [nil, ""] as [String?] {
+            await #expect(throws: WitlySlackLoginError.deviceNotReady) {
+                try await WitlySlackLogin(api: api, matrixDeviceID: deviceID).start()
+            }
+        }
+        #expect(await api.startedFlows.isEmpty)
+    }
+    
+    @Test
+    func onlyTheAdvertisedEmailFlowIsEverStarted() async throws {
+        let others = FakeLoginAPI(flows: ["token", "whatsapp", "instagram-password"], starts: [:])
+        await #expect(throws: WitlySlackLoginError.emailLoginUnavailable) {
+            try await WitlySlackLogin(api: others, matrixDeviceID: "DEV").start()
+        }
+        #expect(await others.startedFlows.isEmpty)
+        
+        let api = FakeLoginAPI(flows: ["token", "email"], starts: ["email": slackEmailStep])
+        let progress = try await WitlySlackLogin(api: api, matrixDeviceID: "DEV").start()
+        #expect(await api.startedFlows == ["email"])
+        guard case .stage(.email) = progress else { Issue.record("expected the email step"); return }
+    }
+    
+    @Test
+    func submitsOnlyTheSingleFieldAndTheWorkspaceOptionValue() async throws {
+        let api = FakeLoginAPI(flows: ["email"], starts: [:], submits: [.success(slackCodeStep), .success(slackWorkspaceStep)])
+        let login = WitlySlackLogin(api: api, matrixDeviceID: "DEV")
+        let prompt = WitlySlackPrompt(loginID: "sl1", stepID: WitlySlackStepID.enterEmail, fieldID: "email")
+        
+        _ = try await login.submit(prompt, value: "a@example.com")
+        #expect(await api.submitted.last?.data == ["email": "a@example.com"])
+        #expect(await api.submitted.last?.stepType == "user_input")
+        
+        let team = WitlySlackPrompt(loginID: "sl1", stepID: WitlySlackStepID.selectWorkspace, fieldID: "team")
+        await #expect(throws: WitlySlackLoginError.unsupportedStep) {
+            try await login.chooseWorkspace(team, options: ["Acme", "Globex"], choice: "Other")
+        }
+        _ = try await login.chooseWorkspace(team, options: ["Acme", "Globex"], choice: "Globex")
+        #expect(await api.submitted.last?.data == ["team": "Globex"])
+        #expect(await api.submitted.count == 2)
+    }
+    
+    @Test
+    func completeNeedsAFreshConnectedStatus() async throws {
+        let prompt = WitlySlackPrompt(loginID: "sl1", stepID: WitlySlackStepID.twoFactor, fieldID: "totp")
+        let api = FakeLoginAPI(flows: ["email"], starts: [:], submits: [.success(completeStep), .success(slackCompleteStep), .success(slackCompleteStep), .success(slackCompleteStep)])
+        await api.setLoginStatus("LOGGED_OUT")
+        let login = WitlySlackLogin(api: api, matrixDeviceID: "DEV")
+        
+        await #expect(throws: WitlySlackLoginError.unsupportedStep) { try await login.submit(prompt, value: "123456") }
+        await #expect(throws: WitlySlackLoginError.notConnected) { try await login.submit(prompt, value: "123456") }
+        await api.setLoginStatus("CONNECTED")
+        await api.setStatusStale(true)
+        await #expect(throws: WitlySlackLoginError.notConnected) { try await login.submit(prompt, value: "123456") }
+        await api.setStatusStale(false)
+        #expect(try await login.submit(prompt, value: "123456") == .complete)
+    }
+    
+    @Test
+    func errorsAreClassifiedWithoutExposingServerText() {
+        #expect(WitlySlackLoginError.classify(AGChatAPIError(status: 409, detail: "x", code: "client_encryption_not_ready")) == .encryptionNotReady)
+        #expect(WitlySlackLoginError.classify(AGChatAPIError(status: 429, detail: "x")) == .rateLimited)
+        #expect(WitlySlackLoginError.classify(AGChatAPIError(status: 400, detail: "x", code: "M_LIMIT_EXCEEDED")) == .rateLimited)
+        #expect(WitlySlackLoginError.classify(AGChatAPIError(status: 404, detail: "x")) == .expired)
+        #expect(WitlySlackLoginError.classify(AGChatAPIError(status: 400, detail: "x")) == .rejected)
+        #expect(WitlySlackLoginError.classify(AGChatAPIError(status: 500, detail: "x")) == .unavailable)
+        #expect(WitlySlackLoginError.classify(URLError(.timedOut)) == .unavailable)
+    }
+    
+    @Test
+    func inputValidationMatchesEachStepsKeyboard() {
+        #expect(WitlySlackInput.email(" a@example.com ") == "a@example.com")
+        #expect(WitlySlackInput.email("a@") == nil)
+        #expect(WitlySlackInput.email("a b@example.com") == nil)
+        #expect(WitlySlackInput.emailCode("AB12cd") == "AB12cd")
+        #expect(WitlySlackInput.emailCode("AB1-2cd") == "AB1-2cd")
+        for bad in ["AB12c", "AB12cde", "AB1-2c", "AB12-cd", "AB12c!", "AB12cé", "-AB12cd", "AB1--cd"] {
+            #expect(WitlySlackInput.emailCode(bad) == nil, "\(bad)")
+        }
+        #expect(WitlySlackInput.mfa("123456") == "123456")
+        for bad in ["12345", "1234567", "12345a", "١٢٣٤٥٦"] {
+            #expect(WitlySlackInput.mfa(bad) == nil, "\(bad)")
+        }
+    }
+    
+    @Test
+    func codeThrottleSpacesSubmitsAndCapsRejections() {
+        var throttle = WitlySlackCodeThrottle()
+        let start = Date(timeIntervalSince1970: 1000)
+        #expect(throttle.canSubmit(at: start))
+        throttle.recordSubmit(at: start)
+        #expect(!throttle.canSubmit(at: start.addingTimeInterval(1)))
+        #expect(throttle.canSubmit(at: start.addingTimeInterval(3)))
+        for _ in 0..<WitlySlackCodeThrottle.maximumRejections { throttle.recordRejection() }
+        #expect(throttle.requiresStartOver)
+        #expect(!throttle.canSubmit(at: start.addingTimeInterval(60)))
+    }
+    
+    @Test
+    func logPathsNeverContainTheLoginID() {
+        #expect(AGChatAPIClient.redactedLogPath("/bridges/slack/login/secret-id/step/s/user_input") == "/bridges/slack/login/{id}/step/s/user_input")
+        #expect(AGChatAPIClient.redactedLogPath("/bridges/slack/login/start") == "/bridges/slack/login/start")
+    }
+}
+
+@MainActor
+struct WitlySlackConnectViewModelTests {
+    private func makeViewModel(_ api: FakeLoginAPI, enabled: Bool = true, deviceID: String? = "DEV",
+                               now: @escaping @Sendable () -> Date = { Date() }) -> WitlyOnboardingConnectViewModel {
+        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareSlackBridge: { },
+                                        slackLogin: WitlySlackLogin(api: api, matrixDeviceID: deviceID),
+                                        slackAccountID: { "test-account" },
+                                        isSlackLoginEnabled: enabled, now: now, slackCooldown: .milliseconds(30),
+                                        initialPlatform: .slack)
+    }
+    
+    private func waitFor(_ viewModel: WitlyOnboardingConnectViewModel, _ condition: @MainActor () -> Bool) async {
+        for _ in 0..<200 where !condition() {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+    }
+    
+    private func atEmailStep(submits: [Result<LoginStep, Error>] = [], ticks: SlackTestClock = SlackTestClock(Date(timeIntervalSince1970: 0))) async -> (WitlyOnboardingConnectViewModel, FakeLoginAPI) {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep], submits: submits)
+        let viewModel = makeViewModel(api, now: { ticks.now })
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
+        return (viewModel, api)
+    }
+    
+    @Test
+    func theFlagOffMakesSlackUnavailableWithoutContactingTheBridge() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
+        let viewModel = makeViewModel(api, enabled: false)
+        
+        #expect(viewModel.state.phase == .slackUnavailable)
+        #expect(await api.startedFlows.isEmpty)
+    }
+    
+    @Test
+    func aMissingDeviceIDStopsBeforeTheLoginStarts() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
+        let viewModel = makeViewModel(api, deviceID: nil)
+        await waitFor(viewModel) { viewModel.state.phase == .slackUnavailable }
+        
+        #expect(viewModel.state.phase == .slackUnavailable)
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorDeviceNotReady)
+        #expect(await api.startedFlows.isEmpty)
+    }
+    
+    @Test
+    func theHappyPathMovesThroughEveryStepAndClearsSecrets() async {
+        let ticks = SlackTestClock(Date(timeIntervalSince1970: 0))
+        let (viewModel, api) = await atEmailStep(submits: [.success(slackCodeStep), .success(slackWorkspaceStep),
+                                                           .success(slackMFAStep), .success(slackCompleteStep)], ticks: ticks)
+        #expect(viewModel.state.phase.slackKeyboard == .email)
+        
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmailCode }
+        #expect(viewModel.state.bindings.slackEmail.isEmpty)
+        #expect(viewModel.state.phase.slackKeyboard == .asciiCode)
+        
+        viewModel.state.bindings.slackEmailCode = "AB1-2cd"
+        viewModel.process(viewAction: .submitSlackEmailCode)
+        await waitFor(viewModel) { viewModel.state.phase == .slackWorkspace(["Acme", "Globex"]) }
+        #expect(viewModel.state.bindings.slackEmailCode.isEmpty)
+        
+        viewModel.process(viewAction: .chooseSlackWorkspace("Acme"))
+        await waitFor(viewModel) { viewModel.state.phase == .slackMFA }
+        #expect(viewModel.state.phase.slackKeyboard == .numberPad)
+        
+        viewModel.state.bindings.slackMFACode = "123456"
+        ticks.advance(by: 10)
+        viewModel.process(viewAction: .submitSlackMFA)
+        await waitFor(viewModel) { viewModel.state.phase == .connected }
+        #expect(viewModel.state.bindings.slackMFACode.isEmpty)
+        #expect(await api.submitted.map { $0.data } == [["email": "a@example.com"], ["code": "AB1-2cd"], ["team": "Acme"], ["totp": "123456"]])
+    }
+    
+    @Test
+    func invalidInputIsNeverSubmitted() async {
+        let (viewModel, api) = await atEmailStep()
+        viewModel.state.bindings.slackEmail = "nope"
+        viewModel.process(viewAction: .submitSlackEmail)
+        
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorEmailInvalid)
+        #expect(await api.submitted.isEmpty)
+    }
+    
+    @Test
+    func aServerFailureOnTheEmailStepIsUnconfirmedAndNeverRetried() async {
+        let (viewModel, api) = await atEmailStep(submits: [.failure(AGChatAPIError(status: 500, detail: "x"))])
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.errorMessage != nil }
+        try? await Task.sleep(for: .milliseconds(50))
+        
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorEmailUnconfirmed)
+        #expect(viewModel.state.phase == .slackEmail)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func aRejectedCodeClearsItAndEnoughRejectionsRequireAStartOver() async {
+        let ticks = SlackTestClock(Date(timeIntervalSince1970: 0))
+        let rejections = [Result<LoginStep, Error>](repeating: .failure(AGChatAPIError(status: 400, detail: "x")), count: 5)
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep], submits: [.success(slackCodeStep)] + rejections)
+        let viewModel = makeViewModel(api, now: { ticks.now })
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmailCode }
+        
+        for _ in 0..<5 {
+            ticks.advance(by: 10)
+            viewModel.state.bindings.slackEmailCode = "AB12cd"
+            viewModel.process(viewAction: .submitSlackEmailCode)
+            await waitFor(viewModel) { !viewModel.state.isLoading && viewModel.state.bindings.slackEmailCode.isEmpty }
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        
+        #expect(viewModel.state.phase == .slackStartOverRequired)
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorTooManyAttempts)
+        #expect(viewModel.state.bindings.slackEmailCode.isEmpty)
+    }
+    
+    @Test
+    func aBrowserOnlyStepExplainsItCannotFinishInTheApp() async {
+        let (viewModel, api) = await atEmailStep(submits: [.success(slackCaptchaStep)])
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackBrowserRequired }
+        
+        #expect(viewModel.state.phase == .slackBrowserRequired)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func leavingTheSceneDropsTheAttemptAndNeverTouchesTheBridge() async {
+        let (viewModel, api) = await atEmailStep(submits: [.success(slackCodeStep)])
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmailCode }
+        viewModel.state.bindings.slackEmailCode = "AB12cd"
+        
+        viewModel.process(viewAction: .slackSceneInactive)
+        #expect(viewModel.state.bindings.slackEmailCode.isEmpty)
+        
+        viewModel.process(viewAction: .slackSceneInvalidated)
+        #expect(viewModel.state.phase == .slackStartOverRequired)
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorInterrupted)
+        #expect(await api.submitted.count == 1)
+    }
+    
+    @Test
+    func startOverIsUserControlledAndRestartsAtTheEmailStep() async {
+        let ticks = SlackTestClock(Date(timeIntervalSince1970: 0))
+        let (viewModel, api) = await atEmailStep(submits: [.success(slackCodeStep)], ticks: ticks)
+        viewModel.state.bindings.slackEmail = "a@example.com"
+        viewModel.process(viewAction: .submitSlackEmail)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmailCode }
+        
+        viewModel.process(viewAction: .requestSlackStartOver)
+        #expect(viewModel.state.bindings.isConfirmingSlackStartOver)
+        ticks.advance(by: 10)
+        viewModel.process(viewAction: .confirmSlackStartOver)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
+        
+        #expect(await api.startedFlows == ["email", "email"])
+    }
+}
+
+/// A clock the tests advance by hand.
+private final nonisolated class SlackTestClock: Sendable {
+    private let value: Mutex<Date>
+    
+    init(_ value: Date) {
+        self.value = Mutex(value)
+    }
+    
+    var now: Date {
+        value.withLock { $0 }
+    }
+    
+    func advance(by interval: TimeInterval) {
+        value.withLock { $0 = $0.addingTimeInterval(interval) }
     }
 }
