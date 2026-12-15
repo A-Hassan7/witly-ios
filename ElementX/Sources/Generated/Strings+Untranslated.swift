@@ -60,8 +60,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_message") }
   /// Type DELETE
   internal static var screenWitlyAccountDeletionConfirmPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_placeholder") }
-  /// Type DELETE to confirm
-  internal static var screenWitlyAccountDeletionConfirmTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_title") }
   /// Delete account
   internal static var screenWitlyAccountDeletionDeleteButton: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_delete_button") }
   /// Deleting your account…
@@ -88,10 +86,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionErrorRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_rejected") }
   /// Account deletion isn't available in this version yet. Nothing was changed.
   internal static var screenWitlyAccountDeletionErrorUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_unavailable") }
-  /// This permanently deletes your Witly account and the setup connected to it, including the platforms you linked in Witly. It does not delete your WhatsApp, Instagram or other accounts on those platforms. Some operational records may remain. This can't be undone.
-  internal static var screenWitlyAccountDeletionExplainBody: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_explain_body") }
-  /// Delete your Witly account?
-  internal static var screenWitlyAccountDeletionExplainTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_explain_title") }
   /// Continue with Apple
   internal static var screenWitlyAccountDeletionMethodApple: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_method_apple") }
   /// Email me a code
@@ -114,10 +108,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionPendingMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_message") }
   /// Deletion in progress
   internal static var screenWitlyAccountDeletionPendingTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_title") }
-  /// Sign in again with the method you used for this account. This sign-in is only used to confirm the deletion and doesn't change who you're signed in as.
-  internal static var screenWitlyAccountDeletionReauthMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_reauth_message") }
-  /// Confirm it's you
-  internal static var screenWitlyAccountDeletionReauthTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_reauth_title") }
   /// Send code
   internal static var screenWitlyAccountDeletionSendCode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_send_code") }
   /// Verify

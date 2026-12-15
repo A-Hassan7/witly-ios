@@ -15,6 +15,14 @@ enum WitlyAccountDeletionA11yIdentifiers {
 struct WitlyAccountDeletionScreen: View {
     @Bindable var context: WitlyAccountDeletionScreenViewModelType.Context
     
+    /// Explain, verify and confirm share one page, as in the design; the other steps are status screens.
+    private var isGuidedStep: Bool {
+        switch context.viewState.step {
+        case .explain, .reauthenticate, .confirm: true
+        case .deleting, .unavailable, .outcomeUnknown, .deletionPending: false
+        }
+    }
+    
     var body: some View {
         Group {
             if isGuidedStep {
@@ -26,14 +34,6 @@ struct WitlyAccountDeletionScreen: View {
         .navigationTitle(L10n.actionDeleteAccount)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(context.viewState.step == .deleting)
-    }
-    
-    /// Explain, verify and confirm share one page, as in the design; the other steps are status screens.
-    private var isGuidedStep: Bool {
-        switch context.viewState.step {
-        case .explain, .reauthenticate, .confirm: true
-        case .deleting, .unavailable, .outcomeUnknown, .deletionPending: false
-        }
     }
     
     private var stepForm: some View {
@@ -113,8 +113,7 @@ struct WitlyAccountDeletionScreen: View {
         case .reauthenticate:
             reauthenticationControls
         default:
-            Label(UntranslatedL10n.screenWitlyAccountDeletionVerifyButton,
-                  systemImage: "checkmark.circle.fill")
+            Label(UntranslatedL10n.screenWitlyAccountDeletionVerifyButton, icon: \.checkCircleSolid)
                 .font(.compound.bodyLGSemibold)
                 .foregroundColor(.compound.textSecondary)
                 .frame(maxWidth: .infinity)
@@ -129,11 +128,15 @@ struct WitlyAccountDeletionScreen: View {
                 Button {
                     context.send(viewAction: .selectMethod(method))
                 } label: {
-                    Label(method.title,
-                          systemImage: context.viewState.selectedMethod == method
-                              ? "checkmark.circle.fill" : "circle")
+                    HStack(spacing: 8) {
+                        Text(method.title)
+                        if context.viewState.selectedMethod == method {
+                            CompoundIcon(\.checkCircleSolid)
+                        }
+                    }
                 }
                 .buttonStyle(.compound(.secondary))
+                .accessibilityAddTraits(context.viewState.selectedMethod == method ? .isSelected : [])
             }
         }
         
@@ -348,9 +351,36 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
     static let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
                                                                deletionService: PreviewDeletionService())
     
+    static let confirmViewModel = {
+        let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
+                                                            deletionService: PreviewDeletionService())
+        viewModel.state.step = .confirm
+        viewModel.state.bindings.confirmation =
+            WitlyAccountDeletionScreenViewState.confirmationPhrase
+        return viewModel
+    }()
+    
+    static let outcomeUnknownViewModel = {
+        let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
+                                                            deletionService: PreviewDeletionService())
+        viewModel.state.step = .outcomeUnknown
+        return viewModel
+    }()
+    
     static var previews: some View {
         ElementNavigationStack {
             WitlyAccountDeletionScreen(context: viewModel.context)
         }
+        .previewDisplayName("Verify")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: confirmViewModel.context)
+        }
+        .previewDisplayName("Confirm")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: outcomeUnknownViewModel.context)
+        }
+        .previewDisplayName("Outcome unknown")
     }
 }

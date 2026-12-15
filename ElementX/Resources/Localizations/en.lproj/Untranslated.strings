@@ -47,7 +47,6 @@
 "screen_witly_account_deletion_confirm_header" = "2. Confirm deletion";
 "screen_witly_account_deletion_confirm_message" = "Type DELETE to confirm that you understand this action cannot be undone.";
 "screen_witly_account_deletion_confirm_placeholder" = "Type DELETE";
-"screen_witly_account_deletion_confirm_title" = "Type DELETE to confirm";
 "screen_witly_account_deletion_delete_button" = "Delete account";
 "screen_witly_account_deletion_deleting" = "Deleting your account…";
 "screen_witly_account_deletion_error_challenge_expired" = "This confirmation expired or is no longer valid. Nothing was deleted. Start again to continue.";
@@ -61,8 +60,6 @@
 "screen_witly_account_deletion_error_reauth_unavailable" = "We can't confirm your identity in the app for this account, so it can't be deleted here. Nothing was changed.";
 "screen_witly_account_deletion_error_rejected" = "Witly couldn't delete your account. Nothing was changed.";
 "screen_witly_account_deletion_error_unavailable" = "Account deletion isn't available in this version yet. Nothing was changed.";
-"screen_witly_account_deletion_explain_body" = "This permanently deletes your Witly account and the setup connected to it, including the platforms you linked in Witly. It does not delete your WhatsApp, Instagram or other accounts on those platforms. Some operational records may remain. This can't be undone.";
-"screen_witly_account_deletion_explain_title" = "Delete your Witly account?";
 "screen_witly_account_deletion_method_apple" = "Continue with Apple";
 "screen_witly_account_deletion_method_email_code" = "Email me a code";
 "screen_witly_account_deletion_method_google" = "Continue with Google";
@@ -74,8 +71,6 @@
 "screen_witly_account_deletion_password" = "Password";
 "screen_witly_account_deletion_pending_message" = "We received your request and are still finishing it. You're still signed in. We won't try again automatically; check back later.";
 "screen_witly_account_deletion_pending_title" = "Deletion in progress";
-"screen_witly_account_deletion_reauth_message" = "Sign in again with the method you used for this account. This sign-in is only used to confirm the deletion and doesn't change who you're signed in as.";
-"screen_witly_account_deletion_reauth_title" = "Confirm it's you";
 "screen_witly_account_deletion_send_code" = "Send code";
 "screen_witly_account_deletion_verify" = "Verify";
 "screen_witly_account_deletion_verify_button" = "Verify identity";
