@@ -165,6 +165,7 @@ nonisolated struct SuggestionsResponse: Sendable, Codable {
 nonisolated enum BridgeService: String, Sendable, Codable {
     case whatsapp
     case instagram
+    case slack
     case meta
     case telegram
 }
@@ -233,6 +234,8 @@ nonisolated struct LoginStepField: Sendable, Codable {
     let id: String
     let name: String
     let description: String?
+    /// The choices of a `select` field, exactly as the bridge sent them (opaque: never parsed or reordered).
+    var options: [String]?
 }
 
 nonisolated struct LoginStepUserInput: Sendable, Codable {
@@ -448,6 +451,10 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// Start a login flow (e.g. `flowId: "phone"` for WhatsApp) and return the first step.
     func startBridgeLogin(service: BridgeService, flowId: String) async throws -> LoginStep {
+        // Slack never starts without this installation's own Matrix device: no any-device fallback.
+        if service == .slack, matrixDeviceID?.isEmpty != false {
+            throw AGChatAPIError(status: -1, detail: "This device isn't ready yet")
+        }
         let headers = matrixDeviceID.map { ["X-Matrix-Device-Id": $0] } ?? [:]
         return try await WitlyEncryptionGateRetry.run {
             try await request("/bridges/\(service.rawValue)/login/start", method: "POST",
@@ -460,9 +467,23 @@ nonisolated struct AGChatAPIClient: Sendable {
     func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
                                data: [String: String]) async throws -> LoginStep {
         let timeout: TimeInterval = stepType == "display_and_wait" ? 235 : 30
-        return try await request("/bridges/\(service.rawValue)/login/\(loginId)/step", method: "POST",
+        return try await request("/bridges/\(service.rawValue)/login/\(Self.pathComponent(loginId))/step", method: "POST",
                                  body: ["step_id": stepId, "step_type": stepType, "data": data] as [String: Any],
                                  timeout: timeout)
+    }
+    
+    /// A server-provided ID as one path segment: it can never add segments or break the URL.
+    private static func pathComponent(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? ""
+    }
+    
+    /// The path as it may be logged: the login attempt ID in `/login/{id}/step` is never written out.
+    static func redactedLogPath(_ path: String) -> String {
+        var components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        if let index = components.firstIndex(of: "login"), index + 2 < components.count {
+            components[index + 1] = "{id}"
+        }
+        return components.joined(separator: "/")
     }
     
     // MARK: - Request helper
@@ -496,25 +517,26 @@ nonisolated struct AGChatAPIClient: Sendable {
         }
         
         // Never logs the token/body — only method + path, so this is safe at .info (visible by default).
-        WitlyLog.info("→ \(method) \(path)")
+        let loggedPath = Self.redactedLogPath(path)
+        WitlyLog.info("→ \(method) \(loggedPath)")
         
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await urlSession.data(for: request)
         } catch let error as URLError where error.code == .timedOut {
-            WitlyLog.warning("← timeout \(method) \(path)")
+            WitlyLog.warning("← timeout \(method) \(loggedPath)")
             throw AGChatAPIError(status: -1, detail: "The server took too long to respond. Please try again.")
         }
         guard let http = response as? HTTPURLResponse else {
-            WitlyLog.warning("← no HTTP response \(method) \(path)")
+            WitlyLog.warning("← no HTTP response \(method) \(loggedPath)")
             throw AGChatAPIError(status: -1, detail: "No HTTP response")
         }
-        WitlyLog.info("← \(http.statusCode) \(method) \(path)")
+        WitlyLog.info("← \(http.statusCode) \(method) \(loggedPath)")
         
         // On 401: force a refresh and retry once (server-side invalidation / skew).
         if http.statusCode == 401, !retried {
-            WitlyLog.warning("401 on \(path) — refreshing token and retrying")
+            WitlyLog.warning("401 on \(loggedPath) — refreshing token and retrying")
             _ = try await session.forceRefresh()
             return try await send(path, method: method, body: body, headers: headers, timeout: timeout, retried: true)
         }
@@ -526,8 +548,8 @@ nonisolated struct AGChatAPIClient: Sendable {
             let detail = extractDetail(data, fallback: "\(http.statusCode)")
             // Bridge login errors concern a user's credentials, so only the status is logged for them.
             WitlyLog.warning(path.contains("/login")
-                ? "← \(http.statusCode) \(method) \(path)"
-                : "← \(http.statusCode) \(method) \(path): \(detail)")
+                ? "← \(http.statusCode) \(method) \(loggedPath)"
+                : "← \(http.statusCode) \(method) \(loggedPath): \(detail)")
             throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data))
         }
         

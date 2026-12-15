@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import CryptoKit
 import Foundation
 
 /// The three bridge login calls `WitlyInstagramLogin` needs; `AGChatAPIClient` is the production implementation.
@@ -228,5 +229,357 @@ nonisolated struct WitlyInstagramLogin: Sendable {
         case "2fa_code", "token", "code": .code
         default: .text
         }
+    }
+}
+
+// MARK: - Slack email sign-in
+
+/// The step IDs the Slack email login may raise. Anything else is unsupported, never guessed at.
+nonisolated enum WitlySlackStepID {
+    static let prefix = "fi.mau.slack.login."
+    static let enterEmail = prefix + "enter_email"
+    static let enterEmailCode = prefix + "enter_email_code"
+    static let selectWorkspace = prefix + "select_workspace"
+    static let twoFactor = prefix + "two_factor"
+    static let emailCaptcha = prefix + "email_captcha"
+    static let workspaceBrowser = prefix + "workspace_browser"
+    
+    static let all: Set<String> = [enterEmail, enterEmailCode, selectWorkspace, twoFactor, emailCaptcha, workspaceBrowser]
+}
+
+/// A bridge step that takes exactly one value. IDs come from the step; instructions and field labels are
+/// deliberately not kept, so nothing server-provided is shown or logged.
+nonisolated struct WitlySlackPrompt: Equatable, Sendable {
+    let loginID: String
+    let stepID: String
+    let fieldID: String
+}
+
+/// The only CAPTCHA step this app performs: the human check mautrix/slack v0.2611.0 raises after the email
+/// and before the code (`slackCaptchaStep` in `pkg/connector/login-email.go`). The bridge sends it as a
+/// `cookies` step whose `extract_js` is a pinned template plus one JSON `siteKey`. That script is never
+/// run: it is only compared with the template, and the key is read as plain data. The widget itself is
+/// drawn by app-owned code (`WitlySlackCaptchaSheet`). Anything that differs in any way is refused.
+nonisolated struct WitlySlackCaptchaChallenge: Equatable, Sendable {
+    static let pageURLString = "https://slack.com/signin"
+    static let fieldID = "captcha_token"
+    
+    /// SHA-256 of `"(" + login-email-captcha.js + ")("`, byte for byte, as the bridge builds `extract_js`.
+    private static let templateDigest = "7b49e9de7e2d9479e133f3c6157833ba5f301edff37748a991331d21c37b7f99"
+    private static let templateByteCount = 1738
+    private static let siteKeyPrefix = Array("{\"siteKey\":\"".utf8)
+    private static let siteKeySuffix = Array("\"})".utf8)
+    private static let providerFrameHosts: Set = ["www.google.com", "google.com", "www.recaptcha.net", "recaptcha.net"]
+    
+    let loginID: String
+    let siteKey: String
+    
+    var prompt: WitlySlackPrompt {
+        WitlySlackPrompt(loginID: loginID, stepID: WitlySlackStepID.emailCaptcha, fieldID: Self.fieldID)
+    }
+    
+    init(siteKey: String, loginID: String) {
+        self.siteKey = siteKey
+        self.loginID = loginID
+    }
+    
+    init(step: LoginStep) throws {
+        guard step.type == "cookies", step.stepId == WitlySlackStepID.emailCaptcha,
+              step.displayAndWait == nil, step.userInput == nil,
+              let loginID = step.loginId, !loginID.isEmpty,
+              let params = step.cookies, params.url == Self.pageURLString, params.hidden != true,
+              params.userAgent?.isEmpty ?? true, params.userAgentHints?.isEmpty ?? true,
+              params.initialCookies?.isEmpty ?? true, params.initJS?.isEmpty ?? true,
+              params.waitForURLPattern?.isEmpty ?? true,
+              let fields = params.fields, fields.count == 1, let field = fields.first,
+              field.id == Self.fieldID, field.required == true,
+              let sources = field.sources, sources.count == 1, let source = sources.first,
+              source.type == "special", source.name == Self.fieldID, source.cookieDomain?.isEmpty ?? true,
+              let siteKey = Self.siteKey(fromExtractJS: params.extractJS)
+        else { throw WitlySlackLoginError.unsupportedStep }
+        self.init(siteKey: siteKey, loginID: loginID)
+    }
+    
+    /// The site key if `script` is exactly the pinned template followed by `{"siteKey":"<key>"})`.
+    /// The key has to be plain letters, digits, `-` or `_`, so no escape or quote can ever be part of it.
+    static func siteKey(fromExtractJS script: String?) -> String? {
+        guard let script else { return nil }
+        let bytes = Array(script.utf8)
+        guard bytes.count > templateByteCount + siteKeyPrefix.count + siteKeySuffix.count else { return nil }
+        let digest = SHA256.hash(data: bytes[..<templateByteCount]).map { String(format: "%02x", $0) }.joined()
+        let tail = Array(bytes[templateByteCount...])
+        guard digest == templateDigest, tail.starts(with: siteKeyPrefix), tail.ends(with: siteKeySuffix) else { return nil }
+        let key = tail[siteKeyPrefix.count..<(tail.count - siteKeySuffix.count)]
+        guard (20...80).contains(key.count), key.allSatisfy({ isSiteKeyByte($0) }) else { return nil }
+        return String(decoding: key, as: UTF8.self)
+    }
+    
+    /// Exactly `https://slack.com/signin`: no userinfo, no other port than 443, no query, no fragment.
+    static func isCaptchaPageURL(_ url: URL?) -> Bool {
+        guard let url, let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "https", components.host?.lowercased() == "slack.com",
+              components.user == nil, components.password == nil, components.port == nil || components.port == 443,
+              components.percentEncodedPath == "/signin", components.percentEncodedQuery == nil, components.percentEncodedFragment == nil
+        else { return false }
+        return true
+    }
+    
+    /// The reCAPTCHA frames the widget needs, over https from Google's own hosts; nothing else may load as a frame.
+    static func isProviderFrameURL(_ url: URL) -> Bool {
+        if url.absoluteString == "about:blank" || url.absoluteString == "about:srcdoc" {
+            return true
+        }
+        guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil || url.port == 443,
+              let host = url.host?.lowercased(), providerFrameHosts.contains(host),
+              url.path.hasPrefix("/recaptcha/")
+        else { return false }
+        return true
+    }
+    
+    /// A solved widget's response, unchanged, or `nil` if it isn't a plain token.
+    static func validToken(_ text: String) -> String? {
+        let bytes = Array(text.utf8)
+        guard (20...16384).contains(bytes.count), bytes.allSatisfy({ isSiteKeyByte($0) || $0 == UInt8(ascii: ".") || $0 == UInt8(ascii: "=") })
+        else { return nil }
+        return text
+    }
+    
+    private static func isSiteKeyByte(_ byte: UInt8) -> Bool {
+        (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
+            || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z"))
+            || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z"))
+            || byte == UInt8(ascii: "-") || byte == UInt8(ascii: "_")
+    }
+}
+
+private extension Array where Element == UInt8 {
+    nonisolated func ends(with suffix: [UInt8]) -> Bool {
+        count >= suffix.count && Array(self[(count - suffix.count)...]) == suffix
+    }
+}
+
+/// One typed state per step: a step can only ever be one of these.
+nonisolated enum WitlySlackStage: Equatable, Sendable {
+    case email(WitlySlackPrompt)
+    case emailCode(WitlySlackPrompt)
+    /// `options` are the server's own values, in the server's order.
+    case workspace(WitlySlackPrompt, options: [String])
+    case mfa(WitlySlackPrompt)
+    /// The human check before the email code; the user completes it themselves.
+    case captcha(WitlySlackCaptchaChallenge)
+    /// The bridge needs a browser or provider sign-in step this app doesn't perform.
+    case browserRequired
+    
+    var prompt: WitlySlackPrompt? {
+        switch self {
+        case .email(let prompt), .emailCode(let prompt), .mfa(let prompt), .workspace(let prompt, _): prompt
+        case .captcha(let challenge): challenge.prompt
+        case .browserRequired: nil
+        }
+    }
+}
+
+nonisolated enum WitlySlackProgress: Equatable, Sendable {
+    case stage(WitlySlackStage)
+    /// Only produced once the bridge status confirmed the login is `CONNECTED`.
+    case complete
+}
+
+nonisolated enum WitlySlackLoginError: Error, Equatable, Sendable {
+    /// The bridge doesn't advertise the email flow (and no other flow is ever substituted).
+    case emailLoginUnavailable
+    /// This installation's Matrix device ID is missing, so the login must not start.
+    case deviceNotReady
+    case unsupportedStep
+    case rejected
+    case expired
+    case rateLimited
+    case encryptionNotReady
+    /// `complete` was reported but the fresh bridge status doesn't say connected.
+    case notConnected
+    /// A server or network failure: the outcome of the request is unknown.
+    case unavailable
+    
+    static func classify(_ error: Error) -> WitlySlackLoginError {
+        if let error = error as? WitlySlackLoginError {
+            return error
+        }
+        guard let error = error as? AGChatAPIError else { return .unavailable }
+        switch (error.status, error.code) {
+        case (409, "client_encryption_not_ready"): return .encryptionNotReady
+        case (429, _), (_, "M_LIMIT_EXCEEDED"): return .rateLimited
+        case (404, _), (_, "M_NOT_FOUND"): return .expired
+        case (400, _): return .rejected
+        default: return .unavailable
+        }
+    }
+}
+
+/// Validation of what the user typed. Each returns the exact value to submit, or `nil`.
+nonisolated enum WitlySlackInput {
+    static func email(_ text: String) -> String? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let parts = value.split(separator: "@", omittingEmptySubsequences: false)
+        guard value.count <= 254, parts.count == 2, parts.allSatisfy({ !$0.isEmpty }),
+              !value.contains(where: \.isWhitespace) else { return nil }
+        return value
+    }
+    
+    /// Six ASCII letters or digits, optionally written as two groups of three joined by a hyphen.
+    static func emailCode(_ text: String) -> String? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let bytes = Array(value.utf8)
+        let hyphenIndex = bytes.count == 7 ? 3 : nil
+        guard bytes.count == 6 || hyphenIndex != nil else { return nil }
+        for (index, byte) in bytes.enumerated() {
+            if index == hyphenIndex {
+                guard byte == UInt8(ascii: "-") else { return nil }
+            } else {
+                guard isASCIIAlphanumeric(byte) else { return nil }
+            }
+        }
+        return value
+    }
+    
+    static func mfa(_ text: String) -> String? {
+        let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard value.utf8.count == 6, value.utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }) else { return nil }
+        return value
+    }
+    
+    private static func isASCIIAlphanumeric(_ byte: UInt8) -> Bool {
+        (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9"))
+            || (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z"))
+            || (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z"))
+    }
+}
+
+/// Limits how fast codes can be tried: a gap between submits and a cap on rejected codes.
+nonisolated struct WitlySlackCodeThrottle: Equatable, Sendable {
+    static let minimumInterval: TimeInterval = 2
+    static let maximumRejections = 5
+    
+    private(set) var rejectedCount = 0
+    private var lastSubmit: Date?
+    
+    var requiresStartOver: Bool {
+        rejectedCount >= Self.maximumRejections
+    }
+    
+    func canSubmit(at now: Date) -> Bool {
+        guard !requiresStartOver else { return false }
+        if let lastSubmit, now.timeIntervalSince(lastSubmit) < Self.minimumInterval {
+            return false
+        }
+        return true
+    }
+    
+    mutating func recordSubmit(at now: Date) {
+        lastSubmit = now
+    }
+    
+    mutating func recordRejection() {
+        rejectedCount += 1
+    }
+}
+
+/// Drives the bridge's Slack email login. Stateless like `WitlyInstagramLogin`: the caller keeps the
+/// current prompt. It only ever starts the advertised email flow, never submits cookies other than the one
+/// user-completed CAPTCHA token, never runs bridge scripts, and never falls back to another flow or platform.
+nonisolated struct WitlySlackLogin: Sendable {
+    /// The flow ID that must be advertised before a login starts. Pinned to the bridge source; still requires a live smoke test.
+    static let emailFlowID = "email"
+    
+    private let api: any WitlyBridgeLoginAPI
+    private let matrixDeviceID: String?
+    
+    init(api: any WitlyBridgeLoginAPI, matrixDeviceID: String?) {
+        self.api = api
+        self.matrixDeviceID = matrixDeviceID
+    }
+    
+    /// Starts the login. The bridge sends nothing yet: the email is only sent by submitting an address.
+    func start() async throws -> WitlySlackProgress {
+        guard matrixDeviceID?.isEmpty == false else { throw WitlySlackLoginError.deviceNotReady }
+        let flows = try await api.bridgeLoginFlows(service: .slack)
+        guard flows.contains(where: { $0.id == Self.emailFlowID }) else { throw WitlySlackLoginError.emailLoginUnavailable }
+        let step = try await api.startBridgeLogin(service: .slack, flowId: Self.emailFlowID)
+        return try await progress(for: step)
+    }
+    
+    func submit(_ prompt: WitlySlackPrompt, value: String) async throws -> WitlySlackProgress {
+        let step = try await api.submitBridgeLoginStep(service: .slack, loginId: prompt.loginID, stepId: prompt.stepID,
+                                                       stepType: "user_input", data: [prompt.fieldID: value])
+        guard step.loginId == prompt.loginID else { throw WitlySlackLoginError.unsupportedStep }
+        return try await progress(for: step)
+    }
+    
+    /// Submits the pass result of the human check on the same bridge attempt. The only `cookies` submit the app
+    /// ever makes: one `captcha_token` the user's own widget produced, for the challenge's own login and step.
+    func submitCaptcha(_ challenge: WitlySlackCaptchaChallenge, token: String) async throws -> WitlySlackProgress {
+        guard let token = WitlySlackCaptchaChallenge.validToken(token) else { throw WitlySlackLoginError.rejected }
+        let prompt = challenge.prompt
+        let step = try await api.submitBridgeLoginStep(service: .slack, loginId: prompt.loginID, stepId: prompt.stepID,
+                                                       stepType: "cookies", data: [prompt.fieldID: token])
+        guard step.loginId == prompt.loginID else { throw WitlySlackLoginError.unsupportedStep }
+        return try await progress(for: step)
+    }
+    
+    /// Submits the server's own option value; a choice that isn't exactly one of the offered options is refused.
+    func chooseWorkspace(_ prompt: WitlySlackPrompt, options: [String], choice: String) async throws -> WitlySlackProgress {
+        guard options.contains(choice) else { throw WitlySlackLoginError.unsupportedStep }
+        return try await submit(prompt, value: choice)
+    }
+    
+    static func stage(for step: LoginStep) throws -> WitlySlackStage {
+        guard WitlySlackStepID.all.contains(step.stepId) else { throw WitlySlackLoginError.unsupportedStep }
+        switch (step.type, step.stepId) {
+        case ("cookies", WitlySlackStepID.emailCaptcha):
+            return try .captcha(WitlySlackCaptchaChallenge(step: step))
+        case ("cookies", WitlySlackStepID.workspaceBrowser):
+            return .browserRequired
+        case ("user_input", WitlySlackStepID.enterEmail):
+            return try .email(prompt(for: step, expecting: "email"))
+        case ("user_input", WitlySlackStepID.enterEmailCode):
+            return try .emailCode(prompt(for: step, expecting: "2fa_code"))
+        case ("user_input", WitlySlackStepID.twoFactor):
+            return try .mfa(prompt(for: step, expecting: "2fa_code"))
+        case ("user_input", WitlySlackStepID.selectWorkspace):
+            return try workspace(for: step)
+        default:
+            throw WitlySlackLoginError.unsupportedStep
+        }
+    }
+    
+    private func progress(for step: LoginStep) async throws -> WitlySlackProgress {
+        if step.type == "complete" {
+            // A fresh status read, so a late or contradictory `complete` is never taken for a connection.
+            let status = try await api.bridgeStatus(service: .slack)
+            guard status.service == .slack, status.isReadyForLogin, status.statusStale == false,
+                  status.loginStatus == "CONNECTED" else { throw WitlySlackLoginError.notConnected }
+            return .complete
+        }
+        return try .stage(Self.stage(for: step))
+    }
+    
+    private static func singleField(of step: LoginStep) throws -> (loginID: String, field: LoginStepField) {
+        guard let loginID = step.loginId, !loginID.isEmpty, !step.stepId.isEmpty,
+              let fields = step.userInput?.fields, fields.count == 1, let field = fields.first, !field.id.isEmpty
+        else { throw WitlySlackLoginError.unsupportedStep }
+        return (loginID, field)
+    }
+    
+    private static func prompt(for step: LoginStep, expecting fieldType: String) throws -> WitlySlackPrompt {
+        let (loginID, field) = try singleField(of: step)
+        guard field.type == fieldType else { throw WitlySlackLoginError.unsupportedStep }
+        return WitlySlackPrompt(loginID: loginID, stepID: step.stepId, fieldID: field.id)
+    }
+    
+    private static func workspace(for step: LoginStep) throws -> WitlySlackStage {
+        let (loginID, field) = try singleField(of: step)
+        guard field.type == "select", let options = field.options, !options.isEmpty,
+              options.allSatisfy({ !$0.isEmpty }), Set(options).count == options.count
+        else { throw WitlySlackLoginError.unsupportedStep }
+        return .workspace(WitlySlackPrompt(loginID: loginID, stepID: step.stepId, fieldID: field.id), options: options)
     }
 }

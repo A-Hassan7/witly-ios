@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 /// connected. Mirrors the web fork's `ConnectDialog`.
 struct WitlyOnboardingConnectScreen: View {
     @Bindable var context: WitlyOnboardingConnectViewModel.Context
+    @Environment(\.scenePhase) private var scenePhase
     
     var body: some View {
         Group {
@@ -32,6 +33,26 @@ struct WitlyOnboardingConnectScreen: View {
                 instagramWaiting(wait)
             case .instagramWebChallenge:
                 instagramWebChallenge
+            case .slackEmail:
+                slackEmail
+            case .slackEmailCode:
+                slackEmailCode
+            case .slackWorkspace(let options):
+                slackWorkspace(options)
+            case .slackMFA:
+                slackMFA
+            case .slackCaptcha:
+                slackCaptcha
+            case .slackBrowserRequired:
+                slackNotice(title: UntranslatedL10n.screenWitlySlackBrowserRequiredTitle,
+                            message: UntranslatedL10n.screenWitlySlackBrowserRequiredMessage,
+                            identifier: "witlySlackBrowserRequired")
+            case .slackUnavailable:
+                slackNotice(title: UntranslatedL10n.screenWitlySlackUnavailableTitle,
+                            message: UntranslatedL10n.screenWitlySlackUnavailableMessage,
+                            identifier: "witlySlackUnavailable")
+            case .slackStartOverRequired:
+                slackStartOverRequired
             case .connected:
                 connected
             }
@@ -46,10 +67,35 @@ struct WitlyOnboardingConnectScreen: View {
                                              onCancel: { context.send(viewAction: .cancelWebChallenge) })
             }
         }
+        .sheet(isPresented: $context.isShowingSlackCaptcha) {
+            if case .slackCaptcha(let challenge) = context.viewState.phase, let presentationID = context.viewState.slackCaptchaPresentationID {
+                WitlySlackCaptchaSheet(siteKey: challenge.siteKey,
+                                       onFinished: { context.send(viewAction: .finishSlackCaptcha(presentationID: presentationID, token: $0)) },
+                                       onCancel: { context.send(viewAction: .cancelSlackCaptcha) })
+            }
+        }
         .witlyDiagnosticsAlert(prompt: context.viewState.diagnosticsPrompt,
                                share: { context.send(viewAction: .shareDiagnostics) },
                                dismiss: { context.send(viewAction: .dismissDiagnostics) })
-        .onDisappear { context.send(viewAction: .dismissDiagnostics) }
+        .confirmationDialog(UntranslatedL10n.screenWitlySlackStartOverConfirmTitle,
+                            isPresented: $context.isConfirmingSlackStartOver,
+                            titleVisibility: .visible) {
+            Button(UntranslatedL10n.screenWitlySlackStartOver) {
+                context.send(viewAction: .confirmSlackStartOver)
+            }
+            Button(L10n.actionCancel, role: .cancel) { }
+        } message: {
+            Text(UntranslatedL10n.screenWitlySlackStartOverConfirmMessage)
+        }
+        .onChange(of: scenePhase) { _, newPhase in
+            if context.viewState.platform == .slack, newPhase != .active {
+                context.send(viewAction: .slackSceneInactive)
+            }
+        }
+        .onDisappear {
+            context.send(viewAction: .dismissDiagnostics)
+            context.send(viewAction: .slackSceneInvalidated)
+        }
     }
     
     // MARK: - Picker
@@ -152,6 +198,8 @@ struct WitlyOnboardingConnectScreen: View {
             VStack(spacing: 16) {
                 if context.viewState.platform == .instagram {
                     instagramMark(size: 44)
+                } else if context.viewState.platform == .slack {
+                    slackMark(size: 44)
                 } else {
                     Text("🟢").font(.system(size: 40))
                 }
@@ -171,6 +219,13 @@ struct WitlyOnboardingConnectScreen: View {
                     }
                     .buttonStyle(.compound(.primary))
                     .accessibilityIdentifier("witlyConnectRetryButton")
+                } else if context.viewState.platform == .slack {
+                    Text("Preparing your Slack connection")
+                        .font(.compound.headingMDBold)
+                        .foregroundColor(.compound.textPrimary)
+                        .multilineTextAlignment(.center)
+                    WitlyIndeterminateBar()
+                        .frame(width: 200)
                 } else if context.viewState.platform == .instagram {
                     Text("Getting Instagram ready…")
                         .font(.compound.headingMDBold)
@@ -533,6 +588,212 @@ struct WitlyOnboardingConnectScreen: View {
         }
     }
     
+    // MARK: - Slack
+    
+    private func slackMark(size: CGFloat) -> some View {
+        Image("WitlySlackMark")
+            .resizable()
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+    
+    private var slackEmail: some View {
+        slackStep(title: UntranslatedL10n.screenWitlySlackEmailTitle,
+                  message: UntranslatedL10n.screenWitlySlackEmailMessage,
+                  buttonTitle: UntranslatedL10n.screenWitlySlackEmailSubmit,
+                  buttonAction: .submitSlackEmail,
+                  identifier: "witlySlackEmail",
+                  showsStartOver: false) {
+            TextField(UntranslatedL10n.screenWitlySlackEmailPlaceholder, text: $context.slackEmail)
+                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                          accessibilityIdentifier: "witlySlackEmailField"))
+                .witlySlackKeyboard(.email)
+                .submitLabel(.go)
+                .onSubmit { context.send(viewAction: .submitSlackEmail) }
+        }
+    }
+    
+    private var slackEmailCode: some View {
+        slackStep(title: UntranslatedL10n.screenWitlySlackCodeTitle,
+                  message: UntranslatedL10n.screenWitlySlackCodeMessage,
+                  buttonTitle: L10n.actionContinue,
+                  buttonAction: .submitSlackEmailCode,
+                  identifier: "witlySlackCode",
+                  showsStartOver: true) {
+            TextField(UntranslatedL10n.screenWitlySlackCodePlaceholder, text: $context.slackEmailCode)
+                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                          accessibilityIdentifier: "witlySlackCodeField"))
+                .witlySlackKeyboard(.asciiCode)
+                .multilineTextAlignment(.center)
+                .submitLabel(.go)
+                .onSubmit { context.send(viewAction: .submitSlackEmailCode) }
+        }
+    }
+    
+    private var slackMFA: some View {
+        slackStep(title: UntranslatedL10n.screenWitlySlackMfaTitle,
+                  message: UntranslatedL10n.screenWitlySlackMfaMessage,
+                  buttonTitle: L10n.actionContinue,
+                  buttonAction: .submitSlackMFA,
+                  identifier: "witlySlackMFA",
+                  showsStartOver: true) {
+            TextField(UntranslatedL10n.screenWitlySlackMfaPlaceholder, text: $context.slackMFACode)
+                .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                          accessibilityIdentifier: "witlySlackMFAField"))
+                .witlySlackKeyboard(.numberPad)
+                .multilineTextAlignment(.center)
+        }
+    }
+    
+    /// The user starts the Slack human check themselves; nothing loads or is sent before this tap.
+    private var slackCaptcha: some View {
+        slackStep(title: UntranslatedL10n.screenWitlySlackCaptchaTitle,
+                  message: UntranslatedL10n.screenWitlySlackCaptchaMessage,
+                  buttonTitle: UntranslatedL10n.screenWitlySlackCaptchaButton,
+                  buttonAction: .openSlackCaptcha,
+                  identifier: "witlySlackCaptcha",
+                  showsStartOver: true) {
+            EmptyView()
+        }
+    }
+    
+    /// Options are the server's own strings: shown verbatim (no markdown or link detection), line-limited,
+    /// and sent back by value.
+    private func slackWorkspace(_ options: [String]) -> some View {
+        slackStep(title: UntranslatedL10n.screenWitlySlackWorkspaceTitle,
+                  message: UntranslatedL10n.screenWitlySlackWorkspaceMessage,
+                  buttonTitle: nil,
+                  buttonAction: nil,
+                  identifier: "witlySlackWorkspace",
+                  showsStartOver: true) {
+            VStack(spacing: 8) {
+                ForEach(options, id: \.self) { option in
+                    Button {
+                        context.send(viewAction: .chooseSlackWorkspace(option))
+                    } label: {
+                        Text(verbatim: option)
+                            .lineLimit(2)
+                            .truncationMode(.tail)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.compound(.secondary))
+                    .disabled(context.viewState.isLoading)
+                    .accessibilityIdentifier("witlySlackWorkspaceOption")
+                }
+            }
+        }
+    }
+    
+    private func slackNotice(title: String, message: String, identifier: String) -> some View {
+        FullscreenDialog {
+            VStack(spacing: 16) {
+                slackMark(size: 44)
+                Text(title)
+                    .font(.compound.headingMDBold)
+                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier(identifier)
+                Text(message)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
+                if let errorMessage = context.viewState.errorMessage {
+                    Text(errorMessage)
+                        .font(.compound.bodySM)
+                        .foregroundColor(.compound.textCriticalPrimary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 16)
+        } bottomContent: {
+            Button(L10n.actionDone) {
+                context.send(viewAction: .skip)
+            }
+            .buttonStyle(.compound(.tertiary))
+        }
+    }
+    
+    private var slackStartOverRequired: some View {
+        FullscreenDialog {
+            VStack(spacing: 16) {
+                slackMark(size: 44)
+                Text(UntranslatedL10n.screenWitlySlackEmailTitle)
+                    .font(.compound.headingMDBold)
+                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                if let errorMessage = context.viewState.errorMessage {
+                    Text(errorMessage)
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textCriticalPrimary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("witlySlackStartOverReason")
+                }
+            }
+            .padding(.horizontal, 16)
+        } bottomContent: {
+            Button(UntranslatedL10n.screenWitlySlackStartOver) {
+                context.send(viewAction: .requestSlackStartOver)
+            }
+            .buttonStyle(.compound(.primary))
+            .disabled(context.viewState.isLoading)
+            .accessibilityIdentifier("witlySlackStartOverButton")
+        }
+    }
+    
+    private func slackStep(title: String, message: String, buttonTitle: String?, buttonAction: WitlyOnboardingConnectViewAction?,
+                           identifier: String, showsStartOver: Bool,
+                           @ViewBuilder field: () -> some View) -> some View {
+        let fieldContent = field()
+        return FullscreenDialog {
+            VStack(spacing: 16) {
+                slackMark(size: 44)
+                Text(title)
+                    .font(.compound.headingMDBold)
+                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(message)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
+                fieldContent
+            }
+            .padding(.horizontal, 16)
+        } bottomContent: {
+            VStack(spacing: 12) {
+                if let errorMessage = context.viewState.errorMessage {
+                    Text(errorMessage)
+                        .font(.compound.bodySM)
+                        .foregroundColor(.compound.textCriticalPrimary)
+                        .multilineTextAlignment(.center)
+                        .accessibilityIdentifier("\(identifier)Error")
+                }
+                if context.viewState.isLoading {
+                    ProgressView()
+                }
+                if let buttonTitle, let buttonAction {
+                    Button(buttonTitle) {
+                        context.send(viewAction: buttonAction)
+                    }
+                    .buttonStyle(.compound(.primary))
+                    .disabled(context.viewState.isLoading || context.viewState.isSlackCoolingDown)
+                    .accessibilityIdentifier("\(identifier)Button")
+                }
+                if showsStartOver {
+                    Button(UntranslatedL10n.screenWitlySlackStartOver) {
+                        context.send(viewAction: .requestSlackStartOver)
+                    }
+                    .buttonStyle(.compound(.tertiary))
+                    .disabled(context.viewState.isLoading)
+                    .accessibilityIdentifier("\(identifier)StartOverButton")
+                }
+            }
+        }
+    }
+    
     // MARK: - Connected
     
     private var connected: some View {
@@ -601,10 +862,70 @@ private struct WitlyWhatsAppPairingCodeButton: View {
     }
 }
 
+/// Applies the keyboard behaviour the model asks for a Slack step.
+private struct WitlySlackKeyboardStyle: ViewModifier {
+    let keyboard: WitlySlackKeyboard
+    
+    func body(content: Content) -> some View {
+        switch keyboard {
+        case .email:
+            content.keyboardType(.emailAddress).textContentType(.emailAddress)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        case .asciiCode:
+            content.keyboardType(.asciiCapable).textContentType(.oneTimeCode)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+        case .numberPad:
+            content.keyboardType(.numberPad).textContentType(.oneTimeCode)
+        }
+    }
+}
+
+private extension View {
+    func witlySlackKeyboard(_ keyboard: WitlySlackKeyboard) -> some View {
+        modifier(WitlySlackKeyboardStyle(keyboard: keyboard))
+    }
+}
+
 struct WitlyOnboardingConnectScreen_Previews: PreviewProvider, TestablePreview {
     static let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession())
+    static let slackEmailViewModel = slackViewModel(.slackEmail)
+    static let slackCodeViewModel = slackViewModel(.slackEmailCode, error: UntranslatedL10n.screenWitlySlackErrorCodeRejected)
+    static let slackWorkspaceViewModel = slackViewModel(.slackWorkspace(["Acme", "Globex"]))
+    static let slackMFAViewModel = slackViewModel(.slackMFA)
+    static let slackCaptchaViewModel = slackViewModel(.slackCaptcha(WitlySlackCaptchaChallenge(siteKey: "preview-site-key-0000000000", loginID: "preview-login")))
+    static let slackCaptchaRejectedViewModel = slackViewModel(.slackCaptcha(WitlySlackCaptchaChallenge(siteKey: "preview-site-key-0000000000", loginID: "preview-login")),
+                                                              error: UntranslatedL10n.screenWitlySlackErrorCaptchaRejected)
+    static let slackBrowserViewModel = slackViewModel(.slackBrowserRequired)
+    static let slackUnavailableViewModel = slackViewModel(.slackUnavailable)
+    static let slackStartOverViewModel = slackViewModel(.slackStartOverRequired, error: UntranslatedL10n.screenWitlySlackErrorExpired)
     
     static var previews: some View {
         WitlyOnboardingConnectScreen(context: viewModel.context)
+        WitlyOnboardingConnectScreen(context: slackEmailViewModel.context)
+            .previewDisplayName("Slack email")
+        WitlyOnboardingConnectScreen(context: slackCodeViewModel.context)
+            .previewDisplayName("Slack email code")
+        WitlyOnboardingConnectScreen(context: slackWorkspaceViewModel.context)
+            .previewDisplayName("Slack workspace")
+        WitlyOnboardingConnectScreen(context: slackMFAViewModel.context)
+            .previewDisplayName("Slack two-step verification")
+        WitlyOnboardingConnectScreen(context: slackCaptchaViewModel.context)
+            .previewDisplayName("Slack human check")
+        WitlyOnboardingConnectScreen(context: slackCaptchaRejectedViewModel.context)
+            .previewDisplayName("Slack human check rejected")
+        WitlyOnboardingConnectScreen(context: slackBrowserViewModel.context)
+            .previewDisplayName("Slack browser step unsupported")
+        WitlyOnboardingConnectScreen(context: slackUnavailableViewModel.context)
+            .previewDisplayName("Slack unavailable")
+        WitlyOnboardingConnectScreen(context: slackStartOverViewModel.context)
+            .previewDisplayName("Slack start over required")
+    }
+    
+    private static func slackViewModel(_ phase: WitlyOnboardingConnectPhase, error: String? = nil) -> WitlyOnboardingConnectViewModel {
+        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(), isSlackLoginEnabled: false)
+        viewModel.state.platform = .slack
+        viewModel.state.phase = phase
+        viewModel.state.errorMessage = error
+        return viewModel
     }
 }

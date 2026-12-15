@@ -53,6 +53,14 @@ nonisolated enum WitlyConfig {
         plistBool("WitlyAccountDeletionEnabled")
     }
     
+    // MARK: - Slack pilot
+    
+    /// Whether Settings may start Slack email sign-in. Witly builds set the `WitlySlackLoginEnabled`
+    /// Info.plist Boolean to true; false or absent turns it off. Slack is not in the onboarding picker.
+    static var isSlackLoginEnabled: Bool {
+        plistBool("WitlySlackLoginEnabled")
+    }
+    
     // MARK: - Dev fallbacks (Simulator-first; overridden by Info.plist in prod)
     
     // The backend API base for local dev. Points at the deployed control plane; override via

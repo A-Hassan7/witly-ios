@@ -118,10 +118,14 @@ private struct WitlyPlatformRowView: View {
         } else {
             switch row.status {
             case .notConfigured, .readyToLink:
-                actionButton("Connect", action: .connect(row.platform))
+                if isConnectable {
+                    actionButton("Connect", action: .connect(row.platform))
+                }
             case .disconnected:
-                actionButton("Reconnect", action: .connect(row.platform))
-            case .connected:
+                if isConnectable {
+                    actionButton("Reconnect", action: .connect(row.platform))
+                }
+            case .connected, .connectedImportingHistory:
                 Button("Remove platform", role: .destructive) {
                     context.send(viewAction: .requestRemoval(row.platform))
                 }
@@ -133,6 +137,10 @@ private struct WitlyPlatformRowView: View {
                 EmptyView()
             }
         }
+    }
+    
+    private var isConnectable: Bool {
+        context.viewState.connectablePlatforms.contains(row.platform)
     }
     
     private func actionButton(_ title: String, action: WitlyPlatformsViewAction) -> some View {
@@ -147,12 +155,16 @@ private struct WitlyPlatformRowView: View {
         case .queued: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemovalQueued
         case .failed: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemovalFailed
         case .removed, .idle:
+            if !isConnectable, row.status.allowsConnect {
+                return UntranslatedL10n.screenWitlyPlatformsDescriptionConnectUnavailable(row.platform.name)
+            }
             switch row.status {
             case .checking: return UntranslatedL10n.screenWitlyPlatformsDescriptionChecking
             case .notConfigured, .readyToLink: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnect(row.platform.name)
             case .settingUp: return UntranslatedL10n.screenWitlyPlatformsDescriptionSettingUp
             case .needsAttention: return UntranslatedL10n.screenWitlyPlatformsDescriptionNeedsAttention
             case .connected: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnected
+            case .connectedImportingHistory: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting
             case .disconnected: return UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect(row.platform.name)
             case .interrupted: return UntranslatedL10n.screenWitlyPlatformsDescriptionInterrupted
             case .removing: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemoving
@@ -174,6 +186,7 @@ private struct WitlyPlatformRowView: View {
             case .settingUp: return "Setting up…"
             case .needsAttention: return "Setup didn't finish. Try again later."
             case .connected: return "Connected"
+            case .connectedImportingHistory: return UntranslatedL10n.screenWitlyPlatformsSubtitleConnectedImporting
             case .disconnected: return "Disconnected"
             case .interrupted: return "Connection interrupted. Reconnecting…"
             case .removing: return "Removing…"
@@ -209,6 +222,14 @@ struct WitlyPlatformsScreen_Previews: PreviewProvider, TestablePreview {
     static let queuedViewModel = WitlyPlatformsViewModel(service: PreviewService(),
                                                          initialState: .init(rows: [.init(platform: .whatsapp, status: .connected, removal: .queued),
                                                                                     .init(platform: .instagram, status: .connected)]))
+    static let slackImportingViewModel = WitlyPlatformsViewModel(service: PreviewService(),
+                                                                 isSlackLoginEnabled: true,
+                                                                 initialState: .init(rows: [.init(platform: .whatsapp, status: .connected),
+                                                                                            .init(platform: .instagram, status: .notConfigured),
+                                                                                            .init(platform: .slack, status: .connectedImportingHistory)]))
+    static let slackFlagOffViewModel = WitlyPlatformsViewModel(service: PreviewService(),
+                                                               isSlackLoginEnabled: false,
+                                                               initialState: .init(rows: [.init(platform: .slack, status: .notConfigured)]))
     
     static var previews: some View {
         ElementNavigationStack {
@@ -225,5 +246,15 @@ struct WitlyPlatformsScreen_Previews: PreviewProvider, TestablePreview {
             WitlyPlatformsScreen(context: queuedViewModel.context)
         }
         .previewDisplayName("Removal queued")
+        
+        ElementNavigationStack {
+            WitlyPlatformsScreen(context: slackImportingViewModel.context)
+        }
+        .previewDisplayName("Slack importing history")
+        
+        ElementNavigationStack {
+            WitlyPlatformsScreen(context: slackFlagOffViewModel.context)
+        }
+        .previewDisplayName("Slack connect unavailable")
     }
 }

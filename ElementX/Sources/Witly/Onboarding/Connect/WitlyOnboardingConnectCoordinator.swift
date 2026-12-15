@@ -11,6 +11,7 @@ struct WitlyOnboardingConnectCoordinatorParameters {
     var matrixDeviceID: String?
     var prepareBridge: (@Sendable () async throws -> Void)?
     var prepareInstagramBridge: (@Sendable () async throws -> Void)?
+    var prepareSlackBridge: (@Sendable () async throws -> Void)?
     var instagramLogin: WitlyInstagramLogin?
     var diagnostics: WitlyDiagnosticsReporter = .unavailable
     /// When set, the picker is skipped and this platform's login starts straight away.
@@ -38,6 +39,7 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
                                                     matrixDeviceID: parameters.matrixDeviceID,
                                                     prepareBridge: parameters.prepareBridge,
                                                     prepareInstagramBridge: parameters.prepareInstagramBridge,
+                                                    prepareSlackBridge: parameters.prepareSlackBridge,
                                                     instagramLogin: parameters.instagramLogin,
                                                     diagnostics: parameters.diagnostics,
                                                     initialPlatform: parameters.initialPlatform)

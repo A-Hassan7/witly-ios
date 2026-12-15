@@ -40,8 +40,12 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(service: any WitlyPlatformsService, initialState: WitlyPlatformsViewState = .init()) {
+    init(service: any WitlyPlatformsService,
+         isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
+         initialState: WitlyPlatformsViewState = .init()) {
         self.service = service
+        var initialState = initialState
+        initialState.connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         super.init(initialViewState: initialState)
     }
     
@@ -124,11 +128,12 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     
     private func canRemove(_ platform: WitlyPlatform) -> Bool {
         guard let row = row(for: platform) else { return false }
-        return row.status == .connected && !row.removal.isInFlight
+        return row.status.isConnected && !row.removal.isInFlight
     }
     
     private func connect(_ platform: WitlyPlatform) {
-        guard let row = row(for: platform), row.status.allowsConnect, !row.removal.isInFlight else { return }
+        guard state.connectablePlatforms.contains(platform),
+              let row = row(for: platform), row.status.allowsConnect, !row.removal.isInFlight else { return }
         recordEvent(for: platform)
         update(platform) { $0.removal = .idle }
         actionsSubject.send(.connect(platform, reusingExistingBridge: row.status.hasExistingBridge))
@@ -143,7 +148,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         let platform = state.rows[index].platform
         var status = fetchedStatus
         switch status {
-        case .connected, .interrupted:
+        case .connected, .connectedImportingHistory, .interrupted:
             previouslyConnected.insert(platform)
         case .readyToLink where previouslyConnected.contains(platform):
             status = .disconnected
@@ -167,7 +172,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             break
         }
         
-        if state.bindings.platformPendingRemoval == platform, status != .connected {
+        if state.bindings.platformPendingRemoval == platform, !status.isConnected {
             state.bindings.platformPendingRemoval = nil
         }
     }

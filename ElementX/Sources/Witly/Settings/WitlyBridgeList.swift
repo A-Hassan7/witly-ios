@@ -14,7 +14,7 @@ nonisolated struct WitlyBridgeList: Sendable, Decodable, Equatable {
         case unidentifiable
         /// A readable service ID that this app doesn't manage (e.g. `messenger`): safe to ignore.
         case unsupportedService
-        /// A WhatsApp/Instagram row; `nil` when its fields are missing or hold values this app doesn't know.
+        /// A WhatsApp/Instagram/Slack row; `nil` when its fields are missing or hold values this app doesn't know.
         case platform(WitlyPlatform, WitlyBridgeRow?)
     }
     
@@ -140,7 +140,7 @@ extension WitlyBridgeList {
             
             let status: WitlyPlatformStatus = switch rows.count {
             case 0: isAbsenceProvable ? .notConfigured : .unknown
-            case 1: rows[0].map { WitlyPlatformStatus(row: $0) } ?? .unknown
+            case 1: rows[0].map { WitlyPlatformStatus(row: $0, reportsHistoryImport: platform.reportsHistoryImport) } ?? .unknown
             default: .unknown
             }
             result[platform] = status

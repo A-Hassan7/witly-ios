@@ -44,6 +44,43 @@ private actor FakePlatformsService: WitlyPlatformsService {
 
 private struct Outage: Error { }
 
+/// Scripted provisioning API that records every call, so tests can prove nothing was deleted or re-posted.
+private actor FakeProvisioningAPI: WitlyBridgeProvisioningAPI {
+    struct Row {
+        var deploy: String
+        
+        var response: BridgeStatusResponse {
+            try! JSONDecoder().decode(BridgeStatusResponse.self, from: Data("""
+            {"bridge_id": "b", "service": "slack", "deploy_status": "\(deploy)", "registration_status": "REGISTERED",
+             "login_status": "LOGGED_OUT", "remote_state": "NOT_PROVISIONED", "remote_state_checked_at": null}
+            """.utf8))
+        }
+    }
+    
+    private var posts: [Row]
+    private var statuses: [Row]
+    private(set) var calls: [String] = []
+    
+    init(posts: [Row], statuses: [Row]) {
+        self.posts = posts
+        self.statuses = statuses
+    }
+    
+    func postBridge(service: BridgeService) async throws -> BridgeStatusResponse {
+        calls.append("POST \(service.rawValue)")
+        return posts.removeFirst().response
+    }
+    
+    func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
+        calls.append("GET \(service.rawValue)")
+        return (statuses.count > 1 ? statuses.removeFirst() : statuses[0]).response
+    }
+    
+    func deleteBridge(service: BridgeService) async throws {
+        calls.append("DELETE \(service.rawValue)")
+    }
+}
+
 /// One `GET /bridges` row as the backend serialises it.
 private func bridgeJSON(_ service: String,
                         deploy: String = "READY",
@@ -119,11 +156,11 @@ struct WitlyPlatformsTests {
     
     @Test
     func onlyAnAttributableListWithoutTheRowMeansNeverConfigured() {
-        #expect(list().statuses() == [.whatsapp: .notConfigured, .instagram: .notConfigured])
+        #expect(list().statuses() == [.whatsapp: .notConfigured, .instagram: .notConfigured, .slack: .notConfigured])
         #expect(decodeList("{\"bridges\": []}").statuses()[.whatsapp] == .notConfigured)
         
         let otherServicesOnly = list(bridgeJSON("messenger"), bridgeJSON("discord"), bridgeJSON("somethingnew"))
-        #expect(otherServicesOnly.statuses() == [.whatsapp: .notConfigured, .instagram: .notConfigured])
+        #expect(otherServicesOnly.statuses() == [.whatsapp: .notConfigured, .instagram: .notConfigured, .slack: .notConfigured])
         
         let unattributable = decodeList("[{\"bridge_id\": \"x\"}, \(bridgeJSON("instagram"))]")
         #expect(unattributable.statuses()[.whatsapp] == .unknown)
@@ -228,7 +265,7 @@ struct WitlyPlatformsTests {
     @Test
     func loadPopulatesEachPlatformIndependently() async {
         let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))])
-        #expect(viewModel.state.rows.map(\.status) == [.checking, .checking])
+        #expect(viewModel.state.rows.map(\.status) == [.checking, .checking, .checking])
         
         await viewModel.refresh()
         
@@ -516,10 +553,75 @@ struct WitlyPlatformsTests {
         #expect(status(.instagram, in: viewModel) == .disconnected)
     }
     
+    // MARK: - Slack pilot
+    
+    @Test
+    func slackIsNotConnectableUnlessThePilotFlagIsOn() async {
+        let off = makeViewModel(loads: [.init(result: success())], isSlackLoginEnabled: false)
+        let on = makeViewModel(loads: [.init(result: success())], isSlackLoginEnabled: true)
+        var offActions: [WitlyPlatformsViewModelAction] = []
+        var onActions: [WitlyPlatformsViewModelAction] = []
+        let offCancellable = off.actionsPublisher.sink { offActions.append($0) }
+        let onCancellable = on.actionsPublisher.sink { onActions.append($0) }
+        await off.refresh()
+        await on.refresh()
+        
+        off.process(viewAction: .connect(.slack))
+        on.process(viewAction: .connect(.slack))
+        
+        #expect(offActions.isEmpty)
+        #expect(onActions.count == 1)
+        #expect(WitlyPlatform.connectable(isSlackLoginEnabled: false) == [.whatsapp, .instagram])
+        #expect(WitlyPlatform.connectable(isSlackLoginEnabled: true).contains(.slack))
+        offCancellable.cancel()
+        onCancellable.cancel()
+    }
+    
+    @Test
+    func slackBackfillingWhileConnectedIsImportingButWhatsAppIsStillConnected() {
+        let statuses = list(bridgeJSON("slack", deploy: "READY", registration: "REGISTERED", login: "CONNECTED", remote: "BACKFILLING"),
+                            bridgeJSON("whatsapp", remote: "BACKFILLING")).statuses()
+        
+        #expect(statuses[.slack] == .connectedImportingHistory)
+        #expect(statuses[.slack]?.isConnected == true)
+        #expect(statuses[.whatsapp] == .connected)
+    }
+    
+    @Test
+    func firstSlackConnectPostsOnceAndNeverDeletesOrRecreates() async throws {
+        let api = FakeProvisioningAPI(posts: [.init(deploy: "PROVISIONING"), .init(deploy: "READY")], statuses: [.init(deploy: "READY")])
+        let controller = WitlyBridgeConnectController(api: api, pollInterval: .milliseconds(1), maxAttempts: 5)
+        
+        try await controller.ensureNewBridgeReadyWithoutRecreate(service: .slack)
+        
+        #expect(await api.calls == ["POST slack", "GET slack"])
+    }
+    
+    @Test
+    func aFailedSlackDeploymentNeedsAttentionWithoutDelete() async {
+        let api = FakeProvisioningAPI(posts: [.init(deploy: "ERROR")], statuses: [])
+        let controller = WitlyBridgeConnectController(api: api, pollInterval: .milliseconds(1), maxAttempts: 5)
+        
+        await #expect(throws: WitlyBridgeConnectError.self) {
+            try await controller.ensureNewBridgeReadyWithoutRecreate(service: .slack)
+        }
+        #expect(await api.calls == ["POST slack"])
+    }
+    
+    @Test
+    func reconnectingSlackOnlyReadsStatus() async throws {
+        let api = FakeProvisioningAPI(posts: [], statuses: [.init(deploy: "READY")])
+        let controller = WitlyBridgeConnectController(api: api, pollInterval: .milliseconds(1), maxAttempts: 5)
+        
+        try await controller.awaitExistingBridgeReady(service: .slack)
+        
+        #expect(await api.calls == ["GET slack"])
+    }
+    
     // MARK: - Helpers
     
-    private func makeViewModel(loads: [FakePlatformsService.Load]) -> WitlyPlatformsViewModel {
-        WitlyPlatformsViewModel(service: FakePlatformsService(loads: loads))
+    private func makeViewModel(loads: [FakePlatformsService.Load], isSlackLoginEnabled: Bool = false) -> WitlyPlatformsViewModel {
+        WitlyPlatformsViewModel(service: FakePlatformsService(loads: loads), isSlackLoginEnabled: isSlackLoginEnabled)
     }
     
     private func row(_ platform: WitlyPlatform, in viewModel: WitlyPlatformsViewModel) -> WitlyPlatformRow {

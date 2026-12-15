@@ -27,6 +27,24 @@ struct WitlyPlatformIndexTests {
     }
     
     @Test
+    func slackRoomsAreIndexedSeparatelyAndMixedBotRoomsStayUnknown() async {
+        let slackBot = "@slackbot:witly.test"
+        let sources = [source("!slack", creators: [slackBot], serviceMembers: [slackBot]),
+                       source("!whatsapp", creators: [whatsappBot], serviceMembers: [whatsappBot]),
+                       source("!instagram", creators: [instagramBot], serviceMembers: [instagramBot]),
+                       source("!mixed", creators: [slackBot, whatsappBot], serviceMembers: [slackBot, whatsappBot]),
+                       source("!managementRoom", creators: [slackBot], serviceMembers: [])]
+        
+        let snapshot = await WitlyPlatformIndex.scan(sources, ownUserID: own)
+        
+        #expect(snapshot?.status == .ready)
+        #expect(snapshot?.roomIDs[.slack] == ["!slack"])
+        #expect(snapshot?.roomIDs[.whatsapp] == ["!whatsapp"])
+        #expect(snapshot?.roomIDs[.instagram] == ["!instagram"])
+        #expect(snapshot?.roomIDs(for: [.slack, .whatsapp]) == ["!slack", "!whatsapp"])
+    }
+    
+    @Test
     func unknownLegacyAndManagementRoomsAreNeverIndexed() async {
         let sources = [source("!management", creators: [whatsappBot], serviceMembers: []),
                        source("!legacy", creators: [], serviceMembers: []),

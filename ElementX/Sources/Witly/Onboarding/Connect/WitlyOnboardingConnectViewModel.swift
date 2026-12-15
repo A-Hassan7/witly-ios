@@ -23,11 +23,22 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private let api: AGChatAPIClient
     private let prepareBridge: @Sendable () async throws -> Void
     private let prepareInstagramBridge: @Sendable () async throws -> Void
+    private let prepareSlackBridge: @Sendable () async throws -> Void
     private let instagramLogin: WitlyInstagramLogin
+    private let slackLogin: WitlySlackLogin
+    private let slackAccountID: @Sendable () async -> String?
+    private let isSlackLoginEnabled: Bool
+    private let now: @Sendable () -> Date
+    private let slackCooldown: Duration
     private let diagnostics: WitlyDiagnosticsReporter
     
     private var loginId: String?
     private var currentStep: LoginStep?
+    private var slackPrompt: WitlySlackPrompt?
+    private var slackOwnerID: String?
+    private var slackThrottle = WitlySlackCodeThrottle()
+    private var slackLastStart: Date?
+    private var slackCooldownTask: Task<Void, Never>?
     /// Bumped whenever an attempt starts, restarts or ends, so work from an older attempt can tell it's stale.
     private var generation = 0
     private var workTask: Task<Void, Never>?
@@ -39,13 +50,20 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         actionsSubject.eraseToAnyPublisher()
     }
     
-    /// `prepareBridge`/`prepareInstagramBridge` replace the real bridge deploy/poll step; `nil` uses the
-    /// production controller. `instagramLogin` is injectable for the same reason.
+    /// `prepareBridge`/`prepareInstagramBridge`/`prepareSlackBridge` replace the real bridge deploy/poll
+    /// step; `nil` uses the production controller (for Slack: one `POST`, then status reads, never a
+    /// delete). `instagramLogin` and `slackLogin` are injectable for the same reason.
     init(witlySession: WitlySession,
          matrixDeviceID: String? = nil,
          prepareBridge: (@Sendable () async throws -> Void)? = nil,
          prepareInstagramBridge: (@Sendable () async throws -> Void)? = nil,
+         prepareSlackBridge: (@Sendable () async throws -> Void)? = nil,
          instagramLogin: WitlyInstagramLogin? = nil,
+         slackLogin: WitlySlackLogin? = nil,
+         slackAccountID: (@Sendable () async -> String?)? = nil,
+         isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
+         now: @escaping @Sendable () -> Date = { Date() },
+         slackCooldown: Duration = .seconds(30),
          diagnostics: WitlyDiagnosticsReporter = .unavailable,
          initialPlatform: WitlyConnectPlatform? = nil) {
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
@@ -59,14 +77,27 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             prepareInstagramBridge ?? {
                 _ = try await connectController.ensureBridgeReady(service: .instagram)
             }
+        self.prepareSlackBridge =
+            prepareSlackBridge ?? {
+                try await connectController.ensureNewBridgeReadyWithoutRecreate(service: .slack)
+            }
         self.instagramLogin = instagramLogin ?? WitlyInstagramLogin(api: api)
+        self.slackLogin = slackLogin ?? WitlySlackLogin(api: api, matrixDeviceID: matrixDeviceID)
+        self.slackAccountID = slackAccountID ?? { await witlySession.userID }
+        self.isSlackLoginEnabled = isSlackLoginEnabled
+        self.now = now
+        self.slackCooldown = slackCooldown
         self.diagnostics = diagnostics
         super.init(initialViewState: .init(bindings: .init()))
         
         // Entered for a specific platform (Settings): skip the picker.
         if let initialPlatform {
             state.platform = initialPlatform
-            prepare()
+            if initialPlatform == .slack, !isSlackLoginEnabled {
+                state.phase = .slackUnavailable
+            } else {
+                prepare()
+            }
         }
     }
     
@@ -123,6 +154,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             guard case .instagramWebChallenge = state.phase else { return }
             state.bindings.isShowingWebChallenge = true
         case .startOver:
+            guard state.platform != .slack else { return }
             beginAttempt()
             loginId = nil
             currentStep = nil
@@ -135,7 +167,32 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .skip, .finish:
             beginAttempt()
             clearInstagramSecrets()
+            dropSlackAttempt()
             actionsSubject.send(.finished)
+        case .submitSlackEmail:
+            submitSlackEmail()
+        case .submitSlackEmailCode:
+            submitSlackCode(.emailCode)
+        case .submitSlackMFA:
+            submitSlackCode(.mfa)
+        case .chooseSlackWorkspace(let option):
+            chooseSlackWorkspace(option)
+        case .requestSlackStartOver:
+            guard state.platform == .slack, !state.isLoading else { return }
+            state.bindings.isConfirmingSlackStartOver = true
+        case .confirmSlackStartOver:
+            confirmSlackStartOver()
+        case .openSlackCaptcha:
+            openSlackCaptcha()
+        case .cancelSlackCaptcha:
+            closeSlackCaptcha()
+        case .finishSlackCaptcha(let presentationID, let token):
+            finishSlackCaptcha(presentationID: presentationID, token: token)
+        case .slackSceneInactive:
+            closeSlackCaptcha()
+            clearSlackSecrets(keepEmail: false)
+        case .slackSceneInvalidated:
+            invalidateSlackAttempt()
         case .shareDiagnostics, .dismissDiagnostics:
             break
         }
@@ -188,6 +245,11 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     }
     
     private func prepare() {
+        if state.platform == .slack, !isSlackLoginEnabled {
+            beginAttempt()
+            state.phase = .slackUnavailable
+            return
+        }
         let generation = beginAttempt()
         state.phase = .preparing
         state.errorMessage = nil
@@ -201,6 +263,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
                     try await prepareBridge()
                 case .instagram:
                     try await prepareInstagramBridge()
+                case .slack:
+                    guard await checkSlackAccount(generation: generation, allowBinding: true) else { return }
+                    try await prepareSlackBridge()
+                    guard isCurrent(generation) else { return }
+                    await startSlackLogin(generation: generation)
+                    return
                 }
                 guard isCurrent(generation) else { return }
                 // I2-3: WhatsApp doesn't auto-advance — the wait shows how connecting works, so let the
@@ -209,7 +277,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             } catch {
                 guard isCurrent(generation) else { return }
                 WitlyLog.error("Failed preparing \(platform.name) bridge")
-                state.errorMessage = "That didn't work. Please try again."
+                state.errorMessage = platform == .slack
+                    ? UntranslatedL10n.screenWitlySlackErrorSetup
+                    : "That didn't work. Please try again."
                 if platform == .whatsapp {
                     reportFailure(error, stage: .bridgePrepare, startedAt: startedAt)
                 }
@@ -299,6 +369,310 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             state.phase = .connected
         default:
             throw PairingFailure.invalidStep
+        }
+    }
+    
+    // MARK: - Slack
+    
+    private enum SlackCodeKind {
+        case emailCode
+        case mfa
+    }
+    
+    /// A Connect screen belongs to a single Witly account, even across a local Start over.
+    private func checkSlackAccount(generation: Int, allowBinding: Bool = false) async -> Bool {
+        let accountID = await slackAccountID()
+        guard isCurrent(generation) else { return false }
+        guard let accountID, !accountID.isEmpty, slackOwnerID == accountID || (allowBinding && slackOwnerID == nil) else {
+            dropSlackAttempt()
+            makeSlackUnavailable(message: UntranslatedL10n.screenWitlySlackErrorInterrupted)
+            return false
+        }
+        slackOwnerID = accountID
+        return true
+    }
+    
+    private func startSlackLogin(generation: Int) async {
+        guard await checkSlackAccount(generation: generation) else { return }
+        slackLastStart = now()
+        do {
+            let progress = try await slackLogin.start()
+            guard await checkSlackAccount(generation: generation) else { return }
+            // Starting only ever yields the email step, and the bridge has emailed nothing at this point.
+            guard case .stage(.email) = progress else { throw WitlySlackLoginError.unsupportedStep }
+            handleSlack(progress)
+        } catch {
+            guard await checkSlackAccount(generation: generation) else { return }
+            handleSlackFailure(error)
+        }
+    }
+    
+    private func submitSlackEmail() {
+        guard !state.isLoading, !state.isSlackCoolingDown, case .slackEmail = state.phase, let prompt = slackPrompt else { return }
+        guard let email = WitlySlackInput.email(state.bindings.slackEmail) else {
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorEmailInvalid
+            return
+        }
+        runSlackSubmit { try await $0.submit(prompt, value: email) }
+    }
+    
+    private func submitSlackCode(_ kind: SlackCodeKind) {
+        guard !state.isLoading, let prompt = slackPrompt else { return }
+        let value: String?
+        switch kind {
+        case .emailCode:
+            guard case .slackEmailCode = state.phase else { return }
+            value = WitlySlackInput.emailCode(state.bindings.slackEmailCode)
+            if value == nil {
+                state.errorMessage = UntranslatedL10n.screenWitlySlackErrorCodeInvalid
+            }
+        case .mfa:
+            guard case .slackMFA = state.phase else { return }
+            value = WitlySlackInput.mfa(state.bindings.slackMFACode)
+            if value == nil {
+                state.errorMessage = UntranslatedL10n.screenWitlySlackErrorMfaInvalid
+            }
+        }
+        guard let value else { return }
+        guard !state.isSlackCoolingDown, slackThrottle.canSubmit(at: now()) else {
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorWait
+            return
+        }
+        slackThrottle.recordSubmit(at: now())
+        clearSlackSecrets(keepEmail: false)
+        runSlackSubmit { try await $0.submit(prompt, value: value) }
+    }
+    
+    private func chooseSlackWorkspace(_ option: String) {
+        guard !state.isLoading, case .slackWorkspace(let options) = state.phase, options.contains(option),
+              let prompt = slackPrompt else { return }
+        runSlackSubmit { try await $0.chooseWorkspace(prompt, options: options, choice: option) }
+    }
+    
+    /// Opening the sheet is the only thing that starts the human check, and only the user's tap does it.
+    /// Every opening is a fresh challenge: nothing is resent and no earlier result is reused.
+    private func openSlackCaptcha() {
+        guard state.platform == .slack, isSlackLoginEnabled, !state.isLoading, !state.isSlackCoolingDown,
+              case .slackCaptcha(let challenge) = state.phase, slackPrompt == challenge.prompt else { return }
+        state.errorMessage = nil
+        state.slackCaptchaPresentationID = UUID()
+        state.bindings.isShowingSlackCaptcha = true
+    }
+    
+    /// The widget's pass result goes to the bridge once, for the very challenge on screen. A result for a
+    /// sheet that was cancelled, a step that moved on, or an attempt that was dropped is ignored.
+    private func finishSlackCaptcha(presentationID: UUID?, token: String) {
+        guard state.platform == .slack, isSlackLoginEnabled, !state.isLoading, !state.isSlackCoolingDown,
+              state.bindings.isShowingSlackCaptcha, let presentationID, presentationID == state.slackCaptchaPresentationID,
+              case .slackCaptcha(let challenge) = state.phase, slackPrompt == challenge.prompt else { return }
+        closeSlackCaptcha()
+        runSlackSubmit { try await $0.submitCaptcha(challenge, token: token) }
+    }
+    
+    private func closeSlackCaptcha() {
+        state.slackCaptchaPresentationID = nil
+        state.bindings.isShowingSlackCaptcha = false
+    }
+    
+    /// One request at a time, tied to its own attempt: a result that arrives after the attempt was dropped,
+    /// restarted or superseded is ignored.
+    private func runSlackSubmit(_ operation: @escaping @Sendable (WitlySlackLogin) async throws -> WitlySlackProgress) {
+        let generation = beginAttempt()
+        state.isLoading = true
+        state.errorMessage = nil
+        let login = slackLogin
+        workTask = Task {
+            defer {
+                if generation == self.generation {
+                    state.isLoading = false
+                }
+            }
+            guard await checkSlackAccount(generation: generation) else { return }
+            do {
+                let progress = try await operation(login)
+                guard await checkSlackAccount(generation: generation) else { return }
+                handleSlack(progress)
+            } catch {
+                guard await checkSlackAccount(generation: generation) else { return }
+                handleSlackFailure(error)
+            }
+        }
+    }
+    
+    private func handleSlack(_ progress: WitlySlackProgress) {
+        state.errorMessage = nil
+        switch progress {
+        case .complete:
+            slackPrompt = nil
+            clearSlackSecrets(keepEmail: false)
+            state.phase = .connected
+        case .stage(let stage):
+            let previousStepID = slackPrompt?.stepID
+            slackPrompt = stage.prompt
+            state.phase = Self.phase(for: stage)
+            if let previousStepID, previousStepID == stage.prompt?.stepID {
+                // The same step again with a success status means the bridge didn't accept the input.
+                applySlackRejection()
+                return
+            }
+            clearSlackSecrets(keepEmail: false)
+        }
+    }
+    
+    private func handleSlackFailure(_ error: Error) {
+        // Never log the error: it can describe the user's account or the code they typed.
+        WitlyLog.error("Slack sign-in step failed")
+        let isEmailStep = state.phase == .slackEmail
+        let isCaptchaStep = Self.isSlackCaptcha(state.phase)
+        switch WitlySlackLoginError.classify(error) {
+        case .rejected:
+            applySlackRejection()
+        case .expired:
+            requireSlackStartOver(message: UntranslatedL10n.screenWitlySlackErrorExpired)
+        case .rateLimited:
+            clearSlackSecrets(keepEmail: isEmailStep)
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorRateLimited
+            startSlackCooldown()
+        case .encryptionNotReady:
+            clearSlackSecrets(keepEmail: isEmailStep)
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorEncryptionNotReady
+        case .unavailable:
+            clearSlackSecrets(keepEmail: isEmailStep)
+            // The email may have been sent even though the answer was lost, so this never claims otherwise.
+            state.errorMessage = isEmailStep || isCaptchaStep
+                ? UntranslatedL10n.screenWitlySlackErrorEmailUnconfirmed
+                : UntranslatedL10n.screenWitlySlackErrorUnavailable
+        case .deviceNotReady:
+            makeSlackUnavailable(message: UntranslatedL10n.screenWitlySlackErrorDeviceNotReady)
+        case .notConnected:
+            makeSlackUnavailable(message: UntranslatedL10n.screenWitlySlackErrorNotConfirmed)
+        case .emailLoginUnavailable, .unsupportedStep:
+            makeSlackUnavailable(message: nil)
+        }
+    }
+    
+    private func applySlackRejection() {
+        let phase = state.phase
+        clearSlackSecrets(keepEmail: phase == .slackEmail)
+        switch phase {
+        case .slackEmail:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorEmailRejected
+        case .slackEmailCode:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorCodeRejected
+            recordRejectedSlackCode()
+        case .slackMFA:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorMfaRejected
+            recordRejectedSlackCode()
+        case .slackWorkspace:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorWorkspaceRejected
+        case .slackCaptcha:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorCaptchaRejected
+        default:
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorSetup
+        }
+    }
+    
+    private func recordRejectedSlackCode() {
+        slackThrottle.recordRejection()
+        if slackThrottle.requiresStartOver {
+            requireSlackStartOver(message: UntranslatedL10n.screenWitlySlackErrorTooManyAttempts)
+        }
+    }
+    
+    private func requireSlackStartOver(message: String) {
+        slackPrompt = nil
+        clearSlackSecrets(keepEmail: false)
+        state.phase = .slackStartOverRequired
+        state.errorMessage = message
+    }
+    
+    private func makeSlackUnavailable(message: String?) {
+        slackPrompt = nil
+        clearSlackSecrets(keepEmail: false)
+        state.phase = .slackUnavailable
+        state.errorMessage = message
+    }
+    
+    private func startSlackCooldown() {
+        state.isSlackCoolingDown = true
+        slackCooldownTask?.cancel()
+        let cooldown = slackCooldown
+        slackCooldownTask = Task {
+            try? await Task.sleep(for: cooldown)
+            guard !Task.isCancelled else { return }
+            state.isSlackCoolingDown = false
+        }
+    }
+    
+    /// A start over is always the user's choice and is never repeated faster than the code interval.
+    private func confirmSlackStartOver() {
+        state.bindings.isConfirmingSlackStartOver = false
+        guard state.platform == .slack, isSlackLoginEnabled else { return }
+        if let slackLastStart, now().timeIntervalSince(slackLastStart) < WitlySlackCodeThrottle.minimumInterval {
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorWait
+            return
+        }
+        dropSlackAttempt()
+        let generation = beginAttempt()
+        state.phase = .preparing
+        state.errorMessage = nil
+        workTask = Task { await startSlackLogin(generation: generation) }
+    }
+    
+    /// Ends the attempt without touching the bridge: no delete, no logout, nothing provisioned.
+    private func invalidateSlackAttempt() {
+        guard state.platform == .slack else { return }
+        let wasActive = Self.isSlackAttemptActive(state.phase)
+        dropSlackAttempt()
+        if wasActive {
+            state.phase = .slackStartOverRequired
+            state.errorMessage = UntranslatedL10n.screenWitlySlackErrorInterrupted
+        }
+    }
+    
+    private func dropSlackAttempt() {
+        beginAttempt()
+        slackCooldownTask?.cancel()
+        slackCooldownTask = nil
+        state.isSlackCoolingDown = false
+        state.isLoading = false
+        state.bindings.isConfirmingSlackStartOver = false
+        closeSlackCaptcha()
+        slackPrompt = nil
+        slackThrottle = WitlySlackCodeThrottle()
+        clearSlackSecrets(keepEmail: false)
+    }
+    
+    private func clearSlackSecrets(keepEmail: Bool) {
+        state.bindings.slackEmailCode = ""
+        state.bindings.slackMFACode = ""
+        if !keepEmail {
+            state.bindings.slackEmail = ""
+        }
+    }
+    
+    private static func phase(for stage: WitlySlackStage) -> WitlyOnboardingConnectPhase {
+        switch stage {
+        case .email: .slackEmail
+        case .emailCode: .slackEmailCode
+        case .workspace(_, let options): .slackWorkspace(options)
+        case .mfa: .slackMFA
+        case .captcha(let challenge): .slackCaptcha(challenge)
+        case .browserRequired: .slackBrowserRequired
+        }
+    }
+    
+    private static func isSlackCaptcha(_ phase: WitlyOnboardingConnectPhase) -> Bool {
+        if case .slackCaptcha = phase {
+            return true
+        }
+        return false
+    }
+    
+    private static func isSlackAttemptActive(_ phase: WitlyOnboardingConnectPhase) -> Bool {
+        switch phase {
+        case .preparing, .slackEmail, .slackEmailCode, .slackWorkspace, .slackMFA, .slackCaptcha: true
+        default: false
         }
     }
     
