@@ -34,25 +34,23 @@ struct AdvancedSettingsSections: View {
     @Bindable var context: AdvancedSettingsScreenViewModel.Context
     
     var body: some View {
-        Group {
-            // WITLY SEAM (preferences): Appearance moved to Witly Preferences; Share presence hidden.
-            Section {
-                ListRow(label: .plain(title: L10n.actionViewSource,
-                                      description: L10n.screenAdvancedSettingsViewSourceDescription),
-                        kind: .toggle($context.viewSourceEnabled))
-                
-                ListRow(label: .plain(title: L10n.screenAdvancedSettingsMediaCompressionTitle,
-                                      description: L10n.screenAdvancedSettingsMediaCompressionDescription),
-                        kind: .toggle($context.optimizeMediaUploads))
-                    .onChange(of: context.optimizeMediaUploads) {
-                        context.send(viewAction: .optimizeMediaUploadsChanged)
-                    }
-            }
+        // WITLY SEAM (preferences): Appearance moved to Witly Preferences; Share presence hidden.
+        Section {
+            ListRow(label: .plain(title: L10n.actionViewSource,
+                                  description: L10n.screenAdvancedSettingsViewSourceDescription),
+                    kind: .toggle($context.viewSourceEnabled))
             
-            moderationAndSafetySection
-            timelineMediaSection
-            liveLocationSection
+            ListRow(label: .plain(title: L10n.screenAdvancedSettingsMediaCompressionTitle,
+                                  description: L10n.screenAdvancedSettingsMediaCompressionDescription),
+                    kind: .toggle($context.optimizeMediaUploads))
+                .onChange(of: context.optimizeMediaUploads) {
+                    context.send(viewAction: .optimizeMediaUploadsChanged)
+                }
         }
+        
+        moderationAndSafetySection
+        timelineMediaSection
+        liveLocationSection
     }
     
     @ViewBuilder

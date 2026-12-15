@@ -30,15 +30,13 @@ struct WitlyAccountManagementScreen: View {
     
     private var sessionSection: some View {
         Section {
-            ListRow(label: .action(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, icon: \.close, role: .destructive),
+            ListRow(label: .action(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, icon: \.close,
+                                   role: .destructive),
                     kind: .button { context.send(viewAction: .logout) })
                 .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.logout)
         } header: {
             Text(UntranslatedL10n.screenWitlyAccountSectionTitle)
                 .compoundListSectionHeader()
-        } footer: {
-            Text(UntranslatedL10n.screenWitlyAccountLogoutSubtitle)
-                .compoundListSectionFooter()
         }
     }
     
@@ -47,12 +45,6 @@ struct WitlyAccountManagementScreen: View {
             ListRow(label: .action(title: L10n.actionDeleteAccount, icon: \.delete, role: .destructive),
                     kind: .button { context.send(viewAction: .deleteAccount) })
                 .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.settingsRow)
-        } header: {
-            Text(UntranslatedL10n.screenWitlyAccountDeletionSectionTitle)
-                .compoundListSectionHeader()
-        } footer: {
-            Text(UntranslatedL10n.screenWitlyAccountDeleteSubtitle)
-                .compoundListSectionFooter()
         }
     }
     
@@ -87,12 +79,14 @@ struct WitlyAccountManagementScreen: View {
                 .foregroundColor(.compound.textPrimary)
             
             ProgressView(value: credits.fraction)
-                .tint(credits.isExhausted ? .compound.iconCriticalPrimary : .compound.iconAccentPrimary)
+                .tint(credits.isExhausted
+                    ? .compound.iconCriticalPrimary : .compound.iconAccentPrimary)
                 .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.creditsProgress)
                 .accessibilityLabel(UntranslatedL10n.screenWitlyAccountCreditsSectionTitle)
                 .accessibilityValue(percentage)
             
-            Text(credits.isExhausted ? UntranslatedL10n.screenWitlyAccountCreditsExhausted : percentage)
+            Text(credits.isExhausted
+                ? UntranslatedL10n.screenWitlyAccountCreditsExhausted : percentage)
                 .font(.compound.bodySM)
                 .foregroundColor(credits.isExhausted ? .compound.textCriticalPrimary : .compound.textSecondary)
         }

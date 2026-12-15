@@ -15,120 +15,211 @@ enum WitlyAccountDeletionA11yIdentifiers {
 struct WitlyAccountDeletionScreen: View {
     @Bindable var context: WitlyAccountDeletionScreenViewModelType.Context
     
+    /// Explain, verify and confirm share one page, as in the design; the other steps are status screens.
+    private var isGuidedStep: Bool {
+        switch context.viewState.step {
+        case .explain, .reauthenticate, .confirm: true
+        case .deleting, .unavailable, .outcomeUnknown, .deletionPending: false
+        }
+    }
+    
     var body: some View {
-        Form {
-            switch context.viewState.step {
-            case .explain: explainSection
-            case .reauthenticate: reauthenticateSections
-            case .confirm: confirmSection
-            case .deleting: deletingSection
-            case .unavailable: unavailableSection
-            case .outcomeUnknown: outcomeUnknownSection
-            case .deletionPending: deletionPendingSection
-            }
-            
-            if let message = context.viewState.failure?.message {
-                Section {
-                    Text(message)
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textCriticalPrimary)
-                        .padding(.horizontal, ListRowPadding.horizontal)
-                        .padding(.vertical, 8)
-                }
+        Group {
+            if isGuidedStep {
+                guidedLayout
+            } else {
+                stepForm
             }
         }
-        .compoundList()
         .navigationTitle(L10n.actionDeleteAccount)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(context.viewState.step == .deleting)
     }
     
-    // MARK: - Steps
+    private var stepForm: some View {
+        Form {
+            switch context.viewState.step {
+            case .deleting: deletingSection
+            case .unavailable: unavailableSection
+            case .outcomeUnknown: outcomeUnknownSection
+            case .deletionPending: deletionPendingSection
+            case .explain, .reauthenticate, .confirm: EmptyView()
+            }
+            
+            if let message = context.viewState.failure?.message {
+                Section {
+                    failureText(message)
+                }
+            }
+        }
+        .compoundList()
+    }
     
-    private var explainSection: some View {
-        Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionExplainTitle), kind: .label)
-            bodyText(UntranslatedL10n.screenWitlyAccountDeletionExplainBody)
-            ListRow(label: .action(title: L10n.actionContinue, icon: \.delete, role: .destructive),
-                    details: .isWaiting(context.viewState.isWorking),
-                    kind: .button { context.send(viewAction: .begin) })
-                .disabled(context.viewState.isWorking)
+    // MARK: - Guided page
+    
+    private var guidedLayout: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                warningCard
+                verifySection
+                Divider()
+                confirmSection
+                
+                if let message = context.viewState.failure?.message {
+                    failureText(message)
+                }
+            }
+            .padding(16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Color.compound.bgCanvasDefault)
+    }
+    
+    private var warningCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(UntranslatedL10n.screenWitlyAccountDeletionWarningTitle)
+                .font(.compound.bodyLGSemibold)
+                .foregroundColor(.compound.textCriticalPrimary)
+            Text(UntranslatedL10n.screenWitlyAccountDeletionWarningBody)
+                .font(.compound.bodyMD)
+                .foregroundColor(.compound.textPrimary)
+            Text(UntranslatedL10n.screenWitlyAccountDeletionWarningNote)
+                .font(.compound.bodySM)
+                .foregroundColor(.compound.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(16)
+        .background(Color.compound.bgCriticalSubtle, in: RoundedRectangle(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
+    }
+    
+    private var verifySection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader)
+            guidedText(UntranslatedL10n.screenWitlyAccountDeletionVerifyMessage)
+            verifyControls
         }
     }
     
     @ViewBuilder
-    private var reauthenticateSections: some View {
-        Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionReauthTitle), kind: .label)
-            bodyText(UntranslatedL10n.screenWitlyAccountDeletionReauthMessage)
+    private var verifyControls: some View {
+        switch context.viewState.step {
+        case .explain:
+            Button(UntranslatedL10n.screenWitlyAccountDeletionVerifyButton) {
+                context.send(viewAction: .begin)
+            }
+            .buttonStyle(.compound(.secondary))
+            .disabled(context.viewState.isWorking)
+        case .reauthenticate:
+            reauthenticationControls
+        default:
+            Label(UntranslatedL10n.screenWitlyAccountDeletionVerifyButton, icon: \.checkCircleSolid)
+                .font(.compound.bodyLGSemibold)
+                .foregroundColor(.compound.textSecondary)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
         }
-        
+    }
+    
+    @ViewBuilder
+    private var reauthenticationControls: some View {
         if context.viewState.methods.count > 1 {
-            Section {
-                ForEach(context.viewState.methods, id: \.self) { method in
-                    ListRow(label: .plain(title: method.title),
-                            details: context.viewState.selectedMethod == method ? .icon(Image(systemName: "checkmark")) : nil,
-                            kind: .button { context.send(viewAction: .selectMethod(method)) })
+            ForEach(context.viewState.methods, id: \.self) { method in
+                Button {
+                    context.send(viewAction: .selectMethod(method))
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(method.title)
+                        if context.viewState.selectedMethod == method {
+                            CompoundIcon(\.checkCircleSolid)
+                        }
+                    }
                 }
+                .buttonStyle(.compound(.secondary))
+                .accessibilityAddTraits(context.viewState.selectedMethod == method ? .isSelected : [])
             }
         }
         
         if let method = context.viewState.selectedMethod {
-            Section {
-                methodInput(for: method)
-            }
+            methodInput(for: method)
         }
     }
     
     @ViewBuilder
     private func methodInput(for method: WitlyReauthMethod) -> some View {
         if method.isOAuth {
-            ListRow(label: .plain(title: method.title),
-                    details: .isWaiting(context.viewState.isWorking),
-                    kind: .button { context.send(viewAction: .submitReauthentication) })
+            Button(method.title) { context.send(viewAction: .submitReauthentication) }
+                .buttonStyle(.compound(.secondary))
                 .disabled(context.viewState.isWorking)
         } else if case .password = method {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionPassword),
-                    kind: .secureField(text: $context.secret))
-            submitRow(UntranslatedL10n.screenWitlyAccountDeletionVerify, isEnabled: !context.secret.isEmpty)
+            SecureField(UntranslatedL10n.screenWitlyAccountDeletionPassword, text: $context.secret)
+                .textFieldBackground()
+            submitButton(UntranslatedL10n.screenWitlyAccountDeletionVerify,
+                         isEnabled: !context.secret.isEmpty)
         } else if context.viewState.isCodeSent {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionCode),
-                    kind: .textField(text: $context.secret))
+            TextField(UntranslatedL10n.screenWitlyAccountDeletionCode, text: $context.secret)
                 .textContentType(.oneTimeCode)
                 .keyboardType(.numberPad)
-            submitRow(UntranslatedL10n.screenWitlyAccountDeletionVerify, isEnabled: !context.secret.isEmpty)
+                .textFieldBackground()
+            submitButton(UntranslatedL10n.screenWitlyAccountDeletionVerify,
+                         isEnabled: !context.secret.isEmpty)
         } else {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionSendCode),
-                    details: .isWaiting(context.viewState.isWorking),
-                    kind: .button { context.send(viewAction: .sendCode) })
-                .disabled(context.viewState.isWorking)
+            Button(UntranslatedL10n.screenWitlyAccountDeletionSendCode) {
+                context.send(viewAction: .sendCode)
+            }
+            .buttonStyle(.compound(.secondary))
+            .disabled(context.viewState.isWorking)
         }
     }
     
-    private func submitRow(_ title: String, isEnabled: Bool) -> some View {
-        ListRow(label: .plain(title: title),
-                details: .isWaiting(context.viewState.isWorking),
-                kind: .button { context.send(viewAction: .submitReauthentication) })
+    private func submitButton(_ title: String, isEnabled: Bool) -> some View {
+        Button(title) { context.send(viewAction: .submitReauthentication) }
+            .buttonStyle(.compound(.secondary))
             .disabled(!isEnabled || context.viewState.isWorking)
     }
     
     private var confirmSection: some View {
-        Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionConfirmTitle), kind: .label)
-            bodyText(UntranslatedL10n.screenWitlyAccountDeletionConfirmMessage)
-            ListRow(label: .plain(title: WitlyAccountDeletionScreenViewState.confirmationPhrase),
-                    kind: .textField(text: $context.confirmation))
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader(UntranslatedL10n.screenWitlyAccountDeletionConfirmHeader)
+            guidedText(UntranslatedL10n.screenWitlyAccountDeletionConfirmMessage)
+            
+            TextField(UntranslatedL10n.screenWitlyAccountDeletionConfirmPlaceholder,
+                      text: $context.confirmation)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
+                .textFieldBackground()
+                .disabled(context.viewState.step != .confirm)
                 .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.confirmationField)
-            ListRow(label: .action(title: UntranslatedL10n.screenWitlyAccountDeletionDeleteButton,
-                                   icon: \.delete,
-                                   role: .destructive),
-                    kind: .button { context.send(viewAction: .submitDeletion) })
-                .disabled(!context.viewState.canSubmitDeletion)
-                .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.deleteButton)
+            
+            Button(UntranslatedL10n.screenWitlyAccountDeletionDeleteButton) {
+                context.send(viewAction: .submitDeletion)
+            }
+            .buttonStyle(.compound(.primary))
+            .disabled(!context.viewState.canSubmitDeletion)
+            .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.deleteButton)
+            
+            Button(L10n.actionCancel) { context.send(viewAction: .close) }
+                .buttonStyle(.compound(.secondary))
         }
     }
+    
+    private func sectionHeader(_ text: String) -> some View {
+        Text(text)
+            .font(.compound.bodySMSemibold)
+            .foregroundColor(.compound.textSecondary)
+            .textCase(.uppercase)
+            .accessibilityAddTraits(.isHeader)
+    }
+    
+    private func failureText(_ message: String) -> some View {
+        Text(message)
+            .font(.compound.bodyMD)
+            .foregroundColor(.compound.textCriticalPrimary)
+            .padding(.horizontal, ListRowPadding.horizontal)
+            .padding(.vertical, 8)
+    }
+    
+    // MARK: - Status steps
     
     private var deletingSection: some View {
         Section {
@@ -147,7 +238,8 @@ struct WitlyAccountDeletionScreen: View {
     
     private var outcomeUnknownSection: some View {
         Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionOutcomeUnknownTitle), kind: .label)
+            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionOutcomeUnknownTitle),
+                    kind: .label)
             bodyText(UntranslatedL10n.screenWitlyAccountDeletionOutcomeUnknownMessage)
             ListRow(label: .action(title: L10n.actionClose, icon: \.close),
                     kind: .button { context.send(viewAction: .close) })
@@ -156,7 +248,8 @@ struct WitlyAccountDeletionScreen: View {
     
     private var deletionPendingSection: some View {
         Section {
-            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionPendingTitle), kind: .label)
+            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionPendingTitle),
+                    kind: .label)
             bodyText(UntranslatedL10n.screenWitlyAccountDeletionPendingMessage)
             ListRow(label: .action(title: L10n.actionClose, icon: \.close),
                     kind: .button { context.send(viewAction: .close) })
@@ -169,6 +262,19 @@ struct WitlyAccountDeletionScreen: View {
             .foregroundColor(.compound.textSecondary)
             .padding(.horizontal, ListRowPadding.horizontal)
             .padding(.vertical, 8)
+    }
+    
+    private func guidedText(_ text: String) -> some View {
+        Text(text)
+            .font(.compound.bodyMD)
+            .foregroundColor(.compound.textSecondary)
+    }
+}
+
+private extension View {
+    func textFieldBackground() -> some View {
+        padding(14)
+            .background(Color.compound.bgSubtleSecondaryLevel0, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
@@ -197,12 +303,15 @@ extension WitlyAccountDeletionError {
         case .notSignedIn: UntranslatedL10n.screenWitlyAccountDeletionErrorNotSignedIn
         case .reauthFailed: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthFailed
         case .differentAccount: UntranslatedL10n.screenWitlyAccountDeletionErrorDifferentAccount
-        case .challengeRequired, .challengeInvalid, .challengeExpired: UntranslatedL10n.screenWitlyAccountDeletionErrorChallengeExpired
+        case .challengeRequired, .challengeInvalid, .challengeExpired:
+            UntranslatedL10n.screenWitlyAccountDeletionErrorChallengeExpired
         case .freshAuthRequired: UntranslatedL10n.screenWitlyAccountDeletionErrorFreshAuthRequired
-        case .invalidSessionClaims: UntranslatedL10n.screenWitlyAccountDeletionErrorInvalidSessionClaims
+        case .invalidSessionClaims:
+            UntranslatedL10n.screenWitlyAccountDeletionErrorInvalidSessionClaims
         case .reauthUnavailable: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthUnavailable
         case .rejected: UntranslatedL10n.screenWitlyAccountDeletionErrorRejected
-        case .challengeUnavailable: UntranslatedL10n.screenWitlyAccountDeletionErrorChallengeUnavailable
+        case .challengeUnavailable:
+            UntranslatedL10n.screenWitlyAccountDeletionErrorChallengeUnavailable
         case .outcomeUnknown, .deletionPending: nil // The dedicated screens carry the explanation.
         }
     }
@@ -229,19 +338,49 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
         }
         
         func startReauthentication(_ method: WitlyReauthMethod) async throws { }
-        func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws -> WitlyFreshCredential {
+        func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws
+            -> WitlyFreshCredential {
             throw WitlyAccountDeletionError.reauthFailed
         }
         
-        func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws { }
+        func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge)
+            async throws
+        { }
     }
     
     static let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
                                                                deletionService: PreviewDeletionService())
     
+    static let confirmViewModel = {
+        let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
+                                                            deletionService: PreviewDeletionService())
+        viewModel.state.step = .confirm
+        viewModel.state.bindings.confirmation =
+            WitlyAccountDeletionScreenViewState.confirmationPhrase
+        return viewModel
+    }()
+    
+    static let outcomeUnknownViewModel = {
+        let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
+                                                            deletionService: PreviewDeletionService())
+        viewModel.state.step = .outcomeUnknown
+        return viewModel
+    }()
+    
     static var previews: some View {
         ElementNavigationStack {
             WitlyAccountDeletionScreen(context: viewModel.context)
         }
+        .previewDisplayName("Verify")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: confirmViewModel.context)
+        }
+        .previewDisplayName("Confirm")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: outcomeUnknownViewModel.context)
+        }
+        .previewDisplayName("Outcome unknown")
     }
 }

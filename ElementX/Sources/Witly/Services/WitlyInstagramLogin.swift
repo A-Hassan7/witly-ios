@@ -326,7 +326,9 @@ nonisolated struct WitlySlackCaptchaChallenge: Equatable, Sendable {
     
     /// The reCAPTCHA frames the widget needs, over https from Google's own hosts; nothing else may load as a frame.
     static func isProviderFrameURL(_ url: URL) -> Bool {
-        if url.absoluteString == "about:blank" || url.absoluteString == "about:srcdoc" { return true }
+        if url.absoluteString == "about:blank" || url.absoluteString == "about:srcdoc" {
+            return true
+        }
         guard url.scheme == "https", url.user == nil, url.password == nil, url.port == nil || url.port == 443,
               let host = url.host?.lowercased(), providerFrameHosts.contains(host),
               url.path.hasPrefix("/recaptcha/")
@@ -399,7 +401,9 @@ nonisolated enum WitlySlackLoginError: Error, Equatable, Sendable {
     case unavailable
     
     static func classify(_ error: Error) -> WitlySlackLoginError {
-        if let error = error as? WitlySlackLoginError { return error }
+        if let error = error as? WitlySlackLoginError {
+            return error
+        }
         guard let error = error as? AGChatAPIError else { return .unavailable }
         switch (error.status, error.code) {
         case (409, "client_encryption_not_ready"): return .encryptionNotReady
@@ -464,7 +468,9 @@ nonisolated struct WitlySlackCodeThrottle: Equatable, Sendable {
     
     func canSubmit(at now: Date) -> Bool {
         guard !requiresStartOver else { return false }
-        if let lastSubmit, now.timeIntervalSince(lastSubmit) < Self.minimumInterval { return false }
+        if let lastSubmit, now.timeIntervalSince(lastSubmit) < Self.minimumInterval {
+            return false
+        }
         return true
     }
     

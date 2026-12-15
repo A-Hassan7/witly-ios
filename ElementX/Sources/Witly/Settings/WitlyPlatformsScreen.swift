@@ -118,9 +118,13 @@ private struct WitlyPlatformRowView: View {
         } else {
             switch row.status {
             case .notConfigured, .readyToLink:
-                if isConnectable { actionButton("Connect", action: .connect(row.platform)) }
+                if isConnectable {
+                    actionButton("Connect", action: .connect(row.platform))
+                }
             case .disconnected:
-                if isConnectable { actionButton("Reconnect", action: .connect(row.platform)) }
+                if isConnectable {
+                    actionButton("Reconnect", action: .connect(row.platform))
+                }
             case .connected, .connectedImportingHistory:
                 Button("Remove platform", role: .destructive) {
                     context.send(viewAction: .requestRemoval(row.platform))

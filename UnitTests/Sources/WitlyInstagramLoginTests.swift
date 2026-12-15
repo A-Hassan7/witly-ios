@@ -33,7 +33,9 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
         loginStatus = status
     }
     
-    func setStatusStale(_ stale: Bool) { statusStale = stale }
+    func setStatusStale(_ stale: Bool) {
+        statusStale = stale
+    }
     
     func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow] {
         flows.map { BridgeLoginFlow(id: $0, name: nil, description: nil) }
@@ -952,7 +954,9 @@ struct WitlySlackLoginTests {
         throttle.recordSubmit(at: start)
         #expect(!throttle.canSubmit(at: start.addingTimeInterval(1)))
         #expect(throttle.canSubmit(at: start.addingTimeInterval(3)))
-        for _ in 0..<WitlySlackCodeThrottle.maximumRejections { throttle.recordRejection() }
+        for _ in 0..<WitlySlackCodeThrottle.maximumRejections {
+            throttle.recordRejection()
+        }
         #expect(throttle.requiresStartOver)
         #expect(!throttle.canSubmit(at: start.addingTimeInterval(60)))
     }
@@ -1045,7 +1049,7 @@ struct WitlySlackConnectViewModelTests {
         viewModel.process(viewAction: .submitSlackMFA)
         await waitFor(viewModel) { viewModel.state.phase == .connected }
         #expect(viewModel.state.bindings.slackMFACode.isEmpty)
-        #expect(await api.submitted.map { $0.data } == [["email": "a@example.com"], ["code": "AB1-2cd"], ["team": "Acme"], ["totp": "123456"]])
+        #expect(await api.submitted.map(\.data) == [["email": "a@example.com"], ["code": "AB1-2cd"], ["team": "Acme"], ["totp": "123456"]])
     }
     
     @Test

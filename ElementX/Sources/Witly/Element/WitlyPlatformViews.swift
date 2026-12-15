@@ -45,18 +45,29 @@ struct WitlyPlatformFilterChip: View {
         !selection.isEmpty
     }
     
+    private var pillFill: Color {
+        isActive ? .compound.bgActionPrimaryRest : .compound.bgCanvasDefault
+    }
+    
     var body: some View {
         Button {
             isSheetPresented = true
         } label: {
             HStack(spacing: 6) {
-                ForEach(selectedPlatforms, id: \.self) { platform in
-                    if let assetName = platform.assetName {
-                        Image(assetName)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 16, height: 16)
-                            .accessibilityHidden(true)
+                // Overlapped so several selected platforms stay compact; the first sits on top.
+                HStack(spacing: -6) {
+                    ForEach(Array(selectedPlatforms.enumerated()), id: \.element) {
+                        index, platform in
+                        if let assetName = platform.assetName {
+                            Image(assetName)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 16, height: 16)
+                                .padding(1.5)
+                                .background(pillFill, in: .circle)
+                                .zIndex(Double(selectedPlatforms.count - index))
+                                .accessibilityHidden(true)
+                        }
                     }
                 }
                 Text(UntranslatedL10n.screenRoomlistFilterPlatforms)
@@ -65,11 +76,13 @@ struct WitlyPlatformFilterChip: View {
             .foregroundColor(isActive ? .compound.textOnSolidPrimary : .compound.textPrimary)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
-            .background(RoundedRectangle(cornerRadius: 20).fill(isActive ? Color.compound.bgActionPrimaryRest : Color.compound.bgCanvasDefault))
+            .background(RoundedRectangle(cornerRadius: 20).fill(pillFill))
             .overlay {
                 RoundedRectangle(cornerRadius: 20)
                     .inset(by: 0.5)
-                    .stroke(isActive ? Color.compound.bgActionPrimaryRest : Color.compound.borderInteractiveSecondary)
+                    .stroke(isActive
+                        ? Color.compound.bgActionPrimaryRest
+                        : Color.compound.borderInteractiveSecondary)
             }
         }
         .accessibilityValue(selectedPlatforms.compactMap(\.displayName).formatted(.list(type: .and)))
@@ -178,6 +191,13 @@ struct WitlyPlatformViews_Previews: PreviewProvider, TestablePreview {
             WitlyPlatformBadge(platform: .slack)
             WitlyPlatformBadge(platform: .unknown)
         }
+        
+        HStack {
+            WitlyPlatformFilterChip(selection: .constant([]), status: .ready)
+            WitlyPlatformFilterChip(selection: .constant([.whatsapp]), status: .ready)
+            WitlyPlatformFilterChip(selection: .constant([.whatsapp, .instagram]), status: .ready)
+        }
+        .padding(16)
         
         WitlyPlatformFilterSheet(selection: .constant([.whatsapp]), status: .indexing)
         WitlyPlatformFilterSheet(selection: .constant([.whatsapp, .instagram, .slack]), status: .partial(unresolvedRooms: 2))

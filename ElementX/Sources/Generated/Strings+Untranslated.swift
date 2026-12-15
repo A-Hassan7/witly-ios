@@ -52,15 +52,15 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountCreditsSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_section_title") }
   /// Your credit balance isn't available right now.
   internal static var screenWitlyAccountCreditsUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_credits_unavailable") }
-  /// Permanently deletes your Witly account. This can't be undone.
-  internal static var screenWitlyAccountDeleteSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_delete_subtitle") }
   /// Code
   internal static var screenWitlyAccountDeletionCode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_code") }
-  /// Type DELETE in capital letters to permanently delete your Witly account.
+  /// 2. Confirm deletion
+  internal static var screenWitlyAccountDeletionConfirmHeader: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_header") }
+  /// Type DELETE to confirm that you understand this action cannot be undone.
   internal static var screenWitlyAccountDeletionConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_message") }
-  /// Type DELETE to confirm
-  internal static var screenWitlyAccountDeletionConfirmTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_title") }
-  /// Delete my account permanently
+  /// Type DELETE
+  internal static var screenWitlyAccountDeletionConfirmPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_placeholder") }
+  /// Delete account
   internal static var screenWitlyAccountDeletionDeleteButton: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_delete_button") }
   /// Deleting your account…
   internal static var screenWitlyAccountDeletionDeleting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_deleting") }
@@ -86,10 +86,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionErrorRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_rejected") }
   /// Account deletion isn't available in this version yet. Nothing was changed.
   internal static var screenWitlyAccountDeletionErrorUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_unavailable") }
-  /// This permanently deletes your Witly account and the setup connected to it, including the platforms you linked in Witly. It does not delete your WhatsApp, Instagram or other accounts on those platforms. Some operational records may remain. This can't be undone.
-  internal static var screenWitlyAccountDeletionExplainBody: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_explain_body") }
-  /// Delete your Witly account?
-  internal static var screenWitlyAccountDeletionExplainTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_explain_title") }
   /// Continue with Apple
   internal static var screenWitlyAccountDeletionMethodApple: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_method_apple") }
   /// Email me a code
@@ -112,16 +108,22 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionPendingMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_message") }
   /// Deletion in progress
   internal static var screenWitlyAccountDeletionPendingTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_title") }
-  /// Sign in again with the method you used for this account. This sign-in is only used to confirm the deletion and doesn't change who you're signed in as.
-  internal static var screenWitlyAccountDeletionReauthMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_reauth_message") }
-  /// Confirm it's you
-  internal static var screenWitlyAccountDeletionReauthTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_reauth_title") }
-  /// Account deletion
-  internal static var screenWitlyAccountDeletionSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_section_title") }
   /// Send code
   internal static var screenWitlyAccountDeletionSendCode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_send_code") }
   /// Verify
   internal static var screenWitlyAccountDeletionVerify: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify") }
+  /// Verify identity
+  internal static var screenWitlyAccountDeletionVerifyButton: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_button") }
+  /// 1. Verify it's you
+  internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_header") }
+  /// Confirm your identity using your sign-in method before proceeding.
+  internal static var screenWitlyAccountDeletionVerifyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_message") }
+  /// You'll lose access to your Witly account, chats and settings. Your connected platforms will be removed.
+  internal static var screenWitlyAccountDeletionWarningBody: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_body") }
+  /// Your WhatsApp and Instagram accounts are not deleted. Some operational records may be retained.
+  internal static var screenWitlyAccountDeletionWarningNote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_note") }
+  /// This action is permanent
+  internal static var screenWitlyAccountDeletionWarningTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_title") }
   /// Email
   internal static var screenWitlyAccountIdentityEmail: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_identity_email") }
   /// Phone
@@ -132,8 +134,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountIdentitySectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_identity_section_title") }
   /// Your sign-in details aren't available right now.
   internal static var screenWitlyAccountIdentityUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_identity_unavailable") }
-  /// Log out from this device. Your account and platforms remain active.
-  internal static var screenWitlyAccountLogoutSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_logout_subtitle") }
   /// Log out
   internal static var screenWitlyAccountLogoutTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_logout_title") }
   /// Apple
@@ -214,6 +214,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
   /// Share diagnostics
   internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
+  /// You'll need to sign in again to use Witly on this device. Your Witly account and connected platforms remain active.
+  internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_message") }
+  /// Log out of Witly?
+  internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_title") }
   /// We couldn't confirm the sign-out with Witly's servers.
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device

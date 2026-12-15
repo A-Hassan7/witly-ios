@@ -14,10 +14,10 @@ struct RoomListFiltersView: View {
     @Binding var state: RoomListFiltersState
     /// Opt-in chip policy; every filter is shown by default.
     var isFilterVisible: (RoomListFilter) -> Bool = { _ in true }
-    /// Witly: an extra chip appended to the row, and whether it should enable the clear button.
-    var trailingChip: AnyView?
-    var hasTrailingSelection = false
-    var clearTrailingSelection: () -> Void = { }
+    /// Witly: an extra chip placed first in the row, and whether it should enable the clear button.
+    var leadingChip: AnyView?
+    var hasLeadingSelection = false
+    var clearLeadingSelection: () -> Void = { }
     @Namespace private var namespace
     
     private var visibleActiveFilters: [RoomListFilter] {
@@ -44,9 +44,11 @@ struct RoomListFiltersView: View {
                         .id(leadingID)
                     
                     HStack(spacing: 8) {
-                        if state.isFiltering || hasTrailingSelection {
+                        if state.isFiltering || hasLeadingSelection {
                             clearButton(scrollViewProxy: proxy)
                         }
+                        
+                        leadingChip
                         
                         ForEach(visibleActiveFilters) { filter in
                             RoomListFilterView(filter: filter,
@@ -60,8 +62,6 @@ struct RoomListFiltersView: View {
                                                isActive: getBinding(for: filter, scrollViewProxy: proxy))
                                 .matchedGeometryEffect(id: filter.id, in: namespace)
                         }
-                        
-                        trailingChip
                     }
                     .padding(.horizontal, 16)
                     .padding(.bottom, macScrollBarPadding)
@@ -77,7 +77,7 @@ struct RoomListFiltersView: View {
         Button {
             withAnimation(.easeInOut(duration: 0.2).disabledDuringTests()) {
                 state.clearFilters()
-                clearTrailingSelection()
+                clearLeadingSelection()
                 scrollViewProxy.scrollTo(leadingID, anchor: .leading)
             }
         } label: {

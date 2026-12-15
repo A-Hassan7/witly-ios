@@ -423,11 +423,15 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .emailCode:
             guard case .slackEmailCode = state.phase else { return }
             value = WitlySlackInput.emailCode(state.bindings.slackEmailCode)
-            if value == nil { state.errorMessage = UntranslatedL10n.screenWitlySlackErrorCodeInvalid }
+            if value == nil {
+                state.errorMessage = UntranslatedL10n.screenWitlySlackErrorCodeInvalid
+            }
         case .mfa:
             guard case .slackMFA = state.phase else { return }
             value = WitlySlackInput.mfa(state.bindings.slackMFACode)
-            if value == nil { state.errorMessage = UntranslatedL10n.screenWitlySlackErrorMfaInvalid }
+            if value == nil {
+                state.errorMessage = UntranslatedL10n.screenWitlySlackErrorMfaInvalid
+            }
         }
         guard let value else { return }
         guard !state.isSlackCoolingDown, slackThrottle.canSubmit(at: now()) else {
@@ -659,7 +663,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     }
     
     private static func isSlackCaptcha(_ phase: WitlyOnboardingConnectPhase) -> Bool {
-        if case .slackCaptcha = phase { return true }
+        if case .slackCaptcha = phase {
+            return true
+        }
         return false
     }
     

@@ -543,12 +543,14 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         guard isLastDevice else {
+            // WITLY SEAM: customer logout wording instead of "Remove this device".
             navigationRootCoordinator.alertInfo = .init(id: .init(),
-                                                        title: L10n.screenSignoutConfirmationDialogTitle,
-                                                        message: L10n.screenSignoutConfirmationDialogContent,
-                                                        primaryButton: .init(title: L10n.screenSignoutConfirmationDialogSubmit, role: .destructive) { [weak self] in
+                                                        title: UntranslatedL10n.screenWitlyLogoutConfirmTitle,
+                                                        message: UntranslatedL10n.screenWitlyLogoutConfirmMessage,
+                                                        primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
                                                             self?.actionsSubject.send(.logout)
-                                                        })
+                                                        },
+                                                        secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
             return
         }
         
@@ -556,7 +558,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationRootCoordinator.alertInfo = .init(id: .init(),
                                                         title: L10n.screenSignoutRecoveryDisabledTitle,
                                                         message: L10n.screenSignoutRecoveryDisabledSubtitle,
-                                                        primaryButton: .init(title: L10n.screenSignoutConfirmationDialogSubmit, role: .destructive) { [weak self] in
+                                                        primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
                                                             self?.actionsSubject.send(.logout)
                                                         }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
                                                             self?.chatsTabFlowCoordinator.handleAppRoute(.chatBackupSettings, animated: true)
@@ -568,7 +570,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationRootCoordinator.alertInfo = .init(id: .init(),
                                                         title: L10n.screenSignoutKeyBackupDisabledTitle,
                                                         message: L10n.screenSignoutKeyBackupDisabledSubtitle,
-                                                        primaryButton: .init(title: L10n.screenSignoutConfirmationDialogSubmit, role: .destructive) { [weak self] in
+                                                        primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
                                                             self?.actionsSubject.send(.logout)
                                                         }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
                                                             self?.chatsTabFlowCoordinator.handleAppRoute(.chatBackupSettings, animated: true)
