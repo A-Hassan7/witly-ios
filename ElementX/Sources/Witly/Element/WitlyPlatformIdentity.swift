@@ -36,7 +36,8 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
         }
     }
     
-    /// Exact bridge-bot localpart AGChat registers on the user's homeserver for each platform.
+    /// Base bridge-bot localpart AGChat registers on the user's homeserver for each platform. Bridges created
+    /// before per-bridge bots use it as-is; newer ones append `-<8 lowercase hex>` (see `isBotLocalpart`).
     private var botLocalpart: String? {
         switch self {
         case .whatsapp: "whatsappbot"
@@ -57,12 +58,11 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
         
         let candidates = allCases.filter { $0 != .unknown }
         let evidence = candidates.filter { platform in
-            guard let botID = platform.botID(server: server) else { return false }
-            return creators.contains(botID) || serviceMembers.contains(botID)
+            !platform.botIDs(in: creators, server: server).isEmpty || !platform.botIDs(in: serviceMembers, server: server).isEmpty
         }
         
-        guard evidence.count == 1, let platform = evidence.first, let botID = platform.botID(server: server),
-              creators.contains(botID), serviceMembers.contains(botID)
+        guard evidence.count == 1, let platform = evidence.first,
+              !platform.botIDs(in: creators, server: server).isDisjoint(with: platform.botIDs(in: serviceMembers, server: server))
         else {
             return .unknown
         }
@@ -73,12 +73,27 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
     /// True when this platform's exact same-homeserver bot is a creator or a service member. Deliberately weaker
     /// than `classify`, for callers that must fail safe on partial evidence.
     func hasBotEvidence(creators: [String], serviceMembers: [String], ownUserID: String) -> Bool {
-        guard let server = Self.server(of: ownUserID), let botID = botID(server: server) else { return false }
-        return creators.contains(botID) || serviceMembers.contains(botID)
+        guard let server = Self.server(of: ownUserID) else { return false }
+        return !botIDs(in: creators, server: server).isEmpty || !botIDs(in: serviceMembers, server: server).isEmpty
     }
     
-    private func botID(server: String) -> String? {
-        botLocalpart.map { "@\($0):\(server)" }
+    /// True for this platform's bot localpart: `<service>bot` (older bridges) or `<service>bot-<8 lowercase hex>`
+    /// (one bot per bridge, so a recreated bridge never reuses the old bot's cross-signing keys).
+    func isBotLocalpart(_ localpart: String) -> Bool {
+        guard let base = botLocalpart else { return false }
+        if localpart == base {
+            return true
+        }
+        guard localpart.hasPrefix(base + "-") else { return false }
+        let suffix = localpart.dropFirst(base.count + 1)
+        return suffix.count == 8 && suffix.allSatisfy { $0.isHexDigit && !$0.isUppercase }
+    }
+    
+    private func botIDs(in userIDs: [String], server: String) -> Set<String> {
+        Set(userIDs.filter { id in
+            guard Self.server(of: id) == server, let colonIndex = id.firstIndex(of: ":") else { return false }
+            return isBotLocalpart(String(id[id.index(after: id.startIndex)..<colonIndex]))
+        })
     }
     
     static func server(of userID: String) -> String? {

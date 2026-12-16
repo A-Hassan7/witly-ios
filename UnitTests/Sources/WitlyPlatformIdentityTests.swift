@@ -36,6 +36,28 @@ struct WitlyPlatformIdentityTests {
     }
     
     @Test
+    func perBridgeBotsWithAnEightHexSuffixAreRecognised() {
+        let slack = "@slackbot-1a2b3c4d:witly.test"
+        #expect(classify([slack], [slack]) == .slack)
+        #expect(classify(["@whatsappbot-0f9e8d7c:witly.test"], ["@whatsappbot-0f9e8d7c:witly.test"]) == .whatsapp)
+        #expect(aiAvailability(creators: [slack], serviceMembers: []) == .blockedSlack)
+        // Only the generated shape counts: wrong length, uppercase, non-hex or another server never match.
+        for lookalike in ["@slackbot-1a2b3c:witly.test", "@slackbot-1A2B3C4D:witly.test", "@slackbot-1a2b3c4g:witly.test",
+                          "@slackbot-1a2b3c4d5:witly.test", "@slackbot-:witly.test", "@slackbot-1a2b3c4d:evil.test"] {
+            #expect(classify([lookalike], [lookalike]) == .unknown)
+        }
+    }
+    
+    @Test
+    func bridgeIdentityCoversSlackGhostsAndEveryBotShape() {
+        #expect(WitlyBridgeIdentity.isBridgeGhost(userID: "@slack_t0atvm1mz-uslackbot:witly.test"))
+        #expect(WitlyBridgeIdentity.isBridgeBot(userID: "@slackbot:witly.test"))
+        #expect(WitlyBridgeIdentity.isBridgeBot(userID: "@instagrambot-1a2b3c4d:witly.test"))
+        #expect(!WitlyBridgeIdentity.isBridgeBot(userID: "@slackbot2:witly.test"))
+        #expect(!WitlyBridgeIdentity.isBridgeIdentity(userID: "@me:witly.test"))
+    }
+    
+    @Test
     func slackNeedsTheExactSameServerBotAsCreatorAndFunctionalMember() {
         let bot = "@slackbot:witly.test"
         #expect(classify([bot], [bot]) == .slack)
