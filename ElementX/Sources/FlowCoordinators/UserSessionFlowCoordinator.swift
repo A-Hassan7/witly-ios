@@ -46,6 +46,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     
+    // WITLY SEAM: signs out when the Witly account behind this session was deleted, see PATCHES.md.
+    private lazy var witlyDeletedAccountWatcher = WitlyDeletedAccountWatcher { [weak self] in
+        self?.actionsSubject.send(.forceLogout)
+    }
+    
     enum State: StateType {
         /// The state machine hasn't started.
         case initial
@@ -288,15 +293,18 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 switch (networkReachability, homeserverReachability) {
                 case (.unreachable, _):
+                    witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
                                                                                  title: L10n.commonOffline,
                                                                                  persistent: true))
                 case (.reachable, .unreachable):
+                    witlyDeletedAccountWatcher.homeserverBecameUnreachable()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
                                                                                  title: L10n.commonServerUnreachable,
                                                                                  persistent: true))
                 // Don't alarm the user while we've intentionally suspended the client.
                 case (.reachable, .reachable), (.reachable, .suspended):
+                    witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 }
             }
