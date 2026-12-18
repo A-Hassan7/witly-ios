@@ -85,7 +85,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
     private func updateRooms() {
         var rooms = [MessageForwardingRoom]()
         
-        for summary in roomSummaryProvider.roomListPublisher.value {
+        for summary in roomSummaryProvider.roomListPublisher.value.witlyCustomerRooms {
             if summary.id == forwardingItem.roomID {
                 continue
             }

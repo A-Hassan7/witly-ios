@@ -186,7 +186,7 @@ class SearchScreenViewModel: SearchScreenViewModelType, SearchScreenViewModelPro
     private func updateRooms(with summaries: [RoomSummary]) {
         // The list has caught up with the current filter, so we're no longer waiting on results.
         state.isLoadingRooms = false
-        state.rooms = summaries.map { summary in
+        state.rooms = summaries.witlyCustomerRooms.map { summary in
             let identifier = if summary.isDirect {
                 summary.heroes.first?.id ?? summary.canonicalAlias
             } else {

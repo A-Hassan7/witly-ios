@@ -124,6 +124,18 @@ Mautrix bridges (WhatsApp, Instagram and Slack today) put remote contacts in Mat
 
 Normal, non-bridge Matrix users are completely unaffected by both filters — `isBridgeIdentity`/`isBridgedRoom` only match the configured bridge namespaces, so a real undecryptable message, a real verification violation, a real unverified Matrix contact, or a genuine impersonation attempt still shows Element's standard warnings exactly as before.
 
+### 8.1 Service-room filtering (`Element/WitlyServiceRoom.swift`, `WitlyServiceRoomQuieter.swift`)
+
+Matrix infrastructure rooms must never look like conversations: the homeserver admin room, bridge management rooms, and chats with bridge bots. `WitlyServiceRoom.classify` decides from room metadata only, never names, and fails open:
+
+- **Portal evidence wins.** A room that `WitlyPlatformIdentity.classify` proves (same-homeserver bot is creator and functional member) or whose `serviceMembers` contain a bridge bot is a customer conversation, even if everything else is missing. mautrix puts `io.element.functional_members` in `initial_state` of every portal, so a real portal always carries it.
+- **Bridge management:** created by a same-homeserver bridge bot (`mautrix bridgev2 GetManagementRoom`: `is_direct`, topic "<Platform> bridge management room", no marker), with no member other than bots and no ghost.
+- **Chat with a bot:** every other member is a bridge bot and the room is not a portal (e.g. the backend's `delete-all-portals` chat created by the user).
+- **Homeserver admin:** created by the Tuwunel server user (`@conduit:<server>` by default) or aliased `#admins:<server>`.
+- Bots are matched by `WitlyPlatformIdentity.isBotLocalpart` (legacy `<service>bot`, per-bridge `<service>bot-<8 hex>`) on the account's own homeserver only. Messenger/Discord/Telegram are not recognised until those platforms are enabled.
+
+`RoomSummary.serviceRoom` is set in the summary builder and the full list stays intact (SDK diff indices must stay aligned); customer lists apply `.witlyCustomerRooms` (home inbox, so also chips, platform filter and search, plus forwarding, room selection and search). An account with only service rooms shows the empty state. `WitlyServiceRoomQuieter` mutes each service room and sends a bounded number of read receipts so they stop raising pushes, unread counts and the app badge (computed by the homeserver), without leaving or blocking them. Notification-settings screens and deep links still reach these rooms.
+
 ## 9. Recently landed work
 
 The following has been committed on `witly` since the fork's earlier state: the room-level "catching up" banner (`RoomScreen.swift` topBanners seam, `PATCHES.md` #12), the full Account Setup screen + flow-coordinator gating fix, the merged Connect preparing/ready screen with tutorial placeholder, the `WitlyIndeterminateBar` `TimelineView` rewrite, the `RoomSummaryProvider.swift` crash fix (`PATCHES.md` #13), the in-room suggestions feature in §7 (seams #9/#10/#11, `Suggestions/`), the Witly panel + response-style controls in §7.5 (seam #14, `Panel/`), the swappable theming system (bubble colours + room background, `PATCHES.md` #15/#16, `Brand/`), and the bridge-ghost crypto/verification noise suppression in §8 (seams #17/#18). Later work, all described in `PATCHES.md`: the Phase 1 redesign (simplified inbox, platform badges and filter, Settings information architecture, customer terminology), the Slack pilot (§4.2), logout and account deletion (§12) and deleted-account detection (§12).

@@ -409,6 +409,41 @@ final class HomeScreenViewModelTests {
     }
     
     @Test
+    func serviceRoomsNeverReachTheRoomList() async throws {
+        let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
+        var management = RoomSummary.mock(id: "!management", name: "Slack")
+        management.serviceRoom = .bridgeManagement
+        var admin = RoomSummary.mock(id: "!admin", name: "hs.witly.test Admin Room")
+        admin.serviceRoom = .homeserverAdmin
+        let customerRooms = [RoomSummary].mockRooms
+        
+        stateSubject.send(.loaded(totalNumberOfRooms: UInt(customerRooms.count + 2)))
+        let deferred = deferFulfillment(context.$viewState) { $0.roomListMode == .rooms }
+        roomListSubject.send(customerRooms + [management, admin])
+        try await deferred.fulfill()
+        
+        let visibleIDs = context.viewState.rooms.compactMap(\.roomID)
+        #expect(!visibleIDs.contains("!management") && !visibleIDs.contains("!admin"))
+        #expect(visibleIDs.count == customerRooms.count)
+    }
+    
+    @Test
+    func anAccountWithOnlyServiceRoomsShowsTheEmptyState() async throws {
+        let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
+        var management = RoomSummary.mock(id: "!management", name: "Slack")
+        management.serviceRoom = .bridgeManagement
+        var admin = RoomSummary.mock(id: "!admin", name: "hs.witly.test Admin Room")
+        admin.serviceRoom = .homeserverAdmin
+        
+        stateSubject.send(.loaded(totalNumberOfRooms: 2))
+        let deferred = deferFulfillment(context.$viewState) { $0.roomListMode == .empty }
+        roomListSubject.send([management, admin])
+        try await deferred.fulfill()
+        
+        #expect(context.viewState.rooms.isEmpty)
+    }
+    
+    @Test
     func roomListModeDoesntReturnToSkeletonsWhenTheRoomsAreFilteredOut() async throws {
         let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
         

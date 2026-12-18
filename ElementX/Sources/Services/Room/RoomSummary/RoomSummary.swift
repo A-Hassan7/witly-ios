@@ -58,6 +58,8 @@ nonisolated struct RoomSummary {
     
     /// Witly: locally proven bridge platform. Defaulted so existing initialisers keep compiling.
     var platform: WitlyPlatformIdentity = .unknown
+    /// Witly: non-nil for homeserver/bridge infrastructure rooms, which customer-facing lists hide.
+    var serviceRoom: WitlyServiceRoomKind?
     
     var hasUnreadMessages: Bool {
         unreadMessagesCount > 0

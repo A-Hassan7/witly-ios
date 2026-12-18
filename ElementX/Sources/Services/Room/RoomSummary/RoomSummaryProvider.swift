@@ -430,7 +430,13 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                            platform: .classify(creators: roomInfo.creators ?? [],
                                                serviceMembers: roomInfo.serviceMembers,
                                                isSpace: roomInfo.isSpace,
-                                               ownUserID: room.ownUserId()))
+                                               ownUserID: room.ownUserId()),
+                           serviceRoom: WitlyServiceRoom.classify(creators: roomInfo.creators ?? [],
+                                                                  serviceMembers: roomInfo.serviceMembers,
+                                                                  memberIDs: roomInfo.heroes.map(\.userId),
+                                                                  canonicalAlias: roomInfo.canonicalAlias,
+                                                                  isSpace: roomInfo.isSpace,
+                                                                  ownUserID: room.ownUserId()))
     }
     
     private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary],
