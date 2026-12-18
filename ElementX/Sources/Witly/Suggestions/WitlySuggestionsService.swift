@@ -9,8 +9,8 @@ import Foundation
 /// `GET /ai/stream/{stream_key}` SSE) — the same primitive the web client uses for both in-room
 /// suggestions and Ask AI (`docs/project/FRONTEND_CONTEXT.md` §6).
 ///
-/// v1 always uses the `suggestions/mix` feature, the backend's zero-config "default mix" handler
-/// (a single LLM call returning several tone-varied replies) — this matches product-spec's DRIVE-C2
+/// v1 always uses the `suggestions/me_wittier` feature, the zero-config "Me + Wittier" prompt
+/// (not the backend's separate `suggestions/mix` handler) — this matches product-spec's DRIVE-C2
 /// ("no mandatory Wit selection; default zero-config 'Me + Wittier'"). There is no Wit mix / custom
 /// Wit / Wildcard fan-out here (unlike the web engine's per-source multi-call `suggestionStore.ts`) —
 /// that's explicitly out of scope for this task (Wit Library / custom Wits UI) and iOS has no wit-mix
