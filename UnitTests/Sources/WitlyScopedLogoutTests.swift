@@ -213,6 +213,160 @@ struct WitlyScopedLogoutTests {
     }
 }
 
+// MARK: - Deleted account
+
+struct WitlyDeletedAccountPresenceTests {
+    private static let userPath = "/auth/v1/user"
+    
+    @Test
+    func noSessionCountsAsGone() async {
+        let harness = Harness()
+        
+        #expect(await harness.makeSession().accountPresence() == .gone)
+        #expect(harness.stub.allRequests.isEmpty)
+    }
+    
+    @Test
+    func existingUserIsPresent() async {
+        let harness = Harness()
+        harness.stub.respond(path: Self.userPath, status: 200, body: Data(#"{"id":"user-1"}"#.utf8))
+        let session = harness.makeSession()
+        await session.establish(from: harness.freshSession())
+        
+        #expect(await session.accountPresence() == .present)
+        #expect(await session.isAuthenticated)
+    }
+    
+    @Test
+    func userNotFoundIsGoneAndClearsTheLocalSession() async {
+        let harness = Harness()
+        harness.stub.respond(path: Self.userPath, status: 403, body: Data(#"{"error_code":"user_not_found"}"#.utf8))
+        let session = harness.makeSession()
+        await session.establish(from: harness.freshSession())
+        
+        #expect(await session.accountPresence() == .gone)
+        #expect(harness.persistence.load() == nil)
+    }
+    
+    @Test
+    func aRefreshRejectionThatRemovedTheSessionIsGone() async {
+        let harness = Harness()
+        harness.stub.respond(path: Harness.tokenPath, status: 400, body: Data(#"{"error_code":"refresh_token_not_found"}"#.utf8))
+        let session = harness.makeSession()
+        await session.establish(from: harness.freshSession(expiresIn: 0))
+        
+        #expect(await session.accountPresence() == .gone)
+        #expect(harness.persistence.load() == nil)
+    }
+    
+    @Test
+    func ambiguousAndTransientFailuresConcludeNothing() async {
+        let harness = Harness()
+        let session = harness.makeSession()
+        await session.establish(from: harness.freshSession())
+        
+        for status in [401, 403, 404, 500, 503] {
+            harness.stub.respond(path: Self.userPath, status: status)
+            #expect(await session.accountPresence() == .unknown, "a bare \(status) must not sign anyone out")
+        }
+        
+        harness.stub.respond(path: Self.userPath, status: 403, body: Data(#"{"error_code":"bad_jwt"}"#.utf8))
+        #expect(await session.accountPresence() == .unknown)
+        
+        harness.stub.respond(path: Self.userPath, error: URLError(.notConnectedToInternet))
+        #expect(await session.accountPresence() == .unknown)
+        
+        #expect(harness.persistence.load() != nil)
+    }
+}
+
+@MainActor
+struct WitlyDeletedAccountWatcherTests {
+    private actor ScriptedChecker: WitlyAccountPresenceChecking {
+        private var results: [WitlyAccountPresence]
+        private(set) var checkCount = 0
+        
+        init(_ results: [WitlyAccountPresence]) {
+            self.results = results
+        }
+        
+        func accountPresence() async -> WitlyAccountPresence {
+            checkCount += 1
+            return results.isEmpty ? .present : results.removeFirst()
+        }
+    }
+    
+    private final class Counter {
+        var value = 0
+    }
+    
+    @Test
+    func signsOutOnceWhenTheAccountIsGone() async throws {
+        let checker = ScriptedChecker([.gone])
+        let signOuts = Counter()
+        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.value += 1 })
+        
+        watcher.homeserverBecameUnreachable()
+        watcher.homeserverBecameUnreachable()
+        try await waitUntil { signOuts.value > 0 }
+        try await Task.sleep(for: .milliseconds(50))
+        
+        #expect(signOuts.value == 1)
+        #expect(await checker.checkCount == 1)
+    }
+    
+    @Test
+    func keepsCheckingWhileTheAnswerIsUnclear() async throws {
+        let checker = ScriptedChecker([.unknown, .present, .gone])
+        let signOuts = Counter()
+        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.value += 1 })
+        
+        watcher.homeserverBecameUnreachable()
+        try await waitUntil { signOuts.value > 0 }
+        
+        #expect(await checker.checkCount == 3)
+    }
+    
+    @Test
+    func neverSignsOutWhileAccountIsPresent() async throws {
+        let checker = ScriptedChecker([.present, .present])
+        let signOuts = Counter()
+        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.value += 1 })
+        
+        watcher.homeserverBecameUnreachable()
+        try await waitUntil { await checker.checkCount >= 2 }
+        watcher.homeserverRecovered()
+        
+        #expect(signOuts.value == 0)
+    }
+    
+    @Test
+    func recoveryStopsTheChecksBeforeTheyRun() async throws {
+        let checker = ScriptedChecker([.gone])
+        let signOuts = Counter()
+        let watcher = WitlyDeletedAccountWatcher(checker: checker,
+                                                 sleep: { _ in try await Task.sleep(for: .seconds(60)) },
+                                                 onAccountGone: { signOuts.value += 1 })
+        
+        watcher.homeserverBecameUnreachable()
+        watcher.homeserverRecovered()
+        try await Task.sleep(for: .milliseconds(100))
+        
+        #expect(await checker.checkCount == 0)
+        #expect(signOuts.value == 0)
+    }
+    
+    private func waitUntil(_ condition: () async -> Bool) async throws {
+        for _ in 0..<300 {
+            if await condition() {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("Timed out waiting")
+    }
+}
+
 // MARK: - Helpers
 
 private struct Harness {
