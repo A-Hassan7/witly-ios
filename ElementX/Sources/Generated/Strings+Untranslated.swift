@@ -414,8 +414,6 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySlackWorkspaceMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_workspace_message") }
   /// Choose a workspace
   internal static var screenWitlySlackWorkspaceTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_workspace_title") }
-  /// Witly replies aren't available in this chat.
-  internal static var screenWitlySuggestionsUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_unavailable") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

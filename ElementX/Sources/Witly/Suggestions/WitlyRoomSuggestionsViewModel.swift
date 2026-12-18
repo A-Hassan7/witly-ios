@@ -28,9 +28,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// fetched from `GET /ai/catalog` metadata — entirely backend-owned, never hardcoded here.
     @Published private(set) var styleControls: [WitlyStyleControl] = []
     
-    /// Starts unresolved: AI stays off until the room is positively read as not Slack.
-    private(set) var availability: WitlyAIAvailability = .unresolved
-    
     let roomID: String
     let styleControlsStore: WitlyStyleControlsStore
     private let watcher: WitlyRoomTimelineWatcher
@@ -50,11 +47,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// live composer draft, not just an explicit panel submission). Wired by `RoomScreenCoordinator`.
     var composerDraftTextProvider: (() -> String)?
     
-    /// `availability` defaults to allowed only so the core previews that build this model keep rendering;
-    /// `RoomScreenCoordinator` always passes the room's real evidence.
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
-         styleControlsStore: WitlyStyleControlsStore,
-         availability: AnyPublisher<WitlyAIAvailability, Never> = Just(.allowed).eraseToAnyPublisher()) {
+         styleControlsStore: WitlyStyleControlsStore) {
         self.roomID = roomID
         self.apiClient = apiClient
         self.styleControlsStore = styleControlsStore
@@ -68,12 +62,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         // changes don't otherwise propagate to views observing this one).
         styleControlsStore.objectWillChange
             .sink { [weak self] _ in self?.objectWillChange.send() }
-            .store(in: &cancellables)
-        
-        state = WitlyRoomSuggestionsState(phase: .unavailable, suggestions: [])
-        availability
-            .removeDuplicates()
-            .sink { [weak self] in self?.apply(availability: $0) }
             .store(in: &cancellables)
         
         watcher.onNewInboundMessage = { [weak self] in
@@ -105,11 +93,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// `customIntent`, in which case whatever's currently typed in the composer is sent instead —
     /// see `composerDraftTextProvider`).
     func generate(customIntent: String? = nil) {
-        // The single dispatch point for automatic, manual and panel-initiated requests.
-        guard availability.isAllowed else {
-            WitlyLog.info("suggestions: AI not available for room \(roomID)")
-            return
-        }
         generationTask?.cancel()
         state = WitlyRoomSuggestionsState(phase: .generating, suggestions: [])
         
@@ -118,7 +101,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         let draftText = customIntent ?? composerDraftTextProvider?()
         WitlyLog.info("suggestions: generating for room \(roomID) (context: \(context.count) messages)")
         generationTask = Task { [weak self] in
-            guard let self, !Task.isCancelled, availability.isAllowed else { return }
+            guard let self, !Task.isCancelled else { return }
             do {
                 let stream = try await service.generate(context: context, roomID: roomID, customIntent: draftText,
                                                         styleControls: effectiveStyleControls)
@@ -160,7 +143,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     func openWitly() {
-        guard availability.isAllowed else { return }
         WitlyLog.verbose("suggestions: ✨ button tapped")
         isPanelPresented = true
     }
@@ -219,24 +201,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     // MARK: - Private
     
-    private func apply(availability newValue: WitlyAIAvailability) {
-        availability = newValue
-        generationTask?.cancel()
-        generationTask = nil
-        if newValue.isAllowed {
-            if state.phase == .unavailable {
-                state = .idle
-            }
-        } else {
-            isPanelPresented = false
-            state = WitlyRoomSuggestionsState(phase: .unavailable, suggestions: [])
-        }
-    }
-    
     private func invalidateForNewMessage() {
         generationTask?.cancel()
         generationTask = nil
-        guard availability.isAllowed else { return }
         state = .idle
     }
     

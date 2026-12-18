@@ -30,51 +30,6 @@ nonisolated enum WitlyRoomSuggestionsPhase: Equatable, Sendable {
     case ready
     /// A retryable failure (network, auth, backend error, or an empty/parse-failed result).
     case error(message: String)
-    /// AI is switched off for this room (a Slack room, or one whose provenance isn't resolved yet).
-    case unavailable
-}
-
-/// Whether Witly AI may run in a room. Everything that dispatches AI work consults this.
-nonisolated enum WitlyAIAvailability: Equatable, Sendable {
-    case allowed
-    case blockedSlack
-    /// Room info couldn't be read, so Slack can't be ruled out.
-    case unresolved
-    
-    var isAllowed: Bool {
-        self == .allowed
-    }
-}
-
-nonisolated enum WitlyAIPolicy {
-    /// Slack evidence (the bot as creator or as service member) blocks AI; missing evidence blocks it too,
-    /// so only a room positively read as not Slack is allowed.
-    static func availability(evidence: WitlyPlatformEvidence?, ownUserID: String) -> WitlyAIAvailability {
-        guard let evidence, WitlyPlatformIdentity.server(of: ownUserID) != nil else { return .unresolved }
-        if WitlyPlatformIdentity.slack.hasBotEvidence(creators: evidence.creators,
-                                                      serviceMembers: evidence.serviceMembers,
-                                                      ownUserID: ownUserID) {
-            return .blockedSlack
-        }
-        return evidence.creators.isEmpty ? .unresolved : .allowed
-    }
-    
-    /// Reads the evidence from the live room info. `serviceMembers` only exists on the SDK's `RoomInfo`, so any
-    /// other info implementation (or an unparsable own user ID) is treated as unresolved.
-    static func availability(info: RoomInfoProxyProtocol, ownUserID: String) -> WitlyAIAvailability {
-        guard let info = info as? RoomInfoProxy else { return .unresolved }
-        let evidence = WitlyPlatformEvidence(id: info.id,
-                                             creators: info.creators,
-                                             serviceMembers: info.roomInfo.serviceMembers,
-                                             isSpace: info.isSpace)
-        return availability(evidence: evidence, ownUserID: ownUserID)
-    }
-    
-    /// Re-evaluates on every room-info update; emits the current room info first.
-    static func availabilityPublisher(info: CurrentValuePublisher<RoomInfoProxyProtocol, Never>,
-                                      ownUserID: String) -> AnyPublisher<WitlyAIAvailability, Never> {
-        info.map { availability(info: $0, ownUserID: ownUserID) }.eraseToAnyPublisher()
-    }
 }
 
 nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
