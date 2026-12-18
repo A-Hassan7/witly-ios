@@ -43,9 +43,8 @@ nonisolated enum WitlyServiceRoom {
             WitlyPlatformIdentity.server(of: userID) == server && WitlyBridgeIdentity.isBridgeBot(userID: userID)
         }
         
-        // A bridged conversation is never a service room, whatever else about it is missing or odd.
-        if WitlyPlatformIdentity.classify(creators: creators, serviceMembers: serviceMembers, isSpace: false, ownUserID: ownUserID) != .unknown
-            || serviceMembers.contains(where: isBridgeBot) {
+        // A portal lists its bot as a functional member; such a room is never a service room, whatever else is missing.
+        if serviceMembers.contains(where: isBridgeBot) {
             return nil
         }
         
@@ -79,5 +78,12 @@ nonisolated extension Sequence<RoomSummary> {
     /// The rooms a customer should see: everything except service rooms.
     var witlyCustomerRooms: [RoomSummary] {
         filter(\.isWitlyCustomerVisible)
+    }
+}
+
+nonisolated extension [RoomSummary] {
+    /// Every room of the account has loaded and all of them are infrastructure, so the inbox is empty, not blank.
+    func witlyHasOnlyServiceRooms(totalNumberOfRooms: UInt?) -> Bool {
+        !isEmpty && count == Int(totalNumberOfRooms ?? 0) && witlyCustomerRooms.isEmpty
     }
 }

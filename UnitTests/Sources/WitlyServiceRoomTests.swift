@@ -147,7 +147,7 @@ struct WitlyServiceRoomQuieterTests {
     
     private func makeQuieter(_ calls: Calls) -> WitlyServiceRoomQuieter {
         WitlyServiceRoomQuieter(setMuted: { calls.muted.append($0); return calls.muteSucceeds },
-                                markRead: { calls.read.append($0); return true })
+                                markRead: { calls.read.append($0.id) })
     }
     
     private func serviceRoom(_ id: String, mode: RoomNotificationModeProxy = .allMessages, unread: Bool = false) -> RoomSummary {

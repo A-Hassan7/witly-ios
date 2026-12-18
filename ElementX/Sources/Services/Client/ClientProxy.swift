@@ -63,6 +63,7 @@ class ClientProxy: ClientProxyProtocol {
     private(set) var staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol
     
     let platformIndex: WitlyPlatformIndex
+    private let serviceRoomQuieter: WitlyServiceRoomQuieter
     
     let notificationSettings: NotificationSettingsProxyProtocol
     
@@ -265,6 +266,8 @@ class ClientProxy: ClientProxyProtocol {
         platformIndex = WitlyPlatformIndex(listing: WitlyClientRoomListing(client: client),
                                            ownUserID: (try? client.userId()) ?? "",
                                            signal: platformIndexSignal)
+        serviceRoomQuieter = WitlyServiceRoomQuieter(notificationSettings: notificationSettings,
+                                                     allRooms: staticRoomSummaryProvider.roomListPublisher)
         syncServiceStateUpdateTaskHandle = createSyncServiceStateObserver(syncService)
         roomListStateUpdateTaskHandle = createRoomListServiceObserver(roomListService)
         roomListStateLoadingStateUpdateTaskHandle = createRoomListLoadingStateUpdateObserver(roomListService)

@@ -23,7 +23,6 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let roomSummaryProvider: RoomSummaryProviderProtocol?
-    private let serviceRoomQuieter: WitlyServiceRoomQuieter
     
     private var actionsSubject: PassthroughSubject<HomeScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<HomeScreenViewModelAction, Never> {
@@ -48,7 +47,6 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         spaceFilterSubject = CurrentValueSubject<SpaceServiceFilter?, Never>(nil)
         
         roomSummaryProvider = userSession.clientProxy.roomSummaryProvider
-        serviceRoomQuieter = WitlyServiceRoomQuieter(clientProxy: userSession.clientProxy)
         
         super.init(initialViewState: .init(userProfile: userSession.clientProxy.userProfilePublisher.value,
                                            bindings: .init(filtersState: .init(appSettings: appSettings))),
@@ -211,9 +209,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         
         if let roomSummaryProvider {
             updateRoomListMode(with: roomSummaryProvider.statePublisher.value,
-                               hasRooms: !roomSummaryProvider.roomListPublisher.value.isEmpty,
-                               hasOnlyServiceRooms: Self.hasOnlyServiceRooms(roomSummaryProvider.roomListPublisher.value,
-                                                                             state: roomSummaryProvider.statePublisher.value))
+                               hasRooms: !roomSummaryProvider.roomListPublisher.value.isEmpty)
         }
     }
     
@@ -357,21 +353,17 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                 guard let self else { return }
                 
                 updateRooms()
-                updateRoomListMode(with: state, hasRooms: !rooms.isEmpty, hasOnlyServiceRooms: Self.hasOnlyServiceRooms(rooms, state: state))
+                updateRoomListMode(with: state, hasRooms: !rooms.isEmpty)
             }
             .store(in: &cancellables)
     }
     
-    /// Every room of the account is loaded and every one is infrastructure: show the empty state, not a blank list.
-    private static func hasOnlyServiceRooms(_ rooms: [RoomSummary], state: RoomSummaryProviderState) -> Bool {
-        !rooms.isEmpty && rooms.count == Int(state.totalNumberOfRooms ?? 0) && rooms.witlyCustomerRooms.isEmpty
-    }
-    
-    private func updateRoomListMode(with roomSummaryProviderState: RoomSummaryProviderState, hasRooms: Bool, hasOnlyServiceRooms: Bool) {
+    private func updateRoomListMode(with roomSummaryProviderState: RoomSummaryProviderState, hasRooms: Bool) {
         let roomListMode: HomeScreenRoomListMode = if !roomSummaryProviderState.isLoaded {
             .skeletons // Still loading.
-        } else if roomSummaryProviderState.totalNumberOfRooms == 0 || hasOnlyServiceRooms {
-            .empty // Loaded, there are no rooms at all (service rooms don't count).
+        } else if roomSummaryProviderState.totalNumberOfRooms == 0
+            || roomSummaryProvider?.roomListPublisher.value.witlyHasOnlyServiceRooms(totalNumberOfRooms: roomSummaryProviderState.totalNumberOfRooms) == true {
+            .empty // Loaded, there are no rooms at all (Witly: service rooms don't count).
         } else if hasRooms {
             .rooms // Loaded and the summaries have published.
         } else if state.roomListMode == .skeletons {
@@ -407,9 +399,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         
         var rooms = [HomeScreenRoom]()
         let seenInvites = appSettings.seenInvites
-        let allSummaries = roomSummaryProvider.roomListPublisher.value
         
-        for summary in allSummaries.witlyCustomerRooms {
+        for summary in roomSummaryProvider.roomListPublisher.value.witlyCustomerRooms {
             let room = HomeScreenRoom(summary: summary,
                                       roomListActivityVisibility: appSettings.roomListActivityVisibility,
                                       seenInvites: seenInvites)
@@ -417,7 +408,6 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         }
         
         state.rooms = rooms
-        serviceRoomQuieter.quiet(allSummaries.filter { !$0.isWitlyCustomerVisible })
     }
     
     private func markRoomAsFavourite(_ roomID: String, isFavourite: Bool) async {
