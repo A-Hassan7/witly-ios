@@ -361,8 +361,9 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private func updateRoomListMode(with roomSummaryProviderState: RoomSummaryProviderState, hasRooms: Bool) {
         let roomListMode: HomeScreenRoomListMode = if !roomSummaryProviderState.isLoaded {
             .skeletons // Still loading.
-        } else if roomSummaryProviderState.totalNumberOfRooms == 0 {
-            .empty // Loaded, there are no rooms at all.
+        } else if roomSummaryProviderState.totalNumberOfRooms == 0
+            || roomSummaryProvider?.roomListPublisher.value.witlyHasOnlyServiceRooms(totalNumberOfRooms: roomSummaryProviderState.totalNumberOfRooms) == true {
+            .empty // Loaded, there are no rooms at all (Witly: service rooms don't count).
         } else if hasRooms {
             .rooms // Loaded and the summaries have published.
         } else if state.roomListMode == .skeletons {
@@ -399,7 +400,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         var rooms = [HomeScreenRoom]()
         let seenInvites = appSettings.seenInvites
         
-        for summary in roomSummaryProvider.roomListPublisher.value {
+        for summary in roomSummaryProvider.roomListPublisher.value.witlyCustomerRooms {
             let room = HomeScreenRoom(summary: summary,
                                       roomListActivityVisibility: appSettings.roomListActivityVisibility,
                                       seenInvites: seenInvites)
