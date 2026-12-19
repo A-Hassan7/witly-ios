@@ -70,13 +70,6 @@ nonisolated enum WitlyPlatformIdentity: String, CaseIterable, Hashable, Sendable
         return platform
     }
     
-    /// True when this platform's exact same-homeserver bot is a creator or a service member. Deliberately weaker
-    /// than `classify`, for callers that must fail safe on partial evidence.
-    func hasBotEvidence(creators: [String], serviceMembers: [String], ownUserID: String) -> Bool {
-        guard let server = Self.server(of: ownUserID) else { return false }
-        return !botIDs(in: creators, server: server).isEmpty || !botIDs(in: serviceMembers, server: server).isEmpty
-    }
-    
     /// True for this platform's bot localpart: `<service>bot` (older bridges) or `<service>bot-<8 lowercase hex>`
     /// (one bot per bridge, so a recreated bridge never reuses the old bot's cross-signing keys).
     func isBotLocalpart(_ localpart: String) -> Bool {

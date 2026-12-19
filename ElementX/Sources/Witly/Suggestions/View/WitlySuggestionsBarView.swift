@@ -29,13 +29,9 @@ struct WitlySuggestionsBarView: View {
     
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            if state.phase != .unavailable {
-                witlyButton
-            }
+            witlyButton
             
             switch state.phase {
-            case .unavailable:
-                unavailableContent
             case .idle:
                 suggestButton
             case .generating:
@@ -130,13 +126,6 @@ struct WitlySuggestionsBarView: View {
         .accessibilityLabel("Regenerate suggestions")
     }
     
-    private var unavailableContent: some View {
-        Text(UntranslatedL10n.screenWitlySuggestionsUnavailable)
-            .font(.compound.bodySM)
-            .foregroundColor(.compound.textSecondary)
-            .lineLimit(2)
-    }
-    
     private func errorContent(_ message: String) -> some View {
         HStack(spacing: 8) {
             Text(message)
@@ -227,9 +216,6 @@ struct WitlySuggestionsBarView_Previews: PreviewProvider, TestablePreview {
             WitlySuggestionsBarView(state: .init(phase: .error(message: "Couldn't get suggestions right now."), suggestions: []),
                                     onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
                 .previewDisplayName("Error")
-            WitlySuggestionsBarView(state: .init(phase: .unavailable, suggestions: []),
-                                    onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
-                .previewDisplayName("Unavailable")
         }
         .padding(.vertical, 8)
         .previewLayout(.sizeThatFits)

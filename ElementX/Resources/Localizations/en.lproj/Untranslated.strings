@@ -155,7 +155,6 @@
 "screen_witly_slack_unavailable_title" = "Slack sign-in isn't available";
 "screen_witly_slack_workspace_message" = "Pick the Slack workspace to connect.";
 "screen_witly_slack_workspace_title" = "Choose a workspace";
-"screen_witly_suggestions_unavailable" = "Witly replies aren't available in this chat.";
 "screen_witly_platforms_description_checking" = "Checking sync status…";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_description_connect" = "Connect to sync your %1$@ chats.";
