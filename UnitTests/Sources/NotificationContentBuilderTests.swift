@@ -12,12 +12,11 @@ import MatrixRustSDKMocks
 import Testing
 import UserNotifications
 
-nonisolated struct NotificationContentBuilderTests {
+struct NotificationContentBuilderTests {
     var notificationContentBuilder: NotificationContentBuilder
     var mediaProvider: MediaProviderMock
     var notificationContent: UNMutableNotificationContent
     
-    @MainActor
     init() {
         notificationContent = .init()
         let stringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder()),

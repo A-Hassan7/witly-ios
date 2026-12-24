@@ -8,11 +8,10 @@ import Testing
 import UIKit
 
 /// Covers the sign-up chooser's routing (mode transitions, back navigation) and its honest gating of
-/// Apple/Microsoft while their corresponding `WitlyConfig` capability flags are off — which is the
-/// real state of this build (Ali confirmed neither provider is enabled in Supabase yet, see
-/// `WitlyConfig`'s capability-flag comments). None of these tests perform real network calls: every
-/// path exercised here returns from a capability `guard` or a pure state transition before any
-/// `Task` touching `SupabaseAuthService`/`SupabaseOAuthPresenter` would run.
+/// Apple/Microsoft while their corresponding `WitlyConfig` capability flags are off. Apple is enabled
+/// in this build, so its disabled-path tests turn the flag off themselves. None of these tests
+/// perform real network calls: every path exercised here returns from a capability `guard` or a pure
+/// state transition before any `Task` touching `SupabaseAuthService`/`SupabaseOAuthPresenter` would run.
 @MainActor
 struct WitlyOnboardingAuthViewModelTests {
     private func makeViewModel(intent: WitlyOnboardingAuthIntent = .signUp) -> WitlyOnboardingAuthViewModel {
@@ -86,7 +85,7 @@ struct WitlyOnboardingAuthViewModelTests {
         #expect(viewModel.state.mode == .mobileNumber)
     }
     
-    // MARK: - Disabled provider status (Apple/Microsoft not enabled in Supabase yet)
+    // MARK: - Disabled provider status (Apple/Microsoft capability flag off)
     
     @Test
     func continueWithAppleRoutesToUnsupportedWhenCapabilityDisabled() {
@@ -114,6 +113,7 @@ struct WitlyOnboardingAuthViewModelTests {
         // staying put (which would look like a silent no-op) nor to any Google-shaped mode — it
         // always lands on its own honest explanation.
         let viewModel = makeViewModel()
+        viewModel.state.capabilities.isAppleSignInEnabled = false
         viewModel.process(viewAction: .continueWithApple)
         #expect(viewModel.state.mode != .chooser)
         if case .unsupportedProvider(let provider) = viewModel.state.mode {
