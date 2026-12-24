@@ -230,6 +230,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
 - `project.yml`: `ORGANIZATIONNAME` is `Witly`, so Xcode shows Witly as the project's organisation. The project, scheme, target
   and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
   name, so renaming them would add conflicts to every upstream merge. The licence header in `IDETemplateMacros.plist` is unchanged.
+- `ElementX/SupportingFiles/target.yml`: a second scheme, `Witly`, is the `ElementX` scheme under our own name, so Xcode's scheme menu
+  offers Witly. Keep both: Xcode Cloud's workflows use `ElementX`.
 
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` installs SwiftFormat 0.63.0 instead of Homebrew's latest, because
 0.64 fails the lint on upstream files. Remove the pin when an upstream merge brings in code formatted with a newer version.
