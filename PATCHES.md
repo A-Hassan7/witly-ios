@@ -217,7 +217,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
 
 - `witly-dev.yml` and `Components/Variants/WitlyDev/`: a second app, "Witly Dev", for the dev server, following upstream's
   Nightly variant. `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
-  every other build.
+  every other build. Xcode Cloud builds it for TestFlight from the `witly-dev` branch: `ci_post_clone.sh` picks the variant by
+  `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`.
 
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` installs SwiftFormat 0.63.0 instead of Homebrew's latest, because
 0.64 fails the lint on upstream files. Remove the pin when an upstream merge brings in code formatted with a newer version.

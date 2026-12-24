@@ -172,6 +172,8 @@ swift run tools ci unit-tests         # unit tests
 WITLY_TEAM_ID=<Apple team ID> xcodegen --spec witly-dev.yml && open WitlyDev.xcodeproj
 ```
 
+Pushes to the `witly-dev` branch build it in Xcode Cloud and send it to TestFlight, as its own app next to Witly. Merge a change into `witly-dev` to try it on the dev server, and into `witly` to release it to the normal app; never merge `witly-dev` into `witly`. `ci_scripts/ci_post_clone.sh` recognises the app by its bundle ID and writes this variant over `ElementX.xcodeproj`, because Xcode Cloud only builds the project its workflow names.
+
 Sign in with an email and password: Google and Apple sign-in are not set up in the dev Supabase project. Add users in its dashboard, because it only emails sign-up links to members of the Supabase organisation.
 
 Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (bridge logins, platforms and platform index, inbox, account management and deletion, scoped logout and deleted-account detection, onboarding diagnostics). They use synthetic transports only: nothing talks to a real Supabase project or bridge, so they prove the app's handling, not live behaviour. View-level coverage uses the Element X pattern: `PreviewProvider` + `TestablePreview` previews are picked up by the Sourcery build phases into `PreviewTests/Sources/GeneratedPreviewTests.swift` and `AccessibilityTests/Sources/GeneratedAccessibilityTests.swift`.
