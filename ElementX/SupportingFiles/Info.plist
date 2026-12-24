@@ -111,12 +111,18 @@
 			<string>$(PILLS_UT_TYPE_IDENTIFIER)</string>
 		</dict>
 	</array>
+	<key>WitlyAPIBase</key>
+	<string>$(WITLY_API_BASE)</string>
 	<key>WitlyAccountDeletionEnabled</key>
 	<true/>
 	<key>WitlyAppleSignInEnabled</key>
 	<true/>
 	<key>WitlySlackLoginEnabled</key>
 	<true/>
+	<key>WitlySupabaseKey</key>
+	<string>$(WITLY_SUPABASE_KEY)</string>
+	<key>WitlySupabaseURL</key>
+	<string>$(WITLY_SUPABASE_URL)</string>
 	<key>appGroupIdentifier</key>
 	<string>$(APP_GROUP_IDENTIFIER)</string>
 	<key>baseBundleIdentifier</key>

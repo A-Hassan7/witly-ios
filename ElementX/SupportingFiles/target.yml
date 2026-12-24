@@ -87,6 +87,10 @@ targets:
         WitlyAccountDeletionEnabled: true
         WitlyAppleSignInEnabled: true
         WitlySlackLoginEnabled: true
+        # Only set by the Witly Dev variant. Empty means production, see WitlyConfig.
+        WitlyAPIBase: $(WITLY_API_BASE)
+        WitlySupabaseURL: $(WITLY_SUPABASE_URL)
+        WitlySupabaseKey: $(WITLY_SUPABASE_KEY)
         NSUserActivityTypes: [INSendMessageIntent, INStartCallIntent]
         NSCameraUsageDescription: To take pictures or videos and send them as a message $(APP_DISPLAY_NAME) needs access to the camera.
         NSMicrophoneUsageDescription: To record and send messages with audio, $(APP_DISPLAY_NAME) needs to access the microphone.

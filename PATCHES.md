@@ -215,6 +215,10 @@ target's `sources` already includes the whole `Sources` folder recursively).
   xcodegen source of truth, so a team set only in Xcode's Signing & Capabilities UI is wiped by the next
   `xcodegen` run. Set it in `app.yml` once the fork commits to a team.
 
+- `witly-dev.yml` and `Components/Variants/WitlyDev/`: a second app, "Witly Dev", for the dev server, following upstream's
+  Nightly variant. `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
+  every other build.
+
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` installs SwiftFormat 0.63.0 instead of Homebrew's latest, because
 0.64 fails the lint on upstream files. Remove the pin when an upstream merge brings in code formatted with a newer version.
 

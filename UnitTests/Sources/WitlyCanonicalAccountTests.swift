@@ -82,3 +82,13 @@ struct WitlyCanonicalAccountTests {
         #expect(crafted.canonicalKey != genuine.canonicalKey)
     }
 }
+
+struct WitlyConfigTests {
+    /// The addresses in Info.plist are empty except in the Witly Dev variant.
+    @Test
+    func usesProductionUnlessTheBuildSetsAnotherServer() {
+        #expect(WitlyConfig.apiBase == "https://api.agchat.uk")
+        #expect(WitlyConfig.supabaseURL == "https://supabase.agchat.uk")
+        #expect(WitlyConfig.supabaseKey.hasPrefix("sb_publishable_"))
+    }
+}
