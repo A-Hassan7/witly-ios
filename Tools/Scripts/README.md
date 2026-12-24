@@ -16,3 +16,6 @@ After that run `xcodegen` to regenerate the project.
 - `MyScreenNameScreenUITests.swift` within `UITests/Sources`
 - `MyScreenNameViewModelTests.swift` within `UnitTests/Sources/Unit`
 
+
+## Element X updates
+[elementXUpdates.sh](elementXUpdates.sh) lists what's new in Element X and brings chosen changes into Witly. See "Upstream-merge workflow" in [PATCHES.md](../../PATCHES.md).
