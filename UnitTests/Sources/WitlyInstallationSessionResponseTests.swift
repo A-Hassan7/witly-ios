@@ -60,3 +60,69 @@ struct WitlyInstallationSessionResponseTests {
         #expect(response.isFirstInstall == true)
     }
 }
+
+/// Bridges reject new encryption keys under a device ID they already know, so a sign-in that has to
+/// create new keys must also get a new device ID.
+struct WitlyInstallationSessionProvisioningTests {
+    private let supabaseUserID = UUID().uuidString
+    private let credentialStore = WitlyInstallationCredentialStore(keychainService: "tests.\(UUID().uuidString)")
+    private let cryptoIdentityStore = WitlyCryptoIdentityStore(keychainService: "tests.\(UUID().uuidString)")
+    
+    @Test
+    func signingInAgainAfterTheCryptoStoreWasDeletedGetsANewDevice() async throws {
+        let provisioning = makeProvisioning()
+        let first = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
+        let directories = try createCryptoStore(deviceID: first.deviceID)
+        
+        // Logging out deletes the files and leaves the Keychain items.
+        directories.delete()
+        
+        let second = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
+        #expect(second.deviceID != first.deviceID)
+        
+        // The new device is then kept.
+        let secondDirectories = try createCryptoStore(deviceID: second.deviceID)
+        defer { secondDirectories.delete() }
+        let third = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
+        #expect(third.deviceID == second.deviceID)
+    }
+    
+    @Test
+    func aRetryBeforeAnyKeysExistKeepsTheDevice() async throws {
+        let provisioning = makeProvisioning()
+        let first = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
+        let retry = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
+        #expect(retry.deviceID == first.deviceID)
+    }
+    
+    @Test
+    func aDeviceIDThatDoesNotChangeFailsInsteadOfReusingTheDevice() async throws {
+        let provisioning = makeProvisioning { _ in "fixed" }
+        try createCryptoStore(deviceID: "fixed").delete()
+        
+        await #expect(throws: WitlyInstallationSessionError.self) {
+            _ = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    /// Like the backend, derives the device ID from the secret.
+    private func makeProvisioning(deviceID: @escaping (WitlyInstallationSecret) -> String = { "inst\($0.base64URLEncoded)" }) -> WitlyInstallationSessionProvisioning {
+        WitlyInstallationSessionProvisioning(requestSession: { secret in
+            InstallationSessionResponse(homeserverUrl: "https://example.com",
+                                        matrixUserId: "@user:example.com",
+                                        matrixAccessToken: "token",
+                                        matrixDeviceId: deviceID(secret))
+        }, credentialStore: credentialStore, cryptoIdentityStore: cryptoIdentityStore)
+    }
+    
+    /// What `WitlySessionRestorer` and the SDK leave behind after a successful sign-in.
+    private func createCryptoStore(deviceID: String) throws -> SessionDirectories {
+        let directories = SessionDirectories()
+        try FileManager.default.createDirectory(at: directories.dataDirectory, withIntermediateDirectories: true)
+        try Data().write(to: directories.dataDirectory.appending(component: "matrix-sdk-crypto.sqlite3"))
+        cryptoIdentityStore.save(WitlyCryptoIdentity(sessionDirectories: directories, passphrase: "test"), deviceID: deviceID)
+        return directories
+    }
+}

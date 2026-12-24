@@ -215,6 +215,9 @@ target's `sources` already includes the whole `Sources` folder recursively).
   xcodegen source of truth, so a team set only in Xcode's Signing & Capabilities UI is wiped by the next
   `xcodegen` run. Set it in `app.yml` once the fork commits to a team.
 
+**CI SwiftFormat version:** `ci_scripts/ci_common.sh` installs SwiftFormat 0.63.0 instead of Homebrew's latest, because
+0.64 fails the lint on upstream files. Remove the pin when an upstream merge brings in code formatted with a newer version.
+
 ## Module API dependency notes
 
 Witly attaches primarily via `AppHooks` (Element's own fork-extension API, used internally for their
@@ -340,8 +343,9 @@ and never contact Supabase. A transient Supabase refresh rejection stays local-o
 persisted copy is the source of truth, and a per-storage epoch (lock-protected) is bumped on sign-in/sign-out.
 A refresh that completes under an older epoch is discarded, and a stale 400/401 can no longer wipe a newer session.
 
-**Untouched by design:** installation secret (`WitlyInstallationCredentialStore`), Matrix device ID and crypto
-identity, recovery secret, bridges, account, other devices, the backend.
+**Untouched at logout:** installation secret (`WitlyInstallationCredentialStore`) and the crypto identity record.
+Logout does delete the crypto store files, so the next sign-in replaces the secret and gets a new device ID
+(`WitlyInstallationSessionProvisioning`). Also untouched: recovery secret, bridges, account, other devices, the backend.
 
 **Seam for the Settings/Account Management branch.** Now mounted: Account management's Log out row (#42) reaches
 `UserSessionFlowCoordinatorAction.logout` through the existing `runLogoutFlow`; Witly revocation follows automatically.

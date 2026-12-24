@@ -106,6 +106,10 @@ struct WitlySessionRestorer {
             }
         } catch {
             WitlyLog.error("Failed restoring provisioned session: \(error)")
+            if !sessionDirectories.isNonTransientUserDataValid() {
+                // No keys were ever created, so a retry can still use this device ID.
+                cryptoIdentityStore.remove(deviceID: credentials.deviceID)
+            }
             return .failure(.failedRestoringSession(error))
         }
     }

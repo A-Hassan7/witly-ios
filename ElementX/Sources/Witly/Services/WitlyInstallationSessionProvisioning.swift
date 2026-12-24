@@ -43,22 +43,53 @@ nonisolated enum WitlyInstallationSessionError: Error, Sendable {
 /// ever obtains a Matrix session.
 @MainActor
 struct WitlyInstallationSessionProvisioning {
-    private let api: AGChatAPIClient
-    private let credentialStore: WitlyInstallationCredentialStore
+    typealias SessionRequest = (WitlyInstallationSecret) async throws -> InstallationSessionResponse
     
-    init(api: AGChatAPIClient, credentialStore: WitlyInstallationCredentialStore = WitlyInstallationCredentialStore()) {
-        self.api = api
+    private let requestSession: SessionRequest
+    private let credentialStore: WitlyInstallationCredentialStore
+    private let cryptoIdentityStore: WitlyCryptoIdentityStore
+    
+    init(api: AGChatAPIClient) {
+        self.init(requestSession: { try await api.createInstallationSession(installationSecret: $0) })
+    }
+    
+    init(requestSession: @escaping SessionRequest,
+         credentialStore: WitlyInstallationCredentialStore = WitlyInstallationCredentialStore(),
+         cryptoIdentityStore: WitlyCryptoIdentityStore = WitlyCryptoIdentityStore()) {
+        self.requestSession = requestSession
         self.credentialStore = credentialStore
+        self.cryptoIdentityStore = cryptoIdentityStore
     }
     
     /// Issues (or re-issues) this installation's per-device Matrix session for `supabaseUserID`,
     /// proving installation identity with this device's own persisted `WitlyInstallationSecret` —
-    /// generated once and reused thereafter, never logged, never sent anywhere but this request body.
+    /// never logged, never sent anywhere but this request body.
+    ///
+    /// The secret decides the device ID, so it is replaced when the crypto store of that device is gone.
+    /// Bridges reject new keys under a device ID they already know, and then drop every message it sends.
     func provisionInstallationSession(supabaseUserID: String) async throws -> WitlyInstallationMatrixCredentials {
+        let credentials = try await issueSession(supabaseUserID: supabaseUserID)
+        guard cryptoIdentityStore.hasLostIdentity(deviceID: credentials.deviceID) else {
+            return credentials
+        }
+        
+        WitlyLog.info("Crypto store of \(credentials.deviceID) is gone, requesting a new device")
+        credentialStore.clear(forSupabaseUserID: supabaseUserID)
+        let renewed = try await issueSession(supabaseUserID: supabaseUserID)
+        guard renewed.deviceID != credentials.deviceID else {
+            WitlyLog.error("Installation secret could not be replaced")
+            throw WitlyInstallationSessionError.requestFailed
+        }
+        return renewed
+    }
+    
+    // MARK: - Private
+    
+    private func issueSession(supabaseUserID: String) async throws -> WitlyInstallationMatrixCredentials {
         let secret = try credentialStore.secret(forSupabaseUserID: supabaseUserID)
         
         do {
-            let response = try await api.createInstallationSession(installationSecret: secret)
+            let response = try await requestSession(secret)
             WitlyLog.info("Installation session issued; deviceID=\(response.matrixDeviceId)")
             return WitlyInstallationMatrixCredentials(userID: response.matrixUserId,
                                                       accessToken: response.matrixAccessToken,

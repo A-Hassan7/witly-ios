@@ -597,4 +597,4 @@ nonisolated struct AGChatAPIClient: Sendable {
 }
 
 /// Decodes an empty/`204` body for endpoints that return no content.
-private struct EmptyResponse: Decodable { }
+private nonisolated struct EmptyResponse: Decodable { }

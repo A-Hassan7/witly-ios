@@ -82,7 +82,7 @@ Witly builds enable this flag by default in `ElementX/SupportingFiles/target.yml
 
 ## 6. Fixes worth knowing before touching adjacent code
 
-- **Crypto identity reuse (`WitlyCryptoIdentityStore`):** the backend hands out the *same* Matrix device ID on every re-provision of the same user (sign-out doesn't invalidate it server-side). Generating a fresh local `SessionDirectories()`/crypto identity on every onboarding run desyncs client and server crypto state, producing "Our own device might have been deleted" SDK warnings and an app hang on entering a room. Fixed by persisting the crypto identity + passphrase in Keychain keyed by device ID and reusing it.
+- **Crypto identity reuse (`WitlyCryptoIdentityStore`):** the backend hands out the *same* Matrix device ID on every re-provision of the same user (sign-out doesn't invalidate it server-side). Generating a fresh local `SessionDirectories()`/crypto identity on every onboarding run desyncs client and server crypto state, producing "Our own device might have been deleted" SDK warnings and an app hang on entering a room. Fixed by persisting the crypto identity + passphrase in Keychain keyed by device ID and reusing it. If its files are gone, the install asks for a new device ID instead (§10).
 - **`RoomScreenViewModel.updateVerificationBadge()` (seam #8):** bridge-puppet users (e.g. WhatsApp ghosts) legitimately have no cross-signing identity — the code already falls back to `.notVerified`, but the old `MXLog.failure(...)` call traps via `assertionFailure` in DEBUG builds outside a debugger. Downgraded to `.error`. **Extended (seams #17/#18, implemented):** the same crash-risk `MXLog.failure` also existed, unaddressed, in `ThreadTimelineScreenViewModel.updateVerificationBadge()` — fixed there too. Plus a full suppression pass for bridge-ghost crypto/verification noise — see §8 below.
 - **`RoomSummaryProvider.buildDiff` — `.remove(index)` bounds check (`PATCHES.md` #13):** a genuine, reproducible `EXC_BREAKPOINT` crash — a burst of rapid room-list diffs (e.g. right after connecting a bridge) can desync the SDK's reported remove-index from the local `rooms` snapshot. Fixed with a `rooms.indices.contains(Int(index))` guard before the subscript access.
 - **`WitlyIndeterminateBar`:** a `repeatForever` SwiftUI animation driven by `@State` is silently interrupted whenever any sibling view in the same hierarchy re-renders (here, a parent's rotating text every 4s) — it stops after one cycle. Fixed by computing the bar's offset as a pure function of wall-clock time via `SwiftUI.TimelineView(.animation)` (must be fully qualified — Element X has its own unrelated `TimelineView` type for the chat timeline).
@@ -151,6 +151,9 @@ placeholder device ID. Existing SDK sessions still use normal local restoration.
 The installation secret is device-local, non-synchronizing, 32 random bytes,
 scoped to the Supabase account. It is persisted to Keychain before use.
 It is not a Matrix recovery code and must not be synced or logged.
+The secret decides the device ID. When the crypto store of that device is gone (logout, reinstall),
+`WitlyInstallationSessionProvisioning` replaces the secret, because bridges reject new keys under a device ID
+they already know ("the bridge hasn't received the decryption keys").
 
 No legacy migration, automatic cross-signing, or iCloud recovery is included.
 These local changes are not rollout-ready: verify an Xcode build and a
