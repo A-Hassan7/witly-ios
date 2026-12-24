@@ -41,6 +41,16 @@ struct WitlyCryptoIdentityStore {
         return identity
     }
     
+    /// Whether `deviceID` was set up on this install before but its crypto store is gone, because a logout
+    /// or a reinstall deleted the files while the Keychain kept this record. Its keys can't be recovered.
+    func hasLostIdentity(deviceID: String) -> Bool {
+        (try? keychain.contains(deviceID)) == true && load(deviceID: deviceID) == nil
+    }
+    
+    func remove(deviceID: String) {
+        try? keychain.remove(deviceID)
+    }
+    
     func save(_ identity: WitlyCryptoIdentity, deviceID: String) {
         do {
             try keychain.set(JSONEncoder().encode(identity), key: deviceID)
