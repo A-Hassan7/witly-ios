@@ -70,7 +70,8 @@ struct WitlyInstallationSessionProvisioningTests {
     
     @Test
     func signingInAgainAfterTheCryptoStoreWasDeletedGetsANewDevice() async throws {
-        let provisioning = makeProvisioning()
+        var endedDeviceIDs = [String]()
+        let provisioning = makeProvisioning(endSession: { endedDeviceIDs.append($0.deviceID) })
         let first = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
         let directories = try createCryptoStore(deviceID: first.deviceID)
         
@@ -79,12 +80,14 @@ struct WitlyInstallationSessionProvisioningTests {
         
         let second = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
         #expect(second.deviceID != first.deviceID)
+        #expect(endedDeviceIDs == [first.deviceID])
         
         // The new device is then kept.
         let secondDirectories = try createCryptoStore(deviceID: second.deviceID)
         defer { secondDirectories.delete() }
         let third = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
         #expect(third.deviceID == second.deviceID)
+        #expect(endedDeviceIDs == [first.deviceID])
     }
     
     @Test
@@ -97,7 +100,7 @@ struct WitlyInstallationSessionProvisioningTests {
     
     @Test
     func aDeviceIDThatDoesNotChangeFailsInsteadOfReusingTheDevice() async throws {
-        let provisioning = makeProvisioning { _ in "fixed" }
+        let provisioning = makeProvisioning(deviceID: { _ in "fixed" })
         try createCryptoStore(deviceID: "fixed").delete()
         
         await #expect(throws: WitlyInstallationSessionError.self) {
@@ -108,13 +111,14 @@ struct WitlyInstallationSessionProvisioningTests {
     // MARK: - Helpers
     
     /// Like the backend, derives the device ID from the secret.
-    private func makeProvisioning(deviceID: @escaping (WitlyInstallationSecret) -> String = { "inst\($0.base64URLEncoded)" }) -> WitlyInstallationSessionProvisioning {
+    private func makeProvisioning(deviceID: @escaping (WitlyInstallationSecret) -> String = { "inst\($0.base64URLEncoded)" },
+                                  endSession: @escaping WitlyInstallationSessionProvisioning.SessionEnd = { _ in }) -> WitlyInstallationSessionProvisioning {
         WitlyInstallationSessionProvisioning(requestSession: { secret in
             InstallationSessionResponse(homeserverUrl: "https://example.com",
                                         matrixUserId: "@user:example.com",
                                         matrixAccessToken: "token",
                                         matrixDeviceId: deviceID(secret))
-        }, credentialStore: credentialStore, cryptoIdentityStore: cryptoIdentityStore)
+        }, endSession: endSession, credentialStore: credentialStore, cryptoIdentityStore: cryptoIdentityStore)
     }
     
     /// What `WitlySessionRestorer` and the SDK leave behind after a successful sign-in.

@@ -344,8 +344,8 @@ persisted copy is the source of truth, and a per-storage epoch (lock-protected) 
 A refresh that completes under an older epoch is discarded, and a stale 400/401 can no longer wipe a newer session.
 
 **Untouched at logout:** installation secret (`WitlyInstallationCredentialStore`) and the crypto identity record.
-Logout does delete the crypto store files, so the next sign-in replaces the secret and gets a new device ID
-(`WitlyInstallationSessionProvisioning`). Also untouched: recovery secret, bridges, account, other devices, the backend.
+Logout does delete the crypto store files, so the next sign-in replaces the secret, gets a new device ID and logs
+the old device out (`WitlyInstallationSessionProvisioning`). Also untouched: recovery secret, bridges, account, other devices, the backend.
 
 **Seam for the Settings/Account Management branch.** Now mounted: Account management's Log out row (#42) reaches
 `UserSessionFlowCoordinatorAction.logout` through the existing `runLogoutFlow`; Witly revocation follows automatically.
