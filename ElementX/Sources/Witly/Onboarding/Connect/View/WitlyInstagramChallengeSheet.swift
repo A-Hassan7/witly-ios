@@ -22,7 +22,7 @@ struct WitlyInstagramChallengeSheet: View {
     @State private var reloadToken = 0
     
     var body: some View {
-        NavigationStack {
+        ElementNavigationStack {
             ZStack {
                 WitlyChallengeWebView(challenge: challenge, reloadToken: reloadToken,
                                       onFinished: onFinished,
@@ -274,7 +274,7 @@ struct WitlySlackCaptchaSheet: View {
     @State private var reloadToken = 0
     
     var body: some View {
-        NavigationStack {
+        ElementNavigationStack {
             ZStack {
                 WitlySlackCaptchaWebView(siteKey: siteKey, reloadToken: reloadToken,
                                          onFinished: onFinished,

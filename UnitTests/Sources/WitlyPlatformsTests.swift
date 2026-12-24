@@ -50,6 +50,7 @@ private actor FakeProvisioningAPI: WitlyBridgeProvisioningAPI {
         var deploy: String
         
         var response: BridgeStatusResponse {
+            // swiftlint:disable:next force_try
             try! JSONDecoder().decode(BridgeStatusResponse.self, from: Data("""
             {"bridge_id": "b", "service": "slack", "deploy_status": "\(deploy)", "registration_status": "REGISTERED",
              "login_status": "LOGGED_OUT", "remote_state": "NOT_PROVISIONED", "remote_state_checked_at": null}
@@ -97,6 +98,7 @@ private func bridgeJSON(_ service: String,
 }
 
 private func decodeList(_ json: String) -> WitlyBridgeList {
+    // swiftlint:disable:next force_try
     try! JSONDecoder().decode(WitlyBridgeList.self, from: Data(json.utf8))
 }
 

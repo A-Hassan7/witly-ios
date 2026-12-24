@@ -15,6 +15,7 @@ import Sentry
 import SwiftUI
 import Version
 
+// swiftlint:disable:next type_body_length
 class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDelegate,
     WitlyOnboardingFlowCoordinatorDelegate, NotificationManagerDelegate, SecureWindowManagerDelegate { // WITLY SEAM
     private let stateMachine: AppCoordinatorStateMachine
@@ -76,6 +77,7 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
     @Consumable private var storedInlineReply: (roomID: String, message: String)?
     @Consumable private var storedRoomsToAwait: Set<String>?
     
+    // swiftlint:disable:next function_body_length
     init(appDelegate: AppDelegate) {
         let appHooks = AppHooks()
         appHooks.setUp()

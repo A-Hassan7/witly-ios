@@ -178,7 +178,7 @@ private struct WitlyCountryPickerSheet: View {
     }
     
     var body: some View {
-        NavigationStack {
+        ElementNavigationStack {
             List(filtered) { country in
                 Button {
                     onSelect(country)
