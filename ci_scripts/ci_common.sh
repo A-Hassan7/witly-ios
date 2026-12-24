@@ -20,7 +20,24 @@ setup_github_actions_environment() {
     unset HOMEBREW_NO_INSTALL_FROM_API
     export HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1
     
-    brew update && brew install xcodegen swiftlint swiftformat git-lfs pkl
+    brew update && brew install xcodegen swiftlint git-lfs pkl
+    install_pinned_swiftformat
+}
+
+# Homebrew only offers the latest version, and 0.64 added rules that this code base isn't formatted for.
+install_pinned_swiftformat() {
+    local version="0.63.0"
+    local checksum="28c7802e11fa5ae113d903066439c6bb1be20a8ac1ad9709c42616a7e273fb0f"
+    local directory="$RUNNER_TEMP/swiftformat-$version"
+    
+    mkdir -p "$directory"
+    curl -fsSL --retry 3 -o "$directory/swiftformat.zip" "https://github.com/nicklockwood/SwiftFormat/releases/download/$version/swiftformat.zip"
+    echo "$checksum  $directory/swiftformat.zip" | shasum -a 256 -c -
+    unzip -qo "$directory/swiftformat.zip" -d "$directory"
+    chmod +x "$directory/swiftformat"
+    
+    # Comes before the runner's preinstalled Homebrew version in the steps that follow.
+    echo "$directory" >> "$GITHUB_PATH"
 }
 
 setup_github_actions_translations_environment() {
