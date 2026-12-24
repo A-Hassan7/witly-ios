@@ -594,6 +594,57 @@ final class TimelineViewModelTests {
         #expect(viewModel.state.bindings.alertInfo?.verticalButtons == nil)
     }
     
+    // MARK: - Witly AI device
+    
+    @Test
+    func aMessageBlockedOnlyByTheWitlyAIDeviceIsResentOnce() async {
+        let devices = [RoomMemberProxyMock.mockMe.userID: ["WITLYAIAB12CD34EF"]]
+        let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+        let timelineController = TimelineControllerMock(.init())
+        timelineController.sendHandleForReturnValue = .mock
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: timelineController)
+        
+        let first = TextRoomTimelineItem(eventID: "t1", sendFailure: .verifiedUser(.hasUnsignedDevice(devices: devices)))
+        let second = TextRoomTimelineItem(eventID: "t2", sendFailure: .verifiedUser(.hasUnsignedDevice(devices: devices)))
+        
+        await waitForConfirmation("Each message is resent", expectedCount: 2) { confirmation in
+            roomProxy.ignoreDeviceTrustAndResendDevicesSendHandleClosure = { receivedDevices, _ in
+                #expect(receivedDevices == devices)
+                confirmation()
+                return .success(())
+            }
+            
+            // The first message fails again after its resend, which mustn't start a loop.
+            for items in [[first], [first], [first, second]] {
+                timelineController.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: false))
+            }
+        }
+        
+        #expect(roomProxy.ignoreDeviceTrustAndResendDevicesSendHandleCallsCount == 2)
+        withExtendedLifetime(viewModel) { }
+    }
+    
+    @Test
+    func otherUnverifiedDevicesStillNeedADecision() {
+        let me = "@user:example.com"
+        let aiDevice = "WITLYAIAB12CD34EF"
+        
+        #expect(TimelineItemSendFailure.VerifiedUser.hasUnsignedDevice(devices: [me: [aiDevice]]).witlyAIDevices(ownUserID: me) != nil)
+        
+        let undecided: [TimelineItemSendFailure.VerifiedUser] = [
+            .hasUnsignedDevice(devices: [me: ["instabc"]]),
+            .hasUnsignedDevice(devices: [me: [aiDevice, "instabc"]]),
+            .hasUnsignedDevice(devices: [me: [aiDevice, "WITLYAIZZ99ZZ99ZZ"]]),
+            .hasUnsignedDevice(devices: [me: ["WITLYAI"]]),
+            .hasUnsignedDevice(devices: ["@bob:example.com": [aiDevice]]),
+            .hasUnsignedDevice(devices: [me: [aiDevice], "@bob:example.com": ["instabc"]]),
+            .changedIdentity(users: [me])
+        ]
+        for failure in undecided {
+            #expect(failure.witlyAIDevices(ownUserID: me) == nil)
+        }
+    }
+    
     // MARK: - Redaction
     
     @Test

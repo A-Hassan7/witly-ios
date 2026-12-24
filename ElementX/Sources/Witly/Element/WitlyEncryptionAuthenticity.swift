@@ -58,3 +58,21 @@ extension EventBasedTimelineItemProtocol {
         properties.encryptionAuthenticity?.witlyFiltered(senderID: sender.id, ownUserID: ownUserID, isBridgedRoom: isBridgedRoom)
     }
 }
+
+extension TimelineItemSendFailure.VerifiedUser {
+    /// The backend gives every account one read-only "Witly AI" device (`WITLYAI` plus 10 random characters).
+    /// Nothing ever verifies it, so a verified account can't send until it is accepted.
+    ///
+    /// Returns the devices to accept only when that device is the sole cause of the failure. Any other
+    /// unverified device or user still needs the customer's decision.
+    nonisolated func witlyAIDevices(ownUserID: String) -> [String: [String]]? {
+        guard case .hasUnsignedDevice(let devices) = self,
+              devices.count == 1,
+              let ownDevices = devices[ownUserID],
+              ownDevices.count == 1,
+              ownDevices[0].wholeMatch(of: /WITLYAI[A-Z0-9]{10}/) != nil else {
+            return nil
+        }
+        return devices
+    }
+}
