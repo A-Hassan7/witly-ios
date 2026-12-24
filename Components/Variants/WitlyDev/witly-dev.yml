@@ -5,6 +5,9 @@ settings:
   PRODUCTION_APP_NAME: Witly Dev
   APP_GROUP_IDENTIFIER: group.uk.agchat.witly.dev
   BASE_BUNDLE_IDENTIFIER: uk.agchat.witly.dev
+  CLASSIC_APP_GROUP_IDENTIFIER: group.uk.agchat.witly.dev.classic
+  CLASSIC_APP_KEYCHAIN_SERVICE_IDENTIFIER: uk.agchat.witly.dev.encryption-manager-service
+  CLASSIC_APP_KEYCHAIN_ACCESS_GROUP_IDENTIFIER: "$(DEVELOPMENT_TEAM).uk.agchat.witly.dev.keychain.classic"
   DEVELOPMENT_TEAM: ${WITLY_TEAM_ID}
   WITLY_API_BASE: https://api.dev.agchat.uk
   WITLY_SUPABASE_URL: https://xilcpepscmvgztbmbrhq.supabase.co
