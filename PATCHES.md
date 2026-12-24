@@ -13,20 +13,32 @@ file is the single source of truth for those seams, so they can be **re-applied 
 
 | Branch | Role |
 |---|---|
-| `develop` | Mirror of `upstream/develop` (element-hq/element-x-ios) at fork time. **Never** commit Witly code here. |
+| `develop` | Exact copy of `upstream/develop` (element-hq/element-x-ios), the branch Element X commits to; its `main` only catches up at releases. Updated by `elementXUpdates.sh news`. **Never** commit Witly code here. |
 | `witly` | Our working branch, branched from the stable tag `release/26.09.1`. All Witly code + the seams below live here. |
 
 Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/element-x-ios`.
 
 ## Upstream-merge workflow
 
+Staying up to date and changing Witly are separate steps. Nothing from Element X reaches `witly` until a branch made by
+`pick` or `merge` is reviewed and merged.
+
 ```bash
 # from client/witly-ios
-git fetch upstream
-git checkout develop && git merge --ff-only upstream/develop   # keep mirror in sync (optional)
-git checkout witly && git merge upstream/develop               # or merge a newer upstream release tag
-# re-check each seam below still applies (esp. AppHooks signatures); regenerate with `xcodegen`; build
+Tools/Scripts/elementXUpdates.sh news             # update our develop and list what's new; doesn't touch witly
+Tools/Scripts/elementXUpdates.sh pick <commit>    # take single commits, on a new branch from witly
+Tools/Scripts/elementXUpdates.sh merge [commit]   # take everything up to a commit, on a new branch from witly
 ```
+
+After `pick` or `merge`: re-check each seam below still applies (esp. AppHooks signatures), regenerate with `xcodegen`,
+build, run the unit tests, then open a pull request into `witly`. Merge it with a merge commit, not a squash, or git
+forgets which Element X commits Witly already has.
+
+Picks get harder to apply the longer it is since the last merge. Merge in full for security fixes and Matrix Rust SDK updates.
+
+**First merge after 26.09:** Element X replaced `ElementX.xcodeproj/project.pbxproj` with the JSON `project.xcproj` on
+2026-12-07 (`projectFileFormat: xcproj` in `project.yml`) and builds with Xcode 27.2. Check that Xcode Cloud and CI use an
+Xcode version that opens it. Keep a committed `ElementX.xcodeproj`, because Xcode Cloud needs one.
 
 ## AppHooks (the preferred attach point — no core edit)
 
@@ -219,6 +231,9 @@ target's `sources` already includes the whole `Sources` folder recursively).
   Nightly variant. `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
   every other build. Xcode Cloud builds it for TestFlight from the `witly-dev` branch: `ci_post_clone.sh` picks the variant by
   `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`.
+- `project.yml`: `ORGANIZATIONNAME` is `Witly`, so Xcode shows Witly as the project's organisation. The project, scheme, target
+  and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
+  name, so renaming them would add conflicts to every upstream merge. The licence header in `IDETemplateMacros.plist` is unchanged.
 
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` installs SwiftFormat 0.63.0 instead of Homebrew's latest, because
 0.64 fails the lint on upstream files. Remove the pin when an upstream merge brings in code formatted with a newer version.
