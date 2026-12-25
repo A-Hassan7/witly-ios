@@ -1,7 +1,7 @@
 name: ElementX
 
 schemes:
-  ElementX:
+  ElementX: &app-scheme
     analyze:
       config: Debug
     archive:
@@ -39,6 +39,8 @@ schemes:
       testPlans:
         - path: ../../UnitTests/SupportingFiles/UnitTests.xctestplan
           defaultPlan: true
+  # The same scheme under our own name. Xcode Cloud's workflows use ElementX, so keep both.
+  Witly: *app-scheme
 
 targets:
   ElementX:

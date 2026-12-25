@@ -232,6 +232,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
 - `project.yml`: `ORGANIZATIONNAME` is `Witly`, so Xcode shows Witly as the project's organisation. The project, scheme, target
   and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
   name, so renaming them would add conflicts to every upstream merge. The licence header in `IDETemplateMacros.plist` is unchanged.
+- `ElementX/SupportingFiles/target.yml`: a second scheme, `Witly`, is the `ElementX` scheme under our own name, so Xcode's scheme menu
+  offers Witly. Keep both: Xcode Cloud's workflows use `ElementX`.
 
 **CI unit tests (`.github/workflows/unit-tests.yml`):** changes to Element's workflow. A `code-style` job runs SwiftLint and
 SwiftFormat on Linux first (`ci_scripts/lint_linux.sh`, a new file), so a style error is reported in about a minute instead of after
