@@ -286,7 +286,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateBusyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_busy_message") }
   /// Two are already being made
   internal static var screenWitlyCreateBusyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_busy_title") }
-  /// From photos of you and your friends
+  /// Describe it, and add photos if you like
   internal static var screenWitlyCreateCardMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_card_message") }
   /// Make an image or video
   internal static var screenWitlyCreateCardTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_card_title") }
@@ -296,7 +296,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateChangePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_change_photo") }
   /// By making this you agree to
   internal static var screenWitlyCreateConsent: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent") }
-  /// how photos are used
+  /// how photos and descriptions are used
   internal static var screenWitlyCreateConsentLink: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent_link") }
   /// You can make more tomorrow. You can still ask Witly questions.
   internal static var screenWitlyCreateDailyLimitMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_daily_limit_message") }
@@ -374,19 +374,19 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreatePhotoUsePeopleMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_people_message") }
   /// Who can be in them
   internal static var screenWitlyCreatePhotoUsePeopleTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_people_title") }
-  /// Photos for 24 hours, and what you make for 7 days. You can delete them sooner.
+  /// Photos for 24 hours, and descriptions and what you make for 7 days. You can delete them sooner.
   internal static var screenWitlyCreatePhotoUseTimeMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_time_message") }
   /// How long Witly keeps them
   internal static var screenWitlyCreatePhotoUseTimeTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_time_title") }
-  /// How photos are used
+  /// How photos and descriptions are used
   internal static var screenWitlyCreatePhotoUseTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_title") }
-  /// Google checks photos and makes images. Kuaishou makes videos. Photos reach them through Replicate.
+  /// Google checks photos and descriptions and makes images. Kuaishou makes videos. Everything reaches them through Replicate.
   internal static var screenWitlyCreatePhotoUseWhoMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_who_message") }
   /// Who sees them
   internal static var screenWitlyCreatePhotoUseWhoTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_who_title") }
-  /// Up to 4 photos
+  /// Optional, up to 4 photos
   internal static var screenWitlyCreatePhotosHintImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photos_hint_image") }
-  /// 1 photo. Videos have sound and take about 3 minutes.
+  /// Optional, 1 photo. Videos have sound and take about 3 minutes.
   internal static var screenWitlyCreatePhotosHintVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photos_hint_video") }
   /// Tap to see it
   internal static var screenWitlyCreateReadyAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_action") }
@@ -404,7 +404,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateRefusedSexual: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_sexual") }
   /// Witly can't make this one
   internal static var screenWitlyCreateRefusedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_title") }
-  /// Witly is stricter with photos of anyone under 18. Try something else, or another photo.
+  /// Witly is stricter with pictures of anyone under 18. Try something else, or another photo.
   internal static var screenWitlyCreateRefusedUnderAge: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_under_age") }
   /// Remove photo
   internal static var screenWitlyCreateRemovePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_remove_photo") }

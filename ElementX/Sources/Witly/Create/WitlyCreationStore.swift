@@ -172,7 +172,7 @@ final class WitlyCreationStore {
     /// What to make something else of this from: the finished image for a video, and the original photos for a
     /// changed image while they last, because faces lose detail with every change.
     func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
-        if kind == .image, let photos = origins[id]?.photos {
+        if kind == .image, let photos = origins[id]?.photos, !photos.isEmpty {
             return photos
         }
         guard let creation = creation(id: id) else { return [] }
