@@ -98,7 +98,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     /// Nobody can make more today.
     case totalLimit
     case unavailable
-    /// The result was deleted after 7 days.
+    /// The result was deleted, by the user or after 7 days.
     case expired
     
     init(_ error: Error) {

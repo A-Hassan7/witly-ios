@@ -342,7 +342,7 @@
 "screen_witly_create_unavailable_title" = "Not available right now";
 "screen_witly_create_unavailable_message" = "Images and videos can't be made at the moment. Try again later.";
 "screen_witly_create_expired_title" = "No longer here";
-"screen_witly_create_expired_message" = "Images and videos are deleted after 7 days.";
+"screen_witly_create_expired_message" = "It was deleted by you, or because 7 days have passed.";
 "screen_witly_creations_title" = "Your creations";
 "screen_witly_creations_message" = "Kept for 7 days. Save the ones you like.";
 "screen_witly_creations_making_image" = "Making image";
