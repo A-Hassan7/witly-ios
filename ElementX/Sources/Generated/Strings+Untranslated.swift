@@ -364,7 +364,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreatePhotoTooSmall: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_too_small") }
   /// That file can't be read. Choose another.
   internal static var screenWitlyCreatePhotoUnreadable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_unreadable") }
-  /// Adults who are happy with it. Witly won't use photos of children.
+  /// People who are happy with it. For a child, that means their parent or guardian agrees.
   internal static var screenWitlyCreatePhotoUsePeopleMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_people_message") }
   /// Who can be in them
   internal static var screenWitlyCreatePhotoUsePeopleTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_people_title") }
@@ -388,7 +388,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateReadyImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_image") }
   /// Your video is ready
   internal static var screenWitlyCreateReadyVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_video") }
-  /// This could pass for something that really happened. Try something more playful.
+  /// This could fool people in a way that hurts someone. Try something more playful.
   internal static var screenWitlyCreateRefusedDeceptive: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_deceptive") }
   /// This could humiliate or upset someone. Try something kinder.
   internal static var screenWitlyCreateRefusedHarmful: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_harmful") }
@@ -398,7 +398,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateRefusedSexual: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_sexual") }
   /// Witly can't make this one
   internal static var screenWitlyCreateRefusedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_title") }
-  /// Someone in the photo may be under 18. Try a photo with only adults in it.
+  /// Witly is stricter with photos of anyone under 18. Try something else, or another photo.
   internal static var screenWitlyCreateRefusedUnderAge: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_under_age") }
   /// Remove photo
   internal static var screenWitlyCreateRemovePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_remove_photo") }
