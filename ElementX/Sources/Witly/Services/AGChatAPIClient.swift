@@ -567,7 +567,8 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// The backend emits naive (no timezone suffix) UTC timestamps, e.g. `remote_state_checked_at`
     /// (Python's `datetime.isoformat()`), which Foundation's default/`.iso8601` strategies can't
-    /// parse (they require a timezone). Try with-fractional-seconds first, then without.
+    /// parse (they require a timezone). Try with-fractional-seconds first, then without. Others do have
+    /// one, e.g. `last_reset_at`, so those are tried after that.
     static let jsonDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
         let withFractional = DateFormatter()
@@ -583,7 +584,9 @@ nonisolated struct AGChatAPIClient: Sendable {
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let string = try container.decode(String.self)
-            if let date = withFractional.date(from: string) ?? withoutFractional.date(from: string) {
+            if let date = withFractional.date(from: string) ?? withoutFractional.date(from: string)
+                ?? (try? Date(string, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                ?? (try? Date(string, strategy: .iso8601)) {
                 return date
             }
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unrecognised date format: \(string)")

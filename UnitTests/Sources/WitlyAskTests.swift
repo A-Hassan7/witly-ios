@@ -198,6 +198,16 @@ struct WitlyAskTests {
     
     // MARK: - Credits
     
+    @Test(arguments: ["2026-12-01T00:00:00", "2026-12-01T00:00:00.000000", "2026-12-01T00:00:00+00:00", "2026-12-01T00:00:00.000000+00:00"])
+    func creditsDecodeWithAndWithoutATimeZone(lastReset: String) throws {
+        let json = """
+        {"tokens_allocated": 100, "tokens_used": 40, "tokens_remaining": 60, "reset_period": "month", "last_reset_at": "\(lastReset)"}
+        """
+        let response = try AGChatAPIClient.jsonDecoder.decode(WitlyCreditsResponse.self, from: Data(json.utf8))
+        #expect(response.tokensRemaining == 60)
+        #expect(response.lastResetAt == Date(timeIntervalSince1970: 1_796_083_200))
+    }
+    
     @Test
     func creditsAreRefilledAMonthAfterTheLastTime() throws {
         let date = try Date("2026-12-01T00:00:00Z", strategy: .iso8601)
