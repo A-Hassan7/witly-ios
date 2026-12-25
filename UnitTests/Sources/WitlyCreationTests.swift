@@ -1,0 +1,190 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import SwiftUI
+import Testing
+
+@MainActor
+struct WitlyCreationTests {
+    // MARK: - Requests
+    
+    @Test
+    func anOrderOnlyCarriesTheSettingsOfItsKind() {
+        let image = WitlyCreationOrder(kind: .image, prompt: "Moon", photoIDs: ["1"], aspectRatio: "1:1", seconds: 5).jsonObject
+        #expect(image["aspect_ratio"] as? String == "1:1")
+        #expect(image["seconds"] == nil)
+        #expect(image["people_agreed"] as? Bool == true)
+        
+        let video = WitlyCreationOrder(kind: .video, prompt: "Wave", photoIDs: ["1"], aspectRatio: "1:1", seconds: 5).jsonObject
+        #expect(video["aspect_ratio"] == nil)
+        #expect(video["seconds"] as? Int == 5)
+    }
+    
+    @Test
+    func missingKindsMeanEverythingAndEmptyKindsMeanOff() {
+        #expect(WitlyCreationList(creations: []).availableKinds == [.image, .video])
+        #expect(WitlyCreationList(creations: [], kinds: []).availableKinds.isEmpty)
+        #expect(WitlyCreationList(creations: [], kinds: ["image", "song"]).availableKinds == [.image])
+    }
+    
+    // MARK: - Problems
+    
+    @Test(arguments: [(400, "not_a_photo", WitlyCreationProblem.photoUnreadable),
+                      (404, "photo_gone", .photoGone),
+                      (429, "still_busy", .busy),
+                      (429, "daily_limit", .dailyLimit),
+                      (429, "total_limit", .totalLimit),
+                      (503, nil, .unavailable),
+                      (500, nil, .failed)])
+    func errorsBecomeProblems(status: Int, code: String?, problem: WitlyCreationProblem) {
+        #expect(WitlyCreationProblem(AGChatAPIError(status: status, detail: "", code: code)) == problem)
+    }
+    
+    @Test
+    func aReasonTheAppDoesNotKnowIsStillARefusal() {
+        let creation = WitlyCreation(id: "1", kind: .image, status: .refused, reason: "public_figure", createdAt: .now)
+        #expect(creation.problem == .refused(.other))
+    }
+    
+    // MARK: - Photos
+    
+    @Test
+    func photosAreCheckedBeforeTheyAreUploaded() async throws {
+        await #expect(throws: WitlyCreationProblem.photoUnreadable) { try await WitlyCreationPhoto.load(Data("no".utf8)) }
+        await #expect(throws: WitlyCreationProblem.photoTooSmall) { try await WitlyCreationPhoto.load(jpeg(width: 200, height: 250)) }
+        await #expect(throws: WitlyCreationProblem.photoTooNarrow) { try await WitlyCreationPhoto.load(jpeg(width: 400, height: 1200)) }
+        
+        let photo = try await WitlyCreationPhoto.load(jpeg(width: 3000, height: 2000))
+        #expect(photo.image.size.width * photo.image.scale == 2048)
+    }
+    
+    // MARK: - Draft
+    
+    @Test
+    func aVideoUsesTheFirstPhotoOnlyAndKeepsTheRest() {
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "Moon", photos: [.preview(.red), .preview(.blue)])
+        #expect(draft.canAddPhoto)
+        
+        draft.kind = .video
+        #expect(draft.usedPhotos.count == 1)
+        #expect(!draft.canAddPhoto)
+        
+        draft.kind = .image
+        #expect(draft.usedPhotos.count == 2)
+    }
+    
+    // MARK: - Store
+    
+    @Test
+    func makingUploadsOnceAndSaysWhenItIsReady() async throws {
+        let service = FakeCreationService()
+        let store = WitlyCreationStore(service: service) { _ in .milliseconds(5) }
+        var ready: [WitlyCreation.ID] = []
+        let cancellable = store.readyPublisher.sink { ready.append($0.id) }
+        defer { cancellable.cancel() }
+        
+        let photo = WitlyCreationPhoto.preview(.red)
+        let origin = WitlyCreationStore.Origin(photos: [photo], scope: .inbox)
+        let first = try await store.make(kind: .image, prompt: "Moon", origin: origin)
+        #expect(store.creation(id: first.id)?.isInProgress == true)
+        
+        try await waitUntil { ready == [first.id] }
+        #expect(store.creation(id: first.id)?.status == .done)
+        
+        _ = try await store.make(kind: .image, prompt: "Mars", origin: origin)
+        #expect(await service.uploads == 1)
+        #expect(await store.photos(for: .image, from: first.id).first === photo)
+    }
+    
+    @Test
+    func aRefusedStartKeepsTheDraft() async {
+        let service = FakeCreationService()
+        await service.refuse(with: AGChatAPIError(status: 429, detail: "", code: "still_busy"))
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "Moon", photos: [.preview(.red)])
+        let creation = await draft.make(in: .init(service: service))
+        
+        #expect(creation == nil)
+        #expect(draft.problem == .busy)
+        #expect(draft.canMake)
+    }
+    
+    @Test
+    func cancellingRemovesIt() async throws {
+        let store = WitlyCreationStore(service: FakeCreationService()) { _ in .seconds(60) }
+        let creation = try await store.make(kind: .video, prompt: "Wave", origin: .init(photos: [.preview(.red)], scope: .inbox))
+        
+        #expect(await store.delete(id: creation.id))
+        #expect(store.creations.isEmpty)
+    }
+    
+    @Test
+    func theMarkIsDrawnIntoTheCopy() async throws {
+        let file = URL.temporaryDirectory.appending(component: "\(UUID().uuidString).jpg")
+        let original = jpeg(width: 600, height: 800)
+        try original.write(to: file)
+        
+        let copy = try await WitlyCreationMedia.markedCopy(of: file, kind: .image, label: "Made with AI")
+        let image = try #require(UIImage(contentsOfFile: copy.path()))
+        #expect(image.size == CGSize(width: 600, height: 800))
+        #expect(try Data(contentsOf: copy) != original)
+        #expect(try Data(contentsOf: file) == original)
+    }
+    
+    // MARK: - Helpers
+    
+    private func jpeg(width: CGFloat, height: CGFloat) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: .init(width: width, height: height), format: format).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        }
+    }
+}
+
+/// Finishes everything on the second look.
+private actor FakeCreationService: WitlyCreationServiceProtocol {
+    private(set) var uploads = 0
+    private var made: [WitlyCreation] = []
+    private var refusal: AGChatAPIError?
+    
+    func refuse(with error: AGChatAPIError) {
+        refusal = error
+    }
+    
+    func creations() async throws -> WitlyCreationList {
+        .init(creations: made)
+    }
+    
+    func creation(id: String) async throws -> WitlyCreation {
+        guard var creation = made.first(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
+        creation.status = .done
+        creation.result = .init(fileID: "file-\(id)", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(60))
+        return creation
+    }
+    
+    func upload(_ photo: Data) async throws -> WitlyCreationUpload {
+        uploads += 1
+        return .init(photoID: "photo-\(uploads)", expiresAt: .now.addingTimeInterval(3600))
+    }
+    
+    func make(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
+        if let refusal {
+            throw refusal
+        }
+        let creation = WitlyCreation(id: UUID().uuidString, kind: order.kind, status: .queued, prompt: order.prompt, createdAt: .now)
+        made.append(creation)
+        return creation
+    }
+    
+    func delete(id: String) async throws {
+        made.removeAll { $0.id == id }
+    }
+    
+    func file(id: String) async throws -> Data {
+        Data()
+    }
+}
