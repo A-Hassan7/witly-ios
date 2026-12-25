@@ -101,7 +101,7 @@ struct WitlyPlatformFilterSheet: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        NavigationStack {
+        ElementNavigationStack {
             VStack(spacing: 0) {
                 ForEach(WitlyPlatformIdentity.selectable, id: \.self) { platform in
                     row(for: platform)
