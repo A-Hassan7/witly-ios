@@ -1,0 +1,160 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import SwiftUI
+
+/// Takes the user from Witly's screens to the rest of the app and back. `UserSessionFlowCoordinator` owns one.
+final class WitlyAssistantNavigator<Tab: Hashable> {
+    /// Long enough for a sheet to be gone, as another can't be shown before that.
+    private static var sheetDismissal: Duration {
+        .milliseconds(600)
+    }
+    
+    private static var readyToastDuration: Duration {
+        .seconds(6)
+    }
+    
+    private let assistant: WitlyAssistant
+    private let userSession: UserSessionProtocol
+    private let navigationTabCoordinator: NavigationTabCoordinator<Tab>
+    private let userIndicatorController: UserIndicatorControllerProtocol
+    private let openRoute: (AppRoute) -> Void
+    private let showCredits: () -> Void
+    
+    private weak var sheetCoordinator: WitlyAssistantSheetCoordinator?
+    private var cancellables = Set<AnyCancellable>()
+    
+    init(assistant: WitlyAssistant,
+         userSession: UserSessionProtocol,
+         navigationTabCoordinator: NavigationTabCoordinator<Tab>,
+         userIndicatorController: UserIndicatorControllerProtocol,
+         openRoute: @escaping (AppRoute) -> Void,
+         showCredits: @escaping () -> Void) {
+        self.assistant = assistant
+        self.userSession = userSession
+        self.navigationTabCoordinator = navigationTabCoordinator
+        self.userIndicatorController = userIndicatorController
+        self.openRoute = openRoute
+        self.showCredits = showCredits
+    }
+    
+    func start() {
+        guard cancellables.isEmpty else { return }
+        assistant.creations.onAvailabilityChange = { WitlyMakeSomething.isAvailable = $0 }
+        
+        assistant.actions
+            .sink { [weak self] action in self?.handle(action) }
+            .store(in: &cancellables)
+        assistant.creations.readyPublisher
+            .sink { [weak self] creation in self?.announce(creation) }
+            .store(in: &cancellables)
+        
+        Task { await assistant.refresh() }
+    }
+    
+    /// Makes room for something else that was asked for, such as a chat from a notification.
+    func dismissSheet(animated: Bool) {
+        guard sheetCoordinator != nil else { return }
+        navigationTabCoordinator.setSheetCoordinator(nil, animated: animated)
+    }
+    
+    // MARK: - Private
+    
+    private func handle(_ action: WitlyAssistantAction) {
+        switch action {
+        case .showConversation(let scope):
+            afterDismissingPanel { $0.present(.conversation(scope)) }
+        case .showCreation(let id):
+            afterDismissingPanel { $0.present(.creation(id)) }
+        case .openMessage(let roomID, let eventID):
+            afterDismissingSheets { $0.openRoute(.event(eventID: eventID, roomID: roomID, via: [])) }
+        case .send(let file, let roomID):
+            afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
+        case .showCredits:
+            afterDismissingSheets { $0.showCredits() }
+        }
+    }
+    
+    private func present(_ content: WitlyAssistantSheet.Content) {
+        // Another sheet, such as Settings, is left alone.
+        guard navigationTabCoordinator.sheetCoordinator == nil || sheetCoordinator != nil else { return }
+        let coordinator = WitlyAssistantSheetCoordinator(content: content, assistant: assistant, mediaProvider: userSession.mediaProvider) { [weak self] in
+            self?.dismissSheet(animated: true)
+        }
+        sheetCoordinator = coordinator
+        navigationTabCoordinator.setSheetCoordinator(coordinator)
+    }
+    
+    private func afterDismissingPanel(_ action: @escaping (WitlyAssistantNavigator) -> Void) {
+        guard assistant.isPanelPresented else { return action(self) }
+        afterDismissingSheets(action)
+    }
+    
+    /// Sheets of a chat, such as its Witly panel, dismiss themselves at the same time.
+    private func afterDismissingSheets(_ action: @escaping (WitlyAssistantNavigator) -> Void) {
+        dismissSheet(animated: true)
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.sheetDismissal)
+            guard let self else { return }
+            action(self)
+        }
+    }
+    
+    private func announce(_ creation: WitlyCreation) {
+        // Where it was asked for, it shows by itself.
+        if let scope = assistant.scope(showing: creation.id), assistant.shownScopes.contains(scope) {
+            return
+        }
+        Task { [weak self] in
+            guard let thumbnail = await self?.assistant.creations.image(for: creation), let self else { return }
+            let id = "witly-creation-ready-\(creation.id)"
+            let toast = WitlyReadyToast(kind: creation.kind, image: thumbnail) { [weak self] in
+                guard let self else { return }
+                userIndicatorController.retractIndicatorWithId(id)
+                assistant.actions.send(assistant.scope(showing: creation.id).map { .showConversation($0) } ?? .showCreation(creation.id))
+            }
+            userIndicatorController.submitIndicator(.init(id: id, title: toast.title, persistent: true, witlyReadyToast: toast))
+            AccessibilityNotification.Announcement(toast.title).post()
+            try? await Task.sleep(for: Self.readyToastDuration)
+            userIndicatorController.retractIndicatorWithId(id)
+        }
+    }
+}
+
+final class WitlyAssistantSheetCoordinator: CoordinatorProtocol {
+    private let sheet: WitlyAssistantSheet
+    
+    init(content: WitlyAssistantSheet.Content, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?, onClose: @escaping () -> Void) {
+        sheet = WitlyAssistantSheet(content: content, assistant: assistant, mediaProvider: mediaProvider, onClose: onClose)
+    }
+    
+    func toPresentable() -> AnyView {
+        AnyView(sheet)
+    }
+}
+
+/// The sheet over the app: Ask Witly, or what was made.
+struct WitlyAssistantSheet: View {
+    enum Content {
+        case conversation(WitlyAskScope)
+        case creation(WitlyCreation.ID)
+    }
+    
+    let content: Content
+    let assistant: WitlyAssistant
+    let mediaProvider: MediaProviderProtocol?
+    let onClose: () -> Void
+    
+    var body: some View {
+        switch content {
+        case .conversation(let scope):
+            WitlyAskScreen(conversation: assistant.conversation(for: scope), assistant: assistant,
+                           mediaProvider: mediaProvider, onClose: onClose)
+        case .creation(let id):
+            WitlyCreationsScreen(assistant: assistant, openedID: id, onClose: onClose)
+        }
+    }
+}

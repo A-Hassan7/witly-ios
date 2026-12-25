@@ -148,6 +148,82 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_section_title") }
   /// Account management
   internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_title") }
+  /// Back to answer
+  internal static var screenWitlyAskBackToAnswer: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_back_to_answer") }
+  /// Try again in a few seconds. This didn't use any credits.
+  internal static var screenWitlyAskBusyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_busy_message") }
+  /// Witly is busy right now
+  internal static var screenWitlyAskBusyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_busy_title") }
+  /// Copied
+  internal static var screenWitlyAskCopied: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_copied") }
+  /// Did anyone send me an address this week?
+  internal static var screenWitlyAskExampleAddress: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_address") }
+  /// What have %1$@ and I agreed on?
+  internal static func screenWitlyAskExampleAgreed(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_agreed", String(describing: p1))
+  }
+  /// What have we agreed on?
+  internal static var screenWitlyAskExampleAgreedGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_agreed_group") }
+  /// Catch me up on this chat
+  internal static var screenWitlyAskExampleCatchUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_catch_up") }
+  /// What did I say I'd get back to people about?
+  internal static var screenWitlyAskExamplePromise: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_promise") }
+  /// What's happening on Saturday?
+  internal static var screenWitlyAskExampleSaturday: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_saturday") }
+  /// What plans do I have this weekend?
+  internal static var screenWitlyAskExampleWeekend: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_weekend") }
+  /// Something went wrong while looking. Trying again uses more AI credits.
+  internal static var screenWitlyAskFailedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_failed_message") }
+  /// Witly couldn't answer this
+  internal static var screenWitlyAskFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_failed_title") }
+  /// Not available
+  internal static var screenWitlyAskFieldUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_field_unavailable") }
+  /// Witly can read messages sent since you set it up.
+  internal static var screenWitlyAskIntroductionFootnote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_footnote") }
+  /// Answers come from your messages and link to the ones they're based on. Only you can see them.
+  internal static var screenWitlyAskIntroductionMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_message") }
+  /// Ask about any of your chats
+  internal static var screenWitlyAskIntroductionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_title") }
+  /// Ask about this chat
+  internal static var screenWitlyAskIntroductionTitleChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_title_chat") }
+  /// New question
+  internal static var screenWitlyAskNewQuestion: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_new_question") }
+  /// Witly couldn't link this answer to a message, so check before you rely on it.
+  internal static var screenWitlyAskNoSourcesMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_no_sources_message") }
+  /// No messages to point to
+  internal static var screenWitlyAskNoSourcesTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_no_sources_title") }
+  /// Ask about any of your chats
+  internal static var screenWitlyAskPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder") }
+  /// Ask about this chat
+  internal static var screenWitlyAskPlaceholderChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_chat") }
+  /// Ask a follow-up
+  internal static var screenWitlyAskPlaceholderFollowUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_follow_up") }
+  /// Ask
+  internal static var screenWitlyAskSend: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_send") }
+  /// This can take a couple of minutes. You can close this and come back.
+  internal static var screenWitlyAskSlow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_slow") }
+  /// Source %1$d
+  internal static func screenWitlyAskSourceA11y(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_source_a11y", p1)
+  }
+  /// %1$@ in %2$@
+  internal static func screenWitlyAskSourceName(_ p1: Any, _ p2: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_source_name", String(describing: p1), String(describing: p2))
+  }
+  /// Open the chat to see this message
+  internal static var screenWitlyAskSourceUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_source_unavailable") }
+  /// Reading messages
+  internal static var screenWitlyAskStepReading: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_reading") }
+  /// Searched your chats
+  internal static var screenWitlyAskStepSearched: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searched") }
+  /// Searching your chats
+  internal static var screenWitlyAskStepSearching: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searching") }
+  /// Ask Witly
+  internal static var screenWitlyAskTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_title") }
+  /// It isn't switched on for your account. Suggestions still work in every chat.
+  internal static var screenWitlyAskUnavailableMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_unavailable_message") }
+  /// Ask Witly isn't available yet
+  internal static var screenWitlyAskUnavailableTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_unavailable_title") }
   /// This chat is a continuation of another chat
   internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_continuation_message") }
   /// Public chat
@@ -200,6 +276,194 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_reported_and_left") }
   /// Unsupported call. Ask the caller to try again using the latest version of the app.
   internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_unsupported_call") }
+  /// Add photo
+  internal static var screenWitlyCreateAddPhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_add_photo") }
+  /// Send this one when either of them is done.
+  internal static var screenWitlyCreateBusyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_busy_message") }
+  /// Two are already being made
+  internal static var screenWitlyCreateBusyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_busy_title") }
+  /// From photos of you and your friends
+  internal static var screenWitlyCreateCardMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_card_message") }
+  /// Make an image or video
+  internal static var screenWitlyCreateCardTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_card_title") }
+  /// Change
+  internal static var screenWitlyCreateChange: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_change") }
+  /// Change photo
+  internal static var screenWitlyCreateChangePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_change_photo") }
+  /// By making this you agree to
+  internal static var screenWitlyCreateConsent: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent") }
+  /// how photos are used
+  internal static var screenWitlyCreateConsentLink: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent_link") }
+  /// You can make more tomorrow. You can still ask Witly questions.
+  internal static var screenWitlyCreateDailyLimitMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_daily_limit_message") }
+  /// Description
+  internal static var screenWitlyCreateDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_description") }
+  /// What should it look like?
+  internal static var screenWitlyCreateDescriptionPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_description_placeholder") }
+  /// Images and videos are deleted after 7 days.
+  internal static var screenWitlyCreateExpiredMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_expired_message") }
+  /// No longer here
+  internal static var screenWitlyCreateExpiredTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_expired_title") }
+  /// Something went wrong and nothing was made. Your photo and words are still here.
+  internal static var screenWitlyCreateFailedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_failed_message") }
+  /// That didn't work
+  internal static var screenWitlyCreateFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_failed_title") }
+  /// Make it move
+  internal static var screenWitlyCreateIdeaMove: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_move") }
+  /// Bring this photo to life with small, natural movements
+  internal static var screenWitlyCreateIdeaMovePrompt: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_move_prompt") }
+  /// Old painting
+  internal static var screenWitlyCreateIdeaPainting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_painting") }
+  /// Turn this into an old oil painting in a gold frame
+  internal static var screenWitlyCreateIdeaPaintingPrompt: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_painting_prompt") }
+  /// What should Witly make?
+  internal static var screenWitlyCreateIdeaPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_placeholder") }
+  /// In space
+  internal static var screenWitlyCreateIdeaSpace: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_space") }
+  /// Put everyone in space suits, floating with the Earth behind them
+  internal static var screenWitlyCreateIdeaSpacePrompt: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_space_prompt") }
+  /// What to make
+  internal static var screenWitlyCreateKind: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_kind") }
+  /// Image
+  internal static var screenWitlyCreateKindImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_kind_image") }
+  /// Video
+  internal static var screenWitlyCreateKindVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_kind_video") }
+  /// Length
+  internal static var screenWitlyCreateLength: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_length") }
+  /// %1$d seconds
+  internal static func screenWitlyCreateLengthSeconds(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_create_length_seconds", p1)
+  }
+  /// That's all for today
+  internal static var screenWitlyCreateLimitTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_limit_title") }
+  /// Made with AI
+  internal static var screenWitlyCreateMadeWithAi: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_made_with_ai") }
+  /// Make image
+  internal static var screenWitlyCreateMakeImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_make_image") }
+  /// Make something
+  internal static var screenWitlyCreateMakeSomething: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_make_something") }
+  /// Make video
+  internal static var screenWitlyCreateMakeVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_make_video") }
+  /// Making your image
+  internal static var screenWitlyCreateMakingImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_image") }
+  /// Usually under a minute. You can close this and come back.
+  internal static var screenWitlyCreateMakingImageHint: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_image_hint") }
+  /// Making your video
+  internal static var screenWitlyCreateMakingVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_video") }
+  /// Usually about 3 minutes. You can close this and come back.
+  internal static var screenWitlyCreateMakingVideoHint: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_video_hint") }
+  /// Photos are kept for 24 hours. Add it again.
+  internal static var screenWitlyCreatePhotoGone: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_gone") }
+  /// This photo can't be used
+  internal static var screenWitlyCreatePhotoProblemTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_problem_title") }
+  /// That photo is over 20 MB. Choose a smaller one.
+  internal static var screenWitlyCreatePhotoTooLarge: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_too_large") }
+  /// That photo is too long and thin. Crop it and try again.
+  internal static var screenWitlyCreatePhotoTooNarrow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_too_narrow") }
+  /// That photo is too small. Choose a bigger one.
+  internal static var screenWitlyCreatePhotoTooSmall: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_too_small") }
+  /// That file can't be read. Choose another.
+  internal static var screenWitlyCreatePhotoUnreadable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_unreadable") }
+  /// Adults who are happy with it. Witly won't use photos of children.
+  internal static var screenWitlyCreatePhotoUsePeopleMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_people_message") }
+  /// Who can be in them
+  internal static var screenWitlyCreatePhotoUsePeopleTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_people_title") }
+  /// Photos for 24 hours, and what you make for 7 days. You can delete them sooner.
+  internal static var screenWitlyCreatePhotoUseTimeMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_time_message") }
+  /// How long Witly keeps them
+  internal static var screenWitlyCreatePhotoUseTimeTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_time_title") }
+  /// How photos are used
+  internal static var screenWitlyCreatePhotoUseTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_title") }
+  /// Google checks photos and makes images. Kuaishou makes videos. Photos reach them through Replicate.
+  internal static var screenWitlyCreatePhotoUseWhoMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_who_message") }
+  /// Who sees them
+  internal static var screenWitlyCreatePhotoUseWhoTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_who_title") }
+  /// Up to 4 photos
+  internal static var screenWitlyCreatePhotosHintImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photos_hint_image") }
+  /// 1 photo. Videos have sound and take about 3 minutes.
+  internal static var screenWitlyCreatePhotosHintVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photos_hint_video") }
+  /// Tap to see it
+  internal static var screenWitlyCreateReadyAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_action") }
+  /// Your image is ready
+  internal static var screenWitlyCreateReadyImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_image") }
+  /// Your video is ready
+  internal static var screenWitlyCreateReadyVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_video") }
+  /// This could pass for something that really happened. Try something more playful.
+  internal static var screenWitlyCreateRefusedDeceptive: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_deceptive") }
+  /// This could humiliate or upset someone. Try something kinder.
+  internal static var screenWitlyCreateRefusedHarmful: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_harmful") }
+  /// Try another photo or description.
+  internal static var screenWitlyCreateRefusedOther: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_other") }
+  /// Witly doesn't make sexual or revealing pictures of people.
+  internal static var screenWitlyCreateRefusedSexual: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_sexual") }
+  /// Witly can't make this one
+  internal static var screenWitlyCreateRefusedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_title") }
+  /// Someone in the photo may be under 18. Try a photo with only adults in it.
+  internal static var screenWitlyCreateRefusedUnderAge: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_under_age") }
+  /// Remove photo
+  internal static var screenWitlyCreateRemovePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_remove_photo") }
+  /// Witly can't add to your photos. You can allow it in Settings.
+  internal static var screenWitlyCreateSaveNotAllowed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_save_not_allowed") }
+  /// Saved
+  internal static var screenWitlyCreateSaved: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_saved") }
+  /// Send to %1$@
+  internal static func screenWitlyCreateSendTo(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_create_send_to", String(describing: p1))
+  }
+  /// Shape
+  internal static var screenWitlyCreateShape: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_shape") }
+  /// Same as photo
+  internal static var screenWitlyCreateShapeSame: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_shape_same") }
+  /// Square
+  internal static var screenWitlyCreateShapeSquare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_shape_square") }
+  /// This took too long, so Witly stopped. Try again.
+  internal static var screenWitlyCreateTimeoutMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_timeout_message") }
+  /// Create
+  internal static var screenWitlyCreateTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_title") }
+  /// Witly can't make any more today. Try again tomorrow.
+  internal static var screenWitlyCreateTotalLimitMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_total_limit_message") }
+  /// Images and videos can't be made at the moment. Try again later.
+  internal static var screenWitlyCreateUnavailableMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_unavailable_message") }
+  /// Not available right now
+  internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_unavailable_title") }
+  /// Delete this for good?
+  internal static var screenWitlyCreationsDeleteTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_delete_title") }
+  /// Make one
+  internal static var screenWitlyCreationsEmptyAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_empty_action") }
+  /// Images and videos you make stay here for 7 days.
+  internal static var screenWitlyCreationsEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_empty_message") }
+  /// Nothing here yet
+  internal static var screenWitlyCreationsEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_empty_title") }
+  /// Gone %1$@
+  internal static func screenWitlyCreationsGone(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_gone", String(describing: p1))
+  }
+  /// Making image
+  internal static var screenWitlyCreationsMakingImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_making_image") }
+  /// Making video
+  internal static var screenWitlyCreationsMakingVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_making_video") }
+  /// Kept for 7 days. Save the ones you like.
+  internal static var screenWitlyCreationsMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_message") }
+  /// Your creations
+  internal static var screenWitlyCreationsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_title") }
+  /// See credits
+  internal static var screenWitlyCreditsAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_action") }
+  /// Available again on %1$@
+  internal static func screenWitlyCreditsField(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_field", String(describing: p1))
+  }
+  /// You'll get more AI credits on %1$@.
+  internal static func screenWitlyCreditsNearlyUsedUpMessage(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_nearly_used_up_message", String(describing: p1))
+  }
+  /// About one question left
+  internal static var screenWitlyCreditsNearlyUsedUpTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_nearly_used_up_title") }
+  /// You'll get more on %1$@. Suggestions and Ask Witly both use them.
+  internal static func screenWitlyCreditsUsedUpMessage(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_used_up_message", String(describing: p1))
+  }
+  /// You're out of AI credits
+  internal static var screenWitlyCreditsUsedUpTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_used_up_title") }
   /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
   internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_not_sent_message") }
   /// Diagnostics not sent
@@ -414,6 +678,38 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySlackWorkspaceMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_workspace_message") }
   /// Choose a workspace
   internal static var screenWitlySlackWorkspaceTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_workspace_title") }
+  /// Suggest replies
+  internal static var screenWitlySuggestionsAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_action") }
+  /// Back to suggestions for this chat
+  internal static var screenWitlySuggestionsClearRequest: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_clear_request") }
+  /// Get replies that fit this chat, or say below what you want to get across.
+  internal static var screenWitlySuggestionsEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_empty_message") }
+  /// No suggestions yet
+  internal static var screenWitlySuggestionsEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_empty_title") }
+  /// Couldn't get suggestions.
+  internal static var screenWitlySuggestionsFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_failed") }
+  /// Check your connection, then try again.
+  internal static var screenWitlySuggestionsFailedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_failed_message") }
+  /// Couldn't get suggestions
+  internal static var screenWitlySuggestionsFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_failed_title") }
+  /// Puts it in the message field, where you can change it before you send it
+  internal static var screenWitlySuggestionsInsertHint: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_insert_hint") }
+  /// You're out of AI credits until %1$@.
+  internal static func screenWitlySuggestionsOutOfCredits(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_out_of_credits", String(describing: p1))
+  }
+  /// What do you want to say?
+  internal static var screenWitlySuggestionsPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_placeholder") }
+  /// Make new ones
+  internal static var screenWitlySuggestionsRegenerate: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_regenerate") }
+  /// Your draft was replaced.
+  internal static var screenWitlySuggestionsReplaced: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_replaced") }
+  /// Suggestions for
+  internal static var screenWitlySuggestionsRequest: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_request") }
+  /// Suggestions
+  internal static var screenWitlySuggestionsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_title") }
+  /// Undo
+  internal static var screenWitlySuggestionsUndo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_undo") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

@@ -10,21 +10,38 @@ import SwiftUI
 /// button, distinct from the always-visible carousel above the composer. Presented as a native sheet
 /// from `WitlySuggestionsBarContainer` — see `PATCHES.md` for why no new core seam was needed.
 ///
-/// This pass wires up Suggestions (view/regenerate/custom-intent) and Settings (response-style
-/// controls) fully; Ask AI and Wits are placeholder shells (out of scope for this milestone).
+/// Suggestions, Ask Witly and Settings (response-style controls) work; Wits is a placeholder.
 struct WitlyPanelView: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
-    @State private var selectedTab: WitlyPanelTab = .suggestions
+    @State private var detent = PresentationDetent.medium
+    
+    private var conversation: WitlyAskConversation {
+        viewModel.assistant.conversation(for: .room(id: viewModel.roomID))
+    }
     
     var body: some View {
         VStack(spacing: 0) {
             tabStrip
             Divider()
             content
+                .frame(maxHeight: .infinity)
         }
         .background(Color.compound.bgCanvasDefault)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        .onAppear(perform: makeRoom)
+        .onChange(of: viewModel.panelTab) { makeRoom() }
+        .onChange(of: conversation.isEmpty) { makeRoom() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            detent = .large
+        }
+    }
+    
+    /// An answer and its messages need the whole height.
+    private func makeRoom() {
+        if viewModel.panelTab == .askWitly, !conversation.isEmpty {
+            detent = .large
+        }
     }
     
     private var tabStrip: some View {
@@ -38,39 +55,45 @@ struct WitlyPanelView: View {
     
     private func tabButton(_ tab: WitlyPanelTab) -> some View {
         Button {
-            selectedTab = tab
+            viewModel.panelTab = tab
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 16, weight: .semibold))
                 Text(tab.title)
-                    .font(.compound.bodyXS)
+                    .font(viewModel.panelTab == tab ? .compound.bodyXSSemibold : .compound.bodyXS)
             }
-            .foregroundStyle(selectedTab == tab ? WitlyBrand.colorScheme.accent : Color.compound.textSecondary)
+            .foregroundStyle(viewModel.panelTab == tab ? WitlyBrand.colorScheme.accentText : Color.compound.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
+            .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
-                if selectedTab == tab {
+                if viewModel.panelTab == tab {
                     Capsule()
-                        .fill(WitlyBrand.colorScheme.accent)
-                        .frame(height: 2)
-                        .padding(.horizontal, 24)
+                        .fill(WitlyBrand.colorScheme.accentText)
+                        .frame(width: 40, height: 2)
                 }
             }
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selectedTab == tab ? [.isSelected] : [])
+        .accessibilityAddTraits(viewModel.panelTab == tab ? [.isSelected] : [])
     }
     
     @ViewBuilder
     private var content: some View {
-        switch selectedTab {
+        switch viewModel.panelTab {
         case .suggestions:
             WitlyPanelSuggestionsView(viewModel: viewModel)
         case .askAI:
-            WitlyPanelPlaceholderView(title: "Ask AI",
-                                      message: "Ask Witly questions about this chat. Coming soon.",
-                                      systemImage: "bubble.left.and.bubble.right")
+            VStack(alignment: .trailing, spacing: 0) {
+                if !conversation.isEmpty {
+                    WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.startOver)
+                        .padding(.horizontal, 16)
+                        .padding(.top, 10)
+                }
+                WitlyAskView(conversation: conversation, assistant: viewModel.assistant, room: viewModel.room,
+                             mediaProvider: viewModel.mediaProvider)
+            }
         case .wits:
             WitlyPanelPlaceholderView(title: "Wits",
                                       message: "Browse and manage Witly personas. Coming soon.",

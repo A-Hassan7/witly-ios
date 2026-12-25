@@ -34,6 +34,8 @@ enum HomeScreenCoordinatorAction {
     case presentRecoveryKeyScreen
     case presentEncryptionResetScreen
     case presentStartChatScreen
+    // WITLY SEAM (assistant)
+    case presentAskWitly
     case logout
 }
 
@@ -99,6 +101,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     // MARK: - Public
     
     func toPresentable() -> AnyView {
-        AnyView(HomeScreen(context: viewModel.context))
+        // WITLY SEAM (assistant)
+        AnyView(HomeScreen(context: viewModel.context) { [weak self] in self?.actionsSubject.send(.presentAskWitly) })
     }
 }

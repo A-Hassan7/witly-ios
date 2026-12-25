@@ -1,0 +1,366 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// The chat a conversation is about, as its screens name it.
+struct WitlyAskRoom: Equatable {
+    let id: String
+    let name: String
+    let isDirect: Bool
+}
+
+/// A conversation with Ask Witly and its field, for the sheet over the inbox and for the panel in a chat.
+struct WitlyAskView: View {
+    @Bindable var conversation: WitlyAskConversation
+    let assistant: WitlyAssistant
+    var room: WitlyAskRoom?
+    let mediaProvider: MediaProviderProtocol?
+    
+    @State private var createDraft: WitlyCreationDraft?
+    @State private var isPhotoPickerPresented = false
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 20) {
+                        if conversation.isEmpty {
+                            WitlyAskIntroduction(room: room,
+                                                 showsExamples: !isFocused && fieldDisabledReason == nil,
+                                                 showsCreate: room == nil && assistant.creations.isAvailable,
+                                                 onAsk: conversation.ask,
+                                                 onCreate: openCreate)
+                        }
+                        ForEach(conversation.entries) { entry in
+                            entryView(entry)
+                                .id(entry.id)
+                        }
+                        notices
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(16)
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: conversation.entries.last?.id) { _, id in
+                    guard let id else { return }
+                    // The start of an answer stays in view, as long ones are read from there.
+                    withAnimation { proxy.scrollTo(id, anchor: .top) }
+                }
+            }
+            bottomBar
+        }
+        .background(Color.compound.bgCanvasDefault)
+        .witlyPhotoPicker(isPresented: $isPhotoPickerPresented, limit: 1) { data in
+            await conversation.addPhoto(data ?? Data())
+        }
+        .sheet(item: $createDraft) { draft in
+            WitlyCreateScreen(assistant: assistant, recipientName: room?.name, onMade: conversation.add, draft: draft)
+        }
+        .task {
+            assistant.shownScopes.insert(conversation.scope)
+            await assistant.refresh()
+        }
+        .onDisappear { assistant.shownScopes.remove(conversation.scope) }
+    }
+    
+    // MARK: - Conversation
+    
+    @ViewBuilder
+    private func entryView(_ entry: WitlyAskConversation.Entry) -> some View {
+        switch entry.content {
+        case .question(let text, let photo):
+            WitlyAskQuestionView(text: text, photo: photo?.image)
+        case .progress(let steps):
+            WitlyAskProgressView(steps: steps, isSlow: conversation.isSlow)
+        case .answer(let answer):
+            WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider) { source in
+                isFocused = false
+                assistant.open(source, from: conversation.scope)
+            }
+        case .problem(let error):
+            problemCard(error, entryID: entry.id)
+        case .tool(let draft):
+            WitlyCreationToolView(draft: draft, store: assistant.creations, style: .conversation) { creation in
+                conversation.toolMade(creation, in: entry.id)
+            }
+        case .creation(let id, let kind, _):
+            WitlyCreationStatusView(id: id, kind: kind, assistant: assistant, roomID: room?.id ?? conversation.scope.roomID,
+                                    recipientName: room?.name, onOpenTool: conversation.openTool) {
+                conversation.remove(creationID: id)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func problemCard(_ error: WitlyAskError, entryID: WitlyAskConversation.Entry.ID) -> some View {
+        switch error {
+        case .failed:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
+                            actionTitle: L10n.actionTryAgain) { conversation.tryAgain(entryID) }
+        case .busy:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskBusyTitle, message: UntranslatedL10n.screenWitlyAskBusyMessage,
+                            actionTitle: L10n.actionTryAgain) { conversation.tryAgain(entryID) }
+        case .outOfCredits, .unavailable:
+            // Shown below, for as long as it is so.
+            EmptyView()
+        }
+    }
+    
+    @ViewBuilder
+    private var notices: some View {
+        if conversation.isUnavailable {
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskUnavailableTitle, message: UntranslatedL10n.screenWitlyAskUnavailableMessage)
+        } else if assistant.credits.isUsedUp {
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
+                            message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
+                            actionTitle: UntranslatedL10n.screenWitlyCreditsAction) {
+                assistant.actions.send(.showCredits)
+            }
+        } else if assistant.credits.isNearlyUsedUp, !conversation.isAnswering {
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsNearlyUsedUpTitle,
+                            message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage($0) })
+        }
+        if let problem = conversation.photoProblem {
+            WitlyNoticeCard(title: problem.title, message: problem.message)
+        }
+    }
+    
+    // MARK: - Field
+    
+    private var fieldDisabledReason: String? {
+        if conversation.isUnavailable {
+            return UntranslatedL10n.screenWitlyAskFieldUnavailable
+        }
+        // A photo opens the tool, which has its own limit.
+        if assistant.credits.isUsedUp, conversation.photo == nil {
+            return assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsField($0) } ?? UntranslatedL10n.screenWitlyAskFieldUnavailable
+        }
+        return nil
+    }
+    
+    private var placeholder: String {
+        if conversation.photo != nil {
+            return UntranslatedL10n.screenWitlyCreateIdeaPlaceholder
+        }
+        if !conversation.isEmpty {
+            return UntranslatedL10n.screenWitlyAskPlaceholderFollowUp
+        }
+        return room == nil ? UntranslatedL10n.screenWitlyAskPlaceholder : UntranslatedL10n.screenWitlyAskPlaceholderChat
+    }
+    
+    private var bottomBar: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // The card in the introduction says the same with more room.
+            if assistant.creations.isAvailable, room != nil || !conversation.isEmpty {
+                WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateTitle, icon: \.image, action: openCreate)
+                    .padding(.leading, 4)
+            }
+            HStack(alignment: .bottom, spacing: 8) {
+                if assistant.creations.isAvailable {
+                    WitlyRoundButton(icon: \.plus, accessibilityLabel: UntranslatedL10n.screenWitlyCreateAddPhoto) {
+                        isPhotoPickerPresented = true
+                    }
+                    .disabled(conversation.isAnswering)
+                }
+                WitlyMessageField(text: $conversation.text, placeholder: placeholder, disabledReason: fieldDisabledReason,
+                                  isBusy: conversation.isAnswering, hasAttachment: conversation.photo != nil,
+                                  sendLabel: UntranslatedL10n.screenWitlyAskSend, isFocused: $isFocused, onSend: send) {
+                    if let photo = conversation.photo {
+                        Image(uiImage: photo.image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 56, height: 56)
+                            .clipShape(RoundedRectangle(cornerRadius: 10))
+                            .accessibilityLabel(L10n.commonImage)
+                            .overlay(alignment: .topTrailing) {
+                                Button(action: conversation.removePhoto) { WitlyRemoveLabel() }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel(UntranslatedL10n.screenWitlyCreateRemovePhoto)
+                            }
+                    }
+                }
+            }
+        }
+        .padding(.top, 8)
+        .padding(.leading, assistant.creations.isAvailable ? 12 : 16)
+        .padding(.trailing, 12)
+        .padding(.bottom, 10)
+        .background(Color.compound.bgCanvasDefault)
+    }
+    
+    private func send() {
+        isFocused = false
+        conversation.send()
+    }
+    
+    private func openCreate() {
+        isFocused = false
+        createDraft = .init(scope: conversation.scope)
+    }
+}
+
+/// What Ask Witly is for, until something was asked.
+private struct WitlyAskIntroduction: View {
+    let room: WitlyAskRoom?
+    let showsExamples: Bool
+    let showsCreate: Bool
+    let onAsk: (String) -> Void
+    let onCreate: () -> Void
+    
+    private var examples: [String] {
+        guard let room else {
+            return [UntranslatedL10n.screenWitlyAskExampleWeekend,
+                    UntranslatedL10n.screenWitlyAskExampleAddress,
+                    UntranslatedL10n.screenWitlyAskExamplePromise]
+        }
+        return [UntranslatedL10n.screenWitlyAskExampleCatchUp,
+                room.isDirect ? UntranslatedL10n.screenWitlyAskExampleAgreed(room.name) : UntranslatedL10n.screenWitlyAskExampleAgreedGroup,
+                UntranslatedL10n.screenWitlyAskExampleSaturday]
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(room == nil ? UntranslatedL10n.screenWitlyAskIntroductionTitle : UntranslatedL10n.screenWitlyAskIntroductionTitleChat)
+                    .font(.compound.headingSMSemibold)
+                    .foregroundStyle(.compound.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(UntranslatedL10n.screenWitlyAskIntroductionMessage)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+            if showsExamples {
+                VStack(spacing: 8) {
+                    ForEach(examples, id: \.self) { example in
+                        exampleButton(example)
+                    }
+                }
+            }
+            if showsCreate {
+                createCard
+            }
+            Text(UntranslatedL10n.screenWitlyAskIntroductionFootnote)
+                .font(.compound.bodySM)
+                .foregroundStyle(.compound.textSecondary)
+        }
+    }
+    
+    private func exampleButton(_ example: String) -> some View {
+        Button { onAsk(example) } label: {
+            HStack(spacing: 8) {
+                Text(example)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                CompoundIcon(\.arrowUpRight, size: .custom(18), relativeTo: .compound.bodyMD)
+                    .foregroundStyle(WitlyBrand.colorScheme.accentText)
+            }
+            .padding(.vertical, 13)
+            .padding(.leading, 16)
+            .padding(.trailing, 14)
+            .background {
+                RoundedRectangle(cornerRadius: 14)
+                    .strokeBorder(Color.compound.borderInteractiveSecondary)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private var createCard: some View {
+        Button(action: onCreate) {
+            HStack(spacing: 12) {
+                CompoundIcon(\.image, size: .small, relativeTo: .compound.bodyMD)
+                    .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                    .frame(width: 40, height: 40)
+                    .background(WitlyBrand.colorScheme.accentTint, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(UntranslatedL10n.screenWitlyCreateCardTitle)
+                        .font(.compound.bodyMDSemibold)
+                        .foregroundStyle(.compound.textPrimary)
+                    Text(UntranslatedL10n.screenWitlyCreateCardMessage)
+                        .font(.compound.bodySM)
+                        .foregroundStyle(.compound.textSecondary)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                CompoundIcon(\.chevronRight, size: .xSmall, relativeTo: .compound.bodyMD)
+                    .foregroundStyle(.compound.iconSecondary)
+            }
+            .padding(12)
+            .witlySuggestionCardBackground()
+            .contentShape(RoundedRectangle(cornerRadius: 14))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Ask Witly over the inbox, about all chats.
+struct WitlyAskScreen: View {
+    let conversation: WitlyAskConversation
+    let assistant: WitlyAssistant
+    let mediaProvider: MediaProviderProtocol?
+    let onClose: () -> Void
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            WitlySheetHeader(title: UntranslatedL10n.screenWitlyAskTitle, onClose: onClose) {
+                if !conversation.isEmpty {
+                    WitlyRoundButton(icon: \.compose, accessibilityLabel: UntranslatedL10n.screenWitlyAskNewQuestion,
+                                     action: conversation.startOver)
+                }
+            }
+            WitlyAskView(conversation: conversation, assistant: assistant, mediaProvider: mediaProvider)
+        }
+        .background(Color.compound.bgCanvasDefault)
+        .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - Previews
+
+struct WitlyAskView_Previews: PreviewProvider, TestablePreview {
+    static let empty = WitlyAssistant.preview()
+    static let answered = WitlyAssistant.preview(events: [.step(.searching), .step(.reading), .answer(.preview)])
+    static let withoutSources = WitlyAssistant.preview(events: [.answer(.init(text: "I couldn't find anything about that in your chats.", found: false))])
+    static let failed = WitlyAssistant.preview(error: .failed)
+    static let outOfCredits = WitlyAssistant.preview(error: .outOfCredits)
+    static let creating = WitlyAssistant.preview(events: [.answer(.init(text: "Add a photo, and change anything you like.",
+                                                                        create: .init(kind: .image, prompt: "Two friends as astronauts on the moon")))])
+    
+    static var previews: some View {
+        screen(empty)
+            .previewDisplayName("Empty")
+        WitlyAskView(conversation: empty.conversation(for: .room(id: "!sam:example.com")), assistant: empty,
+                     room: .init(id: "!sam:example.com", name: "Sam", isDirect: true), mediaProvider: nil)
+            .previewDisplayName("In a chat")
+        asked(answered, "When does Sam land?")
+            .previewDisplayName("Answer")
+        asked(withoutSources, "What's the wifi password at Priya's?")
+            .previewDisplayName("Answer without sources")
+        asked(failed, "When does Sam land?")
+            .previewDisplayName("Failed")
+        asked(outOfCredits, "When does Sam land?")
+            .previewDisplayName("Out of credits")
+        asked(creating, "Make a picture of us on the moon")
+            .previewDisplayName("Create")
+    }
+    
+    private static func screen(_ assistant: WitlyAssistant) -> some View {
+        WitlyAskScreen(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil) { }
+    }
+    
+    private static func asked(_ assistant: WitlyAssistant, _ question: String) -> some View {
+        let conversation = assistant.conversation(for: .inbox)
+        if conversation.isEmpty {
+            conversation.ask(question)
+        }
+        return screen(assistant)
+    }
+}

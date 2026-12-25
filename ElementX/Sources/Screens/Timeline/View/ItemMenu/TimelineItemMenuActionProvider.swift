@@ -40,6 +40,11 @@ struct TimelineItemMenuActionProvider {
         var actions: [TimelineItemMenuAction] = []
         var secondaryActions: [TimelineItemMenuAction] = []
         
+        // WITLY SEAM (create)
+        if item is ImageRoomTimelineItem, timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
+            actions.append(.makeSomething)
+        }
+        
         if timelineKind == .pinned || timelineKind == .media(.mediaFilesScreen) || timelineKind == .media(.pinnedEventsScreen) {
             actions.append(.viewInRoomTimeline)
         }

@@ -16,11 +16,32 @@ struct WitlySuggestionsBarContainer: View {
     
     var body: some View {
         WitlySuggestionsBarView(state: viewModel.state,
+                                creditsResetDate: viewModel.assistant.credits.resetDateText,
+                                hasReplacedDraft: viewModel.replacedDraft != nil,
                                 onTapSuggestion: viewModel.insertSuggestion,
                                 onRegenerate: viewModel.regenerate,
+                                onUndo: viewModel.undoInsertion,
+                                onOpenCredits: viewModel.openCredits,
                                 onOpenWitly: viewModel.openWitly)
             .sheet(isPresented: $viewModel.isPanelPresented) {
                 WitlyPanelView(viewModel: viewModel)
             }
+            .sheet(item: $viewModel.photoToMakeFrom) { photo in
+                WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
+                                         recipientName: viewModel.room.name, loadPhoto: photo.load)
+            }
+    }
+}
+
+/// The way back to an answer, while the chat shows a message that the answer is based on.
+struct WitlyBackToAnswerContainer: View {
+    let viewModel: WitlyRoomSuggestionsViewModel
+    
+    var body: some View {
+        if viewModel.assistant.openedSource?.roomID == viewModel.roomID {
+            WitlyBackToAnswerButton(action: viewModel.backToAnswer)
+                .padding(.top, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
     }
 }

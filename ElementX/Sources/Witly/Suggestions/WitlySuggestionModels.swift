@@ -28,13 +28,17 @@ nonisolated enum WitlyRoomSuggestionsPhase: Equatable, Sendable {
     case streaming
     /// The generation finished; `suggestions` won't change until the next round.
     case ready
-    /// A retryable failure (network, auth, backend error, or an empty/parse-failed result).
-    case error(message: String)
+    /// Network, auth, backend error, or an empty result. The user can try again.
+    case failed
+    /// Trying again won't help until the allowance is refilled.
+    case outOfCredits
 }
 
 nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var phase: WitlyRoomSuggestionsPhase = .idle
     var suggestions: [WitlySuggestion] = []
+    /// What the user asked these suggestions to say, from the panel. Nil for suggestions about the chat itself.
+    var request: String?
     
     static let idle = WitlyRoomSuggestionsState()
 }

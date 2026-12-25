@@ -30,6 +30,8 @@ struct RoomScreenCoordinatorParameters {
     let composerDraftService: ComposerDraftServiceProtocol
     let timelineControllerFactory: TimelineControllerFactoryProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    // WITLY SEAM (assistant)
+    var witlyAssistant = WitlyAssistant.inert()
 }
 
 enum RoomScreenCoordinatorAction {
@@ -119,12 +121,22 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         witlySuggestionsViewModel = WitlyRoomSuggestionsViewModel(roomID: parameters.roomProxy.id,
                                                                   timelineController: parameters.timelineController,
                                                                   apiClient: AGChatAPIClient(session: WitlySession()),
-                                                                  styleControlsStore: WitlyStyleControlsStore(clientProxy: parameters.userSession.clientProxy))
+                                                                  styleControlsStore: WitlyStyleControlsStore(clientProxy: parameters.userSession.clientProxy),
+                                                                  assistant: parameters.witlyAssistant,
+                                                                  mediaProvider: parameters.userSession.mediaProvider) { [roomProxy = parameters.roomProxy] in
+            let info = roomProxy.infoPublisher.value
+            return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
+        }
         
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.shareText(text) }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in
             composerViewModel?.context.plainComposerText.string ?? ""
         }
+        composerViewModel.context.$viewState
+            .map(\.bindings.plainComposerText.string)
+            .removeDuplicates()
+            .sink { [weak self] text in self?.witlySuggestionsViewModel.composerTextChanged(text) }
+            .store(in: &cancellables)
     }
     
     // MARK: - Public
@@ -185,6 +197,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.presentRoom(roomID: roomID, via: via))
                 case .presentCallScreen(let isVoiceCall):
                     actionsSubject.send(.presentCallScreen(isVoiceCall: isVoiceCall))
+                case .makeSomething(let item): // WITLY SEAM (create)
+                    witlySuggestionsViewModel.makeSomething(from: item)
                 case .viewInRoomTimeline, .displayMediaDetails:
                     fatalError("The action: \(action) should not be sent to this coordinator")
                 }

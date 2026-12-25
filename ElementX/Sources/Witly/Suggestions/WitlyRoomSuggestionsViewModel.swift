@@ -17,24 +17,41 @@ import Foundation
 ///  - **per-room UI state** → `self`, published for the SwiftUI bar to render
 ///
 /// **Hard requirement (this task's spec): a Witly failure must never become a chat failure.** Every
-/// public entry point here is non-throwing; every internal failure funnels into `.error(message)`
-/// and is logged (without message contents) rather than propagated.
+/// public entry point here is non-throwing; every internal failure funnels into `.failed` or
+/// `.outOfCredits` and is logged (without message contents) rather than propagated.
 @MainActor
 final class WitlyRoomSuggestionsViewModel: ObservableObject {
     @Published private(set) var state: WitlyRoomSuggestionsState = .idle
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
-    @Published var isPanelPresented = false
+    @Published var isPanelPresented = false {
+        didSet { assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil }
+    }
+    
+    @Published var panelTab = WitlyPanelTab.suggestions
+    /// A photo in the chat that the user wants to make something from.
+    @Published var photoToMakeFrom: WitlyPhotoInChat? {
+        didSet { assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil }
+    }
+    
+    /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
+    @Published private(set) var replacedDraft: String?
     /// The response-style controls (Boldness/Flirt/…) the active "Me + Wittier" prompt supports,
     /// fetched from `GET /ai/catalog` metadata — entirely backend-owned, never hardcoded here.
     @Published private(set) var styleControls: [WitlyStyleControl] = []
     
     let roomID: String
     let styleControlsStore: WitlyStyleControlsStore
+    let assistant: WitlyAssistant
+    let mediaProvider: MediaProviderProtocol?
+    private let roomInfo: (() -> WitlyAskRoom)?
     private let watcher: WitlyRoomTimelineWatcher
     private let service: WitlySuggestionsService
     private let apiClient: AGChatAPIClient
     private var generationTask: Task<Void, Never>?
     private var styleControlsLoadTask: Task<Void, Never>?
+    private var replacedDraftTask: Task<Void, Never>?
+    /// The suggestion that is in the composer now.
+    private var insertedText: String?
     private var cancellables = Set<AnyCancellable>()
     
     /// Inserts `text` into the room's composer as an editable draft (never sends). Wired by
@@ -47,8 +64,17 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// live composer draft, not just an explicit panel submission). Wired by `RoomScreenCoordinator`.
     var composerDraftTextProvider: (() -> String)?
     
+    /// The chat as the panel names it. Read when needed, as a chat can be renamed.
+    var room: WitlyAskRoom {
+        roomInfo?() ?? .init(id: roomID, name: "", isDirect: false)
+    }
+    
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
-         styleControlsStore: WitlyStyleControlsStore) {
+         styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
+         mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil) {
+        self.assistant = assistant
+        self.mediaProvider = mediaProvider
+        self.roomInfo = roomInfo
         self.roomID = roomID
         self.apiClient = apiClient
         self.styleControlsStore = styleControlsStore
@@ -71,19 +97,36 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         watcher.onShouldGenerate = { [weak self] in
             self?.generate()
         }
+        
+        // Going somewhere from one of Witly's sheets starts with closing it.
+        assistant.actions
+            .sink { [weak self] _ in
+                self?.isPanelPresented = false
+                self?.photoToMakeFrom = nil
+            }
+            .store(in: &cancellables)
     }
     
     func stop() {
+        isPanelPresented = false
+        photoToMakeFrom = nil
+        replacedDraftTask?.cancel()
+        assistant.forgetOpenedSource(in: roomID)
         generationTask?.cancel()
         generationTask = nil
         styleControlsLoadTask?.cancel()
         watcher.stop()
     }
     
-    /// User-initiated regenerate (refresh icon) or retry-from-error. Always allowed, regardless of
+    /// User-initiated regenerate or retry, for the same request if there was one. Always allowed, regardless of
     /// the Smart-timing debounce/cooldown state — those guardrails only gate *automatic* firing.
     func regenerate() {
         WitlyLog.info("suggestions: regenerate requested for room \(roomID)")
+        generate(customIntent: state.request)
+    }
+    
+    /// Goes back from suggestions for a request to suggestions about the chat.
+    func clearRequest() {
         generate()
     }
     
@@ -94,7 +137,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// see `composerDraftTextProvider`).
     func generate(customIntent: String? = nil) {
         generationTask?.cancel()
-        state = WitlyRoomSuggestionsState(phase: .generating, suggestions: [])
+        state = WitlyRoomSuggestionsState(phase: .generating, request: customIntent)
         
         let context = watcher.recentContext()
         let effectiveStyleControls = styleControlsStore.effectiveValues(forRoom: roomID)
@@ -105,46 +148,68 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             do {
                 let stream = try await service.generate(context: context, roomID: roomID, customIntent: draftText,
                                                         styleControls: effectiveStyleControls)
-                var received: [WitlySuggestion] = []
                 for try await event in stream {
                     guard !Task.isCancelled else { return }
-                    switch event {
-                    case .suggestion(let index, let text, let tone):
-                        WitlyLog.verbose("suggestions: received suggestion #\(index) (tone: \(tone ?? "none"))")
-                        received.append(WitlySuggestion(id: index, text: text, tone: tone))
-                        state = WitlyRoomSuggestionsState(phase: .streaming, suggestions: received)
-                    case .done:
-                        WitlyLog.info("suggestions: generation done for room \(roomID) (\(received.count) suggestions)")
-                        if received.isEmpty {
-                            state = WitlyRoomSuggestionsState(phase: .error(message: "No suggestions this time."), suggestions: [])
-                        } else {
-                            state = WitlyRoomSuggestionsState(phase: .ready, suggestions: received)
-                        }
-                    case .serverError(let code, _):
-                        WitlyLog.warning("suggestions: backend reported error (code: \(code))")
-                        state = WitlyRoomSuggestionsState(phase: .error(message: Self.friendlyMessage(for: code)), suggestions: [])
-                    }
+                    received(event)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
                 WitlyLog.warning("suggestions: generation failed: \(type(of: error))")
-                let message =
-                    (error as? AGChatAPIError)?.status == 402
-                        ? "You're out of AI credits for now."
-                        : "Couldn't get suggestions right now."
-                state = WitlyRoomSuggestionsState(phase: .error(message: message), suggestions: [])
+                failed(isOutOfCredits: (error as? AGChatAPIError)?.status == 402)
             }
         }
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
         WitlyLog.info("suggestions: inserted suggestion #\(suggestion.id) into composer")
+        let draft = composerDraftTextProvider?() ?? ""
+        // Trying one suggestion after another keeps the user's own words.
+        let ownDraft = draft == insertedText ? replacedDraft : draft
+        insertedText = suggestion.text
         onInsertSuggestion?(suggestion.text)
+        offerUndo(ownDraft.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 })
+    }
+    
+    func undoInsertion() {
+        guard let replacedDraft else { return }
+        offerUndo(nil)
+        insertedText = nil
+        onInsertSuggestion?(replacedDraft)
+    }
+    
+    /// The composer's text changed. After an edit, or once it was sent, there is nothing left to undo.
+    func composerTextChanged(_ text: String) {
+        guard insertedText != nil, text != insertedText else { return }
+        insertedText = nil
+        offerUndo(nil)
     }
     
     func openWitly() {
         WitlyLog.verbose("suggestions: ✨ button tapped")
         isPanelPresented = true
+    }
+    
+    func openCredits() {
+        assistant.actions.send(.showCredits)
+    }
+    
+    /// Press and hold on a photo in the timeline.
+    func makeSomething(from item: ImageRoomTimelineItem) {
+        photoToMakeFrom = .init(id: item.id.uniqueID.value) { [mediaProvider] in
+            try? await mediaProvider?.loadImageDataFromSource(item.content.imageInfo.source).get()
+        }
+    }
+    
+    /// Goes back from a message in this chat to the answer it belongs to.
+    func backToAnswer() {
+        guard let source = assistant.openedSource else { return }
+        assistant.forgetOpenedSource(in: roomID)
+        if source.scope == .room(id: roomID) {
+            panelTab = .askWitly
+            isPanelPresented = true
+        } else {
+            assistant.actions.send(.showConversation(source.scope))
+        }
     }
     
     // MARK: - Style controls
@@ -201,16 +266,52 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     // MARK: - Private
     
+    private func received(_ event: WitlyAIStreamEvent) {
+        switch event {
+        case .suggestion(let index, let text, let tone):
+            WitlyLog.verbose("suggestions: received suggestion #\(index) (tone: \(tone ?? "none"))")
+            state.phase = .streaming
+            state.suggestions.append(WitlySuggestion(id: index, text: text, tone: tone))
+        case .done:
+            WitlyLog.info("suggestions: generation done for room \(roomID) (\(state.suggestions.count) suggestions)")
+            if state.suggestions.isEmpty {
+                failed(isOutOfCredits: false)
+            } else {
+                state.phase = .ready
+            }
+        case .serverError(let code, _):
+            WitlyLog.warning("suggestions: backend reported error (code: \(code))")
+            failed(isOutOfCredits: code == "credit_exceeded")
+        }
+    }
+    
+    private func failed(isOutOfCredits: Bool) {
+        state = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed, request: state.request)
+        if isOutOfCredits {
+            Task { await assistant.credits.requestWasRefused() }
+        }
+    }
+    
+    private func offerUndo(_ draft: String?) {
+        replacedDraftTask?.cancel()
+        replacedDraft = draft
+        guard draft != nil else { return }
+        replacedDraftTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(8))
+            guard !Task.isCancelled else { return }
+            self?.replacedDraft = nil
+        }
+    }
+    
     private func invalidateForNewMessage() {
         generationTask?.cancel()
         generationTask = nil
         state = .idle
     }
-    
-    /// Never surface raw backend error strings verbatim (they're written for logs/admins, e.g.
-    /// "credit_exceeded" codes) — map to one short, non-technical line.
-    private static func friendlyMessage(for code: String) -> String {
-        code == "credit_exceeded"
-            ? "You're out of AI credits for now." : "Couldn't get suggestions right now."
-    }
+}
+
+/// A photo in the timeline, loaded only once the user asks to make something from it.
+struct WitlyPhotoInChat: Identifiable {
+    let id: String
+    let load: () async -> Data?
 }

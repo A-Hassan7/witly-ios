@@ -22,7 +22,11 @@ struct UserIndicatorPresenter: View {
             if let indicator {
                 switch indicator.type {
                 case .toast:
-                    UserIndicatorToastView(indicator: indicator)
+                    if let witlyReadyToast = indicator.witlyReadyToast { // WITLY SEAM (assistant)
+                        WitlyReadyToastView(toast: witlyReadyToast)
+                    } else {
+                        UserIndicatorToastView(indicator: indicator)
+                    }
                 case .modal:
                     UserIndicatorModalView(indicator: indicator)
                 }

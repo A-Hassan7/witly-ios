@@ -28,6 +28,8 @@ enum TimelineInteractionHandlerAction {
     case viewInRoomTimeline(eventID: String)
     case displayThread(itemID: TimelineItemIdentifier)
     case showTranslation(text: String)
+    // WITLY SEAM (create)
+    case makeSomething(from: ImageRoomTimelineItem)
 }
 
 /// The interaction handler groups logic for dealing with various actions the user can take on a timeline's
@@ -226,6 +228,9 @@ class TimelineInteractionHandler {
             actionsSubject.send(.viewInRoomTimeline(eventID: eventID))
         case .downloadMedia, .selectMessages:
             break // Handled by the media preview screen and the TimelineViewModel respectively.
+        case .makeSomething: // WITLY SEAM (create)
+            guard let imageItem = timelineItem as? ImageRoomTimelineItem else { return }
+            actionsSubject.send(.makeSomething(from: imageItem))
         case .translate:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))

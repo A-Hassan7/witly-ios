@@ -1,0 +1,330 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// Where the user puts together what to make: the kind, the photos and a description.
+struct WitlyCreationToolView: View {
+    enum Style {
+        /// In the Create sheet, with every setting.
+        case sheet
+        /// In a conversation, where the description came from what the user asked for.
+        case conversation
+    }
+    
+    @Bindable var draft: WitlyCreationDraft
+    let store: WitlyCreationStore
+    let style: Style
+    let onMade: (WitlyCreation) -> Void
+    
+    @State private var isPickerPresented = false
+    @State private var isEditingPrompt = false
+    @FocusState private var isPromptFocused: Bool
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            kindPicker
+            photos
+            prompt
+            if style == .sheet {
+                settings
+            }
+            if let problem = draft.problem {
+                problemCard(problem)
+            }
+            VStack(spacing: 10) {
+                WitlyPrimaryButton(title: makeTitle, isBusy: draft.isStarting, action: make)
+                    .disabled(!draft.canMake)
+                WitlyPhotoUseLine()
+            }
+        }
+        .padding(style == .conversation ? 14 : 0)
+        .overlay {
+            if style == .conversation {
+                RoundedRectangle(cornerRadius: 18)
+                    .strokeBorder(Color.compound.borderInteractiveSecondary)
+            }
+        }
+        .disabled(draft.isStarting)
+        .witlyPhotoPicker(isPresented: $isPickerPresented, limit: draft.remainingPhotos) { data in
+            if let data {
+                await draft.addPhoto(data)
+            } else {
+                draft.photoCouldNotBeRead()
+            }
+        }
+        .onAppear {
+            isEditingPrompt = style == .sheet || draft.trimmedPrompt.isEmpty
+            if !store.kinds.isEmpty, !store.kinds.contains(draft.kind) {
+                draft.kind = store.kinds[0]
+            }
+        }
+    }
+    
+    // MARK: - Private
+    
+    @ViewBuilder
+    private var kindPicker: some View {
+        if store.kinds.count > 1 {
+            Picker(UntranslatedL10n.screenWitlyCreateKind, selection: $draft.kind) {
+                Text(UntranslatedL10n.screenWitlyCreateKindImage).tag(WitlyCreationKind.image)
+                Text(UntranslatedL10n.screenWitlyCreateKindVideo).tag(WitlyCreationKind.video)
+            }
+            .pickerStyle(.segmented)
+        }
+    }
+    
+    private var photos: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(draft.usedPhotos) { photo in
+                        thumbnail(photo)
+                    }
+                    if draft.canAddPhoto {
+                        addPhotoButton
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+            Text(draft.kind == .image ? UntranslatedL10n.screenWitlyCreatePhotosHintImage : UntranslatedL10n.screenWitlyCreatePhotosHintVideo)
+                .font(.compound.bodySM)
+                .foregroundStyle(.compound.textSecondary)
+        }
+    }
+    
+    private func thumbnail(_ photo: WitlyCreationPhoto) -> some View {
+        Image(uiImage: photo.image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: 76, height: 104)
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .accessibilityLabel(L10n.commonImage)
+            .overlay(alignment: .topTrailing) {
+                Button { draft.removePhoto(id: photo.id) } label: {
+                    WitlyRemoveLabel()
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(UntranslatedL10n.screenWitlyCreateRemovePhoto)
+            }
+    }
+    
+    private var addPhotoButton: some View {
+        Button { isPickerPresented = true } label: {
+            VStack(spacing: 6) {
+                CompoundIcon(\.plus, size: .small, relativeTo: .compound.bodySM)
+                Text(UntranslatedL10n.screenWitlyCreateAddPhoto)
+                    .font(.compound.bodyXSSemibold)
+                    .multilineTextAlignment(.center)
+            }
+            .foregroundStyle(WitlyBrand.colorScheme.accentText)
+            .frame(width: 76, height: 104)
+            .background {
+                RoundedRectangle(cornerRadius: 12)
+                    .strokeBorder(Color.compound.borderInteractiveSecondary, style: .init(lineWidth: 1, dash: [4, 4]))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private var prompt: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Text(UntranslatedL10n.screenWitlyCreateDescription)
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textSecondary)
+                Spacer()
+                if !isEditingPrompt {
+                    Button(UntranslatedL10n.screenWitlyCreateChange) {
+                        isEditingPrompt = true
+                        isPromptFocused = true
+                    }
+                    .font(.compound.bodySMSemibold)
+                    .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                    .buttonStyle(.plain)
+                }
+            }
+            if isEditingPrompt {
+                TextField(UntranslatedL10n.screenWitlyCreateDescriptionPlaceholder, text: $draft.prompt, axis: .vertical)
+                    .font(.compound.bodyLG)
+                    .foregroundStyle(.compound.textPrimary)
+                    .lineLimit(3...8)
+                    .focused($isPromptFocused)
+                    .accessibilityLabel(UntranslatedL10n.screenWitlyCreateDescription)
+                    .padding(.vertical, 11)
+                    .padding(.horizontal, 14)
+                    .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 14))
+            } else {
+                Text(draft.prompt)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textPrimary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var settings: some View {
+        switch draft.kind {
+        case .image:
+            setting(UntranslatedL10n.screenWitlyCreateShape, value: Self.shapeName(draft.aspectRatio)) {
+                Picker(UntranslatedL10n.screenWitlyCreateShape, selection: $draft.aspectRatio) {
+                    Text(Self.shapeName(nil)).tag(String?.none)
+                    ForEach(WitlyCreationDraft.shapes, id: \.self) { shape in
+                        Text(Self.shapeName(shape)).tag(String?.some(shape))
+                    }
+                }
+            }
+        case .video:
+            let seconds = draft.seconds ?? WitlyCreationDraft.defaultLength
+            setting(UntranslatedL10n.screenWitlyCreateLength, value: UntranslatedL10n.screenWitlyCreateLengthSeconds(seconds)) {
+                Picker(UntranslatedL10n.screenWitlyCreateLength, selection: .init { seconds } set: { draft.seconds = $0 }) {
+                    // What was asked for in words can be another length.
+                    ForEach(Set(WitlyCreationDraft.lengths + [seconds]).sorted(), id: \.self) { length in
+                        Text(UntranslatedL10n.screenWitlyCreateLengthSeconds(length)).tag(length)
+                    }
+                }
+            }
+        }
+    }
+    
+    private func setting(_ title: String, value: String, @ViewBuilder options: () -> some View) -> some View {
+        Menu(content: options) {
+            HStack(spacing: 6) {
+                Text(title)
+                    .foregroundStyle(.compound.textPrimary)
+                Spacer()
+                Text(value)
+                    .foregroundStyle(.compound.textSecondary)
+                CompoundIcon(\.chevronDown, size: .xSmall, relativeTo: .compound.bodyLG)
+                    .foregroundStyle(.compound.iconSecondary)
+            }
+            .font(.compound.bodyLG)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private func problemCard(_ problem: WitlyCreationProblem) -> some View {
+        // The Make button below is the way to try again.
+        WitlyNoticeCard(title: problem.title, message: problem.message)
+    }
+    
+    private var makeTitle: String {
+        draft.kind == .image ? UntranslatedL10n.screenWitlyCreateMakeImage : UntranslatedL10n.screenWitlyCreateMakeVideo
+    }
+    
+    private func make() {
+        isPromptFocused = false
+        Task {
+            if let creation = await draft.make(in: store) {
+                onMade(creation)
+            }
+        }
+    }
+    
+    private static func shapeName(_ aspectRatio: String?) -> String {
+        switch aspectRatio {
+        case .none: UntranslatedL10n.screenWitlyCreateShapeSame
+        case "1:1": UntranslatedL10n.screenWitlyCreateShapeSquare
+        case .some(let ratio): ratio
+        }
+    }
+}
+
+/// The ✕ on a photo.
+struct WitlyRemoveLabel: View {
+    var body: some View {
+        Image(systemName: "xmark")
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 22, height: 22)
+            .background(.black.opacity(0.6), in: Circle())
+            .padding(5)
+            .contentShape(Rectangle().inset(by: -6))
+    }
+}
+
+/// The Create sheet, opened from Ask Witly.
+struct WitlyCreateScreen: View {
+    private enum Page: Hashable {
+        case creations
+        case creation(WitlyCreation.ID)
+    }
+    
+    let assistant: WitlyAssistant
+    /// The name of the chat it was opened in.
+    var recipientName: String?
+    let onMade: (WitlyCreation) -> Void
+    
+    @State var draft: WitlyCreationDraft
+    @State private var path: [Page] = []
+    @Environment(\.dismiss) private var dismiss
+    
+    var body: some View {
+        NavigationStack(path: $path) {
+            VStack(spacing: 0) {
+                WitlySheetHeader(title: UntranslatedL10n.screenWitlyCreateTitle) { dismiss() } trailing: {
+                    WitlyRoundButton(icon: \.grid, accessibilityLabel: UntranslatedL10n.screenWitlyCreationsTitle) {
+                        path.append(.creations)
+                    }
+                }
+                ScrollView {
+                    WitlyCreationToolView(draft: draft, store: assistant.creations, style: .sheet) { creation in
+                        onMade(creation)
+                        dismiss()
+                    }
+                    // A new draft is a new form.
+                    .id(draft.id)
+                    .padding(16)
+                }
+                .scrollDismissesKeyboard(.interactively)
+            }
+            .background(Color.compound.bgCanvasDefault)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .creations:
+                    WitlyCreationsGrid(store: assistant.creations, isBack: true, onClose: { path.removeLast() },
+                                       onOpen: { path.append(.creation($0)) }, onMakeOne: { path = [] })
+                case .creation(let id):
+                    WitlyCreationDetailView(id: id, assistant: assistant, roomID: draft.scope.roomID, recipientName: recipientName,
+                                            onClose: { path.removeLast() }, onOpenTool: openTool)
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
+    }
+    
+    private func openTool(_ draft: WitlyCreationDraft) {
+        self.draft = draft
+        path = []
+    }
+}
+
+// MARK: - Previews
+
+struct WitlyCreationToolView_Previews: PreviewProvider, TestablePreview {
+    static let assistant = WitlyAssistant.preview()
+    
+    static var previews: some View {
+        WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: .init(scope: .inbox))
+            .previewDisplayName("Empty")
+        WitlyCreateScreen(assistant: assistant, onMade: { _ in },
+                          draft: .init(scope: .inbox, prompt: "The two of us as astronauts on the moon", photos: [.preview(.systemTeal), .preview(.systemOrange)]))
+            .previewDisplayName("Image")
+        WitlyCreateScreen(assistant: assistant, onMade: { _ in },
+                          draft: .init(scope: .inbox, kind: .video, prompt: "They laugh and wave at the camera", photos: [.preview(.systemTeal)]))
+            .previewDisplayName("Video")
+        WitlyCreationToolView(draft: .init(scope: .inbox, prompt: "Two friends as astronauts on the moon, Earth in the sky behind them"),
+                              store: assistant.creations, style: .conversation) { _ in }
+            .padding(16)
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("In a conversation")
+    }
+}

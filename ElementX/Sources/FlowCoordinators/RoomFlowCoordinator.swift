@@ -686,7 +686,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                          analytics: flowParameters.analytics,
                                                          composerDraftService: composerDraftService,
                                                          timelineControllerFactory: flowParameters.timelineControllerFactory,
-                                                         userIndicatorController: flowParameters.userIndicatorController)
+                                                         userIndicatorController: flowParameters.userIndicatorController,
+                                                         witlyAssistant: flowParameters.witlyAssistant) // WITLY SEAM (assistant)
         
         let coordinator = RoomScreenCoordinator(parameters: parameters)
         coordinator.actions
