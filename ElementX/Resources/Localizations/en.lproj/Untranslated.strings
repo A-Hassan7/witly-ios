@@ -292,8 +292,8 @@
 "screen_witly_create_make_image" = "Make image";
 "screen_witly_create_make_video" = "Make video";
 "screen_witly_create_consent" = "By making this you agree to";
-"screen_witly_create_consent_link" = "how photos and descriptions are used";
-"screen_witly_create_photo_use_title" = "How photos and descriptions are used";
+"screen_witly_create_consent_link" = "how this is used";
+"screen_witly_create_photo_use_title" = "How this is used";
 "screen_witly_create_photo_use_who_title" = "Who sees them";
 "screen_witly_create_photo_use_who_message" = "Google checks photos and descriptions and makes images. Kuaishou makes videos. Everything reaches them through Replicate.";
 "screen_witly_create_photo_use_time_title" = "How long Witly keeps them";

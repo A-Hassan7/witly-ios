@@ -296,7 +296,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateChangePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_change_photo") }
   /// By making this you agree to
   internal static var screenWitlyCreateConsent: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent") }
-  /// how photos and descriptions are used
+  /// how this is used
   internal static var screenWitlyCreateConsentLink: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent_link") }
   /// You can make more tomorrow. You can still ask Witly questions.
   internal static var screenWitlyCreateDailyLimitMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_daily_limit_message") }
@@ -378,7 +378,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreatePhotoUseTimeMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_time_message") }
   /// How long Witly keeps them
   internal static var screenWitlyCreatePhotoUseTimeTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_time_title") }
-  /// How photos and descriptions are used
+  /// How this is used
   internal static var screenWitlyCreatePhotoUseTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_title") }
   /// Google checks photos and descriptions and makes images. Kuaishou makes videos. Everything reaches them through Replicate.
   internal static var screenWitlyCreatePhotoUseWhoMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_use_who_message") }
