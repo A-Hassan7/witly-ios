@@ -60,9 +60,15 @@ struct WitlyPanelView: View {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 16, weight: .semibold))
+                    // The symbols differ in height, the titles below them line up.
+                    .frame(height: 20)
                 Text(tab.title)
                     .font(viewModel.panelTab == tab ? .compound.bodyXSSemibold : .compound.bodyXS)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
+            // Four titles share the width. As in a tab bar, holding one shows it large instead.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(viewModel.panelTab == tab ? WitlyBrand.colorScheme.accentText : Color.compound.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
@@ -77,6 +83,7 @@ struct WitlyPanelView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(viewModel.panelTab == tab ? [.isSelected] : [])
+        .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.systemImage) }
     }
     
     @ViewBuilder

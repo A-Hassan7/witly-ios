@@ -120,6 +120,8 @@ struct WitlyCreationToolView: View {
                     .font(.compound.bodyXSSemibold)
                     .multilineTextAlignment(.center)
             }
+            // Larger ones don't fit next to a photo.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(WitlyBrand.colorScheme.accentText)
             .frame(width: 76, height: 104)
             .background {

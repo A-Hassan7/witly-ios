@@ -66,6 +66,8 @@ struct WitlyRoundButton: View {
     var body: some View {
         Button(action: action) {
             CompoundIcon(icon, size: .small, relativeTo: .compound.bodyLG)
+                // Larger ones don't fit in the circle.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(.compound.iconPrimary)
                 .frame(width: 44, height: 44)
                 .background(Color.compound.bgSubtleSecondary, in: Circle())
