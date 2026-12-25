@@ -15,11 +15,7 @@ struct WitlyRoomSuggestionsViewModelTests {
     
     init() {
         let composer = composer
-        viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                                  timelineController: TimelineControllerMock(.init()),
-                                                  apiClient: AGChatAPIClient(session: WitlySession()),
-                                                  styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
-                                                  assistant: assistant)
+        viewModel = Self.makeViewModel(assistant: assistant)
         viewModel.composerDraftTextProvider = { composer.text }
         let viewModel = viewModel
         viewModel.onInsertSuggestion = { [weak viewModel] in
@@ -68,6 +64,20 @@ struct WitlyRoomSuggestionsViewModelTests {
     }
     
     @Test
+    func theWayBackOutlivesTheScreenThatASourceInTheSameChatReplaces() {
+        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .room(id: "!a:b"))
+        viewModel.stop()
+        #expect(assistant.openedSource?.roomID == "!a:b")
+    }
+    
+    @Test
+    func leavingTheChatEndsTheWayBack() {
+        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .inbox)
+        Self.makeViewModel(assistant: assistant).stop()
+        #expect(assistant.openedSource == nil)
+    }
+    
+    @Test
     func goingSomewhereClosesThePanel() {
         viewModel.openWitly()
         #expect(assistant.isPanelPresented)
@@ -75,6 +85,14 @@ struct WitlyRoomSuggestionsViewModelTests {
         assistant.actions.send(.showCredits)
         #expect(!viewModel.isPanelPresented)
         #expect(!assistant.isPanelPresented)
+    }
+    
+    private static func makeViewModel(assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {
+        WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                      timelineController: TimelineControllerMock(.init()),
+                                      apiClient: AGChatAPIClient(session: WitlySession()),
+                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                      assistant: assistant)
     }
 }
 

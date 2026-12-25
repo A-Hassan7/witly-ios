@@ -52,6 +52,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private var replacedDraftTask: Task<Void, Never>?
     /// The suggestion that is in the composer now.
     private var insertedText: String?
+    /// Opening a message replaces the chat's screen, also when it is in the same chat. The new one shows the way back.
+    private var isMakingWayForSource = false
     private var cancellables = Set<AnyCancellable>()
     
     /// Inserts `text` into the room's composer as an editable draft (never sends). Wired by
@@ -100,9 +102,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         
         // Going somewhere from one of Witly's sheets starts with closing it.
         assistant.actions
-            .sink { [weak self] _ in
-                self?.isPanelPresented = false
-                self?.photoToMakeFrom = nil
+            .sink { [weak self] action in
+                guard let self else { return }
+                isPanelPresented = false
+                photoToMakeFrom = nil
+                if case .openMessage(roomID, _) = action {
+                    isMakingWayForSource = true
+                }
             }
             .store(in: &cancellables)
     }
@@ -111,7 +117,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isPanelPresented = false
         photoToMakeFrom = nil
         replacedDraftTask?.cancel()
-        assistant.forgetOpenedSource(in: roomID)
+        if !isMakingWayForSource {
+            assistant.forgetOpenedSource(in: roomID)
+        }
         generationTask?.cancel()
         generationTask = nil
         styleControlsLoadTask?.cancel()
