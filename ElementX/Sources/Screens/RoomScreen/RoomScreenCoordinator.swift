@@ -128,7 +128,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
-        witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.shareText(text) }
+        witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in
             composerViewModel?.context.plainComposerText.string ?? ""
         }
@@ -137,10 +137,16 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             .removeDuplicates()
             .sink { [weak self] text in self?.witlySuggestionsViewModel.composerTextChanged(text) }
             .store(in: &cancellables)
+        composerViewModel.context.$viewState
+            .map(\.composerMode.replyEventID)
+            .removeDuplicates()
+            .sink { [weak self] eventID in self?.witlySuggestionsViewModel.composerReplyChanged(eventID: eventID) }
+            .store(in: &cancellables)
     }
     
     // MARK: - Public
     
+    // swiftlint:disable:next function_body_length
     func start() {
         timelineViewModel.actions
             .sink { [weak self] action in
@@ -199,6 +205,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.presentCallScreen(isVoiceCall: isVoiceCall))
                 case .makeSomething(let item): // WITLY SEAM (create)
                     witlySuggestionsViewModel.makeSomething(from: item)
+                case .suggestReply(let eventID): // WITLY SEAM (suggestions)
+                    witlySuggestionsViewModel.suggestReply(toEventID: eventID)
                 case .viewInRoomTimeline, .displayMediaDetails:
                     fatalError("The action: \(action) should not be sent to this coordinator")
                 }
@@ -267,6 +275,17 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     func shareText(_ string: String) {
         composerViewModel.process(timelineAction: .setMode(mode: .default)) // Make sure we're not e.g. replying.
         composerViewModel.process(timelineAction: .setText(plainText: string, htmlText: nil))
+        composerViewModel.process(timelineAction: .setFocus)
+    }
+    
+    // WITLY SEAM (suggestions)
+    private func insertWitlySuggestion(_ text: String) {
+        guard witlySuggestionsViewModel.state.replyTo != nil else {
+            shareText(text)
+            return
+        }
+        // Stays a reply to the message that the suggestion answers.
+        composerViewModel.process(timelineAction: .setText(plainText: text, htmlText: nil))
         composerViewModel.process(timelineAction: .setFocus)
     }
     

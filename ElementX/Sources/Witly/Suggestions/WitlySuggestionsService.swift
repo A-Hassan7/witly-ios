@@ -36,14 +36,18 @@ nonisolated struct WitlySuggestionsService: Sendable {
     ///     sent as `draft_text` — the prompt already treats that variable as "additional evidence of
     ///     what I intend to say" (see `backend/app/ai/seed.py`'s `_ME_WITTIER_USER`), so a typed
     ///     intent and an in-progress composer draft are handled identically server-side.
+    ///   - replyTo: The message that every suggestion has to answer. The context is then only background.
     ///   - styleControls: `{control_id: option_id}` (e.g. `["boldness": "high"]`) for the room's
     ///     effective response-style selections (global default + per-room override already merged
     ///     by the caller). Omitted entirely when empty so the backend's own defaults apply.
-    func generate(context: [WitlyContextMessage], roomID: String, customIntent: String? = nil,
+    func generate(context: [WitlyContextMessage], roomID: String, customIntent: String? = nil, replyTo: WitlyReplyTarget? = nil,
                   styleControls: [String: String] = [:]) async throws -> AsyncThrowingStream<WitlyAIStreamEvent, Error> {
         var variables: [String: Any] = ["messages": context.map(\.jsonObject)]
         if let customIntent, !customIntent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             variables["draft_text"] = customIntent
+        }
+        if let replyTo {
+            variables["reply_to"] = replyTo.jsonObject
         }
         let response = try await apiClient.postSuggestions(feature: Self.feature, variables: variables, roomId: roomID,
                                                            styleControls: styleControls.isEmpty ? nil : styleControls)

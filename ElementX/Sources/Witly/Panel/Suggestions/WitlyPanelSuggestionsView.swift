@@ -34,6 +34,10 @@ struct WitlyPanelSuggestionsView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if let replyTo = viewModel.state.replyTo {
+                        labelledText(UntranslatedL10n.screenWitlySuggestionsReplyingTo, replyTo.body)
+                            .padding(.bottom, 4)
+                    }
                     if let request = viewModel.state.request {
                         requestRow(request)
                     }
@@ -56,10 +60,7 @@ struct WitlyPanelSuggestionsView: View {
     
     private func requestRow(_ request: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(Text(UntranslatedL10n.screenWitlySuggestionsRequest).foregroundStyle(.compound.textSecondary)) \(Text(request).fontWeight(.semibold))")
-                .font(.compound.bodySM)
-                .foregroundStyle(.compound.textPrimary)
-                .lineLimit(2)
+            labelledText(UntranslatedL10n.screenWitlySuggestionsRequest, request)
             Spacer(minLength: 0)
             Button(action: viewModel.clearRequest) {
                 CompoundIcon(\.close, size: .xSmall, relativeTo: .compound.bodySM)
@@ -72,6 +73,13 @@ struct WitlyPanelSuggestionsView: View {
         .padding(.bottom, 4)
     }
     
+    private func labelledText(_ label: String, _ text: String) -> some View {
+        Text("\(Text(label).foregroundStyle(.compound.textSecondary)) \(Text(text).fontWeight(.semibold))")
+            .font(.compound.bodySM)
+            .foregroundStyle(.compound.textPrimary)
+            .lineLimit(2)
+    }
+    
     @ViewBuilder
     private var suggestionsSection: some View {
         switch viewModel.state.phase {
@@ -79,6 +87,9 @@ struct WitlyPanelSuggestionsView: View {
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
                             message: credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
                             actionTitle: UntranslatedL10n.screenWitlyCreditsAction, action: viewModel.openCredits)
+        case .idle where viewModel.state.replyTo != nil:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsEmptyTitle, message: UntranslatedL10n.screenWitlySuggestionsReplyEmptyMessage,
+                            actionTitle: UntranslatedL10n.screenWitlySuggestionsReplyAction, action: viewModel.regenerate)
         case .idle:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsEmptyTitle, message: UntranslatedL10n.screenWitlySuggestionsEmptyMessage,
                             actionTitle: UntranslatedL10n.screenWitlySuggestionsAction, action: viewModel.regenerate)

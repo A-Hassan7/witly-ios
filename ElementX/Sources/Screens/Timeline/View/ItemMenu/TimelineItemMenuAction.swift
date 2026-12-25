@@ -80,6 +80,8 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
     case downloadMedia
     // WITLY SEAM (create)
     case makeSomething
+    // WITLY SEAM (suggestions)
+    case suggestReply
     
     var id: Self {
         self
@@ -88,7 +90,7 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
     /// Whether the item should cancel a reply/edit occurring in the composer.
     var switchToDefaultComposer: Bool {
         switch self {
-        case .reply, .edit, .addCaption, .editCaption, .editPoll:
+        case .reply, .suggestReply, .edit, .addCaption, .editCaption, .editPoll:
             false
         default:
             true
@@ -196,7 +198,9 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
         case .downloadMedia:
             Label(L10n.actionDownload, icon: \.downloadIos)
         case .makeSomething:
-            WitlyMakeSomethingLabel()
+            WitlyMessageMenuLabel(title: UntranslatedL10n.screenWitlyCreateMakeSomething)
+        case .suggestReply:
+            WitlyMessageMenuLabel(title: UntranslatedL10n.screenWitlySuggestionsReplyAction)
         }
     }
 }

@@ -40,6 +40,11 @@ struct TimelineItemMenuActionProvider {
         var actions: [TimelineItemMenuAction] = []
         var secondaryActions: [TimelineItemMenuAction] = []
         
+        // WITLY SEAM (suggestions)
+        if item.canBeRepliedTo, canCurrentUserSendMessage, !item.isOutgoing, !item.body.isEmpty, timelineKind == .live || timelineKind == .detached {
+            actions.append(.suggestReply)
+        }
+        
         // WITLY SEAM (create)
         if item is ImageRoomTimelineItem, timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
             actions.append(.makeSomething)
