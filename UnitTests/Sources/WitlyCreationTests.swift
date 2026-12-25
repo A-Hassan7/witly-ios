@@ -38,7 +38,7 @@ struct WitlyCreationTests {
                       (429, "daily_limit", .dailyLimit),
                       (429, "total_limit", .totalLimit),
                       (503, nil, .unavailable),
-                      (500, nil, .failed)])
+                      (500, nil, .failed)] as [(Int, String?, WitlyCreationProblem)])
     func errorsBecomeProblems(status: Int, code: String?, problem: WitlyCreationProblem) {
         #expect(WitlyCreationProblem(AGChatAPIError(status: status, detail: "", code: code)) == problem)
     }
@@ -127,7 +127,7 @@ struct WitlyCreationTests {
         try original.write(to: file)
         
         let copy = try await WitlyCreationMedia.markedCopy(of: file, kind: .image, label: "Made with AI")
-        let image = try #require(UIImage(contentsOfFile: copy.path()))
+        let image = try #require(UIImage(contentsOfFile: copy.path(percentEncoded: false)))
         #expect(image.size == CGSize(width: 600, height: 800))
         #expect(try Data(contentsOf: copy) != original)
         #expect(try Data(contentsOf: file) == original)

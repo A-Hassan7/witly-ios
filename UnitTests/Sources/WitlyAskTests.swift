@@ -92,7 +92,7 @@ struct WitlyAskTests {
         
         #expect(conversation.entries.count == 2)
         #expect(service.questions.map(\.text) == ["When does Sam land?", "When does Sam land?"])
-        #expect(service.questions.allSatisfy(\.history.isEmpty))
+        #expect(service.questions.map(\.history.isEmpty) == [true, true])
     }
     
     @Test

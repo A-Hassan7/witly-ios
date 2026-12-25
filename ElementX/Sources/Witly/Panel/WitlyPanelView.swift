@@ -84,7 +84,7 @@ struct WitlyPanelView: View {
         switch viewModel.panelTab {
         case .suggestions:
             WitlyPanelSuggestionsView(viewModel: viewModel)
-        case .askAI:
+        case .askWitly:
             VStack(alignment: .trailing, spacing: 0) {
                 if !conversation.isEmpty {
                     WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.startOver)

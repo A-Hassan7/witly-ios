@@ -269,6 +269,10 @@ extension WitlyAskConversation {
 
 extension WitlyAskConversation.Entry {
     var creationID: WitlyCreation.ID? {
-        if case let .creation(id, _, _) = content { id } else { nil }
+        if case let .creation(id, _, _) = content {
+            id
+        } else {
+            nil
+        }
     }
 }

@@ -1615,8 +1615,50 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyAskEntryViews() async throws {
+        for (index, preview) in WitlyAskEntryViews_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyAskView() async throws {
+        for (index, preview) in WitlyAskView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyAuthChoiceCard() async throws {
         for (index, preview) in WitlyAuthChoiceCard_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyControls() async throws {
+        for (index, preview) in WitlyControls_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyCreationToolView() async throws {
+        for (index, preview) in WitlyCreationToolView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyCreationsScreen() async throws {
+        for (index, preview) in WitlyCreationsScreen_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyMakeSomethingScreen() async throws {
+        for (index, preview) in WitlyMakeSomethingScreen_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }
@@ -1650,6 +1692,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyPhotoUseView() async throws {
+        for (index, preview) in WitlyPhotoUseView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyPlatformViews() async throws {
         for (index, preview) in WitlyPlatformViews_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
@@ -1659,6 +1708,13 @@ extension PreviewTests {
     @Test
     func witlyPlatformsScreen() async throws {
         for (index, preview) in WitlyPlatformsScreen_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyReadyToast() async throws {
+        for (index, preview) in WitlyReadyToast_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }
