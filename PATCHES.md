@@ -232,7 +232,13 @@ target's `sources` already includes the whole `Sources` folder recursively).
   and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
   name, so renaming them would add conflicts to every upstream merge. The licence header in `IDETemplateMacros.plist` is unchanged.
 
-**CI SwiftFormat version:** `ci_scripts/ci_common.sh` installs SwiftFormat 0.63.0 instead of Homebrew's latest, because
+**CI unit tests (`.github/workflows/unit-tests.yml`):** changes to Element's workflow. A `code-style` job runs SwiftLint and
+SwiftFormat on Linux first (`ci_scripts/lint_linux.sh`, a new file), so a style error is reported in about a minute instead of after
+waiting for a Mac and compiling. Pushes to `witly` also run the tests and save the compilation cache, which only `develop` did.
+Pull requests that only change Markdown are skipped. The Codecov uploads only run for `element-hq`, because without a token they
+fail an otherwise passing run.
+
+**CI SwiftFormat version:** `ci_scripts/ci_common.sh` and `ci_scripts/lint_linux.sh` install SwiftFormat 0.63.0 instead of Homebrew's latest, because
 0.64 fails the lint on upstream files. Remove the pin when an upstream merge brings in code formatted with a newer version.
 
 ## Module API dependency notes
