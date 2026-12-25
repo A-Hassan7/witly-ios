@@ -98,6 +98,8 @@ struct WitlySuggestionsBarView: View {
     private var regenerateButton: some View {
         Button(action: onRegenerate) {
             CompoundIcon(\.restart, size: .small, relativeTo: .compound.bodySM)
+                // Larger ones don't fit in the circle.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .foregroundStyle(WitlyBrand.colorScheme.accentText)
                 .frame(width: 44, height: 44)
                 .background(WitlyBrand.colorScheme.accentTint, in: Circle())
@@ -130,7 +132,8 @@ private struct WitlySuggestionCard: View {
                 .font(.compound.bodySM)
                 .foregroundStyle(.compound.textPrimary)
                 .multilineTextAlignment(.leading)
-                .lineLimit(3)
+                // More would make the bar taller and move the chat. The whole text is in the composer after a tap.
+                .lineLimit(2)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 // Rigid width BEFORE fixedSize so the height is measured at the exact width the
@@ -144,6 +147,7 @@ private struct WitlySuggestionCard: View {
                 .witlySuggestionCardBackground()
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(suggestion.text)
         .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
     }
 }
