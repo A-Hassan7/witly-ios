@@ -30,6 +30,8 @@ enum TimelineInteractionHandlerAction {
     case showTranslation(text: String)
     // WITLY SEAM (create)
     case makeSomething(from: ImageRoomTimelineItem)
+    // WITLY SEAM (suggestions)
+    case suggestReply(eventID: String)
 }
 
 /// The interaction handler groups logic for dealing with various actions the user can take on a timeline's
@@ -188,13 +190,18 @@ class TimelineInteractionHandler {
             }
         case .redact:
             break // Handled above, before the timeline item is looked up.
-        case .reply:
+        case .reply, .suggestReply:
             guard let eventID = eventTimelineItem.id.eventID else { return }
             
             let replyInfo = buildReplyInfo(for: eventTimelineItem)
             let replyDetails = TimelineItemReplyDetails.loaded(sender: eventTimelineItem.sender, eventID: eventID, eventContent: replyInfo.type)
             
             actionsSubject.send(.composer(action: .setMode(mode: .reply(eventID: eventID, replyDetails: replyDetails, isThread: replyInfo.isThread))))
+            
+            // WITLY SEAM (suggestions)
+            if action == .suggestReply {
+                actionsSubject.send(.suggestReply(eventID: eventID))
+            }
         case .replyInThread:
             actionsSubject.send(.displayThread(itemID: eventTimelineItem.id))
         case .forward(let itemID):

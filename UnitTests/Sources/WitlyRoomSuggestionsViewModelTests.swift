@@ -87,12 +87,57 @@ struct WitlyRoomSuggestionsViewModelTests {
         #expect(!assistant.isPanelPresented)
     }
     
-    private static func makeViewModel(assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {
-        WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                      timelineController: TimelineControllerMock(.init()),
-                                      apiClient: AGChatAPIClient(session: WitlySession()),
-                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
-                                      assistant: assistant)
+    @Test
+    func replyingOffersSuggestionsForThatMessage() {
+        let viewModel = Self.makeViewModel(assistant: assistant, timelineItems: [Self.makeMessage("$1", "Keys?")])
+        viewModel.composerReplyChanged(eventID: "$1")
+        // Nothing is made until the user asks for it.
+        #expect(viewModel.state == .init(replyTo: .init(eventID: "$1", senderID: "@sam:b", body: "Keys?")))
+        
+        viewModel.suggestReply(toEventID: "$1")
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.state.replyTo?.eventID == "$1")
+        
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(viewModel.state == .idle)
+    }
+    
+    @Test
+    func suggestionsAboutTheChatComeBackAfterTheReply() {
+        let viewModel = Self.makeViewModel(assistant: assistant, timelineItems: [Self.makeMessage("$1", "Keys?")])
+        viewModel.generate()
+        viewModel.composerReplyChanged(eventID: "$1")
+        #expect(viewModel.state.phase == .idle)
+        
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(viewModel.state.phase == .generating)
+    }
+    
+    @Test
+    func theUsersOwnMessagesGetNoSuggestedReplies() {
+        let viewModel = Self.makeViewModel(assistant: assistant, timelineItems: [Self.makeMessage("$1", "Keys?", isOutgoing: true)])
+        viewModel.suggestReply(toEventID: "$1")
+        #expect(viewModel.state == .idle)
+    }
+    
+    private static func makeMessage(_ eventID: String, _ body: String, isOutgoing: Bool = false) -> TextRoomTimelineItem {
+        .init(id: .event(uniqueID: .init(eventID), eventOrTransactionID: .eventID(eventID)),
+              timestamp: .mock,
+              isOutgoing: isOutgoing,
+              isEditable: false,
+              canBeRepliedTo: true,
+              sender: .init(id: "@sam:b"),
+              content: .init(body: body))
+    }
+    
+    private static func makeViewModel(assistant: WitlyAssistant, timelineItems: [RoomTimelineItemProtocol] = []) -> WitlyRoomSuggestionsViewModel {
+        let timelineController = TimelineControllerMock(.init())
+        timelineController.timelineItems = timelineItems
+        return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                             timelineController: timelineController,
+                                             apiClient: AGChatAPIClient(session: WitlySession()),
+                                             styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                             assistant: assistant)
     }
 }
 

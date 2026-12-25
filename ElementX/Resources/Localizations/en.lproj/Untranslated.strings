@@ -254,6 +254,8 @@
 "screen_witly_credits_action" = "See credits";
 "screen_witly_suggestions_title" = "Suggestions";
 "screen_witly_suggestions_action" = "Suggest replies";
+"screen_witly_suggestions_reply_action" = "Suggest a reply";
+"screen_witly_suggestions_replying_to" = "Replying to";
 "screen_witly_suggestions_regenerate" = "Make new ones";
 "screen_witly_suggestions_insert_hint" = "Puts it in the message field, where you can change it before you send it";
 "screen_witly_suggestions_replaced" = "Your draft was replaced.";

@@ -31,6 +31,22 @@ struct WitlyPillButton: View {
     }
 }
 
+/// An entry of Witly's own in the menu of a message.
+struct WitlyMessageMenuLabel: View {
+    let title: String
+    
+    var body: some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: "sparkles")
+                // As wide as the icons of the other entries, so that the titles line up.
+                .scaledFrame(size: 24)
+        }
+        .foregroundStyle(WitlyBrand.colorScheme.accentText)
+    }
+}
+
 /// The ✨ mark as a round button: the entry to Witly in a chat and in the inbox.
 struct WitlySparklesLabel: View {
     var body: some View {

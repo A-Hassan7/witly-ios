@@ -34,6 +34,10 @@ struct WitlyPanelSuggestionsView: View {
         VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
+                    if let replyTo = viewModel.state.replyTo {
+                        labelledText(UntranslatedL10n.screenWitlySuggestionsReplyingTo, replyTo.body)
+                            .padding(.bottom, 4)
+                    }
                     if let request = viewModel.state.request {
                         requestRow(request)
                     }
@@ -56,10 +60,7 @@ struct WitlyPanelSuggestionsView: View {
     
     private func requestRow(_ request: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text("\(Text(UntranslatedL10n.screenWitlySuggestionsRequest).foregroundStyle(.compound.textSecondary)) \(Text(request).fontWeight(.semibold))")
-                .font(.compound.bodySM)
-                .foregroundStyle(.compound.textPrimary)
-                .lineLimit(2)
+            labelledText(UntranslatedL10n.screenWitlySuggestionsRequest, request)
             Spacer(minLength: 0)
             Button(action: viewModel.clearRequest) {
                 CompoundIcon(\.close, size: .xSmall, relativeTo: .compound.bodySM)
@@ -70,6 +71,13 @@ struct WitlyPanelSuggestionsView: View {
             .accessibilityLabel(UntranslatedL10n.screenWitlySuggestionsClearRequest)
         }
         .padding(.bottom, 4)
+    }
+    
+    private func labelledText(_ label: String, _ text: String) -> some View {
+        Text("\(Text(label).foregroundStyle(.compound.textSecondary)) \(Text(text).fontWeight(.semibold))")
+            .font(.compound.bodySM)
+            .foregroundStyle(.compound.textPrimary)
+            .lineLimit(2)
     }
     
     @ViewBuilder

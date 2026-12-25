@@ -98,12 +98,22 @@ struct TimelineItemMenuActionProviderTests {
         #expect(!actions.actions.contains(.selectMessages))
     }
     
+    // MARK: - Suggest a reply
+    
+    @Test
+    func suggestReplyIsOnlyForMessagesFromOthersInTheChat() throws {
+        #expect(try #require(makeActions(for: makeTextItem())).actions.contains(.suggestReply))
+        #expect(try #require(makeActions(for: makeTextItem(isOutgoing: true))).actions.contains(.suggestReply) == false)
+        // The bar with the suggestions is only in the chat itself.
+        #expect(try #require(makeActions(for: makeTextItem(), timelineKind: .pinned)).actions.contains(.suggestReply) == false)
+    }
+    
     // MARK: - Helpers
     
-    private func makeTextItem(id: TimelineItemIdentifier = .randomEvent) -> TextRoomTimelineItem {
+    private func makeTextItem(id: TimelineItemIdentifier = .randomEvent, isOutgoing: Bool = false) -> TextRoomTimelineItem {
         .init(id: id,
               timestamp: .mock,
-              isOutgoing: false,
+              isOutgoing: isOutgoing,
               isEditable: false,
               canBeRepliedTo: true,
               sender: .init(id: "@alice:matrix.org"),

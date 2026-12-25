@@ -21,7 +21,15 @@ import Foundation
 /// `.outOfCredits` and is logged (without message contents) rather than propagated.
 @MainActor
 final class WitlyRoomSuggestionsViewModel: ObservableObject {
-    @Published private(set) var state: WitlyRoomSuggestionsState = .idle
+    /// What to show now: suggestions for a message only while the user replies to that message, and suggestions
+    /// about the chat only while they don't.
+    var state: WitlyRoomSuggestionsState {
+        latestRound.replyTo == replyTarget ? latestRound : .init(replyTo: replyTarget)
+    }
+    
+    @Published private var latestRound: WitlyRoomSuggestionsState = .idle
+    /// The message the composer replies to.
+    @Published private var replyTarget: WitlyReplyTarget?
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
     @Published var isPanelPresented = false {
         didSet { assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil }
@@ -97,7 +105,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             self?.invalidateForNewMessage()
         }
         watcher.onShouldGenerate = { [weak self] in
-            self?.generate()
+            // The user is busy with one message, and these would be about the whole chat.
+            guard let self, replyTarget == nil else { return }
+            generate()
         }
         
         // Going somewhere from one of Witly's sheets starts with closing it.
@@ -133,6 +143,24 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         generate(customIntent: state.request)
     }
     
+    /// The composer started, changed or ended a reply.
+    func composerReplyChanged(eventID: String?) {
+        let target = eventID.flatMap(watcher.replyTarget)
+        guard target != replyTarget else { return }
+        if latestRound.replyTo != nil {
+            generationTask?.cancel()
+            latestRound = .idle
+        }
+        replyTarget = target
+    }
+    
+    /// "Suggest a reply" in the menu of a message.
+    func suggestReply(toEventID eventID: String) {
+        composerReplyChanged(eventID: eventID)
+        guard replyTarget != nil else { return }
+        generate()
+    }
+    
     /// Goes back from suggestions for a request to suggestions about the chat.
     func clearRequest() {
         generate()
@@ -145,7 +173,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// see `composerDraftTextProvider`).
     func generate(customIntent: String? = nil) {
         generationTask?.cancel()
-        state = WitlyRoomSuggestionsState(phase: .generating, request: customIntent)
+        let replyTo = replyTarget
+        latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
         
         let context = watcher.recentContext()
         let effectiveStyleControls = styleControlsStore.effectiveValues(forRoom: roomID)
@@ -154,7 +183,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         generationTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             do {
-                let stream = try await service.generate(context: context, roomID: roomID, customIntent: draftText,
+                let stream = try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo,
                                                         styleControls: effectiveStyleControls)
                 for try await event in stream {
                     guard !Task.isCancelled else { return }
@@ -278,14 +307,14 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         switch event {
         case .suggestion(let index, let text, let tone):
             WitlyLog.verbose("suggestions: received suggestion #\(index) (tone: \(tone ?? "none"))")
-            state.phase = .streaming
-            state.suggestions.append(WitlySuggestion(id: index, text: text, tone: tone))
+            latestRound.phase = .streaming
+            latestRound.suggestions.append(WitlySuggestion(id: index, text: text, tone: tone))
         case .done:
-            WitlyLog.info("suggestions: generation done for room \(roomID) (\(state.suggestions.count) suggestions)")
-            if state.suggestions.isEmpty {
+            WitlyLog.info("suggestions: generation done for room \(roomID) (\(latestRound.suggestions.count) suggestions)")
+            if latestRound.suggestions.isEmpty {
                 failed(isOutOfCredits: false)
             } else {
-                state.phase = .ready
+                latestRound.phase = .ready
             }
         case .serverError(let code, _):
             WitlyLog.warning("suggestions: backend reported error (code: \(code))")
@@ -294,7 +323,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func failed(isOutOfCredits: Bool) {
-        state = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed, request: state.request)
+        latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
+                                                request: latestRound.request, replyTo: latestRound.replyTo)
         if isOutOfCredits {
             Task { await assistant.credits.requestWasRefused() }
         }
@@ -312,9 +342,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func invalidateForNewMessage() {
+        // A new message doesn't change which one the user is answering.
+        guard latestRound.replyTo == nil else { return }
         generationTask?.cancel()
         generationTask = nil
-        state = .idle
+        latestRound = .idle
     }
 }
 

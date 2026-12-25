@@ -55,7 +55,8 @@ struct WitlySuggestionsBarView: View {
     private var content: some View {
         switch state.phase {
         case .idle:
-            WitlyPillButton(title: UntranslatedL10n.screenWitlySuggestionsAction, action: onRegenerate)
+            WitlyPillButton(title: state.replyTo == nil ? UntranslatedL10n.screenWitlySuggestionsAction : UntranslatedL10n.screenWitlySuggestionsReplyAction,
+                            action: onRegenerate)
         case .generating, .streaming, .ready:
             cards
         case .failed:
@@ -165,6 +166,8 @@ struct WitlySuggestionsBarView_Previews: PreviewProvider, TestablePreview {
         Group {
             bar(.idle)
                 .previewDisplayName("Idle")
+            bar(.init(replyTo: .init(eventID: "$1", senderID: "@sam:example.com", body: "Did you find my keys?")))
+                .previewDisplayName("Replying")
             bar(.init(phase: .generating))
                 .previewDisplayName("Generating")
             bar(.init(phase: .streaming, suggestions: [sampleSuggestions[0]]))

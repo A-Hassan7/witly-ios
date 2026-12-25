@@ -39,8 +39,21 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var suggestions: [WitlySuggestion] = []
     /// What the user asked these suggestions to say, from the panel. Nil for suggestions about the chat itself.
     var request: String?
+    /// The message these suggestions answer. Nil for suggestions about the chat itself.
+    var replyTo: WitlyReplyTarget?
     
     static let idle = WitlyRoomSuggestionsState()
+}
+
+/// Someone else's message that the user is replying to. Its text is never logged.
+nonisolated struct WitlyReplyTarget: Equatable, Sendable {
+    let eventID: String
+    let senderID: String
+    let body: String
+    
+    var jsonObject: [String: Any] {
+        ["event_id": eventID, "sender_id": senderID, "is_own": false, "body": body]
+    }
 }
 
 /// One recent room message, flattened for the `suggestions/mix` backend contract

@@ -577,6 +577,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.displayThread(itemID: itemID))
                 case .makeSomething(let item): // WITLY SEAM (create)
                     actionsSubject.send(.makeSomething(from: item))
+                case .suggestReply(let eventID): // WITLY SEAM (suggestions)
+                    actionsSubject.send(.suggestReply(eventID: eventID))
                 case .showTranslation(let text):
                     self.state.bindings.textToBeTranslated = text
                     self.state.bindings.showTranslation = true
