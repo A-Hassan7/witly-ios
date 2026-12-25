@@ -46,10 +46,15 @@ struct WitlyAskView: View {
                     .padding(16)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: conversation.entries.last?.id) { _, id in
-                    guard let id else { return }
-                    // The start of an answer stays in view, as long ones are read from there.
-                    withAnimation { proxy.scrollTo(id, anchor: .top) }
+                // A conversation that is opened again shows its latest answer.
+                .onAppear { showLatest(proxy) }
+                .onChange(of: conversation.entries.last?.id) {
+                    withAnimation { showLatest(proxy) }
+                }
+                .onChange(of: conversation.isAnswering) { _, isAnswering in
+                    // An answer takes the place of its steps, and is longer than them.
+                    guard !isAnswering else { return }
+                    withAnimation { showLatest(proxy) }
                 }
             }
             bottomBar
@@ -69,6 +74,12 @@ struct WitlyAskView: View {
     }
     
     // MARK: - Conversation
+    
+    /// The start of an answer stays in view, as long ones are read from there.
+    private func showLatest(_ proxy: ScrollViewProxy) {
+        guard let id = conversation.entries.last?.id else { return }
+        proxy.scrollTo(id, anchor: .top)
+    }
     
     @ViewBuilder
     private func entryView(_ entry: WitlyAskConversation.Entry) -> some View {
