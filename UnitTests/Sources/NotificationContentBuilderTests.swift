@@ -12,14 +12,11 @@ import MatrixRustSDKMocks
 import Testing
 import UserNotifications
 
-nonisolated struct NotificationContentBuilderTests {
+struct NotificationContentBuilderTests {
     var notificationContentBuilder: NotificationContentBuilder
     var mediaProvider: MediaProviderMock
-    var notificationContent: UNMutableNotificationContent
     
-    @MainActor
     init() {
-        notificationContent = .init()
         let stringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder()),
                                                           style: .plain)
         mediaProvider = MediaProviderMock(.init())
@@ -29,7 +26,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func dmMessageNotification() async {
+    func dmMessageNotification() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -56,7 +54,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func dmMessageNotificationWithMention() async {
+    func dmMessageNotificationWithMention() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -85,7 +84,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func dmMessageNotificationWithThread() async {
+    func dmMessageNotificationWithThread() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -114,7 +114,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func dmMessageNotificationWithThreadAndMention() async {
+    func dmMessageNotificationWithThreadAndMention() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!test:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -143,7 +144,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func roomMessageNotification() async {
+    func roomMessageNotification() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -170,7 +172,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func roomMessageNotificationWithMention() async {
+    func roomMessageNotificationWithMention() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -197,7 +200,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func roomMessageNotificationWithThread() async {
+    func roomMessageNotificationWithThread() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",
@@ -224,7 +228,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func liveLocationStartNotification() async {
+    func liveLocationStartNotification() async {
+        var notificationContent = UNMutableNotificationContent()
         let event = TimelineEventSDKMock()
         event.eventIdReturnValue = UUID().uuidString
         event.contentReturnValue = .state(content: .beaconInfo)
@@ -251,7 +256,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func otherStateEventNotification() async {
+    func otherStateEventNotification() async {
+        var notificationContent = UNMutableNotificationContent()
         let event = TimelineEventSDKMock()
         event.eventIdReturnValue = UUID().uuidString
         event.contentReturnValue = .state(content: .roomName)
@@ -274,7 +280,8 @@ nonisolated struct NotificationContentBuilderTests {
     }
     
     @Test
-    mutating func roomMessageNotificationWithThreadAndMention() async {
+    func roomMessageNotificationWithThreadAndMention() async {
+        var notificationContent = UNMutableNotificationContent()
         let notificationItem = NotificationItemProxyMock(.init(roomID: "!testroom:matrix.org",
                                                                receiverID: "@bob:matrix.org",
                                                                senderDisplayName: "Alice",

@@ -44,19 +44,24 @@ nonisolated enum WitlyInstallationSessionError: Error, Sendable {
 @MainActor
 struct WitlyInstallationSessionProvisioning {
     typealias SessionRequest = (WitlyInstallationSecret) async throws -> InstallationSessionResponse
+    typealias SessionEnd = (WitlyInstallationMatrixCredentials) async -> Void
     
     private let requestSession: SessionRequest
+    private let endSession: SessionEnd
     private let credentialStore: WitlyInstallationCredentialStore
     private let cryptoIdentityStore: WitlyCryptoIdentityStore
     
     init(api: AGChatAPIClient) {
-        self.init(requestSession: { try await api.createInstallationSession(installationSecret: $0) })
+        self.init(requestSession: { try await api.createInstallationSession(installationSecret: $0) },
+                  endSession: Self.logOut)
     }
     
     init(requestSession: @escaping SessionRequest,
+         endSession: @escaping SessionEnd,
          credentialStore: WitlyInstallationCredentialStore = WitlyInstallationCredentialStore(),
          cryptoIdentityStore: WitlyCryptoIdentityStore = WitlyCryptoIdentityStore()) {
         self.requestSession = requestSession
+        self.endSession = endSession
         self.credentialStore = credentialStore
         self.cryptoIdentityStore = cryptoIdentityStore
     }
@@ -80,10 +85,34 @@ struct WitlyInstallationSessionProvisioning {
             WitlyLog.error("Installation secret could not be replaced")
             throw WitlyInstallationSessionError.requestFailed
         }
+        
+        // Issuing the first session brought the old device back. It can never be verified again, so leaving
+        // it on the account makes the SDK refuse to send until the user accepts an unverified device.
+        await endSession(credentials)
         return renewed
     }
     
     // MARK: - Private
+    
+    /// Best effort: a failure leaves an unused device behind but must not block signing in.
+    private static func logOut(_ credentials: WitlyInstallationMatrixCredentials) async {
+        guard let url = URL(string: credentials.homeserverURL)?.appending(path: "_matrix/client/v3/logout") else {
+            return
+        }
+        
+        var request = URLRequest(url: url, timeoutInterval: 10)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = Data("{}".utf8)
+        
+        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+        if response?.statusCode == 200 {
+            WitlyLog.info("Removed the replaced device \(credentials.deviceID)")
+        } else {
+            WitlyLog.error("Failed removing the replaced device \(credentials.deviceID)")
+        }
+    }
     
     private func issueSession(supabaseUserID: String) async throws -> WitlyInstallationMatrixCredentials {
         let secret = try credentialStore.secret(forSupabaseUserID: supabaseUserID)

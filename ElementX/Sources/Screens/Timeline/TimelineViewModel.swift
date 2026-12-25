@@ -47,6 +47,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private var paginateBackwardsTask: Task<Void, Never>?
     private var paginateForwardsTask: Task<Void, Never>?
     
+    /// Messages already resent for the Witly AI device, so that a repeated failure is shown instead of retried forever.
+    private var witlyResentItemIDs = Set<TimelineItemIdentifier>()
+    
     init(roomProxy: JoinedRoomProxyProtocol,
          focussedEventID: String? = nil,
          timelineController: TimelineControllerProtocol,
@@ -490,6 +493,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 case .updatedTimelineItems(let updatedItems, let isSwitchingTimelines):
                     buildTimelineViews(timelineItems: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
                     reconcileSelection(with: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
+                    witlyAcceptAIDevice(for: updatedItems)
                     
                     if !updatedItems.isEmpty {
                         analyticsService.signpost.finishTransaction(.openRoom)
@@ -802,6 +806,24 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                     isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: state.members.keys))?
                 .message {
             displayAlert(.encryptionAuthenticity(authenticityMessage))
+        }
+    }
+    
+    private func witlyAcceptAIDevice(for timelineItems: [RoomTimelineItemProtocol]) {
+        for case let item as EventBasedTimelineItemProtocol in timelineItems {
+            guard case .sendingFailed(.verifiedUser(let failure)) = item.properties.deliveryStatus,
+                  let devices = failure.witlyAIDevices(ownUserID: roomProxy.ownUserID),
+                  let sendHandle = timelineController.sendHandle(for: item.id),
+                  witlyResentItemIDs.insert(item.id).inserted else {
+                continue
+            }
+            
+            MXLog.info("Accepting the Witly AI device and resending \(item.id)")
+            Task { [roomProxy] in
+                if case .failure(let error) = await roomProxy.ignoreDeviceTrustAndResend(devices: devices, sendHandle: sendHandle) {
+                    MXLog.error("Failed accepting the Witly AI device: \(error)")
+                }
+            }
         }
     }
     
