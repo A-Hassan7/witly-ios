@@ -87,6 +87,9 @@ struct WitlyPanelSuggestionsView: View {
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
                             message: credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
                             actionTitle: UntranslatedL10n.screenWitlyCreditsAction, action: viewModel.openCredits)
+        case .idle where viewModel.state.replyTo != nil:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsEmptyTitle, message: UntranslatedL10n.screenWitlySuggestionsReplyEmptyMessage,
+                            actionTitle: UntranslatedL10n.screenWitlySuggestionsReplyAction, action: viewModel.regenerate)
         case .idle:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsEmptyTitle, message: UntranslatedL10n.screenWitlySuggestionsEmptyMessage,
                             actionTitle: UntranslatedL10n.screenWitlySuggestionsAction, action: viewModel.regenerate)

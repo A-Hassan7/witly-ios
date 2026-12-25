@@ -708,6 +708,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySuggestionsReplaced: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_replaced") }
   /// Suggest a reply
   internal static var screenWitlySuggestionsReplyAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_reply_action") }
+  /// Get replies to this message, or say below what you want to get across.
+  internal static var screenWitlySuggestionsReplyEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_reply_empty_message") }
   /// Replying to
   internal static var screenWitlySuggestionsReplyingTo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_replying_to") }
   /// Suggestions for
