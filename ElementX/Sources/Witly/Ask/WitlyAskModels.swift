@@ -1,0 +1,168 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+/// Where a conversation with Ask Witly takes place. Each place has its own conversation.
+nonisolated enum WitlyAskScope: Hashable, Sendable {
+    case inbox
+    case room(id: String)
+    
+    var roomID: String? {
+        switch self {
+        case .inbox: nil
+        case .room(let id): id
+        }
+    }
+}
+
+/// A message an answer is based on.
+nonisolated struct WitlyAskSource: Equatable, Sendable, Decodable, Identifiable {
+    /// The number the answer's text refers to it with: `[1]`.
+    let number: Int
+    let roomID: String
+    let eventID: String
+    
+    var id: Int {
+        number
+    }
+    
+    enum CodingKeys: String, CodingKey {
+        case number
+        case roomID = "room_id"
+        case eventID = "event_id"
+    }
+}
+
+/// An image or video that the user asked for in words. Nothing has been made yet.
+nonisolated struct WitlyCreationRequest: Equatable, Sendable, Decodable {
+    let kind: WitlyCreationKind
+    let prompt: String
+    var aspectRatio: String?
+    var seconds: Int?
+    /// It is about the last thing made in this conversation, so its photo is filled in.
+    var fromLast = false
+    
+    enum CodingKeys: String, CodingKey {
+        case kind, prompt, seconds
+        case aspectRatio = "aspect_ratio"
+        case fromLast = "from_last"
+    }
+}
+
+nonisolated extension WitlyCreationRequest {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try container.decode(WitlyCreationKind.self, forKey: .kind)
+        prompt = try container.decode(String.self, forKey: .prompt)
+        aspectRatio = try container.decodeIfPresent(String.self, forKey: .aspectRatio)
+        seconds = try container.decodeIfPresent(Int.self, forKey: .seconds)
+        fromLast = try container.decodeIfPresent(Bool.self, forKey: .fromLast) ?? false
+    }
+}
+
+nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
+    let text: String
+    var sources: [WitlyAskSource] = []
+    /// False when the answer isn't in the user's chats, or they couldn't be read.
+    var found = true
+    var create: WitlyCreationRequest?
+    
+    enum CodingKeys: String, CodingKey {
+        case text, sources, found, create
+    }
+    
+    /// The text without its source numbers, as it is copied.
+    var textWithoutNumbers: String {
+        text.replacing(#/ ?\[\d+\]/#, with: "")
+    }
+}
+
+nonisolated extension WitlyAskAnswer {
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        sources = try container.decodeIfPresent([WitlyAskSource].self, forKey: .sources) ?? []
+        found = try container.decodeIfPresent(Bool.self, forKey: .found) ?? true
+        // A kind this app doesn't know leaves the text, which still makes sense.
+        create = try? container.decodeIfPresent(WitlyCreationRequest.self, forKey: .create)
+    }
+}
+
+nonisolated enum WitlyAskStep: String, Sendable, Decodable {
+    case searching
+    case reading
+}
+
+nonisolated enum WitlyAskEvent: Equatable, Sendable {
+    case step(WitlyAskStep)
+    case answer(WitlyAskAnswer)
+    
+    /// Returns nil for an event this app doesn't know. Throws for an answer it can't read and for `error`.
+    init?(_ event: WitlyAIRawStreamEvent) throws {
+        switch event.name {
+        case "step":
+            guard let step = try? JSONDecoder().decode(StepPayload.self, from: event.data) else { return nil }
+            self = .step(step.kind)
+        case "answer":
+            self = try .answer(JSONDecoder().decode(WitlyAskAnswer.self, from: event.data))
+        case "error":
+            throw WitlyAskError.failed
+        default:
+            return nil
+        }
+    }
+    
+    private struct StepPayload: Decodable {
+        let kind: WitlyAskStep
+    }
+}
+
+nonisolated enum WitlyAskError: Error, Equatable {
+    case failed
+    case busy
+    case outOfCredits
+    /// Ask Witly isn't switched on for this account.
+    case unavailable
+}
+
+/// One earlier message of the conversation, as the backend wants it.
+nonisolated struct WitlyAskTurn: Equatable, Sendable {
+    nonisolated struct Creation: Equatable, Sendable {
+        let kind: WitlyCreationKind
+        let prompt: String
+        let made: Bool
+    }
+    
+    enum Role: String {
+        case user
+        case witly
+    }
+    
+    let role: Role
+    var text: String?
+    var creation: Creation?
+    
+    var jsonObject: [String: Any] {
+        var object: [String: Any] = ["role": role.rawValue]
+        if let text {
+            object["text"] = String(text.prefix(4000))
+        }
+        if let creation {
+            object["create"] = ["kind": creation.kind.rawValue, "prompt": creation.prompt, "made": creation.made] as [String: Any]
+        }
+        return object
+    }
+}
+
+/// The message behind a source, read from the user's own chats on this device.
+struct WitlyAskSourcePreview: Equatable {
+    /// "Sam", or "Priya in Lisbon trip" for a group.
+    let name: String
+    let avatar: RoomAvatar
+    var platform = WitlyPlatformIdentity.unknown
+    let date: Date
+    let text: String
+}

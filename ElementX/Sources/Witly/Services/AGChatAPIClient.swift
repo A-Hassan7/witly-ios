@@ -35,7 +35,8 @@ nonisolated struct ProvisionStatusResponse: Sendable, Codable {
 nonisolated struct AGChatAPIError: Error, Sendable {
     let status: Int
     let detail: String
-    /// The bridge's own error code on a failed bridge login call (e.g. a security checkpoint); `nil` otherwise.
+    /// The bridge's own error code on a failed bridge login call (e.g. a security checkpoint), or the reason
+    /// an AI request was turned down (`detail.code`); `nil` otherwise.
     var code: String?
 }
 
@@ -133,10 +134,15 @@ nonisolated struct WitlyCatalogPrompt: Sendable, Codable {
 nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
     let tokensRemaining: Int?
     let tokensAllocated: Int?
+    /// When the allowance was last refilled, and how often it is: "month" or "day".
+    var lastResetAt: Date?
+    var resetPeriod: String?
     
     enum CodingKeys: String, CodingKey {
         case tokensRemaining = "tokens_remaining"
         case tokensAllocated = "tokens_allocated"
+        case lastResetAt = "last_reset_at"
+        case resetPeriod = "reset_period"
     }
 }
 
@@ -473,7 +479,7 @@ nonisolated struct AGChatAPIClient: Sendable {
     }
     
     /// A server-provided ID as one path segment: it can never add segments or break the URL.
-    private static func pathComponent(_ value: String) -> String {
+    static func pathComponent(_ value: String) -> String {
         value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? ""
     }
     
@@ -488,9 +494,9 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     // MARK: - Request helper
     
-    private func request<T: Decodable>(_ path: String, method: String, body: [String: Any]? = nil,
-                                       headers: [String: String] = [:],
-                                       timeout: TimeInterval = 30) async throws -> T {
+    func request<T: Decodable>(_ path: String, method: String, body: [String: Any]? = nil,
+                               headers: [String: String] = [:],
+                               timeout: TimeInterval = 30) async throws -> T {
         let (data, statusCode) = try await send(path, method: method, body: body, headers: headers, timeout: timeout)
         if statusCode == 204 || data.isEmpty {
             return try Self.jsonDecoder.decode(T.self, from: Data("{}".utf8))
@@ -499,9 +505,10 @@ nonisolated struct AGChatAPIClient: Sendable {
     }
     
     /// Performs an authenticated request and returns the raw body with its (2xx) status code.
-    private func send(_ path: String, method: String, body: [String: Any]? = nil,
-                      headers: [String: String] = [:],
-                      timeout: TimeInterval = 30, retried: Bool = false) async throws -> (Data, Int) {
+    /// `rawBody` is sent as it is, with the `Content-Type` from `headers`.
+    func send(_ path: String, method: String, body: [String: Any]? = nil, rawBody: Data? = nil,
+              headers: [String: String] = [:],
+              timeout: TimeInterval = 30, retried: Bool = false) async throws -> (Data, Int) {
         let token = try await session.validToken()
         
         var request = URLRequest(url: URL(string: baseURL + path)!)
@@ -514,6 +521,8 @@ nonisolated struct AGChatAPIClient: Sendable {
         }
         if let body {
             request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        } else if let rawBody {
+            request.httpBody = rawBody
         }
         
         // Never logs the token/body — only method + path, so this is safe at .info (visible by default).
@@ -538,7 +547,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         if http.statusCode == 401, !retried {
             WitlyLog.warning("401 on \(loggedPath) — refreshing token and retrying")
             _ = try await session.forceRefresh()
-            return try await send(path, method: method, body: body, headers: headers, timeout: timeout, retried: true)
+            return try await send(path, method: method, body: body, rawBody: rawBody, headers: headers, timeout: timeout, retried: true)
         }
         
         guard (200..<300).contains(http.statusCode) else {
@@ -558,8 +567,9 @@ nonisolated struct AGChatAPIClient: Sendable {
     
     /// The backend emits naive (no timezone suffix) UTC timestamps, e.g. `remote_state_checked_at`
     /// (Python's `datetime.isoformat()`), which Foundation's default/`.iso8601` strategies can't
-    /// parse (they require a timezone). Try with-fractional-seconds first, then without.
-    private static let jsonDecoder: JSONDecoder = {
+    /// parse (they require a timezone). Try with-fractional-seconds first, then without. Others do have
+    /// one, e.g. `last_reset_at`, so those are tried after that.
+    static let jsonDecoder: JSONDecoder = {
         let decoder = JSONDecoder()
         let withFractional = DateFormatter()
         withFractional.locale = Locale(identifier: "en_US_POSIX")
@@ -574,7 +584,9 @@ nonisolated struct AGChatAPIClient: Sendable {
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let string = try container.decode(String.self)
-            if let date = withFractional.date(from: string) ?? withoutFractional.date(from: string) {
+            if let date = withFractional.date(from: string) ?? withoutFractional.date(from: string)
+                ?? (try? Date(string, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+                ?? (try? Date(string, strategy: .iso8601)) {
                 return date
             }
             throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unrecognised date format: \(string)")
@@ -583,16 +595,13 @@ nonisolated struct AGChatAPIClient: Sendable {
     }()
     
     private func extractCode(_ data: Data) -> String? {
-        (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["code"] as? String
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return object["code"] as? String ?? (object["detail"] as? [String: Any])?["code"] as? String
     }
     
     private func extractDetail(_ data: Data, fallback: String) -> String {
-        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let detail = object["detail"] as? String
-        else {
-            return fallback
-        }
-        return detail
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return fallback }
+        return object["detail"] as? String ?? (object["detail"] as? [String: Any])?["message"] as? String ?? fallback
     }
 }
 

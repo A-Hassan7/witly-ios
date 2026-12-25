@@ -62,6 +62,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
 }
 
 private func step(_ json: String) -> LoginStep {
+    // swiftlint:disable:next force_try
     try! JSONDecoder().decode(LoginStep.self, from: Data(json.utf8))
 }
 
@@ -685,6 +686,7 @@ private func slackCaptchaStep(_ mutate: (inout [String: Any]) -> Void = { _ in }
     if let loginID {
         json["login_id"] = loginID
     }
+    // swiftlint:disable:next force_try
     return try! JSONDecoder().decode(LoginStep.self, from: JSONSerialization.data(withJSONObject: json))
 }
 

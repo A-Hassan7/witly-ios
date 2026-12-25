@@ -14,167 +14,132 @@ import SwiftUI
 /// Per product-spec §7.1 / DRIVE-C4: suggestion text is the focus. No model names, confidence scores,
 /// technical metadata, or large persona/source labels are ever shown here.
 struct WitlySuggestionsBarView: View {
+    /// The bar keeps its height whatever it shows, so that the messages above it don't move.
+    static let minHeight: CGFloat = 66
+    static let cardWidth: CGFloat = 220
+    static let cardHeight: CGFloat = 54
+    
     let state: WitlyRoomSuggestionsState
+    /// "1 January", when the user's AI credits are refilled.
+    var creditsResetDate: String?
+    /// A suggestion just took the place of what the user had written.
+    var hasReplacedDraft = false
     /// Tapping a card inserts it into the composer as an editable draft — never sends.
     let onTapSuggestion: (WitlySuggestion) -> Void
     let onRegenerate: () -> Void
-    /// The ✨ button: opens the deeper Witly surface. Conceptually distinct from regenerate — see
-    /// `WitlyRoomSuggestionsViewModel.onOpenWitly`.
+    var onUndo: () -> Void = { }
+    var onOpenCredits: () -> Void = { }
+    /// The ✨ button: opens the deeper Witly surface.
     let onOpenWitly: () -> Void
     
-    /// The bar's own width, used to cap each card at 40% of it so medium-length replies stay
-    /// readable without the carousel becoming a full-width panel. Seeded with a plausible
-    /// pre-layout guess so cards don't flash oversized before the first `readWidth` measurement.
-    @State private var availableWidth: CGFloat = 320
-    
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            witlyButton
+        HStack(alignment: .center, spacing: 10) {
+            Button(action: onOpenWitly) { WitlySparklesLabel() }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Witly")
             
-            switch state.phase {
-            case .idle:
-                suggestButton
-            case .generating:
-                generatingContent
-            case .streaming, .ready:
-                suggestionsContent
-            case .error(let message):
-                errorContent(message)
+            if hasReplacedDraft {
+                message(UntranslatedL10n.screenWitlySuggestionsReplaced, action: UntranslatedL10n.screenWitlySuggestionsUndo, perform: onUndo)
+            } else {
+                content
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .readWidth($availableWidth)
+        .padding(.leading, 12)
+        .frame(maxWidth: .infinity, minHeight: Self.minHeight, alignment: .leading)
         .background(Color.compound.bgCanvasDefault)
         .animation(.default, value: state)
+        .animation(.default, value: hasReplacedDraft)
     }
     
-    private var witlyButton: some View {
-        Button(action: onOpenWitly) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(WitlyBrand.colorScheme.accent)
-                .frame(width: 32, height: 32)
-                .background(WitlyBrand.colorScheme.accent.opacity(0.12), in: Circle())
+    @ViewBuilder
+    private var content: some View {
+        switch state.phase {
+        case .idle:
+            WitlyPillButton(title: UntranslatedL10n.screenWitlySuggestionsAction, action: onRegenerate)
+        case .generating, .streaming, .ready:
+            cards
+        case .failed:
+            message(UntranslatedL10n.screenWitlySuggestionsFailed, action: L10n.actionTryAgain, perform: onRegenerate)
+        case .outOfCredits:
+            message(creditsResetDate.map { UntranslatedL10n.screenWitlySuggestionsOutOfCredits($0) } ?? UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
+                    action: UntranslatedL10n.screenWitlyCreditsAction, perform: onOpenCredits)
         }
-        .accessibilityLabel("Witly")
     }
     
-    /// Idle-state manual trigger — the only way to request a first round of suggestions before any
-    /// inbound message has fired the Smart-timing auto-trigger. Shares `onRegenerate` with the
-    /// ready/error states' refresh affordances: there's exactly one "give me suggestions now" action,
-    /// available in every phase. Styled as a pill (not plain text) so it reads as tappable rather
-    /// than as a caption for `witlyButton`.
-    private var suggestButton: some View {
-        Button(action: onRegenerate) {
-            Text("Suggest replies")
-                .font(.compound.bodySMSemibold)
-                .foregroundStyle(WitlyBrand.colorScheme.accent)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(WitlyBrand.colorScheme.accent.opacity(0.12), in: Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-    
-    private var generatingContent: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .controlSize(.small)
-            Text("Cooking up some replies…")
-                .font(.compound.bodySM)
-                .foregroundColor(.compound.textSecondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-    
-    private var suggestionsContent: some View {
+    private var cards: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(alignment: .center, spacing: 8) {
                 ForEach(state.suggestions) { suggestion in
-                    WitlySuggestionChip(suggestion: suggestion, maxWidth: availableWidth * 0.4) {
-                        onTapSuggestion(suggestion)
+                    WitlySuggestionCard(suggestion: suggestion) { onTapSuggestion(suggestion) }
+                }
+                if state.phase == .ready {
+                    regenerateButton
+                } else {
+                    // Suggestions take the place of these one by one.
+                    ForEach(state.suggestions.count..<max(2, state.suggestions.count + 1), id: \.self) { _ in
+                        WitlySkeletonLines()
+                            .padding(.horizontal, 12)
+                            .frame(width: Self.cardWidth, height: Self.cardHeight)
+                            .witlySuggestionCardBackground()
                     }
                 }
-                
-                if state.phase == .streaming {
-                    ProgressView()
-                        .controlSize(.small)
-                        .padding(.horizontal, 4)
-                } else {
-                    regenerateButton
-                }
             }
+            .padding(.vertical, 6)
+            .padding(.trailing, 12)
         }
         // Must be on the ScrollView itself: a horizontal ScrollView otherwise reports a minimal
         // height to its parent and clips taller (wrapped, multi-line) cards. This makes it adopt
-        // its content's ideal height so the row grows to fit 2–3 line cards.
+        // its content's ideal height so the row grows to fit larger text sizes.
         .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(state.suggestions.isEmpty ? L10n.commonLoading : UntranslatedL10n.screenWitlySuggestionsTitle)
     }
     
     private var regenerateButton: some View {
         Button(action: onRegenerate) {
-            Image(systemName: "arrow.clockwise")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.compound.iconSecondary)
-                .frame(width: 32, height: 32)
-                // Not bgSubtleSecondaryLevel0: it's identical to bgCanvasDefault in dark mode, so the
-                // button became invisible against the bar's own background.
-                .background(Color.compound.bgSubtlePrimary, in: Circle())
+            CompoundIcon(\.restart, size: .small, relativeTo: .compound.bodySM)
+                // Larger ones don't fit in the circle.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                .frame(width: 44, height: 44)
+                .background(WitlyBrand.colorScheme.accentTint, in: Circle())
         }
-        .accessibilityLabel("Regenerate suggestions")
+        .buttonStyle(.plain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlySuggestionsRegenerate)
     }
     
-    private func errorContent(_ message: String) -> some View {
+    private func message(_ text: String, action title: String, perform action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Text(message)
+            Text(text)
                 .font(.compound.bodySM)
-                .foregroundColor(.compound.textSecondary)
-                .lineLimit(1)
-            Button(L10n.actionRetry, action: onRegenerate)
-                .font(.compound.bodySMSemibold)
-                .foregroundStyle(WitlyBrand.colorScheme.accent)
+                .foregroundStyle(.compound.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            WitlyPillButton(title: title, action: action)
+                .fixedSize()
         }
+        .padding(.trailing, 12)
+        .padding(.vertical, 6)
     }
 }
 
-/// One horizontally-scrolling suggestion card. Text-first; no source/persona label, model name, or
-/// confidence score (product-spec §7.1 / DRIVE-C4). Wraps up to 3 lines and is capped at 40% of the
-/// bar's width, so medium-length replies stay readable without the carousel becoming a full panel.
-private struct WitlySuggestionChip: View {
+private struct WitlySuggestionCard: View {
     let suggestion: WitlySuggestion
-    let maxWidth: CGFloat
     let onTap: () -> Void
-    
-    /// The text's natural (unwrapped) single-line width, computed synchronously from font metrics
-    /// rather than a runtime geometry measurement — `ForEach` keeps this chip's view identity
-    /// across regenerations (same `suggestion.id`), so a `@State`-based measurement doesn't reset
-    /// when `suggestion.text` changes for that id and can render a stale width for the new text.
-    /// `min(naturalWidth, maxWidth)` shrinks short cards, still caps long ones at `maxWidth`.
-    private var cardWidth: CGFloat {
-        min(Self.naturalTextWidth(suggestion.text) + 24, maxWidth) // 24 = 12pt horizontal padding × 2
-    }
-    
-    private static func naturalTextWidth(_ text: String) -> CGFloat {
-        let font = UIFont.preferredFont(forTextStyle: .footnote) // matches .compound.bodySM
-        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
-    }
     
     var body: some View {
         Button(action: onTap) {
             Text(suggestion.text)
                 .font(.compound.bodySM)
-                .foregroundColor(.compound.textPrimary)
+                .foregroundStyle(.compound.textPrimary)
                 .multilineTextAlignment(.leading)
-                .lineLimit(3)
+                // More would make the bar taller and move the chat. The whole text is in the composer after a tap.
+                .lineLimit(2)
                 .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.vertical, 9)
                 // Rigid width BEFORE fixedSize so the height is measured at the exact width the
-                // card renders at — `frame(maxWidth:)` alone doesn't reliably force `Text` to wrap
-                // inside this unconstrained-width horizontal ScrollView, which is what was cropping
-                // taller cards.
-                .frame(width: cardWidth, alignment: .leading)
+                // card renders at.
+                .frame(width: WitlySuggestionsBarView.cardWidth, alignment: .leading)
+                .frame(minHeight: WitlySuggestionsBarView.cardHeight)
                 .fixedSize(horizontal: false, vertical: true)
                 // Stretch to the row's height (the tallest sibling card) so every card is the same
                 // height; `.leading` centres vertically while keeping the text left-aligned.
@@ -182,8 +147,8 @@ private struct WitlySuggestionChip: View {
                 .witlySuggestionCardBackground()
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(suggestion.text))
-        .accessibilityHint("Insert as a draft in the composer")
+        .accessibilityLabel(suggestion.text)
+        .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
     }
 }
 
@@ -198,26 +163,26 @@ struct WitlySuggestionsBarView_Previews: PreviewProvider, TestablePreview {
     
     static var previews: some View {
         Group {
-            WitlySuggestionsBarView(state: .idle, onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
+            bar(.idle)
                 .previewDisplayName("Idle")
-            
-            WitlySuggestionsBarView(state: .init(phase: .generating, suggestions: []),
-                                    onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
+            bar(.init(phase: .generating))
                 .previewDisplayName("Generating")
-            
-            WitlySuggestionsBarView(state: .init(phase: .streaming, suggestions: [sampleSuggestions[0]]),
-                                    onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
+            bar(.init(phase: .streaming, suggestions: [sampleSuggestions[0]]))
                 .previewDisplayName("Streaming (first card)")
-            
-            WitlySuggestionsBarView(state: .init(phase: .ready, suggestions: sampleSuggestions),
-                                    onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
+            bar(.init(phase: .ready, suggestions: sampleSuggestions))
                 .previewDisplayName("Ready")
-            
-            WitlySuggestionsBarView(state: .init(phase: .error(message: "Couldn't get suggestions right now."), suggestions: []),
-                                    onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
+            bar(.init(phase: .ready, suggestions: sampleSuggestions), hasReplacedDraft: true)
+                .previewDisplayName("Draft replaced")
+            bar(.init(phase: .failed))
                 .previewDisplayName("Error")
+            bar(.init(phase: .outOfCredits))
+                .previewDisplayName("Out of credits")
         }
-        .padding(.vertical, 8)
         .previewLayout(.sizeThatFits)
+    }
+    
+    private static func bar(_ state: WitlyRoomSuggestionsState, hasReplacedDraft: Bool = false) -> some View {
+        WitlySuggestionsBarView(state: state, creditsResetDate: "1 January", hasReplacedDraft: hasReplacedDraft,
+                                onTapSuggestion: { _ in }, onRegenerate: { }, onOpenWitly: { })
     }
 }

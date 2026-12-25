@@ -4,15 +4,36 @@ on:
   workflow_dispatch:
 
   push:
-    branches: [develop]
+    branches: [develop, witly]
 
   pull_request:
+    paths-ignore:
+      - "**/*.md"
 
 permissions: {}
 
 jobs:
+  # The build on the Mac runs these too, but only after waiting for a free Mac and compiling the app.
+  code-style:
+    name: Code style
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    concurrency:
+      group: ${{ format('code-style-{0}', github.ref) }}
+      cancel-in-progress: true
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run SwiftLint and SwiftFormat
+        run: ci_scripts/lint_linux.sh
+
   tests:
     name: Tests
+    needs: code-style
     runs-on: macos-26
     timeout-minutes: 60
 
@@ -40,8 +61,8 @@ jobs:
         run: swift run -q tools ci unit-tests
 
       - name: Save compilation cache
-        # Only develop populates the cache, all of the other runs simply read from it.
-        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+        # Only develop and witly populate the cache, all of the other runs simply read from it.
+        if: ${{ !cancelled() && github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/witly') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Developer/Xcode/CompilationCache.noindex
@@ -58,8 +79,8 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload coverage to Codecov
-        # Skip if not successful and in forks
-        if: ${{ success() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        # Skip if not successful and in forks, including this one: it has no Codecov account, so the upload would fail the run.
+        if: ${{ success() && github.repository_owner == 'element-hq' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         with:
           report_type: coverage
@@ -70,8 +91,8 @@ jobs:
           flags: unittests
 
       - name: Upload test results to Codecov
-        # Skip if cancelled and in forks
-        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        # Skip if cancelled and in forks, including this one.
+        if: ${{ !cancelled() && github.repository_owner == 'element-hq' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
         uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
         continue-on-error: true
         with:

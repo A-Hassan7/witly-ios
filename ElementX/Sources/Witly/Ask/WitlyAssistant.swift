@@ -1,0 +1,140 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import Observation
+import SwiftUI
+
+/// Something in Witly's own screens that the app has to do outside of them.
+enum WitlyAssistantAction {
+    /// Shows Ask Witly over whatever is on the screen.
+    case showConversation(WitlyAskScope)
+    /// Shows everything made, opened at one of them.
+    case showCreation(WitlyCreation.ID)
+    case openMessage(roomID: String, eventID: String)
+    /// Opens the media preview of a chat, or asks which chat first. Nothing is sent until the user presses send there.
+    case send(file: URL, roomID: String?)
+    case showCredits
+}
+
+/// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.
+@Observable
+final class WitlyAssistant {
+    let credits: WitlyCredits
+    let creations: WitlyCreationStore
+    @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
+    @ObservationIgnored let photoLibrary: PhotoLibraryManagerProtocol
+    @ObservationIgnored let actions = PassthroughSubject<WitlyAssistantAction, Never>()
+    
+    struct OpenedSource: Equatable {
+        let scope: WitlyAskScope
+        let roomID: String
+    }
+    
+    /// The source that was opened last, for the way back from the chat it is in.
+    private(set) var openedSource: OpenedSource?
+    /// The conversations on the screen now.
+    @ObservationIgnored var shownScopes: Set<WitlyAskScope> = []
+    /// A chat shows one of Witly's sheets, which has to go before another can be shown.
+    @ObservationIgnored var isPanelPresented = false
+    @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
+    @ObservationIgnored private let askService: WitlyAskServiceProtocol
+    
+    init(askService: WitlyAskServiceProtocol,
+         creationService: WitlyCreationServiceProtocol,
+         loadCredits: @escaping () async throws -> WitlyCreditsResponse,
+         sources: WitlyAskSourceLoaderProtocol,
+         photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager()) {
+        self.askService = askService
+        self.sources = sources
+        self.photoLibrary = photoLibrary
+        credits = WitlyCredits(load: loadCredits)
+        creations = WitlyCreationStore(service: creationService)
+    }
+    
+    convenience init(clientProxy: ClientProxyProtocol) {
+        let apiClient = AGChatAPIClient(session: WitlySession())
+        self.init(askService: WitlyAskService(apiClient: apiClient),
+                  creationService: WitlyCreationService(apiClient: apiClient),
+                  loadCredits: { try await apiClient.getCredits() },
+                  sources: WitlyAskSourceLoader(clientProxy: clientProxy))
+    }
+    
+    /// Loads what the entry points depend on, such as whether anything can be made.
+    func refresh() async {
+        async let credits: Void = credits.refresh()
+        async let creations: Void = creations.refresh()
+        _ = await (credits, creations)
+    }
+    
+    func conversation(for scope: WitlyAskScope) -> WitlyAskConversation {
+        if let conversation = conversations[scope] {
+            return conversation
+        }
+        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations)
+        conversations[scope] = conversation
+        return conversation
+    }
+    
+    /// Where the user can see something that was made: its conversation, if it is still there.
+    func scope(showing id: WitlyCreation.ID) -> WitlyAskScope? {
+        conversations.values.first { $0.contains(creationID: id) }?.scope
+    }
+    
+    func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {
+        openedSource = .init(scope: scope, roomID: source.roomID)
+        actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
+    }
+    
+    /// The user went back to the answer, or left the chat the source is in.
+    func forgetOpenedSource(in roomID: String) {
+        guard openedSource?.roomID == roomID else { return }
+        openedSource = nil
+    }
+}
+
+extension WitlyAssistant {
+    /// One that never answers, for tests and previews of the screens around it.
+    static func inert() -> WitlyAssistant {
+        WitlyAssistant(askService: InertService(), creationService: InertService(),
+                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader())
+    }
+    
+    private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {
+        func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
+            nil
+        }
+    }
+    
+    private nonisolated struct InertService: WitlyAskServiceProtocol, WitlyCreationServiceProtocol {
+        func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+            AsyncThrowingStream { $0.finish(throwing: WitlyAskError.unavailable) }
+        }
+        
+        func creations() async throws -> WitlyCreationList {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func creation(id: String) async throws -> WitlyCreation {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func upload(_ photo: Data) async throws -> WitlyCreationUpload {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func make(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func delete(id: String) async throws {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func file(id: String) async throws -> Data {
+            throw WitlyCreationProblem.unavailable
+        }
+    }
+}

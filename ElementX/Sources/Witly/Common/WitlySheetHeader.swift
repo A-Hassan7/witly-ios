@@ -1,0 +1,41 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// The top of Witly's sheets: close or back on the left, the title, and at most one more button on the right.
+struct WitlySheetHeader<Trailing: View>: View {
+    let title: String
+    var isBack = false
+    let onClose: () -> Void
+    @ViewBuilder var trailing: () -> Trailing
+    
+    var body: some View {
+        ZStack {
+            Text(title)
+                .font(.compound.bodyLGSemibold)
+                .foregroundStyle(.compound.textPrimary)
+                .lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 56)
+            HStack(spacing: 8) {
+                WitlyRoundButton(icon: isBack ? \.chevronLeft : \.close,
+                                 accessibilityLabel: isBack ? L10n.actionBack : L10n.actionClose, action: onClose)
+                Spacer()
+                trailing()
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .padding(.bottom, 8)
+    }
+}
+
+extension WitlySheetHeader where Trailing == EmptyView {
+    init(title: String, isBack: Bool = false, onClose: @escaping () -> Void) {
+        self.init(title: title, isBack: isBack, onClose: onClose) { EmptyView() }
+    }
+}

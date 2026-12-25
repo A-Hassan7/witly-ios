@@ -14,6 +14,16 @@ nonisolated enum WitlyAIStreamEvent: Sendable {
     case serverError(code: String, message: String)
 }
 
+/// One event as it came over the stream.
+nonisolated struct WitlyAIRawStreamEvent: Sendable {
+    let name: String
+    let data: Data
+    
+    var isLast: Bool {
+        name == "done" || name == "error"
+    }
+}
+
 nonisolated struct WitlyAIStreamError: Error, Sendable {
     let message: String
 }
@@ -42,17 +52,43 @@ nonisolated struct WitlyAIStreamClient: Sendable {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
+                    for try await event in rawEvents(streamKey: streamKey) {
+                        guard let parsed = Self.parse(event) else { continue }
+                        continuation.yield(parsed)
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            
+            continuation.onTermination = { _ in
+                task.cancel()
+            }
+        }
+    }
+    
+    /// The same stream with each event's payload left as it came, for features with events of their own.
+    /// Ends after `done` or `error`. The server keeps the events for 5 minutes and always sends them from
+    /// the start, so a dropped connection can be picked up again with the same key.
+    /// - Parameter idleTimeout: how long the connection may stay silent.
+    func rawEvents(streamKey: String, idleTimeout: TimeInterval = 60) -> AsyncThrowingStream<WitlyAIRawStreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
                     let url = URL(string: "\(WitlyConfig.apiBase)/ai/stream/\(streamKey)")!
                     var request = URLRequest(url: url)
+                    request.timeoutInterval = idleTimeout
                     request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
-                    WitlyLog.verbose("stream: opening \(streamKey)")
+                    // The key alone gives access to the result, so it is never logged.
+                    WitlyLog.verbose("stream: opening")
                     
                     let (bytes, response) = try await urlSession.bytes(for: request)
                     guard let http = response as? HTTPURLResponse,
                           (200..<300).contains(http.statusCode)
                     else {
-                        WitlyLog.warning("stream: failed to open \(streamKey)")
-                        continuation.finish(throwing: WitlyAIStreamError(message: "Couldn't open the suggestion stream."))
+                        WitlyLog.warning("stream: failed to open")
+                        continuation.finish(throwing: WitlyAIStreamError(message: "Couldn't open the stream."))
                         return
                     }
                     
@@ -60,31 +96,22 @@ nonisolated struct WitlyAIStreamClient: Sendable {
                     for try await line in bytes.lines {
                         try Task.checkCancellation()
                         
-                        if line.isEmpty {
-                            // Blank line: event boundary. Nothing to flush — each event's single
-                            // `data:` line is parsed as soon as it's seen (below).
-                            continue
-                        } else if let name = line.dropPrefix("event:") {
+                        if let name = line.dropPrefix("event:") {
                             pendingEventName = name.trimmingCharacters(in: .whitespaces)
                         } else if let data = line.dropPrefix("data:") {
                             let json = data.trimmingCharacters(in: .whitespaces)
-                            if let event = Self.parse(eventName: pendingEventName, jsonString: json) {
-                                continuation.yield(event)
-                                if case .done = event {
-                                    continuation.finish()
-                                    return
-                                }
-                                if case .serverError = event {
-                                    continuation.finish()
-                                    return
-                                }
-                            }
+                            let event = WitlyAIRawStreamEvent(name: pendingEventName ?? "message", data: Data(json.utf8))
                             pendingEventName = nil
+                            continuation.yield(event)
+                            if event.isLast {
+                                continuation.finish()
+                                return
+                            }
                         }
                     }
                     // The connection closed without a done/error event (e.g. the 5-minute relay TTL
                     // elapsed) — treat as a soft completion rather than an error.
-                    WitlyLog.verbose("stream: closed \(streamKey)")
+                    WitlyLog.verbose("stream: closed")
                     continuation.finish()
                 } catch is CancellationError {
                     continuation.finish()
@@ -99,14 +126,12 @@ nonisolated struct WitlyAIStreamClient: Sendable {
         }
     }
     
-    private static func parse(eventName: String?, jsonString: String) -> WitlyAIStreamEvent? {
-        guard let data = jsonString.data(using: .utf8),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else {
+    private static func parse(_ event: WitlyAIRawStreamEvent) -> WitlyAIStreamEvent? {
+        guard let object = try? JSONSerialization.jsonObject(with: event.data) as? [String: Any] else {
             return nil
         }
         
-        switch eventName {
+        switch event.name {
         case "suggestion":
             guard let index = object["index"] as? Int, let text = object["text"] as? String else {
                 return nil

@@ -37,6 +37,8 @@ struct CommonFlowParameters {
     let userIndicatorController: UserIndicatorControllerProtocol
     let notificationManager: NotificationManagerProtocol
     let stateMachineFactory: StateMachineFactoryProtocol
+    // WITLY SEAM (assistant): Ask Witly and Create for this session. Tests get one that never answers.
+    var witlyAssistant = WitlyAssistant.inert()
     
     var windowManager: WindowManagerProtocol {
         appMediator.windowManager

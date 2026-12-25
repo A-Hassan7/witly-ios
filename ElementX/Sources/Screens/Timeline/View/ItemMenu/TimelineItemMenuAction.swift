@@ -78,6 +78,8 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
     case unpin
     case viewInRoomTimeline
     case downloadMedia
+    // WITLY SEAM (create)
+    case makeSomething
     
     var id: Self {
         self
@@ -193,6 +195,8 @@ enum TimelineItemMenuAction: Identifiable, Hashable {
             Label(L10n.actionViewInTimeline, icon: \.visibilityOn)
         case .downloadMedia:
             Label(L10n.actionDownload, icon: \.downloadIos)
+        case .makeSomething:
+            WitlyMakeSomethingLabel()
         }
     }
 }

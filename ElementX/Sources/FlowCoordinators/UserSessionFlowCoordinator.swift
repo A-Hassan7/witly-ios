@@ -51,6 +51,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self?.actionsSubject.send(.forceLogout)
     }
     
+    // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
+    private lazy var witlyAssistantNavigator = WitlyAssistantNavigator(assistant: flowParameters.witlyAssistant,
+                                                                       userSession: userSession,
+                                                                       navigationTabCoordinator: navigationTabCoordinator,
+                                                                       userIndicatorController: flowParameters.userIndicatorController) { [weak self] route in
+        self?.handleAppRoute(route, animated: true)
+    } showCredits: { [weak self] in
+        self?.handleAppRoute(.settings, animated: true)
+        self?.settingsFlowCoordinator?.presentWitlyAccountManagement()
+    }
+    
     enum State: StateType {
         /// The state machine hasn't started.
         case initial
@@ -158,6 +169,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         case .accountProvisioningLink, .oAuthCallback:
             break // We always ignore these flows when logged in.
         case .settings, .chatBackupSettings:
+            witlyAssistantNavigator.dismissSheet(animated: false) // WITLY SEAM (assistant)
             if ProcessInfo.processInfo.isiOSAppOnMac, flowParameters.windowManager.secondaryWindowsEnabled {
                 startSettingsFlow(detached: true)
             } else {
@@ -197,6 +209,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// or verification flows until they're complete… This needs more thought before we
     /// codify it all into the state machine.
     private func clearPresentedSheets(animated: Bool) {
+        witlyAssistantNavigator.dismissSheet(animated: animated) // WITLY SEAM (assistant)
         switch stateMachine.state {
         case .initial, .tabBar:
             break
@@ -218,6 +231,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             
             chatsTabFlowCoordinator.start()
             spacesTabFlowCoordinator.start()
+            witlyAssistantNavigator.start() // WITLY SEAM (assistant)
             attemptStartingOnboarding()
         }
         

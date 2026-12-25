@@ -1,0 +1,240 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import Observation
+import SwiftUI
+
+/// Everything the user has made in the last 7 days, and what is being made now. Lives as long as the session,
+/// so that something keeps going while its screen is closed.
+@Observable
+final class WitlyCreationStore {
+    /// What only this device knows about something it asked for.
+    struct Origin {
+        let photos: [WitlyCreationPhoto]
+        let scope: WitlyAskScope
+        var aspectRatio: String?
+        var seconds: Int?
+    }
+    
+    /// What can be made now. Empty until the backend has said so.
+    private(set) var kinds: [WitlyCreationKind] = [] {
+        didSet { onAvailabilityChange?(isAvailable) }
+    }
+    
+    @ObservationIgnored var onAvailabilityChange: ((Bool) -> Void)?
+    /// Newest first.
+    private(set) var creations: [WitlyCreation] = []
+    private(set) var hasLoaded = false
+    
+    @ObservationIgnored private var origins: [WitlyCreation.ID: Origin] = [:]
+    @ObservationIgnored private var pollingTasks: [WitlyCreation.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var downloads: [WitlyCreation.ID: Task<URL, Error>] = [:]
+    @ObservationIgnored private var images: [WitlyCreation.ID: UIImage] = [:]
+    @ObservationIgnored private let service: WitlyCreationServiceProtocol
+    @ObservationIgnored private let pollingInterval: (WitlyCreationKind) -> Duration
+    
+    /// Sends something as soon as it is ready.
+    @ObservationIgnored let readyPublisher = PassthroughSubject<WitlyCreation, Never>()
+    
+    var isAvailable: Bool {
+        !kinds.isEmpty
+    }
+    
+    init(service: WitlyCreationServiceProtocol,
+         pollingInterval: @escaping (WitlyCreationKind) -> Duration = { $0 == .image ? .seconds(3) : .seconds(10) }) {
+        self.service = service
+        self.pollingInterval = pollingInterval
+    }
+    
+    deinit {
+        pollingTasks.values.forEach { $0.cancel() }
+    }
+    
+    func creation(id: WitlyCreation.ID) -> WitlyCreation? {
+        creations.first { $0.id == id }
+    }
+    
+    func origin(of id: WitlyCreation.ID) -> Origin? {
+        origins[id]
+    }
+    
+    func refresh() async {
+        do {
+            let list = try await service.creations()
+            kinds = list.availableKinds
+            creations = list.creations
+            hasLoaded = true
+            for creation in creations where creation.isInProgress {
+                poll(creation)
+            }
+        } catch {
+            WitlyLog.warning("create: couldn't load the list: \(type(of: error))")
+            if (error as? AGChatAPIError)?.status == 503 {
+                kinds = []
+            }
+        }
+    }
+    
+    /// Uploads what isn't uploaded yet and starts making it. Throws a `WitlyCreationProblem`.
+    func make(kind: WitlyCreationKind, prompt: String, origin: Origin) async throws -> WitlyCreation {
+        do {
+            var photoIDs: [String] = []
+            for photo in origin.photos {
+                try await photoIDs.append(uploadedID(of: photo))
+            }
+            let creation = try await service.make(.init(kind: kind, prompt: prompt, photoIDs: photoIDs,
+                                                        aspectRatio: origin.aspectRatio, seconds: origin.seconds))
+            WitlyLog.info("create: started a new \(kind.rawValue)")
+            origins[creation.id] = origin
+            creations.insert(creation, at: 0)
+            poll(creation)
+            return creation
+        } catch {
+            let problem = WitlyCreationProblem(error)
+            WitlyLog.warning("create: couldn't start: \(problem)")
+            if problem == .photoGone {
+                // Uploaded again on the next try.
+                origin.photos.forEach { $0.upload = nil }
+            }
+            if problem == .unavailable {
+                kinds = []
+            }
+            throw problem
+        }
+    }
+    
+    /// Deletes something, or cancels it while it is being made.
+    func delete(id: WitlyCreation.ID) async -> Bool {
+        do {
+            try await service.delete(id: id)
+        } catch where (error as? AGChatAPIError)?.status == 404 {
+            // Already gone.
+        } catch {
+            WitlyLog.warning("create: couldn't delete: \(type(of: error))")
+            return false
+        }
+        pollingTasks.removeValue(forKey: id)?.cancel()
+        if let file = try? await downloads.removeValue(forKey: id)?.value {
+            try? FileManager.default.removeItem(at: file)
+        }
+        images[id] = nil
+        origins[id] = nil
+        creations.removeAll { $0.id == id }
+        return true
+    }
+    
+    // MARK: - Files
+    
+    /// The finished image or video, kept in the temporary folder while the app runs.
+    func file(for creation: WitlyCreation) async throws -> URL {
+        if let download = downloads[creation.id] {
+            return try await download.value
+        }
+        guard let result = creation.result else { throw WitlyCreationProblem.expired }
+        
+        let task = Task { [service] in
+            let data = try await service.file(id: result.fileID)
+            return try await Self.store(data, name: "\(result.fileID).\(creation.kind == .image ? "jpg" : "mp4")")
+        }
+        downloads[creation.id] = task
+        do {
+            return try await task.value
+        } catch {
+            downloads[creation.id] = nil
+            throw error
+        }
+    }
+    
+    /// The finished image, or the first picture of the video.
+    func image(for creation: WitlyCreation) async -> UIImage? {
+        if let image = images[creation.id] {
+            return image
+        }
+        guard let file = try? await file(for: creation) else { return nil }
+        let image = switch creation.kind {
+        case .image: UIImage(contentsOfFile: file.path())
+        case .video: await WitlyCreationMedia.firstFrame(ofVideoAt: file)
+        }
+        images[creation.id] = image
+        return image
+    }
+    
+    /// The finished image as a photo to make something else from.
+    func photo(from creation: WitlyCreation) async -> WitlyCreationPhoto? {
+        guard creation.kind == .image, let result = creation.result,
+              let file = try? await file(for: creation), let data = try? Data(contentsOf: file) else { return nil }
+        return try? await .load(data, upload: .init(id: result.fileID, expiresAt: result.expiresAt))
+    }
+    
+    /// What to make something else of this from: the finished image for a video, and the original photos for a
+    /// changed image while they last, because faces lose detail with every change.
+    func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
+        if kind == .image, let photos = origins[id]?.photos {
+            return photos
+        }
+        guard let creation = creation(id: id) else { return [] }
+        return await photo(from: creation).map { [$0] } ?? []
+    }
+    
+    // MARK: - Private
+    
+    private func uploadedID(of photo: WitlyCreationPhoto) async throws -> String {
+        if let id = photo.uploadedID {
+            return id
+        }
+        let upload = try await service.upload(photo.data)
+        photo.upload = .init(id: upload.photoID, expiresAt: upload.expiresAt)
+        return upload.photoID
+    }
+    
+    private func poll(_ creation: WitlyCreation) {
+        guard pollingTasks[creation.id] == nil else { return }
+        let interval = pollingInterval(creation.kind)
+        pollingTasks[creation.id] = Task { [weak self, service] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: interval)
+                guard !Task.isCancelled else { return }
+                do {
+                    let latest = try await service.creation(id: creation.id)
+                    guard !Task.isCancelled, let self else { return }
+                    update(latest)
+                    if !latest.isInProgress {
+                        return
+                    }
+                } catch where (error as? AGChatAPIError)?.status == 404 {
+                    self?.creations.removeAll { $0.id == creation.id }
+                    self?.pollingTasks[creation.id] = nil
+                    return
+                } catch {
+                    // Most likely no connection for now: the next round tries again.
+                    WitlyLog.verbose("create: couldn't check progress: \(type(of: error))")
+                }
+            }
+        }
+    }
+    
+    private func update(_ creation: WitlyCreation) {
+        guard let index = creations.firstIndex(where: { $0.id == creation.id }) else { return }
+        if creations[index] != creation {
+            creations[index] = creation
+        }
+        guard !creation.isInProgress else { return }
+        pollingTasks[creation.id] = nil
+        WitlyLog.info("create: a \(creation.kind.rawValue) ended as \(creation.status.rawValue)")
+        if creation.status == .done {
+            readyPublisher.send(creation)
+        }
+    }
+    
+    @concurrent
+    private nonisolated static func store(_ data: Data, name: String) async throws -> URL {
+        let folder = URL.temporaryDirectory.appending(component: "witly-creations")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(component: name)
+        try data.write(to: url, options: [.atomic, .completeFileProtection])
+        return url
+    }
+}

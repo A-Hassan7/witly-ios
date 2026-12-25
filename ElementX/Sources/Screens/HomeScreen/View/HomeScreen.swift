@@ -15,6 +15,8 @@ struct HomeScreen: View {
     @Environment(\.isInSidebar) private var isInSidebar
     
     @ObservedObject var context: HomeScreenViewModel.Context
+    // WITLY SEAM (assistant)
+    var onAskWitly: () -> Void = { }
     
     @State private var scrollViewAdapter = ScrollViewAdapter()
     
@@ -72,6 +74,11 @@ struct HomeScreen: View {
             }
         }
         .backportSharedBackgroundVisibility(.hidden)
+        
+        // WITLY SEAM (assistant)
+        ToolbarItem(placement: .primaryAction) {
+            WitlyAskToolbarButton(action: onAskWitly)
+        }
         
         if WitlyInbox.showsHeaderNewChatButton {
             ToolbarItem(placement: .primaryAction) {

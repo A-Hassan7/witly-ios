@@ -410,6 +410,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     }
                 case .presentSettingsScreen:
                     actionsSubject.send(.showSettings)
+                case .presentAskWitly: // WITLY SEAM (assistant)
+                    flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
                 case .presentFeedbackScreen:
                     stateMachine.processEvent(.feedbackScreen)
                 case .presentSecureBackupSettings:

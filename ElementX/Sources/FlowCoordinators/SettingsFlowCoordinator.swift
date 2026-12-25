@@ -352,7 +352,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // WITLY SEAM (account) — Account management, with the gated deletion entry (account-deletion).
-    private func presentWitlyAccountManagement() {
+    // Not private, as Ask Witly links to the AI credits shown there.
+    func presentWitlyAccountManagement() {
         let coordinator = WitlyAccountManagementScreenCoordinator(parameters: .init(accountService: WitlyAccountService(session: WitlySession()),
                                                                                     canDeleteAccount: WitlyConfig.isAccountDeletionEnabled))
         coordinator.actionsPublisher

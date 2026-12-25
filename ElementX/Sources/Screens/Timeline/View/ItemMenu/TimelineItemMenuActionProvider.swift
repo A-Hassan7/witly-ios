@@ -21,7 +21,7 @@ struct TimelineItemMenuActionProvider {
     let timelineKind: TimelineKind
     let emojiProvider: EmojiProviderProtocol
     
-    // swiftlint:disable:next cyclomatic_complexity
+    // swiftlint:disable:next cyclomatic_complexity function_body_length
     func makeActions() -> TimelineItemMenuActions? {
         guard let item = timelineItem as? EventBasedTimelineItemProtocol else {
             // Don't show a context menu for non-event based items.
@@ -39,6 +39,11 @@ struct TimelineItemMenuActionProvider {
         
         var actions: [TimelineItemMenuAction] = []
         var secondaryActions: [TimelineItemMenuAction] = []
+        
+        // WITLY SEAM (create)
+        if item is ImageRoomTimelineItem, timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
+            actions.append(.makeSomething)
+        }
         
         if timelineKind == .pinned || timelineKind == .media(.mediaFilesScreen) || timelineKind == .media(.pinnedEventsScreen) {
             actions.append(.viewInRoomTimeline)
