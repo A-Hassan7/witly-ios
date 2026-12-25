@@ -93,11 +93,14 @@ struct WitlyPanelView: View {
             WitlyPanelSuggestionsView(viewModel: viewModel)
         case .askWitly:
             VStack(alignment: .trailing, spacing: 0) {
-                if !conversation.isEmpty {
-                    WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.startOver)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 10)
+                HStack(spacing: 8) {
+                    if !conversation.isEmpty {
+                        WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.startOver)
+                    }
+                    WitlyAskHistoryButton(conversation: conversation, assistant: viewModel.assistant, style: .pill)
                 }
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
                 WitlyAskView(conversation: conversation, assistant: viewModel.assistant, room: viewModel.room,
                              mediaProvider: viewModel.mediaProvider)
             }

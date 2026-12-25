@@ -6,10 +6,12 @@
 import Compound
 import SwiftUI
 
-/// The top of Witly's sheets: close or back on the left, the title, and at most one more button on the right.
+/// The top of Witly's sheets: close or back on the left, the title, and at most two more buttons on the right.
 struct WitlySheetHeader<Trailing: View>: View {
     let title: String
     var isBack = false
+    /// The room kept free for the buttons on each side.
+    var titleInset: CGFloat = 56
     let onClose: () -> Void
     @ViewBuilder var trailing: () -> Trailing
     
@@ -20,7 +22,7 @@ struct WitlySheetHeader<Trailing: View>: View {
                 .foregroundStyle(.compound.textPrimary)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.horizontal, 56)
+                .padding(.horizontal, titleInset)
             HStack(spacing: 8) {
                 WitlyRoundButton(icon: isBack ? \.chevronLeft : \.close,
                                  accessibilityLabel: isBack ? L10n.actionBack : L10n.actionClose, action: onClose)

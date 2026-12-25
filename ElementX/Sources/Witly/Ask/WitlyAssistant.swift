@@ -24,6 +24,7 @@ enum WitlyAssistantAction {
 final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
+    @ObservationIgnored let history: WitlyAskHistory
     @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
     @ObservationIgnored let photoLibrary: PhotoLibraryManagerProtocol
     @ObservationIgnored let actions = PassthroughSubject<WitlyAssistantAction, Never>()
@@ -44,10 +45,12 @@ final class WitlyAssistant {
     
     init(askService: WitlyAskServiceProtocol,
          creationService: WitlyCreationServiceProtocol,
+         historyService: WitlyAskHistoryServiceProtocol,
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          sources: WitlyAskSourceLoaderProtocol,
          photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager()) {
         self.askService = askService
+        history = WitlyAskHistory(service: historyService)
         self.sources = sources
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
@@ -58,6 +61,7 @@ final class WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         self.init(askService: WitlyAskService(apiClient: apiClient),
                   creationService: WitlyCreationService(apiClient: apiClient),
+                  historyService: WitlyAskHistoryService(apiClient: apiClient),
                   loadCredits: { try await apiClient.getCredits() },
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy))
     }
@@ -73,10 +77,37 @@ final class WitlyAssistant {
         if let conversation = conversations[scope] {
             return conversation
         }
-        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations)
+        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history)
         conversations[scope] = conversation
         return conversation
     }
+    
+    // MARK: - History
+    
+    /// Shows a past conversation in place of this one.
+    func open(_ past: WitlyAskPastConversation, in conversation: WitlyAskConversation) async throws {
+        guard conversation.id != past.id else { return }
+        let entries = try await history.service.entries(id: past.id)
+        // In two places at once, the older version could be saved over the newer one.
+        forget { $0.id == past.id }
+        conversation.open(id: past.id, roomID: past.roomID, entries: entries)
+    }
+    
+    func deleteConversation(id: String) async throws {
+        try await history.delete(id: id)
+        forget { $0.id == id }
+    }
+    
+    func deleteAllConversations() async throws {
+        try await history.deleteAll()
+        forget { _ in true }
+    }
+    
+    private func forget(where isForgotten: (WitlyAskConversation) -> Bool) {
+        conversations.values.filter(isForgotten).forEach { $0.startOver() }
+    }
+    
+    // MARK: - Creations and sources
     
     /// Where the user can see something that was made: its conversation, if it is still there.
     func scope(showing id: WitlyCreation.ID) -> WitlyAskScope? {
@@ -98,7 +129,7 @@ final class WitlyAssistant {
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
     static func inert() -> WitlyAssistant {
-        WitlyAssistant(askService: InertService(), creationService: InertService(),
+        WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
                        loadCredits: { throw CancellationError() }, sources: InertSourceLoader())
     }
     
@@ -106,11 +137,31 @@ extension WitlyAssistant {
         func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
             nil
         }
+        
+        func roomName(for roomID: String) -> String? {
+            nil
+        }
     }
     
-    private nonisolated struct InertService: WitlyAskServiceProtocol, WitlyCreationServiceProtocol {
+    private nonisolated struct InertService: WitlyAskServiceProtocol, WitlyAskHistoryServiceProtocol, WitlyCreationServiceProtocol {
         func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error> {
             AsyncThrowingStream { $0.finish(throwing: WitlyAskError.unavailable) }
+        }
+        
+        func conversations(roomID: String?, before: String?) async throws -> WitlyAskHistoryPage {
+            throw WitlyAskError.unavailable
+        }
+        
+        func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+            throw WitlyAskError.unavailable
+        }
+        
+        func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+            throw WitlyAskError.unavailable
+        }
+        
+        func deleteAll() async throws {
+            throw WitlyAskError.unavailable
         }
         
         func creations() async throws -> WitlyCreationList {

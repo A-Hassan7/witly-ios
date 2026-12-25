@@ -183,6 +183,127 @@ struct WitlyAskTests {
         #expect(WitlyAskConversation.history(from: entries).count == WitlyAskConversation.maxTurns)
     }
     
+    // MARK: - Past conversations
+    
+    @Test
+    func aConversationIsSavedAndOpensAgain() async throws {
+        let service = WitlyPreviewAskHistoryService()
+        let assistant = WitlyAssistant.preview(events: [.answer(.preview)], history: service)
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { service.saved.first?.entries.count == 2 }
+        let past = try #require(service.saved.first?.conversation)
+        #expect(past.title == "When does Sam land?")
+        
+        conversation.startOver()
+        #expect(conversation.id != past.id)
+        try await assistant.open(past, in: conversation)
+        
+        #expect(conversation.id == past.id)
+        guard case .question("When does Sam land?", _) = conversation.entries.first?.content,
+              case .answer(.preview) = conversation.entries.last?.content else { throw TestError.unexpected }
+        // Going on with it doesn't make another one.
+        conversation.ask("And Priya?")
+        try await waitUntil { service.saved.first?.entries.count == 4 }
+        #expect(service.saved.count == 1)
+    }
+    
+    @Test
+    func aConversationIsOpenInOnePlaceOnly() async throws {
+        let assistant = WitlyAssistant.preview(history: .init(saved: .samples))
+        let past = try #require([WitlyPreviewAskHistoryService.Saved].samples.last?.conversation)
+        let inChat = assistant.conversation(for: .room(id: "!sam:example.com"))
+        let overInbox = assistant.conversation(for: .inbox)
+        
+        try await assistant.open(past, in: inChat)
+        try await assistant.open(past, in: overInbox)
+        
+        #expect(inChat.isEmpty)
+        #expect(overInbox.id == past.id)
+        #expect(overInbox.roomID == "!sam:example.com")
+        overInbox.startOver()
+        #expect(overInbox.roomID == nil)
+    }
+    
+    @Test
+    func aDeletedConversationIsNotSavedAgain() async throws {
+        let service = WitlyPreviewAskHistoryService()
+        let conversation = makeConversation(.init(events: [.answer(.preview)]), history: service)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { service.saved.first?.entries.count == 2 }
+        
+        try await service.delete(id: conversation.id)
+        conversation.ask("And Priya?")
+        try await waitUntil { !conversation.isAnswering }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(service.saved.isEmpty)
+        #expect(conversation.entries.count == 4)
+    }
+    
+    @Test
+    func deletingAllEmptiesTheScreenToo() async throws {
+        let service = WitlyPreviewAskHistoryService(saved: .samples)
+        let assistant = WitlyAssistant.preview(events: [.answer(.preview)], history: service)
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { !conversation.isAnswering }
+        let list = WitlyAskHistoryList(conversation: conversation, assistant: assistant)
+        await list.load()
+        
+        await list.deleteAll()
+        
+        #expect(service.saved.isEmpty)
+        #expect(list.conversations.isEmpty)
+        #expect(conversation.isEmpty)
+    }
+    
+    @Test
+    func aFailedDeletionKeepsTheConversation() async {
+        let service = WitlyPreviewAskHistoryService(saved: .samples)
+        let assistant = WitlyAssistant.preview(history: service)
+        let list = WitlyAskHistoryList(conversation: assistant.conversation(for: .inbox), assistant: assistant)
+        await list.load()
+        service.isBroken = true
+        
+        await list.delete(list.conversations[0])
+        
+        #expect(list.hasFailed)
+        #expect(list.conversations.count == 2)
+    }
+    
+    @Test
+    func entriesSurviveBeingSaved() throws {
+        let entries: [WitlyAskConversation.Entry] = [
+            .init(content: .question("The moon", photo: nil)),
+            .init(content: .answer(.init(text: "Add a photo."))),
+            .init(content: .tool(.init(scope: .inbox, kind: .video, prompt: "They wave"))),
+            .init(content: .creation(id: "1", kind: .image, prompt: "Mars")),
+            .init(content: .question("Lost", photo: nil)),
+            .init(content: .problem(.busy))
+        ]
+        let data = try JSONEncoder().encode(WitlyAskConversation.savedEntries(from: entries))
+        let saved = try JSONDecoder().decode([WitlyAskSavedEntry].self, from: data)
+        let opened = WitlyAskConversation.entries(from: saved + [.init(type: "song")], scope: .inbox)
+        
+        #expect(opened.count == 6)
+        guard case let .answer(answer) = opened[1].content, case let .tool(draft) = opened[2].content,
+              case .creation("1", .image, "Mars") = opened[3].content,
+              case .problem(.failed) = opened[5].content else { throw TestError.unexpected }
+        // It has no sources because it is about the tool.
+        #expect(answer.create != nil)
+        #expect(draft.kind == .video)
+        #expect(draft.prompt == "They wave")
+    }
+    
+    @Test
+    func pastConversationsDecode() throws {
+        let json = #"{"conversations":[{"id":"1","title":"Hi","room_id":null,"created_at":"2026-12-25T23:00:00.123456","updated_at":"2026-12-25T23:00:00"}],"next":"2026-12-25T23:00:00.123456"}"#
+        let page = try AGChatAPIClient.jsonDecoder.decode(WitlyAskHistoryPage.self, from: Data(json.utf8))
+        
+        #expect(page.conversations.first?.title == "Hi")
+        #expect(page.next == "2026-12-25T23:00:00.123456")
+    }
+    
     // MARK: - The way back
     
     @Test
@@ -242,8 +363,10 @@ struct WitlyAskTests {
     }
     
     private func makeConversation(_ service: RecordingAskService,
-                                  credits: WitlyCredits = .init { throw CancellationError() }) -> WitlyAskConversation {
-        .init(scope: .inbox, service: service, credits: credits, creations: .init(service: WitlyPreviewCreationService()))
+                                  credits: WitlyCredits = .init { throw CancellationError() },
+                                  history: WitlyPreviewAskHistoryService = .init()) -> WitlyAskConversation {
+        .init(scope: .inbox, service: service, credits: credits, creations: .init(service: WitlyPreviewCreationService()),
+              history: .init(service: history))
     }
 }
 

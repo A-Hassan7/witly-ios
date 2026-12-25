@@ -41,6 +41,74 @@ nonisolated struct WitlyPreviewAskService: WitlyAskServiceProtocol {
     }
 }
 
+/// Keeps what is saved in memory.
+final class WitlyPreviewAskHistoryService: WitlyAskHistoryServiceProtocol {
+    struct Saved {
+        let conversation: WitlyAskPastConversation
+        var entries: [WitlyAskSavedEntry]
+    }
+    
+    /// The latest first.
+    private(set) var saved: [Saved]
+    var isBroken: Bool
+    private var deletedIDs: Set<String> = []
+    
+    init(saved: [Saved] = [], isBroken: Bool = false) {
+        self.saved = saved
+        self.isBroken = isBroken
+    }
+    
+    func conversations(roomID: String?, before: String?) async throws -> WitlyAskHistoryPage {
+        try check()
+        return .init(conversations: saved.map(\.conversation).filter { roomID == nil || $0.roomID == roomID })
+    }
+    
+    func entries(id: String) async throws -> [WitlyAskSavedEntry] {
+        try check()
+        guard let found = saved.first(where: { $0.conversation.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
+        return found.entries
+    }
+    
+    func save(id: String, roomID: String?, entries: [WitlyAskSavedEntry]) async throws {
+        try check()
+        guard !deletedIDs.contains(id) else { throw AGChatAPIError(status: 410, detail: "") }
+        saved.removeAll { $0.conversation.id == id }
+        saved.insert(.init(conversation: .init(id: id, title: entries.first?.text ?? "", roomID: roomID, updatedAt: .now), entries: entries), at: 0)
+    }
+    
+    func delete(id: String) async throws {
+        try check()
+        saved.removeAll { $0.conversation.id == id }
+        deletedIDs.insert(id)
+    }
+    
+    func deleteAll() async throws {
+        try check()
+        deletedIDs.formUnion(saved.map(\.conversation.id))
+        saved = []
+    }
+    
+    private func check() throws {
+        if isBroken {
+            throw WitlyAskError.failed
+        }
+    }
+}
+
+extension [WitlyPreviewAskHistoryService.Saved] {
+    static var samples: Self {
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        return [
+            .init(conversation: .init(id: "1", title: "When does Sam land?", updatedAt: date),
+                  entries: WitlyAskConversation.savedEntries(from: [.init(content: .question("When does Sam land?", photo: nil)),
+                                                                    .init(content: .answer(.preview))])),
+            .init(conversation: .init(id: "2", title: "What have we agreed on for the trip, and who is bringing what?", roomID: "!sam:example.com",
+                                      updatedAt: date.addingTimeInterval(-26 * 60 * 60)),
+                  entries: [.init(type: "question", text: "What have we agreed on for the trip, and who is bringing what?")])
+        ]
+    }
+}
+
 nonisolated struct WitlyPreviewCreationService: WitlyCreationServiceProtocol {
     static let samples = [
         WitlyCreation(id: "making", kind: .video, status: .running, prompt: "They laugh and wave at the camera", createdAt: .now),
@@ -76,6 +144,10 @@ nonisolated struct WitlyPreviewCreationService: WitlyCreationServiceProtocol {
 }
 
 struct WitlyPreviewSourceLoader: WitlyAskSourceLoaderProtocol {
+    func roomName(for roomID: String) -> String? {
+        "Sam"
+    }
+    
     func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
         switch source.number {
         case 1:
@@ -91,9 +163,11 @@ struct WitlyPreviewSourceLoader: WitlyAskSourceLoaderProtocol {
 }
 
 extension WitlyAssistant {
-    static func preview(events: [WitlyAskEvent] = [], error: WitlyAskError? = nil) -> WitlyAssistant {
+    static func preview(events: [WitlyAskEvent] = [], error: WitlyAskError? = nil,
+                        history: WitlyPreviewAskHistoryService = .init()) -> WitlyAssistant {
         let assistant = WitlyAssistant(askService: WitlyPreviewAskService(events: events, error: error),
                                        creationService: WitlyPreviewCreationService(),
+                                       historyService: history,
                                        loadCredits: { throw CancellationError() },
                                        sources: WitlyPreviewSourceLoader())
         Task { await assistant.refresh() }

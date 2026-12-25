@@ -7,7 +7,7 @@ import Observation
 import SwiftUI
 
 /// One conversation with Ask Witly. It lives in memory for as long as the session, not as long as its screen,
-/// so an answer still arrives after the screen was closed. Nothing of it is stored or logged.
+/// so an answer still arrives after the screen was closed. It is saved to the user's history, and never logged.
 @Observable
 final class WitlyAskConversation {
     struct Entry: Identifiable {
@@ -32,6 +32,10 @@ final class WitlyAskConversation {
     static let maxTurns = 20
     
     let scope: WitlyAskScope
+    /// Where it is saved.
+    private(set) var id = UUID().uuidString.lowercased()
+    /// The chat it is about. One from the history that was opened over the inbox can still have one.
+    private(set) var roomID: String?
     private(set) var entries: [Entry] = []
     private(set) var isAnswering = false
     /// The answer takes longer than most.
@@ -46,17 +50,21 @@ final class WitlyAskConversation {
     @ObservationIgnored private let service: WitlyAskServiceProtocol
     @ObservationIgnored private let credits: WitlyCredits
     @ObservationIgnored private let creations: WitlyCreationStore
+    @ObservationIgnored private let history: WitlyAskHistory
+    @ObservationIgnored private var isDeleted = false
     @ObservationIgnored private var task: Task<Void, Never>?
     
     var isEmpty: Bool {
         entries.isEmpty
     }
     
-    init(scope: WitlyAskScope, service: WitlyAskServiceProtocol, credits: WitlyCredits, creations: WitlyCreationStore) {
+    init(scope: WitlyAskScope, service: WitlyAskServiceProtocol, credits: WitlyCredits, creations: WitlyCreationStore, history: WitlyAskHistory) {
         self.scope = scope
         self.service = service
         self.credits = credits
         self.creations = creations
+        self.history = history
+        roomID = scope.roomID
     }
     
     deinit {
@@ -74,6 +82,7 @@ final class WitlyAskConversation {
             entries.append(.init(content: .question(question, photo: photo)))
             entries.append(.init(content: .tool(.init(scope: scope, prompt: question, photos: [photo]))))
             self.photo = nil
+            save()
         } else {
             ask(question)
         }
@@ -105,6 +114,17 @@ final class WitlyAskConversation {
         text = ""
         photo = nil
         photoProblem = nil
+        id = UUID().uuidString.lowercased()
+        roomID = scope.roomID
+        isDeleted = false
+    }
+    
+    /// Goes on with a past conversation. The one that was here stays in the history.
+    func open(id: String, roomID: String?, entries saved: [WitlyAskSavedEntry]) {
+        startOver()
+        self.id = id
+        self.roomID = roomID
+        entries = Self.entries(from: saved, scope: scope)
     }
     
     // MARK: - Photos and creations
@@ -127,18 +147,21 @@ final class WitlyAskConversation {
     func toolMade(_ creation: WitlyCreation, in id: Entry.ID) {
         guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[index].content = Self.content(for: creation)
+        save()
     }
     
     /// Something was made for this conversation in a sheet: it shows as if it was asked for here.
     func add(_ creation: WitlyCreation) {
         entries.append(.init(content: .question(creation.prompt ?? "", photo: creations.origin(of: creation.id)?.photos.first)))
         entries.append(.init(content: Self.content(for: creation)))
+        save()
     }
     
     /// It was cancelled or deleted.
     func remove(creationID: WitlyCreation.ID) {
         guard let index = entries.firstIndex(where: { $0.creationID == creationID }) else { return }
         entries.remove(at: index)
+        save()
     }
     
     func contains(creationID: WitlyCreation.ID) -> Bool {
@@ -148,9 +171,18 @@ final class WitlyAskConversation {
     /// Opens the tool to change this or to make a video of it.
     func openTool(_ draft: WitlyCreationDraft) {
         entries.append(.init(content: .tool(draft)))
+        save()
     }
     
     // MARK: - Private
+    
+    private func save() {
+        guard !isDeleted else { return }
+        history.save(id: id, roomID: roomID, entries: Self.savedEntries(from: entries)) { [weak self, id] in
+            guard self?.id == id else { return }
+            self?.isDeleted = true
+        }
+    }
     
     private static func content(for creation: WitlyCreation) -> Entry.Content {
         .creation(id: creation.id, kind: creation.kind, prompt: creation.prompt ?? "")
@@ -161,8 +193,9 @@ final class WitlyAskConversation {
         entries.insert(entry, at: index ?? entries.endIndex)
         isAnswering = true
         isSlow = false
+        save()
         
-        task = Task { [weak self, service, scope] in
+        task = Task { [weak self, service, roomID] in
             let slowTimer = Task { [weak self] in
                 try await Task.sleep(for: Self.slowAfter)
                 self?.isSlow = true
@@ -170,7 +203,7 @@ final class WitlyAskConversation {
             defer { slowTimer.cancel() }
             
             do {
-                for try await event in service.ask(question, roomID: scope.roomID, history: history) {
+                for try await event in service.ask(question, roomID: roomID, history: history) {
                     guard !Task.isCancelled else { return }
                     await self?.received(event, in: entry.id)
                 }
@@ -208,6 +241,8 @@ final class WitlyAskConversation {
         
         if case .progress = entries[index].content {
             entries[index].content = .problem(error ?? .failed)
+        } else {
+            save()
         }
         if error == .unavailable {
             isUnavailable = true
