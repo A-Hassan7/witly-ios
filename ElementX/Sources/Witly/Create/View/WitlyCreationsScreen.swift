@@ -183,15 +183,6 @@ struct WitlyCreationDetailView: View {
         }
         .background(Color.compound.bgCanvasDefault)
         .toolbar(.hidden, for: .navigationBar)
-        .confirmationDialog(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $isDeleteConfirmationPresented, titleVisibility: .visible) {
-            Button(L10n.actionDelete, role: .destructive) {
-                Task {
-                    if await assistant.creations.delete(id: id) {
-                        onClose()
-                    }
-                }
-            }
-        }
     }
     
     private func deleteRow(expiresAt: Date) -> some View {
@@ -207,6 +198,16 @@ struct WitlyCreationDetailView: View {
                     .witlyTouchArea()
             }
             .buttonStyle(.plain)
+            // On the button, as the question points at the view it belongs to.
+            .confirmationDialog(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $isDeleteConfirmationPresented, titleVisibility: .visible) {
+                Button(L10n.actionDelete, role: .destructive) {
+                    Task {
+                        if await assistant.creations.delete(id: id) {
+                            onClose()
+                        }
+                    }
+                }
+            }
         }
     }
 }

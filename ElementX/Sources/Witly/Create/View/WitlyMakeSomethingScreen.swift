@@ -18,6 +18,8 @@ struct WitlyMakeSomethingLabel: View {
             Text(UntranslatedL10n.screenWitlyCreateMakeSomething)
         } icon: {
             Image(systemName: "sparkles")
+                // As wide as the icons of the other entries, so that the titles line up.
+                .scaledFrame(size: 24)
         }
         .foregroundStyle(WitlyBrand.colorScheme.accentText)
     }
