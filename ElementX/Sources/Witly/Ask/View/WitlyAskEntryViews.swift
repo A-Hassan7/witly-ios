@@ -84,6 +84,8 @@ struct WitlyAskAnswerView: View {
     let answer: WitlyAskAnswer
     let sources: WitlyAskSourceLoaderProtocol
     let mediaProvider: MediaProviderProtocol?
+    /// They stay out of the way until the user asks for them.
+    @Binding var references: WitlyAskReferences
     let onOpen: (WitlyAskSource) -> Void
     
     @State private var isCopied = false
@@ -97,13 +99,14 @@ struct WitlyAskAnswerView: View {
                 .textSelection(.enabled)
                 .environment(\.openURL, OpenURLAction { url in
                     if let source = Self.source(for: url, in: answer) {
-                        onOpen(source)
+                        withAnimation { references.toggle(source.number) }
                     }
                     return .handled
                 })
             
-            ForEach(answer.sources) { source in
+            ForEach(answer.sources.filter { references.shows($0.number) }) { source in
                 WitlyAskSourceView(source: source, loader: sources, mediaProvider: mediaProvider) { onOpen(source) }
+                    .transition(.opacity)
             }
             
             // The tool below follows from what the user asked, not from their messages.
@@ -111,11 +114,26 @@ struct WitlyAskAnswerView: View {
                 if answer.sources.isEmpty, answer.found {
                     WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskNoSourcesTitle, message: UntranslatedL10n.screenWitlyAskNoSourcesMessage)
                 }
-                WitlyPillButton(title: isCopied ? UntranslatedL10n.screenWitlyAskCopied : L10n.actionCopy, icon: isCopied ? \.check : \.copy) {
-                    UIPasteboard.general.string = answer.textWithoutNumbers
-                    isCopied = true
+                // Side by side, unless the text is too large for that.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { buttons }
+                    VStack(alignment: .leading, spacing: 8) { buttons }
                 }
             }
+        }
+    }
+    
+    @ViewBuilder
+    private var buttons: some View {
+        if !answer.sources.isEmpty {
+            WitlyPillButton(title: references == .all ? UntranslatedL10n.screenWitlyAskReferencesHide : UntranslatedL10n.screenWitlyAskReferencesShow,
+                            icon: references == .all ? \.chevronUp : \.chevronDown) {
+                withAnimation { references = references == .all ? .hidden : .all }
+            }
+        }
+        WitlyPillButton(title: isCopied ? UntranslatedL10n.screenWitlyAskCopied : L10n.actionCopy, icon: isCopied ? \.check : \.copy) {
+            UIPasteboard.general.string = answer.textWithoutNumbers
+            isCopied = true
         }
     }
     
@@ -280,9 +298,23 @@ struct WitlyAskEntryViews_Previews: PreviewProvider, TestablePreview {
             WitlyAskQuestionView(text: "When does Sam land?")
             WitlyAskProgressView(steps: [.searching], isSlow: false)
             WitlyAskProgressView(steps: [.searching, .reading], isSlow: true)
+            WitlyAskSourceView(source: .init(number: 3, roomID: "!gone:example.com", eventID: "$3"), loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { }
             WitlyBackToAnswerButton { }
         }
         .padding(16)
         .previewLayout(.sizeThatFits)
+        
+        answer(.hidden)
+            .previewDisplayName("References hidden")
+        answer(.one(1))
+            .previewDisplayName("One reference")
+        answer(.all)
+            .previewDisplayName("All references")
+    }
+    
+    private static func answer(_ references: WitlyAskReferences) -> some View {
+        WitlyAskAnswerView(answer: .preview, sources: WitlyPreviewSourceLoader(), mediaProvider: nil, references: .constant(references)) { _ in }
+            .padding(16)
+            .previewLayout(.sizeThatFits)
     }
 }

@@ -238,6 +238,8 @@
 "screen_witly_ask_unavailable_message" = "It isn't switched on for your account. Suggestions still work in every chat.";
 "screen_witly_ask_field_unavailable" = "Not available";
 "screen_witly_ask_copied" = "Copied";
+"screen_witly_ask_references_show" = "Show references";
+"screen_witly_ask_references_hide" = "Hide references";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_ask_source_name" = "%1$@ in %2$@";
 "screen_witly_ask_source_unavailable" = "Open the chat to see this message";

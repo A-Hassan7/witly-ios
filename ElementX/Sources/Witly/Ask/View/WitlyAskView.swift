@@ -89,7 +89,8 @@ struct WitlyAskView: View {
         case .progress(let steps):
             WitlyAskProgressView(steps: steps, isSlow: conversation.isSlow)
         case .answer(let answer):
-            WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider) { source in
+            WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider,
+                               references: references(of: entry.id)) { source in
                 isFocused = false
                 assistant.open(source, from: conversation.scope)
             }
@@ -105,6 +106,11 @@ struct WitlyAskView: View {
                 conversation.remove(creationID: id)
             }
         }
+    }
+    
+    /// Kept with the conversation, so that "Back to answer" shows them as they were.
+    private func references(of id: WitlyAskConversation.Entry.ID) -> Binding<WitlyAskReferences> {
+        Binding { conversation.references[id] ?? .hidden } set: { conversation.references[id] = $0 }
     }
     
     @ViewBuilder

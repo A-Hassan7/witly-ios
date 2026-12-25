@@ -198,6 +198,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskPlaceholderChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_chat") }
   /// Ask a follow-up
   internal static var screenWitlyAskPlaceholderFollowUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_follow_up") }
+  /// Hide references
+  internal static var screenWitlyAskReferencesHide: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_hide") }
+  /// Show references
+  internal static var screenWitlyAskReferencesShow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_show") }
   /// Ask
   internal static var screenWitlyAskSend: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_send") }
   /// This can take a couple of minutes. You can close this and come back.
