@@ -236,6 +236,7 @@ struct WitlyAskSourceView: View {
                 .foregroundStyle(.compound.textPrimary)
                 .multilineTextAlignment(.leading)
                 .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 8)
                 .padding(.horizontal, 12)
                 .background(WitlyBrand.colorScheme.bubbleIncoming, in: RoundedRectangle(cornerRadius: 12))
