@@ -352,6 +352,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateMakingVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_video") }
   /// Usually about 3 minutes. You can close this and come back.
   internal static var screenWitlyCreateMakingVideoHint: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_video_hint") }
+  /// This one couldn't be made. A different photo or description may work.
+  internal static var screenWitlyCreateModelErrorMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_model_error_message") }
   /// Photos are kept for 24 hours. Add it again.
   internal static var screenWitlyCreatePhotoGone: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_gone") }
   /// This photo can't be used

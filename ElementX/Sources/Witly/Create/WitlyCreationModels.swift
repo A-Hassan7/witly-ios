@@ -64,6 +64,7 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
             switch reason {
             case "timeout": .tookTooLong
             case "photo_gone": .photoGone
+            case "model_error": .modelError
             default: .failed
             }
         }
@@ -83,6 +84,8 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     
     case refused(Refusal)
     case failed
+    /// The model didn't make it. It may have turned down the photo, so the same again may not work.
+    case modelError
     case tookTooLong
     case photoGone
     case photoUnreadable
@@ -124,13 +127,13 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     var isAboutPhoto: Bool {
         switch self {
         case .refused, .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: true
-        case .failed, .tookTooLong, .busy, .dailyLimit, .totalLimit, .unavailable, .expired: false
+        case .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .unavailable, .expired: false
         }
     }
     
     var canTryAgain: Bool {
         switch self {
-        case .failed, .tookTooLong, .busy: true
+        case .failed, .modelError, .tookTooLong, .busy: true
         default: false
         }
     }
@@ -140,7 +143,7 @@ extension WitlyCreationProblem {
     var title: String {
         switch self {
         case .refused: UntranslatedL10n.screenWitlyCreateRefusedTitle
-        case .failed, .tookTooLong: UntranslatedL10n.screenWitlyCreateFailedTitle
+        case .failed, .modelError, .tookTooLong: UntranslatedL10n.screenWitlyCreateFailedTitle
         case .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoProblemTitle
         case .busy: UntranslatedL10n.screenWitlyCreateBusyTitle
         case .dailyLimit, .totalLimit: UntranslatedL10n.screenWitlyCreateLimitTitle
@@ -157,6 +160,7 @@ extension WitlyCreationProblem {
         case .refused(.deceptive): UntranslatedL10n.screenWitlyCreateRefusedDeceptive
         case .refused(.other): UntranslatedL10n.screenWitlyCreateRefusedOther
         case .failed: UntranslatedL10n.screenWitlyCreateFailedMessage
+        case .modelError: UntranslatedL10n.screenWitlyCreateModelErrorMessage
         case .tookTooLong: UntranslatedL10n.screenWitlyCreateTimeoutMessage
         case .photoGone: UntranslatedL10n.screenWitlyCreatePhotoGone
         case .photoUnreadable: UntranslatedL10n.screenWitlyCreatePhotoUnreadable

@@ -326,6 +326,7 @@
 "screen_witly_create_refused_other" = "Try another photo or description.";
 "screen_witly_create_failed_title" = "That didn't work";
 "screen_witly_create_failed_message" = "Something went wrong and nothing was made. Your photo and words are still here.";
+"screen_witly_create_model_error_message" = "This one couldn't be made. A different photo or description may work.";
 "screen_witly_create_timeout_message" = "This took too long, so Witly stopped. Try again.";
 "screen_witly_create_photo_problem_title" = "This photo can't be used";
 "screen_witly_create_photo_gone" = "Photos are kept for 24 hours. Add it again.";
