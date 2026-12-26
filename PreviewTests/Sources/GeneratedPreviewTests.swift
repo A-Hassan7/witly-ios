@@ -1622,6 +1622,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyAskHistoryView() async throws {
+        for (index, preview) in WitlyAskHistoryView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyAskView() async throws {
         for (index, preview) in WitlyAskView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
@@ -1687,6 +1694,13 @@ extension PreviewTests {
     @Test
     func witlyOnboardingIntroScreen() async throws {
         for (index, preview) in WitlyOnboardingIntroScreen_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
+    func witlyPanelView() async throws {
+        for (index, preview) in WitlyPanelView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
         }
     }

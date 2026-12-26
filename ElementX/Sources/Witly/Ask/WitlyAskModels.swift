@@ -19,7 +19,7 @@ nonisolated enum WitlyAskScope: Hashable, Sendable {
 }
 
 /// A message an answer is based on.
-nonisolated struct WitlyAskSource: Equatable, Sendable, Decodable, Identifiable {
+nonisolated struct WitlyAskSource: Equatable, Sendable, Codable, Identifiable {
     /// The number the answer's text refers to it with: `[1]`.
     let number: Int
     let roomID: String

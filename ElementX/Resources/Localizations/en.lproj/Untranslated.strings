@@ -245,6 +245,13 @@
 "screen_witly_ask_source_unavailable" = "Open the chat to see this message";
 "screen_witly_ask_source_a11y" = "Source %1$d";
 "screen_witly_ask_back_to_answer" = "Back to answer";
+"screen_witly_ask_history_title" = "History";
+"screen_witly_ask_history_empty_title" = "No past questions yet";
+"screen_witly_ask_history_empty_message" = "What you ask Witly is kept here until you delete it.";
+"screen_witly_ask_history_failed_title" = "That didn't work";
+"screen_witly_ask_history_failed_message" = "Check your connection, then try again.";
+"screen_witly_ask_history_delete_all" = "Delete all";
+"screen_witly_ask_history_delete_all_title" = "Delete all past questions and answers?";
 "screen_witly_credits_used_up_title" = "You're out of AI credits";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_credits_used_up_message" = "You'll get more on %1$@. Suggestions and Ask Witly both use them.";
