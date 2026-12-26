@@ -37,6 +37,8 @@ final class WitlyAskConversation {
     /// The answer takes longer than most.
     private(set) var isSlow = false
     private(set) var isUnavailable = false
+    /// The references that show below each answer. None do until the user asks for them.
+    var references: [Entry.ID: WitlyAskReferences] = [:]
     var text = ""
     var photo: WitlyCreationPhoto?
     private(set) var photoProblem: WitlyCreationProblem?
@@ -97,6 +99,7 @@ final class WitlyAskConversation {
         task?.cancel()
         task = nil
         entries = []
+        references = [:]
         isAnswering = false
         isSlow = false
         text = ""

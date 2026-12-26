@@ -129,7 +129,7 @@ struct WitlyAskTests {
         #expect(draft.kind == .video)
         #expect(draft.prompt == "They wave")
         #expect(draft.seconds == 8)
-        #expect(!draft.canMake)
+        #expect(draft.canMake)
     }
     
     @Test
@@ -194,6 +194,25 @@ struct WitlyAskTests {
         #expect(assistant.openedSource == .init(scope: .inbox, roomID: "!a:b"))
         assistant.forgetOpenedSource(in: "!a:b")
         #expect(assistant.openedSource == nil)
+    }
+    
+    // MARK: - References
+    
+    @Test
+    func aNumberShowsOnlyItsReferenceAndHidesItAgain() {
+        var references = WitlyAskReferences.hidden
+        #expect(!references.shows(1))
+        
+        references.toggle(1)
+        #expect(references.shows(1))
+        #expect(!references.shows(2))
+        
+        references.toggle(2)
+        #expect(references == .one(2))
+        
+        references.toggle(2)
+        #expect(references == .hidden)
+        #expect(WitlyAskReferences.all.shows(2))
     }
     
     // MARK: - Credits

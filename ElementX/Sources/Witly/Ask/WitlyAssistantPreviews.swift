@@ -81,6 +81,9 @@ struct WitlyPreviewSourceLoader: WitlyAskSourceLoaderProtocol {
         case 1:
             .init(name: "Sam", avatar: .room(id: source.roomID, name: "Sam", avatarURL: nil), platform: .whatsapp,
                   date: Date(timeIntervalSince1970: 1_790_000_000), text: "Landing Friday 18:40, getting a taxi so don't worry about picking me up")
+        case 2:
+            .init(name: "Lisbon trip", avatar: .room(id: source.roomID, name: "Lisbon trip", avatarURL: nil), platform: .instagram,
+                  date: Date(timeIntervalSince1970: 1_790_003_600), text: "Sam's getting a taxi, so we can all meet at the flat")
         default:
             nil
         }

@@ -91,6 +91,27 @@ nonisolated extension WitlyAskAnswer {
     }
 }
 
+/// Which of the messages an answer is based on show below it.
+nonisolated enum WitlyAskReferences: Equatable, Sendable {
+    case hidden
+    /// The one whose number was tapped in the text.
+    case one(Int)
+    case all
+    
+    func shows(_ number: Int) -> Bool {
+        switch self {
+        case .hidden: false
+        case .one(let shown): shown == number
+        case .all: true
+        }
+    }
+    
+    /// Shows only this one, or hides it again.
+    mutating func toggle(_ number: Int) {
+        self = self == .one(number) ? .hidden : .one(number)
+    }
+}
+
 nonisolated enum WitlyAskStep: String, Sendable, Decodable {
     case searching
     case reading

@@ -231,6 +231,7 @@ struct WitlyCreationsScreen: View {
     }
     
     var body: some View {
+        // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
             WitlyCreationsGrid(store: assistant.creations, onClose: onClose, onOpen: { path.append(.creation($0)) },
                                onMakeOne: { draft = .init(scope: .inbox) })

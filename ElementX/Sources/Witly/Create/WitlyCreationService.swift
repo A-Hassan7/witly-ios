@@ -10,17 +10,24 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     let kind: WitlyCreationKind
     let prompt: String
     let photoIDs: [String]
-    /// Images only. Like the first photo when left out.
+    /// Like the first photo when left out. A video with a photo always has the shape of the photo.
     var aspectRatio: String?
     /// Videos only.
     var seconds: Int?
     
-    /// The backend refuses a setting that belongs to the other kind.
+    /// The backend refuses a setting that doesn't fit.
     var jsonObject: [String: Any] {
-        var object: [String: Any] = ["kind": kind.rawValue, "prompt": prompt, "photo_ids": photoIDs, "people_agreed": true]
+        var object: [String: Any] = ["kind": kind.rawValue, "prompt": prompt, "photo_ids": photoIDs]
+        if !photoIDs.isEmpty {
+            object["people_agreed"] = true
+        }
         switch kind {
         case .image: object["aspect_ratio"] = aspectRatio
-        case .video: object["seconds"] = seconds
+        case .video:
+            object["seconds"] = seconds
+            if photoIDs.isEmpty {
+                object["aspect_ratio"] = aspectRatio
+            }
         }
         return object
     }

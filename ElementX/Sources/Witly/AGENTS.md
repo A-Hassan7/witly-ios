@@ -121,7 +121,7 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **One conversation per place.** `WitlyAssistant` keeps one `WitlyAskConversation` for the inbox and one for each chat, in memory for the session, so an answer still arrives after its screen was closed. Nothing of it is stored or logged.
 - **Answers are untrusted text.** A model that read other people's messages wrote them. Show them as plain text: no Markdown, no links, no images that load by themselves. They mix chats, so never put them in the composer or send them to suggestions.
 - **Never log the stream key.** It alone gives access to the answer for 5 minutes. If the connection drops, `WitlyAskService` opens the stream again with the same key, which sends every event from the start.
-- **Sources** are only IDs. `WitlyAskSourceLoader` reads each message from the user's own chats on the device.
+- **Sources** are only IDs. `WitlyAskSourceLoader` reads each message from the user's own chats on the device. They stay hidden below an answer: a number in the text shows its message, "Show references" shows them all (`WitlyAskReferences`), and tapping a message opens the chat.
 - **Leaving Witly's screens** goes through `WitlyAssistant.actions`: `WitlyAssistantNavigator` closes the sheets and then opens the route. `openedSource` drives "Back to answer".
 - **History** has at most 20 turns, always with text, and leaves out questions without an answer.
 

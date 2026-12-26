@@ -11,7 +11,7 @@ nonisolated enum WitlyCreationKind: String, CaseIterable, Sendable, Codable {
     case video
 }
 
-/// An image or video made from the user's photos, as the backend reports it.
+/// An image or video the user asked for, as the backend reports it.
 nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     nonisolated enum Status: String, Sendable, Decodable {
         case queued
@@ -98,7 +98,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     /// Nobody can make more today.
     case totalLimit
     case unavailable
-    /// The result was deleted after 7 days.
+    /// The result was deleted, by the user or after 7 days.
     case expired
     
     init(_ error: Error) {
