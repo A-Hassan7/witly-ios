@@ -8,24 +8,23 @@ import Foundation
 /// Backend + Supabase configuration for the Witly layer, mirroring the web fork's `config.json`.
 ///
 /// Values are read from `Info.plist` (`WitlyAPIBase`, `WitlySupabaseURL`, `WitlySupabaseKey`),
-/// which xcodegen populates from a `Witly.xcconfig` so dev/prod can differ without code changes.
-/// The Supabase URL + publishable key are intentionally public (Row Level Security controls access,
-/// exactly as the web fork ships them), so the dev fallbacks below are safe defaults for Simulator
-/// builds where the plist keys aren't set yet.
+/// which only the Witly Dev variant fills in (`Components/Variants/WitlyDev`). Every other build uses the
+/// production values below. The Supabase URL + publishable key are intentionally public (Row Level Security
+/// controls access, exactly as the web fork ships them).
 nonisolated enum WitlyConfig {
     /// AGChat control-plane base URL (no trailing slash).
     static var apiBase: String {
-        plistString("WitlyAPIBase") ?? devAPIBase
+        plistString("WitlyAPIBase") ?? productionAPIBase
     }
     
     /// Supabase project URL (no trailing slash).
     static var supabaseURL: String {
-        (plistString("WitlySupabaseURL") ?? devSupabaseURL).trimmingTrailingSlash
+        (plistString("WitlySupabaseURL") ?? productionSupabaseURL).trimmingTrailingSlash
     }
     
     /// Supabase publishable/anon key. Public by design.
     static var supabaseKey: String {
-        plistString("WitlySupabaseKey") ?? devSupabaseKey
+        plistString("WitlySupabaseKey") ?? productionSupabaseKey
     }
     
     // MARK: - Sign-up provider capabilities
@@ -61,13 +60,11 @@ nonisolated enum WitlyConfig {
         plistBool("WitlySlackLoginEnabled")
     }
     
-    // MARK: - Dev fallbacks (Simulator-first; overridden by Info.plist in prod)
+    // MARK: - Production
     
-    // The backend API base for local dev. Points at the deployed control plane; override via
-    // `WitlyAPIBase` in Info.plist / Witly.xcconfig for other environments.
-    private static let devAPIBase = "https://api.agchat.uk"
-    private static let devSupabaseURL = "https://supabase.agchat.uk"
-    private static let devSupabaseKey = "sb_publishable_5q4-qUsxEe6M1289ZkkBsQ_shfB4uEv"
+    private static let productionAPIBase = "https://api.agchat.uk"
+    private static let productionSupabaseURL = "https://supabase.agchat.uk"
+    private static let productionSupabaseKey = "sb_publishable_5q4-qUsxEe6M1289ZkkBsQ_shfB4uEv"
     
     private static func plistString(_ key: String) -> String? {
         guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String,

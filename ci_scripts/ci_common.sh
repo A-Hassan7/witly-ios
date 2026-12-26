@@ -14,6 +14,16 @@ install_xcode_cloud_brew_dependencies () {
     brew install xcodegen pkl getsentry/tools/sentry-cli
 }
 
+# Xcode Cloud only builds the project that its workflow names, so this writes the Witly Dev variant over ElementX.xcodeproj.
+# Run it from the project root. Don't commit the project it generates.
+configure_witly_dev() {
+    pkl eval -o Components/Secrets/Secrets.swift Components/Secrets/Secrets.pkl
+    
+    sed 's/^name: WitlyDev$/name: ElementX/' witly-dev.yml > witly-dev-cloud.yml
+    WITLY_TEAM_ID="${CI_TEAM_ID:-${WITLY_TEAM_ID:-}}" xcodegen --spec witly-dev-cloud.yml
+    rm witly-dev-cloud.yml
+}
+
 setup_github_actions_environment() {
     xcode_select_for_github_actions
     

@@ -1,0 +1,7 @@
+# Generates WitlyDev.xcodeproj, which isn't committed: WITLY_TEAM_ID=<Apple team ID> xcodegen --spec witly-dev.yml
+# See ElementX/Sources/Witly/AGENTS.md, section 11.
+name: WitlyDev
+
+include:
+- path: project.yml
+- path: Components/Variants/WitlyDev/witly-dev.yml
