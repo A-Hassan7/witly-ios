@@ -129,7 +129,7 @@ struct WitlyAskTests {
         #expect(draft.kind == .video)
         #expect(draft.prompt == "They wave")
         #expect(draft.seconds == 8)
-        #expect(!draft.canMake)
+        #expect(draft.canMake)
     }
     
     @Test

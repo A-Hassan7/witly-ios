@@ -210,7 +210,7 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     func creation(id: String) async throws -> WitlyCreation {
         guard var creation = made.first(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         creation.status = .done
-        creation.result = .init(fileID: "file-\(id)", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(60))
+        creation.result = .init(fileID: "file-\(id)", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(3600))
         return creation
     }
     

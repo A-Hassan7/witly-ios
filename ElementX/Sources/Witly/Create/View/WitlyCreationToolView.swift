@@ -199,11 +199,15 @@ struct WitlyCreationToolView: View {
     private func setting(_ title: String, value: String, @ViewBuilder options: () -> some View) -> some View {
         Menu(content: options) {
             HStack(spacing: 6) {
-                Text(title)
-                    .foregroundStyle(.compound.textPrimary)
-                Spacer()
-                Text(value)
-                    .foregroundStyle(.compound.textSecondary)
+                // Below each other when large text doesn't fit on one line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        settingTexts(title, value: value)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingTexts(title, value: value)
+                    }
+                }
                 CompoundIcon(\.chevronDown, size: .xSmall, relativeTo: .compound.bodyLG)
                     .foregroundStyle(.compound.iconSecondary)
             }
@@ -212,6 +216,16 @@ struct WitlyCreationToolView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+    
+    @ViewBuilder
+    private func settingTexts(_ title: String, value: String) -> some View {
+        Text(title)
+            .foregroundStyle(.compound.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        Text(value)
+            .foregroundStyle(.compound.textSecondary)
+            .layoutPriority(1)
     }
     
     private func problemCard(_ problem: WitlyCreationProblem) -> some View {
