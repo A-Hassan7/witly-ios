@@ -188,6 +188,8 @@ struct WitlyAskSourceView: View {
                 HStack(spacing: 8) {
                     Text("\(source.number)")
                         .font(.compound.bodyXSSemibold)
+                        // Larger ones don't fit in the circle.
+                        .dynamicTypeSize(...DynamicTypeSize.large)
                         .foregroundStyle(WitlyBrand.colorScheme.accentText)
                         .frame(minWidth: 20, minHeight: 20)
                         .overlay { Circle().strokeBorder(WitlyBrand.colorScheme.accentText) }
