@@ -26,20 +26,24 @@ struct WitlyPhotoUseLine: View {
     }
 }
 
-/// Who sees the photos, how long they are kept and who can be in them.
+/// Who sees the photos and descriptions, how long they are kept and who can be in them.
 struct WitlyPhotoUseView: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(spacing: 0) {
             WitlySheetHeader(title: UntranslatedL10n.screenWitlyCreatePhotoUseTitle) { dismiss() }
-                .padding(.horizontal, -16)
-            section(UntranslatedL10n.screenWitlyCreatePhotoUseWhoTitle, UntranslatedL10n.screenWitlyCreatePhotoUseWhoMessage)
-            section(UntranslatedL10n.screenWitlyCreatePhotoUseTimeTitle, UntranslatedL10n.screenWitlyCreatePhotoUseTimeMessage)
-            section(UntranslatedL10n.screenWitlyCreatePhotoUsePeopleTitle, UntranslatedL10n.screenWitlyCreatePhotoUsePeopleMessage)
-            Spacer(minLength: 0)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    section(UntranslatedL10n.screenWitlyCreatePhotoUseWhoTitle, UntranslatedL10n.screenWitlyCreatePhotoUseWhoMessage)
+                    section(UntranslatedL10n.screenWitlyCreatePhotoUseTimeTitle, UntranslatedL10n.screenWitlyCreatePhotoUseTimeMessage)
+                    section(UntranslatedL10n.screenWitlyCreatePhotoUsePeopleTitle, UntranslatedL10n.screenWitlyCreatePhotoUsePeopleMessage)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .padding(.horizontal, 16)
         .background(Color.compound.bgCanvasDefault)
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
