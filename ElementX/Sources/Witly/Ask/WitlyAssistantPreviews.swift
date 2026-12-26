@@ -42,7 +42,7 @@ nonisolated struct WitlyPreviewAskService: WitlyAskServiceProtocol {
 }
 
 /// Keeps what is saved in memory.
-final class WitlyPreviewAskHistoryService: WitlyAskHistoryServiceProtocol {
+final class WitlyPreviewAskHistoryService {
     struct Saved {
         let conversation: WitlyAskPastConversation
         var entries: [WitlyAskSavedEntry]
@@ -94,6 +94,9 @@ final class WitlyPreviewAskHistoryService: WitlyAskHistoryServiceProtocol {
         }
     }
 }
+
+/// Apart from the class, which would leave the main actor otherwise.
+extension WitlyPreviewAskHistoryService: WitlyAskHistoryServiceProtocol { }
 
 extension [WitlyPreviewAskHistoryService.Saved] {
     static var samples: Self {
