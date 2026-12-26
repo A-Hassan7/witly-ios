@@ -25,6 +25,7 @@ struct WitlyCreationToolView: View {
     @State private var isPickerPresented = false
     @State private var isEditingPrompt = false
     @FocusState private var isPromptFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -172,7 +173,8 @@ struct WitlyCreationToolView: View {
                 TextField(UntranslatedL10n.screenWitlyCreateDescriptionPlaceholder, text: $draft.prompt, axis: .vertical)
                     .font(.compound.bodyLG)
                     .foregroundStyle(.compound.textPrimary)
-                    .lineLimit(3...8)
+                    // More lines of large text don't fit above the keyboard.
+                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? 3 : 8))
                     .focused($isPromptFocused)
                     .accessibilityLabel(UntranslatedL10n.screenWitlyCreateDescription)
                     .padding(.vertical, 11)

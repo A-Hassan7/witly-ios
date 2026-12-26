@@ -34,6 +34,7 @@ struct WitlyMakeSomethingScreen: View {
     @State private var creation: WitlyCreation?
     @State private var isLoading = true
     @FocusState private var isPromptFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     
     private var ideas: [Idea] {
@@ -81,7 +82,8 @@ struct WitlyMakeSomethingScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(UntranslatedL10n.screenWitlyCreateIdeaPlaceholder, text: $draft.prompt, axis: .vertical)
                     .font(.compound.bodyLG)
-                    .lineLimit(2...6)
+                    // More lines of large text don't fit above the keyboard.
+                    .lineLimit(2...(dynamicTypeSize.isAccessibilitySize ? 4 : 6))
                     .focused($isPromptFocused)
                     .padding(.vertical, 11)
                     .padding(.horizontal, 14)

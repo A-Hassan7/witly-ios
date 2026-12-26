@@ -46,7 +46,7 @@ struct WitlyAskView: View {
                     .padding(16)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .environment(\.witlyScrollTo) { proxy.scrollTo($0, anchor: .bottom) }
+                .environment(\.witlyScrollTo) { proxy.scrollTo($0) }
                 // A conversation that is opened again shows its latest answer.
                 .onAppear { showLatest(proxy) }
                 .onChange(of: conversation.entries.last?.id) {
