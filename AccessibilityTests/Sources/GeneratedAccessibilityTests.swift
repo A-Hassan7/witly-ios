@@ -927,6 +927,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WitlyAskEntryViews_Previews")
     }
 
+    func testWitlyAskHistoryView() async throws {
+        try await performAccessibilityAudit(named: "WitlyAskHistoryView_Previews")
+    }
+
     func testWitlyAskView() async throws {
         try await performAccessibilityAudit(named: "WitlyAskView_Previews")
     }
@@ -965,6 +969,10 @@ extension AccessibilityTests {
 
     func testWitlyOnboardingIntroScreen() async throws {
         try await performAccessibilityAudit(named: "WitlyOnboardingIntroScreen_Previews")
+    }
+
+    func testWitlyPanelView() async throws {
+        try await performAccessibilityAudit(named: "WitlyPanelView_Previews")
     }
 
     func testWitlyPhotoUseView() async throws {

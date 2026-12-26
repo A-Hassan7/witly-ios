@@ -8,6 +8,7 @@ import Foundation
 protocol WitlyAskSourceLoaderProtocol {
     /// Returns nil when the message can't be read on this device.
     func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview?
+    func roomName(for roomID: String) -> String?
 }
 
 /// Reads the messages behind an answer from the user's own chats. The backend only sends their IDs.
@@ -37,6 +38,10 @@ struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
                                      platform: clientProxy.roomSummaryForIdentifier(source.roomID)?.platform ?? .unknown,
                                      date: Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000),
                                      text: String(text.characters))
+    }
+    
+    func roomName(for roomID: String) -> String? {
+        clientProxy.roomSummaryForIdentifier(roomID)?.name
     }
     
     static func name(sender: String?, room: String, isDirect: Bool, isOwn: Bool) -> String {

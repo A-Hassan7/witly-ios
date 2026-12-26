@@ -327,7 +327,8 @@ struct WitlyAskScreen: View {
     
     var body: some View {
         VStack(spacing: 0) {
-            WitlySheetHeader(title: UntranslatedL10n.screenWitlyAskTitle, onClose: onClose) {
+            WitlySheetHeader(title: UntranslatedL10n.screenWitlyAskTitle, titleInset: 108, onClose: onClose) {
+                WitlyAskHistoryButton(conversation: conversation, assistant: assistant, style: .round)
                 if !conversation.isEmpty {
                     WitlyRoundButton(icon: \.compose, accessibilityLabel: UntranslatedL10n.screenWitlyAskNewQuestion,
                                      action: conversation.startOver)

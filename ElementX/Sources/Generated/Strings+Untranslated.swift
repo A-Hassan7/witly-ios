@@ -178,6 +178,20 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_failed_title") }
   /// Not available
   internal static var screenWitlyAskFieldUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_field_unavailable") }
+  /// Delete all
+  internal static var screenWitlyAskHistoryDeleteAll: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_delete_all") }
+  /// Delete all past questions and answers?
+  internal static var screenWitlyAskHistoryDeleteAllTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_delete_all_title") }
+  /// What you ask Witly is kept here until you delete it.
+  internal static var screenWitlyAskHistoryEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_empty_message") }
+  /// No past questions yet
+  internal static var screenWitlyAskHistoryEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_empty_title") }
+  /// Check your connection, then try again.
+  internal static var screenWitlyAskHistoryFailedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_failed_message") }
+  /// That didn't work
+  internal static var screenWitlyAskHistoryFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_failed_title") }
+  /// History
+  internal static var screenWitlyAskHistoryTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_title") }
   /// Witly can read messages sent since you set it up.
   internal static var screenWitlyAskIntroductionFootnote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_footnote") }
   /// Answers come from your messages and link to the ones they're based on. Only you can see them.
