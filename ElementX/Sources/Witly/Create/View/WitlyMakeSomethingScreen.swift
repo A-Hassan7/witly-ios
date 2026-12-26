@@ -54,7 +54,7 @@ struct WitlyMakeSomethingScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             WitlySheetHeader(title: UntranslatedL10n.screenWitlyAskTitle) { dismiss() }
-            ScrollView {
+            WitlyFormScrollView {
                 if let creation {
                     WitlyCreationStatusView(id: creation.id, kind: creation.kind, assistant: assistant, roomID: roomID,
                                             recipientName: recipientName, onOpenTool: openTool, onRemoved: { self.creation = nil })
@@ -65,7 +65,6 @@ struct WitlyMakeSomethingScreen: View {
                         .padding(16)
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
         }
         .background(Color.compound.bgCanvasDefault)
         .presentationDragIndicator(.visible)
@@ -87,6 +86,7 @@ struct WitlyMakeSomethingScreen: View {
                     .padding(.vertical, 11)
                     .padding(.horizontal, 14)
                     .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 14))
+                    .witlyKeepsAboveKeyboard(text: draft.prompt, isFocused: isPromptFocused)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(ideas) { idea in

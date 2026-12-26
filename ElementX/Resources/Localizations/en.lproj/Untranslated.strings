@@ -330,6 +330,21 @@
 "screen_witly_create_idea_painting_prompt" = "Turn this into an old oil painting in a gold frame";
 "screen_witly_create_idea_move" = "Make it move";
 "screen_witly_create_idea_move_prompt" = "Bring this photo to life with small, natural movements";
+/* The cost of an image or video, such as "1,000 credits". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_credits" = "%1$@ credits";
+/* How long it took, such as "Made in 1 min, 14 sec". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_made_in" = "Made in %1$@";
+"screen_witly_create_full_screen" = "Shows it on the full screen";
+"screen_witly_create_out_of_credits_title" = "Not enough AI credits";
+"screen_witly_create_out_of_credits_message" = "This costs more credits than you have left. An image or a shorter video costs less.";
+/* The company behind the model, such as Kling. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_refused_by_model_title" = "%1$@ wouldn't make this";
+"screen_witly_create_refused_by_model_message" = "Its filter flagged this as sensitive. It can be too careful, so other words may work.";
+"screen_witly_create_refused_by_model_try" = "You could try";
+"screen_witly_create_refused_by_model_use" = "Use this description";
+/* The company, then its own words. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_refused_by_model_said" = "%1$@ said: \"%2$@\"";
+"screen_witly_create_refused_by_model_maker" = "The company behind it";
 "screen_witly_create_refused_title" = "Witly can't make this one";
 "screen_witly_create_refused_under_age" = "Witly is stricter with pictures of anyone under 18. Try something else, or another photo.";
 "screen_witly_create_refused_sexual" = "Witly doesn't make sexual or revealing pictures of people.";

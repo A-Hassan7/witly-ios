@@ -46,6 +46,7 @@ struct WitlyCreationTests {
                       (429, "still_busy", .busy),
                       (429, "daily_limit", .dailyLimit),
                       (429, "total_limit", .totalLimit),
+                      (402, "credit_exceeded", .outOfCredits),
                       (503, nil, .unavailable),
                       (500, nil, .failed)] as [(Int, String?, WitlyCreationProblem)])
     func errorsBecomeProblems(status: Int, code: String?, problem: WitlyCreationProblem) {
@@ -56,6 +57,21 @@ struct WitlyCreationTests {
     func aReasonTheAppDoesNotKnowIsStillARefusal() {
         let creation = WitlyCreation(id: "1", kind: .image, status: .refused, reason: "public_figure", createdAt: .now)
         #expect(creation.problem == .refused(.other))
+    }
+    
+    @Test
+    func aRefusalByTheModelSaysWhy() throws {
+        let json = """
+        {"id": "1", "kind": "video", "status": "refused", "reason": "model_refused", "prompt": "Jump", "photo_ids": [], "aspect_ratio": null,
+         "seconds": 5, "credits": null, "created_at": "2026-12-26T01:29:41", "finished_at": "2026-12-26T01:30:00", "result": null,
+         "refusal": {"maker": "Kling", "said": "Flagged as sensitive.", "why": "A fall may look dangerous.", "try_instead": "Fly"}}
+        """
+        let creation = try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: Data(json.utf8))
+        let refusal = WitlyCreation.ModelRefusal(maker: "Kling", said: "Flagged as sensitive.", why: "A fall may look dangerous.", tryInstead: "Fly")
+        #expect(creation.problem == .refusedByModel(refusal))
+        #expect(creation.problem?.title.contains("Kling") == true)
+        #expect(creation.problem?.message == "A fall may look dangerous.")
+        #expect(creation.finishedAt?.timeIntervalSince(creation.createdAt) == 19)
     }
     
     // MARK: - Photos
@@ -143,6 +159,19 @@ struct WitlyCreationTests {
     }
     
     @Test
+    func changingAVideoFillsEverythingInAfterARestart() async {
+        let video = WitlyCreation(id: "1", kind: .video, status: .done, prompt: "Wave", photoIDs: ["photo"], seconds: 8, createdAt: .now)
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 600, height: 800), made: [video]))
+        await store.refresh()
+        
+        let draft = await store.draft(toChange: video, scope: .inbox)
+        #expect(draft.kind == .video)
+        #expect(draft.prompt == "Wave")
+        #expect(draft.seconds == 8)
+        #expect(draft.photos.count == 1)
+    }
+    
+    @Test
     func aRefusedStartKeepsTheDraft() async {
         let service = FakeCreationService()
         await service.refuse(with: AGChatAPIError(status: 429, detail: "", code: "still_busy"))
@@ -195,8 +224,9 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     private var refusal: AGChatAPIError?
     private let file: Data
     
-    init(file: Data = Data()) {
+    init(file: Data = Data(), made: [WitlyCreation] = []) {
         self.file = file
+        self.made = made
     }
     
     func refuse(with error: AGChatAPIError) {

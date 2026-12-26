@@ -116,7 +116,14 @@ nonisolated struct WitlyPreviewCreationService: WitlyCreationServiceProtocol {
     static let samples = [
         WitlyCreation(id: "making", kind: .video, status: .running, prompt: "They laugh and wave at the camera", createdAt: .now),
         WitlyCreation(id: "refused", kind: .image, status: .refused, reason: "deceptive", prompt: "Us on the front page", createdAt: .now),
-        WitlyCreation(id: "done", kind: .image, status: .done, prompt: "The two of us as astronauts on the moon", createdAt: .now,
+        WitlyCreation(id: "refused by the model", kind: .video, status: .refused, reason: "model_refused",
+                      refusal: .init(maker: "Kling", said: "The input or output was flagged as sensitive.",
+                                     why: "Jumping out of a window may look like someone getting hurt.",
+                                     tryInstead: "A superhero takes off from a rooftop and flies over the city"),
+                      prompt: "A superhero jumps out of the window", createdAt: .now),
+        WitlyCreation(id: "done", kind: .image, status: .done,
+                      prompt: "The two of us as astronauts on the moon, with the Earth in the sky behind us and a small dog in a space suit of its own",
+                      credits: 1000, createdAt: Date(timeIntervalSince1970: 1_790_000_000), finishedAt: Date(timeIntervalSince1970: 1_790_000_040),
                       result: .init(fileID: "done", mediaType: "image/jpeg", width: 300, height: 400, expiresAt: .now.addingTimeInterval(5 * 24 * 60 * 60)))
     ]
     

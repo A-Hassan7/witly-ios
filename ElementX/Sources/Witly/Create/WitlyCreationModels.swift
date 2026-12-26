@@ -37,17 +37,44 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
         }
     }
     
+    /// The company behind the model turned it down, which Witly's own check had allowed.
+    nonisolated struct ModelRefusal: Equatable, Sendable, Decodable {
+        /// Nil when the backend doesn't know it.
+        var maker: String?
+        /// The company's own words.
+        let said: String
+        /// What probably caused it, and what may work instead. Both are a guess, which isn't always there.
+        var why: String?
+        var tryInstead: String?
+        
+        enum CodingKeys: String, CodingKey {
+            case maker, said, why
+            case tryInstead = "try_instead"
+        }
+    }
+    
     let id: String
     let kind: WitlyCreationKind
     var status: Status
     var reason: String?
+    var refusal: ModelRefusal?
     var prompt: String?
+    /// What it was made with. Older backends leave these out.
+    var photoIDs: [String]?
+    var aspectRatio: String?
+    var seconds: Int?
+    /// What it cost, once it is done.
+    var credits: Int?
     let createdAt: Date
+    var finishedAt: Date?
     var result: Output?
     
     enum CodingKeys: String, CodingKey {
-        case id, kind, status, reason, prompt, result
+        case id, kind, status, reason, refusal, prompt, seconds, credits, result
+        case photoIDs = "photo_ids"
+        case aspectRatio = "aspect_ratio"
         case createdAt = "created_at"
+        case finishedAt = "finished_at"
     }
     
     var isInProgress: Bool {
@@ -59,7 +86,7 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
         switch status {
         case .queued, .running: nil
         case .done: result == nil ? .expired : nil
-        case .refused: .refused(WitlyCreationProblem.Refusal(rawValue: reason ?? "") ?? .other)
+        case .refused: refusal.map(WitlyCreationProblem.refusedByModel) ?? .refused(WitlyCreationProblem.Refusal(rawValue: reason ?? "") ?? .other)
         case .failed:
             switch reason {
             case "timeout": .tookTooLong
@@ -83,6 +110,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     }
     
     case refused(Refusal)
+    case refusedByModel(WitlyCreation.ModelRefusal)
     case failed
     /// The model didn't make it. It may have turned down the photo, so the same again may not work.
     case modelError
@@ -97,6 +125,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     case dailyLimit
     /// Nobody can make more today.
     case totalLimit
+    case outOfCredits
     case unavailable
     /// The result was deleted, by the user or after 7 days.
     case expired
@@ -119,6 +148,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
         case "still_busy", "still_uploading": .busy
         case "daily_limit", "too_many_photos": .dailyLimit
         case "total_limit": .totalLimit
+        case "credit_exceeded": .outOfCredits
         default: error.status == 503 ? .unavailable : .failed
         }
     }
@@ -127,7 +157,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     var isAboutPhoto: Bool {
         switch self {
         case .refused, .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: true
-        case .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .unavailable, .expired: false
+        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .outOfCredits, .unavailable, .expired: false
         }
     }
     
@@ -143,10 +173,13 @@ extension WitlyCreationProblem {
     var title: String {
         switch self {
         case .refused: UntranslatedL10n.screenWitlyCreateRefusedTitle
+        case .refusedByModel(let refusal):
+            refusal.maker.map { UntranslatedL10n.screenWitlyCreateRefusedByModelTitle($0) } ?? UntranslatedL10n.screenWitlyCreateRefusedTitle
         case .failed, .modelError, .tookTooLong: UntranslatedL10n.screenWitlyCreateFailedTitle
         case .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoProblemTitle
         case .busy: UntranslatedL10n.screenWitlyCreateBusyTitle
         case .dailyLimit, .totalLimit: UntranslatedL10n.screenWitlyCreateLimitTitle
+        case .outOfCredits: UntranslatedL10n.screenWitlyCreateOutOfCreditsTitle
         case .unavailable: UntranslatedL10n.screenWitlyCreateUnavailableTitle
         case .expired: UntranslatedL10n.screenWitlyCreateExpiredTitle
         }
@@ -159,6 +192,7 @@ extension WitlyCreationProblem {
         case .refused(.harmful): UntranslatedL10n.screenWitlyCreateRefusedHarmful
         case .refused(.deceptive): UntranslatedL10n.screenWitlyCreateRefusedDeceptive
         case .refused(.other): UntranslatedL10n.screenWitlyCreateRefusedOther
+        case .refusedByModel(let refusal): refusal.why ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMessage
         case .failed: UntranslatedL10n.screenWitlyCreateFailedMessage
         case .modelError: UntranslatedL10n.screenWitlyCreateModelErrorMessage
         case .tookTooLong: UntranslatedL10n.screenWitlyCreateTimeoutMessage
@@ -170,6 +204,7 @@ extension WitlyCreationProblem {
         case .busy: UntranslatedL10n.screenWitlyCreateBusyMessage
         case .dailyLimit: UntranslatedL10n.screenWitlyCreateDailyLimitMessage
         case .totalLimit: UntranslatedL10n.screenWitlyCreateTotalLimitMessage
+        case .outOfCredits: UntranslatedL10n.screenWitlyCreateOutOfCreditsMessage
         case .unavailable: UntranslatedL10n.screenWitlyCreateUnavailableMessage
         case .expired: UntranslatedL10n.screenWitlyCreateExpiredMessage
         }
