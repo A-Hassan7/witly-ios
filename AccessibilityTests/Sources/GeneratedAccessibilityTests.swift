@@ -943,6 +943,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WitlyControls_Previews")
     }
 
+    func testWitlyCreationFullScreenView() async throws {
+        try await performAccessibilityAudit(named: "WitlyCreationFullScreenView_Previews")
+    }
+
     func testWitlyCreationToolView() async throws {
         try await performAccessibilityAudit(named: "WitlyCreationToolView_Previews")
     }

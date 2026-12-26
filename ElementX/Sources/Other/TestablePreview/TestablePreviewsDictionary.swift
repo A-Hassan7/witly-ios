@@ -229,6 +229,7 @@ enum TestablePreviewsDictionary {
             "WitlyAskView_Previews" : WitlyAskView_Previews.self,
             "WitlyAuthChoiceCard_Previews" : WitlyAuthChoiceCard_Previews.self,
             "WitlyControls_Previews" : WitlyControls_Previews.self,
+            "WitlyCreationFullScreenView_Previews" : WitlyCreationFullScreenView_Previews.self,
             "WitlyCreationToolView_Previews" : WitlyCreationToolView_Previews.self,
             "WitlyCreationsScreen_Previews" : WitlyCreationsScreen_Previews.self,
             "WitlyMakeSomethingScreen_Previews" : WitlyMakeSomethingScreen_Previews.self,
