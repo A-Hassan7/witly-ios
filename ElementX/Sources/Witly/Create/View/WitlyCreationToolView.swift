@@ -18,14 +18,33 @@ struct WitlyCreationToolView: View {
     @Bindable var draft: WitlyCreationDraft
     let store: WitlyCreationStore
     let style: Style
+    /// Shows a ✕ to put it away, where it isn't on a screen of its own.
+    var onClose: (() -> Void)?
     let onMade: (WitlyCreation) -> Void
     
     @State private var isPickerPresented = false
     @State private var isEditingPrompt = false
     @FocusState private var isPromptFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let onClose {
+                HStack(spacing: 8) {
+                    Text(UntranslatedL10n.screenWitlyCreateTitle)
+                        .font(.compound.bodyMDSemibold)
+                        .foregroundStyle(.compound.textPrimary)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer()
+                    Button(action: onClose) {
+                        CompoundIcon(\.close, size: .small, relativeTo: .compound.bodyMDSemibold)
+                            .foregroundStyle(.compound.iconSecondary)
+                            .contentShape(Rectangle().inset(by: -12))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(L10n.actionClose)
+                }
+            }
             kindPicker
             photos
             prompt
@@ -154,12 +173,14 @@ struct WitlyCreationToolView: View {
                 TextField(UntranslatedL10n.screenWitlyCreateDescriptionPlaceholder, text: $draft.prompt, axis: .vertical)
                     .font(.compound.bodyLG)
                     .foregroundStyle(.compound.textPrimary)
-                    .lineLimit(3...8)
+                    // More lines of large text don't fit above the keyboard.
+                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? 3 : 8))
                     .focused($isPromptFocused)
                     .accessibilityLabel(UntranslatedL10n.screenWitlyCreateDescription)
                     .padding(.vertical, 11)
                     .padding(.horizontal, 14)
                     .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 14))
+                    .witlyKeepsAboveKeyboard(text: draft.prompt, isFocused: isPromptFocused)
             } else {
                 Text(draft.prompt)
                     .font(.compound.bodyMD)
@@ -293,7 +314,7 @@ struct WitlyCreateScreen: View {
                         path.append(.creations)
                     }
                 }
-                ScrollView {
+                WitlyFormScrollView {
                     WitlyCreationToolView(draft: draft, store: assistant.creations, style: .sheet) { creation in
                         onMade(creation)
                         dismiss()
@@ -302,7 +323,6 @@ struct WitlyCreateScreen: View {
                     .id(draft.id)
                     .padding(16)
                 }
-                .scrollDismissesKeyboard(.interactively)
             }
             .background(Color.compound.bgCanvasDefault)
             .toolbar(.hidden, for: .navigationBar)
@@ -344,7 +364,7 @@ struct WitlyCreationToolView_Previews: PreviewProvider, TestablePreview {
                           draft: .init(scope: .inbox, kind: .video, prompt: "They laugh and wave at the camera", photos: [.preview(.systemTeal)]))
             .previewDisplayName("Video")
         WitlyCreationToolView(draft: .init(scope: .inbox, prompt: "Two friends as astronauts on the moon, Earth in the sky behind them"),
-                              store: assistant.creations, style: .conversation) { _ in }
+                              store: assistant.creations, style: .conversation, onClose: { }) { _ in }
             .padding(16)
             .previewLayout(.sizeThatFits)
             .previewDisplayName("In a conversation")

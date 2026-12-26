@@ -168,9 +168,10 @@ final class WitlyAskConversation {
         entries.contains { $0.creationID == creationID }
     }
     
-    /// Opens the tool to change this or to make a video of it.
-    func openTool(_ draft: WitlyCreationDraft) {
-        entries.append(.init(content: .tool(draft)))
+    /// The user doesn't want to make this after all.
+    func closeTool(_ id: Entry.ID) {
+        guard let index = entries.firstIndex(where: { $0.id == id }), case .tool = entries[index].content else { return }
+        entries.remove(at: index)
         save()
     }
     

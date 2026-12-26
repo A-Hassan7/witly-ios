@@ -46,6 +46,7 @@ struct WitlyAskView: View {
                     .padding(16)
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .environment(\.witlyScrollTo) { proxy.scrollTo($0) }
                 // A conversation that is opened again shows its latest answer.
                 .onAppear { showLatest(proxy) }
                 .onChange(of: conversation.entries.last?.id) {
@@ -97,12 +98,12 @@ struct WitlyAskView: View {
         case .problem(let error):
             problemCard(error, entryID: entry.id)
         case .tool(let draft):
-            WitlyCreationToolView(draft: draft, store: assistant.creations, style: .conversation) { creation in
+            WitlyCreationToolView(draft: draft, store: assistant.creations, style: .conversation, onClose: { conversation.closeTool(entry.id) }) { creation in
                 conversation.toolMade(creation, in: entry.id)
             }
         case .creation(let id, let kind, _):
             WitlyCreationStatusView(id: id, kind: kind, assistant: assistant, roomID: room?.id ?? conversation.scope.roomID,
-                                    recipientName: room?.name, onOpenTool: conversation.openTool) {
+                                    recipientName: room?.name, onOpenTool: { createDraft = $0 }) {
                 conversation.remove(creationID: id)
             }
         }

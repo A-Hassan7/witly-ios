@@ -147,6 +147,12 @@ struct WitlyAskTests {
             return
         }
         #expect(draft.canMake)
+        
+        let tool = conversation.entries[1].id
+        conversation.closeTool(conversation.entries[0].id)
+        #expect(conversation.entries.count == 2)
+        conversation.closeTool(tool)
+        #expect(conversation.entries.count == 1)
     }
     
     // MARK: - History

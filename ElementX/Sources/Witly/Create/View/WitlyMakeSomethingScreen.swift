@@ -34,6 +34,7 @@ struct WitlyMakeSomethingScreen: View {
     @State private var creation: WitlyCreation?
     @State private var isLoading = true
     @FocusState private var isPromptFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.dismiss) private var dismiss
     
     private var ideas: [Idea] {
@@ -54,7 +55,7 @@ struct WitlyMakeSomethingScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             WitlySheetHeader(title: UntranslatedL10n.screenWitlyAskTitle) { dismiss() }
-            ScrollView {
+            WitlyFormScrollView {
                 if let creation {
                     WitlyCreationStatusView(id: creation.id, kind: creation.kind, assistant: assistant, roomID: roomID,
                                             recipientName: recipientName, onOpenTool: openTool, onRemoved: { self.creation = nil })
@@ -65,7 +66,6 @@ struct WitlyMakeSomethingScreen: View {
                         .padding(16)
                 }
             }
-            .scrollDismissesKeyboard(.interactively)
         }
         .background(Color.compound.bgCanvasDefault)
         .presentationDragIndicator(.visible)
@@ -82,11 +82,13 @@ struct WitlyMakeSomethingScreen: View {
             VStack(alignment: .leading, spacing: 10) {
                 TextField(UntranslatedL10n.screenWitlyCreateIdeaPlaceholder, text: $draft.prompt, axis: .vertical)
                     .font(.compound.bodyLG)
-                    .lineLimit(2...6)
+                    // More lines of large text don't fit above the keyboard.
+                    .lineLimit(2...(dynamicTypeSize.isAccessibilitySize ? 4 : 6))
                     .focused($isPromptFocused)
                     .padding(.vertical, 11)
                     .padding(.horizontal, 14)
                     .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 14))
+                    .witlyKeepsAboveKeyboard(text: draft.prompt, isFocused: isPromptFocused)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(ideas) { idea in

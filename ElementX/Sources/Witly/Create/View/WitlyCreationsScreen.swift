@@ -136,7 +136,7 @@ private struct WitlyCreationTile: View {
     }
 }
 
-/// One image or video, with what it was made from in words.
+/// One image or video on its own page.
 struct WitlyCreationDetailView: View {
     let id: WitlyCreation.ID
     let assistant: WitlyAssistant
@@ -163,17 +163,6 @@ struct WitlyCreationDetailView: View {
                     WitlyCreationStatusView(id: id, kind: creation?.kind ?? .image, assistant: assistant, roomID: roomID,
                                             recipientName: recipientName, onOpenTool: onOpenTool, onRemoved: onClose)
                         .frame(maxWidth: .infinity)
-                    if let prompt = creation?.prompt, !prompt.isEmpty {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(UntranslatedL10n.screenWitlyCreateDescription)
-                                .font(.compound.bodySM)
-                                .foregroundStyle(.compound.textSecondary)
-                            Text(prompt)
-                                .font(.compound.bodyMD)
-                                .foregroundStyle(.compound.textPrimary)
-                                .textSelection(.enabled)
-                        }
-                    }
                     if let creation, let result = creation.result {
                         deleteRow(expiresAt: result.expiresAt)
                     }
@@ -267,6 +256,10 @@ struct WitlyCreationsScreen_Previews: PreviewProvider, TestablePreview {
             .padding(16)
             .previewLayout(.sizeThatFits)
             .previewDisplayName("Refused")
+        WitlyCreationStatusView(id: "refused by the model", kind: .video, assistant: assistant, onOpenTool: { _ in })
+            .padding(16)
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("Refused by the model")
         WitlyCreationStatusView(id: "done", kind: .image, assistant: assistant, onOpenTool: { _ in })
             .padding(16)
             .previewLayout(.sizeThatFits)

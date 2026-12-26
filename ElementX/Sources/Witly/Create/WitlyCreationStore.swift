@@ -172,11 +172,37 @@ final class WitlyCreationStore {
     /// What to make something else of this from: the finished image for a video, and the original photos for a
     /// changed image while they last, because faces lose detail with every change.
     func photos(for kind: WitlyCreationKind, from id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
-        if kind == .image, let photos = origins[id]?.photos, !photos.isEmpty {
-            return photos
+        if kind == .image {
+            let photos = await originalPhotos(of: id)
+            if !photos.isEmpty {
+                return photos
+            }
         }
         guard let creation = creation(id: id) else { return [] }
         return await photo(from: creation).map { [$0] } ?? []
+    }
+    
+    /// Everything this was made with, to change it. The photos are downloaded again after the app was restarted.
+    func draft(toChange creation: WitlyCreation, scope: WitlyAskScope) async -> WitlyCreationDraft {
+        let photos = creation.kind == .image ? await photos(for: .image, from: creation.id) : await originalPhotos(of: creation.id)
+        let origin = origins[creation.id]
+        return .init(scope: scope, kind: creation.kind, prompt: creation.prompt ?? "", photos: photos,
+                     aspectRatio: origin?.aspectRatio ?? creation.aspectRatio, seconds: origin?.seconds ?? creation.seconds)
+    }
+    
+    /// Those that are still there.
+    func originalPhotos(of id: WitlyCreation.ID) async -> [WitlyCreationPhoto] {
+        if let origin = origins[id] {
+            return origin.photos
+        }
+        var photos: [WitlyCreationPhoto] = []
+        for photoID in creation(id: id)?.photoIDs ?? [] {
+            // How long it stays isn't known here, so it is uploaded again.
+            if let data = try? await service.file(id: photoID), let photo = try? await WitlyCreationPhoto.load(data) {
+                photos.append(photo)
+            }
+        }
+        return photos
     }
     
     // MARK: - Private

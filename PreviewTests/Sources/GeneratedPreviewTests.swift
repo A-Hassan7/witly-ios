@@ -1650,6 +1650,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyCreationFullScreenView() async throws {
+        for (index, preview) in WitlyCreationFullScreenView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyCreationToolView() async throws {
         for (index, preview) in WitlyCreationToolView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)

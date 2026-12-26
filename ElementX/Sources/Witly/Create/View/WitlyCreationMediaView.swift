@@ -3,11 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import AVKit
 import Compound
 import SwiftUI
 
-/// A finished image or video with its "Made with AI" mark.
+/// A finished image or video with its "Made with AI" mark. Tapping it shows it on the full screen.
 struct WitlyCreationMediaView: View {
     let creation: WitlyCreation
     let store: WitlyCreationStore
@@ -16,7 +15,8 @@ struct WitlyCreationMediaView: View {
     @State private var image: UIImage?
     @State private var duration: Duration?
     @State private var hasFailed = false
-    @State private var player: AVPlayer?
+    @State private var isFullScreen = false
+    @Namespace private var transition
     
     private var aspectRatio: CGFloat {
         if let image {
@@ -30,38 +30,42 @@ struct WitlyCreationMediaView: View {
         Color.compound.bgSubtleSecondary
             .aspectRatio(aspectRatio, contentMode: .fit)
             .overlay { content }
-            .overlay(alignment: .bottomLeading) {
-                if player == nil {
-                    badge(UntranslatedL10n.screenWitlyCreateMadeWithAi)
-                }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if player == nil, let duration {
-                    badge(duration.formatted(.time(pattern: .minuteSecond)))
-                }
-            }
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .matchedTransitionSource(id: creation.id, in: transition)
             .task(id: creation.id) { await load() }
-            .onDisappear {
-                player?.pause()
-                player = nil
+            .fullScreenCover(isPresented: $isFullScreen) {
+                WitlyCreationFullScreenView(creation: creation, store: store, image: image)
+                    .navigationTransition(.zoom(sourceID: creation.id, in: transition))
             }
     }
     
     @ViewBuilder
     private var content: some View {
-        if let player {
-            VideoPlayer(player: player)
-        } else if let image {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-                .accessibilityLabel("\(creation.kind == .image ? L10n.commonImage : L10n.commonVideo), \(creation.prompt ?? "")")
-                .overlay {
-                    if creation.kind == .video {
-                        playButton
+        if let image {
+            Button { isFullScreen = true } label: {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .overlay {
+                        if creation.kind == .video {
+                            playIcon
+                        }
                     }
-                }
+                    .overlay(alignment: .bottomLeading) {
+                        WitlyCreationBadge(text: UntranslatedL10n.screenWitlyCreateMadeWithAi)
+                    }
+                    .overlay(alignment: .bottomTrailing) {
+                        if let duration {
+                            WitlyCreationBadge(text: duration.formatted(.time(pattern: .minuteSecond)))
+                        }
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(creation.kind == .image ? L10n.commonImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
+            .accessibilityHint(UntranslatedL10n.screenWitlyCreateFullScreen)
+            .accessibilityAddTraits(.isButton)
         } else if hasFailed {
             Button(L10n.actionTryAgain) { Task { await load() } }
                 .font(.compound.bodySMSemibold)
@@ -71,26 +75,12 @@ struct WitlyCreationMediaView: View {
         }
     }
     
-    private var playButton: some View {
-        Button(action: play) {
-            Image(systemName: "play.fill")
-                .font(.system(size: 22))
-                .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(.black.opacity(0.55), in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(L10n.a11yPlay)
-    }
-    
-    private func badge(_ text: String) -> some View {
-        Text(text)
-            .font(.compound.bodyXSSemibold)
+    private var playIcon: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: 22))
             .foregroundStyle(.white)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(.black.opacity(0.55), in: Capsule())
-            .padding(10)
+            .frame(width: 56, height: 56)
+            .background(.black.opacity(0.55), in: Circle())
     }
     
     private func load() async {
@@ -101,16 +91,93 @@ struct WitlyCreationMediaView: View {
             duration = await WitlyCreationMedia.duration(ofVideoAt: file)
         }
     }
+}
+
+/// White words on a dark capsule, over an image or video.
+struct WitlyCreationBadge: View {
+    let text: String
     
-    private func play() {
-        Task {
-            guard let file = try? await store.file(for: creation) else { return }
-            // The user pressed play, so it is heard with the ring switch off too.
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            let player = AVPlayer(url: file)
-            self.player = player
-            player.play()
+    var body: some View {
+        Text(text)
+            .font(.compound.bodyXSSemibold)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.black.opacity(0.55), in: Capsule())
+            .padding(10)
+    }
+}
+
+/// What the user asked for, what it cost and how long it took, small below the result.
+struct WitlyCreationCaption: View {
+    let creation: WitlyCreation
+    
+    @State private var isExpanded = false
+    @State private var shownHeight: CGFloat = 0
+    @State private var fullHeight: CGFloat = 0
+    
+    private var isCut: Bool {
+        fullHeight > shownHeight + 1
+    }
+    
+    /// "1,000 credits · Made in 40 sec", without what isn't known.
+    private var details: String {
+        var parts: [String] = []
+        if creation.kind == .video, let seconds = creation.seconds {
+            parts.append(UntranslatedL10n.screenWitlyCreateLengthSeconds(seconds))
         }
+        if let credits = creation.credits, credits > 0 {
+            parts.append(UntranslatedL10n.screenWitlyCreateCredits(credits.formatted()))
+        }
+        if let finishedAt = creation.finishedAt, finishedAt > creation.createdAt {
+            let time = Duration.seconds(Int(finishedAt.timeIntervalSince(creation.createdAt).rounded()))
+            parts.append(UntranslatedL10n.screenWitlyCreateMadeIn(time.formatted(.units(allowed: [.minutes, .seconds], width: .abbreviated))))
+        }
+        return parts.joined(separator: " · ")
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if let prompt = creation.prompt, !prompt.isEmpty {
+                description(prompt)
+            }
+            if !details.isEmpty {
+                Text(details)
+                    .font(.compound.bodyXS)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+        }
+    }
+    
+    private func description(_ prompt: String) -> some View {
+        Button {
+            withAnimation { isExpanded.toggle() }
+        } label: {
+            HStack(alignment: .bottom, spacing: 4) {
+                Text(prompt)
+                    .lineLimit(isExpanded ? nil : 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shownHeight = $0 }
+                    .background(alignment: .top) {
+                        // As tall as all of it, to know whether some is cut off.
+                        Text(prompt)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                            .hidden()
+                    }
+                if isCut || isExpanded {
+                    CompoundIcon(isExpanded ? \.chevronUp : \.chevronDown, size: .xSmall, relativeTo: .compound.bodySM)
+                }
+            }
+            .font(.compound.bodySM)
+            .foregroundStyle(.compound.textSecondary)
+            .multilineTextAlignment(.leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // Disabling it would dim the text.
+        .allowsHitTesting(isCut || isExpanded)
+        .accessibilityLabel(prompt)
     }
 }
 
@@ -215,14 +282,12 @@ struct WitlyCreationActions: View {
         isBusy = true
         Task {
             defer { isBusy = false }
-            // A video of an image is about how it moves, so the image's description doesn't fit.
-            let keepsPrompt = kind == creation.kind
-            let photos = if creation.kind == .video {
-                assistant.creations.origin(of: creation.id)?.photos ?? []
+            if kind == creation.kind {
+                await onOpenTool(assistant.creations.draft(toChange: creation, scope: scope))
             } else {
-                await assistant.creations.photos(for: kind, from: creation.id)
+                // A video of an image is about how it moves, so the image's description doesn't fit.
+                await onOpenTool(.init(scope: scope, kind: kind, photos: assistant.creations.photos(for: kind, from: creation.id)))
             }
-            onOpenTool(.init(scope: scope, kind: kind, prompt: keepsPrompt ? creation.prompt ?? "" : "", photos: photos))
         }
     }
 }
@@ -242,12 +307,17 @@ struct WitlyCreationStatusView: View {
         if let creation = assistant.creations.creation(id: id) {
             if creation.isInProgress {
                 progress
+            } else if case let .refusedByModel(refusal) = creation.problem {
+                WitlyModelRefusalCard(refusal: refusal) { prompt in
+                    openTool(for: creation, prompt: prompt)
+                }
             } else if let problem = creation.problem {
                 problemCard(problem, creation: creation)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
                     WitlyCreationMediaView(creation: creation, store: assistant.creations)
                         .frame(maxWidth: 320, maxHeight: 420, alignment: .leading)
+                    WitlyCreationCaption(creation: creation)
                     WitlyCreationActions(creation: creation, assistant: assistant, roomID: roomID,
                                          recipientName: recipientName, onOpenTool: onOpenTool)
                 }
@@ -313,11 +383,65 @@ struct WitlyCreationStatusView: View {
             nil
         }
         return WitlyNoticeCard(title: problem.title, message: problem.message, actionTitle: title) {
-            let origin = assistant.creations.origin(of: id)
-            // Everything is filled in again, except a photo that can't be used.
-            onOpenTool(.init(scope: roomID.map { .room(id: $0) } ?? .inbox, kind: kind, prompt: creation.prompt ?? "",
-                             photos: problem.isAboutPhoto ? [] : origin?.photos ?? [],
-                             aspectRatio: origin?.aspectRatio, seconds: origin?.seconds))
+            openTool(for: creation, withPhotos: !problem.isAboutPhoto)
         }
+    }
+    
+    /// Everything is filled in again, except a photo that can't be used.
+    private func openTool(for creation: WitlyCreation, prompt: String? = nil, withPhotos: Bool = true) {
+        Task {
+            let photos = withPhotos ? await assistant.creations.originalPhotos(of: id) : []
+            let origin = assistant.creations.origin(of: id)
+            onOpenTool(.init(scope: roomID.map { .room(id: $0) } ?? .inbox, kind: kind, prompt: prompt ?? creation.prompt ?? "",
+                             photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
+                             seconds: origin?.seconds ?? creation.seconds))
+        }
+    }
+}
+
+/// Says why the company behind the model didn't make it, and offers a description that may work.
+struct WitlyModelRefusalCard: View {
+    let refusal: WitlyCreation.ModelRefusal
+    /// Opens the tool with this description, or with what the user wrote.
+    let onChange: (String?) -> Void
+    
+    private var problem: WitlyCreationProblem {
+        .refusedByModel(refusal)
+    }
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(problem.title)
+                    .font(.compound.bodyMDSemibold)
+                    .foregroundStyle(.compound.textPrimary)
+                Text(problem.message)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+            if let suggestion = refusal.tryInstead, !suggestion.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(UntranslatedL10n.screenWitlyCreateRefusedByModelTry)
+                        .font(.compound.bodySMSemibold)
+                        .foregroundStyle(.compound.textPrimary)
+                    Text(suggestion)
+                        .font(.compound.bodyMD)
+                        .foregroundStyle(.compound.textSecondary)
+                        .lineLimit(6)
+                }
+                WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateRefusedByModelUse) { onChange(suggestion) }
+            } else {
+                WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateChange, icon: \.edit) { onChange(nil) }
+            }
+            Text(UntranslatedL10n.screenWitlyCreateRefusedByModelSaid(refusal.maker ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMaker, refusal.said))
+                .font(.compound.bodyXS)
+                .foregroundStyle(.compound.textSecondary)
+        }
+        // Large text would be cut off otherwise.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 16)
+        .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 14))
     }
 }

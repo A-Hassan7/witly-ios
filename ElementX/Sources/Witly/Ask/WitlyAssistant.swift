@@ -42,6 +42,7 @@ final class WitlyAssistant {
     @ObservationIgnored var isPanelPresented = false
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
+    @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     init(askService: WitlyAskServiceProtocol,
          creationService: WitlyCreationServiceProtocol,
@@ -55,6 +56,12 @@ final class WitlyAssistant {
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
         creations = WitlyCreationStore(service: creationService)
+        creations.readyPublisher
+            .sink { [credits] _ in
+                // Taken once it is done.
+                Task { await credits.refresh() }
+            }
+            .store(in: &cancellables)
     }
     
     convenience init(clientProxy: ClientProxyProtocol) {

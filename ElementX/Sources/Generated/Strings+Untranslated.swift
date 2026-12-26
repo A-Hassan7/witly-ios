@@ -316,6 +316,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateConsent: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent") }
   /// how this is used
   internal static var screenWitlyCreateConsentLink: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_consent_link") }
+  /// %1$@ credits
+  internal static func screenWitlyCreateCredits(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_create_credits", String(describing: p1))
+  }
   /// You can make more tomorrow. You can still ask Witly questions.
   internal static var screenWitlyCreateDailyLimitMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_daily_limit_message") }
   /// Description
@@ -330,6 +334,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateFailedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_failed_message") }
   /// That didn't work
   internal static var screenWitlyCreateFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_failed_title") }
+  /// Shows it on the full screen
+  internal static var screenWitlyCreateFullScreen: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_full_screen") }
   /// Make it move
   internal static var screenWitlyCreateIdeaMove: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_idea_move") }
   /// Bring this photo to life with small, natural movements
@@ -358,6 +364,10 @@ internal nonisolated enum UntranslatedL10n {
   }
   /// That's all for today
   internal static var screenWitlyCreateLimitTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_limit_title") }
+  /// Made in %1$@
+  internal static func screenWitlyCreateMadeIn(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_create_made_in", String(describing: p1))
+  }
   /// Made with AI
   internal static var screenWitlyCreateMadeWithAi: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_made_with_ai") }
   /// Make image
@@ -376,6 +386,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateMakingVideoHint: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_making_video_hint") }
   /// This one couldn't be made. A different photo or description may work.
   internal static var screenWitlyCreateModelErrorMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_model_error_message") }
+  /// This costs more credits than you have left. An image or a shorter video costs less.
+  internal static var screenWitlyCreateOutOfCreditsMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_out_of_credits_message") }
+  /// Not enough AI credits
+  internal static var screenWitlyCreateOutOfCreditsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_out_of_credits_title") }
   /// Photos are kept for 24 hours. Add it again.
   internal static var screenWitlyCreatePhotoGone: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_photo_gone") }
   /// This photo can't be used
@@ -412,6 +426,22 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateReadyImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_image") }
   /// Your video is ready
   internal static var screenWitlyCreateReadyVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_ready_video") }
+  /// The company behind it
+  internal static var screenWitlyCreateRefusedByModelMaker: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_by_model_maker") }
+  /// Its filter flagged this as sensitive. It can be too careful, so other words may work.
+  internal static var screenWitlyCreateRefusedByModelMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_by_model_message") }
+  /// %1$@ said: "%2$@"
+  internal static func screenWitlyCreateRefusedByModelSaid(_ p1: Any, _ p2: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_by_model_said", String(describing: p1), String(describing: p2))
+  }
+  /// %1$@ wouldn't make this
+  internal static func screenWitlyCreateRefusedByModelTitle(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_by_model_title", String(describing: p1))
+  }
+  /// You could try
+  internal static var screenWitlyCreateRefusedByModelTry: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_by_model_try") }
+  /// Use this description
+  internal static var screenWitlyCreateRefusedByModelUse: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_by_model_use") }
   /// This could fool people in a way that hurts someone. Try something more playful.
   internal static var screenWitlyCreateRefusedDeceptive: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_refused_deceptive") }
   /// This could humiliate or upset someone. Try something kinder.
