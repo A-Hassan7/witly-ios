@@ -24,6 +24,15 @@ struct WitlyCreationTests {
     }
     
     @Test
+    func anOrderWithoutPhotosHasAShapeAndNoPermission() {
+        for kind in WitlyCreationKind.allCases {
+            let order = WitlyCreationOrder(kind: kind, prompt: "Dragon", photoIDs: [], aspectRatio: "1:1").jsonObject
+            #expect(order["aspect_ratio"] as? String == "1:1")
+            #expect(order["people_agreed"] == nil)
+        }
+    }
+    
+    @Test
     func missingKindsMeanEverythingAndEmptyKindsMeanOff() {
         #expect(WitlyCreationList(creations: []).availableKinds == [.image, .video])
         #expect(WitlyCreationList(creations: [], kinds: []).availableKinds.isEmpty)
@@ -76,6 +85,30 @@ struct WitlyCreationTests {
         #expect(draft.usedPhotos.count == 2)
     }
     
+    @Test
+    func aDescriptionAloneIsEnough() {
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "Dragon")
+        #expect(draft.canMake)
+        #expect(draft.shape == "1:1")
+        
+        draft.aspectRatio = "4:5"
+        #expect(draft.shape == "4:5")
+        draft.kind = .video
+        #expect(draft.shape == "9:16")
+        
+        draft.addPhoto(.preview(.red))
+        #expect(draft.shape == nil)
+        #expect(draft.shapes.isEmpty)
+    }
+    
+    @Test
+    func somethingAboutAPhotoWaitsForIt() {
+        let draft = WitlyCreationDraft(scope: .inbox, prompt: "In space", needsPhoto: true)
+        #expect(!draft.canMake)
+        draft.addPhoto(.preview(.red))
+        #expect(draft.canMake)
+    }
+    
     // MARK: - Store
     
     @Test
@@ -97,6 +130,16 @@ struct WitlyCreationTests {
         _ = try await store.make(kind: .image, prompt: "Mars", origin: origin)
         #expect(await service.uploads == 1)
         #expect(await store.photos(for: .image, from: first.id).first === photo)
+    }
+    
+    @Test
+    func changingAnImageMadeWithoutPhotosStartsFromTheImage() async throws {
+        let service = FakeCreationService(file: jpeg(width: 600, height: 600))
+        let store = WitlyCreationStore(service: service) { _ in .milliseconds(5) }
+        let creation = try await store.make(kind: .image, prompt: "Dragon", origin: .init(photos: [], scope: .inbox))
+        try await waitUntil { store.creation(id: creation.id)?.status == .done }
+        
+        #expect(await store.photos(for: .image, from: creation.id).first?.uploadedID == "file-\(creation.id)")
     }
     
     @Test
@@ -150,6 +193,11 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     private(set) var uploads = 0
     private var made: [WitlyCreation] = []
     private var refusal: AGChatAPIError?
+    private let file: Data
+    
+    init(file: Data = Data()) {
+        self.file = file
+    }
     
     func refuse(with error: AGChatAPIError) {
         refusal = error
@@ -162,7 +210,7 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     func creation(id: String) async throws -> WitlyCreation {
         guard var creation = made.first(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         creation.status = .done
-        creation.result = .init(fileID: "file-\(id)", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(60))
+        creation.result = .init(fileID: "file-\(id)", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(3600))
         return creation
     }
     
@@ -185,6 +233,6 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     }
     
     func file(id: String) async throws -> Data {
-        Data()
+        file
     }
 }

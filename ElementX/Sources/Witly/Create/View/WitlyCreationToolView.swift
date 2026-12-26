@@ -171,17 +171,19 @@ struct WitlyCreationToolView: View {
     
     @ViewBuilder
     private var settings: some View {
-        switch draft.kind {
-        case .image:
-            setting(UntranslatedL10n.screenWitlyCreateShape, value: Self.shapeName(draft.aspectRatio)) {
-                Picker(UntranslatedL10n.screenWitlyCreateShape, selection: $draft.aspectRatio) {
-                    Text(Self.shapeName(nil)).tag(String?.none)
-                    ForEach(WitlyCreationDraft.shapes, id: \.self) { shape in
+        if !draft.shapes.isEmpty {
+            setting(UntranslatedL10n.screenWitlyCreateShape, value: Self.shapeName(draft.shape)) {
+                Picker(UntranslatedL10n.screenWitlyCreateShape, selection: .init { draft.shape } set: { draft.aspectRatio = $0 }) {
+                    if !draft.usedPhotos.isEmpty {
+                        Text(Self.shapeName(nil)).tag(String?.none)
+                    }
+                    ForEach(draft.shapes, id: \.self) { shape in
                         Text(Self.shapeName(shape)).tag(String?.some(shape))
                     }
                 }
             }
-        case .video:
+        }
+        if draft.kind == .video {
             let seconds = draft.seconds ?? WitlyCreationDraft.defaultLength
             setting(UntranslatedL10n.screenWitlyCreateLength, value: UntranslatedL10n.screenWitlyCreateLengthSeconds(seconds)) {
                 Picker(UntranslatedL10n.screenWitlyCreateLength, selection: .init { seconds } set: { draft.seconds = $0 }) {
@@ -197,11 +199,15 @@ struct WitlyCreationToolView: View {
     private func setting(_ title: String, value: String, @ViewBuilder options: () -> some View) -> some View {
         Menu(content: options) {
             HStack(spacing: 6) {
-                Text(title)
-                    .foregroundStyle(.compound.textPrimary)
-                Spacer()
-                Text(value)
-                    .foregroundStyle(.compound.textSecondary)
+                // Below each other when large text doesn't fit on one line.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        settingTexts(title, value: value)
+                    }
+                    VStack(alignment: .leading, spacing: 0) {
+                        settingTexts(title, value: value)
+                    }
+                }
                 CompoundIcon(\.chevronDown, size: .xSmall, relativeTo: .compound.bodyLG)
                     .foregroundStyle(.compound.iconSecondary)
             }
@@ -210,6 +216,16 @@ struct WitlyCreationToolView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+    }
+    
+    @ViewBuilder
+    private func settingTexts(_ title: String, value: String) -> some View {
+        Text(title)
+            .foregroundStyle(.compound.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        Text(value)
+            .foregroundStyle(.compound.textSecondary)
+            .layoutPriority(1)
     }
     
     private func problemCard(_ problem: WitlyCreationProblem) -> some View {
@@ -321,6 +337,9 @@ struct WitlyCreationToolView_Previews: PreviewProvider, TestablePreview {
         WitlyCreateScreen(assistant: assistant, onMade: { _ in },
                           draft: .init(scope: .inbox, prompt: "The two of us as astronauts on the moon", photos: [.preview(.systemTeal), .preview(.systemOrange)]))
             .previewDisplayName("Image")
+        WitlyCreateScreen(assistant: assistant, onMade: { _ in },
+                          draft: .init(scope: .inbox, kind: .video, prompt: "A green dragon asleep on a pile of books"))
+            .previewDisplayName("Video without a photo")
         WitlyCreateScreen(assistant: assistant, onMade: { _ in },
                           draft: .init(scope: .inbox, kind: .video, prompt: "They laugh and wave at the camera", photos: [.preview(.systemTeal)]))
             .previewDisplayName("Video")

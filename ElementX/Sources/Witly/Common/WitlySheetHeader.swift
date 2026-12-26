@@ -19,6 +19,7 @@ struct WitlySheetHeader<Trailing: View>: View {
                 .font(.compound.bodyLGSemibold)
                 .foregroundStyle(.compound.textPrimary)
                 .lineLimit(1)
+                .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 56)
             HStack(spacing: 8) {

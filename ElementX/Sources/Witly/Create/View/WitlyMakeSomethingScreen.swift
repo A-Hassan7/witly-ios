@@ -61,7 +61,7 @@ struct WitlyMakeSomethingScreen: View {
         self.roomID = roomID
         self.recipientName = recipientName
         self.loadPhoto = loadPhoto
-        _draft = State(initialValue: .init(scope: .room(id: roomID)))
+        _draft = State(initialValue: .init(scope: .room(id: roomID), needsPhoto: true))
     }
     
     var body: some View {
@@ -163,10 +163,11 @@ struct WitlyMakeSomethingScreen: View {
     }
     
     private func openTool(_ draft: WitlyCreationDraft) {
-        self.draft = draft
+        // Without a photo it is about the one in the chat again.
+        self.draft = .init(scope: draft.scope, kind: draft.kind, prompt: draft.prompt, photos: draft.photos,
+                           aspectRatio: draft.aspectRatio, seconds: draft.seconds, needsPhoto: true)
         creation = nil
         isLoading = true
-        // Without a photo it is about the one in the chat again.
         Task { await load() }
     }
 }

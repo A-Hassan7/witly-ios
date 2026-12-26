@@ -11,7 +11,7 @@ nonisolated enum WitlyCreationKind: String, CaseIterable, Sendable, Codable {
     case video
 }
 
-/// An image or video made from the user's photos, as the backend reports it.
+/// An image or video the user asked for, as the backend reports it.
 nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     nonisolated enum Status: String, Sendable, Decodable {
         case queued

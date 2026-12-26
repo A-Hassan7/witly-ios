@@ -12,17 +12,21 @@ final class WitlyCreationDraft: Identifiable {
     static let maxPhotos = 4
     static let maxPromptLength = 2000
     static let shapes = ["1:1", "4:5", "3:4", "9:16", "5:4", "4:3", "16:9"]
+    /// What a video can be when it doesn't start from a photo.
+    static let videoShapes = ["9:16", "1:1", "16:9"]
     static let lengths = [3, 5, 8, 10]
     static let defaultLength = 5
     
     let id = UUID()
     let scope: WitlyAskScope
+    /// It is about a photo, so a description alone isn't enough.
+    let needsPhoto: Bool
     var kind: WitlyCreationKind {
         didSet { problem = nil }
     }
     
     var prompt: String
-    /// Like the first photo when nil.
+    /// What the user or Ask Witly chose. Like the first photo when nil, or `shape` without one.
     var aspectRatio: String?
     var seconds: Int?
     /// Kept when switching to a video, which uses only the first.
@@ -43,17 +47,35 @@ final class WitlyCreationDraft: Identifiable {
         max((kind == .video ? 1 : Self.maxPhotos) - usedPhotos.count, 0)
     }
     
+    /// The shapes to choose from. A video has the shape of its photo.
+    var shapes: [String] {
+        switch kind {
+        case .image: Self.shapes
+        case .video: usedPhotos.isEmpty ? Self.videoShapes : []
+        }
+    }
+    
+    /// The shape it will have. Nil means like the photo.
+    var shape: String? {
+        if let aspectRatio, shapes.contains(aspectRatio) {
+            return aspectRatio
+        }
+        guard usedPhotos.isEmpty else { return nil }
+        return kind == .image ? "1:1" : "9:16"
+    }
+    
     var trimmedPrompt: String {
         String(prompt.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxPromptLength))
     }
     
     var canMake: Bool {
-        !usedPhotos.isEmpty && !trimmedPrompt.isEmpty && !isStarting
+        !(needsPhoto && usedPhotos.isEmpty) && !trimmedPrompt.isEmpty && !isStarting
     }
     
     init(scope: WitlyAskScope, kind: WitlyCreationKind = .image, prompt: String = "", photos: [WitlyCreationPhoto] = [],
-         aspectRatio: String? = nil, seconds: Int? = nil) {
+         aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false) {
         self.scope = scope
+        self.needsPhoto = needsPhoto
         self.kind = kind
         self.prompt = prompt
         self.photos = photos
@@ -98,7 +120,7 @@ final class WitlyCreationDraft: Identifiable {
         do {
             return try await store.make(kind: kind, prompt: trimmedPrompt,
                                         origin: .init(photos: usedPhotos, scope: scope,
-                                                      aspectRatio: kind == .image ? aspectRatio : nil,
+                                                      aspectRatio: shape,
                                                       seconds: kind == .video ? seconds : nil))
         } catch {
             problem = WitlyCreationProblem(error)
