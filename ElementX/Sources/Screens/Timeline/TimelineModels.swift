@@ -34,6 +34,8 @@ enum TimelineViewModelAction {
     case displayRoom(roomID: String, via: [String])
     case displayMediaDetails(item: EventBasedMessageTimelineItemProtocol)
     case presentCallScreen(isVoiceCall: Bool)
+    // WITLY SEAM (create)
+    case makeSomething(from: ImageRoomTimelineItem)
 }
 
 enum TimelineViewPollAction {

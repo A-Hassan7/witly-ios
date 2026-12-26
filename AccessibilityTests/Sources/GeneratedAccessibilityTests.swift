@@ -923,8 +923,36 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WaveformCursorView_Previews")
     }
 
+    func testWitlyAskEntryViews() async throws {
+        try await performAccessibilityAudit(named: "WitlyAskEntryViews_Previews")
+    }
+
+    func testWitlyAskHistoryView() async throws {
+        try await performAccessibilityAudit(named: "WitlyAskHistoryView_Previews")
+    }
+
+    func testWitlyAskView() async throws {
+        try await performAccessibilityAudit(named: "WitlyAskView_Previews")
+    }
+
     func testWitlyAuthChoiceCard() async throws {
         try await performAccessibilityAudit(named: "WitlyAuthChoiceCard_Previews")
+    }
+
+    func testWitlyControls() async throws {
+        try await performAccessibilityAudit(named: "WitlyControls_Previews")
+    }
+
+    func testWitlyCreationToolView() async throws {
+        try await performAccessibilityAudit(named: "WitlyCreationToolView_Previews")
+    }
+
+    func testWitlyCreationsScreen() async throws {
+        try await performAccessibilityAudit(named: "WitlyCreationsScreen_Previews")
+    }
+
+    func testWitlyMakeSomethingScreen() async throws {
+        try await performAccessibilityAudit(named: "WitlyMakeSomethingScreen_Previews")
     }
 
     func testWitlyOnboardingAccountSetupScreen() async throws {
@@ -943,12 +971,24 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WitlyOnboardingIntroScreen_Previews")
     }
 
+    func testWitlyPanelView() async throws {
+        try await performAccessibilityAudit(named: "WitlyPanelView_Previews")
+    }
+
+    func testWitlyPhotoUseView() async throws {
+        try await performAccessibilityAudit(named: "WitlyPhotoUseView_Previews")
+    }
+
     func testWitlyPlatformViews() async throws {
         try await performAccessibilityAudit(named: "WitlyPlatformViews_Previews")
     }
 
     func testWitlyPlatformsScreen() async throws {
         try await performAccessibilityAudit(named: "WitlyPlatformsScreen_Previews")
+    }
+
+    func testWitlyReadyToast() async throws {
+        try await performAccessibilityAudit(named: "WitlyReadyToast_Previews")
     }
 
     func testWitlySuggestionsBarView() async throws {

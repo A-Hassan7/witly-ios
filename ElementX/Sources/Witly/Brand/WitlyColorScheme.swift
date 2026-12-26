@@ -21,6 +21,8 @@ struct WitlyColorScheme: Sendable, Identifiable, Equatable {
     
     let accent: Color
     let accentPressed: Color
+    /// The accent as text and icons. `accent` itself is too light to read at small sizes.
+    let accentText: Color
     let onAccent: Color
     /// 4-stop approximation of the brand's 2-stop 135° gradient (accent → lighter accent).
     let gradientStops: [Color]
@@ -33,6 +35,12 @@ struct WitlyColorScheme: Sendable, Identifiable, Equatable {
     /// The room timeline's background, rendered behind the message bubbles (see
     /// `TimelineTableViewController`).
     let roomBackground: WitlyRoomBackground
+    
+    /// The soft fill behind accent-coloured text, as on a pill button.
+    var accentTint: Color {
+        let accent = UIColor(accent)
+        return Color(UIColor { accent.withAlphaComponent($0.isWitlyDark ? 0.2 : 0.12) })
+    }
 }
 
 extension WitlyColorScheme {
@@ -43,6 +51,11 @@ extension WitlyColorScheme {
                                          name: "Violet",
                                          accent: Color(red: 0x7A / 255, green: 0x5A / 255, blue: 0xF8 / 255),
                                          accentPressed: Color(red: 0x5A / 255, green: 0x37 / 255, blue: 0xD8 / 255),
+                                         accentText: Color(UIColor {
+                                             $0.isWitlyDark
+                                                 ? UIColor(red: 0xA9 / 255, green: 0x95 / 255, blue: 0xFF / 255, alpha: 1)
+                                                 : UIColor(red: 0x5A / 255, green: 0x37 / 255, blue: 0xD8 / 255, alpha: 1)
+                                         }),
                                          onAccent: .white,
                                          gradientStops: [
                                              Color(red: 0x7A / 255, green: 0x5A / 255, blue: 0xF8 / 255),
@@ -68,6 +81,11 @@ extension WitlyColorScheme {
                                            name: "Midnight",
                                            accent: Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255),
                                            accentPressed: Color(red: 0x1F / 255, green: 0xA8 / 255, blue: 0x97 / 255),
+                                           accentText: Color(UIColor {
+                                               $0.isWitlyDark
+                                                   ? UIColor(red: 0x5D / 255, green: 0xF2 / 255, blue: 0xE3 / 255, alpha: 1)
+                                                   : UIColor(red: 0x0B / 255, green: 0x6E / 255, blue: 0x63 / 255, alpha: 1)
+                                           }),
                                            onAccent: .black,
                                            gradientStops: [
                                                Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255),

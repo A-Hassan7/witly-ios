@@ -10,21 +10,38 @@ import SwiftUI
 /// button, distinct from the always-visible carousel above the composer. Presented as a native sheet
 /// from `WitlySuggestionsBarContainer` — see `PATCHES.md` for why no new core seam was needed.
 ///
-/// This pass wires up Suggestions (view/regenerate/custom-intent) and Settings (response-style
-/// controls) fully; Ask AI and Wits are placeholder shells (out of scope for this milestone).
+/// Suggestions, Ask Witly and Settings (response-style controls) work; Wits is a placeholder.
 struct WitlyPanelView: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
-    @State private var selectedTab: WitlyPanelTab = .suggestions
+    @State private var detent = PresentationDetent.medium
+    
+    private var conversation: WitlyAskConversation {
+        viewModel.assistant.conversation(for: .room(id: viewModel.roomID))
+    }
     
     var body: some View {
         VStack(spacing: 0) {
             tabStrip
             Divider()
             content
+                .frame(maxHeight: .infinity)
         }
         .background(Color.compound.bgCanvasDefault)
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.medium, .large], selection: $detent)
         .presentationDragIndicator(.visible)
+        .onAppear(perform: makeRoom)
+        .onChange(of: viewModel.panelTab) { makeRoom() }
+        .onChange(of: conversation.isEmpty) { makeRoom() }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+            detent = .large
+        }
+    }
+    
+    /// An answer and its messages need the whole height.
+    private func makeRoom() {
+        if viewModel.panelTab == .askWitly, !conversation.isEmpty {
+            detent = .large
+        }
     }
     
     private var tabStrip: some View {
@@ -38,45 +55,74 @@ struct WitlyPanelView: View {
     
     private func tabButton(_ tab: WitlyPanelTab) -> some View {
         Button {
-            selectedTab = tab
+            viewModel.panelTab = tab
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: tab.systemImage)
                     .font(.system(size: 16, weight: .semibold))
+                    // The symbols differ in height, the titles below them line up.
+                    .frame(height: 20)
                 Text(tab.title)
-                    .font(.compound.bodyXS)
+                    .font(viewModel.panelTab == tab ? .compound.bodyXSSemibold : .compound.bodyXS)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(selectedTab == tab ? WitlyBrand.colorScheme.accent : Color.compound.textSecondary)
+            // Four titles share the width. As in a tab bar, holding one shows it large instead.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .foregroundStyle(viewModel.panelTab == tab ? WitlyBrand.colorScheme.accentText : Color.compound.textSecondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
+            .contentShape(Rectangle())
             .overlay(alignment: .bottom) {
-                if selectedTab == tab {
+                if viewModel.panelTab == tab {
                     Capsule()
-                        .fill(WitlyBrand.colorScheme.accent)
-                        .frame(height: 2)
-                        .padding(.horizontal, 24)
+                        .fill(WitlyBrand.colorScheme.accentText)
+                        .frame(width: 40, height: 2)
                 }
             }
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(selectedTab == tab ? [.isSelected] : [])
+        .accessibilityAddTraits(viewModel.panelTab == tab ? [.isSelected] : [])
+        .accessibilityShowsLargeContentViewer { Label(tab.title, systemImage: tab.systemImage) }
     }
     
     @ViewBuilder
     private var content: some View {
-        switch selectedTab {
+        switch viewModel.panelTab {
         case .suggestions:
             WitlyPanelSuggestionsView(viewModel: viewModel)
-        case .askAI:
-            WitlyPanelPlaceholderView(title: "Ask AI",
-                                      message: "Ask Witly questions about this chat. Coming soon.",
-                                      systemImage: "bubble.left.and.bubble.right")
+        case .askWitly:
+            VStack(alignment: .trailing, spacing: 0) {
+                WitlyPanelAskButtons(conversation: conversation, assistant: viewModel.assistant)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+                WitlyAskView(conversation: conversation, assistant: viewModel.assistant, room: viewModel.room,
+                             mediaProvider: viewModel.mediaProvider)
+            }
         case .wits:
             WitlyPanelPlaceholderView(title: "Wits",
                                       message: "Browse and manage Witly personas. Coming soon.",
                                       systemImage: "person.2")
         case .settings:
             WitlyStyleControlsView(viewModel: viewModel)
+        }
+    }
+}
+
+private struct WitlyPanelAskButtons: View {
+    let conversation: WitlyAskConversation
+    let assistant: WitlyAssistant
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        // Large titles don't fit next to each other.
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            if !conversation.isEmpty {
+                WitlyPillButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, icon: \.compose, action: conversation.startOver)
+            }
+            WitlyAskHistoryButton(conversation: conversation, assistant: assistant, style: .pill)
         }
     }
 }
@@ -105,5 +151,38 @@ struct WitlyPanelPlaceholderView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+// MARK: - Previews
+
+struct WitlyPanelView_Previews: PreviewProvider, TestablePreview {
+    static let empty = makeViewModel(.preview())
+    static let answered = makeViewModel(.preview(events: [.answer(.preview)]))
+    
+    static var previews: some View {
+        WitlyPanelView(viewModel: empty)
+            .previewDisplayName("Ask Witly")
+        asked(answered)
+            .previewDisplayName("Ask Witly with an answer")
+    }
+    
+    private static func asked(_ viewModel: WitlyRoomSuggestionsViewModel) -> some View {
+        let conversation = viewModel.assistant.conversation(for: .room(id: viewModel.roomID))
+        if conversation.isEmpty {
+            conversation.ask("When does Sam land?")
+        }
+        return WitlyPanelView(viewModel: viewModel)
+    }
+    
+    private static func makeViewModel(_ assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!sam:example.com",
+                                                      timelineController: TimelineControllerMock(.init()),
+                                                      apiClient: AGChatAPIClient(session: WitlySession()),
+                                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                                      assistant: assistant,
+                                                      roomInfo: { .init(id: "!sam:example.com", name: "Sam", isDirect: true) })
+        viewModel.panelTab = .askWitly
+        return viewModel
     }
 }

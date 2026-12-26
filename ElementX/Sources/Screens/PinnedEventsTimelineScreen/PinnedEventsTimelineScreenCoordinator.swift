@@ -98,7 +98,7 @@ final class PinnedEventsTimelineScreenCoordinator: CoordinatorProtocol {
             case .displayEmojiPicker, .displayReportContent, .displayCameraPicker, .displayMediaPicker,
                  .displayDocumentPicker, .displayLocationPicker, .displayNewPollForm, .displayEditPollForm, .displayMediaUploadPreviewScreen,
                  .displayResolveSendFailure, .displayThread, .composer, .hasScrolled, .displayRoom, .displayMediaDetails,
-                 .presentCallScreen:
+                 .presentCallScreen, .makeSomething:
                 // These actions are not handled in this coordinator
                 break
             }

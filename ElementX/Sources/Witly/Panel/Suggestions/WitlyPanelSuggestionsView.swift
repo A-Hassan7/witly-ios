@@ -17,45 +17,91 @@ struct WitlyPanelSuggestionsView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var isIntentFieldFocused: Bool
     
+    private var credits: WitlyCredits {
+        viewModel.assistant.credits
+    }
+    
+    private var isOutOfCredits: Bool {
+        viewModel.state.phase == .outOfCredits || credits.isUsedUp
+    }
+    
+    private var fieldDisabledReason: String? {
+        guard isOutOfCredits else { return nil }
+        return credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsField($0) } ?? UntranslatedL10n.screenWitlyAskFieldUnavailable
+    }
+    
     var body: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let request = viewModel.state.request {
+                        requestRow(request)
+                    }
                     suggestionsSection
                 }
                 .padding(16)
             }
-            Divider()
-            intentBar
+            .scrollDismissesKeyboard(.interactively)
+            
+            WitlyMessageField(text: $intentText, placeholder: UntranslatedL10n.screenWitlySuggestionsPlaceholder,
+                              disabledReason: fieldDisabledReason, sendLabel: UntranslatedL10n.screenWitlySuggestionsAction,
+                              isFocused: $isIntentFieldFocused, onSend: submitIntent)
+                .padding(.top, 8)
+                .padding(.leading, 16)
+                .padding(.trailing, 12)
+                .padding(.bottom, 10)
         }
+        .task { await credits.refresh() }
+    }
+    
+    private func requestRow(_ request: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text("\(Text(UntranslatedL10n.screenWitlySuggestionsRequest).foregroundStyle(.compound.textSecondary)) \(Text(request).fontWeight(.semibold))")
+                .font(.compound.bodySM)
+                .foregroundStyle(.compound.textPrimary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+            Button(action: viewModel.clearRequest) {
+                CompoundIcon(\.close, size: .xSmall, relativeTo: .compound.bodySM)
+                    .foregroundStyle(.compound.iconSecondary)
+                    .contentShape(Rectangle().inset(by: -14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(UntranslatedL10n.screenWitlySuggestionsClearRequest)
+        }
+        .padding(.bottom, 4)
     }
     
     @ViewBuilder
     private var suggestionsSection: some View {
         switch viewModel.state.phase {
+        case .idle where credits.isUsedUp, .outOfCredits:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
+                            message: credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
+                            actionTitle: UntranslatedL10n.screenWitlyCreditsAction, action: viewModel.openCredits)
         case .idle:
-            Text("No suggestions yet — describe what you want to say below, or wait for the next message.")
-                .font(.compound.bodyMD)
-                .foregroundStyle(.compound.textSecondary)
-        case .generating:
-            HStack(spacing: 8) {
-                ProgressView()
-                Text("Cooking up some replies…")
-                    .font(.compound.bodyMD)
-                    .foregroundStyle(.compound.textSecondary)
-            }
-        case .streaming, .ready:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsEmptyTitle, message: UntranslatedL10n.screenWitlySuggestionsEmptyMessage,
+                            actionTitle: UntranslatedL10n.screenWitlySuggestionsAction, action: viewModel.regenerate)
+        case .failed:
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsFailedTitle, message: UntranslatedL10n.screenWitlySuggestionsFailedMessage,
+                            actionTitle: L10n.actionTryAgain, action: viewModel.regenerate)
+        case .generating, .streaming, .ready:
             ForEach(viewModel.state.suggestions) { suggestion in
                 suggestionRow(suggestion)
             }
             if viewModel.state.phase == .ready {
-                regenerateButton
+                WitlyPillButton(title: UntranslatedL10n.screenWitlySuggestionsRegenerate, icon: \.restart, action: viewModel.regenerate)
+                    .padding(.top, 4)
+            } else {
+                ForEach(viewModel.state.suggestions.count..<max(3, viewModel.state.suggestions.count + 1), id: \.self) { _ in
+                    WitlySkeletonLines()
+                        .padding(.vertical, 12)
+                        .padding(.horizontal, 14)
+                        .witlySuggestionCardBackground()
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(L10n.commonLoading)
             }
-        case .error(let message):
-            Text(message)
-                .font(.compound.bodyMD)
-                .foregroundStyle(.compound.textSecondary)
-            regenerateButton
         }
     }
     
@@ -69,46 +115,12 @@ struct WitlyPanelSuggestionsView: View {
                 .foregroundStyle(.compound.textPrimary)
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(12)
-                .witlySuggestionCardBackground(cornerRadius: 12)
+                .padding(.vertical, 12)
+                .padding(.horizontal, 14)
+                .witlySuggestionCardBackground()
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Insert as a draft in the composer")
-    }
-    
-    private var regenerateButton: some View {
-        Button {
-            viewModel.regenerate()
-        } label: {
-            Label("Regenerate", systemImage: "arrow.clockwise")
-                .font(.compound.bodySMSemibold)
-                .foregroundStyle(WitlyBrand.colorScheme.accent)
-        }
-        .buttonStyle(.plain)
-    }
-    
-    private var intentBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            TextField("What do you want to say?", text: $intentText, axis: .vertical)
-                .font(.compound.bodyMD)
-                .lineLimit(1...4)
-                .focused($isIntentFieldFocused)
-                .padding(10)
-                .background(Color.compound.bgSubtleSecondaryLevel0, in: RoundedRectangle(cornerRadius: 12))
-            
-            Button(action: submitIntent) {
-                Image(systemName: "arrow.up.circle.fill")
-                    .font(.system(size: 30))
-                    .foregroundStyle(canSubmitIntent
-                        ? WitlyBrand.colorScheme.accent : Color.compound.iconDisabled)
-            }
-            .disabled(!canSubmitIntent)
-        }
-        .padding(12)
-    }
-    
-    private var canSubmitIntent: Bool {
-        !intentText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
     }
     
     private func submitIntent() {

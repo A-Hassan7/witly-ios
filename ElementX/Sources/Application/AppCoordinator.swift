@@ -810,7 +810,8 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
                                                   analytics: analyticsService,
                                                   userIndicatorController: userIndicatorController,
                                                   notificationManager: notificationManager,
-                                                  stateMachineFactory: StateMachineFactory())
+                                                  stateMachineFactory: StateMachineFactory(),
+                                                  witlyAssistant: WitlyAssistant(clientProxy: userSession.clientProxy)) // WITLY SEAM (assistant)
         
         let userSessionFlowCoordinator = UserSessionFlowCoordinator(isNewLogin: isNewLogin,
                                                                     navigationRootCoordinator: navigationRootCoordinator,

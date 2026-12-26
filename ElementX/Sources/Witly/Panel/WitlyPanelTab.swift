@@ -5,11 +5,10 @@
 
 import Foundation
 
-/// The Witly bottom sheet's four tabs (product-spec §7.3). Ask AI and Wits are shells in this pass —
-/// see `WitlyPanelPlaceholderView` — while Suggestions and Settings are fully wired.
+/// The Witly bottom sheet's four tabs (product-spec §7.3). Wits is still a shell, see `WitlyPanelPlaceholderView`.
 enum WitlyPanelTab: CaseIterable, Identifiable {
     case suggestions
-    case askAI
+    case askWitly
     case wits
     case settings
     
@@ -19,8 +18,8 @@ enum WitlyPanelTab: CaseIterable, Identifiable {
     
     var title: String {
         switch self {
-        case .suggestions: "Suggestions"
-        case .askAI: "Ask AI"
+        case .suggestions: UntranslatedL10n.screenWitlySuggestionsTitle
+        case .askWitly: UntranslatedL10n.screenWitlyAskTitle
         case .wits: "Wits"
         case .settings: "Settings"
         }
@@ -29,7 +28,7 @@ enum WitlyPanelTab: CaseIterable, Identifiable {
     var systemImage: String {
         switch self {
         case .suggestions: "sparkles"
-        case .askAI: "bubble.left.and.bubble.right"
+        case .askWitly: "bubble.left.and.bubble.right"
         case .wits: "person.2"
         case .settings: "slider.horizontal.3"
         }

@@ -1,0 +1,51 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+protocol WitlyAskSourceLoaderProtocol {
+    /// Returns nil when the message can't be read on this device.
+    func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview?
+    func roomName(for roomID: String) -> String?
+}
+
+/// Reads the messages behind an answer from the user's own chats. The backend only sends their IDs.
+struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
+    let clientProxy: ClientProxyProtocol
+    
+    func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
+        guard case let .joined(roomProxy) = await clientProxy.roomForIdentifier(source.roomID),
+              case let .success(event) = await roomProxy.loadOrFetchEventDetails(for: source.eventID),
+              case let .messageLike(content) = try? event.content(),
+              case let .roomMessage(messageType, _) = content else {
+            return nil
+        }
+        
+        let senderID = event.senderId()
+        let isOwn = senderID == clientProxy.userID
+        let member = try? await roomProxy.getMember(userID: senderID).get()
+        let senderName = isOwn ? L10n.commonYou : member?.displayName
+        let builder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder()),
+                                                    style: .plain)
+        let text = builder.buildAttributedString(for: messageType, senderDisplayName: senderName ?? "", isOutgoing: isOwn)
+        
+        let info = roomProxy.infoPublisher.value
+        let roomName = info.displayName ?? source.roomID
+        return WitlyAskSourcePreview(name: Self.name(sender: senderName, room: roomName, isDirect: info.isDirect, isOwn: isOwn),
+                                     avatar: info.avatar,
+                                     platform: clientProxy.roomSummaryForIdentifier(source.roomID)?.platform ?? .unknown,
+                                     date: Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000),
+                                     text: String(text.characters))
+    }
+    
+    func roomName(for roomID: String) -> String? {
+        clientProxy.roomSummaryForIdentifier(roomID)?.name
+    }
+    
+    static func name(sender: String?, room: String, isDirect: Bool, isOwn: Bool) -> String {
+        guard let sender, !isDirect || isOwn else { return room }
+        return UntranslatedL10n.screenWitlyAskSourceName(sender, room)
+    }
+}
