@@ -230,12 +230,16 @@ internal nonisolated enum UntranslatedL10n {
   }
   /// Open the chat to see this message
   internal static var screenWitlyAskSourceUnavailable: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_source_unavailable") }
+  /// Read messages
+  internal static var screenWitlyAskStepRead: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_read") }
   /// Reading messages
   internal static var screenWitlyAskStepReading: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_reading") }
   /// Searched your chats
   internal static var screenWitlyAskStepSearched: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searched") }
   /// Searching your chats
   internal static var screenWitlyAskStepSearching: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searching") }
+  /// Thinking
+  internal static var screenWitlyAskStepThinking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_thinking") }
   /// Ask Witly
   internal static var screenWitlyAskTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_title") }
   /// It isn't switched on for your account. Suggestions still work in every chat.

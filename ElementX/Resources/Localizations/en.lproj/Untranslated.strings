@@ -224,9 +224,11 @@
 "screen_witly_ask_example_agreed" = "What have %1$@ and I agreed on?";
 "screen_witly_ask_example_agreed_group" = "What have we agreed on?";
 "screen_witly_ask_example_saturday" = "What's happening on Saturday?";
+"screen_witly_ask_step_thinking" = "Thinking";
 "screen_witly_ask_step_searching" = "Searching your chats";
 "screen_witly_ask_step_searched" = "Searched your chats";
 "screen_witly_ask_step_reading" = "Reading messages";
+"screen_witly_ask_step_read" = "Read messages";
 "screen_witly_ask_slow" = "This can take a couple of minutes. You can close this and come back.";
 "screen_witly_ask_no_sources_title" = "No messages to point to";
 "screen_witly_ask_no_sources_message" = "Witly couldn't link this answer to a message, so check before you rely on it.";

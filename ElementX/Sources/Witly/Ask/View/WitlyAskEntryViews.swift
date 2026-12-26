@@ -35,20 +35,20 @@ struct WitlyAskQuestionView: View {
     }
 }
 
-/// What Witly is doing while it looks for an answer.
+/// What Witly is doing while it works on an answer. It doesn't look anything up for "thanks", so it only says that it does
+/// once the server has said so.
 struct WitlyAskProgressView: View {
     let steps: [WitlyAskStep]
     let isSlow: Bool
     
-    private var hasSearched: Bool {
-        steps.contains(.reading)
-    }
-    
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            step(hasSearched ? UntranslatedL10n.screenWitlyAskStepSearched : UntranslatedL10n.screenWitlyAskStepSearching, isDone: hasSearched)
-            if hasSearched {
-                step(UntranslatedL10n.screenWitlyAskStepReading, isDone: false)
+            if steps.isEmpty {
+                line(UntranslatedL10n.screenWitlyAskStepThinking, isDone: false)
+            }
+            ForEach(steps, id: \.self) { step in
+                let isDone = step != steps.last
+                line(title(of: step, isDone: isDone), isDone: isDone)
             }
             if isSlow {
                 Text(UntranslatedL10n.screenWitlyAskSlow)
@@ -57,10 +57,10 @@ struct WitlyAskProgressView: View {
                     .padding(.top, 2)
             }
         }
-        .animation(.default, value: hasSearched)
+        .animation(.default, value: steps)
     }
     
-    private func step(_ title: String, isDone: Bool) -> some View {
+    private func line(_ title: String, isDone: Bool) -> some View {
         HStack(spacing: 10) {
             if isDone {
                 CompoundIcon(\.check, size: .small, relativeTo: .compound.bodyMD)
@@ -75,6 +75,13 @@ struct WitlyAskProgressView: View {
                 .foregroundStyle(isDone ? .compound.textSecondary : .compound.textPrimary)
         }
         .accessibilityElement(children: .combine)
+    }
+    
+    private func title(of step: WitlyAskStep, isDone: Bool) -> String {
+        switch step {
+        case .searching: isDone ? UntranslatedL10n.screenWitlyAskStepSearched : UntranslatedL10n.screenWitlyAskStepSearching
+        case .reading: isDone ? UntranslatedL10n.screenWitlyAskStepRead : UntranslatedL10n.screenWitlyAskStepReading
+        }
     }
 }
 
@@ -299,7 +306,9 @@ struct WitlyAskEntryViews_Previews: PreviewProvider, TestablePreview {
     static var previews: some View {
         VStack(alignment: .leading, spacing: 20) {
             WitlyAskQuestionView(text: "When does Sam land?")
+            WitlyAskProgressView(steps: [], isSlow: false)
             WitlyAskProgressView(steps: [.searching], isSlow: false)
+            WitlyAskProgressView(steps: [.reading, .searching], isSlow: false)
             WitlyAskProgressView(steps: [.searching, .reading], isSlow: true)
             WitlyAskSourceView(source: .init(number: 3, roomID: "!gone:example.com", eventID: "$3"), loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { }
             WitlyBackToAnswerButton { }
