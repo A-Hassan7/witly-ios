@@ -99,7 +99,7 @@ struct WitlyAskHistoryView: View {
                     }
                 }
             } label: {
-                row(conversation)
+                WitlyAskHistoryRow(conversation: conversation, roomName: list.roomName(for: conversation), isOpening: list.openingID == conversation.id)
             }
             .buttonStyle(.plain)
             .disabled(list.openingID != nil)
@@ -124,29 +124,6 @@ struct WitlyAskHistoryView: View {
         .scrollContentBackground(.hidden)
     }
     
-    private func row(_ conversation: WitlyAskPastConversation) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(conversation.title.isEmpty ? L10n.commonImage : conversation.title)
-                    .font(.compound.bodyLG)
-                    .foregroundStyle(.compound.textPrimary)
-                    .lineLimit(2)
-                Text([list.roomName(for: conversation), Self.date(conversation.updatedAt)].compactMap { $0 }.joined(separator: " · "))
-                    .font(.compound.bodySM)
-                    .foregroundStyle(.compound.textSecondary)
-                    .lineLimit(1)
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            if list.openingID == conversation.id {
-                ProgressView()
-            }
-        }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-    }
-    
     private var empty: some View {
         VStack(spacing: 6) {
             Spacer()
@@ -161,6 +138,39 @@ struct WitlyAskHistoryView: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 32)
+    }
+}
+
+private struct WitlyAskHistoryRow: View {
+    let conversation: WitlyAskPastConversation
+    let roomName: String?
+    let isOpening: Bool
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(conversation.title.isEmpty ? L10n.commonImage : conversation.title)
+                    .font(.compound.bodyLG)
+                    .foregroundStyle(.compound.textPrimary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
+                Text([roomName, Self.date(conversation.updatedAt)].compactMap { $0 }.joined(separator: " · "))
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+            }
+            .multilineTextAlignment(.leading)
+            // The list would cut large text off otherwise.
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if isOpening {
+                ProgressView()
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
     
     private static func date(_ date: Date) -> String {

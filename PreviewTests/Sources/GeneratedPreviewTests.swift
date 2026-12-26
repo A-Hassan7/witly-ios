@@ -1699,6 +1699,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyPanelView() async throws {
+        for (index, preview) in WitlyPanelView_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyPhotoUseView() async throws {
         for (index, preview) in WitlyPhotoUseView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)

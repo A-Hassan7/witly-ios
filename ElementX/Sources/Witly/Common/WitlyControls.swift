@@ -122,6 +122,8 @@ struct WitlyNoticeCard: View {
                         .foregroundStyle(.compound.textSecondary)
                 }
             }
+            // Large text would be cut off otherwise.
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             
             if let actionTitle, let action {

@@ -236,6 +236,7 @@ enum TestablePreviewsDictionary {
             "WitlyOnboardingAuthScreen_Previews" : WitlyOnboardingAuthScreen_Previews.self,
             "WitlyOnboardingConnectScreen_Previews" : WitlyOnboardingConnectScreen_Previews.self,
             "WitlyOnboardingIntroScreen_Previews" : WitlyOnboardingIntroScreen_Previews.self,
+            "WitlyPanelView_Previews" : WitlyPanelView_Previews.self,
             "WitlyPhotoUseView_Previews" : WitlyPhotoUseView_Previews.self,
             "WitlyPlatformViews_Previews" : WitlyPlatformViews_Previews.self,
             "WitlyPlatformsScreen_Previews" : WitlyPlatformsScreen_Previews.self,
