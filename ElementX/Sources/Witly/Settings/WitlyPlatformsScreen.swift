@@ -7,6 +7,7 @@ import Compound
 import SwiftUI
 
 struct WitlyPlatformsScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var context: WitlyPlatformsViewModelType.Context
     
     var body: some View {
@@ -20,12 +21,13 @@ struct WitlyPlatformsScreen: View {
                     .font(.compound.bodyLG)
                     .foregroundColor(.compound.textSecondary)
                     .textCase(nil)
-                    .padding(.bottom, 8)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 16, trailing: 4))
             }
         }
         .compoundList()
         .navigationTitle(UntranslatedL10n.screenWitlyPlatformsTitle)
-        .navigationBarTitleDisplayMode(.large)
+        // A large title is cut off at accessibility text sizes.
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .refreshable { context.send(viewAction: .refresh) }
         .task { await context.pollWhileVisible() }
     }
@@ -223,6 +225,7 @@ private extension WitlyPlatformsViewModelType.Context {
 }
 
 private struct WitlyPlatformRowView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let row: WitlyPlatformRow
     let context: WitlyPlatformsViewModelType.Context
     
@@ -274,7 +277,7 @@ private struct WitlyPlatformRowView: View {
                     .buttonStyle(WitlyPillButtonStyle())
                     .accessibilityLabel("\(action.title) \(row.platform.name)")
                     .accessibilityIdentifier("witlyPlatformAction.\(row.platform.name)")
-            } else if row.status.isConnected, !row.removal.isInFlight {
+            } else if row.status.isConnected, !row.removal.isInFlight, !dynamicTypeSize.isAccessibilitySize {
                 CompoundIcon(\.chevronRight, size: .small, relativeTo: .compound.bodyLG)
                     .foregroundColor(.compound.iconTertiary)
                     .accessibilityHidden(true)
@@ -294,7 +297,7 @@ struct WitlyAppRowLayout<Logo: View, Content: View, Trailing: View>: View {
     @ViewBuilder let trailing: Trailing
     
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             logo
             if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 10) {
@@ -304,7 +307,7 @@ struct WitlyAppRowLayout<Logo: View, Content: View, Trailing: View>: View {
                 Spacer(minLength: 0)
             } else {
                 content
-                Spacer(minLength: 8)
+                Spacer(minLength: 0)
                 trailing
             }
         }
@@ -319,7 +322,7 @@ struct WitlyPillButtonStyle: ButtonStyle {
             .font(.compound.bodyMDSemibold)
             .foregroundColor(.compound.textActionPrimary)
             .fixedSize()
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.vertical, 8)
             .frame(minHeight: 36)
             .background(Color.compound.bgAccentRest.opacity(configuration.isPressed ? 0.2 : 0.12), in: Capsule())
@@ -333,7 +336,7 @@ private struct WitlyPlatformStatusLabel: View {
     let presentation: WitlyPlatformPresentation
     
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
             if presentation.tone == .progress {
                 ProgressView()
                     .controlSize(.small)
@@ -342,6 +345,8 @@ private struct WitlyPlatformStatusLabel: View {
                 Circle()
                     .fill(color)
                     .frame(width: 8, height: 8)
+                    // Sits on the first line when the status wraps.
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                     .accessibilityHidden(true)
             }
             Text(presentation.status)

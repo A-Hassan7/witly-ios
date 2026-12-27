@@ -133,7 +133,7 @@ struct WitlyOnboardingConnectScreen: View {
                 .padding(.top, 20)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.top, 48)
         }
         .safeAreaInset(edge: .bottom) {
@@ -175,7 +175,8 @@ struct WitlyOnboardingConnectScreen: View {
                 .accessibilityLabel("Connect \(platform.name)")
                 .accessibilityIdentifier(identifier)
         }
-        .padding(16)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
     }
     
     // MARK: - Preparing
