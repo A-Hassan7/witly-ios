@@ -209,6 +209,60 @@ struct WitlyKnowsEditingTests {
         #expect(card.editor.message == .failed)
     }
     
+    // MARK: - Describe
+    
+    @Test
+    func everySentenceIsALine() {
+        #expect(WitlyKnowsEditor.lines(from: "Sam's my cousin, not my brother. We grew up in Leeds!\n\nHates calls, so just text. Works for Dr. Jones...")
+            == ["Sam's my cousin, not my brother", "We grew up in Leeds!", "Hates calls, so just text", "Works for Dr. Jones..."])
+        #expect(WitlyKnowsEditor.lines(from: " \n . ").isEmpty)
+    }
+    
+    @Test
+    func describingAddsLinesThatCanBeUndoneTogether() async {
+        let card = await makeCard()
+        
+        #expect(await card.editor.describe("Has a dog. Supports Leeds United."))
+        #expect(ownLines(of: card).suffix(2) == ["Has a dog", "Supports Leeds United"])
+        #expect(card.editor.message?.text == "Saved 2 things.")
+        // The new ones are in sight.
+        #expect(card.lines(in: .about).contains { $0.text == "Supports Leeds United" })
+        
+        await card.editor.undo()
+        #expect(ownLines(of: card).count == 3)
+    }
+    
+    @Test
+    func aQuickPickIsTheUsersOwnLine() async {
+        let card = await makeCard(.chat(roomID: "!new:example.com"))
+        #expect(card.state.value?.isEmpty == true)
+        #expect(card.quickPicks == ["cousin", "friend", "partner", "colleague"])
+        
+        await card.save(pick: "cousin")
+        #expect(service.text(.chat, "!new:example.com") == "Alex is my cousin")
+        #expect(ownLines(of: card) == ["Alex is my cousin"])
+    }
+    
+    @Test
+    func groupsAndTheUserHaveTheirOwnWords() async {
+        let group = await makeCard(.chat(roomID: "!football:example.com"))
+        #expect(group.describeTitle == "Describe this group")
+        #expect(group.quickPicks.isEmpty)
+        let you = await makeCard(.you)
+        #expect(you.describeTitle == "Describe yourself")
+        #expect(you.quickPicks.isEmpty)
+    }
+    
+    @Test
+    func savingBeforeTheCardHasLoadedIsNotLost() async {
+        let card = WitlyKnowsCardModel(subject: .chat(roomID: Self.sam), loader: makeLoader(), isDescribing: true)
+        async let load: Void = card.load()
+        #expect(await card.editor.describe("Has a dog"))
+        await load
+        
+        #expect(ownLines(of: card).last == "Has a dog")
+    }
+    
     // MARK: - Why
     
     @Test

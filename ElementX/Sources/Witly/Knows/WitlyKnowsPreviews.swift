@@ -138,12 +138,10 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         card(.chat(roomID: "!new:example.com")).previewDisplayName("Empty card")
         card(.chat(roomID: "!sam:example.com"), .preview(service: .init(isStuck: true))).previewDisplayName("Card loading")
         
+        describe(.chat(roomID: "!sam:example.com")).previewDisplayName("Describe")
+        describe(.you).previewDisplayName("Describe yourself")
         editing().previewDisplayName("Typing a line")
-        editing { model in
-            guard let line = model.lines(in: .about).first else { return }
-            await model.editor.remove(line, in: .about)
-        }
-        .previewDisplayName("Removed")
+        editing { await $0.editor.describe("Has a dog. Lives in Leeds.") }.previewDisplayName("Saved")
         why().previewDisplayName("Why")
         
         WitlyKnowsSetPINScreen(onSet: { }, onCancel: { }).previewDisplayName("Set a PIN")
@@ -168,6 +166,11 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         return ElementNavigationStack {
             WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, sources: knows.sources) { _ in }
         }
+    }
+    
+    static func describe(_ subject: WitlyKnowsSubject) -> some View {
+        let knows = WitlyKnows.preview()
+        return WitlyKnowsDescribeScreen(model: .init(subject: subject, loader: knows.loader), lock: knows.lock) { }
     }
     
     /// Sam's card, with a line open unless told otherwise.

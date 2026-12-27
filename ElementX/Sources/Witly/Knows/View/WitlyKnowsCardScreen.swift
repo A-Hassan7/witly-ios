@@ -23,6 +23,8 @@ final class WitlyKnowsCardModel {
     private(set) var expandedSections: Set<Section> = []
     
     let editor: WitlyKnowsEditor
+    /// Shows the box for the user's own words.
+    var isDescribing: Bool
     
     private static let shortSectionCount = 5
     /// Goes up with every change, so that something loaded before it isn't shown after it.
@@ -34,9 +36,10 @@ final class WitlyKnowsCardModel {
         chat?.name ?? L10n.commonYou
     }
     
-    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, messageDuration: Duration = .seconds(5)) {
+    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, isDescribing: Bool = false, messageDuration: Duration = .seconds(5)) {
         self.subject = subject
         self.loader = loader
+        self.isDescribing = isDescribing
         editor = WitlyKnowsEditor(subject: subject, loader: loader, messageDuration: messageDuration)
         chat = switch subject {
         case .you: nil
@@ -125,7 +128,7 @@ final class WitlyKnowsCardModel {
 
 /// What Witly knows about the user, a person or a group.
 struct WitlyKnowsCardScreen: View {
-    let model: WitlyKnowsCardModel
+    @Bindable var model: WitlyKnowsCardModel
     let lock: WitlyKnowsLock
     let mediaProvider: MediaProviderProtocol?
     /// Reads the messages behind a line. Without it the lines don't say where they come from.
@@ -142,11 +145,12 @@ struct WitlyKnowsCardScreen: View {
             header
             if let card = model.state.value {
                 if card.isEmpty {
-                    WitlyKnowsNotice(title: model.chat == nil ? UntranslatedL10n.screenWitlyKnowsEmptyTitle
-                        : UntranslatedL10n.screenWitlyKnowsEmptyCard(model.name))
+                    WitlyKnowsEmptyCardSection(model: model)
+                } else {
+                    describeButton
+                    linesSection(.about)
+                    linesSection(.rules)
                 }
-                linesSection(.about)
-                linesSection(.rules)
                 if let people = model.people {
                     peopleSections(people)
                 }
@@ -169,6 +173,9 @@ struct WitlyKnowsCardScreen: View {
         }
         .overlay(alignment: .bottom) { WitlyKnowsMessageBar(editor: model.editor) }
         .animation(.default, value: model.editor.message)
+        .sheet(isPresented: $model.isDescribing) {
+            WitlyKnowsDescribeScreen(model: model, lock: lock) { model.isDescribing = false }
+        }
         .onDisappear { Task { await model.editor.finish() } }
         .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
@@ -232,6 +239,21 @@ struct WitlyKnowsCardScreen: View {
     }
     
     // MARK: - Lines
+    
+    private var describeButton: some View {
+        Section {
+            Button { model.isDescribing = true } label: {
+                Text(model.describeTitle)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(WitlyBrand.colorScheme.accentTint, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .listRowInsets(.init())
+            .listRowBackground(Color.clear)
+        }
+    }
     
     @ViewBuilder
     private func linesSection(_ section: WitlyKnowsCardModel.Section) -> some View {

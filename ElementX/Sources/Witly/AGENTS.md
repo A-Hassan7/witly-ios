@@ -150,6 +150,7 @@ Reads and saves `/context/notes`, and reads `/context/brief` and `/context/summa
 - **Lines**: the user's own come first (every row of a note is one), then Witly's with the newest first. `basis: inferred` shows as a "guess". The `open` section ("possibly open") is never shown.
 - **A chat has one note and no kinds**, so "When replying to …" only has something on the user's own card, from the `instructions` note.
 - **Only the user's own lines can be changed** (`WitlyKnowsEditor`), at once and with Undo for 5 seconds. `WitlyKnowsLoader.change` starts from the note as it is on the backend by then, one change after another, so nothing written elsewhere is lost. A note takes 2,000 characters.
+- **Describe has no AI step**: each sentence becomes a line of the user's own under "About". On the user's own card that is the `about_me` note, which replies don't use, so there are no hints about replies there.
 - **"Why?"** shows up to 5 messages behind a line of Witly's, read on this device with `WitlyAskSourceLoader`. The user's own lines have none, as the backend sends no date for them.
 - **Saving an `about_me` or chat note deletes the summary of the user on the backend**, until the next brief is written. Witly's lines on the user's own card are gone until then.
 - **"You talk most with"** in a group is its two people with the most recent chats, as there is no count.

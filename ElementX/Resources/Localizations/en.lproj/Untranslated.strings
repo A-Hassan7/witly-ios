@@ -457,3 +457,24 @@
 "screen_witly_knows_saved_count" = "Saved %1$d things.";
 "screen_witly_knows_removed" = "Removed.";
 "screen_witly_knows_save_failed" = "Couldn't save. Try again.";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_describe_person" = "Describe %1$@";
+"screen_witly_knows_describe_yourself" = "Describe yourself";
+"screen_witly_knows_describe_group" = "Describe this group";
+"screen_witly_knows_hints_title" = "Not sure what to say? Try:";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_hint_who" = "Who %1$@ is to you";
+"screen_witly_knows_hint_talk_about" = "What you talk about";
+"screen_witly_knows_hint_avoid" = "Things to avoid";
+"screen_witly_knows_hint_sound" = "How replies should sound";
+"screen_witly_knows_hint_do" = "What you do";
+"screen_witly_knows_hint_matters" = "Who matters most to you";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_pick_prompt" = "Or pick one. Who is %1$@ to you?";
+"screen_witly_knows_pick_cousin" = "cousin";
+"screen_witly_knows_pick_friend" = "friend";
+"screen_witly_knows_pick_partner" = "partner";
+"screen_witly_knows_pick_colleague" = "colleague";
+"screen_witly_knows_pick_other" = "other…";
+/* What is saved after picking: a person's name, and who they are to the user. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_pick_line" = "%1$@ is my %2$@";

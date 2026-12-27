@@ -61,6 +61,7 @@ struct WitlyKnowsListScreen: View {
     let lock: WitlyKnowsLock
     let mediaProvider: MediaProviderProtocol?
     let onOpen: (WitlyKnowsSubject) -> Void
+    var onDescribe: () -> Void = { }
     var onClose: (() -> Void)?
     
     var body: some View {
@@ -111,12 +112,13 @@ struct WitlyKnowsListScreen: View {
                     Text(UntranslatedL10n.screenWitlyKnowsEmptyMessage)
                         .font(.compound.bodyMD)
                         .foregroundStyle(.compound.textSecondary)
+                    WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsDescribeYourself, action: onDescribe)
+                        .padding(.top, 4)
                 }
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, 24)
-                .accessibilityElement(children: .combine)
             })
         } footer: {
             WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsEmptyPeople)

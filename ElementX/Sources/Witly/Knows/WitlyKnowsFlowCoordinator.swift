@@ -92,7 +92,7 @@ final class WitlyKnowsFlowCoordinator {
     
     // MARK: - Private
     
-    private func coordinator(for destination: WitlyKnowsDestination, onClose: (() -> Void)? = nil) -> CoordinatorProtocol {
+    private func coordinator(for destination: WitlyKnowsDestination, isDescribing: Bool = false, onClose: (() -> Void)? = nil) -> CoordinatorProtocol {
         let onOpen: (WitlyKnowsSubject) -> Void = { [weak self] subject in
             guard let self else { return }
             navigationStackCoordinator.push(coordinator(for: .card(subject)))
@@ -100,10 +100,14 @@ final class WitlyKnowsFlowCoordinator {
         switch destination {
         case .list:
             let model = WitlyKnowsListModel(loader: knows.loader)
+            let onDescribe = { [weak self] in
+                guard let self else { return }
+                navigationStackCoordinator.push(coordinator(for: .card(.you), isDescribing: true))
+            }
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsListScreen(model: model, lock: lock, mediaProvider: mediaProvider,
-                                                                          onOpen: onOpen, onClose: onClose))
+                                                                          onOpen: onOpen, onDescribe: onDescribe, onClose: onClose))
         case .card(let subject):
-            let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
+            let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader, isDescribing: isDescribing)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                           sources: knows.sources, onOpen: onOpen,
                                                                           onOpenMessage: { [weak knows] in knows?.openMessage($0) }, onClose: onClose))
