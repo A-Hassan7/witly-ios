@@ -52,6 +52,8 @@ final class WitlyAskConversation {
     @ObservationIgnored private let creations: WitlyCreationStore
     @ObservationIgnored private let history: WitlyAskHistory
     @ObservationIgnored private var isDeleted = false
+    /// Those that came from the history. What Witly knew then isn't kept.
+    @ObservationIgnored private var pastEntries: Set<Entry.ID> = []
     @ObservationIgnored private var task: Task<Void, Never>?
     
     var isEmpty: Bool {
@@ -108,6 +110,7 @@ final class WitlyAskConversation {
         task?.cancel()
         task = nil
         entries = []
+        pastEntries = []
         references = [:]
         isAnswering = false
         isSlow = false
@@ -125,6 +128,18 @@ final class WitlyAskConversation {
         self.id = id
         self.roomID = roomID
         entries = Self.entries(from: saved, scope: scope)
+        pastEntries = Set(entries.map(\.id))
+    }
+    
+    /// What to explain about an answer, if anything. Without references Witly may have looked in any chat and doesn't say
+    /// which, and outside a chat there is no "this chat".
+    func traceSubject(of answer: WitlyAskAnswer, in entryID: Entry.ID) -> WitlyKnowsTraceSubject? {
+        guard let roomID, roomID == scope.roomID, !answer.sources.isEmpty, !pastEntries.contains(entryID) else { return nil }
+        var otherRoomIDs = [String]()
+        for source in answer.sources where source.roomID != roomID && !otherRoomIDs.contains(source.roomID) {
+            otherRoomIDs.append(source.roomID)
+        }
+        return .answer(roomID: roomID, otherRoomIDs: otherRoomIDs)
     }
     
     // MARK: - Photos and creations

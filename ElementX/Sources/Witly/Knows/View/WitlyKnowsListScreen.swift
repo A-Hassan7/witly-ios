@@ -41,6 +41,10 @@ final class WitlyKnowsListModel {
         return count
     }
     
+    var changeCount: Int {
+        loader.changeCount
+    }
+    
     init(loader: WitlyKnowsLoader) {
         self.loader = loader
     }
@@ -94,8 +98,8 @@ struct WitlyKnowsListScreen: View {
             }
         }
         .witlyKnowsPrivacy(lock)
-        // Also runs when coming back from a card, and once the lock opens.
-        .task(id: lock.isOpen) {
+        // Also runs when coming back from a card, once what was typed there is saved, and once the lock opens.
+        .task(id: lock.isOpen ? model.changeCount : nil) {
             guard lock.isOpen else { return }
             await model.load()
         }

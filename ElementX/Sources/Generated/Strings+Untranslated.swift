@@ -654,6 +654,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsLockFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_lock_failed") }
   /// See what Witly knows
   internal static var screenWitlyKnowsLockReason: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_lock_reason") }
+  /// New
+  internal static var screenWitlyKnowsNew: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_new") }
   /// Nothing found for "%1$@"
   internal static func screenWitlyKnowsNothingFound(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_nothing_found", String(describing: p1))
@@ -728,6 +730,16 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsTalkMost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_talk_most") }
   /// What Witly knows
   internal static var screenWitlyKnowsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_title") }
+  /// Something wrong? Open the card to change it.
+  internal static var screenWitlyKnowsTraceFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_footer") }
+  /// From your chat with %1$@
+  internal static func screenWitlyKnowsTraceFromChat(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_from_chat", String(describing: p1))
+  }
+  /// Witly used the messages in this chat, and:
+  internal static var screenWitlyKnowsTraceIntroduction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_introduction") }
+  /// Witly only used the messages in this chat.
+  internal static var screenWitlyKnowsTraceOnlyChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_only_chat") }
   /// Why?
   internal static var screenWitlyKnowsWhy: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_why") }
   /// Why these replies?

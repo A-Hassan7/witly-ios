@@ -93,7 +93,7 @@ struct WitlyAskAnswerView: View {
     let mediaProvider: MediaProviderProtocol?
     /// They stay out of the way until the user asks for them.
     @Binding var references: WitlyAskReferences
-    /// Shows what Witly knows about the chat. Nil when the question wasn't about one.
+    /// Shows what the answer used. Nil when there is nothing true to say about that.
     var onKnows: (() -> Void)?
     let onOpen: (WitlyAskSource) -> Void
     

@@ -26,19 +26,25 @@ final class WitlyKnowsCardModel {
     /// Shows the box for the user's own words.
     var isDescribing: Bool
     
-    private static let shortSectionCount = 5
+    static let shortSectionCount = 5
     /// Goes up with every change, so that something loaded before it isn't shown after it.
     @ObservationIgnored private var changeCount = 0
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
+    @ObservationIgnored private let seen: WitlyKnowsSeen?
+    /// How far the user had seen the card when it opened. The marks stay while they look at it.
+    private var seenBefore: Date?
     
     var name: String {
         chat?.name ?? L10n.commonYou
     }
     
-    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, isDescribing: Bool = false, messageDuration: Duration = .seconds(5)) {
+    /// Without `seen` nothing is marked as new.
+    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, seen: WitlyKnowsSeen? = nil, isDescribing: Bool = false,
+         messageDuration: Duration = .seconds(5)) {
         self.subject = subject
         self.loader = loader
+        self.seen = seen
         self.isDescribing = isDescribing
         editor = WitlyKnowsEditor(subject: subject, loader: loader, messageDuration: messageDuration)
         chat = switch subject {
@@ -56,6 +62,10 @@ final class WitlyKnowsCardModel {
     }
     
     func load() async {
+        let isFirstLoad = state.value == nil
+        if let seen, seenBefore == nil {
+            seenBefore = await seen.date(for: subject) ?? .distantPast
+        }
         var loadedState = state
         var count: Int
         repeat {
@@ -63,6 +73,15 @@ final class WitlyKnowsCardModel {
             loadedState = await state.updated { try await loader.card(for: subject) }
         } while count != changeCount
         state = loadedState
+        
+        if let seen, let card = state.value {
+            // Not part of this task, which ends when the user leaves the card.
+            Task { await seen.save(card.about.compactMap(\.lastSeen).max(), for: subject) }
+        }
+        // The user's own lines come first, and can push everything that is new out of sight.
+        if isFirstLoad, allLines(in: .about).contains(where: isNew), !lines(in: .about).contains(where: isNew) {
+            expandedSections.insert(.about)
+        }
         
         if let chat, chat.isGroup, state.value != nil {
             people = await (try? loader.people(in: chat.id)) ?? people
@@ -112,6 +131,11 @@ final class WitlyKnowsCardModel {
     func lines(in section: Section) -> [WitlyKnowsLine] {
         let lines = allLines(in: section)
         return expandedSections.contains(section) ? lines : Array(lines.prefix(Self.shortSectionCount))
+    }
+    
+    func isNew(_ line: WitlyKnowsLine) -> Bool {
+        guard let seenBefore, let lastSeen = line.lastSeen else { return false }
+        return lastSeen > seenBefore
     }
     
     /// "Show all 23" or "Show fewer", when there are more lines than fit.
@@ -293,7 +317,7 @@ struct WitlyKnowsCardScreen: View {
         if line.origin == .own {
             WitlyKnowsOwnLineRow(line: line, section: section, editor: model.editor, lock: lock)
         } else {
-            WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, loader: sources,
+            WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, isNew: model.isNew(line), loader: sources,
                                    onTap: { withAnimation { openLineID = openLineID == line.id ? nil : line.id } },
                                    onOpenMessage: onOpenMessage)
         }

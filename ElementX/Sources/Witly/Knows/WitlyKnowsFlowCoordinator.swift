@@ -13,14 +13,16 @@ import SwiftUI
 final class WitlyKnows {
     let lock: WitlyKnowsLock
     let loader: WitlyKnowsLoader
+    let seen: WitlyKnowsSeen
     /// Reads the messages behind Witly's lines.
     let sources: WitlyAskSourceLoaderProtocol?
     /// Leaves these screens for a message. `WitlyAssistant` sets it.
     var openMessage: (WitlyContextSource) -> Void = { _ in }
     
-    init(lock: WitlyKnowsLock, loader: WitlyKnowsLoader, sources: WitlyAskSourceLoaderProtocol? = nil) {
+    init(lock: WitlyKnowsLock, loader: WitlyKnowsLoader, seen: WitlyKnowsSeen = .init(), sources: WitlyAskSourceLoaderProtocol? = nil) {
         self.lock = lock
         self.loader = loader
+        self.seen = seen
         self.sources = sources
         lock.onClose = { [weak loader] in loader?.forget() }
     }
@@ -28,7 +30,14 @@ final class WitlyKnows {
     convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
         self.init(lock: WitlyKnowsLock(appLockService: appLockService),
                   loader: WitlyKnowsLoader(service: WitlyContextService(), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
+                  seen: WitlyKnowsSeen(clientProxy: clientProxy),
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy))
+    }
+    
+    /// Whether a chat's card has a line the user hasn't seen. This shows outside the lock, so it says nothing else.
+    func hasNews(in roomID: String) async -> Bool {
+        guard let newest = try? await loader.newestDate(in: roomID) else { return false }
+        return await newest > seen.date(for: .chat(roomID: roomID)) ?? .distantPast
     }
 }
 
@@ -97,20 +106,25 @@ final class WitlyKnowsFlowCoordinator {
             guard let self else { return }
             navigationStackCoordinator.push(coordinator(for: .card(subject)))
         }
+        // The card, with the box for the user's own words.
+        let onDescribe: (WitlyKnowsSubject) -> Void = { [weak self] subject in
+            guard let self else { return }
+            navigationStackCoordinator.push(coordinator(for: .card(subject), isDescribing: true))
+        }
         switch destination {
         case .list:
             let model = WitlyKnowsListModel(loader: knows.loader)
-            let onDescribe = { [weak self] in
-                guard let self else { return }
-                navigationStackCoordinator.push(coordinator(for: .card(.you), isDescribing: true))
-            }
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsListScreen(model: model, lock: lock, mediaProvider: mediaProvider,
-                                                                          onOpen: onOpen, onDescribe: onDescribe, onClose: onClose))
+                                                                          onOpen: onOpen, onDescribe: { onDescribe(.you) }, onClose: onClose))
         case .card(let subject):
-            let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader, isDescribing: isDescribing)
+            let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader, seen: knows.seen, isDescribing: isDescribing)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                           sources: knows.sources, onOpen: onOpen,
                                                                           onOpenMessage: { [weak knows] in knows?.openMessage($0) }, onClose: onClose))
+        case .trace(let subject):
+            let model = WitlyKnowsTraceModel(subject: subject, loader: knows.loader)
+            return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,
+                                                                           onOpen: onOpen, onDescribe: { onDescribe(.chat(roomID: subject.roomID)) }, onClose: onClose))
         }
     }
     

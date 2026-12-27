@@ -4,8 +4,10 @@
 //
 
 import Foundation
+import Observation
 
 /// The one place that loads what Witly knows. Nothing is kept beyond the memory of the app, and that only while the lock is open.
+@Observable
 final class WitlyKnowsLoader {
     /// The backend can't list the chats it knows something about, so the list asks for them one by one.
     static let maxChats = 200
@@ -15,10 +17,14 @@ final class WitlyKnowsLoader {
     /// Loose ends that Witly may have wrong. They are not shown.
     private static let hiddenSections: Set = ["open"]
     
-    private let service: WitlyContextServiceProtocol
-    private let directory: WitlyKnowsDirectoryProtocol
-    private var briefs: [String: WitlyContextSections] = [:]
-    private var lastChange: Task<Void, Never>?
+    /// Goes up when the user's own lines were saved. A line that is open is saved as its card goes away, which is after the
+    /// screen under it has loaded, so that one loads again.
+    private(set) var changeCount = 0
+    
+    @ObservationIgnored let service: WitlyContextServiceProtocol
+    @ObservationIgnored private let directory: WitlyKnowsDirectoryProtocol
+    @ObservationIgnored private var briefs: [String: WitlyContextSections] = [:]
+    @ObservationIgnored private var lastChange: Task<Void, Never>?
     
     init(service: WitlyContextServiceProtocol, directory: WitlyKnowsDirectoryProtocol) {
         self.service = service
@@ -73,7 +79,7 @@ final class WitlyKnowsLoader {
     /// so that nothing written on another device is lost, and goes on when the screen is left.
     func change(_ note: WitlyKnowsNote, _ change: @escaping ([String]) throws -> [String]) async throws -> WitlyKnowsChange {
         let previous = lastChange
-        let task = Task { [service] in
+        let task = Task { [self] in
             await previous?.value
             let before = try await Self.rows(of: service.notes().first { $0.kind == note.kind && $0.roomID == note.roomID })
             let after = try change(before)
@@ -81,11 +87,17 @@ final class WitlyKnowsLoader {
                 let text = after.joined(separator: "\n")
                 guard text.unicodeScalars.count <= WitlyKnowsNote.maxLength else { throw WitlyKnowsSaveError.tooLong }
                 try await service.save(.init(kind: note.kind, roomID: note.roomID, text: text))
+                changeCount += 1
             }
             return WitlyKnowsChange(before: before, after: after, lines: Self.ownLines(after, kind: note.kind))
         }
         lastChange = Task { _ = try? await task.value }
         return try await task.value
+    }
+    
+    /// The date of the newest line on a chat's card. The lines themselves are not kept, as this also runs outside the lock.
+    func newestDate(in roomID: String) async throws -> Date? {
+        try await Self.lines(of: service.brief(roomID: roomID)).compactMap(\.lastSeen).max()
     }
     
     /// Called when the lock closes.
@@ -111,7 +123,7 @@ final class WitlyKnowsLoader {
               rules: ownLines(of: notes.first { $0.kind == .instructions }))
     }
     
-    private static func ownLines(of note: WitlyContextNote?) -> [WitlyKnowsLine] {
+    static func ownLines(of note: WitlyContextNote?) -> [WitlyKnowsLine] {
         guard let note else { return [] }
         return ownLines(rows(of: note), kind: note.kind)
     }
@@ -132,9 +144,10 @@ final class WitlyKnowsLoader {
         }
     }
     
-    private static func lines(of sections: WitlyContextSections?) -> [WitlyKnowsLine] {
+    static func lines(of sections: WitlyContextSections?,
+                      isIncluded: (_ section: String) -> Bool = { !hiddenSections.contains($0) }) -> [WitlyKnowsLine] {
         (sections?.sections ?? [:])
-            .filter { !hiddenSections.contains($0.key) }
+            .filter { isIncluded($0.key) }
             // The order of a dictionary changes, that of lines from the same day shouldn't.
             .sorted { $0.key < $1.key }
             .flatMap { name, lines in
@@ -190,7 +203,8 @@ final class WitlyKnowsLoader {
     }
 }
 
-private extension WitlyKnowsLine {
+extension WitlyKnowsLine {
+    /// When the newest message behind it was sent.
     var lastSeen: Date? {
         guard case .witly(_, _, let lastSeen) = origin else { return nil }
         return lastSeen

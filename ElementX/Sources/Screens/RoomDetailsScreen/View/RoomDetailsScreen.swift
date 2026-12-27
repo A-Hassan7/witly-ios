@@ -11,6 +11,7 @@ import SwiftUI
 
 struct RoomDetailsScreen: View {
     @Bindable var context: RoomDetailsScreenViewModel.Context
+    var witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
     
     @State private var isTopicExpanded = false
     
@@ -177,7 +178,7 @@ struct RoomDetailsScreen: View {
     // WITLY SEAM (knows): see PATCHES.md.
     private var witlyKnowsSection: some View {
         Section {
-            WitlyKnowsRow {
+            WitlyKnowsRow(hasNews: witlyHasKnowsNews) {
                 context.send(viewAction: .processTapWitlyKnows)
             }
             .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.chatInfoRow)

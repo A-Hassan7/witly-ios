@@ -478,3 +478,11 @@
 "screen_witly_knows_pick_other" = "other…";
 /* What is saved after picking: a person's name, and who they are to the user. Localazy: change %x$@ -> %x$s */
 "screen_witly_knows_pick_line" = "%1$@ is my %2$@";
+/* On a line the user hasn't seen before. */
+"screen_witly_knows_new" = "New";
+/* Above the cards that were used. */
+"screen_witly_knows_trace_introduction" = "Witly used the messages in this chat, and:";
+"screen_witly_knows_trace_only_chat" = "Witly only used the messages in this chat.";
+/* The name of a person or group. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_from_chat" = "From your chat with %1$@";
+"screen_witly_knows_trace_footer" = "Something wrong? Open the card to change it.";

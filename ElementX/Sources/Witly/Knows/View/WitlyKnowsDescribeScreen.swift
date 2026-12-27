@@ -36,17 +36,19 @@ extension WitlyKnowsEditor {
     }
 }
 
+extension WitlyKnowsChat {
+    var describeTitle: String {
+        isGroup ? UntranslatedL10n.screenWitlyKnowsDescribeGroup : UntranslatedL10n.screenWitlyKnowsDescribePerson(name)
+    }
+}
+
 extension WitlyKnowsCardModel {
     var emptyTitle: String {
         chat == nil ? UntranslatedL10n.screenWitlyKnowsEmptyTitle : UntranslatedL10n.screenWitlyKnowsEmptyCard(name)
     }
     
     var describeTitle: String {
-        switch chat {
-        case .none: UntranslatedL10n.screenWitlyKnowsDescribeYourself
-        case .some(let chat) where chat.isGroup: UntranslatedL10n.screenWitlyKnowsDescribeGroup
-        case .some: UntranslatedL10n.screenWitlyKnowsDescribePerson(name)
-        }
+        chat?.describeTitle ?? UntranslatedL10n.screenWitlyKnowsDescribeYourself
     }
     
     /// What the user writes about themselves isn't used for replies, so there are no hints about those on their own card.

@@ -11,9 +11,9 @@ import Testing
 @MainActor
 struct WitlyKnowsEditingTests {
     private static let sam = "!sam:example.com"
-    private let service = NotesService([.init(kind: .chat, roomID: sam, text: "Met at school\nHates phone calls\nLives in Leeds"),
-                                        .init(kind: .chat, roomID: "!priya:example.com", text: "Works on the ward"),
-                                        .init(kind: .instructions, text: "Keep it short")])
+    private let service = WitlyKnowsNotesService([.init(kind: .chat, roomID: sam, text: "Met at school\nHates phone calls\nLives in Leeds"),
+                                                  .init(kind: .chat, roomID: "!priya:example.com", text: "Works on the ward"),
+                                                  .init(kind: .instructions, text: "Keep it short")])
     
     // MARK: - Lines
     
@@ -299,7 +299,7 @@ struct WitlyKnowsEditingTests {
 }
 
 /// Keeps the notes in memory, as the backend does.
-private final nonisolated class NotesService: WitlyContextServiceProtocol {
+final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
     private struct State {
         var notes: [WitlyContextNote]
         var saved: [WitlyContextNote] = []

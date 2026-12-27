@@ -138,6 +138,7 @@ private struct WitlyKnowsLink: View {
 struct WitlyKnowsFoundLineRow: View {
     let line: WitlyKnowsLine
     let isOpen: Bool
+    var isNew = false
     let loader: WitlyAskSourceLoaderProtocol?
     @State var showsSources = false
     let onTap: () -> Void
@@ -149,7 +150,7 @@ struct WitlyKnowsFoundLineRow: View {
     }
     
     var body: some View {
-        WitlyKnowsLineRow(line: line, onTap: sources.isEmpty ? nil : onTap) {
+        WitlyKnowsLineRow(line: line, isNew: isNew, onTap: sources.isEmpty ? nil : onTap) {
             if isOpen, let loader {
                 if showsSources {
                     VStack(alignment: .leading, spacing: 8) {
