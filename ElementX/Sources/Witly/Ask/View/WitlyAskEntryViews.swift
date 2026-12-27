@@ -120,8 +120,10 @@ struct WitlyAskAnswerView: View {
             
             // The tool below follows from what the user asked, not from their messages.
             if answer.create == nil {
-                if answer.sources.isEmpty, answer.found {
-                    WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskNoSourcesTitle, message: UntranslatedL10n.screenWitlyAskNoSourcesMessage)
+                if answer.showsNotFromChatsNote {
+                    Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+                        .font(.compound.bodySM)
+                        .foregroundStyle(.compound.textSecondary)
                 }
                 // Side by side, unless the text is too large for that.
                 HStack {

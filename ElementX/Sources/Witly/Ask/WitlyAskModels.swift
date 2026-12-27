@@ -74,6 +74,12 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         case text, sources, found, create
     }
     
+    /// General knowledge and advice have no message to point to, so say the user's chats aren't behind it.
+    /// Not when something was looked for in them and not found (`found` is false): the text says that itself.
+    var showsNotFromChatsNote: Bool {
+        sources.isEmpty && found && create == nil
+    }
+    
     /// The text without its source numbers, as it is copied.
     var textWithoutNumbers: String {
         text.replacing(#/ ?\[\d+\]/#, with: "")

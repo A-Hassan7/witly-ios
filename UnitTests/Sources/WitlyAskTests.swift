@@ -9,6 +9,30 @@ import Testing
 
 @MainActor
 struct WitlyAskTests {
+    // MARK: - Not from your chats
+    
+    @Test
+    func aGeneralAnswerSaysItIsNotFromTheChats() {
+        #expect(WitlyAskAnswer(text: "17 times 3 is 51.").showsNotFromChatsNote)
+    }
+    
+    @Test
+    func anAnswerWithSourcesHasNoNote() {
+        let answer = WitlyAskAnswer(text: "On Friday [1].", sources: [.init(number: 1, roomID: "!a:b", eventID: "$1")])
+        #expect(!answer.showsNotFromChatsNote)
+    }
+    
+    @Test
+    func somethingNotFoundInTheChatsHasNoNote() {
+        #expect(!WitlyAskAnswer(text: "I couldn't find that in your chats.", found: false).showsNotFromChatsNote)
+    }
+    
+    @Test
+    func aRequestToCreateHasNoNote() {
+        let answer = WitlyAskAnswer(text: "Add a photo.", create: .init(kind: .image, prompt: "A boat"))
+        #expect(!answer.showsNotFromChatsNote)
+    }
+    
     // MARK: - Decoding
     
     @Test
