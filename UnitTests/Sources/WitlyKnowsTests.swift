@@ -1,0 +1,471 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import os
+import SwiftUI
+import Testing
+
+@MainActor
+struct WitlyKnowsTests {
+    private let center = NotificationCenter()
+    private let sam = "!sam:example.com"
+    
+    // MARK: - Service
+    
+    @Test
+    func notesDecodeAndUnknownKindsAreLeftOut() async throws {
+        KnowsURLProtocol.responses = ["/context/notes": (200, #"""
+        {"notes":[{"kind":"chat","room_id":"!a:b","text":"Old friend"},{"kind":"about_me","room_id":null,"text":"Nurse"},{"kind":"song","room_id":null,"text":"La"}]}
+        """#)]
+        
+        let notes = try await makeService().notes()
+        
+        #expect(notes == [.init(kind: .chat, roomID: "!a:b", text: "Old friend"), .init(kind: .aboutMe, text: "Nurse")])
+    }
+    
+    @Test
+    func aBriefDecodesWithItsSources() async throws {
+        KnowsURLProtocol.responses = ["/context/brief": (200, #"""
+        {"room_id":"!a:b","written_at":"2026-12-01T10:00:00Z","brief":{"is_group":false,"sections":{"tone":[{"text":"Jokes a lot","basis":"inferred","sources":["$1"],"last_seen":5000}]}}}
+        """#)]
+        
+        let brief = try await makeService().brief(roomID: "!a:b")
+        
+        #expect(brief.sections == ["tone": [.init(text: "Jokes a lot", isGuess: true, sources: [.init(roomID: "!a:b", eventID: "$1")],
+                                                  lastSeen: Date(timeIntervalSince1970: 5))]])
+        #expect(KnowsURLProtocol.requests.last?.url?.query()?.hasPrefix("room_id=") == true)
+    }
+    
+    @Test
+    func theSummaryDecodesWithTheChatOfEachSource() async throws {
+        KnowsURLProtocol.responses = ["/context/summary": (200, #"""
+        {"summary":{"sections":{"about":[{"text":"Nurse","basis":"stated","sources":[["!a:b","$1"]],"last_seen":null}]}}}
+        """#)]
+        
+        let summary = try await makeService().summary()
+        
+        #expect(summary.sections == ["about": [.init(text: "Nurse", sources: [.init(roomID: "!a:b", eventID: "$1")])]])
+    }
+    
+    @Test
+    func nothingKnownIsEmptyAndOtherFailuresThrow() async throws {
+        KnowsURLProtocol.responses = ["/context/brief": (404, "{}"), "/context/summary": (500, "{}")]
+        let service = makeService()
+        
+        #expect(try await service.brief(roomID: "!a:b") == .init())
+        await #expect(throws: AGChatAPIError.self) { try await service.summary() }
+    }
+    
+    @Test
+    func savingReplacesOneNote() async throws {
+        KnowsURLProtocol.responses = ["/context/notes": (204, "")]
+        
+        try await makeService().save(.init(kind: .chat, roomID: "!a:b", text: "Old friend"))
+        
+        #expect(KnowsURLProtocol.requests.last?.httpMethod == "PUT")
+    }
+    
+    // MARK: - Lock
+    
+    @Test
+    func theLockOpensForTheDeviceOwner() async {
+        let lock = makeLock(.verified)
+        #expect(lock.isCovered)
+        
+        #expect(await lock.check() == .passed)
+        #expect(!lock.isCovered)
+    }
+    
+    @Test
+    func anOpenLockDoesNotAskAgain() async {
+        let service = makeAppLock(.verified)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        
+        _ = await lock.check()
+        #expect(await lock.check() == .passed)
+        #expect(service.verifyDeviceOwnerReasonCallsCount == 1)
+        #expect(service.verifyDeviceOwnerReasonReceivedReason == "See what Witly knows")
+    }
+    
+    @Test(arguments: [AppLockDeviceOwnerResult.unverified, .cancelled, .error])
+    func aFailedCheckKeepsItClosedAndSaysSo(result: AppLockDeviceOwnerResult) async {
+        let lock = makeLock(result)
+        var events = [WitlyKnowsLock.Event]()
+        let cancellable = lock.events.sink { events.append($0) }
+        defer { cancellable.cancel() }
+        
+        #expect(await lock.check() == .refused)
+        #expect(!lock.isOpen)
+        #expect(events == [.refused])
+    }
+    
+    @Test
+    func withoutAPasscodeItNeedsThePINOrASetup() async {
+        let withPIN = makeLock(.appLockPINRequired)
+        #expect(await withPIN.check() == .needsPIN)
+        #expect(!withPIN.isOpen)
+        
+        let withoutPIN = makeLock(.unavailable)
+        #expect(await withoutPIN.check() == .needsSetup)
+        #expect(!withoutPIN.isOpen)
+    }
+    
+    @Test
+    func unlockingTheAppCounts() async {
+        let isUnlocked = CurrentValueSubject<Bool, Never>(false)
+        let service = makeAppLock(.cancelled)
+        service.witlyIsUnlockedPublisher = isUnlocked.asCurrentValuePublisher()
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        #expect(!lock.isOpen)
+        
+        isUnlocked.send(true)
+        #expect(await lock.check() == .passed)
+        #expect(service.verifyDeviceOwnerReasonCallsCount == 0)
+    }
+    
+    @Test
+    func theAppSwitcherCoversItAndTheBackgroundClosesIt() {
+        let lock = makeLock(.verified)
+        var closed = 0
+        lock.onClose = { closed += 1 }
+        lock.open()
+        
+        // As when Face ID or the app switcher is in front.
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        #expect(lock.isCovered)
+        #expect(lock.isOpen)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        #expect(!lock.isCovered)
+        
+        leaveAndReturn()
+        #expect(!lock.isOpen)
+        #expect(closed == 1)
+    }
+    
+    @Test
+    func comingBackAsksAgainWhileAScreenIsShown() async throws {
+        let lock = makeLock(.verified)
+        lock.open()
+        lock.screenAppeared()
+        
+        leaveAndReturn()
+        #expect(lock.isCovered)
+        try await waitUntil { lock.isOpen }
+    }
+    
+    @Test
+    func comingBackWithoutPassingClosesTheScreens() async throws {
+        let lock = makeLock(.cancelled)
+        var isClosing = false
+        let cancellable = lock.events.sink { event in
+            if event == .closeScreens {
+                isClosing = true
+            }
+        }
+        defer { cancellable.cancel() }
+        lock.open()
+        lock.screenAppeared()
+        
+        leaveAndReturn()
+        try await waitUntil { isClosing }
+        #expect(lock.isCovered)
+    }
+    
+    @Test
+    func theAppsOwnLockAsksInstead() async throws {
+        let service = makeAppLock(.verified)
+        service.isEnabled = true
+        service.computeNeedsUnlockDidBecomeActiveAtReturnValue = true
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        lock.open()
+        lock.screenAppeared()
+        
+        leaveAndReturn()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(service.verifyDeviceOwnerReasonCallsCount == 0)
+        #expect(lock.isCovered)
+    }
+    
+    // MARK: - Loading
+    
+    @Test
+    func ownLinesComeFirstThenTheNewest() async throws {
+        let card = try await makeLoader().card(for: .chat(roomID: sam))
+        
+        #expect(card.about.first?.text == "My oldest friend, we met at school")
+        #expect(card.about.first?.origin == .own)
+        #expect(card.about.dropFirst().map(\.text).prefix(2) == ["Plans the Lisbon trip with you", "Jokes a lot, rarely serious over text"])
+        #expect(card.about.filter(\.isGuess).count == 2)
+        #expect(card.rules.isEmpty)
+        #expect(Set(card.about.map(\.id)).count == card.about.count)
+    }
+    
+    @Test
+    func theUsersCardHasRulesWithOnePerRow() async throws {
+        let card = try await makeLoader().card(for: .you)
+        
+        #expect(card.about.count == 3)
+        #expect(card.rules.map(\.text) == ["Never agree to plans before asking me", "Keep it short"])
+    }
+    
+    @Test
+    func looseEndsAreNotShown() async throws {
+        let service = WitlyPreviewContextService(briefs: [sam: .init(sections: ["open": [.init(text: "Might still owe you")]])])
+        
+        #expect(try await makeLoader(service).card(for: .chat(roomID: sam)).isEmpty)
+        #expect(try await makeLoader(service).overview().isEmpty)
+    }
+    
+    @Test
+    func theListHasOnlyChatsWithSomethingToShow() async throws {
+        let overview = try await makeLoader().overview()
+        
+        #expect(overview.knowsYou)
+        #expect(overview.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
+    }
+    
+    @Test
+    func aGroupListsThoseWithACardFirst() async throws {
+        let people = try await makeLoader().people(in: "!football:example.com")
+        
+        #expect(people.talkMost.map(\.chat.name) == ["Sam", "Priya"])
+        #expect(people.alsoHere.map(\.chat.name) == ["Jo"])
+        #expect(people.others == ["Ife", "Lena", "Marcus", "Tom"])
+    }
+    
+    // MARK: - Screens
+    
+    @Test
+    func theListShowsAFewAndThenAll() async {
+        let model = WitlyKnowsListModel(loader: makeLoader())
+        guard case .loading = model.state else { Issue.record("Not loading"); return }
+        await model.load()
+        
+        #expect(model.entries.count == 4)
+        #expect(model.seeAllCount == 5)
+        model.showsAll = true
+        #expect(model.entries.count == 5)
+        #expect(model.seeAllCount == nil)
+    }
+    
+    @Test
+    func searchGoesByNameOnly() async {
+        let model = WitlyKnowsListModel(loader: makeLoader())
+        await model.load()
+        
+        model.query = " jo "
+        #expect(model.entries.map(\.chat.name) == ["Jo"])
+        // Only in a line of Sam's.
+        model.query = "Lisbon"
+        #expect(model.entries.isEmpty)
+        #expect(model.isSearching)
+    }
+    
+    @Test
+    func offlineAndFailedAreToldApart() async {
+        let offline = WitlyKnowsListModel(loader: makeLoader(.init(error: URLError(.notConnectedToInternet))))
+        await offline.load()
+        guard case .offline = offline.state else { Issue.record("Not offline"); return }
+        
+        let failed = WitlyKnowsCardModel(subject: .you, loader: makeLoader(.init(error: AGChatAPIError(status: 500, detail: ""))))
+        await failed.load()
+        guard case .failed = failed.state else { Issue.record("Not failed"); return }
+    }
+    
+    @Test
+    func whatWasShownStaysWhenLoadingAgainFails() async {
+        var state = WitlyKnowsState.loaded("Lines")
+        state = await state.updated { throw URLError(.notConnectedToInternet) }
+        #expect(state.value == "Lines")
+        state = await state.updated { "Newer lines" }
+        #expect(state.value == "Newer lines")
+    }
+    
+    @Test
+    func aCardShowsWhoItIsBeforeItsLines() async {
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: makeLoader())
+        #expect(model.name == "Sam")
+        #expect(model.title(of: .about) == "About Sam")
+        #expect(model.state.value == nil)
+        
+        await model.load()
+        #expect(model.allLines(in: .about).count == 7)
+        #expect(model.lines(in: .about).count == 5)
+        #expect(model.moreTitle(for: .about) == "Show all 7")
+        model.toggle(.about)
+        #expect(model.lines(in: .about).count == 7)
+        #expect(model.moreTitle(for: .about) == "Show fewer")
+        #expect(model.people == nil)
+    }
+    
+    @Test
+    func aGroupsCardHasItsPeople() async {
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: "!football:example.com"), loader: makeLoader())
+        await model.load()
+        
+        #expect(model.title(of: .about) == "About this group")
+        #expect(model.people?.others.count == 4)
+    }
+    
+    // MARK: - Ways in
+    
+    @Test
+    func aScreenOpensOnlyBehindTheLock() async throws {
+        let refused = makeFlow(.cancelled)
+        refused.flow.open(.list)
+        try await waitUntil { refused.service.verifyDeviceOwnerReasonCallsCount == 1 }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(refused.stack.stackCoordinators.isEmpty)
+        
+        let passed = makeFlow(.verified)
+        passed.flow.open(.card(.chat(roomID: sam)))
+        try await waitUntil { passed.stack.stackCoordinators.count == 1 }
+    }
+    
+    @Test
+    func withoutAPasscodeThePINScreensShow() async throws {
+        let withPIN = makeFlow(.appLockPINRequired)
+        withPIN.flow.open(.list)
+        try await waitUntil { withPIN.stack.fullScreenCoverCoordinator != nil }
+        #expect(withPIN.stack.stackCoordinators.isEmpty)
+        
+        let withoutPIN = makeFlow(.unavailable)
+        withoutPIN.flow.open(.list)
+        try await waitUntil { withoutPIN.stack.sheetCoordinator != nil }
+        #expect(withoutPIN.stack.stackCoordinators.isEmpty)
+        
+        // Dismissing it leaves the user where they were.
+        withoutPIN.stack.setSheetCoordinator(nil)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(withoutPIN.stack.stackCoordinators.isEmpty)
+        #expect(!withoutPIN.lock.isOpen)
+    }
+    
+    @Test
+    func theScreensGoWhenTheUserComesBackWithoutPassing() async throws {
+        let flow = makeFlow(.verified)
+        flow.flow.open(.list)
+        try await waitUntil { flow.stack.stackCoordinators.count == 1 }
+        
+        flow.lock.events.send(.closeScreens)
+        #expect(flow.stack.stackCoordinators.isEmpty)
+    }
+    
+    @Test
+    func theAssistantOpensItOnlyWhenTheCheckIsNotRefused() async throws {
+        var shown = [WitlyKnowsDestination]()
+        for result in [AppLockDeviceOwnerResult.cancelled, .verified] {
+            let knows = WitlyKnows(lock: makeLock(result), loader: makeLoader())
+            let assistant = WitlyAssistant.inert(knows: knows)
+            let cancellable = assistant.actions.sink { action in
+                if case .showKnows(let destination) = action {
+                    shown.append(destination)
+                }
+            }
+            assistant.openKnows(.card(.chat(roomID: result == .verified ? "verified" : "cancelled")))
+            try await Task.sleep(for: .milliseconds(100))
+            cancellable.cancel()
+        }
+        #expect(shown == [.card(.chat(roomID: "verified"))])
+    }
+    
+    // MARK: - Helpers
+    
+    private func makeAppLock(_ result: AppLockDeviceOwnerResult) -> AppLockServiceMock {
+        let service = AppLockServiceMock.mock(pinCode: nil)
+        service.verifyDeviceOwnerReasonReturnValue = result
+        return service
+    }
+    
+    private func makeLock(_ result: AppLockDeviceOwnerResult) -> WitlyKnowsLock {
+        WitlyKnowsLock(appLockService: makeAppLock(result), notificationCenter: center)
+    }
+    
+    private func makeLoader(_ service: WitlyPreviewContextService = .samples) -> WitlyKnowsLoader {
+        WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+    }
+    
+    private struct Flow {
+        let flow: WitlyKnowsFlowCoordinator
+        let stack: NavigationStackCoordinator
+        let lock: WitlyKnowsLock
+        let service: AppLockServiceMock
+    }
+    
+    private func makeFlow(_ result: AppLockDeviceOwnerResult) -> Flow {
+        let service = makeAppLock(result)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        let stack = NavigationStackCoordinator()
+        stack.setRootCoordinator(BlankCoordinator())
+        let flow = WitlyKnowsFlowCoordinator(navigationStackCoordinator: stack, knows: .init(lock: lock, loader: makeLoader()), mediaProvider: nil)
+        return .init(flow: flow, stack: stack, lock: lock, service: service)
+    }
+    
+    private func leaveAndReturn() {
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+    
+    private func makeService() -> WitlyContextService {
+        KnowsURLProtocol.requests = []
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [KnowsURLProtocol.self]
+        return WitlyContextService(apiClient: AGChatAPIClient(session: WitlySession(authService: SupabaseAuthService(), persistence: SignedIn()),
+                                                              urlSession: URLSession(configuration: configuration)))
+    }
+}
+
+private final class BlankCoordinator: CoordinatorProtocol { }
+
+private nonisolated struct SignedIn: WitlySessionPersisting {
+    let identifier = UUID().uuidString
+    
+    func load() -> WitlySessionData? {
+        .init(supabaseToken: "token", supabaseRefreshToken: "refresh", supabaseTokenExpiresAt: Date.distantFuture.timeIntervalSince1970, userId: "user")
+    }
+    
+    func save(_ data: WitlySessionData) throws { }
+    func remove() throws { }
+}
+
+/// Answers by path, without a network.
+private final nonisolated class KnowsURLProtocol: URLProtocol {
+    private static let state = OSAllocatedUnfairLock<(responses: [String: (Int, String)], requests: [URLRequest])>(initialState: ([:], []))
+    
+    static var responses: [String: (Int, String)] {
+        get { state.withLock { $0.responses } }
+        set { state.withLock { $0.responses = newValue } }
+    }
+    
+    static var requests: [URLRequest] {
+        get { state.withLock { $0.requests } }
+        set { state.withLock { $0.requests = newValue } }
+    }
+    
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        Self.requests.append(request)
+        guard let url = request.url, let (status, body) = Self.responses[url.path()],
+              let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    override func stopLoading() { }
+}

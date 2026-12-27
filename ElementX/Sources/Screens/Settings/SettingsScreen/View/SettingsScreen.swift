@@ -112,6 +112,12 @@ struct SettingsScreen: View {
                 context.send(viewAction: .witlyPlatforms)
             }
             
+            // WITLY SEAM (knows): see PATCHES.md.
+            WitlyKnowsRow {
+                context.send(viewAction: .witlyKnows)
+            }
+            .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.settingsRow)
+            
             ListRow(label: .default(title: UntranslatedL10n.screenWitlyAccountTitle,
                                     icon: \.userProfile),
                     kind: .navigationLink {

@@ -60,6 +60,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
         self?.settingsFlowCoordinator?.presentWitlyAccountManagement()
+    } forceLogout: { [weak self] in
+        self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }
     
     enum State: StateType {

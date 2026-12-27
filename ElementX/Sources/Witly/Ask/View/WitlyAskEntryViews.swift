@@ -93,6 +93,8 @@ struct WitlyAskAnswerView: View {
     let mediaProvider: MediaProviderProtocol?
     /// They stay out of the way until the user asks for them.
     @Binding var references: WitlyAskReferences
+    /// Shows what Witly knows about the chat. Nil when the question wasn't about one.
+    var onKnows: (() -> Void)?
     let onOpen: (WitlyAskSource) -> Void
     
     @State private var isCopied = false
@@ -122,9 +124,15 @@ struct WitlyAskAnswerView: View {
                     WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskNoSourcesTitle, message: UntranslatedL10n.screenWitlyAskNoSourcesMessage)
                 }
                 // Side by side, unless the text is too large for that.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) { buttons }
-                    VStack(alignment: .leading, spacing: 8) { buttons }
+                HStack {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 8) { buttons }
+                        VStack(alignment: .leading, spacing: 8) { buttons }
+                    }
+                    if let onKnows {
+                        Spacer()
+                        WitlyKnowsInfoButton(action: onKnows)
+                    }
                 }
             }
         }

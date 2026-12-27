@@ -594,6 +594,88 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
   /// Share diagnostics
   internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
+  /// About this group
+  internal static var screenWitlyKnowsAboutGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_group") }
+  /// About %1$@
+  internal static func screenWitlyKnowsAboutPerson(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_person", String(describing: p1))
+  }
+  /// About you
+  internal static var screenWitlyKnowsAboutYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_you") }
+  /// Also here
+  internal static var screenWitlyKnowsAlsoHere: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_also_here") }
+  /// Witly doesn't know much about %1$@ yet.
+  internal static func screenWitlyKnowsEmptyCard(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_card", String(describing: p1))
+  }
+  /// Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.
+  internal static var screenWitlyKnowsEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_message") }
+  /// People show up here as you chat.
+  internal static var screenWitlyKnowsEmptyPeople: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_people") }
+  /// Witly doesn't know you yet.
+  internal static var screenWitlyKnowsEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_title") }
+  /// Couldn't load this.
+  internal static var screenWitlyKnowsFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_failed_title") }
+  /// Group of %1$d
+  internal static func screenWitlyKnowsGroupOf(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_group_of", p1)
+  }
+  /// guess
+  internal static var screenWitlyKnowsGuess: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_guess") }
+  /// Couldn't check it's you. Try again.
+  internal static var screenWitlyKnowsLockFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_lock_failed") }
+  /// See what Witly knows
+  internal static var screenWitlyKnowsLockReason: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_lock_reason") }
+  /// Nothing found for "%1$@"
+  internal static func screenWitlyKnowsNothingFound(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_nothing_found", String(describing: p1))
+  }
+  /// This needs a connection.
+  internal static var screenWitlyKnowsOfflineMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_offline_message") }
+  /// You're offline.
+  internal static var screenWitlyKnowsOfflineTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_offline_title") }
+  /// People and groups
+  internal static var screenWitlyKnowsPeopleAndGroups: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_people_and_groups") }
+  /// %1$d people
+  internal static func screenWitlyKnowsPeopleCount(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_people_count", p1)
+  }
+  /// When replying here
+  internal static var screenWitlyKnowsRulesGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_group") }
+  /// When replying to %1$@
+  internal static func screenWitlyKnowsRulesPerson(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_person", String(describing: p1))
+  }
+  /// When replying for you
+  internal static var screenWitlyKnowsRulesYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_you") }
+  /// These apply in every chat.
+  internal static var screenWitlyKnowsRulesYouFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_you_footer") }
+  /// See all %1$d
+  internal static func screenWitlyKnowsSeeAll(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_see_all", p1)
+  }
+  /// Set a PIN
+  internal static var screenWitlyKnowsSetPinAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_set_pin_action") }
+  /// What Witly knows is private. Set a Witly PIN to open it.
+  internal static var screenWitlyKnowsSetPinMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_set_pin_message") }
+  /// Set a PIN first
+  internal static var screenWitlyKnowsSetPinTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_set_pin_title") }
+  /// Show all %1$d
+  internal static func screenWitlyKnowsShowAll(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_show_all", p1)
+  }
+  /// Show fewer
+  internal static var screenWitlyKnowsShowFewer: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_show_fewer") }
+  /// How replies sound is in the Witly panel, under Settings.
+  internal static var screenWitlyKnowsStyleFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_style_footer") }
+  /// You talk most with
+  internal static var screenWitlyKnowsTalkMost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_talk_most") }
+  /// What Witly knows
+  internal static var screenWitlyKnowsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_title") }
+  /// Why these replies?
+  internal static var screenWitlyKnowsWhyTheseReplies: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_why_these_replies") }
+  /// Your own card
+  internal static var screenWitlyKnowsYourOwnCard: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_your_own_card") }
   /// You'll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
   internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_message") }
   /// Log out of Witly?

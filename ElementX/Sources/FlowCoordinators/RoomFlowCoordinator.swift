@@ -90,6 +90,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private var pinnedEventsTimelineFlowCoordinator: PinnedEventsTimelineFlowCoordinator?
     // periphery:ignore - used to avoid deallocation
     private var mediaEventsTimelineFlowCoordinator: MediaEventsTimelineFlowCoordinator?
+    // periphery:ignore - used to avoid deallocation
+    private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
     private var childRoomFlowCoordinator: RoomFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var spaceFlowCoordinator: SpaceFlowCoordinator?
@@ -983,6 +985,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.presentReportRoomScreen)
             case .transferOwnership:
                 stateMachine.tryEvent(.presentTransferOwnershipScreen)
+            case .presentWitlyKnows:
+                presentWitlyKnows()
             }
         }
         .store(in: &cancellables)
@@ -1002,6 +1006,15 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                 }
             }
         }
+    }
+    
+    /// WITLY SEAM (knows): stays in the room details state, as nothing else can start from there. See PATCHES.md.
+    private func presentWitlyKnows() {
+        let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
+                                                        knows: flowParameters.witlyAssistant.knows,
+                                                        mediaProvider: userSession.mediaProvider)
+        witlyKnowsFlowCoordinator = flowCoordinator
+        flowCoordinator.open(.card(.chat(roomID: roomProxy.id)))
     }
     
     private func presentKnockRequestsList() {

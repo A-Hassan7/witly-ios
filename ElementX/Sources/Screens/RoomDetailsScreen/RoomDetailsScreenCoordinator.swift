@@ -36,6 +36,7 @@ enum RoomDetailsScreenCoordinatorAction {
     case presentSecurityAndPrivacyScreen
     case presentReportRoomScreen
     case transferOwnership
+    case presentWitlyKnows // WITLY SEAM (knows)
 }
 
 final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
@@ -100,6 +101,8 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.presentReportRoomScreen)
                 case .transferOwnership:
                     actionsSubject.send(.transferOwnership)
+                case .displayWitlyKnows:
+                    actionsSubject.send(.presentWitlyKnows)
                 }
             }
             .store(in: &cancellables)

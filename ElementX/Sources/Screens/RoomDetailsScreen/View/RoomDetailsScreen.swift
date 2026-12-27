@@ -22,6 +22,8 @@ struct RoomDetailsScreen: View {
             
             aboutSection
             
+            witlyKnowsSection
+            
             // The invitation flow is different for DMs
             if context.viewState.dmRecipientInfo != nil {
                 inviteToNewRoomSection
@@ -169,6 +171,16 @@ struct RoomDetailsScreen: View {
                         context.send(viewAction: .processTapPolls)
                     })
                     .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
+        }
+    }
+    
+    // WITLY SEAM (knows): see PATCHES.md.
+    private var witlyKnowsSection: some View {
+        Section {
+            WitlyKnowsRow {
+                context.send(viewAction: .processTapWitlyKnows)
+            }
+            .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.chatInfoRow)
         }
     }
     

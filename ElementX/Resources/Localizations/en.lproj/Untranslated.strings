@@ -408,3 +408,42 @@
 "screen_witly_devices_this_unknown" = "Witly couldn't tell which device you're using, so nothing was signed out. Try again.";
 "screen_witly_devices_unconfirmed" = "We couldn't confirm the sign-out, so it may not have worked.";
 "screen_witly_devices_sign_out_failed" = "Couldn't sign out. Please try again.";
+"screen_witly_knows_title" = "What Witly knows";
+"screen_witly_knows_why_these_replies" = "Why these replies?";
+/* Under Face ID, as the reason it asks. */
+"screen_witly_knows_lock_reason" = "See what Witly knows";
+"screen_witly_knows_lock_failed" = "Couldn't check it's you. Try again.";
+"screen_witly_knows_set_pin_title" = "Set a PIN first";
+"screen_witly_knows_set_pin_message" = "What Witly knows is private. Set a Witly PIN to open it.";
+"screen_witly_knows_set_pin_action" = "Set a PIN";
+"screen_witly_knows_your_own_card" = "Your own card";
+"screen_witly_knows_people_and_groups" = "People and groups";
+"screen_witly_knows_see_all" = "See all %1$d";
+/* What was searched for. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_nothing_found" = "Nothing found for \"%1$@\"";
+"screen_witly_knows_empty_title" = "Witly doesn't know you yet.";
+"screen_witly_knows_empty_message" = "Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.";
+"screen_witly_knows_empty_people" = "People show up here as you chat.";
+"screen_witly_knows_offline_title" = "You're offline.";
+"screen_witly_knows_offline_message" = "This needs a connection.";
+"screen_witly_knows_failed_title" = "Couldn't load this.";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_about_person" = "About %1$@";
+"screen_witly_knows_about_you" = "About you";
+"screen_witly_knows_about_group" = "About this group";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_rules_person" = "When replying to %1$@";
+"screen_witly_knows_rules_you" = "When replying for you";
+"screen_witly_knows_rules_group" = "When replying here";
+"screen_witly_knows_rules_you_footer" = "These apply in every chat.";
+"screen_witly_knows_style_footer" = "How replies sound is in the Witly panel, under Settings.";
+/* On a line that Witly worked out by itself. */
+"screen_witly_knows_guess" = "guess";
+"screen_witly_knows_show_all" = "Show all %1$d";
+"screen_witly_knows_show_fewer" = "Show fewer";
+/* The name of a person or group. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_empty_card" = "Witly doesn't know much about %1$@ yet.";
+"screen_witly_knows_group_of" = "Group of %1$d";
+"screen_witly_knows_people_count" = "%1$d people";
+"screen_witly_knows_talk_most" = "You talk most with";
+"screen_witly_knows_also_here" = "Also here";

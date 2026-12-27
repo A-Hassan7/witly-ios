@@ -32,6 +32,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var linkNewDeviceFlowCoordinator: LinkNewDeviceFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var witlyPlatformsFlowCoordinator: WitlyPlatformsFlowCoordinator? // WITLY SEAM
+    // periphery:ignore - retaining purpose
+    private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
     private var witlyAccountDeletionCoordinator: WitlyAccountDeletionScreenCoordinator? // WITLY SEAM (account-deletion)
     
     private var cancellables = Set<AnyCancellable>()
@@ -120,6 +122,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     presentDeveloperOptions()
                 case .witlyPlatforms:
                     presentWitlyPlatforms()
+                case .witlyKnows:
+                    presentWitlyKnows()
                 case .witlyPrivacySecurity:
                     presentWitlyPrivacySecurity()
                 case .witlyAppearance:
@@ -145,6 +149,15 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                             diagnostics: .live(dsn: flowParameters.appSettings.bugReportSentryURL?.absoluteString))
         witlyPlatformsFlowCoordinator = flowCoordinator
         flowCoordinator.start()
+    }
+    
+    // WITLY SEAM (knows): Settings → What Witly knows. See PATCHES.md.
+    private func presentWitlyKnows() {
+        let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
+                                                        knows: flowParameters.witlyAssistant.knows,
+                                                        mediaProvider: flowParameters.userSession.mediaProvider)
+        witlyKnowsFlowCoordinator = flowCoordinator
+        flowCoordinator.open(.list)
     }
     
     // WITLY SEAM (appearance): see PATCHES.md.

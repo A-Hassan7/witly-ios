@@ -31,6 +31,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Suggestions/` | In-room AI suggestions (P4-equivalent — see §7): `WitlyRoomTimelineWatcher` (read-only timeline observation + Smart-timing burst debounce), `WitlySuggestionsService` (generation orchestration over `AGChatAPIClient.postSuggestions` + `WitlyAIStreamClient`), `WitlyRoomSuggestionsViewModel` (per-room `ObservableObject` state — also owns the Witly panel's presentation flag and style-controls metadata, see §7.5), `WitlySuggestionModels.swift` (shared types), `View/{WitlySuggestionsBarView,WitlySuggestionsBarContainer}.swift` (the compact bar mounted above the composer; the container also presents the panel sheet). `Services/WitlyAIStreamClient.swift` (SSE reader for `GET /ai/stream/{stream_key}`) lives alongside the other networking types. |
 | `Ask/` | Ask Witly (§7.6): `WitlyAssistant` (session-wide conversations, creations and credits), `WitlyAssistantNavigator` (the ways into the app and back), `WitlyAskConversation`, `WitlyAskService`, `WitlyAskSourceLoader`, `WitlyAskHistory` (past conversations), `WitlyCredits`, `View/`. |
 | `Create/` | Images and videos (§7.7): `WitlyCreationStore`, `WitlyCreationDraft`, `WitlyCreationService`, `WitlyCreationMedia` (the "Made with AI" mark), `View/`. |
+| `Knows/` | What Witly knows (§7.8): `WitlyKnowsLock`, `WitlyKnowsFlowCoordinator` (the way in, with `WitlyKnows`), `WitlyKnowsLoader`, `WitlyContextService` (`/context`), `WitlyKnowsDirectory` (names, pictures and people), `View/`. |
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
 
@@ -137,6 +138,18 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **The "Made with AI" mark** is drawn into the copy that is saved or sent (`WitlyCreationMedia.markedCopy`).
 - **Sending** opens Element's media preview. Nothing is sent until the user presses send there.
 - A refusal reason the app doesn't know gets the general text.
+
+### 7.8 What Witly knows (`Knows/`)
+
+Reads `/context/notes`, `/context/brief` and `/context/summary` (AGChat's `docs/witly/context-manager.md`). The user's card, and one for each person and group. Seam #54.
+
+- **Everything is behind the lock.** Open a screen only with `WitlyKnowsFlowCoordinator.open(_:)` (pushes onto a stack) or `WitlyAssistant.openKnows(_:)` (from anywhere else, as a sheet). Both ask for Face ID, Touch ID or the passcode, else for the Witly PIN, else to set one. Every new screen also needs `.witlyKnowsPrivacy(lock)`, which covers it while the lock is closed and in the app switcher.
+- **The lock closes in the background.** Coming back asks again over covered screens, and closes them if that fails. Face ID makes the app inactive too, so inactive only covers.
+- **`WitlyKnowsLoader` is the one place that loads lines**, for the list, the cards and a group's people. It forgets everything when the lock closes. Never log, store or put in analytics a line, a name or an error from decoding. `WitlyContextService` has a URL session without a cache for the same reason.
+- **The backend can't list the chats it knows something about**, so the list asks for the 200 most recent ones, 10 at a time.
+- **Lines**: the user's own come first (every row of a note is one), then Witly's with the newest first. `basis: inferred` shows as a "guess". The `open` section ("possibly open") is never shown.
+- **A chat has one note and no kinds**, so "When replying to …" only has something on the user's own card, from the `instructions` note.
+- **"You talk most with"** in a group is its two people with the most recent chats, as there is no count.
 
 ## 8. Bridge-ghost crypto/verification noise suppression (`Element/Witly{BridgeIdentity,EncryptionAuthenticity,VerificationState}.swift`)
 

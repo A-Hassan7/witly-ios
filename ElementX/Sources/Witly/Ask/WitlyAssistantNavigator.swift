@@ -23,8 +23,10 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let openRoute: (AppRoute) -> Void
     private let showCredits: () -> Void
+    private let forceLogout: () -> Void
     
-    private weak var sheetCoordinator: WitlyAssistantSheetCoordinator?
+    private weak var sheetCoordinator: CoordinatorProtocol?
+    private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
     private var cancellables = Set<AnyCancellable>()
     
     init(assistant: WitlyAssistant,
@@ -32,13 +34,15 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
          navigationTabCoordinator: NavigationTabCoordinator<Tab>,
          userIndicatorController: UserIndicatorControllerProtocol,
          openRoute: @escaping (AppRoute) -> Void,
-         showCredits: @escaping () -> Void) {
+         showCredits: @escaping () -> Void,
+         forceLogout: @escaping () -> Void) {
         self.assistant = assistant
         self.userSession = userSession
         self.navigationTabCoordinator = navigationTabCoordinator
         self.userIndicatorController = userIndicatorController
         self.openRoute = openRoute
         self.showCredits = showCredits
+        self.forceLogout = forceLogout
     }
     
     func start() {
@@ -50,6 +54,15 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             .store(in: &cancellables)
         assistant.creations.readyPublisher
             .sink { [weak self] creation in self?.announce(creation) }
+            .store(in: &cancellables)
+        assistant.knows.lock.events
+            .sink { [weak self] event in
+                switch event {
+                case .refused: self?.userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyKnowsLockFailed))
+                case .forgotPIN: self?.forceLogout()
+                case .closeScreens: break
+                }
+            }
             .store(in: &cancellables)
         
         Task { await assistant.refresh() }
@@ -75,17 +88,39 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
         case .showCredits:
             afterDismissingSheets { $0.showCredits() }
+        case .showKnows(let destination):
+            afterDismissingPanel { $0.present(destination) }
         }
     }
     
+    /// Another sheet, such as Settings, is left alone.
+    private var canPresent: Bool {
+        navigationTabCoordinator.sheetCoordinator == nil || sheetCoordinator != nil
+    }
+    
     private func present(_ content: WitlyAssistantSheet.Content) {
-        // Another sheet, such as Settings, is left alone.
-        guard navigationTabCoordinator.sheetCoordinator == nil || sheetCoordinator != nil else { return }
+        guard canPresent else { return }
         let coordinator = WitlyAssistantSheetCoordinator(content: content, assistant: assistant, mediaProvider: userSession.mediaProvider) { [weak self] in
             self?.dismissSheet(animated: true)
         }
         sheetCoordinator = coordinator
         navigationTabCoordinator.setSheetCoordinator(coordinator)
+    }
+    
+    private func present(_ destination: WitlyKnowsDestination) {
+        guard canPresent else { return }
+        let stackCoordinator = NavigationStackCoordinator()
+        let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: stackCoordinator, knows: assistant.knows,
+                                                        mediaProvider: userSession.mediaProvider)
+        knowsFlowCoordinator = flowCoordinator
+        sheetCoordinator = stackCoordinator
+        flowCoordinator.start(with: destination) { [weak self] in
+            self?.dismissSheet(animated: true)
+        }
+        navigationTabCoordinator.setSheetCoordinator(stackCoordinator) { [weak self, weak flowCoordinator] in
+            guard let self, knowsFlowCoordinator === flowCoordinator else { return }
+            knowsFlowCoordinator = nil
+        }
     }
     
     private func afterDismissingPanel(_ action: @escaping (WitlyAssistantNavigator) -> Void) {

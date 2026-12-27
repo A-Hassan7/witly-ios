@@ -141,6 +141,8 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.developerOptions)
         case .witlyPlatforms:
             actionsSubject.send(.witlyPlatforms)
+        case .witlyKnows:
+            actionsSubject.send(.witlyKnows)
         case .witlyPrivacySecurity:
             actionsSubject.send(.witlyPrivacySecurity)
         case .witlyAppearance:
