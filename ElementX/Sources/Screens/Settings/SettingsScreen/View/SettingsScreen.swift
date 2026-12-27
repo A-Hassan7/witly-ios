@@ -148,6 +148,14 @@ struct SettingsScreen: View {
                     })
                     .accessibilityIdentifier(WitlyPrivacySecurityA11yIdentifiers.settingsRow)
             
+            // WITLY SEAM (devices): see PATCHES.md.
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyDevicesTitle,
+                                    icon: \.mobile),
+                    kind: .navigationLink {
+                        context.send(viewAction: .witlyDevices)
+                    })
+                    .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.settingsRow)
+            
             if context.viewState.showBlockedUsers {
                 ListRow(label: .default(title: L10n.commonBlockedUsers,
                                         icon: \.block),

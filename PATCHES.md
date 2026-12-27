@@ -179,6 +179,10 @@ Template for a new seam:
 
 - Settings (`SettingsScreen.swift`, seams #38–#43): Profile · Connected apps (`WitlyConnectedAppsRow`) + Account · App · Help. The Preferences page is gone; `witlyAppearance` opens Appearance directly (`SettingsScreenModels/ViewModel/Coordinator`, `SettingsFlowCoordinator`). The "Manage account & devices" row is no longer shown; the view model still loads its URL.
 
+### Your devices
+
+- `SettingsScreen.swift` ("Your devices" row under App), `SettingsScreenModels/ViewModel/Coordinator` (`witlyDevices`) and `SettingsFlowCoordinator` (pushes `WitlyDevicesScreenCoordinator`; a "signed out elsewhere" answer clears the Witly session and reuses `forceLogout`). The page itself is additive: `Witly/Settings/WitlyDevices*.swift`.
+
 ## New (additive) Witly modules
 
 Additive code that does **not** count as a seam (no upstream conflict risk). Recorded for orientation.

@@ -526,6 +526,60 @@ internal nonisolated enum UntranslatedL10n {
   }
   /// You're out of AI credits
   internal static var screenWitlyCreditsUsedUpTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_credits_used_up_title") }
+  /// Active now
+  internal static var screenWitlyDevicesActiveNow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_active_now") }
+  /// Last active %1$@
+  internal static func screenWitlyDevicesActiveOn(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_active_on", String(describing: p1))
+  }
+  /// Last active today
+  internal static var screenWitlyDevicesActiveToday: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_active_today") }
+  /// Last active yesterday
+  internal static var screenWitlyDevicesActiveYesterday: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_active_yesterday") }
+  /// Witly's AI also has secure access to your chats, so it can suggest replies and answer questions.
+  internal static var screenWitlyDevicesAiFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_ai_footer") }
+  /// That device is no longer signed in.
+  internal static var screenWitlyDevicesAlreadyGone: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_already_gone") }
+  /// It will need to sign in again to use Witly.
+  internal static var screenWitlyDevicesConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_confirm_message") }
+  /// This device stays signed in. The others will need to sign in again.
+  internal static var screenWitlyDevicesConfirmOthersMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_confirm_others_message") }
+  /// Sign out all other devices?
+  internal static var screenWitlyDevicesConfirmOthersTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_confirm_others_title") }
+  /// Sign out %1$@?
+  internal static func screenWitlyDevicesConfirmTitle(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_confirm_title", String(describing: p1))
+  }
+  /// Where you're signed in to Witly.
+  internal static var screenWitlyDevicesIntro: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_intro") }
+  /// Couldn't load your devices.
+  internal static var screenWitlyDevicesLoadFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_load_failed") }
+  /// You're offline. Connect to the internet and try again.
+  internal static var screenWitlyDevicesOffline: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_offline") }
+  /// You're only signed in on this device.
+  internal static var screenWitlyDevicesOnlyThis: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_only_this") }
+  /// Other devices
+  internal static var screenWitlyDevicesOtherDevices: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_other_devices") }
+  /// Couldn't update this list.
+  internal static var screenWitlyDevicesRefreshFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_refresh_failed") }
+  /// Sign out
+  internal static var screenWitlyDevicesSignOut: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_sign_out") }
+  /// Couldn't sign out. Please try again.
+  internal static var screenWitlyDevicesSignOutFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_sign_out_failed") }
+  /// Sign out all other devices
+  internal static var screenWitlyDevicesSignOutOthers: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_sign_out_others") }
+  /// Signed in
+  internal static var screenWitlyDevicesSignedIn: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_signed_in") }
+  /// This device
+  internal static var screenWitlyDevicesThisDevice: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_this_device") }
+  /// Witly couldn't tell which device you're using, so nothing was signed out. Try again.
+  internal static var screenWitlyDevicesThisUnknown: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_this_unknown") }
+  /// Your devices
+  internal static var screenWitlyDevicesTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_title") }
+  /// We couldn't confirm the sign-out, so it may not have worked.
+  internal static var screenWitlyDevicesUnconfirmed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_unconfirmed") }
+  /// Unnamed device
+  internal static var screenWitlyDevicesUnnamed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_devices_unnamed") }
   /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
   internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_not_sent_message") }
   /// Diagnostics not sent
