@@ -23,8 +23,7 @@ enum WitlyOnboardingConnectCoordinatorAction {
 }
 
 /// The final onboarding step: connect WhatsApp (phone number → pairing code) or Instagram (username and
-/// password, plus any verification step), or skip for now. Messenger and Discord are shown as "coming
-/// soon" — their bridges aren't enabled yet.
+/// password, plus any verification step), or skip for now. Slack is listed where its sign-in is enabled.
 final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyOnboardingConnectViewModelProtocol
     private var cancellables = Set<AnyCancellable>()

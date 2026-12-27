@@ -443,6 +443,11 @@ nonisolated struct AGChatAPIClient: Sendable {
         try await request("/bridges", method: "GET")
     }
     
+    /// Who is logged in, from the bridge's live `whoami`.
+    func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
+        try await request("/bridges/\(service.rawValue)/login", method: "GET")
+    }
+    
     /// Permanently removes the bridge. Only an explicit `204` means it is gone; any other success is only queued.
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
         let (_, statusCode) = try await send("/bridges/\(service.rawValue)", method: "DELETE", timeout: 60)

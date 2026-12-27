@@ -40,6 +40,10 @@ private actor FakePlatformsService: WitlyPlatformsService {
         removedServices.append(service)
         return try removals.removeFirst().get()
     }
+    
+    func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
+        WitlyBridgeLogins(logins: [.init(name: nil, profile: .init(phone: "+447700900123"))])
+    }
 }
 
 private struct Outage: Error { }
@@ -48,12 +52,14 @@ private struct Outage: Error { }
 private actor FakeProvisioningAPI: WitlyBridgeProvisioningAPI {
     struct Row {
         var deploy: String
+        var login = "LOGGED_OUT"
+        var remote = "NOT_PROVISIONED"
         
         var response: BridgeStatusResponse {
             // swiftlint:disable:next force_try
             try! JSONDecoder().decode(BridgeStatusResponse.self, from: Data("""
             {"bridge_id": "b", "service": "slack", "deploy_status": "\(deploy)", "registration_status": "REGISTERED",
-             "login_status": "LOGGED_OUT", "remote_state": "NOT_PROVISIONED", "remote_state_checked_at": null}
+             "login_status": "\(login)", "remote_state": "\(remote)", "remote_state_checked_at": null}
             """.utf8))
         }
     }
@@ -215,7 +221,7 @@ struct WitlyPlatformsTests {
         let statuses = list(#"{"service": "instagram", "deploy_status": "READY"}"#, bridgeJSON("whatsapp", remote: "BACKFILLING")).statuses()
         
         #expect(statuses[.instagram] == .unknown)
-        #expect(statuses[.whatsapp] == .connected)
+        #expect(statuses[.whatsapp] == .connectedImportingHistory)
         
         let swapped = list(bridgeJSON("instagram", login: "LOGGED_OUT", remote: "LOGGED_OUT")).statuses()
         #expect(swapped[.whatsapp] == .notConfigured)
@@ -580,13 +586,116 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func slackBackfillingWhileConnectedIsImportingButWhatsAppIsStillConnected() {
+    func backfillingWhileConnectedIsImportingForEveryApp() {
         let statuses = list(bridgeJSON("slack", deploy: "READY", registration: "REGISTERED", login: "CONNECTED", remote: "BACKFILLING"),
                             bridgeJSON("whatsapp", remote: "BACKFILLING")).statuses()
         
         #expect(statuses[.slack] == .connectedImportingHistory)
         #expect(statuses[.slack]?.isConnected == true)
+        #expect(statuses[.whatsapp] == .connectedImportingHistory)
+    }
+    
+    @Test
+    func theBackfillingFlagMarksAnyConnectedAppAsImportingAndMayBeAbsent() {
+        let flagged = bridgeJSON("instagram").dropLast() + #", "backfilling": true}"#
+        let statuses = list(String(flagged), bridgeJSON("whatsapp")).statuses()
+        
+        #expect(statuses[.instagram] == .connectedImportingHistory)
         #expect(statuses[.whatsapp] == .connected)
+    }
+    
+    @Test
+    func loginDetailsKeepOnlyWhatEachAppShows() throws {
+        let logins = try JSONDecoder().decode(WitlyBridgeLogins.self, from: Data("""
+        {"logins": [{"name": "Example Workspace - jane@example.com", "profile": {"phone": "+447700900123", "username": "jane"},
+                     "state": {"error": "ignored"}},
+                    {"name": "", "profile": {}}]}
+        """.utf8))
+        
+        #expect(logins.accounts(for: .whatsapp) == ["+447700900123"])
+        #expect(logins.accounts(for: .instagram) == ["@jane"])
+        #expect(logins.accounts(for: .slack) == ["Example Workspace - jane@example.com"])
+    }
+    
+    @Test
+    func instagramNeverFallsBackToADisplayName() {
+        let logins = WitlyBridgeLogins(logins: [.init(name: "Jane Example", profile: nil)])
+        
+        #expect(logins.accounts(for: .instagram).isEmpty)
+        #expect(logins.accounts(for: .whatsapp) == ["Jane Example"])
+    }
+    
+    @Test
+    func onlyAFailedNeverLinkedSetupCanBeRetriedAndNeverForSlack() {
+        let neverLinked = list(bridgeJSON("whatsapp", deploy: "ERROR", login: "LOGGED_OUT", remote: "NOT_PROVISIONED"),
+                               bridgeJSON("instagram", deploy: "ERROR", login: "CONNECTED", remote: "CONNECTED"),
+                               bridgeJSON("slack", deploy: "ERROR", login: "LOGGED_OUT", remote: "NOT_PROVISIONED"))
+        #expect(neverLinked.retryableSetupPlatforms() == [.whatsapp])
+        
+        // Signed out remotely: it was linked once.
+        let onceLinked = list(bridgeJSON("whatsapp", deploy: "ERROR", login: "LOGGED_OUT", remote: "LOGGED_OUT"))
+        #expect(onceLinked.retryableSetupPlatforms().isEmpty)
+    }
+    
+    @Test(arguments: [("CONNECTED", "CONNECTED"), ("LOGGED_OUT", "LOGGED_OUT"), ("LOGGED_OUT", "BAD_CREDENTIALS"),
+                      ("DISCONNECTED", "NOT_PROVISIONED"), ("LOGGING_IN", "NOT_PROVISIONED")])
+    func aBridgeThatWasOrMayHaveBeenLinkedNeverReachesDelete(login: String, remote: String) async {
+        let api = FakeProvisioningAPI(posts: [.init(deploy: "ERROR", login: login, remote: remote)], statuses: [])
+        let controller = WitlyBridgeConnectController(api: api, pollInterval: .milliseconds(1), maxAttempts: 2)
+        
+        await #expect(throws: WitlyBridgeConnectError.self) {
+            try await controller.redeployNeverLinkedBridge(service: .whatsapp)
+        }
+        #expect(await api.calls == ["POST whatsapp"])
+    }
+    
+    @Test
+    func tryingAgainSetsANeverLinkedBridgeUpAgain() async throws {
+        let api = FakeProvisioningAPI(posts: [.init(deploy: "ERROR"), .init(deploy: "READY")], statuses: [])
+        let controller = WitlyBridgeConnectController(api: api, pollInterval: .milliseconds(1), maxAttempts: 2)
+        
+        try await controller.redeployNeverLinkedBridge(service: .instagram)
+        
+        #expect(await api.calls == ["POST instagram", "DELETE instagram", "POST instagram"])
+    }
+    
+    @Test
+    func openingAnAppShowsItsAccountAndClosingForgetsIt() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp")))])
+        await viewModel.refresh()
+        var actions: [WitlyPlatformsViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        defer { cancellable.cancel() }
+        
+        viewModel.context.send(viewAction: .openDetail(.instagram))
+        #expect(viewModel.state.detailPlatform == nil)
+        
+        viewModel.context.send(viewAction: .openDetail(.whatsapp))
+        await viewModel.loadAccounts()
+        #expect(actions.count == 1)
+        #expect(viewModel.state.accounts == ["+447700900123"])
+        
+        viewModel.context.send(viewAction: .detailClosed)
+        #expect(viewModel.state.accounts.isEmpty)
+    }
+    
+    @Test
+    func eachStateIsSaidOnceWithAButtonOnlyWhenThereIsSomethingToDo() {
+        func presentation(_ status: WitlyPlatformStatus, canRetry: Bool = false,
+                          platform: WitlyPlatform = .whatsapp) -> WitlyPlatformPresentation {
+            WitlyPlatformPresentation(row: .init(platform: platform, status: status, canRetrySetup: canRetry), isConnectable: true)
+        }
+        
+        #expect(presentation(.notConfigured).action == .connect)
+        #expect(presentation(.disconnected).action == .reconnect)
+        #expect(presentation(.needsAttention, canRetry: true).action == .retrySetup)
+        #expect(presentation(.needsAttention, platform: .slack).action == nil)
+        #expect(presentation(.needsAttention, platform: .slack).note == "Slack couldn't be set up. You can report this in Settings.")
+        #expect(presentation(.unknown).action == .refresh)
+        for status in [WitlyPlatformStatus.checking, .settingUp, .connected, .connectedImportingHistory, .interrupted, .removing] {
+            #expect(presentation(status).action == nil)
+        }
+        #expect(presentation(.connectedImportingHistory).note == "Older messages are still coming in.")
     }
     
     @Test

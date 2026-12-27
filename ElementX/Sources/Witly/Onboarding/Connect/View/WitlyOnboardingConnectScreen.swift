@@ -7,7 +7,7 @@ import Compound
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The connect step of onboarding: picker (WhatsApp and Instagram, others "coming soon") → preparing →
+/// The connect step of onboarding: picker (WhatsApp, Instagram and, where enabled, Slack) → preparing →
 /// WhatsApp phone entry → pairing code, or Instagram username/password → optional verification →
 /// connected. Mirrors the web fork's `ConnectDialog`.
 struct WitlyOnboardingConnectScreen: View {
@@ -101,90 +101,88 @@ struct WitlyOnboardingConnectScreen: View {
     // MARK: - Picker
     
     private var picker: some View {
-        FullscreenDialog {
-            VStack(spacing: 16) {
-                BigIcon(icon: \.chatSolid)
-                Text("Connect your chats")
-                    .font(.compound.headingMDBold)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Connect your first app")
+                    .font(.compound.headingXLBold)
                     .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
-                Text("Bring your conversations into Witly. Pick where you chat and we'll link it up.")
-                    .font(.compound.bodyMD)
+                Text("Your chats will appear in Witly. You can add more later.")
+                    .font(.compound.bodyLG)
                     .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
                 
-                VStack(spacing: 10) {
-                    platformRow(name: "WhatsApp", subtitle: "Link with your phone number", enabled: true) {
-                        Text("🟢").font(.title2)
-                    } action: {
+                VStack(spacing: 0) {
+                    platformRow(.whatsapp, subtitle: "Link with a code", identifier: "witlyConnectWhatsAppRow") {
                         context.send(viewAction: .connectWhatsApp)
                     }
-                    .accessibilityIdentifier("witlyConnectWhatsAppRow")
-                    platformRow(name: "Instagram", subtitle: "Log in with your username", enabled: true) {
-                        instagramMark(size: 28)
-                    } action: {
+                    pickerDivider
+                    platformRow(.instagram, subtitle: "Log in with your account", identifier: "witlyConnectInstagramRow") {
                         context.send(viewAction: .connectInstagram)
                     }
-                    .accessibilityIdentifier("witlyConnectInstagramRow")
-                    platformRow(name: "Messenger", subtitle: "Coming soon", enabled: false) {
-                        Text("💬").font(.title2)
-                    } action: { }
-                    platformRow(name: "Discord", subtitle: "Coming soon", enabled: false) {
-                        Text("🎮").font(.title2)
-                    } action: { }
+                    if context.viewState.isSlackOffered {
+                        pickerDivider
+                        platformRow(.slack, subtitle: "Sign in to your workspace", identifier: "witlyConnectSlackRow") {
+                            context.send(viewAction: .connectSlack)
+                        }
+                    }
                 }
-                .padding(.top, 8)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 24)
+                        .strokeBorder(Color.compound.borderDisabled)
+                }
+                .padding(.top, 20)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 16)
-        } bottomContent: {
-            Button("Skip for now") {
+            .padding(.top, 48)
+        }
+        .safeAreaInset(edge: .bottom) {
+            Button {
                 context.send(viewAction: .skip)
+            } label: {
+                Text("Skip for now")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.compound(.tertiary))
+            .buttonStyle(.compound(.textLink))
+            .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            // The list scrolls behind it at large text sizes.
+            .background(Color.compound.bgCanvasDefault)
         }
     }
     
-    private func platformRow(name: String, subtitle: String, enabled: Bool,
-                             @ViewBuilder icon: () -> some View, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 14) {
-                icon()
-                    .frame(width: 32, height: 32)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(name)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundColor(.compound.textPrimary)
-                    Text(subtitle)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textSecondary)
-                }
-                Spacer()
-                if enabled {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundStyle(.compound.iconAccentTertiary)
-                } else {
-                    Text("Soon")
-                        .font(.compound.bodyXSSemibold)
-                        .foregroundColor(.compound.textSecondary)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color.compound.bgSubtleSecondaryLevel0)
-                        .clipShape(Capsule())
-                }
+    private var pickerDivider: some View {
+        Divider()
+            .padding(.leading, 62)
+    }
+    
+    private func platformRow(_ platform: WitlyPlatform, subtitle: String, identifier: String,
+                             action: @escaping () -> Void) -> some View {
+        WitlyAppRowLayout {
+            Image(platform.markAssetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+        } content: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(platform.name)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundColor(.compound.textPrimary)
+                Text(subtitle)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
             }
-            .padding(14)
-            .background(Color.compound.bgCanvasDefault)
-            .overlay {
-                RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(Color.compound.borderInteractiveSecondary)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 16))
-            .opacity(enabled ? 1 : 0.6)
+            .accessibilityElement(children: .combine)
+        } trailing: {
+            Button("Connect", action: action)
+                .buttonStyle(WitlyPillButtonStyle())
+                .accessibilityLabel("Connect \(platform.name)")
+                .accessibilityIdentifier(identifier)
         }
-        .disabled(!enabled)
-        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
     }
     
     // MARK: - Preparing

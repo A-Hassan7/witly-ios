@@ -38,7 +38,7 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
         var status = try await api.postBridge(service: service)
         for attempt in 0..<maxAttempts {
             if status.deployStatus == "ERROR" {
-                throw WitlyBridgeConnectError.failed("The connection service needs attention. Please try again later.")
+                throw WitlyBridgeConnectError.failed("We couldn't connect. Try again later.")
             }
             if status.isReadyForLogin {
                 return
@@ -60,14 +60,14 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
         // "Retry" actually triggers a fresh deployment instead of re-showing the old failure.
         if status.deployStatus == "ERROR" {
             WitlyLog.warning("Bridge \(service.rawValue) was already in ERROR; deleting and redeploying")
-            onProgress?("Clearing a stuck connection…")
+            onProgress?("Getting things ready…")
             try await api.deleteBridge(service: service)
             status = try await api.postBridge(service: service)
         }
         
         for _ in 0..<maxAttempts {
             if status.deployStatus == "ERROR" {
-                throw WitlyBridgeConnectError.failed("The connection service failed to start. Please try again.")
+                throw WitlyBridgeConnectError.failed("We couldn't connect. Try again later.")
             }
             if status.isReadyForLogin {
                 return status
@@ -79,13 +79,40 @@ nonisolated struct WitlyBridgeConnectController: Sendable {
         throw WitlyBridgeConnectError.timedOut
     }
     
+    /// "Try again" after a failed setup, from Settings. The failed bridge is deleted and set up again only
+    /// when the server shows nothing was ever linked to it; otherwise nothing is deleted. Never for Slack.
+    func redeployNeverLinkedBridge(service: BridgeService) async throws {
+        var status = try await api.postBridge(service: service)
+        if status.deployStatus == "ERROR" || status.registrationStatus == "ERROR" {
+            guard service != .slack, status.loginStatus == "LOGGED_OUT", status.remoteState == .notProvisioned else {
+                throw WitlyBridgeConnectError.failed("We couldn't connect. Try again later.")
+            }
+            try await api.deleteBridge(service: service)
+            status = try await api.postBridge(service: service)
+        }
+        
+        for attempt in 0..<maxAttempts {
+            if status.deployStatus == "ERROR" {
+                throw WitlyBridgeConnectError.failed("We couldn't connect. Try again later.")
+            }
+            if status.isReadyForLogin {
+                return
+            }
+            if attempt < maxAttempts - 1 {
+                try await Task.sleep(for: pollInterval)
+                status = try await api.bridgeStatus(service: service)
+            }
+        }
+        throw WitlyBridgeConnectError.timedOut
+    }
+    
     /// Readiness for a bridge that already exists (reconnecting): only reads status, never `POST`s, so a
     /// valid bridge is not re-created and a failed one is not deleted.
     func awaitExistingBridgeReady(service: BridgeService) async throws {
         for attempt in 0..<maxAttempts {
             let status = try await api.bridgeStatus(service: service)
             if status.deployStatus == "ERROR" {
-                throw WitlyBridgeConnectError.failed("The connection service isn't available. Please try again.")
+                throw WitlyBridgeConnectError.failed("We couldn't connect. Try again later.")
             }
             if status.isReadyForLogin {
                 return
