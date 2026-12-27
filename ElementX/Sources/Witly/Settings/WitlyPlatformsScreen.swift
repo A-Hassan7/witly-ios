@@ -334,9 +334,11 @@ struct WitlyPillButtonStyle: ButtonStyle {
 /// The coloured dot and status word. The word always carries the meaning; the dot only repeats it.
 private struct WitlyPlatformStatusLabel: View {
     let presentation: WitlyPlatformPresentation
+    /// Half the height of a lowercase letter, so the dot sits level with the first line.
+    @ScaledMetric(relativeTo: .subheadline) private var dotOffset = 4.5
     
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
+        HStack(alignment: presentation.tone == .progress ? .center : .firstTextBaseline, spacing: 6) {
             if presentation.tone == .progress {
                 ProgressView()
                     .controlSize(.small)
@@ -345,8 +347,7 @@ private struct WitlyPlatformStatusLabel: View {
                 Circle()
                     .fill(color)
                     .frame(width: 8, height: 8)
-                    // Sits on the first line when the status wraps.
-                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotOffset }
                     .accessibilityHidden(true)
             }
             Text(presentation.status)

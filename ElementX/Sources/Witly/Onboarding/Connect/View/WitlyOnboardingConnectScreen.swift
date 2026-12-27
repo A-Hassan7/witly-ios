@@ -143,6 +143,9 @@ struct WitlyOnboardingConnectScreen: View {
             .buttonStyle(.compound(.textLink))
             .frame(minHeight: 44)
             .padding(.bottom, 8)
+            .frame(maxWidth: .infinity)
+            // The list scrolls behind it at large text sizes.
+            .background(Color.compound.bgCanvasDefault)
         }
     }
     
