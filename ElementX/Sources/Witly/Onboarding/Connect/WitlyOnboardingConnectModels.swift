@@ -23,7 +23,7 @@ enum WitlyOnboardingConnectPhase: Equatable {
     case instagramWaiting(WitlyLoginWait)
     /// Instagram wants a check done in the in-app browser (CAPTCHA, checkpoint, fresh sign-in).
     case instagramWebChallenge(WitlyWebChallenge)
-    /// Slack email sign-in (Settings only): one phase per bridge step.
+    /// Slack email sign-in: one phase per bridge step.
     case slackEmail
     case slackEmailCode
     case slackWorkspace([String])

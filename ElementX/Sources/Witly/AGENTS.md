@@ -70,7 +70,7 @@ Known limits (deliberate, not omissions):
 
 `hasConnectedBridge()` (same file) makes re-login skip the connect step too: re-provisioning returns the user's *existing* homeserver and any bridge they already connected is left untouched server-side, so re-showing the platform picker after a sign-out/sign-in would make them redo setup for no reason. Checked before the account-setup/connect branch above (not inside `WitlyOnboardingConnectCoordinator`) so a positive result skips presenting that flow at all. Any failure (404 for a first-time user, network error, bridge mid-login) is treated as "not connected" and falls through to the normal connect step — this can only skip a redundant setup, never mask a real failure.
 
-### 4.2 Slack email sign-in (flag `WitlySlackLoginEnabled`, Settings only)
+### 4.2 Slack email sign-in (flag `WitlySlackLoginEnabled`)
 
 Witly builds enable this flag by default in `ElementX/SupportingFiles/target.yml` and the generated `Info.plist`. An explicit false or missing key disables the sign-in entry point.
 
