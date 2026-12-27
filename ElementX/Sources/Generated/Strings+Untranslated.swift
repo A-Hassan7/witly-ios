@@ -598,7 +598,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyPrivacySecurityShareAnalytics: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_share_analytics") }
   /// Control whether you share optional analytics.
   internal static var screenWitlyPrivacySecurityShareAnalyticsSubtitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_share_analytics_subtitle") }
-  /// Privacy & Security
+  /// Privacy and security
   internal static var screenWitlyPrivacySecurityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_privacy_security_title") }
   /// Change photo
   internal static var screenWitlyProfileChangePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_change_photo") }
