@@ -1,0 +1,276 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+enum WitlyDevicesA11yIdentifiers {
+    static let settingsRow = "witly-settings-devices"
+    static let signOutOthers = "witly-devices-sign_out_others"
+    static let confirm = "witly-devices-confirm"
+}
+
+struct WitlyDevicesScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Bindable var context: WitlyDevicesViewModelType.Context
+    
+    var body: some View {
+        Form {
+            introSection
+            
+            switch context.viewState.list {
+            case .loading:
+                Section {
+                    ProgressView()
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .accessibilityLabel(L10n.commonLoading)
+                }
+            case .failed(let failure):
+                failureSection(failure)
+            case .loaded(let devices):
+                deviceSections(devices)
+            }
+        }
+        .compoundList()
+        .navigationTitle(UntranslatedL10n.screenWitlyDevicesTitle)
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
+        .refreshable { context.send(viewAction: .load) }
+        .task { context.send(viewAction: .load) }
+        .sheet(item: $context.pendingSignOut) { request in
+            WitlyDeviceSignOutScreen(request: request, context: context)
+        }
+    }
+    
+    private var introSection: some View {
+        Section {
+            if let notice = context.viewState.notice {
+                message(notice)
+            }
+        } header: {
+            Text(UntranslatedL10n.screenWitlyDevicesIntro)
+                .font(.compound.bodyLG)
+                .foregroundColor(.compound.textSecondary)
+                .textCase(nil)
+                .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 8, trailing: 4))
+        }
+    }
+    
+    private func failureSection(_ failure: WitlyDevicesFailure) -> some View {
+        Section {
+            message(failure == .offline ? UntranslatedL10n.screenWitlyDevicesOffline : UntranslatedL10n.screenWitlyDevicesLoadFailed)
+            ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart),
+                    kind: .button { context.send(viewAction: .load) })
+        }
+    }
+    
+    @ViewBuilder
+    private func deviceSections(_ devices: [WitlyDevice]) -> some View {
+        let this = devices.filter(\.isThisDevice)
+        let others = devices.filter { !$0.isThisDevice }
+        
+        if !this.isEmpty {
+            Section {
+                ForEach(this) { deviceRow($0) }
+            } header: {
+                sectionHeader(UntranslatedL10n.screenWitlyDevicesThisDevice)
+            }
+        }
+        
+        Section {
+            if others.isEmpty {
+                message(UntranslatedL10n.screenWitlyDevicesOnlyThis)
+            } else {
+                ForEach(others) { deviceRow($0) }
+            }
+        } header: {
+            sectionHeader(UntranslatedL10n.screenWitlyDevicesOtherDevices)
+        } footer: {
+            if others.isEmpty {
+                aiFooter
+            }
+        }
+        
+        if !others.isEmpty {
+            Section {
+                ListRow(kind: .custom {
+                    Button(role: .destructive) {
+                        context.send(viewAction: .requestSignOut(.allOthers))
+                    } label: {
+                        Text(UntranslatedL10n.screenWitlyDevicesSignOutOthers)
+                            .font(.compound.bodyLG)
+                            .foregroundColor(.compound.textCriticalPrimary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, minHeight: 52)
+                            .padding(.horizontal, ListRowPadding.horizontal)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.signOutOthers)
+                })
+            } footer: {
+                aiFooter
+            }
+        }
+    }
+    
+    private func deviceRow(_ device: WitlyDevice) -> some View {
+        let name = device.name ?? UntranslatedL10n.screenWitlyDevicesUnnamed
+        return ListRow(kind: .custom {
+            WitlyAppRowLayout {
+                CompoundIcon(\.mobile, size: .medium, relativeTo: .compound.bodyLG)
+                    .foregroundColor(.compound.iconAccentPrimary)
+                    .accessibilityHidden(true)
+            } content: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name)
+                        .font(.compound.bodyLGSemibold)
+                        .foregroundColor(.compound.textPrimary)
+                    Text(WitlyDeviceActivity.label(isThisDevice: device.isThisDevice, lastActiveAt: device.lastActiveAt))
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+            } trailing: {
+                if !device.isThisDevice {
+                    Button(UntranslatedL10n.screenWitlyDevicesSignOut) {
+                        context.send(viewAction: .requestSignOut(.one(device)))
+                    }
+                    .buttonStyle(WitlyPillButtonStyle())
+                    .accessibilityLabel("\(UntranslatedL10n.screenWitlyDevicesSignOut) \(name)")
+                }
+            }
+            .padding(.horizontal, ListRowPadding.horizontal)
+            .padding(.vertical, 14)
+        })
+    }
+    
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .compoundListSectionHeader()
+    }
+    
+    private var aiFooter: some View {
+        Text(UntranslatedL10n.screenWitlyDevicesAiFooter)
+            .compoundListSectionFooter()
+    }
+    
+    private func message(_ text: String) -> some View {
+        ListRow(kind: .custom {
+            Text(text)
+                .font(.compound.bodyMD)
+                .foregroundColor(.compound.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, ListRowPadding.horizontal)
+                .padding(.vertical, 14)
+        })
+    }
+}
+
+/// The one step between "Sign out" and signing a device out.
+struct WitlyDeviceSignOutScreen: View {
+    let request: WitlyDeviceSignOut
+    let context: WitlyDevicesViewModelType.Context
+    
+    var body: some View {
+        FullscreenDialog {
+            VStack(spacing: 16) {
+                BigIcon(icon: \.mobile)
+                Text(title)
+                    .font(.compound.headingMDBold)
+                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                Text(explanation)
+                    .font(.compound.bodyMD)
+                    .foregroundColor(.compound.textSecondary)
+                    .multilineTextAlignment(.center)
+                if let error = context.viewState.signOutError {
+                    Text(error)
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textCriticalPrimary)
+                        .multilineTextAlignment(.center)
+                }
+            }
+            .padding(.horizontal, 16)
+        } bottomContent: {
+            VStack(spacing: 16) {
+                Button(role: .destructive) {
+                    context.send(viewAction: .confirmSignOut)
+                } label: {
+                    if context.viewState.isSigningOut {
+                        ProgressView()
+                            .accessibilityLabel(L10n.commonLoading)
+                    } else {
+                        Text(context.viewState.signOutError == nil ? UntranslatedL10n.screenWitlyDevicesSignOut : L10n.actionTryAgain)
+                    }
+                }
+                .buttonStyle(.compound(.primary))
+                .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.confirm)
+                
+                Button(L10n.actionCancel) { context.send(viewAction: .cancelSignOut) }
+                    .buttonStyle(.compound(.tertiary))
+            }
+            .disabled(context.viewState.isSigningOut)
+        }
+        .background()
+        .backgroundStyle(.compound.bgCanvasDefault)
+        .interactiveDismissDisabled(context.viewState.isSigningOut)
+    }
+    
+    private var title: String {
+        switch request {
+        case .one(let device):
+            UntranslatedL10n.screenWitlyDevicesConfirmTitle(device.name ?? UntranslatedL10n.screenWitlyDevicesUnnamed)
+        case .allOthers:
+            UntranslatedL10n.screenWitlyDevicesConfirmOthersTitle
+        }
+    }
+    
+    private var explanation: String {
+        switch request {
+        case .one: UntranslatedL10n.screenWitlyDevicesConfirmMessage
+        case .allOthers: UntranslatedL10n.screenWitlyDevicesConfirmOthersMessage
+        }
+    }
+}
+
+// MARK: - Previews
+
+private nonisolated struct PreviewDevicesService: WitlyDevicesService {
+    let list: [WitlyDevice]
+    
+    func devices() async throws -> [WitlyDevice] {
+        list
+    }
+    
+    func signOut(deviceID: String) async throws { }
+    func signOutOtherDevices() async throws { }
+}
+
+struct WitlyDevicesScreen_Previews: PreviewProvider, TestablePreview {
+    static let devices = [WitlyDevice(id: "inst1", name: "iPhone 17", lastActiveAt: nil, isThisDevice: true),
+                          WitlyDevice(id: "inst2", name: "iPhone 13", lastActiveAt: Date(timeIntervalSince1970: 0), isThisDevice: false)]
+    static let listViewModel = makeViewModel(devices)
+    static let onlyThisViewModel = makeViewModel([devices[0]])
+    
+    static var previews: some View {
+        ElementNavigationStack {
+            WitlyDevicesScreen(context: listViewModel.context)
+        }
+        .previewDisplayName("Your devices")
+        
+        ElementNavigationStack {
+            WitlyDevicesScreen(context: onlyThisViewModel.context)
+        }
+        .previewDisplayName("Only this phone")
+        
+        WitlyDeviceSignOutScreen(request: .one(devices[1]), context: listViewModel.context)
+            .previewDisplayName("Confirm")
+    }
+    
+    static func makeViewModel(_ list: [WitlyDevice]) -> WitlyDevicesViewModel {
+        WitlyDevicesViewModel(service: PreviewDevicesService(list: list), initialState: .init(list: .loaded(list)))
+    }
+}

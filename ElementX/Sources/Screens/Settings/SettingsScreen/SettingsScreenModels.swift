@@ -26,6 +26,7 @@ enum SettingsScreenViewModelAction {
     case witlyPrivacySecurity // WITLY SEAM
     case witlyAppearance // WITLY SEAM (appearance)
     case witlyAccountManagement // WITLY SEAM (account)
+    case witlyDevices // WITLY SEAM (devices)
     case logout
     case deactivateAccount
 }
@@ -98,6 +99,7 @@ enum SettingsScreenViewAction {
     case witlyPrivacySecurity // WITLY SEAM
     case witlyAppearance // WITLY SEAM (appearance)
     case witlyAccountManagement // WITLY SEAM (account)
+    case witlyDevices // WITLY SEAM (devices)
     case logout
     case deactivateAccount
     

@@ -382,7 +382,34 @@ nonisolated struct AGChatAPIClient: Sendable {
     func createInstallationSession(installationSecret: WitlyInstallationSecret) async throws
         -> InstallationSessionResponse {
         try await request("/provision/installation-sessions", method: "POST",
-                          body: ["installation_secret": installationSecret.base64URLEncoded])
+                          body: Self.installationSessionBody(installationSecret: installationSecret,
+                                                             deviceName: WitlyDeviceName.current))
+    }
+    
+    static func installationSessionBody(installationSecret: WitlyInstallationSecret, deviceName: String) -> [String: Any] {
+        ["installation_secret": installationSecret.base64URLEncoded, "device_name": deviceName]
+    }
+    
+    // MARK: - Your devices
+    
+    func devices() async throws -> [WitlyDevice] {
+        let list: WitlyDeviceList = try await request("/devices", method: "GET", headers: deviceHeaders)
+        return list.devices
+    }
+    
+    /// Signs out another install. The backend answers only once it has confirmed it.
+    func signOut(deviceID: String) async throws {
+        let _: EmptyResponse = try await request("/devices/\(Self.pathComponent(deviceID))", method: "DELETE",
+                                                 headers: deviceHeaders, timeout: 60)
+    }
+    
+    func signOutOtherDevices() async throws {
+        let _: EmptyResponse = try await request("/devices/sign-out-others", method: "POST", headers: deviceHeaders, timeout: 60)
+    }
+    
+    /// Says which install is asking.
+    private var deviceHeaders: [String: String] {
+        matrixDeviceID.map { ["X-Matrix-Device-Id": $0] } ?? [:]
     }
     
     // MARK: - AI

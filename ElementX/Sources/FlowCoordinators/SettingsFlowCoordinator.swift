@@ -126,6 +126,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     presentWitlyAppearance()
                 case .witlyAccountManagement:
                     presentWitlyAccountManagement()
+                case .witlyDevices:
+                    presentWitlyDevices()
                 case .deactivateAccount:
                     presentDeactivateAccount()
                 }
@@ -333,6 +335,27 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.clearCache)
                 case .labs:
                     presentLabs()
+                }
+            }
+            .store(in: &cancellables)
+        
+        navigationStackCoordinator.push(coordinator)
+    }
+    
+    // WITLY SEAM (devices): see PATCHES.md.
+    private func presentWitlyDevices() {
+        let session = WitlySession()
+        let service = AGChatAPIClient(session: session, matrixDeviceID: flowParameters.userSession.clientProxy.deviceID)
+        let coordinator = WitlyDevicesScreenCoordinator(service: service)
+        coordinator.actionsPublisher
+            .sink { [weak self] action in
+                switch action {
+                case .signedOutElsewhere:
+                    // Clears this device's Witly session, then reuses the existing teardown to reach sign-in.
+                    Task { [weak self] in
+                        await session.clear()
+                        self?.actionsSubject.send(.forceLogout)
+                    }
                 }
             }
             .store(in: &cancellables)
