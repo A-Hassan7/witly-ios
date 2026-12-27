@@ -12,6 +12,7 @@ typealias WitlyPlatformsViewModelType = StateStoreViewModelV2<WitlyPlatformsView
 nonisolated protocol WitlyPlatformsService: Sendable {
     func bridgeList() async throws -> WitlyBridgeList
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome
+    func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins
 }
 
 extension AGChatAPIClient: WitlyPlatformsService { }
@@ -34,6 +35,8 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     private var lastEvent: [WitlyPlatform: Int] = [:]
     /// Platforms seen connected on this screen: lets a later LOGGED_OUT read as "Disconnected".
     private var previouslyConnected: Set<WitlyPlatform> = []
+    /// Bumped whenever an app's page opens or closes, so a late answer is never shown.
+    private var detailGeneration = 0
     
     private let actionsSubject: PassthroughSubject<WitlyPlatformsViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyPlatformsViewModelAction, Never> {
@@ -53,8 +56,23 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         switch viewAction {
         case .refresh:
             Task { await refresh() }
+        case .poll:
+            guard state.isWaitingForServer else { return }
+            Task { await refresh(isQuiet: true) }
         case .connect(let platform):
             connect(platform)
+        case .retrySetup(let platform):
+            retrySetup(platform)
+        case .openDetail(let platform):
+            guard row(for: platform)?.status.isConnected == true else { return }
+            detailGeneration += 1
+            state.detailPlatform = platform
+            state.accounts = []
+            actionsSubject.send(.showDetail(platform))
+        case .loadAccounts:
+            Task { await loadAccounts() }
+        case .detailClosed:
+            clearDetail()
         case .requestRemoval(let platform):
             guard canRemove(platform) else { return }
             state.bindings.platformPendingRemoval = platform
@@ -70,28 +88,31 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     /// Loads every platform's status in one request. A failed load marks the rows `unknown` rather than
     /// keeping a state that can no longer be vouched for. Platforms are resolved independently: a bad row
     /// for one never changes what a valid row for the other says.
-    func refresh() async {
+    func refresh(isQuiet: Bool = false) async {
         loadGeneration += 1
         let generation = loadGeneration
         let startedAt = eventClock
         
         // A retry visibly re-checks instead of leaving the previous "unavailable" on screen.
-        for index in state.rows.indices where state.rows[index].status == .unknown && !state.rows[index].removal.isInFlight {
+        for index in state.rows.indices where !isQuiet && state.rows[index].status == .unknown && !state.rows[index].removal.isInFlight {
             state.rows[index].status = .checking
         }
         
-        let statuses: [WitlyPlatform: WitlyPlatformStatus]?
+        let list: WitlyBridgeList?
         do {
-            statuses = try await service.bridgeList().statuses()
+            list = try await service.bridgeList()
         } catch {
             WitlyLog.warning("Couldn't load platform status")
-            statuses = nil
+            list = nil
         }
         guard generation == loadGeneration else { return }
         
+        let statuses = list?.statuses()
+        let retryable = list?.retryableSetupPlatforms() ?? []
         for index in state.rows.indices {
             let platform = state.rows[index].platform
             guard state.rows[index].removal != .removing, (lastEvent[platform] ?? 0) <= startedAt else { continue }
+            state.rows[index].canRetrySetup = retryable.contains(platform) && !previouslyConnected.contains(platform)
             apply(statuses?[platform] ?? .unknown, toRowAt: index)
         }
     }
@@ -111,6 +132,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
                     $0.removal = .removed
                     $0.status = .checking
                 }
+                closeDetail(of: platform)
             case .queued:
                 update(platform) { $0.removal = .queued }
             }
@@ -124,7 +146,39 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         await refresh()
     }
     
+    /// Asks the bridge who is logged in. Anything missing or failing just leaves the row out.
+    func loadAccounts() async {
+        guard let platform = state.detailPlatform else { return }
+        let generation = detailGeneration
+        let logins = try? await service.bridgeLogins(service: platform.service)
+        guard generation == detailGeneration else { return }
+        state.accounts = logins?.accounts(for: platform) ?? []
+    }
+    
     // MARK: - Private
+    
+    private func retrySetup(_ platform: WitlyPlatform) {
+        guard platform != .slack, state.connectablePlatforms.contains(platform),
+              let row = row(for: platform), row.status == .needsAttention, row.canRetrySetup,
+              !row.removal.isInFlight else { return }
+        recordEvent(for: platform)
+        update(platform) { $0.removal = .idle }
+        actionsSubject.send(.retrySetup(platform))
+    }
+    
+    private func clearDetail() {
+        detailGeneration += 1
+        state.detailPlatform = nil
+        state.accounts = []
+        state.bindings.platformPendingRemoval = nil
+    }
+    
+    /// The app is gone, so its page has nothing left to show.
+    private func closeDetail(of platform: WitlyPlatform) {
+        guard state.detailPlatform == platform else { return }
+        clearDetail()
+        actionsSubject.send(.closeDetail)
+    }
     
     private func canRemove(_ platform: WitlyPlatform) -> Bool {
         guard let row = row(for: platform) else { return false }
@@ -154,6 +208,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             status = .disconnected
         case .notConfigured:
             previouslyConnected.remove(platform)
+            closeDetail(of: platform)
         default:
             break
         }

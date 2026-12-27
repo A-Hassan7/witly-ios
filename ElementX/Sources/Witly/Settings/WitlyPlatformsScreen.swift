@@ -12,35 +12,68 @@ struct WitlyPlatformsScreen: View {
     var body: some View {
         Form {
             Section {
-                Text(UntranslatedL10n.screenWitlyPlatformsIntro)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
-                    .padding(.horizontal, ListRowPadding.horizontal)
-            }
-            
-            ForEach(context.viewState.rows) { row in
-                Section {
+                ForEach(context.viewState.rows) { row in
                     WitlyPlatformRowView(row: row, context: context)
-                } header: {
-                    if row.id == context.viewState.rows.first?.id {
-                        Text(UntranslatedL10n.screenWitlyPlatformsSectionTitle)
-                            .compoundListSectionHeader()
-                    }
-                } footer: {
-                    if row.id == context.viewState.rows.last?.id {
-                        Text(UntranslatedL10n.screenWitlyPlatformsFooter)
-                            .compoundListSectionFooter()
-                    }
                 }
+            } header: {
+                Text(UntranslatedL10n.screenWitlyPlatformsIntro)
+                    .font(.compound.bodyLG)
+                    .foregroundColor(.compound.textSecondary)
+                    .textCase(nil)
+                    .padding(.bottom, 8)
             }
         }
         .compoundList()
         .navigationTitle(UntranslatedL10n.screenWitlyPlatformsTitle)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(.large)
         .refreshable { context.send(viewAction: .refresh) }
-        .confirmationDialog(removalTitle,
+        .task { await context.pollWhileVisible() }
+    }
+}
+
+/// One connected app: who is logged in, what its chats are doing, and removal.
+struct WitlyPlatformDetailScreen: View {
+    let platform: WitlyPlatform
+    @Bindable var context: WitlyPlatformsViewModelType.Context
+    
+    var body: some View {
+        Form {
+            Section {
+                header
+            }
+            .listRowBackground(Color.clear)
+            
+            if !context.viewState.accounts.isEmpty {
+                Section {
+                    ForEach(context.viewState.accounts, id: \.self) { account in
+                        accountRow(account)
+                    }
+                }
+            }
+            
+            if let summary {
+                Section {
+                    summaryRow(summary)
+                }
+            }
+            
+            if canRemove {
+                Section {
+                    removeRow
+                } footer: {
+                    Text("Your \(platform.name) account stays as it is. Its older chats may disappear from Witly.")
+                        .compoundListSectionFooter()
+                }
+            }
+        }
+        .compoundList()
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable {
+            context.send(viewAction: .refresh)
+            context.send(viewAction: .loadAccounts)
+        }
+        .task { await context.pollWhileVisible() }
+        .confirmationDialog("Remove \(platform.name)?",
                             isPresented: isConfirmingRemoval,
                             titleVisibility: .visible,
                             presenting: context.platformPendingRemoval) { platform in
@@ -51,12 +84,121 @@ struct WitlyPlatformsScreen: View {
                 context.send(viewAction: .cancelRemoval)
             }
         } message: { platform in
-            Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other platforms aren't affected.")
+            Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren't affected.")
         }
     }
     
-    private var removalTitle: String {
-        "Remove \(context.platformPendingRemoval?.name ?? "platform")?"
+    private var row: WitlyPlatformRow {
+        context.viewState.rows.first { $0.platform == platform } ?? WitlyPlatformRow(platform: platform)
+    }
+    
+    private var presentation: WitlyPlatformPresentation {
+        WitlyPlatformPresentation(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
+    }
+    
+    private var canRemove: Bool {
+        row.status.isConnected && !row.removal.isInFlight
+    }
+    
+    private var header: some View {
+        VStack(spacing: 8) {
+            Image(platform.markAssetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 72, height: 72)
+                .accessibilityHidden(true)
+            Text(platform.name)
+                .font(.compound.headingLGBold)
+                .foregroundColor(.compound.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            WitlyPlatformStatusLabel(presentation: presentation)
+                .accessibilityIdentifier("witlyPlatformStatus.\(platform.name)")
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    /// A title and a line under it. The status above is never repeated here.
+    private var summary: (title: String?, message: String)? {
+        let newMessages = "New \(platform.name) messages appear in your inbox."
+        if row.removal == .idle || row.removal == .removed {
+            switch row.status {
+            case .connected:
+                return ("Your chats are up to date", newMessages)
+            case .connectedImportingHistory:
+                return (UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting, newMessages)
+            case .disconnected where presentation.action != nil:
+                return (nil, UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect)
+            default:
+                break
+            }
+        }
+        return presentation.note.map { (nil, $0) }
+    }
+    
+    private func accountRow(_ account: String) -> some View {
+        ListRow(kind: .custom {
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    Text(platform.accountLabel).foregroundColor(.compound.textPrimary)
+                    Spacer(minLength: 16)
+                    Text(account).foregroundColor(.compound.textSecondary).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(platform.accountLabel).foregroundColor(.compound.textPrimary)
+                    Text(account).foregroundColor(.compound.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .font(.compound.bodyLG)
+            .padding(.horizontal, ListRowPadding.horizontal)
+            .padding(.vertical, 14)
+            .accessibilityElement(children: .combine)
+        })
+    }
+    
+    private func summaryRow(_ summary: (title: String?, message: String)) -> some View {
+        ListRow(kind: .custom {
+            VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    if let title = summary.title {
+                        Text(title)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundColor(.compound.textPrimary)
+                    }
+                    Text(summary.message)
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+                
+                if let action = presentation.action {
+                    Button(action.title) { context.send(viewAction: action.viewAction(for: platform)) }
+                        .buttonStyle(WitlyPillButtonStyle())
+                        .accessibilityLabel("\(action.title) \(platform.name)")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, ListRowPadding.horizontal)
+            .padding(.vertical, 14)
+        })
+    }
+    
+    private var removeRow: some View {
+        ListRow(kind: .custom {
+            Button(role: .destructive) {
+                context.send(viewAction: .requestRemoval(platform))
+            } label: {
+                Text("Remove \(platform.name) from Witly")
+                    .font(.compound.bodyLG)
+                    .foregroundColor(.compound.textCriticalPrimary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+                    .padding(.horizontal, ListRowPadding.horizontal)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("witlyPlatformRemove.\(platform.name)")
+        })
     }
     
     private var isConfirmingRemoval: Binding<Bool> {
@@ -69,135 +211,162 @@ struct WitlyPlatformsScreen: View {
     }
 }
 
+private extension WitlyPlatformsViewModelType.Context {
+    /// Keeps in-progress states moving while a screen is visible; the view model ignores it otherwise.
+    func pollWhileVisible() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(10))
+            guard !Task.isCancelled else { return }
+            send(viewAction: .poll)
+        }
+    }
+}
+
 private struct WitlyPlatformRowView: View {
     let row: WitlyPlatformRow
     let context: WitlyPlatformsViewModelType.Context
     
     var body: some View {
         ListRow(kind: .custom {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 12) {
-                    Image(row.platform.markAssetName)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 32, height: 32)
-                        .accessibilityHidden(true)
-                    
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.platform.name)
-                            .font(.compound.bodyLGSemibold)
-                            .foregroundColor(.compound.textPrimary)
-                        Text(subtitle)
-                            .font(.compound.bodySM)
-                            .foregroundColor(subtitleColor)
-                            .accessibilityIdentifier("witlyPlatformStatus.\(row.platform.name)")
+            Group {
+                if row.status.isConnected, !row.removal.isInFlight {
+                    Button {
+                        context.send(viewAction: .openDetail(row.platform))
+                    } label: {
+                        content.contentShape(Rectangle())
                     }
-                    
-                    Spacer(minLength: 8)
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Shows the account and removal")
+                    .accessibilityIdentifier("witlyPlatformOpen.\(row.platform.name)")
+                } else {
+                    content
                 }
-                
-                Text(syncDescription)
-                    .font(.compound.bodyMD)
-                    .foregroundColor(.compound.textSecondary)
-                
-                trailing
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, ListRowPadding.horizontal)
-            .padding(.vertical, 12)
-            .accessibilityElement(children: .contain)
         })
     }
     
-    @ViewBuilder
-    private var trailing: some View {
-        if row.removal == .removing || row.status == .checking || row.status == .removing {
-            ProgressView()
-        } else if row.removal == .queued {
-            actionButton("Check again", action: .refresh)
-        } else {
-            switch row.status {
-            case .notConfigured, .readyToLink:
-                if isConnectable {
-                    actionButton("Connect", action: .connect(row.platform))
+    private var content: some View {
+        let presentation = WitlyPlatformPresentation(row: row,
+                                                     isConnectable: context.viewState.connectablePlatforms.contains(row.platform))
+        return WitlyAppRowLayout {
+            Image(row.platform.markAssetName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 32, height: 32)
+                .accessibilityHidden(true)
+        } content: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(row.platform.name)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundColor(.compound.textPrimary)
+                WitlyPlatformStatusLabel(presentation: presentation)
+                    .accessibilityIdentifier("witlyPlatformStatus.\(row.platform.name)")
+                if let note = presentation.note {
+                    Text(note)
+                        .font(.compound.bodySM)
+                        .foregroundColor(.compound.textSecondary)
                 }
-            case .disconnected:
-                if isConnectable {
-                    actionButton("Reconnect", action: .connect(row.platform))
-                }
-            case .connected, .connectedImportingHistory:
-                Button("Remove platform", role: .destructive) {
-                    context.send(viewAction: .requestRemoval(row.platform))
-                }
-                .buttonStyle(.compound(.tertiary, size: .medium))
-                .accessibilityIdentifier("witlyPlatformRemove.\(row.platform.name)")
-            case .unknown, .settingUp, .needsAttention, .interrupted:
-                actionButton("Check again", action: .refresh)
-            case .checking, .removing:
-                EmptyView()
             }
+            .accessibilityElement(children: .combine)
+        } trailing: {
+            if let action = presentation.action {
+                Button(action.title) { context.send(viewAction: action.viewAction(for: row.platform)) }
+                    .buttonStyle(WitlyPillButtonStyle())
+                    .accessibilityLabel("\(action.title) \(row.platform.name)")
+                    .accessibilityIdentifier("witlyPlatformAction.\(row.platform.name)")
+            } else if row.status.isConnected, !row.removal.isInFlight {
+                CompoundIcon(\.chevronRight, size: .small, relativeTo: .compound.bodyLG)
+                    .foregroundColor(.compound.iconTertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, ListRowPadding.horizontal)
+        .padding(.vertical, 14)
+    }
+}
+
+/// Logo, text, then the button or chevron. At accessibility text sizes the button moves under the text.
+struct WitlyAppRowLayout<Logo: View, Content: View, Trailing: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    @ViewBuilder let logo: Logo
+    @ViewBuilder let content: Content
+    @ViewBuilder let trailing: Trailing
+    
+    var body: some View {
+        HStack(spacing: 14) {
+            logo
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    content
+                    trailing
+                }
+                Spacer(minLength: 0)
+            } else {
+                content
+                Spacer(minLength: 8)
+                trailing
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The tinted capsule used for Connect, Reconnect and Try again.
+struct WitlyPillButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.compound.bodyMDSemibold)
+            .foregroundColor(.compound.textActionPrimary)
+            .fixedSize()
+            .padding(.horizontal, 20)
+            .padding(.vertical, 8)
+            .frame(minHeight: 36)
+            .background(Color.compound.bgAccentRest.opacity(configuration.isPressed ? 0.2 : 0.12), in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+    }
+}
+
+/// The coloured dot and status word. The word always carries the meaning; the dot only repeats it.
+private struct WitlyPlatformStatusLabel: View {
+    let presentation: WitlyPlatformPresentation
+    
+    var body: some View {
+        HStack(spacing: 6) {
+            if presentation.tone == .progress {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityHidden(true)
+            } else {
+                Circle()
+                    .fill(color)
+                    .frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+            }
+            Text(presentation.status)
+                .font(.compound.bodyMD)
+                .foregroundColor(color)
         }
     }
     
-    private var isConnectable: Bool {
-        context.viewState.connectablePlatforms.contains(row.platform)
-    }
-    
-    private func actionButton(_ title: String, action: WitlyPlatformsViewAction) -> some View {
-        Button(title) { context.send(viewAction: action) }
-            .buttonStyle(.compound(.secondary, size: .medium))
-            .accessibilityIdentifier("witlyPlatformAction.\(row.platform.name)")
-    }
-    
-    private var syncDescription: String {
-        switch row.removal {
-        case .removing: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemoving
-        case .queued: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemovalQueued
-        case .failed: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemovalFailed
-        case .removed, .idle:
-            if !isConnectable, row.status.allowsConnect {
-                return UntranslatedL10n.screenWitlyPlatformsDescriptionConnectUnavailable(row.platform.name)
-            }
-            switch row.status {
-            case .checking: return UntranslatedL10n.screenWitlyPlatformsDescriptionChecking
-            case .notConfigured, .readyToLink: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnect(row.platform.name)
-            case .settingUp: return UntranslatedL10n.screenWitlyPlatformsDescriptionSettingUp
-            case .needsAttention: return UntranslatedL10n.screenWitlyPlatformsDescriptionNeedsAttention
-            case .connected: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnected
-            case .connectedImportingHistory: return UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting
-            case .disconnected: return UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect(row.platform.name)
-            case .interrupted: return UntranslatedL10n.screenWitlyPlatformsDescriptionInterrupted
-            case .removing: return UntranslatedL10n.screenWitlyPlatformsDescriptionRemoving
-            case .unknown: return UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
-            }
+    private var color: Color {
+        switch presentation.tone {
+        case .positive: .compound.textSuccessPrimary
+        case .warning: .witlyWarningText
+        case .critical: .compound.textCriticalPrimary
+        case .neutral, .progress: .compound.textSecondary
         }
     }
-    
-    private var subtitle: String {
-        switch row.removal {
-        case .removing: return "Removing…"
-        case .queued: return "Removal in progress. Check again soon."
-        case .failed: return "Couldn't remove \(row.platform.name). Try again."
-        case .removed: return "Removed"
-        case .idle:
-            switch row.status {
-            case .checking: return "Checking…"
-            case .notConfigured, .readyToLink: return "Not connected"
-            case .settingUp: return "Setting up…"
-            case .needsAttention: return "Setup didn't finish. Try again later."
-            case .connected: return "Connected"
-            case .connectedImportingHistory: return UntranslatedL10n.screenWitlyPlatformsSubtitleConnectedImporting
-            case .disconnected: return "Disconnected"
-            case .interrupted: return "Connection interrupted. Reconnecting…"
-            case .removing: return "Removing…"
-            case .unknown: return "Status unavailable right now"
-            }
-        }
-    }
-    
-    private var subtitleColor: Color {
-        row.removal == .failed ? .compound.textCriticalPrimary : .compound.textSecondary
-    }
+}
+
+private extension Color {
+    /// Compound has no warning text token; these are the design's amber for light and dark.
+    static let witlyWarningText = Color(UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.965, green: 0.569, blue: 0.239, alpha: 1)
+            : UIColor(red: 0.639, green: 0.294, blue: 0, alpha: 1)
+    })
 }
 
 // MARK: - Previews
@@ -210,51 +379,50 @@ private nonisolated struct PreviewService: WitlyPlatformsService {
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
         .completed
     }
+    
+    func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
+        WitlyBridgeLogins(logins: [])
+    }
 }
 
 struct WitlyPlatformsScreen_Previews: PreviewProvider, TestablePreview {
-    static let mixedViewModel = WitlyPlatformsViewModel(service: PreviewService(),
-                                                        initialState: .init(rows: [.init(platform: .whatsapp, status: .connected),
-                                                                                   .init(platform: .instagram, status: .disconnected)]))
-    static let unavailableViewModel = WitlyPlatformsViewModel(service: PreviewService(),
-                                                              initialState: .init(rows: [.init(platform: .whatsapp, status: .unknown),
-                                                                                         .init(platform: .instagram, status: .notConfigured)]))
-    static let queuedViewModel = WitlyPlatformsViewModel(service: PreviewService(),
-                                                         initialState: .init(rows: [.init(platform: .whatsapp, status: .connected, removal: .queued),
-                                                                                    .init(platform: .instagram, status: .connected)]))
-    static let slackImportingViewModel = WitlyPlatformsViewModel(service: PreviewService(),
-                                                                 isSlackLoginEnabled: true,
-                                                                 initialState: .init(rows: [.init(platform: .whatsapp, status: .connected),
-                                                                                            .init(platform: .instagram, status: .notConfigured),
-                                                                                            .init(platform: .slack, status: .connectedImportingHistory)]))
-    static let slackFlagOffViewModel = WitlyPlatformsViewModel(service: PreviewService(),
-                                                               isSlackLoginEnabled: false,
-                                                               initialState: .init(rows: [.init(platform: .slack, status: .notConfigured)]))
+    static let mixedViewModel = makeViewModel([.init(platform: .whatsapp, status: .connectedImportingHistory),
+                                               .init(platform: .instagram, status: .disconnected),
+                                               .init(platform: .slack, status: .notConfigured)])
+    static let problemsViewModel = makeViewModel([.init(platform: .whatsapp, status: .interrupted),
+                                                  .init(platform: .instagram, status: .settingUp),
+                                                  .init(platform: .slack, status: .needsAttention)])
+    static let unavailableViewModel = makeViewModel([.init(platform: .whatsapp, status: .unknown),
+                                                     .init(platform: .instagram, status: .needsAttention, canRetrySetup: true),
+                                                     .init(platform: .slack, status: .connected, removal: .queued)])
+    static let detailViewModel = makeViewModel([.init(platform: .whatsapp, status: .connected)],
+                                               accounts: ["+447700900123"])
     
     static var previews: some View {
         ElementNavigationStack {
             WitlyPlatformsScreen(context: mixedViewModel.context)
         }
-        .previewDisplayName("Connected and disconnected")
+        .previewDisplayName("Connected apps")
+        
+        ElementNavigationStack {
+            WitlyPlatformsScreen(context: problemsViewModel.context)
+        }
+        .previewDisplayName("Problems")
         
         ElementNavigationStack {
             WitlyPlatformsScreen(context: unavailableViewModel.context)
         }
-        .previewDisplayName("Unavailable and not connected")
+        .previewDisplayName("Unavailable, retry and removing")
         
         ElementNavigationStack {
-            WitlyPlatformsScreen(context: queuedViewModel.context)
+            WitlyPlatformDetailScreen(platform: .whatsapp, context: detailViewModel.context)
         }
-        .previewDisplayName("Removal queued")
-        
-        ElementNavigationStack {
-            WitlyPlatformsScreen(context: slackImportingViewModel.context)
-        }
-        .previewDisplayName("Slack importing history")
-        
-        ElementNavigationStack {
-            WitlyPlatformsScreen(context: slackFlagOffViewModel.context)
-        }
-        .previewDisplayName("Slack connect unavailable")
+        .previewDisplayName("One app")
+    }
+    
+    static func makeViewModel(_ rows: [WitlyPlatformRow], accounts: [String] = []) -> WitlyPlatformsViewModel {
+        WitlyPlatformsViewModel(service: PreviewService(),
+                                isSlackLoginEnabled: true,
+                                initialState: .init(rows: rows, accounts: accounts))
     }
 }

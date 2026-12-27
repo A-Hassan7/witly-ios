@@ -7,7 +7,7 @@ import Foundation
 
 /// Mirrors the web fork's `ConnectDialog` state machine: picker → preparing → ready → phone →
 /// pairing → connected for WhatsApp; picker → preparing → login → (verification) → connected for
-/// Instagram. Messenger and Discord are shown as "coming soon".
+/// Instagram, or the Slack email sign-in.
 enum WitlyOnboardingConnectPhase: Equatable {
     case picker
     case preparing
@@ -56,6 +56,8 @@ enum WitlyConnectPlatform: Equatable {
 struct WitlyOnboardingConnectViewState: BindableState {
     var phase: WitlyOnboardingConnectPhase = .picker
     var platform: WitlyConnectPlatform = .whatsapp
+    /// Whether the picker lists Slack (its sign-in is opt-in per build).
+    var isSlackOffered = false
     var errorMessage: String?
     var diagnosticsPrompt: WitlyDiagnosticsPrompt?
     var pairingCode: String?
@@ -107,6 +109,7 @@ extension WitlyOnboardingConnectPhase {
 enum WitlyOnboardingConnectViewAction {
     case connectWhatsApp
     case connectInstagram
+    case connectSlack
     case skip
     case retryPrepare
     case confirmReady

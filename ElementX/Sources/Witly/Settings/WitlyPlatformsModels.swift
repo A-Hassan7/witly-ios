@@ -38,9 +38,13 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         }
     }
     
-    /// Whether a connected row is told apart from one that is still importing history. Only Slack reports it.
-    var reportsHistoryImport: Bool {
-        self == .slack
+    /// What names the logged-in account on the app's own page.
+    var accountLabel: String {
+        switch self {
+        case .whatsapp: "Phone number"
+        case .instagram: "Username"
+        case .slack: "Workspace"
+        }
     }
     
     /// The platforms Settings may offer Connect/Reconnect for. Slack's pilot sign-in is opt-in per build.
@@ -71,7 +75,7 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     /// A valid bridge exists but no account is linked yet: connecting must not create it again.
     case readyToLink
     case connected
-    /// Slack only: connected while the bridge is still importing history. Never means the import is done.
+    /// Connected while the bridge is still importing history. Never means the import is done.
     case connectedImportingHistory
     /// Linked before, now disconnected (signed out or credentials revoked).
     case disconnected
@@ -84,7 +88,7 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     
     /// Maps one bridge row. Health-derived states need a fresh answer (a missing flag counts as not fresh);
     /// combinations the backend never produces are `unknown` rather than interpreted.
-    init(row: WitlyBridgeRow, reportsHistoryImport: Bool = false) {
+    init(row: WitlyBridgeRow) {
         switch row.deploy {
         case .deleting:
             self = .removing
@@ -127,9 +131,9 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected):
             self = .disconnected
         case (.connected, .connected):
-            self = .connected
+            self = row.backfilling ? .connectedImportingHistory : .connected
         case (.backfilling, .connected):
-            self = reportsHistoryImport ? .connectedImportingHistory : .connected
+            self = .connectedImportingHistory
         case (.transientDisconnect, .connected):
             self = .interrupted
         default:
@@ -178,6 +182,8 @@ struct WitlyPlatformRow: Equatable, Identifiable {
     let platform: WitlyPlatform
     var status: WitlyPlatformStatus = .checking
     var removal: WitlyPlatformRemoval = .idle
+    /// The setup failed and the server shows the app was never linked, so setting it up again loses nothing.
+    var canRetrySetup = false
     
     var id: WitlyPlatform {
         platform
@@ -188,7 +194,18 @@ struct WitlyPlatformsViewState: BindableState {
     var rows = WitlyPlatform.allCases.map { WitlyPlatformRow(platform: $0) }
     /// Platforms Connect/Reconnect may start for; others show their status and removal only.
     var connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: false)
+    /// The app whose own page is open.
+    var detailPlatform: WitlyPlatform?
+    /// Who is logged in to `detailPlatform`. Held only while its page is open: never stored or logged.
+    var accounts: [String] = []
     var bindings = WitlyPlatformsViewStateBindings()
+    
+    /// Something on screen is expected to change by itself, so it's worth asking the server again.
+    var isWaitingForServer: Bool {
+        rows.contains { row in
+            row.removal == .queued || [.settingUp, .interrupted, .removing, .connectedImportingHistory].contains(row.status)
+        }
+    }
 }
 
 struct WitlyPlatformsViewStateBindings {
@@ -198,7 +215,13 @@ struct WitlyPlatformsViewStateBindings {
 
 enum WitlyPlatformsViewAction {
     case refresh
+    /// A background check while something is in progress.
+    case poll
     case connect(WitlyPlatform)
+    case retrySetup(WitlyPlatform)
+    case openDetail(WitlyPlatform)
+    case loadAccounts
+    case detailClosed
     case requestRemoval(WitlyPlatform)
     case confirmRemoval(WitlyPlatform)
     case cancelRemoval
@@ -207,4 +230,95 @@ enum WitlyPlatformsViewAction {
 enum WitlyPlatformsViewModelAction {
     /// Start the existing connect login for `platform`; `reusingExistingBridge` skips creating a bridge.
     case connect(WitlyPlatform, reusingExistingBridge: Bool)
+    /// Set a never-linked, failed bridge up again, then log in.
+    case retrySetup(WitlyPlatform)
+    case showDetail(WitlyPlatform)
+    case closeDetail
+}
+
+/// What one app's row and page say: each state once, with a button only when there is something to do.
+struct WitlyPlatformPresentation: Equatable {
+    enum Tone: Equatable {
+        case positive, warning, critical, neutral, progress
+    }
+    
+    enum Action: Equatable {
+        case connect, reconnect, retrySetup, refresh
+        
+        var title: String {
+            switch self {
+            case .connect: "Connect"
+            case .reconnect: "Reconnect"
+            case .retrySetup, .refresh: "Try again"
+            }
+        }
+        
+        func viewAction(for platform: WitlyPlatform) -> WitlyPlatformsViewAction {
+            switch self {
+            case .connect, .reconnect: .connect(platform)
+            case .retrySetup: .retrySetup(platform)
+            case .refresh: .refresh
+            }
+        }
+    }
+    
+    let status: String
+    let tone: Tone
+    var note: String?
+    var action: Action?
+    
+    init(row: WitlyPlatformRow, isConnectable: Bool) {
+        let name = row.platform.name
+        switch row.removal {
+        case .removing:
+            self.init(status: "Removing…", tone: .progress)
+        case .queued:
+            self.init(status: "Removing…", tone: .progress, note: "This can take a few minutes.")
+        case .failed:
+            self.init(status: "Couldn't remove \(name)", tone: .critical, note: "Please try again.")
+        case .removed, .idle:
+            if !isConnectable, row.status.allowsConnect {
+                self.init(status: row.status == .disconnected ? "Disconnected" : "Not connected",
+                          tone: row.status == .disconnected ? .warning : .neutral,
+                          note: UntranslatedL10n.screenWitlyPlatformsDescriptionConnectUnavailable(name))
+                return
+            }
+            switch row.status {
+            case .checking:
+                self.init(status: UntranslatedL10n.screenWitlyPlatformsDescriptionChecking, tone: .progress)
+            case .notConfigured, .readyToLink:
+                self.init(status: "Not connected", tone: .neutral, action: .connect)
+            case .settingUp:
+                self.init(status: "Setting up…", tone: .progress, note: "You can leave this screen.")
+            case .needsAttention:
+                if row.canRetrySetup, isConnectable {
+                    self.init(status: "Setup didn't finish", tone: .critical, action: .retrySetup)
+                } else {
+                    self.init(status: "Setup didn't finish", tone: .critical,
+                              note: "\(name) couldn't be set up. You can report this in Settings.")
+                }
+            case .connected:
+                self.init(status: "Connected", tone: .positive)
+            case .connectedImportingHistory:
+                self.init(status: "Connected", tone: .positive,
+                          note: UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting)
+            case .disconnected:
+                self.init(status: "Disconnected", tone: .warning, action: .reconnect)
+            case .interrupted:
+                self.init(status: "Reconnecting…", tone: .progress,
+                          note: UntranslatedL10n.screenWitlyPlatformsDescriptionInterrupted)
+            case .removing:
+                self.init(status: "Removing…", tone: .progress)
+            case .unknown:
+                self.init(status: UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown, tone: .neutral, action: .refresh)
+            }
+        }
+    }
+    
+    private init(status: String, tone: Tone, note: String? = nil, action: Action? = nil) {
+        self.status = status
+        self.tone = tone
+        self.note = note
+        self.action = action
+    }
 }

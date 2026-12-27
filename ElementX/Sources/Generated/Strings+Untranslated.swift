@@ -118,7 +118,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_header") }
   /// Confirm your identity using your sign-in method before proceeding.
   internal static var screenWitlyAccountDeletionVerifyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_message") }
-  /// You'll lose access to your Witly account, chats and settings. Your connected platforms will be removed.
+  /// You'll lose access to your Witly account, chats and settings. Your connected apps will be removed.
   internal static var screenWitlyAccountDeletionWarningBody: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_body") }
   /// Your WhatsApp and Instagram accounts are not deleted. Some operational records may be retained.
   internal static var screenWitlyAccountDeletionWarningNote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_note") }
@@ -532,7 +532,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
   /// Share diagnostics
   internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
-  /// You'll need to sign in again to use Witly on this device. Your Witly account and connected platforms remain active.
+  /// You'll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
   internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_message") }
   /// Log out of Witly?
   internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_title") }
@@ -540,47 +540,23 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device
   internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_title") }
-  /// Checking sync status…
+  /// Checking…
   internal static var screenWitlyPlatformsDescriptionChecking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_checking") }
-  /// Connect to sync your %1$@ chats.
-  internal static func screenWitlyPlatformsDescriptionConnect(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connect", String(describing: p1))
-  }
   /// Connecting %1$@ isn't available in this version yet.
   internal static func screenWitlyPlatformsDescriptionConnectUnavailable(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connect_unavailable", String(describing: p1))
   }
-  /// Chats are synced to this inbox.
-  internal static var screenWitlyPlatformsDescriptionConnected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connected") }
-  /// Syncing to this inbox. Older messages may still be importing.
+  /// Older messages are still coming in.
   internal static var screenWitlyPlatformsDescriptionConnectedImporting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connected_importing") }
-  /// Syncing is paused while the connection recovers.
+  /// New messages will arrive once it's back.
   internal static var screenWitlyPlatformsDescriptionInterrupted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_interrupted") }
-  /// Setup didn't finish. Check again to retry.
-  internal static var screenWitlyPlatformsDescriptionNeedsAttention: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_needs_attention") }
-  /// Reconnect to resume syncing your %1$@ chats.
-  internal static func screenWitlyPlatformsDescriptionReconnect(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_reconnect", String(describing: p1))
-  }
-  /// Removal didn't finish. Try again.
-  internal static var screenWitlyPlatformsDescriptionRemovalFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_removal_failed") }
-  /// Removal is in progress. Check again soon.
-  internal static var screenWitlyPlatformsDescriptionRemovalQueued: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_removal_queued") }
-  /// Removing this platform from your inbox…
-  internal static var screenWitlyPlatformsDescriptionRemoving: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_removing") }
-  /// Setting up. Check again soon.
-  internal static var screenWitlyPlatformsDescriptionSettingUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_setting_up") }
-  /// We can't confirm the sync status right now.
+  /// Reconnect to get new messages.
+  internal static var screenWitlyPlatformsDescriptionReconnect: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_reconnect") }
+  /// We can't check this right now.
   internal static var screenWitlyPlatformsDescriptionUnknown: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_unknown") }
-  /// Removing one platform will not affect the others.
-  internal static var screenWitlyPlatformsFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_footer") }
-  /// Manage the apps connected to your Witly inbox.
+  /// Chats from these apps appear in your inbox.
   internal static var screenWitlyPlatformsIntro: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_intro") }
-  /// Your platforms
-  internal static var screenWitlyPlatformsSectionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_section_title") }
-  /// Connected · Importing history
-  internal static var screenWitlyPlatformsSubtitleConnectedImporting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_subtitle_connected_importing") }
-  /// Connected platforms
+  /// Connected apps
   internal static var screenWitlyPlatformsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_title") }
   /// Mode
   internal static var screenWitlyPreferencesAppearanceMode: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_preferences_appearance_mode") }
@@ -633,7 +609,7 @@ internal nonisolated enum UntranslatedL10n {
   /// Profile
   internal static var screenWitlyProfileTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_title") }
   /// Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.
-  /// No one besides the chat members will be able to read messages. This may stop bots and connected platforms from working correctly.
+  /// No one besides the chat members will be able to read messages. This may stop bots and connected apps from working correctly.
   /// We do not recommend enabling encryption for chats that anyone can find and join.
   internal static var screenWitlySecurityEncryptionAlertDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_security_encryption_alert_description") }
   /// %1$@ (%2$@) shared this message since you were not in the chat when it was sent.
@@ -698,7 +674,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySlackErrorMfaInvalid: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_mfa_invalid") }
   /// That code didn't work. Check it and try again.
   internal static var screenWitlySlackErrorMfaRejected: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_mfa_rejected") }
-  /// Slack hasn't confirmed the connection yet. Check Connected platforms again soon.
+  /// Slack hasn't confirmed the connection yet. Check Connected apps again soon.
   internal static var screenWitlySlackErrorNotConfirmed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_not_confirmed") }
   /// Slack is limiting attempts right now. Wait a few minutes, then try again.
   internal static var screenWitlySlackErrorRateLimited: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_error_rate_limited") }

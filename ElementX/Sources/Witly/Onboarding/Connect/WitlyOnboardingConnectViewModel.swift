@@ -88,7 +88,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         self.now = now
         self.slackCooldown = slackCooldown
         self.diagnostics = diagnostics
-        super.init(initialViewState: .init(bindings: .init()))
+        super.init(initialViewState: .init(isSlackOffered: isSlackLoginEnabled, bindings: .init()))
         
         // Entered for a specific platform (Settings): skip the picker.
         if let initialPlatform {
@@ -122,6 +122,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             prepare()
         case .connectInstagram:
             state.platform = .instagram
+            prepare()
+        case .connectSlack:
+            state.platform = .slack
             prepare()
         case .retryPrepare:
             prepare()

@@ -76,7 +76,7 @@
 "screen_witly_account_deletion_verify_button" = "Verify identity";
 "screen_witly_account_deletion_verify_header" = "1. Verify it's you";
 "screen_witly_account_deletion_verify_message" = "Confirm your identity using your sign-in method before proceeding.";
-"screen_witly_account_deletion_warning_body" = "You'll lose access to your Witly account, chats and settings. Your connected platforms will be removed.";
+"screen_witly_account_deletion_warning_body" = "You'll lose access to your Witly account, chats and settings. Your connected apps will be removed.";
 "screen_witly_account_deletion_warning_note" = "Your WhatsApp and Instagram accounts are not deleted. Some operational records may be retained.";
 "screen_witly_account_deletion_warning_title" = "This action is permanent";
 "screen_witly_account_identity_email" = "Email";
@@ -104,11 +104,11 @@
 "screen_witly_diagnostics_sent_message" = "Thanks, the report was sent.";
 "screen_witly_diagnostics_sent_title" = "Diagnostics sent";
 "screen_witly_diagnostics_share" = "Share diagnostics";
-"screen_witly_logout_confirm_message" = "You'll need to sign in again to use Witly on this device. Your Witly account and connected platforms remain active.";
+"screen_witly_logout_confirm_message" = "You'll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.";
 "screen_witly_logout_confirm_title" = "Log out of Witly?";
 "screen_witly_logout_unconfirmed_message" = "We couldn't confirm the sign-out with Witly's servers.";
 "screen_witly_logout_unconfirmed_title" = "Signed out on this device";
-"screen_witly_security_encryption_alert_description" = "Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.\nNo one besides the chat members will be able to read messages. This may stop bots and connected platforms from working correctly.\nWe do not recommend enabling encryption for chats that anyone can find and join.";
+"screen_witly_security_encryption_alert_description" = "Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.\nNo one besides the chat members will be able to read messages. This may stop bots and connected apps from working correctly.\nWe do not recommend enabling encryption for chats that anyone can find and join.";
 "screen_witly_security_key_forwarded_known_profile" = "%1$@ (%2$@) shared this message since you were not in the chat when it was sent.";
 "screen_witly_security_key_forwarded_unknown_profile" = "%1$@ shared this message since you were not in the chat when it was sent.";
 "screen_witly_security_title" = "Security and recovery";
@@ -138,7 +138,7 @@
 "screen_witly_slack_error_interrupted" = "This sign-in was interrupted. Start over to continue.";
 "screen_witly_slack_error_mfa_invalid" = "Enter the 6-digit code.";
 "screen_witly_slack_error_mfa_rejected" = "That code didn't work. Check it and try again.";
-"screen_witly_slack_error_not_confirmed" = "Slack hasn't confirmed the connection yet. Check Connected platforms again soon.";
+"screen_witly_slack_error_not_confirmed" = "Slack hasn't confirmed the connection yet. Check Connected apps again soon.";
 "screen_witly_slack_error_rate_limited" = "Slack is limiting attempts right now. Wait a few minutes, then try again.";
 "screen_witly_slack_error_setup" = "Couldn't set up the Slack connection. Please try again.";
 "screen_witly_slack_error_too_many_attempts" = "Too many incorrect codes. Start over to get a new code.";
@@ -155,27 +155,17 @@
 "screen_witly_slack_unavailable_title" = "Slack sign-in isn't available";
 "screen_witly_slack_workspace_message" = "Pick the Slack workspace to connect.";
 "screen_witly_slack_workspace_title" = "Choose a workspace";
-"screen_witly_platforms_description_checking" = "Checking sync status…";
+"screen_witly_platforms_description_checking" = "Checking…";
 /* Localazy: change %1$@ -> %1$s */
-"screen_witly_platforms_description_connect" = "Connect to sync your %1$@ chats.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_description_connect_unavailable" = "Connecting %1$@ isn't available in this version yet.";
-"screen_witly_platforms_description_connected" = "Chats are synced to this inbox.";
-"screen_witly_platforms_description_connected_importing" = "Syncing to this inbox. Older messages may still be importing.";
-"screen_witly_platforms_description_interrupted" = "Syncing is paused while the connection recovers.";
-"screen_witly_platforms_description_needs_attention" = "Setup didn't finish. Check again to retry.";
+"screen_witly_platforms_description_connected_importing" = "Older messages are still coming in.";
+"screen_witly_platforms_description_interrupted" = "New messages will arrive once it's back.";
 /* Localazy: change %1$@ -> %1$s */
-"screen_witly_platforms_description_reconnect" = "Reconnect to resume syncing your %1$@ chats.";
-"screen_witly_platforms_description_removal_failed" = "Removal didn't finish. Try again.";
-"screen_witly_platforms_description_removal_queued" = "Removal is in progress. Check again soon.";
-"screen_witly_platforms_description_removing" = "Removing this platform from your inbox…";
-"screen_witly_platforms_description_setting_up" = "Setting up. Check again soon.";
-"screen_witly_platforms_description_unknown" = "We can't confirm the sync status right now.";
-"screen_witly_platforms_footer" = "Removing one platform will not affect the others.";
-"screen_witly_platforms_intro" = "Manage the apps connected to your Witly inbox.";
-"screen_witly_platforms_section_title" = "Your platforms";
-"screen_witly_platforms_subtitle_connected_importing" = "Connected · Importing history";
-"screen_witly_platforms_title" = "Connected platforms";
+"screen_witly_platforms_description_reconnect" = "Reconnect to get new messages.";
+"screen_witly_platforms_description_unknown" = "We can't check this right now.";
+"screen_witly_platforms_intro" = "Chats from these apps appear in your inbox.";
+"screen_witly_platforms_title" = "Connected apps";
 "screen_witly_preferences_appearance_mode_footer" = "System follows your device’s light or dark appearance.";
 "screen_witly_preferences_appearance_preview_incoming" = "Are you free later?";
 "screen_witly_preferences_appearance_preview_outgoing" = "Yes, see you then.";
