@@ -447,3 +447,11 @@
 "screen_witly_knows_people_count" = "%1$d people";
 "screen_witly_knows_talk_most" = "You talk most with";
 "screen_witly_knows_also_here" = "Also here";
+/* On a line the user hasn't seen before. */
+"screen_witly_knows_new" = "New";
+/* Above the cards that were used. */
+"screen_witly_knows_trace_introduction" = "Witly used the messages in this chat, and:";
+"screen_witly_knows_trace_only_chat" = "Witly only used the messages in this chat.";
+/* The name of a person or group. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_from_chat" = "From your chat with %1$@";
+"screen_witly_knows_trace_footer" = "Something wrong? Open the card to change it.";

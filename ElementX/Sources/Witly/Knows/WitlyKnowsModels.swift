@@ -16,6 +16,8 @@ nonisolated enum WitlyKnowsSubject: Hashable, Sendable {
 nonisolated enum WitlyKnowsDestination: Hashable, Sendable {
     case list
     case card(WitlyKnowsSubject)
+    /// "Why these replies?"
+    case trace(WitlyKnowsTraceSubject)
 }
 
 /// One thing Witly knows.

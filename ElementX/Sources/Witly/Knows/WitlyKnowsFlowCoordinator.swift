@@ -13,16 +13,25 @@ import SwiftUI
 final class WitlyKnows {
     let lock: WitlyKnowsLock
     let loader: WitlyKnowsLoader
+    let seen: WitlyKnowsSeen
     
-    init(lock: WitlyKnowsLock, loader: WitlyKnowsLoader) {
+    init(lock: WitlyKnowsLock, loader: WitlyKnowsLoader, seen: WitlyKnowsSeen = .init()) {
         self.lock = lock
         self.loader = loader
+        self.seen = seen
         lock.onClose = { [weak loader] in loader?.forget() }
     }
     
     convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
         self.init(lock: WitlyKnowsLock(appLockService: appLockService),
-                  loader: WitlyKnowsLoader(service: WitlyContextService(), directory: WitlyKnowsDirectory(clientProxy: clientProxy)))
+                  loader: WitlyKnowsLoader(service: WitlyContextService(), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
+                  seen: WitlyKnowsSeen(clientProxy: clientProxy))
+    }
+    
+    /// Whether a chat's card has a line the user hasn't seen. This shows outside the lock, so it says nothing else.
+    func hasNews(in roomID: String) async -> Bool {
+        guard let newest = try? await loader.newestDate(in: roomID) else { return false }
+        return await newest > seen.date(for: .chat(roomID: roomID)) ?? .distantPast
     }
 }
 
@@ -97,9 +106,13 @@ final class WitlyKnowsFlowCoordinator {
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsListScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                           onOpen: onOpen, onClose: onClose))
         case .card(let subject):
-            let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
+            let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader, seen: knows.seen)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                           onOpen: onOpen, onClose: onClose))
+        case .trace(let subject):
+            let model = WitlyKnowsTraceModel(subject: subject, loader: knows.loader)
+            return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,
+                                                                           onOpen: onOpen, onClose: onClose))
         }
     }
     

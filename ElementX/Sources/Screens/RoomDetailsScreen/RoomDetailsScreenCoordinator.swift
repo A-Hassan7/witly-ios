@@ -17,6 +17,7 @@ struct RoomDetailsScreenCoordinatorParameters {
     let userIndicatorController: UserIndicatorControllerProtocol
     let notificationSettings: NotificationSettingsProxyProtocol
     let attributedStringBuilder: AttributedStringBuilderProtocol
+    var witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
 }
 
 enum RoomDetailsScreenCoordinatorAction {
@@ -42,6 +43,7 @@ enum RoomDetailsScreenCoordinatorAction {
 final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
     private var viewModel: RoomDetailsScreenViewModelProtocol
     private let isSpace: Bool
+    private let witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
     
     private let actionsSubject: PassthroughSubject<RoomDetailsScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -52,6 +54,7 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: RoomDetailsScreenCoordinatorParameters) {
         isSpace = parameters.roomProxy.infoPublisher.value.isSpace
+        witlyHasKnowsNews = parameters.witlyHasKnowsNews
         viewModel = RoomDetailsScreenViewModel(roomProxy: parameters.roomProxy,
                                                userSession: parameters.userSession,
                                                appHooks: parameters.appHooks,
@@ -116,7 +119,7 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
         if isSpace {
             AnyView(SpaceSettingsScreen(context: viewModel.context))
         } else {
-            AnyView(RoomDetailsScreen(context: viewModel.context))
+            AnyView(RoomDetailsScreen(context: viewModel.context, witlyHasKnowsNews: witlyHasKnowsNews))
         }
     }
 }

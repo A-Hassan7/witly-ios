@@ -16,14 +16,24 @@ enum WitlyKnowsA11yIdentifiers {
 
 /// The row in Settings and in a chat's info. It shows nothing from behind the lock.
 struct WitlyKnowsRow: View {
+    /// Whether to show the dot. Asked every time the row appears, so that it goes once the user has looked.
+    var hasNews: (() async -> Bool)?
     let action: () -> Void
+    
+    @State private var isNew = false
     
     var body: some View {
         ListRow(label: .default(title: UntranslatedL10n.screenWitlyKnowsTitle, systemIcon: .sparkles),
-                details: .icon(CompoundIcon(\.lock, size: .small, relativeTo: .compound.bodyLG)
-                    .foregroundStyle(.compound.iconTertiary)
-                    .accessibilityHidden(true)),
+                details: .icon(HStack(spacing: 10) {
+                    if isNew {
+                        WitlyKnowsNewDot()
+                    }
+                    CompoundIcon(\.lock, size: .small, relativeTo: .compound.bodyLG)
+                        .foregroundStyle(.compound.iconTertiary)
+                        .accessibilityHidden(true)
+                }),
                 kind: .navigationLink(action: action))
+            .task { isNew = await hasNews?() ?? false }
     }
 }
 
@@ -210,6 +220,7 @@ struct WitlyKnowsYouAvatar: View {
 struct WitlyKnowsSubjectRow<Avatar: View>: View {
     let title: String
     let subtitle: String
+    var subtitleLineLimit: Int? = 2
     let action: () -> Void
     @ViewBuilder let avatar: () -> Avatar
     
@@ -225,7 +236,7 @@ struct WitlyKnowsSubjectRow<Avatar: View>: View {
                         Text(subtitle)
                             .font(.compound.bodyMD)
                             .foregroundStyle(.compound.textSecondary)
-                            .lineLimit(2)
+                            .lineLimit(subtitleLineLimit)
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -255,9 +266,10 @@ struct WitlyKnowsEntryRow: View {
     }
 }
 
-/// One line of a card, with a mark when Witly only guessed it.
+/// One line of a card, with a mark when Witly only guessed it and when it is new.
 struct WitlyKnowsLineRow: View {
     let line: WitlyKnowsLine
+    var isNew = false
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -270,9 +282,13 @@ struct WitlyKnowsLineRow: View {
                 if line.isGuess {
                     guessMark
                 }
+                if isNew {
+                    WitlyKnowsNewMark()
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(ListRowPadding.insets)
+            .witlyKnowsNewTint(isNew)
             .accessibilityElement(children: .combine)
         })
     }

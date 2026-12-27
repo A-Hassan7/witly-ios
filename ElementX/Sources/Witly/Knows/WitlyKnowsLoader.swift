@@ -15,7 +15,7 @@ final class WitlyKnowsLoader {
     /// Loose ends that Witly may have wrong. They are not shown.
     private static let hiddenSections: Set = ["open"]
     
-    private let service: WitlyContextServiceProtocol
+    let service: WitlyContextServiceProtocol
     private let directory: WitlyKnowsDirectoryProtocol
     private var briefs: [String: WitlyContextSections] = [:]
     
@@ -68,6 +68,11 @@ final class WitlyKnowsLoader {
                          .sorted { $0.localizedStandardCompare($1) == .orderedAscending })
     }
     
+    /// The date of the newest line on a chat's card. The lines themselves are not kept, as this also runs outside the lock.
+    func newestDate(in roomID: String) async throws -> Date? {
+        try await Self.lines(of: service.brief(roomID: roomID)).compactMap(\.lastSeen).max()
+    }
+    
     /// Called when the lock closes.
     func forget() {
         briefs = [:]
@@ -92,7 +97,7 @@ final class WitlyKnowsLoader {
     }
     
     /// Every row of a note is a line.
-    private static func ownLines(of note: WitlyContextNote?) -> [WitlyKnowsLine] {
+    static func ownLines(of note: WitlyContextNote?) -> [WitlyKnowsLine] {
         guard let note else { return [] }
         return note.text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -101,9 +106,10 @@ final class WitlyKnowsLoader {
             .map { .init(id: "\(note.kind.rawValue)-\($0)", text: $1, origin: .own) }
     }
     
-    private static func lines(of sections: WitlyContextSections?) -> [WitlyKnowsLine] {
+    static func lines(of sections: WitlyContextSections?,
+                      isIncluded: (_ section: String) -> Bool = { !hiddenSections.contains($0) }) -> [WitlyKnowsLine] {
         (sections?.sections ?? [:])
-            .filter { !hiddenSections.contains($0.key) }
+            .filter { isIncluded($0.key) }
             // The order of a dictionary changes, that of lines from the same day shouldn't.
             .sorted { $0.key < $1.key }
             .flatMap { name, lines in
@@ -159,7 +165,8 @@ final class WitlyKnowsLoader {
     }
 }
 
-private extension WitlyKnowsLine {
+extension WitlyKnowsLine {
+    /// When the newest message behind it was sent.
     var lastSeen: Date? {
         guard case .witly(_, _, let lastSeen) = origin else { return nil }
         return lastSeen

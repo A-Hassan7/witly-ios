@@ -22,17 +22,22 @@ final class WitlyKnowsCardModel {
     /// The sections that show every line.
     private(set) var expandedSections: Set<Section> = []
     
-    private static let shortSectionCount = 5
+    static let shortSectionCount = 5
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
+    @ObservationIgnored private let seen: WitlyKnowsSeen?
+    /// How far the user had seen the card when it opened. The marks stay while they look at it.
+    private var seenBefore: Date?
     
     var name: String {
         chat?.name ?? L10n.commonYou
     }
     
-    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader) {
+    /// Without `seen` nothing is marked as new.
+    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, seen: WitlyKnowsSeen? = nil) {
         self.subject = subject
         self.loader = loader
+        self.seen = seen
         chat = switch subject {
         case .you: nil
         // Without a summary it isn't in the inbox, so there is no better name for it.
@@ -41,7 +46,14 @@ final class WitlyKnowsCardModel {
     }
     
     func load() async {
+        if let seen, seenBefore == nil {
+            seenBefore = await seen.date(for: subject) ?? .distantPast
+        }
         state = await state.updated { try await loader.card(for: subject) }
+        if let seen, let card = state.value {
+            // Not part of this task, which ends when the user leaves the card.
+            Task { await seen.save(card.about.compactMap(\.lastSeen).max(), for: subject) }
+        }
         if let chat, chat.isGroup, state.value != nil {
             people = await (try? loader.people(in: chat.id)) ?? people
         }
@@ -75,6 +87,11 @@ final class WitlyKnowsCardModel {
     func lines(in section: Section) -> [WitlyKnowsLine] {
         let lines = allLines(in: section)
         return expandedSections.contains(section) ? lines : Array(lines.prefix(Self.shortSectionCount))
+    }
+    
+    func isNew(_ line: WitlyKnowsLine) -> Bool {
+        guard let seenBefore, let lastSeen = line.lastSeen else { return false }
+        return lastSeen > seenBefore
     }
     
     /// "Show all 23" or "Show fewer", when there are more lines than fit.
@@ -195,7 +212,7 @@ struct WitlyKnowsCardScreen: View {
         if !lines.isEmpty {
             Section {
                 ForEach(lines) { line in
-                    WitlyKnowsLineRow(line: line)
+                    WitlyKnowsLineRow(line: line, isNew: model.isNew(line))
                 }
                 if let title = model.moreTitle(for: section) {
                     WitlyKnowsMoreRow(title: title) {

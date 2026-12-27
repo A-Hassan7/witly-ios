@@ -105,7 +105,7 @@ struct WitlyPanelSuggestionsView: View {
                     WitlyPillButton(title: UntranslatedL10n.screenWitlySuggestionsRegenerate, icon: \.restart, action: viewModel.regenerate)
                     Spacer()
                     WitlyKnowsInfoButton {
-                        viewModel.assistant.openKnows(.card(.chat(roomID: viewModel.roomID)))
+                        viewModel.assistant.openKnows(.trace(.replies(roomID: viewModel.roomID)))
                     }
                 }
                 .padding(.top, 4)
