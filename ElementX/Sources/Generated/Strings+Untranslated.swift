@@ -554,7 +554,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static func screenWitlyPlatformsDescriptionConnectUnavailable(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connect_unavailable", String(describing: p1))
   }
-  /// Older messages are still coming in.
+  /// Bringing in your chats…
   internal static var screenWitlyPlatformsDescriptionConnectedImporting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_connected_importing") }
   /// New messages will arrive once it's back.
   internal static var screenWitlyPlatformsDescriptionInterrupted: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_interrupted") }
@@ -764,6 +764,12 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySuggestionsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_title") }
   /// Undo
   internal static var screenWitlySuggestionsUndo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_suggestions_undo") }
+  /// This takes a few minutes. You can carry on while it finishes.
+  internal static var screenWitlySyncingConnectedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_syncing_connected_message") }
+  /// This takes a few minutes
+  internal static var screenWitlySyncingDuration: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_syncing_duration") }
+  /// Older chats are still arriving.
+  internal static var screenWitlySyncingOlderChats: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_syncing_older_chats") }
   /// Clear all data currently stored on this device?
   /// Sign in again to access your account data and messages.
   internal static var softLogoutClearDataDialogContent: String { return UntranslatedL10n.tr("Untranslated", "soft_logout_clear_data_dialog_content") }

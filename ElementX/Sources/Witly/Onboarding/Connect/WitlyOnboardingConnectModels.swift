@@ -44,6 +44,14 @@ enum WitlyConnectPlatform: Equatable {
     case instagram
     case slack
     
+    var settingsPlatform: WitlyPlatform {
+        switch self {
+        case .whatsapp: .whatsapp
+        case .instagram: .instagram
+        case .slack: .slack
+        }
+    }
+    
     var name: String {
         switch self {
         case .whatsapp: "WhatsApp"

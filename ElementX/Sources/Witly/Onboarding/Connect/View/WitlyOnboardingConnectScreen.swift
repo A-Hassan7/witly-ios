@@ -802,7 +802,17 @@ struct WitlyOnboardingConnectScreen: View {
                     .font(.compound.headingMDBold)
                     .foregroundColor(.compound.textPrimary)
                     .multilineTextAlignment(.center)
-                Text("Your chats are on their way in. It can take a moment for everything to show up.")
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                        .accessibilityHidden(true)
+                    Text(UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting)
+                        .font(.compound.bodyLGSemibold)
+                        .foregroundColor(.compound.textPrimary)
+                        .multilineTextAlignment(.center)
+                }
+                .padding(.top, 8)
+                Text(UntranslatedL10n.screenWitlySyncingConnectedMessage)
                     .font(.compound.bodyMD)
                     .foregroundColor(.compound.textSecondary)
                     .multilineTextAlignment(.center)

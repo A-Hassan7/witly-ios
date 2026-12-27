@@ -27,6 +27,7 @@ protocol WitlyPlatformsViewModelProtocol {
 /// scoped to one platform; a load or a removal never changes another platform's row.
 final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatformsViewModelProtocol {
     private let service: any WitlyPlatformsService
+    private let recentConnections: WitlyRecentConnections
     /// Bumped by every load so only the newest load may write its result.
     private var loadGeneration = 0
     /// Ordering clock for local events (removal start/answer, connect hand-off). A load that started before
@@ -45,8 +46,10 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     
     init(service: any WitlyPlatformsService,
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
-         initialState: WitlyPlatformsViewState = .init()) {
+         initialState: WitlyPlatformsViewState = .init(),
+         recentConnections: WitlyRecentConnections = .init()) {
         self.service = service
+        self.recentConnections = recentConnections
         var initialState = initialState
         initialState.connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         super.init(initialViewState: initialState)
@@ -106,6 +109,8 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             list = nil
         }
         guard generation == loadGeneration else { return }
+        // One missed background check mustn't end the checking, or the spinner would never finish.
+        guard list != nil || !isQuiet else { return }
         
         let statuses = list?.statuses()
         let retryable = list?.retryableSetupPlatforms() ?? []
@@ -113,7 +118,8 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             let platform = state.rows[index].platform
             guard state.rows[index].removal != .removing, (lastEvent[platform] ?? 0) <= startedAt else { continue }
             state.rows[index].canRetrySetup = retryable.contains(platform) && !previouslyConnected.contains(platform)
-            apply(statuses?[platform] ?? .unknown, toRowAt: index)
+            let status = statuses?[platform].map { recentConnections.apply(to: $0, of: platform) }
+            apply(status ?? .unknown, toRowAt: index)
         }
     }
     
@@ -122,6 +128,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     func remove(_ platform: WitlyPlatform) async {
         guard canRemove(platform) else { return }
         recordEvent(for: platform)
+        recentConnections.forget(platform)
         update(platform) { $0.removal = .removing }
         
         do {

@@ -212,6 +212,22 @@ struct WitlyInstagramConnectViewModelTests {
     }
     
     @Test
+    func aFinishedLoginIsRememberedAsJustConnected() async {
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
+                               submits: [.success(completeStep)])
+        let recent = WitlyRecentConnections()
+        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
+                                                        instagramLogin: WitlyInstagramLogin(api: api), recentConnections: recent)
+        #expect(recent.apply(to: .connected, of: .instagram) == .connected)
+        
+        await logIn(viewModel)
+        await waitFor(viewModel) { viewModel.state.phase == .connected }
+        
+        #expect(viewModel.state.phase == .connected)
+        #expect(recent.apply(to: .connected, of: .instagram) == .connectedImportingHistory)
+    }
+    
+    @Test
     func selectingInstagramGoesStraightToTheLoginForm() async {
         let viewModel = makeViewModel(FakeLoginAPI(flows: [], starts: [:]))
         viewModel.process(viewAction: .connectInstagram)

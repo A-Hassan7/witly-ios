@@ -169,7 +169,10 @@
 /* Localazy: change %1$@ -> %1$s */
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_description_connect_unavailable" = "Connecting %1$@ isn't available in this version yet.";
-"screen_witly_platforms_description_connected_importing" = "Older messages are still coming in.";
+"screen_witly_platforms_description_connected_importing" = "Bringing in your chats…";
+"screen_witly_syncing_duration" = "This takes a few minutes";
+"screen_witly_syncing_older_chats" = "Older chats are still arriving.";
+"screen_witly_syncing_connected_message" = "This takes a few minutes. You can carry on while it finishes.";
 "screen_witly_platforms_description_interrupted" = "New messages will arrive once it's back.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_description_reconnect" = "Reconnect to get new messages.";

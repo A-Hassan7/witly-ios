@@ -41,7 +41,8 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
                                                     prepareSlackBridge: parameters.prepareSlackBridge,
                                                     instagramLogin: parameters.instagramLogin,
                                                     diagnostics: parameters.diagnostics,
-                                                    initialPlatform: parameters.initialPlatform)
+                                                    initialPlatform: parameters.initialPlatform,
+                                                    recentConnections: .shared)
     }
     
     func start() {

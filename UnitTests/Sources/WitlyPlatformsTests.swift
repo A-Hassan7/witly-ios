@@ -695,7 +695,7 @@ struct WitlyPlatformsTests {
         for status in [WitlyPlatformStatus.checking, .settingUp, .connected, .connectedImportingHistory, .interrupted, .removing] {
             #expect(presentation(status).action == nil)
         }
-        #expect(presentation(.connectedImportingHistory).note == "Older messages are still coming in.")
+        #expect(presentation(.connectedImportingHistory).note == UntranslatedL10n.screenWitlySyncingDuration)
     }
     
     @Test
@@ -742,6 +742,67 @@ struct WitlyPlatformsTests {
     }
     
     // MARK: - Helpers
+    
+    // MARK: - Just connected
+    
+    @Test
+    func aJustConnectedAppReadsAsSyncingForTwoMinutes() {
+        var now = Date(timeIntervalSince1970: 0)
+        let recent = WitlyRecentConnections { now }
+        recent.record(.whatsapp)
+        
+        for status in [WitlyPlatformStatus.connected, .readyToLink, .unknown] {
+            #expect(recent.apply(to: status, of: .whatsapp) == .connectedImportingHistory)
+        }
+        #expect(recent.apply(to: .connected, of: .instagram) == .connected)
+        
+        now = now.addingTimeInterval(WitlyRecentConnections.syncingWindow - 1)
+        #expect(recent.apply(to: .connected, of: .whatsapp) == .connectedImportingHistory)
+        now = now.addingTimeInterval(1)
+        #expect(recent.apply(to: .connected, of: .whatsapp) == .connected)
+    }
+    
+    @Test
+    func aProblemReportedByTheServerIsNeverHiddenBySyncing() {
+        let recent = WitlyRecentConnections()
+        recent.record(.whatsapp)
+        
+        for status in [WitlyPlatformStatus.disconnected, .interrupted, .needsAttention, .removing, .notConfigured, .settingUp] {
+            #expect(recent.apply(to: status, of: .whatsapp) == status)
+        }
+        recent.forget(.whatsapp)
+        #expect(recent.apply(to: .connected, of: .whatsapp) == .connected)
+    }
+    
+    @Test
+    func theListKeepsCheckingAndStopsSpinningWhenTheWindowEnds() async {
+        var now = Date(timeIntervalSince1970: 0)
+        let recent = WitlyRecentConnections { now }
+        recent.record(.whatsapp)
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp")))])
+        let viewModel = WitlyPlatformsViewModel(service: service, recentConnections: recent)
+        
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .connectedImportingHistory)
+        #expect(viewModel.context.viewState.isWaitingForServer)
+        
+        now = now.addingTimeInterval(WitlyRecentConnections.syncingWindow)
+        await viewModel.refresh(isQuiet: true)
+        #expect(status(.whatsapp, in: viewModel) == .connected)
+        #expect(!viewModel.context.viewState.isWaitingForServer)
+    }
+    
+    @Test
+    func aMissedBackgroundCheckKeepsSyncingOnScreen() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", remote: "BACKFILLING"))),
+                                              .init(result: .failure(Outage()))])
+        
+        await viewModel.refresh()
+        await viewModel.refresh(isQuiet: true)
+        
+        #expect(status(.whatsapp, in: viewModel) == .connectedImportingHistory)
+        #expect(viewModel.context.viewState.isWaitingForServer)
+    }
     
     private func makeViewModel(loads: [FakePlatformsService.Load], isSlackLoginEnabled: Bool = false) -> WitlyPlatformsViewModel {
         WitlyPlatformsViewModel(service: FakePlatformsService(loads: loads), isSlackLoginEnabled: isSlackLoginEnabled)

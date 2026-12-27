@@ -28,7 +28,7 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     }
     
     init(service: any WitlyPlatformsService) {
-        viewModel = WitlyPlatformsViewModel(service: service)
+        viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
     
     func start() {

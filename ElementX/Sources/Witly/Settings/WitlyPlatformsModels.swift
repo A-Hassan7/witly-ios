@@ -162,6 +162,39 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
     }
 }
 
+/// Which apps were just connected on this phone, so they read as still syncing even before the backend says so.
+/// Kept in memory only: it is forgotten when the app closes.
+final class WitlyRecentConnections {
+    static let shared = WitlyRecentConnections()
+    /// How long after connecting an app is shown as syncing, whatever the backend says about importing.
+    static let syncingWindow: TimeInterval = 120
+    
+    private var connectedAt: [WitlyPlatform: Date] = [:]
+    private let now: () -> Date
+    
+    init(now: @escaping () -> Date = Date.init) {
+        self.now = now
+    }
+    
+    func record(_ platform: WitlyPlatform) {
+        connectedAt[platform] = now()
+    }
+    
+    func forget(_ platform: WitlyPlatform) {
+        connectedAt[platform] = nil
+    }
+    
+    /// Only replaces answers that can merely be lagging behind a login that just succeeded. A sign-out,
+    /// failure or removal the server reports is always shown.
+    func apply(to status: WitlyPlatformStatus, of platform: WitlyPlatform) -> WitlyPlatformStatus {
+        guard let date = connectedAt[platform], now().timeIntervalSince(date) < Self.syncingWindow else { return status }
+        return switch status {
+        case .connected, .readyToLink, .unknown: .connectedImportingHistory
+        default: status
+        }
+    }
+}
+
 /// Progress of a permanent removal, shown on the row of the platform being removed only.
 nonisolated enum WitlyPlatformRemoval: Equatable, Sendable {
     case idle
@@ -300,8 +333,8 @@ struct WitlyPlatformPresentation: Equatable {
             case .connected:
                 self.init(status: "Connected", tone: .positive)
             case .connectedImportingHistory:
-                self.init(status: "Connected", tone: .positive,
-                          note: UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting)
+                self.init(status: UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting, tone: .progress,
+                          note: UntranslatedL10n.screenWitlySyncingDuration)
             case .disconnected:
                 self.init(status: "Disconnected", tone: .warning, action: .reconnect)
             case .interrupted:
