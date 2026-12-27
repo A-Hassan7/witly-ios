@@ -175,10 +175,9 @@ Template for a new seam:
 | 2 | ElementX/Sources/Screens/RoomScreen/View/RoomScreen.swift | Mount WitlySuggestionBar in the safeAreaInset VStack, above `composer` | No AppHook reaches the room-screen composer footer | active |
 -->
 
-### Settings polish and no blocking
+### Settings polish
 
 - Settings (`SettingsScreen.swift`, seams #38–#43): Profile · Connected apps (`WitlyConnectedAppsRow`) + Account · App · Help. The Preferences page is gone; `witlyAppearance` opens Appearance directly (`SettingsScreenModels/ViewModel/Coordinator`, `SettingsFlowCoordinator`). The "Manage account & devices" row is no longer shown; the view model still loads its URL.
-- Blocking (`WitlyBlocking.isAvailable = false`, `// WITLY SEAM (blocking)`): `SettingsScreen.swift` (Blocked users row), `RoomMemberDetailsScreen.swift`, `RoomDetailsScreen.swift` (direct chats), `ReportContentScreen.swift` (Block user switch), `JoinRoomScreen.swift` (Decline and block button), `HomeScreenViewModel.swift` (decline alert offers Decline only). The decline-and-block screen is unreachable. `UnitTests/Sources/HomeScreenViewModelTests.swift` follows the switch. Set the switch to `true` to restore them all.
 
 ## New (additive) Witly modules
 

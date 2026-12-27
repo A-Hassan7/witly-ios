@@ -20,8 +20,7 @@ struct RoomMemberDetailsScreen: View {
                 verificationSection
             }
             
-            // WITLY SEAM (blocking): see PATCHES.md.
-            if WitlyBlocking.isAvailable, context.viewState.memberDetails != nil, !context.viewState.isOwnMemberDetails {
+            if context.viewState.memberDetails != nil, !context.viewState.isOwnMemberDetails {
                 blockUserSection
             }
         }

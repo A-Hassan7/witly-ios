@@ -148,22 +148,21 @@ struct SettingsScreen: View {
                     })
                     .accessibilityIdentifier(WitlyPrivacySecurityA11yIdentifiers.settingsRow)
             
-            if context.viewState.showLinkNewDeviceButton {
-                ListRow(label: .default(title: L10n.commonLinkNewDevice,
-                                        icon: \.devices),
-                        kind: .navigationLink {
-                            context.send(viewAction: .linkNewDevice)
-                        })
-            }
-            
-            // WITLY SEAM (blocking): see PATCHES.md.
-            if WitlyBlocking.isAvailable, context.viewState.showBlockedUsers {
+            if context.viewState.showBlockedUsers {
                 ListRow(label: .default(title: L10n.commonBlockedUsers,
                                         icon: \.block),
                         kind: .navigationLink {
                             context.send(viewAction: .blockedUsers)
                         })
                         .accessibilityIdentifier(A11yIdentifiers.settingsScreen.blockedUsers)
+            }
+            
+            if context.viewState.showLinkNewDeviceButton {
+                ListRow(label: .default(title: L10n.commonLinkNewDevice,
+                                        icon: \.devices),
+                        kind: .navigationLink {
+                            context.send(viewAction: .linkNewDevice)
+                        })
             }
         } header: {
             Text(UntranslatedL10n.screenWitlySettingsSectionApp)

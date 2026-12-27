@@ -272,8 +272,7 @@ struct JoinRoomScreen: View {
     
     @ViewBuilder
     var declineAndBlockButton: some View {
-        // WITLY SEAM (blocking): see PATCHES.md.
-        if WitlyBlocking.isAvailable, let inviter = context.viewState.roomDetails?.inviter {
+        if let inviter = context.viewState.roomDetails?.inviter {
             Button(L10n.screenJoinRoomDeclineAndBlockButtonTitle, role: .destructive) {
                 context.send(viewAction: .declineInviteAndBlock(userID: inviter.id))
             }

@@ -38,13 +38,6 @@ enum WitlyInbox {
     }
 }
 
-/// Blocking is not a Witly feature. This one switch hides every way to block or unblock someone; Element's
-/// screens and services stay in place, so updates from Element X stay easy and it can be turned back on.
-/// Anyone already blocked stays blocked.
-nonisolated enum WitlyBlocking {
-    static let isAvailable = false
-}
-
 /// How strongly a chat's preview text stands out in the inbox.
 enum WitlyInboxPreviewTone: Equatable {
     case read, unread, failed
