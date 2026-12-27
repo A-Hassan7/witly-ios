@@ -3,7 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Foundation
+import Compound
+import SwiftUI
 
 /// Customer-visible inbox chrome decisions (Phase 1 UX v0.5). Each flag only hides a surface; the
 /// underlying coordinators, view actions and room-list filters stay in place so they can come back.
@@ -28,6 +29,28 @@ enum WitlyInbox {
         switch filter {
         case .unreads, .favourites, .rooms: true
         case .mentions, .people, .invites, .lowPriority: false
+        }
+    }
+    
+    /// The count badge is read out with its number, which sighted users see.
+    static func unreadCountLabel(_ count: String) -> String {
+        "\(L10n.a11yNotificationsNewMessages), \(count)"
+    }
+}
+
+/// How strongly a chat's preview text stands out in the inbox.
+enum WitlyInboxPreviewTone: Equatable {
+    case read, unread, failed
+    
+    init(isUnread: Bool, hasFailed: Bool) {
+        self = hasFailed ? .failed : isUnread ? .unread : .read
+    }
+    
+    var color: Color {
+        switch self {
+        case .read: .compound.textSecondary
+        case .unread: .compound.textPrimary
+        case .failed: .compound.textCriticalPrimary
         }
     }
 }

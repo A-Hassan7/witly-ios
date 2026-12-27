@@ -14,10 +14,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenHomeTabSearch: String { return UntranslatedL10n.tr("Untranslated", "screen_home_tab_search") }
   /// Groups
   internal static var screenRoomlistFilterGroups: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_filter_groups") }
-  /// Platforms
+  /// Apps
   internal static var screenRoomlistFilterPlatforms: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_filter_platforms") }
-  /// Witly
-  internal static var screenRoomlistMainTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_main_title") }
   /// Finding your chats…
   internal static var screenRoomlistPlatformsIndexing: String { return UntranslatedL10n.tr("Untranslated", "screen_roomlist_platforms_indexing") }
   /// Some chats couldn’t be checked yet, so they may be missing.

@@ -380,10 +380,10 @@ class UserSessionScreenTests: XCTestCase {
         app.launch()
         
         XCTAssertTrue(app.buttons[A11yIdentifiers.homeScreen.roomName(firstRoomName)].waitForExistence(timeout: 10.0))
-        XCTAssertTrue(app.staticTexts["Witly"].firstMatch.waitForExistence(timeout: 5.0))
+        XCTAssertTrue(app.staticTexts["Chats"].firstMatch.waitForExistence(timeout: 5.0))
         
         // Persistent chips: Element's visible filters plus Witly's platform chip.
-        for label in ["Unread", "Favourites", "Groups", "Platforms"] {
+        for label in ["Unread", "Favourites", "Groups", "Apps"] {
             let chip = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
             XCTAssertTrue(chip.waitForExistence(timeout: 5.0), "Missing inbox chip: \(label)")
         }

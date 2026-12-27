@@ -64,6 +64,19 @@ struct WitlyInboxTests {
         #expect(!settings.fuzzyRoomListSearchEnabled)
     }
     
+    @Test
+    func onlyUnreadPreviewsStandOut() {
+        #expect(WitlyInboxPreviewTone(isUnread: true, hasFailed: false) == .unread)
+        #expect(WitlyInboxPreviewTone(isUnread: false, hasFailed: false) == .read)
+        #expect(WitlyInboxPreviewTone(isUnread: true, hasFailed: true) == .failed)
+        #expect(WitlyInboxPreviewTone(isUnread: false, hasFailed: true) == .failed)
+    }
+    
+    @Test
+    func unreadCountIsReadOut() {
+        #expect(WitlyInbox.unreadCountLabel("5") == "\(L10n.a11yNotificationsNewMessages), 5")
+    }
+    
     // The same predicate `HomeScreenContent` passes to `RoomListFiltersView`.
     private func visibleAvailable(_ state: RoomListFiltersState) -> [RoomListFilter] {
         state.availableFilters.filter(WitlyInbox.isFilterVisible)
