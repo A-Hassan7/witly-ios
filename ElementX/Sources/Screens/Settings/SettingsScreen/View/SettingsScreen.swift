@@ -44,7 +44,11 @@ struct SettingsScreen: View {
             Button {
                 context.send(viewAction: .userDetails)
             } label: {
-                HStack(spacing: 12) {
+                // Stacked at accessibility text sizes, so the name isn't broken mid-word.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     LoadableAvatarImage(url: context.viewState.userProfile.avatarURL,
                                         name: context.viewState.userProfile.displayName,
                                         contentID: context.viewState.userProfile.id,
@@ -70,10 +74,13 @@ struct SettingsScreen: View {
                     }
                     .multilineTextAlignment(.leading)
                     
-                    Spacer()
-                    
-                    ListRowAccessory.navigationLink
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Spacer()
+                        
+                        ListRowAccessory.navigationLink
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, 8)
             }

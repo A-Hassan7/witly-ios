@@ -380,15 +380,42 @@ struct WitlyConnectedAppsRow: View {
     var service: any WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
     let action: () -> Void
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var needsYou = 0
     
     var body: some View {
-        ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle, icon: \.grid),
-                details: details,
-                kind: .navigationLink(action: action))
+        row
             .accessibilityIdentifier("witlyConnectedRow")
             // Runs on every appearance, so coming back from Connected apps updates it.
             .task { needsYou = await (try? service.bridgeList())?.needsYouCount ?? 0 }
+    }
+    
+    @ViewBuilder
+    private var row: some View {
+        if dynamicTypeSize.isAccessibilitySize, needsYou > 0 {
+            // Side by side, both texts would be squeezed into narrow columns.
+            ListRow(kind: .custom {
+                Button(action: action) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(UntranslatedL10n.screenWitlyPlatformsTitle, icon: \.grid)
+                            .font(.compound.bodyLG)
+                            .foregroundColor(.compound.textPrimary)
+                        Text(Self.label(needsYou))
+                            .font(.compound.bodyMDSemibold)
+                            .foregroundColor(.witlyWarningText)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, ListRowPadding.horizontal)
+                    .padding(.vertical, 12)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            })
+        } else {
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle, icon: \.grid),
+                    details: details,
+                    kind: .navigationLink(action: action))
+        }
     }
     
     private var details: ListRowDetails<Text>? {
