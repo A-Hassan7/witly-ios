@@ -137,11 +137,14 @@ struct WitlyOnboardingConnectScreen: View {
             .padding(.top, 48)
         }
         .safeAreaInset(edge: .bottom) {
-            Button("Skip for now") {
+            Button {
                 context.send(viewAction: .skip)
+            } label: {
+                Text("Skip for now")
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.compound(.textLink))
-            .frame(minHeight: 44)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity)
             // The list scrolls behind it at large text sizes.
