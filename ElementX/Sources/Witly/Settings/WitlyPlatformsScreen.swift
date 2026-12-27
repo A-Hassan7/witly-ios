@@ -127,7 +127,9 @@ struct WitlyPlatformDetailScreen: View {
             case .connected:
                 return ("Your chats are up to date", newMessages)
             case .connectedImportingHistory:
-                return (UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting, newMessages)
+                // The status above already says what is happening.
+                return (UntranslatedL10n.screenWitlySyncingDuration,
+                        "\(UntranslatedL10n.screenWitlySyncingOlderChats) \(newMessages)")
             case .disconnected where presentation.action != nil:
                 return (nil, UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect)
             default:

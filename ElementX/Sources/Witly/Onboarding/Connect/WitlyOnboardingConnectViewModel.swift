@@ -31,6 +31,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private let now: @Sendable () -> Date
     private let slackCooldown: Duration
     private let diagnostics: WitlyDiagnosticsReporter
+    private let recentConnections: WitlyRecentConnections
     
     private var loginId: String?
     private var currentStep: LoginStep?
@@ -65,7 +66,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
          now: @escaping @Sendable () -> Date = { Date() },
          slackCooldown: Duration = .seconds(30),
          diagnostics: WitlyDiagnosticsReporter = .unavailable,
-         initialPlatform: WitlyConnectPlatform? = nil) {
+         initialPlatform: WitlyConnectPlatform? = nil,
+         recentConnections: WitlyRecentConnections = .init()) {
+        self.recentConnections = recentConnections
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
         self.api = api
@@ -369,7 +372,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             state.pairingCode = pairingCode
             state.phase = .pairing
         case "complete":
-            state.phase = .connected
+            showConnected()
         default:
             throw PairingFailure.invalidStep
         }
@@ -508,7 +511,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .complete:
             slackPrompt = nil
             clearSlackSecrets(keepEmail: false)
-            state.phase = .connected
+            showConnected()
         case .stage(let stage):
             let previousStepID = slackPrompt?.stepID
             slackPrompt = stage.prompt
@@ -787,7 +790,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             pairingTask = Task { await pollInstagramApproval(wait, generation: generation) }
         case .complete:
             clearInstagramSecrets()
-            state.phase = .connected
+            showConnected()
         case .webChallenge(let challenge):
             state.bindings.instagramPassword = ""
             state.phase = .instagramWebChallenge(challenge)
@@ -811,6 +814,12 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         if !(verifying && failure == .rejected) {
             state.phase = .instagramLogin
         }
+    }
+    
+    /// The login succeeded; the old chats are still on their way, so remember when for the status screens.
+    private func showConnected() {
+        recentConnections.record(state.platform.settingsPlatform)
+        state.phase = .connected
     }
     
     private func clearInstagramSecrets() {
