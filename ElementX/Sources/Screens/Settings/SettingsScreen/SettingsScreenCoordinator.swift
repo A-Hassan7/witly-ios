@@ -34,7 +34,7 @@ enum SettingsScreenCoordinatorAction {
     case developerOptions
     case witlyPlatforms // WITLY SEAM
     case witlyPrivacySecurity // WITLY SEAM
-    case witlyPreferences // WITLY SEAM (preferences)
+    case witlyAppearance // WITLY SEAM (appearance)
     case witlyAccountManagement // WITLY SEAM (account)
     case deactivateAccount
 }
@@ -93,8 +93,8 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.witlyPlatforms)
                 case .witlyPrivacySecurity:
                     actionsSubject.send(.witlyPrivacySecurity)
-                case .witlyPreferences:
-                    actionsSubject.send(.witlyPreferences)
+                case .witlyAppearance:
+                    actionsSubject.send(.witlyAppearance)
                 case .witlyAccountManagement:
                     actionsSubject.send(.witlyAccountManagement)
                 case .logout:

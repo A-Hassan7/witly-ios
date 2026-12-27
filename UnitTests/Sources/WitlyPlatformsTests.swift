@@ -699,6 +699,18 @@ struct WitlyPlatformsTests {
     }
     
     @Test
+    func onlyDisconnectedAndUnfinishedAppsNeedTheUser() {
+        #expect(list(bridgeJSON("whatsapp", login: "DISCONNECTED", remote: "LOGGED_OUT"),
+                     bridgeJSON("instagram", deploy: "ERROR"),
+                     bridgeJSON("slack")).needsYouCount == 2)
+        // Connected, reconnecting, stale and never set up are not counted.
+        #expect(list(bridgeJSON("whatsapp", remote: "TRANSIENT_DISCONNECT"),
+                     bridgeJSON("instagram", stale: true)).needsYouCount == 0)
+        #expect(WitlyConnectedAppsRow.label(1) == "1 needs you")
+        #expect(WitlyConnectedAppsRow.label(2) == "2 need you")
+    }
+    
+    @Test
     func firstSlackConnectPostsOnceAndNeverDeletesOrRecreates() async throws {
         let api = FakeProvisioningAPI(posts: [.init(deploy: "PROVISIONING"), .init(deploy: "READY")], statuses: [.init(deploy: "READY")])
         let controller = WitlyBridgeConnectController(api: api, pollInterval: .milliseconds(1), maxAttempts: 5)

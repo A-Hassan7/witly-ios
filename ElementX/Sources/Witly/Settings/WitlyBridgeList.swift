@@ -159,6 +159,11 @@ extension WitlyBridgeList {
         return result
     }
     
+    /// Apps that are disconnected or whose setup did not finish. Anything unknown is not counted.
+    var needsYouCount: Int {
+        statuses().values.count { $0 == .disconnected || $0 == .needsAttention }
+    }
+    
     /// Apps whose setup failed and that were never linked. Slack is never set up again from the app.
     func retryableSetupPlatforms() -> Set<WitlyPlatform> {
         let statuses = statuses()

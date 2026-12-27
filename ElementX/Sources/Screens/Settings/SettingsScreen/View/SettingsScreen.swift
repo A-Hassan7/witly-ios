@@ -11,11 +11,12 @@ import SFSafeSymbols
 import SwiftUI
 
 struct SettingsScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var context: SettingsScreenViewModel.Context
     
     var body: some View {
         Form {
-            // WITLY SEAM (settings IA): Profile / Account + Connected / Preferences group / About group.
+            // WITLY SEAM (settings IA): Profile / Connected apps + Account / App / Help.
             profileSection
             
             accountManagementSection
@@ -26,7 +27,7 @@ struct SettingsScreen: View {
         }
         .compoundList()
         .navigationTitle(L10n.commonSettings)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .toolbarVisibility(context.viewState.navigationBarVisibility, for: .navigationBar)
         .toolbar { toolbar }
         .sheet(isPresented: $context.isPresentingStatusPicker) {
@@ -43,7 +44,11 @@ struct SettingsScreen: View {
             Button {
                 context.send(viewAction: .userDetails)
             } label: {
-                HStack(spacing: 12) {
+                // Stacked at accessibility text sizes, so the name isn't broken mid-word.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                    : AnyLayout(HStackLayout(spacing: 12))
+                layout {
                     LoadableAvatarImage(url: context.viewState.userProfile.avatarURL,
                                         name: context.viewState.userProfile.displayName,
                                         contentID: context.viewState.userProfile.id,
@@ -51,20 +56,31 @@ struct SettingsScreen: View {
                                         mediaProvider: context.mediaProvider)
                         .accessibilityHidden(true)
                     
-                    HStack(spacing: 6) {
-                        Text(profileTitle)
-                        
-                        if let statusEmoji = context.viewState.userProfile.status.displayed?.emoji {
-                            Text(String(statusEmoji))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Text(profileTitle)
+                            
+                            if let statusEmoji = context.viewState.userProfile.status.displayed?.emoji {
+                                Text(String(statusEmoji))
+                            }
                         }
+                        .font(.compound.headingMD)
+                        .foregroundColor(.compound.textPrimary)
+                        
+                        Text(context.viewState.showUserStatusInput
+                            ? UntranslatedL10n.screenWitlySettingsProfileSubtitle : UntranslatedL10n.screenWitlyProfileTitle)
+                            .font(.compound.bodyMD)
+                            .foregroundColor(.compound.textSecondary)
                     }
-                    .font(.compound.headingMD)
-                    .foregroundColor(.compound.textPrimary)
+                    .multilineTextAlignment(.leading)
                     
-                    Spacer()
-                    
-                    ListRowAccessory.navigationLink
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Spacer()
+                        
+                        ListRowAccessory.navigationLink
+                    }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, 8)
             }
@@ -92,31 +108,28 @@ struct SettingsScreen: View {
     
     private var accountManagementSection: some View {
         Section {
+            WitlyConnectedAppsRow {
+                context.send(viewAction: .witlyPlatforms)
+            }
+            
             ListRow(label: .default(title: UntranslatedL10n.screenWitlyAccountTitle,
                                     icon: \.userProfile),
                     kind: .navigationLink {
                         context.send(viewAction: .witlyAccountManagement)
                     })
                     .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.settingsRow)
-            
-            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle,
-                                    icon: \.chatSolid),
-                    kind: .navigationLink {
-                        context.send(viewAction: .witlyPlatforms)
-                    })
-                    .accessibilityIdentifier("witlyConnectedRow")
         }
     }
     
     private var manageMyAppSection: some View {
         Section {
-            // WITLY SEAM (preferences): Appearance lives here, see PATCHES.md.
-            ListRow(label: .default(title: UntranslatedL10n.screenWitlyPreferencesTitle,
-                                    icon: \.settings),
+            // WITLY SEAM (appearance): see PATCHES.md.
+            ListRow(label: .default(title: L10n.commonAppearance,
+                                    icon: \.preferences),
                     kind: .navigationLink {
-                        context.send(viewAction: .witlyPreferences)
+                        context.send(viewAction: .witlyAppearance)
                     })
-                    .accessibilityIdentifier(WitlyPreferencesA11yIdentifiers.settingsRow)
+                    .accessibilityIdentifier(WitlyAppearanceA11yIdentifiers.settingsRow)
             
             ListRow(label: .default(title: L10n.screenNotificationSettingsTitle,
                                     icon: \.notifications),
@@ -135,13 +148,13 @@ struct SettingsScreen: View {
                     })
                     .accessibilityIdentifier(WitlyPrivacySecurityA11yIdentifiers.settingsRow)
             
-            if let url = context.viewState.accountProfileURL {
-                ListRow(label: .default(title: L10n.actionManageAccountAndDevices,
-                                        icon: \.userProfile),
-                        kind: .button {
-                            context.send(viewAction: .manageAccount(url: url))
+            if context.viewState.showBlockedUsers {
+                ListRow(label: .default(title: L10n.commonBlockedUsers,
+                                        icon: \.block),
+                        kind: .navigationLink {
+                            context.send(viewAction: .blockedUsers)
                         })
-                        .accessibilityIdentifier(A11yIdentifiers.settingsScreen.account)
+                        .accessibilityIdentifier(A11yIdentifiers.settingsScreen.blockedUsers)
             }
             
             if context.viewState.showLinkNewDeviceButton {
@@ -151,27 +164,14 @@ struct SettingsScreen: View {
                             context.send(viewAction: .linkNewDevice)
                         })
             }
-            
-            if context.viewState.showBlockedUsers {
-                ListRow(label: .default(title: L10n.commonBlockedUsers,
-                                        icon: \.block),
-                        kind: .navigationLink {
-                            context.send(viewAction: .blockedUsers)
-                        })
-                        .accessibilityIdentifier(A11yIdentifiers.settingsScreen.blockedUsers)
-            }
+        } header: {
+            Text(UntranslatedL10n.screenWitlySettingsSectionApp)
+                .compoundListSectionHeader()
         }
     }
     
     private var generalSection: some View {
         Section {
-            ListRow(label: .default(title: L10n.commonAbout,
-                                    icon: \.info),
-                    kind: .navigationLink {
-                        context.send(viewAction: .about)
-                    })
-                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.about)
-            
             if context.viewState.isBugReportServiceEnabled {
                 ListRow(label: .default(title: L10n.commonReportAProblem,
                                         icon: \.chatProblem),
@@ -180,6 +180,13 @@ struct SettingsScreen: View {
                         })
                         .accessibilityIdentifier(A11yIdentifiers.settingsScreen.reportBug)
             }
+            
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlySettingsAbout,
+                                    icon: \.info),
+                    kind: .navigationLink {
+                        context.send(viewAction: .about)
+                    })
+                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.about)
             
             // WITLY SEAM (developer): the only developer entry; Labs and the Advanced controls nest inside it.
             if context.viewState.showDeveloperOptions {
@@ -190,6 +197,9 @@ struct SettingsScreen: View {
                         })
                         .accessibilityIdentifier(A11yIdentifiers.settingsScreen.developerOptions)
             }
+        } header: {
+            Text(UntranslatedL10n.screenWitlySettingsSectionHelp)
+                .compoundListSectionHeader()
         } footer: {
             versionSection
         }
@@ -242,7 +252,6 @@ struct SettingsScreen_Previews: PreviewProvider, TestablePreview {
         ElementNavigationStack {
             SettingsScreen(context: viewModel.context)
         }
-        .snapshotPreferences(expect: viewModel.context.observe(\.viewState.accountProfileURL).map { $0 != nil })
         .frame(height: 1100)
         .previewLayout(.sizeThatFits)
         .previewDisplayName("Default")
@@ -250,9 +259,6 @@ struct SettingsScreen_Previews: PreviewProvider, TestablePreview {
         ElementNavigationStack {
             SettingsScreen(context: bugReportDisabledViewModel.context)
         }
-        .snapshotPreferences(expect: bugReportDisabledViewModel.context.observe(\.viewState.accountProfileURL).map {
-            $0 != nil
-        })
         .frame(height: 1050)
         .previewLayout(.sizeThatFits)
         .previewDisplayName("Bug report disabled")

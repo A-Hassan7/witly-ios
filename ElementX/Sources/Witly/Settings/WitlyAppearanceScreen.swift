@@ -6,18 +6,20 @@
 import Compound
 import SwiftUI
 
+enum WitlyAppearanceA11yIdentifiers {
+    static let settingsRow = "witly-settings-appearance"
+}
+
 struct WitlyAppearanceScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var context: WitlyAppearanceScreenViewModel.Context
     
     var body: some View {
         Form {
             Section {
-                ForEach([AppAppearance.system, .light, .dark], id: \.self) { appearance in
-                    ListRow(label: .plain(title: appearance.name),
-                            kind: .selection(isSelected: context.viewState.appearance == appearance) {
-                                context.send(viewAction: .selectAppearance(appearance))
-                            })
-                }
+                modeSwitch
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
             } header: {
                 Text(UntranslatedL10n.screenWitlyPreferencesAppearanceMode)
                     .compoundListSectionHeader()
@@ -36,18 +38,40 @@ struct WitlyAppearanceScreen: View {
             } header: {
                 Text(UntranslatedL10n.screenWitlyPreferencesAppearanceTheme)
                     .compoundListSectionHeader()
-            } footer: {
-                Text(UntranslatedL10n.screenWitlyPreferencesAppearanceThemeFooter)
-                    .compoundListSectionFooter()
             }
         }
         .compoundList()
         .navigationTitle(L10n.commonAppearance)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
+    }
+    
+    /// One three-way switch; stacked at accessibility text sizes so the words stay whole.
+    private var modeSwitch: some View {
+        let isStacked = dynamicTypeSize.isAccessibilitySize
+        let layout = isStacked ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
+            ForEach([AppAppearance.system, .light, .dark], id: \.self) { appearance in
+                let isSelected = context.viewState.appearance == appearance
+                Button {
+                    context.send(viewAction: .selectAppearance(appearance))
+                } label: {
+                    Text(appearance.name)
+                        .font(isSelected ? .compound.bodyMDSemibold : .compound.bodyMD)
+                        .foregroundColor(isSelected ? .compound.textPrimary : .compound.textSecondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(isSelected ? Color.compound.bgSubtleSecondary : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
+            }
+        }
+        .padding(4)
+        .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: 26))
     }
 }
 
-/// Two equal cards side by side; stacked when text is at an accessibility size.
+/// Two equal chat previews side by side; stacked when text is at an accessibility size.
 private struct WitlyThemeGrid: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -56,7 +80,7 @@ private struct WitlyThemeGrid: View {
     let onSelect: (WitlyColorScheme) -> Void
     
     var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 14))
         layout {
             ForEach(themes) { theme in
                 WitlyThemePreviewCard(theme: theme, isSelected: selectedThemeID == theme.id) {
@@ -64,12 +88,12 @@ private struct WitlyThemeGrid: View {
                 }
             }
         }
-        .padding(.horizontal, ListRowPadding.horizontal)
     }
 }
 
+/// The chosen card has an outline, and a tick and bold name under it: never told apart by colour alone.
 private struct WitlyThemePreviewCard: View {
-    private static let cornerRadius: CGFloat = 12
+    private static let cornerRadius: CGFloat = 24
     
     let theme: WitlyColorScheme
     let isSelected: Bool
@@ -77,18 +101,11 @@ private struct WitlyThemePreviewCard: View {
     
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 0) {
+            VStack(spacing: 14) {
                 preview
-                details
+                name
             }
-            .frame(maxWidth: .infinity)
-            .background(Color.compound.bgCanvasDefault)
-            .clipShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
-            .overlay {
-                RoundedRectangle(cornerRadius: Self.cornerRadius)
-                    .stroke(isSelected ? theme.accent : Color.compound.borderDisabled, lineWidth: isSelected ? 2 : 1)
-            }
-            .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -98,46 +115,44 @@ private struct WitlyThemePreviewCard: View {
     }
     
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            RoundedRectangle(cornerRadius: 2)
-                .fill(LinearGradient(colors: theme.gradientStops, startPoint: .leading, endPoint: .trailing))
-                .frame(width: 40, height: 4)
+        VStack(alignment: .leading, spacing: 10) {
             bubble(UntranslatedL10n.screenWitlyPreferencesAppearancePreviewIncoming, color: theme.bubbleIncoming)
             bubble(UntranslatedL10n.screenWitlyPreferencesAppearancePreviewOutgoing, color: theme.bubbleOutgoing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
+            Capsule()
+                .fill(theme.accent)
+                .frame(height: 36)
+                .padding(.top, 4)
         }
-        .padding(12)
+        .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.compound.bgSubtleSecondary)
-        .accessibilityHidden(true)
+        .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: Self.cornerRadius)
+                    .strokeBorder(theme.accent, lineWidth: 3)
+            }
+        }
     }
     
-    private var details: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 4) {
-                Text(theme.localizedName)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                if isSelected {
-                    CompoundIcon(\.check)
-                        .foregroundColor(theme.accent)
-                }
+    private var name: some View {
+        HStack(spacing: 6) {
+            if isSelected {
+                CompoundIcon(\.check, size: .small, relativeTo: .compound.bodyLG)
             }
-            Text(theme.localizedAccents)
-                .font(.compound.bodySM)
-                .foregroundColor(.compound.textSecondary)
+            Text(theme.localizedName)
+                .font(isSelected ? .compound.bodyLGSemibold : .compound.bodyLG)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
+        .foregroundColor(.compound.textPrimary)
     }
     
     private func bubble(_ text: String, color: Color) -> some View {
         Text(text)
             .font(.compound.bodySM)
             .foregroundColor(.compound.textPrimary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(color, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(color, in: RoundedRectangle(cornerRadius: 14))
     }
 }
 

@@ -175,6 +175,10 @@ Template for a new seam:
 | 2 | ElementX/Sources/Screens/RoomScreen/View/RoomScreen.swift | Mount WitlySuggestionBar in the safeAreaInset VStack, above `composer` | No AppHook reaches the room-screen composer footer | active |
 -->
 
+### Settings polish
+
+- Settings (`SettingsScreen.swift`, seams #38–#43): Profile · Connected apps (`WitlyConnectedAppsRow`) + Account · App · Help. The Preferences page is gone; `witlyAppearance` opens Appearance directly (`SettingsScreenModels/ViewModel/Coordinator`, `SettingsFlowCoordinator`). The "Manage account & devices" row is no longer shown; the view model still loads its URL.
+
 ## New (additive) Witly modules
 
 Additive code that does **not** count as a seam (no upstream conflict risk). Recorded for orientation.
