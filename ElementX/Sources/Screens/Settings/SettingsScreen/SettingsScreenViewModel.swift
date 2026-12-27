@@ -143,8 +143,8 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.witlyPlatforms)
         case .witlyPrivacySecurity:
             actionsSubject.send(.witlyPrivacySecurity)
-        case .witlyPreferences:
-            actionsSubject.send(.witlyPreferences)
+        case .witlyAppearance:
+            actionsSubject.send(.witlyAppearance)
         case .witlyAccountManagement:
             actionsSubject.send(.witlyAccountManagement)
         case .deactivateAccount:

@@ -36,7 +36,10 @@ struct RoomDetailsScreen: View {
             securitySection
             
             if let recipient = context.viewState.dmRecipientInfo?.member {
-                ignoreUserSection(user: recipient)
+                // WITLY SEAM (blocking): see PATCHES.md.
+                if WitlyBlocking.isAvailable {
+                    ignoreUserSection(user: recipient)
+                }
             } else if context.viewState.reportRoomEnabled {
                 reportRoomSection
             }

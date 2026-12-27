@@ -366,13 +366,42 @@ private struct WitlyPlatformStatusLabel: View {
     }
 }
 
-private extension Color {
+extension Color {
     /// Compound has no warning text token; these are the design's amber for light and dark.
     static let witlyWarningText = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.965, green: 0.569, blue: 0.239, alpha: 1)
             : UIColor(red: 0.639, green: 0.294, blue: 0, alpha: 1)
     })
+}
+
+/// Settings → Connected apps, saying how many need the user. Says nothing when all is well or unknown.
+struct WitlyConnectedAppsRow: View {
+    var service: any WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
+    let action: () -> Void
+    
+    @State private var needsYou = 0
+    
+    var body: some View {
+        ListRow(label: .default(title: UntranslatedL10n.screenWitlyPlatformsTitle, icon: \.grid),
+                details: details,
+                kind: .navigationLink(action: action))
+            .accessibilityIdentifier("witlyConnectedRow")
+            // Runs on every appearance, so coming back from Connected apps updates it.
+            .task { needsYou = await (try? service.bridgeList())?.needsYouCount ?? 0 }
+    }
+    
+    private var details: ListRowDetails<Text>? {
+        guard needsYou > 0 else { return nil }
+        return .icon(Text(Self.label(needsYou))
+            .font(.compound.bodyMDSemibold)
+            .foregroundColor(.witlyWarningText))
+    }
+    
+    static func label(_ count: Int) -> String {
+        count == 1 ? UntranslatedL10n.screenWitlySettingsNeedsYouOne
+            : UntranslatedL10n.screenWitlySettingsNeedsYouMany(count)
+    }
 }
 
 // MARK: - Previews

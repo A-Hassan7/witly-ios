@@ -13,6 +13,7 @@ enum WitlyAccountManagementA11yIdentifiers {
 }
 
 struct WitlyAccountManagementScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var context: WitlyAccountManagementScreenViewModel.Context
     
     var body: some View {
@@ -25,59 +26,91 @@ struct WitlyAccountManagementScreen: View {
         }
         .compoundList()
         .navigationTitle(UntranslatedL10n.screenWitlyAccountTitle)
-        .navigationBarTitleDisplayMode(.inline)
-    }
-    
-    private var sessionSection: some View {
-        Section {
-            ListRow(label: .action(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, icon: \.close,
-                                   role: .destructive),
-                    kind: .button { context.send(viewAction: .logout) })
-                .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.logout)
-        } header: {
-            Text(UntranslatedL10n.screenWitlyAccountSectionTitle)
-                .compoundListSectionHeader()
-        }
-    }
-    
-    private var deletionSection: some View {
-        Section {
-            ListRow(label: .action(title: L10n.actionDeleteAccount, icon: \.delete, role: .destructive),
-                    kind: .button { context.send(viewAction: .deleteAccount) })
-                .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.settingsRow)
-        }
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
     }
     
     private var creditsSection: some View {
         Section {
             switch context.viewState.credits {
             case .loading:
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
+                creditsCard {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                }
             case .unavailable:
-                unavailableRow(UntranslatedL10n.screenWitlyAccountCreditsUnavailable)
+                creditsCard { message(UntranslatedL10n.screenWitlyAccountCreditsUnavailable) }
                 ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart),
                         kind: .button { context.send(viewAction: .reload) })
             case .noAllocation:
-                unavailableRow(UntranslatedL10n.screenWitlyAccountCreditsNoAllocation)
+                creditsCard { message(UntranslatedL10n.screenWitlyAccountCreditsNoAllocation) }
             case .available(let remaining, let allocated):
-                creditsRow(remaining: remaining, allocated: allocated)
+                availableRow(remaining: remaining, allocated: allocated)
             }
-        } header: {
-            Text(UntranslatedL10n.screenWitlyAccountCreditsSectionTitle)
-                .compoundListSectionHeader()
+        } footer: {
+            Text(UntranslatedL10n.screenWitlyAccountCreditsFooter)
+                .compoundListSectionFooter()
         }
     }
     
-    private func creditsRow(remaining: Int, allocated: Int) -> some View {
+    private var sessionSection: some View {
+        Section {
+            ListRow(kind: .custom {
+                Button {
+                    context.send(viewAction: .logout)
+                } label: {
+                    Text(UntranslatedL10n.screenWitlyAccountLogoutTitle)
+                        .font(.compound.bodyLG)
+                        .foregroundColor(.compound.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.logout)
+            })
+        } footer: {
+            Text(UntranslatedL10n.screenWitlyAccountLogoutFooter)
+                .compoundListSectionFooter()
+        }
+    }
+    
+    private var deletionSection: some View {
+        Section {
+            ListRow(label: .plain(title: L10n.actionDeleteAccount, role: .destructive),
+                    kind: .navigationLink { context.send(viewAction: .deleteAccount) })
+                .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.settingsRow)
+        }
+    }
+    
+    private func creditsCard(trailing: String? = nil, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+            layout {
+                Text(UntranslatedL10n.screenWitlyAccountCreditsSectionTitle)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundColor(.compound.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Spacer()
+                }
+                if let trailing {
+                    Text(trailing)
+                        .font(.compound.bodyMD)
+                        .foregroundColor(.compound.textSecondary)
+                }
+            }
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, ListRowPadding.horizontal)
+        .padding(.vertical, 16)
+    }
+    
+    private func availableRow(remaining: Int, allocated: Int) -> some View {
         let credits = context.viewState.credits
         let percentage = UntranslatedL10n.screenWitlyAccountCreditsPercentRemaining(credits.remainingPercentage ?? 0)
-        return VStack(alignment: .leading, spacing: 8) {
-            Text(UntranslatedL10n.screenWitlyAccountCreditsRemaining(remaining.formatted(), allocated.formatted()))
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textPrimary)
-            
+        return creditsCard(trailing: percentage) {
             ProgressView(value: credits.fraction)
                 .tint(credits.isExhausted
                     ? .compound.iconCriticalPrimary : .compound.iconAccentPrimary)
@@ -86,21 +119,18 @@ struct WitlyAccountManagementScreen: View {
                 .accessibilityValue(percentage)
             
             Text(credits.isExhausted
-                ? UntranslatedL10n.screenWitlyAccountCreditsExhausted : percentage)
-                .font(.compound.bodySM)
-                .foregroundColor(credits.isExhausted ? .compound.textCriticalPrimary : .compound.textSecondary)
+                ? UntranslatedL10n.screenWitlyAccountCreditsExhausted
+                : UntranslatedL10n.screenWitlyAccountCreditsRemaining(remaining.formatted(), allocated.formatted()))
+                .font(.compound.bodyMD)
+                .foregroundColor(credits.isExhausted ? .compound.textCriticalPrimary : .compound.textPrimary)
         }
-        .padding(.horizontal, ListRowPadding.horizontal)
-        .padding(.vertical, 12)
         .accessibilityElement(children: .combine)
     }
     
-    private func unavailableRow(_ text: String) -> some View {
+    private func message(_ text: String) -> some View {
         Text(text)
             .font(.compound.bodyMD)
             .foregroundColor(.compound.textSecondary)
-            .padding(.horizontal, ListRowPadding.horizontal)
-            .padding(.vertical, 12)
     }
 }
 

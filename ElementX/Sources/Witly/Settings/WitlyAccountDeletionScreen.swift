@@ -13,6 +13,8 @@ enum WitlyAccountDeletionA11yIdentifiers {
 }
 
 struct WitlyAccountDeletionScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorScheme) private var colorScheme
     @Bindable var context: WitlyAccountDeletionScreenViewModelType.Context
     
     /// Explain, verify and confirm share one page, as in the design; the other steps are status screens.
@@ -32,7 +34,7 @@ struct WitlyAccountDeletionScreen: View {
             }
         }
         .navigationTitle(L10n.actionDeleteAccount)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .navigationBarBackButtonHidden(context.viewState.step == .deleting)
     }
     
@@ -62,43 +64,71 @@ struct WitlyAccountDeletionScreen: View {
             VStack(alignment: .leading, spacing: 24) {
                 warningCard
                 verifySection
-                Divider()
                 confirmSection
                 
                 if let message = context.viewState.failure?.message {
                     failureText(message)
                 }
+                
+                Button(L10n.actionCancel) { context.send(viewAction: .close) }
+                    .buttonStyle(.compound(.tertiary))
             }
             .padding(16)
         }
         .scrollDismissesKeyboard(.interactively)
-        .background(Color.compound.bgCanvasDefault)
+        .background(Color.compound.bgSubtleSecondaryLevel0)
     }
     
     private var warningCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 10) {
             Text(UntranslatedL10n.screenWitlyAccountDeletionWarningTitle)
                 .font(.compound.bodyLGSemibold)
-                .foregroundColor(.compound.textCriticalPrimary)
-            Text(UntranslatedL10n.screenWitlyAccountDeletionWarningBody)
-                .font(.compound.bodyMD)
                 .foregroundColor(.compound.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+            bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningChats)
+            bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningApps)
+            bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningAccounts)
             Text(UntranslatedL10n.screenWitlyAccountDeletionWarningNote)
                 .font(.compound.bodySM)
                 .foregroundColor(.compound.textSecondary)
+                .padding(.top, 6)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.compound.bgCriticalSubtle, in: RoundedRectangle(cornerRadius: 16))
-        .accessibilityElement(children: .combine)
+        .card()
+    }
+    
+    private func bullet(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Text(verbatim: "•")
+                .foregroundColor(.compound.textSecondary)
+                .accessibilityHidden(true)
+            Text(text)
+                .foregroundColor(.compound.textPrimary)
+        }
+        .font(.compound.bodyLG)
     }
     
     private var verifySection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader)
+        step(UntranslatedL10n.screenWitlyAccountDeletionStepOne) {
+            cardTitle(UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader)
             guidedText(UntranslatedL10n.screenWitlyAccountDeletionVerifyMessage)
             verifyControls
         }
+    }
+    
+    private func step(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionHeader(label)
+                .padding(.horizontal, ListRowPadding.horizontal)
+            VStack(alignment: .leading, spacing: 12, content: content)
+                .card()
+        }
+    }
+    
+    private func cardTitle(_ text: String) -> some View {
+        Text(text)
+            .font(.compound.bodyLGSemibold)
+            .foregroundColor(.compound.textPrimary)
+            .accessibilityAddTraits(.isHeader)
     }
     
     @ViewBuilder
@@ -147,7 +177,9 @@ struct WitlyAccountDeletionScreen: View {
     
     @ViewBuilder
     private func methodInput(for method: WitlyReauthMethod) -> some View {
-        if method.isOAuth {
+        if case .apple = method {
+            appleButton(method.title)
+        } else if method.isOAuth {
             Button(method.title) { context.send(viewAction: .submitReauthentication) }
                 .buttonStyle(.compound(.secondary))
                 .disabled(context.viewState.isWorking)
@@ -172,6 +204,20 @@ struct WitlyAccountDeletionScreen: View {
         }
     }
     
+    /// Apple's own look: black on light, white on dark.
+    private func appleButton(_ title: String) -> some View {
+        Button { context.send(viewAction: .submitReauthentication) } label: {
+            Text(title)
+                .font(.compound.bodyLGSemibold)
+                .foregroundColor(colorScheme == .dark ? .black : .white)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(colorScheme == .dark ? Color.white : .black, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(context.viewState.isWorking ? 0.5 : 1)
+        .disabled(context.viewState.isWorking)
+    }
+    
     private func submitButton(_ title: String, isEnabled: Bool) -> some View {
         Button(title) { context.send(viewAction: .submitReauthentication) }
             .buttonStyle(.compound(.secondary))
@@ -179,8 +225,8 @@ struct WitlyAccountDeletionScreen: View {
     }
     
     private var confirmSection: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            sectionHeader(UntranslatedL10n.screenWitlyAccountDeletionConfirmHeader)
+        step(UntranslatedL10n.screenWitlyAccountDeletionStepTwo) {
+            cardTitle(UntranslatedL10n.screenWitlyAccountDeletionConfirmHeader)
             guidedText(UntranslatedL10n.screenWitlyAccountDeletionConfirmMessage)
             
             TextField(UntranslatedL10n.screenWitlyAccountDeletionConfirmPlaceholder,
@@ -197,9 +243,6 @@ struct WitlyAccountDeletionScreen: View {
             .buttonStyle(.compound(.primary))
             .disabled(!context.viewState.canSubmitDeletion)
             .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.deleteButton)
-            
-            Button(L10n.actionCancel) { context.send(viewAction: .close) }
-                .buttonStyle(.compound(.secondary))
         }
     }
     
@@ -207,7 +250,6 @@ struct WitlyAccountDeletionScreen: View {
         Text(text)
             .font(.compound.bodySMSemibold)
             .foregroundColor(.compound.textSecondary)
-            .textCase(.uppercase)
             .accessibilityAddTraits(.isHeader)
     }
     
@@ -272,6 +314,12 @@ struct WitlyAccountDeletionScreen: View {
 }
 
 private extension View {
+    func card() -> some View {
+        frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
+            .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: 24))
+    }
+    
     func textFieldBackground() -> some View {
         padding(14)
             .background(Color.compound.bgSubtleSecondaryLevel0, in: RoundedRectangle(cornerRadius: 12))

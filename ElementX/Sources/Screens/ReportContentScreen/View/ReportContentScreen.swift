@@ -16,7 +16,10 @@ struct ReportContentScreen: View {
         Form {
             reasonSection
             
-            ignoreUserSection
+            // WITLY SEAM (blocking): see PATCHES.md.
+            if WitlyBlocking.isAvailable {
+                ignoreUserSection
+            }
         }
         .scrollDismissesKeyboard(.immediately)
         .compoundList()

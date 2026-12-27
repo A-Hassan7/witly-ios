@@ -339,7 +339,10 @@ final class HomeScreenViewModelTests {
             
             return .invited(roomProxy)
         }
-        context.viewState.bindings.alertInfo?.verticalButtons?[0].action?()
+        // WITLY SEAM (blocking): without it the alert offers only Cancel and Decline.
+        #expect((context.viewState.bindings.alertInfo?.verticalButtons?.isEmpty ?? true) != WitlyBlocking.isAvailable)
+        let declineButton = WitlyBlocking.isAvailable ? context.viewState.bindings.alertInfo?.verticalButtons?[0] : context.viewState.bindings.alertInfo?.secondaryButton
+        declineButton?.action?()
         
         // Wait for the async action to complete
         try await Task.sleep(for: .milliseconds(100))
@@ -350,7 +353,7 @@ final class HomeScreenViewModelTests {
         #expect(notificationManager.removeDeliveredMessageNotificationsForReceivedInvocations == [invitedRoomIDs[0]])
     }
     
-    @Test
+    @Test(.enabled(if: WitlyBlocking.isAvailable)) // WITLY SEAM (blocking)
     func declineAndBlockInvite() async throws {
         setupViewModel(invites: .rooms)
         let invitedRoomIDs = context.viewState.rooms.invites.compactMap(\.roomID)

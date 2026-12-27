@@ -122,8 +122,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     presentWitlyPlatforms()
                 case .witlyPrivacySecurity:
                     presentWitlyPrivacySecurity()
-                case .witlyPreferences:
-                    presentWitlyPreferences()
+                case .witlyAppearance:
+                    presentWitlyAppearance()
                 case .witlyAccountManagement:
                     presentWitlyAccountManagement()
                 case .deactivateAccount:
@@ -145,20 +145,9 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         flowCoordinator.start()
     }
     
-    // WITLY SEAM (preferences): Preferences menu, then the dedicated Appearance screen on the same stack.
-    private func presentWitlyPreferences() {
-        let coordinator = WitlyPreferencesScreenCoordinator()
-        coordinator.actionsPublisher
-            .sink { [weak self] action in
-                guard let self else { return }
-                switch action {
-                case .appearance:
-                    navigationStackCoordinator.push(WitlyAppearanceScreenCoordinator(parameters: .init(appSettings: flowParameters.appSettings)))
-                }
-            }
-            .store(in: &cancellables)
-        
-        navigationStackCoordinator.push(coordinator)
+    // WITLY SEAM (appearance): see PATCHES.md.
+    private func presentWitlyAppearance() {
+        navigationStackCoordinator.push(WitlyAppearanceScreenCoordinator(parameters: .init(appSettings: flowParameters.appSettings)))
     }
     
     // WITLY SEAM: pushes the Privacy & Security parent, then the original screens on top of it so
