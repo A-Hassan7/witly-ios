@@ -11,6 +11,7 @@ import SwiftUI
 
 struct RoomDetailsScreen: View {
     @Bindable var context: RoomDetailsScreenViewModel.Context
+    var witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
     
     @State private var isTopicExpanded = false
     
@@ -21,6 +22,8 @@ struct RoomDetailsScreen: View {
             topicSection
             
             aboutSection
+            
+            witlyKnowsSection
             
             // The invitation flow is different for DMs
             if context.viewState.dmRecipientInfo != nil {
@@ -169,6 +172,16 @@ struct RoomDetailsScreen: View {
                         context.send(viewAction: .processTapPolls)
                     })
                     .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
+        }
+    }
+    
+    // WITLY SEAM (knows): see PATCHES.md.
+    private var witlyKnowsSection: some View {
+        Section {
+            WitlyKnowsRow(hasNews: witlyHasKnowsNews) {
+                context.send(viewAction: .processTapWitlyKnows)
+            }
+            .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.chatInfoRow)
         }
     }
     

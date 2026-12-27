@@ -59,6 +59,9 @@ protocol AppLockServiceProtocol: AnyObject {
     /// A publisher that advertises when the service has been enabled or disabled.
     var isEnabledPublisher: AnyPublisher<Bool, Never> { get }
     
+    /// Whether the user has unlocked the app since it was last in the background. False while it isn't locked at all.
+    var witlyIsUnlockedPublisher: CurrentValuePublisher<Bool, Never> { get } // WITLY SEAM (knows)
+    
     /// The type of biometric authentication supported by the device.
     var biometryType: LABiometryType { get }
     /// Whether or not the user has enabled unlock via TouchID, FaceID or (possibly) OpticID.
@@ -116,6 +119,7 @@ extension AppLockServiceMock {
         mock.numberOfPINAttempts = CurrentValueSubject<Int, Never>(numberOfPINAttempts).eraseToAnyPublisher()
         mock.biometryType = biometryType
         mock.biometricUnlockEnabled = biometryType != .none
+        mock.witlyIsUnlockedPublisher = CurrentValueSubject(false).asCurrentValuePublisher() // WITLY SEAM (knows)
         mock.unlockWithClosure = { $0 == pinCode }
         return mock
     }

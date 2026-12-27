@@ -17,6 +17,8 @@ enum WitlyAssistantAction {
     /// Opens the media preview of a chat, or asks which chat first. Nothing is sent until the user presses send there.
     case send(file: URL, roomID: String?)
     case showCredits
+    /// Shows a screen of What Witly knows, covered until the lock is open.
+    case showKnows(WitlyKnowsDestination)
 }
 
 /// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.
@@ -24,6 +26,7 @@ enum WitlyAssistantAction {
 final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
+    @ObservationIgnored let knows: WitlyKnows
     @ObservationIgnored let history: WitlyAskHistory
     @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
     @ObservationIgnored let photoLibrary: PhotoLibraryManagerProtocol
@@ -49,13 +52,18 @@ final class WitlyAssistant {
          historyService: WitlyAskHistoryServiceProtocol,
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          sources: WitlyAskSourceLoaderProtocol,
+         knows: WitlyKnows = .inert(),
          photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager()) {
         self.askService = askService
         history = WitlyAskHistory(service: historyService)
         self.sources = sources
+        self.knows = knows
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
         creations = WitlyCreationStore(service: creationService)
+        knows.openMessage = { [actions] source in
+            actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
+        }
         creations.readyPublisher
             .sink { [credits] _ in
                 // Taken once it is done.
@@ -64,13 +72,14 @@ final class WitlyAssistant {
             .store(in: &cancellables)
     }
     
-    convenience init(clientProxy: ClientProxyProtocol) {
+    convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
         let apiClient = AGChatAPIClient(session: WitlySession())
         self.init(askService: WitlyAskService(apiClient: apiClient),
                   creationService: WitlyCreationService(apiClient: apiClient),
                   historyService: WitlyAskHistoryService(apiClient: apiClient),
                   loadCredits: { try await apiClient.getCredits() },
-                  sources: WitlyAskSourceLoader(clientProxy: clientProxy))
+                  sources: WitlyAskSourceLoader(clientProxy: clientProxy),
+                  knows: WitlyKnows(clientProxy: clientProxy, appLockService: appLockService))
     }
     
     /// Loads what the entry points depend on, such as whether anything can be made.
@@ -126,6 +135,17 @@ final class WitlyAssistant {
         actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
     }
     
+    /// Opens a screen of What Witly knows over whatever is on the screen, once the user has proved it's them.
+    /// The one way there for everything that has no navigation stack of its own, such as the Witly panel.
+    func openKnows(_ destination: WitlyKnowsDestination) {
+        Task {
+            // Asked before the panel closes, so that the user is still there when they cancel. A PIN is asked for after it.
+            if await knows.lock.check() != .refused {
+                actions.send(.showKnows(destination))
+            }
+        }
+    }
+    
     /// The user went back to the answer, or left the chat the source is in.
     func forgetOpenedSource(in roomID: String) {
         guard openedSource?.roomID == roomID else { return }
@@ -135,9 +155,9 @@ final class WitlyAssistant {
 
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
-    static func inert() -> WitlyAssistant {
+    static func inert(knows: WitlyKnows = .inert()) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
-                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader())
+                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader(), knows: knows)
     }
     
     private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {

@@ -91,7 +91,7 @@ struct WitlyAskView: View {
             WitlyAskProgressView(steps: steps, isSlow: conversation.isSlow)
         case .answer(let answer):
             WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider,
-                               references: references(of: entry.id)) { source in
+                               references: references(of: entry.id), onKnows: openTrace(of: answer, in: entry.id)) { source in
                 isFocused = false
                 assistant.open(source, from: conversation.scope)
             }
@@ -106,6 +106,12 @@ struct WitlyAskView: View {
                                     recipientName: room?.name, onOpenTool: { createDraft = $0 }) {
                 conversation.remove(creationID: id)
             }
+        }
+    }
+    
+    private func openTrace(of answer: WitlyAskAnswer, in entryID: WitlyAskConversation.Entry.ID) -> (() -> Void)? {
+        conversation.traceSubject(of: answer, in: entryID).map { subject in
+            { assistant.openKnows(.trace(subject)) }
         }
     }
     

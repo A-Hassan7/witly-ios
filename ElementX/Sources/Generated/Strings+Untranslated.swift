@@ -594,6 +594,158 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
   /// Share diagnostics
   internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
+  /// About this group
+  internal static var screenWitlyKnowsAboutGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_group") }
+  /// About %1$@
+  internal static func screenWitlyKnowsAboutPerson(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_person", String(describing: p1))
+  }
+  /// About you
+  internal static var screenWitlyKnowsAboutYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_you") }
+  /// Add…
+  internal static var screenWitlyKnowsAdd: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_add") }
+  /// Also here
+  internal static var screenWitlyKnowsAlsoHere: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_also_here") }
+  /// Describe this group
+  internal static var screenWitlyKnowsDescribeGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_describe_group") }
+  /// Describe %1$@
+  internal static func screenWitlyKnowsDescribePerson(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_describe_person", String(describing: p1))
+  }
+  /// Describe yourself
+  internal static var screenWitlyKnowsDescribeYourself: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_describe_yourself") }
+  /// Witly doesn't know much about %1$@ yet.
+  internal static func screenWitlyKnowsEmptyCard(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_card", String(describing: p1))
+  }
+  /// Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.
+  internal static var screenWitlyKnowsEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_message") }
+  /// People show up here as you chat.
+  internal static var screenWitlyKnowsEmptyPeople: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_people") }
+  /// Witly doesn't know you yet.
+  internal static var screenWitlyKnowsEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_title") }
+  /// Couldn't load this.
+  internal static var screenWitlyKnowsFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_failed_title") }
+  /// Witly got this from
+  internal static var screenWitlyKnowsGotThisFrom: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_got_this_from") }
+  /// Group of %1$d
+  internal static func screenWitlyKnowsGroupOf(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_group_of", p1)
+  }
+  /// guess
+  internal static var screenWitlyKnowsGuess: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_guess") }
+  /// Things to avoid
+  internal static var screenWitlyKnowsHintAvoid: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hint_avoid") }
+  /// What you do
+  internal static var screenWitlyKnowsHintDo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hint_do") }
+  /// Who matters most to you
+  internal static var screenWitlyKnowsHintMatters: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hint_matters") }
+  /// How replies should sound
+  internal static var screenWitlyKnowsHintSound: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hint_sound") }
+  /// What you talk about
+  internal static var screenWitlyKnowsHintTalkAbout: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hint_talk_about") }
+  /// Who %1$@ is to you
+  internal static func screenWitlyKnowsHintWho(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hint_who", String(describing: p1))
+  }
+  /// Not sure what to say? Try:
+  internal static var screenWitlyKnowsHintsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_hints_title") }
+  /// Couldn't check it's you. Try again.
+  internal static var screenWitlyKnowsLockFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_lock_failed") }
+  /// See what Witly knows
+  internal static var screenWitlyKnowsLockReason: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_lock_reason") }
+  /// New
+  internal static var screenWitlyKnowsNew: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_new") }
+  /// Nothing found for "%1$@"
+  internal static func screenWitlyKnowsNothingFound(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_nothing_found", String(describing: p1))
+  }
+  /// This needs a connection.
+  internal static var screenWitlyKnowsOfflineMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_offline_message") }
+  /// You're offline.
+  internal static var screenWitlyKnowsOfflineTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_offline_title") }
+  /// People and groups
+  internal static var screenWitlyKnowsPeopleAndGroups: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_people_and_groups") }
+  /// %1$d people
+  internal static func screenWitlyKnowsPeopleCount(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_people_count", p1)
+  }
+  /// colleague
+  internal static var screenWitlyKnowsPickColleague: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_colleague") }
+  /// cousin
+  internal static var screenWitlyKnowsPickCousin: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_cousin") }
+  /// friend
+  internal static var screenWitlyKnowsPickFriend: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_friend") }
+  /// %1$@ is my %2$@
+  internal static func screenWitlyKnowsPickLine(_ p1: Any, _ p2: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_line", String(describing: p1), String(describing: p2))
+  }
+  /// other…
+  internal static var screenWitlyKnowsPickOther: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_other") }
+  /// partner
+  internal static var screenWitlyKnowsPickPartner: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_partner") }
+  /// Or pick one. Who is %1$@ to you?
+  internal static func screenWitlyKnowsPickPrompt(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_pick_prompt", String(describing: p1))
+  }
+  /// Removed.
+  internal static var screenWitlyKnowsRemoved: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_removed") }
+  /// When replying here
+  internal static var screenWitlyKnowsRulesGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_group") }
+  /// When replying to %1$@
+  internal static func screenWitlyKnowsRulesPerson(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_person", String(describing: p1))
+  }
+  /// When replying for you
+  internal static var screenWitlyKnowsRulesYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_you") }
+  /// These apply in every chat.
+  internal static var screenWitlyKnowsRulesYouFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_you_footer") }
+  /// Couldn't save. Try again.
+  internal static var screenWitlyKnowsSaveFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_save_failed") }
+  /// Saved.
+  internal static var screenWitlyKnowsSaved: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_saved") }
+  /// Saved %1$d things.
+  internal static func screenWitlyKnowsSavedCount(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_saved_count", p1)
+  }
+  /// See all %1$d
+  internal static func screenWitlyKnowsSeeAll(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_see_all", p1)
+  }
+  /// Set a PIN
+  internal static var screenWitlyKnowsSetPinAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_set_pin_action") }
+  /// What Witly knows is private. Set a Witly PIN to open it.
+  internal static var screenWitlyKnowsSetPinMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_set_pin_message") }
+  /// Set a PIN first
+  internal static var screenWitlyKnowsSetPinTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_set_pin_title") }
+  /// Show all %1$d
+  internal static func screenWitlyKnowsShowAll(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_show_all", p1)
+  }
+  /// Show fewer
+  internal static var screenWitlyKnowsShowFewer: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_show_fewer") }
+  /// How replies sound is in the Witly panel, under Settings.
+  internal static var screenWitlyKnowsStyleFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_style_footer") }
+  /// You talk most with
+  internal static var screenWitlyKnowsTalkMost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_talk_most") }
+  /// What Witly knows
+  internal static var screenWitlyKnowsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_title") }
+  /// Something wrong? Open the card to change it.
+  internal static var screenWitlyKnowsTraceFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_footer") }
+  /// From your chat with %1$@
+  internal static func screenWitlyKnowsTraceFromChat(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_from_chat", String(describing: p1))
+  }
+  /// Witly used the messages in this chat, and:
+  internal static var screenWitlyKnowsTraceIntroduction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_introduction") }
+  /// Witly only used the messages in this chat.
+  internal static var screenWitlyKnowsTraceOnlyChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_trace_only_chat") }
+  /// Why?
+  internal static var screenWitlyKnowsWhy: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_why") }
+  /// Why these replies?
+  internal static var screenWitlyKnowsWhyTheseReplies: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_why_these_replies") }
+  /// Your own card
+  internal static var screenWitlyKnowsYourOwnCard: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_your_own_card") }
   /// You'll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
   internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_message") }
   /// Log out of Witly?

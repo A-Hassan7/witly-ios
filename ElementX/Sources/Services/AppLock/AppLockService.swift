@@ -43,6 +43,12 @@ class AppLockService: AppLockServiceProtocol {
         isEnabledSubject.eraseToAnyPublisher()
     }
     
+    // WITLY SEAM (knows): passing the app's lock also opens What Witly knows. See PATCHES.md.
+    private let witlyIsUnlockedSubject = CurrentValueSubject<Bool, Never>(false)
+    var witlyIsUnlockedPublisher: CurrentValuePublisher<Bool, Never> {
+        witlyIsUnlockedSubject.asCurrentValuePublisher()
+    }
+    
     var biometryType: LABiometryType {
         updateBiometrics()
         guard context.evaluatedPolicyDomainState != nil else { return .none }
@@ -114,10 +120,12 @@ class AppLockService: AppLockServiceProtocol {
         keychainController.removePINCodeBiometricState()
         appSettings.appLockNumberOfPINAttempts = 0
         isEnabledSubject.send(false)
+        witlyIsUnlockedSubject.send(false) // WITLY SEAM (knows)
     }
     
     func applicationDidEnterBackground() {
         timer.applicationDidEnterBackground()
+        witlyIsUnlockedSubject.send(false) // WITLY SEAM (knows)
     }
     
     func computeNeedsUnlock(didBecomeActiveAt date: Date) -> Bool {
@@ -227,5 +235,6 @@ class AppLockService: AppLockServiceProtocol {
     private func completeUnlock() {
         timer.registerUnlock()
         appSettings.appLockNumberOfPINAttempts = 0
+        witlyIsUnlockedSubject.send(true) // WITLY SEAM (knows)
     }
 }

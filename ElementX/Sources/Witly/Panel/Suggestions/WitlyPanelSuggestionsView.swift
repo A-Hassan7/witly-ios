@@ -101,8 +101,14 @@ struct WitlyPanelSuggestionsView: View {
                 suggestionRow(suggestion)
             }
             if viewModel.state.phase == .ready {
-                WitlyPillButton(title: UntranslatedL10n.screenWitlySuggestionsRegenerate, icon: \.restart, action: viewModel.regenerate)
-                    .padding(.top, 4)
+                HStack {
+                    WitlyPillButton(title: UntranslatedL10n.screenWitlySuggestionsRegenerate, icon: \.restart, action: viewModel.regenerate)
+                    Spacer()
+                    WitlyKnowsInfoButton {
+                        viewModel.assistant.openKnows(.trace(.replies(roomID: viewModel.roomID)))
+                    }
+                }
+                .padding(.top, 4)
             } else {
                 ForEach(viewModel.state.suggestions.count..<max(3, viewModel.state.suggestions.count + 1), id: \.self) { _ in
                     WitlySkeletonLines()

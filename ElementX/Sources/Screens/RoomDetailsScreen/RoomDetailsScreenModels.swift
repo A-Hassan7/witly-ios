@@ -30,6 +30,7 @@ enum RoomDetailsScreenViewModelAction: Equatable {
     case displaySecurityAndPrivacy
     case displayReportRoom
     case transferOwnership
+    case displayWitlyKnows // WITLY SEAM (knows)
 }
 
 // MARK: View
@@ -233,6 +234,7 @@ enum RoomDetailsScreenViewAction {
     case processTapMediaEvents
     case processTapRequestsToJoin
     case processTapReport
+    case processTapWitlyKnows // WITLY SEAM (knows)
 }
 
 enum RoomDetailsScreenViewShortcut {
