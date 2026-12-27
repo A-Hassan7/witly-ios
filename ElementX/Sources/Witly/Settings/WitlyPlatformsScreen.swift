@@ -347,7 +347,7 @@ private struct WitlyPlatformStatusLabel: View {
                 Circle()
                     .fill(color)
                     .frame(width: 8, height: 8)
-                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + dotOffset }
+                    .alignmentGuide(.firstTextBaseline) { [dotOffset] in $0[VerticalAlignment.center] + dotOffset }
                     .accessibilityHidden(true)
             }
             Text(presentation.status)
