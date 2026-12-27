@@ -37,7 +37,6 @@ struct HomeScreen: View {
             .toolbarRole(Compound.supportsGlass ? .editor : .automatic)
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .track(screen: .Home)
-            .toolbarBloom(hasSearchBar: context.viewState.isRoomListSearchEnabled)
             .sentryTrace("\(Self.self)")
             .sheet(item: $context.spaceFiltersViewModel) { vm in
                 ChatsSpaceFiltersScreen(context: vm.context)
@@ -52,7 +51,7 @@ struct HomeScreen: View {
         if let selectedSpace = context.viewState.selectedSpaceFilter {
             selectedSpace.room.name
         } else {
-            UntranslatedL10n.screenRoomlistMainTitle
+            L10n.screenRoomlistMainSpaceTitle
         }
     }
     
@@ -79,6 +78,7 @@ struct HomeScreen: View {
         ToolbarItem(placement: .primaryAction) {
             WitlyAskToolbarButton(action: onAskWitly)
         }
+        .backportSharedBackgroundVisibility(.hidden)
         
         if WitlyInbox.showsHeaderNewChatButton {
             ToolbarItem(placement: .primaryAction) {

@@ -96,7 +96,7 @@ struct HomeScreenRoomCell: View {
             if let timestamp = room.timestamp {
                 Text(timestamp)
                     .font(room.isHighlighted ? .compound.bodySMSemibold : .compound.bodySM)
-                    .foregroundColor(room.isHighlighted ? .compound.textActionAccent : .compound.textSecondary)
+                    .foregroundColor(room.isHighlighted ? WitlyBrand.colorScheme.accentText : .compound.textSecondary)
             }
         }
     }
@@ -117,7 +117,7 @@ struct HomeScreenRoomCell: View {
             ZStack(alignment: .topLeading) {
                 // Hidden text with 2 lines to maintain consistent height, scaling with dynamic text.
                 Text(" \n ")
-                    .lastMessageFormatting(hasFailed: false)
+                    .lastMessageFormatting(.read)
                     .hidden()
                     .environment(\.redactionReasons, []) // Always maintain consistent height
                 
@@ -167,12 +167,12 @@ struct HomeScreenRoomCell: View {
                     if roomListNotificationCountEnabled, room.isHighlighted, room.badges.notificationCount > 0 {
                         Text(formattedNotificationCount)
                             .font(.compound.bodySMSemibold)
-                            .foregroundColor(.compound.textOnSolidPrimary)
+                            .foregroundColor(WitlyBrand.colorScheme.onAccent)
                             .lineLimit(1)
                             .padding(.horizontal, 6)
                             .frame(minWidth: 20, minHeight: 20)
-                            .background(.compound.iconAccentTertiary, in: .capsule)
-                            .accessibilityLabel(L10n.a11yNotificationsNewMessages)
+                            .background(WitlyBrand.colorScheme.accent, in: .capsule)
+                            .accessibilityLabel(WitlyInbox.unreadCountLabel(formattedNotificationCount))
                     } else {
                         Circle()
                             .frame(width: 12, height: 12)
@@ -198,7 +198,7 @@ struct HomeScreenRoomCell: View {
         if let displayedLastMessage = room.displayedLastMessage {
             Text(displayedLastMessage)
                 .font(lastMessageFont)
-                .lastMessageFormatting(hasFailed: room.lastMessageState == .failed)
+                .lastMessageFormatting(.init(isUnread: room.isHighlighted, hasFailed: room.lastMessageState == .failed))
         }
     }
     
@@ -226,8 +226,8 @@ struct HomeScreenRoomCellButtonStyle: ButtonStyle {
 }
 
 private extension View {
-    func lastMessageFormatting(hasFailed: Bool) -> some View {
-        foregroundColor(hasFailed ? .compound.textCriticalPrimary : .compound.textSecondary)
+    func lastMessageFormatting(_ tone: WitlyInboxPreviewTone) -> some View {
+        foregroundColor(tone.color) // WITLY SEAM (inbox)
             .lineLimit(2)
             .multilineTextAlignment(.leading)
     }

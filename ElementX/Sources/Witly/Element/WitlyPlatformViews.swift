@@ -71,6 +71,9 @@ struct WitlyPlatformFilterChip: View {
                     }
                 }
                 Text(UntranslatedL10n.screenRoomlistFilterPlatforms)
+                // Says that the pill opens a list, unlike its neighbours.
+                CompoundIcon(\.chevronDown, size: .xSmall, relativeTo: .compound.bodyMD)
+                    .accessibilityHidden(true)
             }
             .font(.compound.bodyMD)
             .foregroundColor(isActive ? .compound.textOnSolidPrimary : .compound.textPrimary)
@@ -84,6 +87,7 @@ struct WitlyPlatformFilterChip: View {
                         ? Color.compound.bgActionPrimaryRest
                         : Color.compound.borderInteractiveSecondary)
             }
+            .contentShape(Rectangle().inset(by: -6))
         }
         .accessibilityValue(selectedPlatforms.compactMap(\.displayName).formatted(.list(type: .and)))
         .accessibilityAddTraits(isActive ? .isSelected : [])

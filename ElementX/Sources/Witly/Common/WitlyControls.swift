@@ -63,12 +63,30 @@ struct WitlySparklesLabel: View {
 struct WitlyAskToolbarButton: View {
     let action: () -> Void
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isInSidebar) private var isInSidebar
+    
     var body: some View {
         Button(action: action) {
-            Image(systemName: "sparkles")
-                .fontWeight(.semibold)
+            // Beside the title there is no room for the words with large text or in a sidebar.
+            if dynamicTypeSize.isAccessibilitySize || isInSidebar {
+                WitlySparklesLabel()
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "sparkles")
+                    Text(UntranslatedL10n.screenWitlyAskTitle)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
+                .font(.compound.bodyMDSemibold)
                 .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 36)
+                .background(WitlyBrand.colorScheme.accentTint, in: Capsule())
+                .witlyTouchArea()
+            }
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(UntranslatedL10n.screenWitlyAskTitle)
     }
 }
@@ -268,6 +286,7 @@ struct WitlyControls_Previews: PreviewProvider, TestablePreview {
         VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 WitlySparklesLabel()
+                WitlyAskToolbarButton { }
                 WitlyPillButton(title: "Suggest replies") { }
                 WitlyPillButton(title: "Create", icon: \.image) { }
                 WitlyRoundButton(icon: \.close, accessibilityLabel: "Close") { }
