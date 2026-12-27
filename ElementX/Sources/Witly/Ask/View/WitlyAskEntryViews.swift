@@ -57,6 +57,7 @@ struct WitlyAskProgressView: View {
                     .padding(.top, 2)
             }
         }
+        .witlyAnswerBubble()
         .animation(.default, value: steps)
     }
     
@@ -93,6 +94,8 @@ struct WitlyAskAnswerView: View {
     let mediaProvider: MediaProviderProtocol?
     /// They stay out of the way until the user asks for them.
     @Binding var references: WitlyAskReferences
+    /// Only the latest answer has a button to copy it. The others are copied with a long press.
+    var isLatest = true
     /// Shows what the answer used. Nil when there is nothing true to say about that.
     var onKnows: (() -> Void)?
     let onOpen: (WitlyAskSource) -> Void
@@ -100,18 +103,34 @@ struct WitlyAskAnswerView: View {
     @State private var isCopied = false
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 2) {
+            bubble
+                .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: WitlyAnswerBubble.cornerRadius))
+                .contextMenu {
+                    Button(action: copy) {
+                        Label { Text(L10n.actionCopy) } icon: { CompoundIcon(\.copy) }
+                    }
+                }
+            // The tool below follows from what the user asked, so there is nothing to keep.
+            if isLatest, answer.create == nil {
+                copyButton
+            }
+        }
+    }
+    
+    private var bubble: some View {
+        VStack(alignment: .leading, spacing: 12) {
             Text(Self.attributedText(for: answer))
                 .font(.compound.bodyLG)
                 .foregroundStyle(.compound.textPrimary)
                 .tint(WitlyBrand.colorScheme.accentText)
-                .textSelection(.enabled)
                 .environment(\.openURL, OpenURLAction { url in
                     if let source = Self.source(for: url, in: answer) {
                         withAnimation { references.toggle(source.number) }
                     }
                     return .handled
                 })
+                .accessibilityAction(named: L10n.actionCopy, copy)
             
             ForEach(answer.sources.filter { references.shows($0.number) }) { source in
                 WitlyAskSourceView(source: source, loader: sources, mediaProvider: mediaProvider) { onOpen(source) }
@@ -119,39 +138,68 @@ struct WitlyAskAnswerView: View {
             }
             
             // The tool below follows from what the user asked, not from their messages.
-            if answer.create == nil {
-                if answer.showsNotFromChatsNote {
-                    Text(UntranslatedL10n.screenWitlyAskNotFromChats)
-                        .font(.compound.bodySM)
-                        .foregroundStyle(.compound.textSecondary)
-                }
-                // Side by side, unless the text is too large for that.
-                HStack {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { buttons }
-                        VStack(alignment: .leading, spacing: 8) { buttons }
-                    }
-                    if let onKnows {
-                        Spacer()
-                        WitlyKnowsInfoButton(action: onKnows)
-                    }
-                }
+            if answer.create == nil, !answer.sources.isEmpty || answer.showsNotFromChatsNote || onKnows != nil {
+                footer
+            }
+        }
+        .witlyAnswerBubble()
+    }
+    
+    /// One quiet line: what the answer is based on, or that it isn't based on the chats.
+    private var footer: some View {
+        HStack(spacing: 16) {
+            if !answer.sources.isEmpty {
+                referencesButton
+            } else if answer.showsNotFromChatsNote {
+                Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+            if let onKnows {
+                Spacer(minLength: 0)
+                WitlyKnowsInfoButton(action: onKnows)
             }
         }
     }
     
-    @ViewBuilder
-    private var buttons: some View {
-        if !answer.sources.isEmpty {
-            WitlyPillButton(title: references == .all ? UntranslatedL10n.screenWitlyAskReferencesHide : UntranslatedL10n.screenWitlyAskReferencesShow,
-                            icon: references == .all ? \.chevronUp : \.chevronDown) {
-                withAnimation { references = references == .all ? .hidden : .all }
+    private var referencesButton: some View {
+        let isShowingAll = references == .all
+        return Button {
+            withAnimation { references = isShowingAll ? .hidden : .all }
+        } label: {
+            HStack(spacing: 4) {
+                Text(Self.referencesTitle(for: answer))
+                    .font(.compound.bodySM)
+                CompoundIcon(isShowingAll ? \.chevronUp : \.chevronDown, size: .xSmall, relativeTo: .compound.bodySM)
             }
+            .foregroundStyle(.compound.textSecondary)
+            // Small to look at, not to hit.
+            .contentShape(Rectangle().inset(by: -13))
         }
-        WitlyPillButton(title: isCopied ? UntranslatedL10n.screenWitlyAskCopied : L10n.actionCopy, icon: isCopied ? \.check : \.copy) {
-            UIPasteboard.general.string = answer.textWithoutNumbers
-            isCopied = true
+        .buttonStyle(.plain)
+        .accessibilityLabel(isShowingAll ? UntranslatedL10n.screenWitlyAskReferencesHide : UntranslatedL10n.screenWitlyAskReferencesShow)
+        .accessibilityValue(Self.referencesTitle(for: answer))
+    }
+    
+    private var copyButton: some View {
+        Button(action: copy) {
+            CompoundIcon(isCopied ? \.check : \.copy, size: .small, relativeTo: .compound.bodySM)
+                .foregroundStyle(.compound.iconSecondary)
+                .frame(minWidth: 44, minHeight: 32)
+                .contentShape(Rectangle().inset(by: -6))
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(isCopied ? UntranslatedL10n.screenWitlyAskCopied : L10n.actionCopy)
+    }
+    
+    private func copy() {
+        UIPasteboard.general.string = answer.textWithoutNumbers
+        isCopied = true
+    }
+    
+    /// What the references are, such as "3 messages".
+    static func referencesTitle(for answer: WitlyAskAnswer) -> String {
+        UntranslatedL10n.screenWitlyAskReferencesMessages(answer.sources.count)
     }
     
     private static let sourceScheme = "witly-source"
@@ -181,6 +229,31 @@ struct WitlyAskAnswerView: View {
     private static func circled(_ number: Int) -> String {
         guard (1...20).contains(number), let scalar = Unicode.Scalar(0x2460 + number - 1) else { return "[\(number)]" }
         return String(Character(scalar))
+    }
+}
+
+/// What Witly says, on the left like any message that came in, and wide enough for long answers.
+private struct WitlyAnswerBubble: ViewModifier {
+    static let cornerRadius: CGFloat = 18
+    
+    func body(content: Content) -> some View {
+        content
+            .padding(.vertical, 11)
+            .padding(.horizontal, 14)
+            .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: Self.cornerRadius))
+            .overlay {
+                // Witly's own colour, so that it doesn't pass for a message from a person.
+                RoundedRectangle(cornerRadius: Self.cornerRadius)
+                    .strokeBorder(WitlyBrand.colorScheme.accentTint)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.trailing, 24)
+    }
+}
+
+private extension View {
+    func witlyAnswerBubble() -> some View {
+        modifier(WitlyAnswerBubble())
     }
 }
 

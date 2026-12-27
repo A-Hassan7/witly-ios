@@ -218,6 +218,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskPlaceholderFollowUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_follow_up") }
   /// Hide references
   internal static var screenWitlyAskReferencesHide: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_hide") }
+  /// Plural format key: "%#@COUNT@"
+  internal static func screenWitlyAskReferencesMessages(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_messages", p1)
+  }
   /// Show references
   internal static var screenWitlyAskReferencesShow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_show") }
   /// Ask

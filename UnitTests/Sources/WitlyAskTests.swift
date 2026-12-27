@@ -350,6 +350,13 @@ struct WitlyAskTests {
     // MARK: - References
     
     @Test
+    func referencesAreNamedByHowManyMessagesThereAre() {
+        let source = WitlyAskSource(number: 1, roomID: "!sam:example.com", eventID: "$1")
+        #expect(WitlyAskAnswerView.referencesTitle(for: .init(text: "Friday [1]", sources: [source])) == "1 message")
+        #expect(WitlyAskAnswerView.referencesTitle(for: .preview) == "2 messages")
+    }
+    
+    @Test
     func aNumberShowsOnlyItsReferenceAndHidesItAgain() {
         var references = WitlyAskReferences.hidden
         #expect(!references.shows(1))
