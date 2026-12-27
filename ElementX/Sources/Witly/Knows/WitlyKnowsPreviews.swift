@@ -111,7 +111,8 @@ extension WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonReturnValue = .cancelled
         let knows = WitlyKnows(lock: WitlyKnowsLock(appLockService: appLockService),
-                               loader: WitlyKnowsLoader(service: service, directory: directory))
+                               loader: WitlyKnowsLoader(service: service, directory: directory),
+                               sources: WitlyPreviewSourceLoader())
         if isOpen {
             knows.lock.open()
         }
@@ -137,6 +138,14 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         card(.chat(roomID: "!new:example.com")).previewDisplayName("Empty card")
         card(.chat(roomID: "!sam:example.com"), .preview(service: .init(isStuck: true))).previewDisplayName("Card loading")
         
+        editing().previewDisplayName("Typing a line")
+        editing { model in
+            guard let line = model.lines(in: .about).first else { return }
+            await model.editor.remove(line, in: .about)
+        }
+        .previewDisplayName("Removed")
+        why().previewDisplayName("Why")
+        
         WitlyKnowsSetPINScreen(onSet: { }, onCancel: { }).previewDisplayName("Set a PIN")
         
         Form {
@@ -157,7 +166,33 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
     static func card(_ subject: WitlyKnowsSubject, _ knows: WitlyKnows = .preview()) -> some View {
         let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
         return ElementNavigationStack {
-            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil) { _ in }
+            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, sources: knows.sources) { _ in }
         }
+    }
+    
+    /// Sam's card, with a line open unless told otherwise.
+    static func editing(_ change: @escaping (WitlyKnowsCardModel) async -> Void = { model in
+        guard let line = model.lines(in: .about).first else { return }
+        await model.editor.change(line, in: .about)
+    }) -> some View {
+        let knows = WitlyKnows.preview()
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: "!sam:example.com"), loader: knows.loader, messageDuration: .seconds(3600))
+        return ElementNavigationStack {
+            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, sources: knows.sources) { _ in }
+        }
+        .task {
+            await model.load()
+            await change(model)
+        }
+    }
+    
+    static func why() -> some View {
+        let line = WitlyKnowsLine(id: "1", text: "Flies in on Friday",
+                                  origin: .witly(isGuess: true, sources: ["$1", "$2"].map { .init(roomID: "!sam:example.com", eventID: $0) }, lastSeen: nil))
+        return Form {
+            WitlyKnowsFoundLineRow(line: line, isOpen: true, loader: WitlyPreviewSourceLoader(), onTap: { }, onOpenMessage: { _ in })
+            WitlyKnowsFoundLineRow(line: line, isOpen: true, loader: WitlyPreviewSourceLoader(), showsSources: true, onTap: { }, onOpenMessage: { _ in })
+        }
+        .compoundList()
     }
 }

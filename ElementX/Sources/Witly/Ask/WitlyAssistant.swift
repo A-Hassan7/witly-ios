@@ -61,6 +61,9 @@ final class WitlyAssistant {
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
         creations = WitlyCreationStore(service: creationService)
+        knows.openMessage = { [actions] source in
+            actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
+        }
         creations.readyPublisher
             .sink { [credits] _ in
                 // Taken once it is done.

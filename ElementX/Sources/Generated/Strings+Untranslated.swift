@@ -602,6 +602,8 @@ internal nonisolated enum UntranslatedL10n {
   }
   /// About you
   internal static var screenWitlyKnowsAboutYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_about_you") }
+  /// Add…
+  internal static var screenWitlyKnowsAdd: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_add") }
   /// Also here
   internal static var screenWitlyKnowsAlsoHere: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_also_here") }
   /// Witly doesn't know much about %1$@ yet.
@@ -616,6 +618,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_empty_title") }
   /// Couldn't load this.
   internal static var screenWitlyKnowsFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_failed_title") }
+  /// Witly got this from
+  internal static var screenWitlyKnowsGotThisFrom: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_got_this_from") }
   /// Group of %1$d
   internal static func screenWitlyKnowsGroupOf(_ p1: Int) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_group_of", p1)
@@ -640,6 +644,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static func screenWitlyKnowsPeopleCount(_ p1: Int) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_people_count", p1)
   }
+  /// Removed.
+  internal static var screenWitlyKnowsRemoved: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_removed") }
   /// When replying here
   internal static var screenWitlyKnowsRulesGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_group") }
   /// When replying to %1$@
@@ -650,6 +656,14 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsRulesYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_you") }
   /// These apply in every chat.
   internal static var screenWitlyKnowsRulesYouFooter: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_rules_you_footer") }
+  /// Couldn't save. Try again.
+  internal static var screenWitlyKnowsSaveFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_save_failed") }
+  /// Saved.
+  internal static var screenWitlyKnowsSaved: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_saved") }
+  /// Saved %1$d things.
+  internal static func screenWitlyKnowsSavedCount(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_saved_count", p1)
+  }
   /// See all %1$d
   internal static func screenWitlyKnowsSeeAll(_ p1: Int) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_see_all", p1)
@@ -672,6 +686,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsTalkMost: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_talk_most") }
   /// What Witly knows
   internal static var screenWitlyKnowsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_title") }
+  /// Why?
+  internal static var screenWitlyKnowsWhy: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_why") }
   /// Why these replies?
   internal static var screenWitlyKnowsWhyTheseReplies: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_why_these_replies") }
   /// Your own card

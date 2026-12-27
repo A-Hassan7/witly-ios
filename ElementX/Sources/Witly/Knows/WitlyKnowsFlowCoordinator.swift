@@ -13,16 +13,22 @@ import SwiftUI
 final class WitlyKnows {
     let lock: WitlyKnowsLock
     let loader: WitlyKnowsLoader
+    /// Reads the messages behind Witly's lines.
+    let sources: WitlyAskSourceLoaderProtocol?
+    /// Leaves these screens for a message. `WitlyAssistant` sets it.
+    var openMessage: (WitlyContextSource) -> Void = { _ in }
     
-    init(lock: WitlyKnowsLock, loader: WitlyKnowsLoader) {
+    init(lock: WitlyKnowsLock, loader: WitlyKnowsLoader, sources: WitlyAskSourceLoaderProtocol? = nil) {
         self.lock = lock
         self.loader = loader
+        self.sources = sources
         lock.onClose = { [weak loader] in loader?.forget() }
     }
     
     convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
         self.init(lock: WitlyKnowsLock(appLockService: appLockService),
-                  loader: WitlyKnowsLoader(service: WitlyContextService(), directory: WitlyKnowsDirectory(clientProxy: clientProxy)))
+                  loader: WitlyKnowsLoader(service: WitlyContextService(), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
+                  sources: WitlyAskSourceLoader(clientProxy: clientProxy))
     }
 }
 
@@ -99,7 +105,8 @@ final class WitlyKnowsFlowCoordinator {
         case .card(let subject):
             let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
-                                                                          onOpen: onOpen, onClose: onClose))
+                                                                          sources: knows.sources, onOpen: onOpen,
+                                                                          onOpenMessage: { [weak knows] in knows?.openMessage($0) }, onClose: onClose))
         }
     }
     

@@ -447,3 +447,13 @@
 "screen_witly_knows_people_count" = "%1$d people";
 "screen_witly_knows_talk_most" = "You talk most with";
 "screen_witly_knows_also_here" = "Also here";
+/* The last row of a list of lines, to write a new one. */
+"screen_witly_knows_add" = "Add…";
+"screen_witly_knows_why" = "Why?";
+/* Above the messages that Witly worked something out from. */
+"screen_witly_knows_got_this_from" = "Witly got this from";
+"screen_witly_knows_saved" = "Saved.";
+/* After saving more than one line. */
+"screen_witly_knows_saved_count" = "Saved %1$d things.";
+"screen_witly_knows_removed" = "Removed.";
+"screen_witly_knows_save_failed" = "Couldn't save. Try again.";

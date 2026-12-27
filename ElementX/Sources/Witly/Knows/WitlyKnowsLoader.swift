@@ -18,6 +18,7 @@ final class WitlyKnowsLoader {
     private let service: WitlyContextServiceProtocol
     private let directory: WitlyKnowsDirectoryProtocol
     private var briefs: [String: WitlyContextSections] = [:]
+    private var lastChange: Task<Void, Never>?
     
     init(service: WitlyContextServiceProtocol, directory: WitlyKnowsDirectoryProtocol) {
         self.service = service
@@ -68,6 +69,25 @@ final class WitlyKnowsLoader {
                          .sorted { $0.localizedStandardCompare($1) == .orderedAscending })
     }
     
+    /// Changes the user's own lines, one change after another. It starts from what they are on the backend by then,
+    /// so that nothing written on another device is lost, and goes on when the screen is left.
+    func change(_ note: WitlyKnowsNote, _ change: @escaping ([String]) throws -> [String]) async throws -> WitlyKnowsChange {
+        let previous = lastChange
+        let task = Task { [service] in
+            await previous?.value
+            let before = try await Self.rows(of: service.notes().first { $0.kind == note.kind && $0.roomID == note.roomID })
+            let after = try change(before)
+            if after != before {
+                let text = after.joined(separator: "\n")
+                guard text.unicodeScalars.count <= WitlyKnowsNote.maxLength else { throw WitlyKnowsSaveError.tooLong }
+                try await service.save(.init(kind: note.kind, roomID: note.roomID, text: text))
+            }
+            return WitlyKnowsChange(before: before, after: after, lines: Self.ownLines(after, kind: note.kind))
+        }
+        lastChange = Task { _ = try? await task.value }
+        return try await task.value
+    }
+    
     /// Called when the lock closes.
     func forget() {
         briefs = [:]
@@ -91,14 +111,25 @@ final class WitlyKnowsLoader {
               rules: ownLines(of: notes.first { $0.kind == .instructions }))
     }
     
-    /// Every row of a note is a line.
     private static func ownLines(of note: WitlyContextNote?) -> [WitlyKnowsLine] {
         guard let note else { return [] }
-        return note.text.split(whereSeparator: \.isNewline)
+        return ownLines(rows(of: note), kind: note.kind)
+    }
+    
+    /// Every row of a note is a line.
+    private static func rows(of note: WitlyContextNote?) -> [String] {
+        (note?.text ?? "").split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
-            .enumerated()
-            .map { .init(id: "\(note.kind.rawValue)-\($0)", text: $1, origin: .own) }
+    }
+    
+    /// Named after its text, a line stays the same one when another is removed.
+    private static func ownLines(_ rows: [String], kind: WitlyContextNote.Kind) -> [WitlyKnowsLine] {
+        var counts: [String: Int] = [:]
+        return rows.map { row in
+            counts[row, default: 0] += 1
+            return .init(id: "\(kind.rawValue)-\(counts[row, default: 0])-\(row)", text: row, origin: .own)
+        }
     }
     
     private static func lines(of sections: WitlyContextSections?) -> [WitlyKnowsLine] {

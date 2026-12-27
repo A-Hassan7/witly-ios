@@ -36,6 +36,29 @@ nonisolated struct WitlyKnowsLine: Identifiable, Equatable, Sendable {
     }
 }
 
+/// One of the user's texts on the backend, which holds a line per row.
+nonisolated struct WitlyKnowsNote: Equatable, Sendable {
+    /// The longest text the backend takes.
+    static let maxLength = 2000
+    
+    let kind: WitlyContextNote.Kind
+    var roomID: String?
+}
+
+/// The user's own lines before and after a change.
+nonisolated struct WitlyKnowsChange: Equatable, Sendable {
+    let before: [String]
+    let after: [String]
+    /// Those after it, as a card shows them.
+    let lines: [WitlyKnowsLine]
+}
+
+nonisolated enum WitlyKnowsSaveError: Error {
+    case tooLong
+    /// There is something newer that shouldn't be lost.
+    case changedElsewhere
+}
+
 nonisolated struct WitlyKnowsCard: Equatable, Sendable {
     /// What is true: the user's own lines, then Witly's with the newest first.
     var about: [WitlyKnowsLine] = []

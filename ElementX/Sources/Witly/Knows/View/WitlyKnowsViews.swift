@@ -256,25 +256,43 @@ struct WitlyKnowsEntryRow: View {
 }
 
 /// One line of a card, with a mark when Witly only guessed it.
-struct WitlyKnowsLineRow: View {
+struct WitlyKnowsLineRow<Details: View>: View {
     let line: WitlyKnowsLine
+    /// Nil when there is nothing to do with it.
+    var onTap: (() -> Void)?
+    /// Shown under the line.
+    @ViewBuilder let details: Details
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         ListRow(kind: .custom {
-            layout {
-                Text(line.text)
-                    .font(.compound.bodyLG)
-                    .foregroundStyle(.compound.textPrimary)
-                if line.isGuess {
-                    guessMark
+            VStack(alignment: .leading, spacing: 8) {
+                if let onTap {
+                    Button(action: onTap) { content }
+                        .buttonStyle(.plain)
+                } else {
+                    content
                 }
+                details
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(ListRowPadding.insets)
-            .accessibilityElement(children: .combine)
         })
+    }
+    
+    private var content: some View {
+        layout {
+            Text(line.text)
+                .font(.compound.bodyLG)
+                .foregroundStyle(.compound.textPrimary)
+                .multilineTextAlignment(.leading)
+            if line.isGuess {
+                guessMark
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle().inset(by: -8))
+        .accessibilityElement(children: .combine)
     }
     
     /// With large text the mark goes under the line.

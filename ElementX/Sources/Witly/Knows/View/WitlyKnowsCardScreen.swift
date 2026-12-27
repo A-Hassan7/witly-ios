@@ -22,7 +22,11 @@ final class WitlyKnowsCardModel {
     /// The sections that show every line.
     private(set) var expandedSections: Set<Section> = []
     
+    let editor: WitlyKnowsEditor
+    
     private static let shortSectionCount = 5
+    /// Goes up with every change, so that something loaded before it isn't shown after it.
+    @ObservationIgnored private var changeCount = 0
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
     
@@ -30,18 +34,33 @@ final class WitlyKnowsCardModel {
         chat?.name ?? L10n.commonYou
     }
     
-    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader) {
+    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, messageDuration: Duration = .seconds(5)) {
         self.subject = subject
         self.loader = loader
+        editor = WitlyKnowsEditor(subject: subject, loader: loader, messageDuration: messageDuration)
         chat = switch subject {
         case .you: nil
         // Without a summary it isn't in the inbox, so there is no better name for it.
         case .chat(let roomID): loader.chat(roomID: roomID) ?? .init(id: roomID, name: "", avatar: .room(id: roomID, name: nil, avatarURL: nil))
         }
+        
+        editor.ownLines = { [weak self] section in
+            self?.allLines(in: section).filter { $0.origin == .own } ?? []
+        }
+        editor.onChange = { [weak self] section, lines in
+            self?.replaceOwnLines(in: section, with: lines)
+        }
     }
     
     func load() async {
-        state = await state.updated { try await loader.card(for: subject) }
+        var loadedState = state
+        var count: Int
+        repeat {
+            count = changeCount
+            loadedState = await state.updated { try await loader.card(for: subject) }
+        } while count != changeCount
+        state = loadedState
+        
         if let chat, chat.isGroup, state.value != nil {
             people = await (try? loader.people(in: chat.id)) ?? people
         }
@@ -50,6 +69,21 @@ final class WitlyKnowsCardModel {
     func retry() async {
         state = .loading
         await load()
+    }
+    
+    private func replaceOwnLines(in section: Section, with lines: [WitlyKnowsLine]) {
+        changeCount += 1
+        guard case .loaded(var card) = state else { return }
+        let count = allLines(in: section).count { $0.origin == .own }
+        switch section {
+        case .about: card.about = lines + card.about.filter { $0.origin != .own }
+        case .rules: card.rules = lines
+        }
+        state = .loaded(card)
+        // A new line goes after the others, where it could be out of sight.
+        if lines.count > count, lines.count > Self.shortSectionCount {
+            expandedSections.insert(section)
+        }
     }
     
     // MARK: - Sections
@@ -94,8 +128,14 @@ struct WitlyKnowsCardScreen: View {
     let model: WitlyKnowsCardModel
     let lock: WitlyKnowsLock
     let mediaProvider: MediaProviderProtocol?
+    /// Reads the messages behind a line. Without it the lines don't say where they come from.
+    var sources: WitlyAskSourceLoaderProtocol?
     let onOpen: (WitlyKnowsSubject) -> Void
+    var onOpenMessage: (WitlyContextSource) -> Void = { _ in }
     var onClose: (() -> Void)?
+    
+    /// The line of Witly's that was tapped.
+    @State private var openLineID: WitlyKnowsLine.ID?
     
     var body: some View {
         Form {
@@ -117,6 +157,7 @@ struct WitlyKnowsCardScreen: View {
             }
         }
         .compoundList()
+        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(model.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -126,6 +167,9 @@ struct WitlyKnowsCardScreen: View {
                 }
             }
         }
+        .overlay(alignment: .bottom) { WitlyKnowsMessageBar(editor: model.editor) }
+        .animation(.default, value: model.editor.message)
+        .onDisappear { Task { await model.editor.finish() } }
         .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen else { return }
@@ -192,15 +236,19 @@ struct WitlyKnowsCardScreen: View {
     @ViewBuilder
     private func linesSection(_ section: WitlyKnowsCardModel.Section) -> some View {
         let lines = model.lines(in: section)
-        if !lines.isEmpty {
+        let canEdit = model.editor.canEdit(section)
+        if !lines.isEmpty || canEdit {
             Section {
                 ForEach(lines) { line in
-                    WitlyKnowsLineRow(line: line)
+                    row(for: line, in: section)
                 }
                 if let title = model.moreTitle(for: section) {
                     WitlyKnowsMoreRow(title: title) {
                         withAnimation { model.toggle(section) }
                     }
+                }
+                if canEdit {
+                    WitlyKnowsAddRow(section: section, editor: model.editor, lock: lock)
                 }
             } header: {
                 Text(model.title(of: section))
@@ -215,6 +263,17 @@ struct WitlyKnowsCardScreen: View {
                     EmptyView()
                 }
             }
+        }
+    }
+    
+    @ViewBuilder
+    private func row(for line: WitlyKnowsLine, in section: WitlyKnowsCardModel.Section) -> some View {
+        if line.origin == .own {
+            WitlyKnowsOwnLineRow(line: line, section: section, editor: model.editor, lock: lock)
+        } else {
+            WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, loader: sources,
+                                   onTap: { withAnimation { openLineID = openLineID == line.id ? nil : line.id } },
+                                   onOpenMessage: onOpenMessage)
         }
     }
     
