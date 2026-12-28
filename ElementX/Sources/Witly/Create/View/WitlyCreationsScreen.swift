@@ -24,10 +24,15 @@ struct WitlyCreationsGrid: View {
     var body: some View {
         VStack(spacing: 0) {
             WitlySheetHeader(title: UntranslatedL10n.screenWitlyCreationsTitle, isBack: isBack, onClose: onClose)
-            if days.isEmpty {
-                empty
-            } else {
+            // What was loaded before stays, also when loading again fails.
+            if !days.isEmpty {
                 grid
+            } else {
+                switch store.loadState {
+                case .loading: loading
+                case .failed: failed
+                case .loaded: empty
+                }
             }
         }
         .background(Color.compound.bgCanvasDefault)
@@ -57,6 +62,21 @@ struct WitlyCreationsGrid: View {
                         }
                     }
                 }
+            }
+            .padding(16)
+        }
+    }
+    
+    private var loading: some View {
+        ProgressView()
+            .accessibilityLabel(L10n.commonLoading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    
+    private var failed: some View {
+        ScrollView {
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreationsFailedTitle, actionTitle: L10n.actionTryAgain) {
+                Task { await store.refresh() }
             }
             .padding(16)
         }

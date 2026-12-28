@@ -70,6 +70,12 @@ public class CompoundColors {
         decorativeColors[contentID.hashCode]
     }
     
+    // MARK: - Fork Tokens
+    
+    /// What an enabled, non-destructive primary button writes on its fill, for a theme whose accent
+    /// `textOnSolidPrimary` can't be read on. `nil` keeps `textOnSolidPrimary`.
+    public var _textOnActionPrimary: Color?
+    
     // MARK: - Awaiting Semantic Tokens
     
     // swiftformat:disable numberFormatting

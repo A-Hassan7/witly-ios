@@ -24,7 +24,7 @@ struct WitlyCompoundHook: CompoundHookProtocol {
         colors.override(\.bgActionPrimaryRest, with: scheme.accent)
         colors.override(\.bgActionPrimaryPressed, with: scheme.accentPressed)
         colors.override(\.bgAccentRest, with: scheme.accent)
-        colors.override(\.textActionPrimary, with: scheme.accent)
+        colors.override(\.textActionPrimary, with: scheme.accentText)
         colors.override(\.iconAccentPrimary, with: scheme.accent)
         colors.override(\.iconAccentTertiary, with: scheme.accent)
         colors.override(\.gradientActionStop1, with: scheme.gradientStops[0])
@@ -36,12 +36,14 @@ struct WitlyCompoundHook: CompoundHookProtocol {
         // part of the keyPath-based override dictionary above, so set directly.
         colors._bgBubbleIncoming = scheme.bubbleIncoming
         colors._bgBubbleOutgoing = scheme.bubbleOutgoing
+        // Also not a generated token (seam #56): what Compound's main button writes on the accent.
+        colors._textOnActionPrimary = scheme.onAccent
         
         let uiAccent = UIColor(scheme.accent)
         uiColors.override(\.bgActionPrimaryRest, with: uiAccent)
         uiColors.override(\.bgActionPrimaryPressed, with: UIColor(scheme.accentPressed))
         uiColors.override(\.bgAccentRest, with: uiAccent)
-        uiColors.override(\.textActionPrimary, with: uiAccent)
+        uiColors.override(\.textActionPrimary, with: UIColor(scheme.accentText))
         uiColors.override(\.iconAccentPrimary, with: uiAccent)
         uiColors.override(\.iconAccentTertiary, with: uiAccent)
     }
