@@ -424,7 +424,7 @@
 "screen_witly_knows_set_pin_title" = "Set a PIN first";
 "screen_witly_knows_set_pin_message" = "What Witly knows is private. Set a Witly PIN to open it.";
 "screen_witly_knows_set_pin_action" = "Set a PIN";
-"screen_witly_knows_your_own_card" = "Your own card";
+"screen_witly_knows_your_own_page" = "Your own page";
 "screen_witly_knows_people_and_groups" = "People and groups";
 "screen_witly_knows_see_all" = "See all %1$d";
 /* What was searched for. Localazy: change %x$@ -> %x$s */
@@ -435,62 +435,96 @@
 "screen_witly_knows_offline_title" = "You're offline.";
 "screen_witly_knows_offline_message" = "This needs a connection.";
 "screen_witly_knows_failed_title" = "Couldn't load this.";
-/* A person's name. Localazy: change %x$@ -> %x$s */
-"screen_witly_knows_about_person" = "About %1$@";
-"screen_witly_knows_about_you" = "About you";
-"screen_witly_knows_about_group" = "About this group";
-/* A person's name. Localazy: change %x$@ -> %x$s */
-"screen_witly_knows_rules_person" = "When replying to %1$@";
 "screen_witly_knows_rules_you" = "When replying for you";
-"screen_witly_knows_rules_group" = "When replying here";
 "screen_witly_knows_rules_you_footer" = "These apply in every chat.";
-"screen_witly_knows_style_footer" = "How replies sound is in the Witly panel, under Settings.";
 /* On a line that Witly worked out by itself. */
 "screen_witly_knows_guess" = "guess";
-"screen_witly_knows_show_all" = "Show all %1$d";
-"screen_witly_knows_show_fewer" = "Show fewer";
-/* The name of a person or group. Localazy: change %x$@ -> %x$s */
-"screen_witly_knows_empty_card" = "Witly doesn't know much about %1$@ yet.";
 "screen_witly_knows_group_of" = "Group of %1$d";
-"screen_witly_knows_people_count" = "%1$d people";
 "screen_witly_knows_talk_most" = "You talk most with";
 "screen_witly_knows_also_here" = "Also here";
-/* The last row of a list of lines, to write a new one. */
-"screen_witly_knows_add" = "Add…";
 "screen_witly_knows_why" = "Why?";
 /* Above the messages that Witly worked something out from. */
 "screen_witly_knows_got_this_from" = "Witly got this from";
 "screen_witly_knows_saved" = "Saved.";
-/* After saving more than one line. */
-"screen_witly_knows_saved_count" = "Saved %1$d things.";
 "screen_witly_knows_removed" = "Removed.";
 "screen_witly_knows_save_failed" = "Couldn't save. Try again.";
 /* A person's name. Localazy: change %x$@ -> %x$s */
 "screen_witly_knows_describe_person" = "Describe %1$@";
 "screen_witly_knows_describe_yourself" = "Describe yourself";
 "screen_witly_knows_describe_group" = "Describe this group";
-"screen_witly_knows_hints_title" = "Not sure what to say? Try:";
-/* A person's name. Localazy: change %x$@ -> %x$s */
-"screen_witly_knows_hint_who" = "Who %1$@ is to you";
-"screen_witly_knows_hint_talk_about" = "What you talk about";
-"screen_witly_knows_hint_avoid" = "Things to avoid";
-"screen_witly_knows_hint_sound" = "How replies should sound";
-"screen_witly_knows_hint_do" = "What you do";
-"screen_witly_knows_hint_matters" = "Who matters most to you";
-/* A person's name. Localazy: change %x$@ -> %x$s */
-"screen_witly_knows_pick_prompt" = "Or pick one. Who is %1$@ to you?";
-"screen_witly_knows_pick_cousin" = "cousin";
-"screen_witly_knows_pick_friend" = "friend";
-"screen_witly_knows_pick_partner" = "partner";
-"screen_witly_knows_pick_colleague" = "colleague";
-"screen_witly_knows_pick_other" = "other…";
-/* What is saved after picking: a person's name, and who they are to the user. Localazy: change %x$@ -> %x$s */
-"screen_witly_knows_pick_line" = "%1$@ is my %2$@";
 /* On a line the user hasn't seen before. */
 "screen_witly_knows_new" = "New";
-/* Above the cards that were used. */
-"screen_witly_knows_trace_introduction" = "Witly used the messages in this chat, and:";
-"screen_witly_knows_trace_only_chat" = "Witly only used the messages in this chat.";
+/* Over the screens behind the lock, beside a padlock with a face. */
+"screen_witly_knows_lock_title" = "Is that you?";
+"screen_witly_knows_lock_message" = "What Witly knows is for your eyes only.";
+/* On a page about someone: what the user wrote about them. */
+"screen_witly_knows_your_words" = "In your words";
+"screen_witly_knows_everything" = "Everything Witly knows";
+"screen_witly_knows_more_to_come" = "More shows up here as you chat.";
+/* Under the name of a group, with the number of people. */
+"screen_witly_knows_group_people" = "Group · %1$d people";
+/* Topics of what Witly knows. */
+"screen_witly_knows_topic_you_two" = "You two";
+"screen_witly_knows_topic_group" = "This group";
+"screen_witly_knows_topic_people" = "Who's in it";
+"screen_witly_knows_topic_your_people" = "Your people";
+"screen_witly_knows_topic_talk" = "How you talk";
+"screen_witly_knows_topic_tone" = "Tone";
+"screen_witly_knows_topic_jokes" = "In-jokes";
+"screen_witly_knows_topic_joke" = "In-joke";
+"screen_witly_knows_topic_happened" = "What's happened";
+"screen_witly_knows_topic_now" = "What's going on";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_topic_you_with" = "You with %1$@";
+"screen_witly_knows_topic_you_in_group" = "You in this group";
+"screen_witly_knows_topic_about_you" = "About you";
+"screen_witly_knows_topic_other" = "Other things";
+"screen_witly_knows_lines_footer" = "Tap a line to see where it came from.";
+/* In the empty box for the user's own words. */
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_placeholder_person" = "Who is %1$@ to you?";
+"screen_witly_knows_placeholder_group" = "What is this group about?";
+"screen_witly_knows_placeholder_you" = "What should Witly know about you?";
+"screen_witly_knows_placeholder_rules" = "What should Witly always do, or never?";
+/* A button that writes a draft with AI. An icon follows it. */
+"screen_witly_knows_generate" = "Generate";
+"screen_witly_knows_generating" = "Writing…";
+/* A name, or "this group" or "you". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_generate_footer" = "Witly uses what it already knows about %1$@.";
+"screen_witly_knows_this_group" = "this group";
+"screen_witly_knows_this_chat" = "this chat";
+/* As in "about you". */
+"screen_witly_knows_you" = "you";
+"screen_witly_knows_draft_note" = "Written by Witly. Check it, then change anything you like.";
+"screen_witly_knows_start_blank" = "Start blank";
+/* A name, or "this group" or "you". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_draft_not_enough" = "Witly doesn't know enough about %1$@ to write this yet. A few words from you are a good start.";
+"screen_witly_knows_draft_nothing_to_add" = "Witly has nothing to add to what you wrote yet.";
+"screen_witly_knows_draft_unavailable" = "Witly can't write this for you yet. A few words from you are a good start.";
+"screen_witly_knows_draft_failed" = "Witly couldn't write a draft.";
+"screen_witly_knows_added_elsewhere" = "You added something on another device. It's in the text now. Check it, then save.";
+/* The parts that replies were made from, such as "Witly used this chat, your words and 23 things it knows about Sam." Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_used" = "Witly used %1$@.";
+"screen_witly_knows_trace_only" = "Witly only used %1$@.";
+"screen_witly_knows_trace_your_words" = "your words";
+"screen_witly_knows_trace_your_rules" = "your rules";
+/* First "23 things", then a name, "this group" or "you". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_known" = "%1$@ it knows about %2$@";
+"screen_witly_knows_one_thing" = "1 thing";
+"screen_witly_knows_things" = "%1$d things";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_other_chat" = "your chat with %1$@";
+"screen_witly_knows_trace_another_chat" = "another chat";
+"screen_witly_knows_trace_other_chats" = "%1$d other chats";
+"screen_witly_knows_trace_chat" = "This chat";
+"screen_witly_knows_trace_chat_latest" = "The latest messages";
+"screen_witly_knows_trace_chat_messages" = "Messages in it";
+"screen_witly_knows_trace_your_words_title" = "Your words";
+"screen_witly_knows_trace_other_chats_title" = "Other chats";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_open_page" = "Open on %1$@'s page";
+"screen_witly_knows_open_group_page" = "Open on the group's page";
+"screen_witly_knows_open_chat_page" = "Open on its page";
+"screen_witly_knows_open_your_page" = "Open on your page";
 /* The name of a person or group. Localazy: change %x$@ -> %x$s */
 "screen_witly_knows_trace_from_chat" = "From your chat with %1$@";
-"screen_witly_knows_trace_footer" = "Something wrong? Open the card to change it.";

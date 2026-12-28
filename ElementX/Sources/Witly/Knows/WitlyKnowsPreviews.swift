@@ -14,6 +14,10 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var notes: [WitlyContextNote] = []
     var briefs: [String: WitlyContextSections] = [:]
     var summary = WitlyContextSections()
+    /// What Witly writes when asked to. Without one it doesn't know enough.
+    var draft: String?
+    /// Chats whose brief fails, each with its own error.
+    var brokenBriefs: [String: any Error] = [:]
     /// Fails everything.
     var error: (any Error)?
     /// Never answers.
@@ -30,12 +34,21 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         try await check()
+        if let error = brokenBriefs[roomID] {
+            throw error
+        }
         return briefs[roomID] ?? .init()
     }
     
     func summary() async throws -> WitlyContextSections {
         try await check()
         return summary
+    }
+    
+    func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
+        try await check()
+        guard let draft else { throw AGChatAPIError(status: 409, detail: "not_enough_known") }
+        return draft
     }
     
     private func check() async throws {
@@ -62,26 +75,51 @@ struct WitlyPreviewKnowsDirectory: WitlyKnowsDirectoryProtocol {
 }
 
 extension WitlyPreviewContextService {
+    /// Sam is known well, Priya is new, Mum's notes are from before there were titles, and Jo is only guessed at.
     static let samples: Self = {
-        func lines(_ texts: String..., isGuess: Bool = false, day: Double) -> [WitlyContextLine] {
-            texts.map { .init(text: $0, isGuess: isGuess, sources: [.init(roomID: "!sam:example.com", eventID: "$1")],
-                              lastSeen: Date(timeIntervalSince1970: 1_790_000_000 + day * 86400)) }
+        func line(_ title: String?, _ text: String, date: String? = nil, isGuess: Bool = false, day: Double) -> WitlyContextLine {
+            .init(title: title, text: text, date: date.flatMap(Date.init(witlyDay:)), isGuess: isGuess,
+                  sources: [.init(roomID: "!sam:example.com", eventID: "$1")], lastSeen: Date(timeIntervalSince1970: 1_790_000_000 + day * 86400))
         }
+        let sam: [String: [WitlyContextLine]] = [
+            "relationship": [line("Close friend", "You met at school and talk most days", day: 5),
+                             line("Families who help out", "Your families lend each other things", day: 4)],
+            "tone": [line("quick, warm, teasing", "Short messages with a lot of teasing", day: 5),
+                     line("No calls", "Sam prefers a text to a call", day: 3)],
+            "in_jokes": [line("The great paper heist", "Sam \"borrows\" printer paper from work, and you call it a crime ring", day: 9),
+                         line("Two left feet", "What you say whenever football comes up", day: 2),
+                         line("Captain Drill", "Sam's name for you since the shelf went up", isGuess: true, day: 2)],
+            "history": [line("You printed Sam's label", "For the parcel to Leeds", date: "2026-09-18", day: 1),
+                        line("You picked up a parcel", "Sam was away for the weekend", date: "2026-11-14", day: 6),
+                        line("Sam borrowed your drill", "For the shelf in the hall", date: "2026-12-20", day: 9)],
+            "open": [line("The drill", "Sam said they would bring it back", isGuess: true, day: 9)],
+            "me": [line("The one who fixes things", "Sam asks you when something breaks", day: 4)]
+        ]
+        let mum: [String: [WitlyContextLine]] = [
+            "relationship": [line(nil, "Your mum, you talk every Sunday and she likes to hear about work", day: 4)],
+            "tone": [line(nil, "Long, warm messages with full sentences, a lot of hearts and hardly any slang or jokes", day: 4)],
+            "history": [line(nil, "Early November 2026: she started a pottery class on Tuesdays with a friend from the choir", day: 2),
+                        line(nil, "5 December 2026: you agreed to bring dessert when the family comes over", day: 4)],
+            "me": [line(nil, "You reply in short bursts and forget to answer questions", isGuess: true, day: 3)],
+            "open": [line(nil, "She asked when you arrive, with no answer yet", day: 4)]
+        ]
         return .init(notes: [.init(kind: .aboutMe, text: "I'm a nurse, I work nights every other week"),
                              .init(kind: .instructions, text: "Never agree to plans before asking me\nKeep it short"),
-                             .init(kind: .chat, roomID: "!sam:example.com", text: "My oldest friend, we met at school")],
-                     briefs: ["!sam:example.com": .init(sections: ["relationship": lines("Plans the Lisbon trip with you", day: 9),
-                                                                   "tone": lines("Jokes a lot, rarely serious over text", isGuess: true, day: 8),
-                                                                   "history": lines("Moved to Leeds in March", "Has a dog called Biscuit", day: 7),
-                                                                   "me": lines("You owe Sam for the train tickets", day: 6),
-                                                                   "in_jokes": lines("Calls every plan \"the big one\"", isGuess: true, day: 5)]),
-                              "!priya:example.com": .init(sections: ["relationship": lines("Works with you on the ward", day: 3)]),
-                              "!football:example.com": .init(sections: ["group": lines("Plays five-a-side on Fridays at 7", day: 4),
-                                                                        "members": lines("Marcus books the pitch", day: 2)]),
-                              "!mum:example.com": .init(sections: ["relationship": lines("Calls on Sundays", day: 1)]),
-                              "!jo:example.com": .init(sections: ["relationship": lines("Your landlord", isGuess: true, day: 1)])],
-                     summary: .init(sections: ["about": lines("Lives in Manchester", day: 9),
-                                               "style": lines("Writes in short messages, hardly ever with a full stop", day: 8)]))
+                             .init(kind: .chat, roomID: "!sam:example.com", text: "My oldest friend, we met at school\nHates phone calls"),
+                             .init(kind: .chat, roomID: "!football:example.com", text: "Keep it friendly. Nobody is any good.")],
+                     briefs: ["!sam:example.com": .init(sections: sam),
+                              "!priya:example.com": .init(sections: ["relationship": [line("You met at Dan's party", "Dan introduced you in June", isGuess: true, day: 3)]]),
+                              "!football:example.com": .init(sections: ["group": [line("Five-a-side", "You play on Fridays at 7", day: 4)],
+                                                                        "members": [line("Marcus", "Books the pitch and collects the money", day: 2)],
+                                                                        "history": [line("Won for once", "Against the team from the pub", date: "2026-12-12", day: 4)]]),
+                              "!mum:example.com": .init(sections: mum),
+                              "!jo:example.com": .init(sections: ["relationship": [line("Your landlord", "Jo asks about the rent", isGuess: true, day: 1)]])],
+                     summary: .init(sections: ["about": [line("Lives in Manchester", "In a flat with a small garden", day: 9),
+                                                         line("Likes to cook", "Mostly at the weekend", day: 7)],
+                                               "people": [line("Sam", "Your oldest friend", day: 9)],
+                                               "style": [line("short, dry, kind", "Hardly ever with a full stop", day: 8)],
+                                               "now": [line("New ward", "You start on the new ward", date: "2027-01-04", day: 8)]]),
+                     draft: "A close friend from school. We swap favours and tease each other a lot, mostly about printers and football.")
     }()
 }
 
@@ -134,15 +172,23 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         card(.chat(roomID: "!sam:example.com")).previewDisplayName("Person")
         card(.chat(roomID: "!sam:example.com")).dynamicTypeSize(.accessibility3).previewDisplayName("Person, large text")
         card(.you).previewDisplayName("You")
+        card(.chat(roomID: "!mum:example.com")).previewDisplayName("Person, no titles")
+        card(.chat(roomID: "!priya:example.com")).previewDisplayName("New person")
         card(.chat(roomID: "!football:example.com")).previewDisplayName("Group")
-        card(.chat(roomID: "!new:example.com")).previewDisplayName("Empty card")
-        card(.chat(roomID: "!sam:example.com"), .preview(service: .init(isStuck: true))).previewDisplayName("Card loading")
+        card(.chat(roomID: "!new:example.com")).previewDisplayName("Nothing known")
+        card(.chat(roomID: "!sam:example.com"), .preview(service: .init(isStuck: true))).previewDisplayName("Person loading")
         
-        describe(.chat(roomID: "!sam:example.com")).previewDisplayName("Describe")
-        describe(.you).previewDisplayName("Describe yourself")
-        editing().previewDisplayName("Typing a line")
-        editing { await $0.editor.describe("Has a dog. Lives in Leeds.") }.previewDisplayName("Saved")
+        topics(.chat(roomID: "!sam:example.com")).previewDisplayName("Everything")
+        topic(.jokes, of: .chat(roomID: "!sam:example.com")).previewDisplayName("Topic")
+        topic(.happened, of: .chat(roomID: "!mum:example.com")).previewDisplayName("Topic, no titles")
+        topic(.people, of: .chat(roomID: "!football:example.com")).previewDisplayName("People in a group")
         why().previewDisplayName("Why")
+        
+        editor(.chat(roomID: "!priya:example.com")).previewDisplayName("Describe")
+        editor(.chat(roomID: "!sam:example.com")).previewDisplayName("Edit words")
+        editor(.chat(roomID: "!priya:example.com")) { await $0.generate() }.previewDisplayName("Draft")
+        editor(.chat(roomID: "!priya:example.com"), .preview(service: .init())) { await $0.generate() }.previewDisplayName("Not enough known")
+        saved().previewDisplayName("Saved")
         
         WitlyKnowsSetPINScreen(onSet: { }, onCancel: { }).previewDisplayName("Set a PIN")
         
@@ -162,36 +208,61 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
     }
     
     static func card(_ subject: WitlyKnowsSubject, _ knows: WitlyKnows = .preview()) -> some View {
+        card(WitlyKnowsCardModel(subject: subject, loader: knows.loader), knows)
+    }
+    
+    static func card(_ model: WitlyKnowsCardModel, _ knows: WitlyKnows) -> some View {
+        ElementNavigationStack {
+            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, onOpenEverything: { }, onOpenTopic: { _ in })
+        }
+    }
+    
+    static func topics(_ subject: WitlyKnowsSubject) -> some View {
+        let knows = WitlyKnows.preview()
         let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
         return ElementNavigationStack {
-            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, sources: knows.sources) { _ in }
+            WitlyKnowsTopicsScreen(model: model, lock: knows.lock) { _ in }
         }
+        .task { await model.load() }
     }
     
-    static func describe(_ subject: WitlyKnowsSubject) -> some View {
+    static func topic(_ kind: WitlyKnowsTopic.Kind, of subject: WitlyKnowsSubject) -> some View {
         let knows = WitlyKnows.preview()
-        return WitlyKnowsDescribeScreen(model: .init(subject: subject, loader: knows.loader), lock: knows.lock) { }
-    }
-    
-    /// Sam's card, with a line open unless told otherwise.
-    static func editing(_ change: @escaping (WitlyKnowsCardModel) async -> Void = { model in
-        guard let line = model.lines(in: .about).first else { return }
-        await model.editor.change(line, in: .about)
-    }) -> some View {
-        let knows = WitlyKnows.preview()
-        let model = WitlyKnowsCardModel(subject: .chat(roomID: "!sam:example.com"), loader: knows.loader, messageDuration: .seconds(3600))
+        let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
         return ElementNavigationStack {
-            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, sources: knows.sources) { _ in }
+            WitlyKnowsTopicScreen(model: model, kind: kind, lock: knows.lock, mediaProvider: nil, sources: knows.sources,
+                                  onOpen: { _ in }, onOpenMessage: { _ in })
         }
-        .task {
-            await model.load()
-            await change(model)
-        }
+        .task { await model.load() }
+    }
+    
+    static func editor(_ subject: WitlyKnowsSubject, _ knows: WitlyKnows = .preview(),
+                       _ change: @escaping (WitlyKnowsEditor) async -> Void = { _ in }) -> some View {
+        let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader)
+        let saved = subject == .chat(roomID: "!sam:example.com") ? "My oldest friend, we met at school\nHates phone calls" : ""
+        let editor = WitlyKnowsEditor(note: .words(about: subject), saved: saved, loader: knows.loader)
+        return WitlyKnowsEditorScreen(model: model, editor: editor, lock: knows.lock)
+            .task { await change(editor) }
+    }
+    
+    static func saved() -> some View {
+        let knows = WitlyKnows.preview()
+        let model = WitlyKnowsCardModel(subject: .chat(roomID: "!priya:example.com"), loader: knows.loader, messageDuration: .seconds(3600))
+        return card(model, knows)
+            .task {
+                // The fake forgets what was saved, so not before the screen has loaded.
+                while model.state.value == nil {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
+                model.edit(.words(about: model.subject))
+                model.editor?.text = "We met at Dan's party. Always late."
+                await model.save()
+            }
     }
     
     static func why() -> some View {
-        let line = WitlyKnowsLine(id: "1", text: "Flies in on Friday",
-                                  origin: .witly(isGuess: true, sources: ["$1", "$2"].map { .init(roomID: "!sam:example.com", eventID: $0) }, lastSeen: nil))
+        let line = WitlyKnowsLine(id: "1", title: "Lands on Friday", text: "Sam flies in on Friday evening", isGuess: true,
+                                  sources: ["$1", "$2"].map { .init(roomID: "!sam:example.com", eventID: $0) })
         return Form {
             WitlyKnowsFoundLineRow(line: line, isOpen: true, loader: WitlyPreviewSourceLoader(), onTap: { }, onOpenMessage: { _ in })
             WitlyKnowsFoundLineRow(line: line, isOpen: true, loader: WitlyPreviewSourceLoader(), showsSources: true, onTap: { }, onOpenMessage: { _ in })

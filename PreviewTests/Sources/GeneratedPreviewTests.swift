@@ -1678,6 +1678,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyKnowsPadlock() async throws {
+        for (index, preview) in WitlyKnowsPadlock_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyKnowsPreviews() async throws {
         for (index, preview) in WitlyKnowsPreviews_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)

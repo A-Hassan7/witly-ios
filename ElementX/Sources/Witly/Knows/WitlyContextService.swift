@@ -13,7 +13,11 @@ nonisolated struct WitlyContextSource: Hashable, Sendable {
 
 /// Something Witly worked out from the user's chats.
 nonisolated struct WitlyContextLine: Equatable, Sendable {
+    /// A few words. For how someone talks it is one to three of them, with commas.
+    var title: String?
     let text: String
+    /// The day it happened.
+    var date: Date?
     /// Witly worked it out, as opposed to someone having said it.
     var isGuess = false
     var sources: [WitlyContextSource] = []
@@ -51,6 +55,8 @@ nonisolated protocol WitlyContextServiceProtocol: Sendable {
     func brief(roomID: String) async throws -> WitlyContextSections
     /// What Witly worked out about the user. Empty when that is nothing.
     func summary() async throws -> WitlyContextSections
+    /// A draft of a note, written from what Witly knows. It isn't saved. Fails with 409 when that is too little.
+    func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String
 }
 
 /// `/context` (docs/mobile-integration.md in AGChat). Everything it returns is private: never log it or keep it on this device.
@@ -96,6 +102,13 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         }
     }
     
+    func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
+        var body = ["kind": kind.rawValue]
+        body["room_id"] = roomID
+        let response: DescribeResponse = try await apiClient.request("/context/describe", method: "POST", body: body, timeout: 60)
+        return response.text
+    }
+    
     // MARK: - Private
     
     private func emptyIfMissing(_ load: () async throws -> WitlyContextSections) async throws -> WitlyContextSections {
@@ -104,6 +117,17 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         } catch let error as AGChatAPIError where error.status == 404 {
             return .init()
         }
+    }
+}
+
+nonisolated extension Date {
+    /// A day such as "2026-12-20": midnight where the user is, so that it shows as that day.
+    init?(witlyDay: String) {
+        let parts = witlyDay.split(separator: "-").map { Int($0) }
+        guard parts.count == 3 else { return nil }
+        let components = DateComponents(calendar: .init(identifier: .gregorian), year: parts[0], month: parts[1], day: parts[2])
+        guard components.isValidDate, let date = components.date else { return nil }
+        self = date
     }
 }
 
@@ -122,6 +146,10 @@ private nonisolated struct NotesResponse: Decodable {
     }
     
     let notes: [Note]
+}
+
+private nonisolated struct DescribeResponse: Decodable {
+    let text: String
 }
 
 private nonisolated struct BriefResponse: Decodable {
@@ -146,18 +174,21 @@ private nonisolated struct RoomAndEvent: Decodable {
 
 private nonisolated struct SectionsResponse<Source: Decodable>: Decodable {
     struct Line: Decodable {
+        let title: String?
         let text: String
+        let date: String?
         let basis: String
         let sources: [Source]
         let lastSeen: Double?
         
         enum CodingKeys: String, CodingKey {
-            case text, basis, sources
+            case title, text, date, basis, sources
             case lastSeen = "last_seen"
         }
         
         func line(_ source: (Source) -> WitlyContextSource) -> WitlyContextLine {
-            .init(text: text, isGuess: basis == "inferred", sources: sources.map(source),
+            .init(title: title.flatMap { $0.isEmpty ? nil : $0 }, text: text, date: date.flatMap(Date.init(witlyDay:)),
+                  isGuess: basis == "inferred", sources: sources.map(source),
                   lastSeen: lastSeen.map { Date(timeIntervalSince1970: $0 / 1000) })
         }
     }

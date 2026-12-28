@@ -34,6 +34,8 @@ final class WitlyKnowsLock {
     private(set) var isOpen = false
     /// Another app, the app switcher or a system screen is in front.
     private(set) var isInactive = false
+    /// The user is being asked to prove it's them.
+    private(set) var isChecking = false
     
     var isCovered: Bool {
         !isOpen || isInactive
@@ -44,7 +46,6 @@ final class WitlyKnowsLock {
     /// Called when it closes, to let go of what was loaded.
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored private var shownScreens = 0
-    @ObservationIgnored private var isChecking = false
     @ObservationIgnored private var isInBackground = false
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
