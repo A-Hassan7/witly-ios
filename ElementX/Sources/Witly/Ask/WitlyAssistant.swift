@@ -27,6 +27,8 @@ final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
     @ObservationIgnored let knows: WitlyKnows
+    @ObservationIgnored let area: WitlyAskArea
+    @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
     @ObservationIgnored let history: WitlyAskHistory
     @ObservationIgnored let sources: WitlyAskSourceLoaderProtocol
     @ObservationIgnored let photoLibrary: PhotoLibraryManagerProtocol
@@ -53,8 +55,12 @@ final class WitlyAssistant {
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          sources: WitlyAskSourceLoaderProtocol,
          knows: WitlyKnows = .inert(),
-         photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager()) {
+         photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager(),
+         area: WitlyAskArea = .inert(),
+         thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader()) {
         self.askService = askService
+        self.area = area
+        self.thumbnails = thumbnails
         history = WitlyAskHistory(service: historyService)
         self.sources = sources
         self.knows = knows
@@ -79,7 +85,8 @@ final class WitlyAssistant {
                   historyService: WitlyAskHistoryService(apiClient: apiClient),
                   loadCredits: { try await apiClient.getCredits() },
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy),
-                  knows: WitlyKnows(clientProxy: clientProxy, appLockService: appLockService))
+                  knows: WitlyKnows(clientProxy: clientProxy, appLockService: appLockService),
+                  area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()))
     }
     
     /// Loads what the entry points depend on, such as whether anything can be made.
@@ -93,7 +100,7 @@ final class WitlyAssistant {
         if let conversation = conversations[scope] {
             return conversation
         }
-        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history)
+        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area)
         conversations[scope] = conversation
         return conversation
     }
@@ -171,7 +178,7 @@ extension WitlyAssistant {
     }
     
     private nonisolated struct InertService: WitlyAskServiceProtocol, WitlyAskHistoryServiceProtocol, WitlyCreationServiceProtocol {
-        func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+        func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
             AsyncThrowingStream { $0.finish(throwing: WitlyAskError.unavailable) }
         }
         

@@ -22,6 +22,7 @@ struct WitlyAskView: View {
     
     @State private var createDraft: WitlyCreationDraft?
     @State private var isPhotoPickerPresented = false
+    @Environment(\.openURL) private var openURL
     @FocusState private var isFocused: Bool
     
     var body: some View {
@@ -90,10 +91,16 @@ struct WitlyAskView: View {
         case .progress(let steps):
             WitlyAskProgressView(steps: steps, isSlow: conversation.isSlow)
         case .answer(let answer):
-            WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider,
-                               references: references(of: entry.id), isLatest: entry.id == latestAnswerID, onKnows: openTrace(of: answer, in: entry.id)) { source in
-                isFocused = false
-                assistant.open(source, from: conversation.scope)
+            VStack(alignment: .leading, spacing: 10) {
+                WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider,
+                                   references: references(of: entry.id), isLatest: entry.id == latestAnswerID,
+                                   onKnows: openTrace(of: answer, in: entry.id), thumbnails: assistant.thumbnails) { source in
+                    isFocused = false
+                    assistant.open(source, from: conversation.scope)
+                }
+                if conversation.showsAreaPrompt(under: entry.id) {
+                    areaPrompt(under: entry.id)
+                }
             }
         case .problem(let error):
             problemCard(error, entryID: entry.id)
@@ -105,6 +112,18 @@ struct WitlyAskView: View {
             WitlyCreationStatusView(id: id, kind: kind, assistant: assistant, roomID: room?.id ?? conversation.scope.roomID,
                                     recipientName: room?.name, onOpenTool: { createDraft = $0 }) {
                 conversation.remove(creationID: id)
+            }
+        }
+    }
+    
+    private func areaPrompt(under id: WitlyAskConversation.Entry.ID) -> some View {
+        WitlyAskAreaPrompt(isRefused: assistant.area.isRefused) {
+            Task { await conversation.useArea(for: id) }
+        } onDecline: {
+            conversation.declineArea()
+        } onOpenSettings: {
+            if let url = URL(string: UIApplication.openSettingsURLString) {
+                openURL(url)
             }
         }
     }

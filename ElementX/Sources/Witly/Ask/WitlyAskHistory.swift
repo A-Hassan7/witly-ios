@@ -34,6 +34,7 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
     var text: String?
     var sources: [WitlyAskSource]?
     var found: Bool?
+    var webSources: [WitlyAskWebSource]?
     /// Nil while the creation tool is only open.
     var creationID: String?
     var kind: String?
@@ -42,6 +43,7 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
     enum CodingKeys: String, CodingKey {
         case type, text, sources, found, kind, prompt
         case creationID = "creation_id"
+        case webSources = "web_sources"
     }
 }
 
@@ -150,7 +152,8 @@ extension WitlyAskConversation {
             case .question(let text, _):
                 .init(type: "question", text: text)
             case .answer(let answer):
-                .init(type: "answer", text: answer.text, sources: answer.sources, found: answer.found)
+                .init(type: "answer", text: answer.text, sources: answer.sources, found: answer.found,
+                      webSources: answer.webSources.isEmpty ? nil : answer.webSources)
             case .tool(let draft):
                 .init(type: "creation", kind: draft.kind.rawValue, prompt: draft.trimmedPrompt)
             case .creation(let id, let kind, let prompt):
@@ -177,6 +180,7 @@ extension WitlyAskConversation {
                 entries.append(.init(content: .question(entry.text ?? "", photo: nil)))
             case "answer":
                 var answer = WitlyAskAnswer(text: entry.text ?? "", sources: entry.sources ?? [], found: entry.found ?? true)
+                answer.webSources = entry.webSources ?? []
                 // The line above the creation tool isn't an answer from the chats.
                 if let next = saved.dropFirst(index + 1).first, next.type == "creation" {
                     answer.create = next.kind.flatMap(WitlyCreationKind.init).map { .init(kind: $0, prompt: next.prompt ?? "") }

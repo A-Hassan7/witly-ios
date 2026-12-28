@@ -16,12 +16,16 @@ enum WitlyPrivacySecurityScreenViewAction {
     case recoveryCode
     case screenLock
     case shareAnalytics
+    case useGeneralArea(Bool)
 }
 
 struct WitlyPrivacySecurityScreenViewState: BindableState {
     var showRecoveryCode = false
     var showRecoveryCodeBadge = false
     let showShareAnalytics: Bool
+    /// Ask Witly may send roughly where the user is with a question.
+    var usesGeneralArea = false
+    var isLocationRefused = false
     
     /// Mirrors the guards the inherited Settings screen applied to its Encryption row.
     mutating func update(with securityState: SessionSecurityState) {
@@ -48,8 +52,13 @@ class WitlyPrivacySecurityScreenViewModel: WitlyPrivacySecurityScreenViewModelTy
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(userSession: UserSessionProtocol, appSettings: AppSettings) {
-        super.init(initialViewState: .init(showShareAnalytics: appSettings.canPromptForAnalytics))
+    private let area: WitlyAskArea
+    
+    init(userSession: UserSessionProtocol, appSettings: AppSettings, area: WitlyAskArea) {
+        self.area = area
+        super.init(initialViewState: .init(showShareAnalytics: appSettings.canPromptForAnalytics,
+                                           usesGeneralArea: area.isOn,
+                                           isLocationRefused: area.isRefused))
         
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
@@ -67,6 +76,23 @@ class WitlyPrivacySecurityScreenViewModel: WitlyPrivacySecurityScreenViewModelTy
             actionsSubject.send(.screenLock)
         case .shareAnalytics:
             actionsSubject.send(.shareAnalytics)
+        case .useGeneralArea(let isOn):
+            if isOn {
+                // Shows as on while the iPhone's own question is up.
+                state.usesGeneralArea = true
+                Task {
+                    await area.turnOn()
+                    showArea()
+                }
+            } else {
+                area.turnOff()
+                showArea()
+            }
         }
+    }
+    
+    private func showArea() {
+        state.usesGeneralArea = area.isOn
+        state.isLocationRefused = area.isRefused
     }
 }

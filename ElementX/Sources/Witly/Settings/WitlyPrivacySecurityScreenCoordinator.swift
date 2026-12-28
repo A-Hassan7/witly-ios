@@ -28,7 +28,9 @@ final class WitlyPrivacySecurityScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: WitlyPrivacySecurityScreenCoordinatorParameters) {
         viewModel = WitlyPrivacySecurityScreenViewModel(userSession: parameters.userSession,
-                                                        appSettings: parameters.appSettings)
+                                                        appSettings: parameters.appSettings,
+                                                        area: WitlyAskArea(userID: parameters.userSession.clientProxy.userID,
+                                                                           locator: WitlyCoreLocator()))
     }
     
     func start() {

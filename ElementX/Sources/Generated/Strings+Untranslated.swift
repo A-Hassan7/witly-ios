@@ -156,6 +156,20 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountProviderPhone: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_provider_phone") }
   /// Account
   internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_title") }
+  /// Not now
+  internal static var screenWitlyAskAreaNotNow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_not_now") }
+  /// Want results near you?
+  internal static var screenWitlyAskAreaQuestion: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_question") }
+  /// Location is off for Witly in iPhone Settings.
+  internal static var screenWitlyAskAreaRefused: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_refused") }
+  /// Ask Witly sends roughly where you are, to about a kilometre, with your questions so it can search the web near you. Witly doesn’t save it.
+  internal static var screenWitlyAskAreaSettingDescription: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_setting_description") }
+  /// Ask Witly
+  internal static var screenWitlyAskAreaSettingSection: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_setting_section") }
+  /// Use my general area
+  internal static var screenWitlyAskAreaSettingTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_setting_title") }
+  /// Use my general area
+  internal static var screenWitlyAskAreaUse: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_area_use") }
   /// Back to answer
   internal static var screenWitlyAskBackToAnswer: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_back_to_answer") }
   /// Try again in a few seconds. This didn't use any credits.
@@ -224,6 +238,14 @@ internal nonisolated enum UntranslatedL10n {
   }
   /// Show references
   internal static var screenWitlyAskReferencesShow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_show") }
+  /// Plural format key: "%#@COUNT@"
+  internal static func screenWitlyAskReferencesWebsites(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_websites", p1)
+  }
+  /// Searched for: %1$@
+  internal static func screenWitlyAskSearchedFor(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_searched_for", String(describing: p1))
+  }
   /// Ask
   internal static var screenWitlyAskSend: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_send") }
   /// This can take a couple of minutes. You can close this and come back.
@@ -244,8 +266,12 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskStepReading: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_reading") }
   /// Searched your chats
   internal static var screenWitlyAskStepSearched: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searched") }
+  /// Searched the web
+  internal static var screenWitlyAskStepSearchedWeb: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searched_web") }
   /// Searching your chats
   internal static var screenWitlyAskStepSearching: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searching") }
+  /// Searching the web…
+  internal static var screenWitlyAskStepSearchingWeb: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_searching_web") }
   /// Thinking
   internal static var screenWitlyAskStepThinking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_thinking") }
   /// Ask Witly

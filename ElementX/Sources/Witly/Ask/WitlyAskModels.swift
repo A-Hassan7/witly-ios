@@ -69,15 +69,27 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     /// False when the answer isn't in the user's chats, or they couldn't be read.
     var found = true
     var create: WitlyCreationRequest?
+    var webSources: [WitlyAskWebSource] = []
+    var images: [WitlyAskImage] = []
+    /// What was searched for on the web.
+    var searches: [String] = []
+    /// The answer would have been better with the user's general area.
+    var wantsArea = false
     
     enum CodingKeys: String, CodingKey {
-        case text, sources, found, create
+        case text, sources, found, create, images, searches
+        case webSources = "web_sources"
+        case wantsArea = "wants_area"
+    }
+    
+    var isFromWeb: Bool {
+        !webSources.isEmpty || !images.isEmpty
     }
     
     /// General knowledge and advice have no message to point to, so say the user's chats aren't behind it.
     /// Not when something was looked for in them and not found (`found` is false): the text says that itself.
     var showsNotFromChatsNote: Bool {
-        sources.isEmpty && found && create == nil
+        sources.isEmpty && !isFromWeb && found && create == nil
     }
     
     /// The text without its source numbers, as it is copied.
@@ -94,6 +106,10 @@ nonisolated extension WitlyAskAnswer {
         found = try container.decodeIfPresent(Bool.self, forKey: .found) ?? true
         // A kind this app doesn't know leaves the text, which still makes sense.
         create = try? container.decodeIfPresent(WitlyCreationRequest.self, forKey: .create)
+        webSources = (try? container.decodeIfPresent(WitlyLossyArray<WitlyAskWebSource>.self, forKey: .webSources))?.elements ?? []
+        images = (try? container.decodeIfPresent(WitlyLossyArray<WitlyAskImage>.self, forKey: .images))?.elements ?? []
+        searches = (try? container.decodeIfPresent(WitlyLossyArray<String>.self, forKey: .searches))?.elements ?? []
+        wantsArea = (try? container.decodeIfPresent(Bool.self, forKey: .wantsArea)) ?? false
     }
 }
 
@@ -121,6 +137,7 @@ nonisolated enum WitlyAskReferences: Equatable, Sendable {
 nonisolated enum WitlyAskStep: String, Sendable, Decodable {
     case searching
     case reading
+    case searchingWeb = "searching_web"
 }
 
 nonisolated enum WitlyAskEvent: Equatable, Sendable {

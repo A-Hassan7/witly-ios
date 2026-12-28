@@ -403,7 +403,7 @@ struct WitlyAskTests {
                                   credits: WitlyCredits = .init { throw CancellationError() },
                                   history: WitlyPreviewAskHistoryService = .init()) -> WitlyAskConversation {
         .init(scope: .inbox, service: service, credits: credits, creations: .init(service: WitlyPreviewCreationService()),
-              history: .init(service: history))
+              history: .init(service: history), area: .inert())
     }
 }
 
@@ -419,7 +419,7 @@ private final class RecordingAskService: WitlyAskServiceProtocol {
         self.error = error
     }
     
-    nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             Task { @MainActor in
                 questions.append((question, history))
