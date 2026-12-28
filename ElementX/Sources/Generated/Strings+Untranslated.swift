@@ -164,20 +164,18 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskBusyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_busy_title") }
   /// Copied
   internal static var screenWitlyAskCopied: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_copied") }
-  /// Did anyone send me an address this week?
-  internal static var screenWitlyAskExampleAddress: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_address") }
-  /// What have %1$@ and I agreed on?
-  internal static func screenWitlyAskExampleAgreed(_ p1: Any) -> String {
-    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_agreed", String(describing: p1))
+  /// What could I get %1$@ for their birthday?
+  internal static func screenWitlyAskExampleBirthday(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_birthday", String(describing: p1))
   }
-  /// What have we agreed on?
-  internal static var screenWitlyAskExampleAgreedGroup: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_agreed_group") }
   /// Catch me up on this chat
   internal static var screenWitlyAskExampleCatchUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_catch_up") }
-  /// What did I say I'd get back to people about?
-  internal static var screenWitlyAskExamplePromise: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_promise") }
-  /// What's happening on Saturday?
-  internal static var screenWitlyAskExampleSaturday: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_saturday") }
+  /// Help me say no politely
+  internal static var screenWitlyAskExampleDecline: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_decline") }
+  /// Suggest something for us all to do
+  internal static var screenWitlyAskExampleGroupPlan: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_group_plan") }
+  /// Sam wants to go hiking, what should I pack?
+  internal static var screenWitlyAskExampleHiking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_hiking") }
   /// What plans do I have this weekend?
   internal static var screenWitlyAskExampleWeekend: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_example_weekend") }
   /// Something went wrong while looking. Trying again uses more AI credits.
@@ -202,26 +200,28 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskHistoryTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_history_title") }
   /// Witly can read messages sent since you set it up.
   internal static var screenWitlyAskIntroductionFootnote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_footnote") }
-  /// Answers come from your messages and link to the ones they're based on. Only you can see them.
+  /// Answers from your chats link to the messages. Only you can see them.
   internal static var screenWitlyAskIntroductionMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_message") }
-  /// Ask about any of your chats
+  /// Ask anything, your chats included
   internal static var screenWitlyAskIntroductionTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_title") }
-  /// Ask about this chat
+  /// Ask anything, this chat included
   internal static var screenWitlyAskIntroductionTitleChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_introduction_title_chat") }
   /// New question
   internal static var screenWitlyAskNewQuestion: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_new_question") }
-  /// Witly couldn't link this answer to a message, so check before you rely on it.
-  internal static var screenWitlyAskNoSourcesMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_no_sources_message") }
-  /// No messages to point to
-  internal static var screenWitlyAskNoSourcesTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_no_sources_title") }
-  /// Ask about any of your chats
+  /// Not from your chats. Check anything important.
+  internal static var screenWitlyAskNotFromChats: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_not_from_chats") }
+  /// Ask anything
   internal static var screenWitlyAskPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder") }
-  /// Ask about this chat
+  /// Ask anything
   internal static var screenWitlyAskPlaceholderChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_chat") }
   /// Ask a follow-up
   internal static var screenWitlyAskPlaceholderFollowUp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_placeholder_follow_up") }
   /// Hide references
   internal static var screenWitlyAskReferencesHide: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_hide") }
+  /// Plural format key: "%#@COUNT@"
+  internal static func screenWitlyAskReferencesMessages(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_messages", p1)
+  }
   /// Show references
   internal static var screenWitlyAskReferencesShow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_references_show") }
   /// Ask

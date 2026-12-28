@@ -91,7 +91,7 @@ struct WitlyAskView: View {
             WitlyAskProgressView(steps: steps, isSlow: conversation.isSlow)
         case .answer(let answer):
             WitlyAskAnswerView(answer: answer, sources: assistant.sources, mediaProvider: mediaProvider,
-                               references: references(of: entry.id), onKnows: openTrace(of: answer, in: entry.id)) { source in
+                               references: references(of: entry.id), isLatest: entry.id == latestAnswerID, onKnows: openTrace(of: answer, in: entry.id)) { source in
                 isFocused = false
                 assistant.open(source, from: conversation.scope)
             }
@@ -107,6 +107,16 @@ struct WitlyAskView: View {
                 conversation.remove(creationID: id)
             }
         }
+    }
+    
+    private var latestAnswerID: WitlyAskConversation.Entry.ID? {
+        conversation.entries.last { entry in
+            if case .answer = entry.content {
+                true
+            } else {
+                false
+            }
+        }?.id
     }
     
     private func openTrace(of answer: WitlyAskAnswer, in entryID: WitlyAskConversation.Entry.ID) -> (() -> Void)? {
@@ -239,12 +249,12 @@ private struct WitlyAskIntroduction: View {
     private var examples: [String] {
         guard let room else {
             return [UntranslatedL10n.screenWitlyAskExampleWeekend,
-                    UntranslatedL10n.screenWitlyAskExampleAddress,
-                    UntranslatedL10n.screenWitlyAskExamplePromise]
+                    UntranslatedL10n.screenWitlyAskExampleDecline,
+                    UntranslatedL10n.screenWitlyAskExampleHiking]
         }
         return [UntranslatedL10n.screenWitlyAskExampleCatchUp,
-                room.isDirect ? UntranslatedL10n.screenWitlyAskExampleAgreed(room.name) : UntranslatedL10n.screenWitlyAskExampleAgreedGroup,
-                UntranslatedL10n.screenWitlyAskExampleSaturday]
+                UntranslatedL10n.screenWitlyAskExampleDecline,
+                room.isDirect ? UntranslatedL10n.screenWitlyAskExampleBirthday(room.name) : UntranslatedL10n.screenWitlyAskExampleGroupPlan]
     }
     
     var body: some View {
@@ -354,6 +364,7 @@ struct WitlyAskView_Previews: PreviewProvider, TestablePreview {
     static let empty = WitlyAssistant.preview()
     static let answered = WitlyAssistant.preview(events: [.step(.searching), .step(.reading), .answer(.preview)])
     static let withoutSources = WitlyAssistant.preview(events: [.answer(.init(text: "I couldn't find anything about that in your chats.", found: false))])
+    static let general = WitlyAssistant.preview(events: [.answer(.init(text: "Layers, a waterproof jacket, boots that are already worn in, water and a snack."))])
     static let failed = WitlyAssistant.preview(error: .failed)
     static let outOfCredits = WitlyAssistant.preview(error: .outOfCredits)
     static let creating = WitlyAssistant.preview(events: [.answer(.init(text: "Add a photo, and change anything you like.",
@@ -369,6 +380,8 @@ struct WitlyAskView_Previews: PreviewProvider, TestablePreview {
             .previewDisplayName("Answer")
         asked(withoutSources, "What's the wifi password at Priya's?")
             .previewDisplayName("Answer without sources")
+        asked(general, "What should I pack for a day's hike?")
+            .previewDisplayName("General answer")
         asked(failed, "When does Sam land?")
             .previewDisplayName("Failed")
         asked(outOfCredits, "When does Sam land?")
