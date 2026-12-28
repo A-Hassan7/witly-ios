@@ -74,6 +74,12 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         self.init(apiClient: AGChatAPIClient(session: session, urlSession: URLSession(configuration: configuration)))
     }
     
+    /// Says that the user opened a chat, so that Witly catches up on it. Never sent a second time, not even after
+    /// a 401: the next opening is soon enough.
+    func chatOpened(roomID: String) async throws {
+        _ = try await apiClient.send("/context/opened", method: "POST", body: ["room_id": roomID], retried: true)
+    }
+    
     func notes() async throws -> [WitlyContextNote] {
         let response: NotesResponse = try await apiClient.request("/context/notes", method: "GET")
         return response.notes.compactMap { note in

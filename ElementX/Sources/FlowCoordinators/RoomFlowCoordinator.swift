@@ -622,6 +622,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         
         // Flag the room as read on entering, the timeline will take care of the read receipts
         Task { await roomProxy.flagAsUnread(false) }
+        flowParameters.witlyAssistant.chatOpened(roomID: roomProxy.id) // WITLY SEAM (chat-opened)
         
         flowParameters.analytics.trackViewRoom(isDM: roomProxy.infoPublisher.value.isDirect, isSpace: roomProxy.infoPublisher.value.isSpace)
         
