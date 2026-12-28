@@ -14,17 +14,15 @@ final class WitlyKnowsLoader {
     private static let maxRequests = 10
     /// Of a group, the people that get the first heading.
     private static let maxTalkMost = 2
-    /// Loose ends that Witly may have wrong. They are not shown.
-    private static let hiddenSections: Set = ["open"]
     
-    /// Goes up when the user's own lines were saved. A line that is open is saved as its card goes away, which is after the
-    /// screen under it has loaded, so that one loads again.
+    /// Goes up when something of the user's own was saved, so that the screens under it load again.
     private(set) var changeCount = 0
     
     @ObservationIgnored let service: WitlyContextServiceProtocol
     @ObservationIgnored private let directory: WitlyKnowsDirectoryProtocol
     @ObservationIgnored private var briefs: [String: WitlyContextSections] = [:]
-    @ObservationIgnored private var lastChange: Task<Void, Never>?
+    /// The chats that couldn't be loaded the last time. Every load tries them again.
+    @ObservationIgnored private var failedRoomIDs: Set<String> = []
     
     init(service: WitlyContextServiceProtocol, directory: WitlyKnowsDirectoryProtocol) {
         self.service = service
@@ -33,6 +31,11 @@ final class WitlyKnowsLoader {
     
     func chat(roomID: String) -> WitlyKnowsChat? {
         directory.chat(roomID: roomID)
+    }
+    
+    /// Without a name when it isn't in the inbox.
+    func anyChat(roomID: String) -> WitlyKnowsChat {
+        chat(roomID: roomID) ?? .init(id: roomID, name: "", avatar: .room(id: roomID, name: nil, avatarURL: nil))
     }
     
     /// Everything on one card, always up to date.
@@ -49,14 +52,40 @@ final class WitlyKnowsLoader {
         }
     }
     
-    /// The user and every chat with something to show.
+    /// The user and every chat with something to show. Chats that can't be loaded are left out.
     func overview() async throws -> WitlyKnowsOverview {
         async let notes = service.notes()
         async let summary = service.summary()
-        let chats = Array(directory.chats.prefix(Self.maxChats))
-        try await loadBriefs(of: chats.map(\.id))
-        return try await .init(knowsYou: !Self.yourCard(notes: notes, summary: summary).isEmpty,
-                               entries: entries(for: chats, notes: notes))
+        let chats = shownChats
+        let failure = try await loadBriefs(of: chats.map(\.id))
+        let entries = try await entries(for: chats, notes: notes)
+        // An empty list would say that Witly knows nobody.
+        if let failure, entries.isEmpty {
+            throw failure
+        }
+        
+        var yours = WitlyContextSections()
+        do {
+            yours = try await summary
+        } catch {
+            // It only matters when there is nobody else.
+            guard !entries.isEmpty else { throw error }
+        }
+        return try await .init(knowsYou: !Self.yourCard(notes: notes, summary: yours).isEmpty, entries: entries)
+    }
+    
+    /// The same without waiting for the chats that failed before, so that a change of the user's shows at once.
+    /// Nil when there are none, or when other chats still have to be loaded.
+    func overviewWithoutFailed() async throws -> WitlyKnowsOverview? {
+        let chats = shownChats
+        let missing = chats.map(\.id).filter { briefs[$0] == nil }
+        guard !missing.isEmpty, failedRoomIDs.isSuperset(of: missing) else { return nil }
+        let entries = try await entries(for: chats, notes: service.notes())
+        return entries.isEmpty ? nil : .init(knowsYou: true, entries: entries)
+    }
+    
+    private var shownChats: [WitlyKnowsChat] {
+        Array(directory.chats.prefix(Self.maxChats))
     }
     
     /// The people in a group. Someone's card is that of the one-to-one chat with them.
@@ -65,9 +94,12 @@ final class WitlyKnowsLoader {
         let members = await directory.members(of: roomID)
         let memberIDs = Set(members.map(\.id))
         let chats = directory.chats.filter { $0.contactID.map(memberIDs.contains) ?? false }
-        try await loadBriefs(of: chats.map(\.id))
+        let failure = try await loadBriefs(of: chats.map(\.id))
         
         let entries = try await entries(for: chats, notes: notes)
+        if let failure, entries.isEmpty {
+            throw failure
+        }
         let known = Set(entries.compactMap(\.chat.contactID))
         return .init(talkMost: Array(entries.prefix(Self.maxTalkMost)),
                      alsoHere: Array(entries.dropFirst(Self.maxTalkMost)),
@@ -75,92 +107,77 @@ final class WitlyKnowsLoader {
                          .sorted { $0.localizedStandardCompare($1) == .orderedAscending })
     }
     
-    /// Changes the user's own lines, one change after another. It starts from what they are on the backend by then,
-    /// so that nothing written on another device is lost, and goes on when the screen is left.
-    func change(_ note: WitlyKnowsNote, _ change: @escaping ([String]) throws -> [String]) async throws -> WitlyKnowsChange {
-        let previous = lastChange
-        let task = Task { [self] in
-            await previous?.value
-            let before = try await Self.rows(of: service.notes().first { $0.kind == note.kind && $0.roomID == note.roomID })
-            let after = try change(before)
-            if after != before {
-                let text = after.joined(separator: "\n")
-                guard text.unicodeScalars.count <= WitlyKnowsNote.maxLength else { throw WitlyKnowsSaveError.tooLong }
-                try await service.save(.init(kind: note.kind, roomID: note.roomID, text: text))
-                changeCount += 1
-            }
-            return WitlyKnowsChange(before: before, after: after, lines: Self.ownLines(after, kind: note.kind))
-        }
-        lastChange = Task { _ = try? await task.value }
-        return try await task.value
+    /// The names and pictures of the people in a group, which this device knows.
+    func members(of roomID: String) async -> [WitlyKnowsMember] {
+        await directory.members(of: roomID)
     }
     
-    /// The date of the newest line on a chat's card. The lines themselves are not kept, as this also runs outside the lock.
+    /// Replaces one of the user's own texts. `base` is what it was when they started. What another device added since
+    /// is never lost: it is thrown, for the user to see before they save.
+    func save(_ text: String, as note: WitlyKnowsNote, over base: String) async throws {
+        guard Self.length(of: text) <= WitlyKnowsNote.maxLength else { throw WitlyKnowsSaveError.tooLong }
+        let current = try await Self.text(of: note, in: service.notes())
+        let known = Set(Self.rows(of: base) + Self.rows(of: text))
+        let added = Self.rows(of: current).filter { !known.contains($0) }
+        guard added.isEmpty else { throw WitlyKnowsSaveError.addedElsewhere(rows: added, text: current) }
+        try await service.save(.init(kind: note.kind, roomID: note.roomID, text: text))
+        changeCount += 1
+    }
+    
+    /// Asks Witly for a draft. Nothing is saved.
+    func draft(of note: WitlyKnowsNote) async throws -> String {
+        try await service.describe(note.kind, roomID: note.roomID).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    /// The date of the newest line on a chat's page. The lines themselves are not kept, as this also runs outside the lock.
     func newestDate(in roomID: String) async throws -> Date? {
-        try await Self.lines(of: service.brief(roomID: roomID)).compactMap(\.lastSeen).max()
+        try await service.brief(roomID: roomID).sections.values.joined().compactMap(\.lastSeen).max()
     }
     
     /// Called when the lock closes.
     func forget() {
         briefs = [:]
+        failedRoomIDs = []
     }
     
     // MARK: - Private
     
     private func entries(for chats: [WitlyKnowsChat], notes: [WitlyContextNote]) -> [WitlyKnowsEntry] {
         chats.compactMap { chat in
-            chatCard(roomID: chat.id, notes: notes).about.first.map { .init(chat: chat, firstLine: $0.text) }
+            let card = chatCard(roomID: chat.id, notes: notes)
+            let newest = card.lines.max { $0.lastSeen ?? .distantPast < $1.lastSeen ?? .distantPast }
+            return (Self.rows(of: card.words).first ?? newest?.text).map { .init(chat: chat, firstLine: $0) }
         }
     }
     
     private func chatCard(roomID: String, notes: [WitlyContextNote]) -> WitlyKnowsCard {
-        let note = notes.first { $0.kind == .chat && $0.roomID == roomID }
-        return .init(about: Self.ownLines(of: note) + Self.lines(of: briefs[roomID]))
+        .init(words: Self.text(of: .words(about: .chat(roomID: roomID)), in: notes),
+              topics: WitlyKnowsTopic.topics(of: briefs[roomID] ?? .init(), about: .chat(roomID: roomID)))
     }
     
     private static func yourCard(notes: [WitlyContextNote], summary: WitlyContextSections) -> WitlyKnowsCard {
-        .init(about: ownLines(of: notes.first { $0.kind == .aboutMe }) + lines(of: summary),
-              rules: ownLines(of: notes.first { $0.kind == .instructions }))
+        .init(words: text(of: .words(about: .you), in: notes),
+              rules: text(of: .init(kind: .instructions), in: notes),
+              topics: WitlyKnowsTopic.topics(of: summary, about: .you))
     }
     
-    static func ownLines(of note: WitlyContextNote?) -> [WitlyKnowsLine] {
-        guard let note else { return [] }
-        return ownLines(rows(of: note), kind: note.kind)
+    static func text(of note: WitlyKnowsNote, in notes: [WitlyContextNote]) -> String {
+        (notes.first { $0.kind == note.kind && $0.roomID == note.roomID }?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
-    /// Every row of a note is a line.
-    private static func rows(of note: WitlyContextNote?) -> [String] {
-        (note?.text ?? "").split(whereSeparator: \.isNewline)
+    static func rows(of text: String) -> [String] {
+        text.split(whereSeparator: \.isNewline)
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
     }
     
-    /// Named after its text, a line stays the same one when another is removed.
-    private static func ownLines(_ rows: [String], kind: WitlyContextNote.Kind) -> [WitlyKnowsLine] {
-        var counts: [String: Int] = [:]
-        return rows.map { row in
-            counts[row, default: 0] += 1
-            return .init(id: "\(kind.rawValue)-\(counts[row, default: 0])-\(row)", text: row, origin: .own)
-        }
+    /// As the backend counts it.
+    static func length(of text: String) -> Int {
+        text.unicodeScalars.count
     }
     
-    static func lines(of sections: WitlyContextSections?,
-                      isIncluded: (_ section: String) -> Bool = { !hiddenSections.contains($0) }) -> [WitlyKnowsLine] {
-        (sections?.sections ?? [:])
-            .filter { isIncluded($0.key) }
-            // The order of a dictionary changes, that of lines from the same day shouldn't.
-            .sorted { $0.key < $1.key }
-            .flatMap { name, lines in
-                lines.enumerated().map { index, line in
-                    WitlyKnowsLine(id: "\(name)-\(index)", text: line.text,
-                                   origin: .witly(isGuess: line.isGuess, sources: line.sources, lastSeen: line.lastSeen))
-                }
-            }
-            .sorted { $0.lastSeen ?? .distantPast > $1.lastSeen ?? .distantPast }
-    }
-    
-    /// A chat that fails is left out, unless they all do or there is no connection.
-    private func loadBriefs(of roomIDs: [String]) async throws {
+    /// Loads those that aren't in memory. Returns why, when after that not one of them is.
+    private func loadBriefs(of roomIDs: [String]) async throws -> Error? {
         let missing = roomIDs.filter { briefs[$0] == nil }
         let service = service
         var failures: [Error] = []
@@ -186,30 +203,24 @@ final class WitlyKnowsLoader {
             }
             for await (roomID, result) in group {
                 switch result {
-                case .success(let brief): briefs[roomID] = brief
-                case .failure(let error): failures.append(error)
+                case .success(let brief):
+                    briefs[roomID] = brief
+                    failedRoomIDs.remove(roomID)
+                case .failure(let error):
+                    failures.append(error)
+                    failedRoomIDs.insert(roomID)
                 }
-                // Without a connection the rest would fail too.
-                if !failures.contains(where: { $0 is URLError }) {
+                // Without a connection the rest would fail too. One that was lost can be a coincidence.
+                if failures.count(where: { $0 is URLError }) < Self.maxRequests {
                     addNext()
                 }
             }
         }
         
         try Task.checkCancellation()
-        if let error = failures.first(where: { $0 is URLError }) ?? (failures.count == missing.count ? failures.first : nil) {
-            throw error
-        }
         if !failures.isEmpty {
             WitlyLog.warning("knows: \(failures.count) of \(missing.count) chats could not be loaded")
         }
-    }
-}
-
-extension WitlyKnowsLine {
-    /// When the newest message behind it was sent.
-    var lastSeen: Date? {
-        guard case .witly(_, _, let lastSeen) = origin else { return nil }
-        return lastSeen
+        return roomIDs.contains { briefs[$0] != nil } ? nil : failures.first
     }
 }

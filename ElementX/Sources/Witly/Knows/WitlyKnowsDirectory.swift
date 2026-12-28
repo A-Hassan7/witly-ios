@@ -17,6 +17,7 @@ protocol WitlyKnowsDirectoryProtocol {
 nonisolated struct WitlyKnowsMember: Equatable, Sendable {
     let id: String
     let name: String
+    var avatarURL: URL?
 }
 
 struct WitlyKnowsDirectory: WitlyKnowsDirectoryProtocol {
@@ -40,7 +41,7 @@ struct WitlyKnowsDirectory: WitlyKnowsDirectoryProtocol {
                 [.join, .invite].contains(member.membership) && member.userID != clientProxy.userID
                     && !member.isServiceMember && !WitlyBridgeIdentity.isBridgeBot(userID: member.userID)
             }
-            .map { .init(id: $0.userID, name: $0.displayName ?? $0.userID) }
+            .map { .init(id: $0.userID, name: $0.displayName ?? $0.userID, avatarURL: $0.avatarURL) }
     }
     
     private static func chat(_ summary: RoomSummary) -> WitlyKnowsChat {

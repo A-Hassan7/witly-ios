@@ -20,55 +20,65 @@ nonisolated enum WitlyKnowsDestination: Hashable, Sendable {
     case trace(WitlyKnowsTraceSubject)
 }
 
-/// One thing Witly knows.
+/// One thing Witly worked out.
 nonisolated struct WitlyKnowsLine: Identifiable, Equatable, Sendable {
-    enum Origin: Equatable, Sendable {
-        /// The user wrote it.
-        case own
-        case witly(isGuess: Bool, sources: [WitlyContextSource], lastSeen: Date?)
-    }
-    
     let id: String
+    /// Missing on what Witly wrote down before it gave its lines titles.
+    var title: String?
     let text: String
-    let origin: Origin
+    /// The day it happened.
+    var date: Date?
+    var isGuess = false
+    var sources: [WitlyContextSource] = []
+    /// When the newest message behind it was sent.
+    var lastSeen: Date?
     
-    var isGuess: Bool {
-        guard case .witly(isGuess: true, _, _) = origin else { return false }
-        return true
+    var headline: String {
+        title ?? text
     }
 }
 
-/// One of the user's texts on the backend, which holds a line per row.
-nonisolated struct WitlyKnowsNote: Equatable, Sendable {
+/// One of the user's texts on the backend.
+nonisolated struct WitlyKnowsNote: Hashable, Sendable {
     /// The longest text the backend takes.
     static let maxLength = 2000
     
     let kind: WitlyContextNote.Kind
     var roomID: String?
+    
+    /// The user's own words about someone, a group or themselves.
+    static func words(about subject: WitlyKnowsSubject) -> Self {
+        switch subject {
+        case .you: .init(kind: .aboutMe)
+        case .chat(let roomID): .init(kind: .chat, roomID: roomID)
+        }
+    }
 }
 
-/// The user's own lines before and after a change.
-nonisolated struct WitlyKnowsChange: Equatable, Sendable {
-    let before: [String]
-    let after: [String]
-    /// Those after it, as a card shows them.
-    let lines: [WitlyKnowsLine]
-}
-
-nonisolated enum WitlyKnowsSaveError: Error {
+nonisolated enum WitlyKnowsSaveError: Error, Equatable {
     case tooLong
-    /// There is something newer that shouldn't be lost.
-    case changedElsewhere
+    /// Another device added these rows. `text` is what is saved now.
+    case addedElsewhere(rows: [String], text: String)
 }
 
 nonisolated struct WitlyKnowsCard: Equatable, Sendable {
-    /// What is true: the user's own lines, then Witly's with the newest first.
-    var about: [WitlyKnowsLine] = []
-    /// What Witly should do when replying. A chat has none of its own yet, as the backend keeps one note per chat.
-    var rules: [WitlyKnowsLine] = []
+    /// What the user wrote, as they wrote it.
+    var words = ""
+    /// What Witly should do when replying. Only the user has these, as the backend keeps one note per chat.
+    var rules = ""
+    /// Only those with lines, in the order they are listed.
+    var topics: [WitlyKnowsTopic] = []
+    
+    var lines: [WitlyKnowsLine] {
+        topics.flatMap(\.lines)
+    }
     
     var isEmpty: Bool {
-        about.isEmpty && rules.isEmpty
+        words.isEmpty && rules.isEmpty && topics.isEmpty
+    }
+    
+    func topic(_ kind: WitlyKnowsTopic.Kind) -> WitlyKnowsTopic? {
+        topics.first { $0.kind == kind }
     }
 }
 

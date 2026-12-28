@@ -30,13 +30,16 @@ struct WitlyKnowsTests {
     @Test
     func aBriefDecodesWithItsSources() async throws {
         KnowsURLProtocol.responses = ["/context/brief": (200, #"""
-        {"room_id":"!a:b","written_at":"2026-12-01T10:00:00Z","brief":{"is_group":false,"sections":{"tone":[{"text":"Jokes a lot","basis":"inferred","sources":["$1"],"last_seen":5000}]}}}
+        {"room_id":"!a:b","written_at":"2026-12-01T10:00:00Z","brief":{"is_group":false,"sections":{"tone":[{"text":"Jokes a lot","basis":"inferred","sources":["$1"],"last_seen":5000,"title":"Warm, quick","date":"2026-12-20"},{"text":"Old","basis":"stated","sources":[],"last_seen":null,"title":null,"date":null},{"text":"Odd","basis":"stated","sources":[],"last_seen":null,"title":"","date":"2026-02-31"}]}}}
         """#)]
         
         let brief = try await makeService().brief(roomID: "!a:b")
         
-        #expect(brief.sections == ["tone": [.init(text: "Jokes a lot", isGuess: true, sources: [.init(roomID: "!a:b", eventID: "$1")],
-                                                  lastSeen: Date(timeIntervalSince1970: 5))]])
+        let day = try #require(DateComponents(calendar: .init(identifier: .gregorian), year: 2026, month: 12, day: 20).date)
+        // Without a title or a date, as in notes from before there were any, or with ones that make no sense.
+        #expect(brief.sections == ["tone": [.init(title: "Warm, quick", text: "Jokes a lot", date: day, isGuess: true,
+                                                  sources: [.init(roomID: "!a:b", eventID: "$1")], lastSeen: Date(timeIntervalSince1970: 5)),
+            .init(text: "Old"), .init(text: "Odd")]])
         #expect(KnowsURLProtocol.requests.last?.url?.query()?.hasPrefix("room_id=") == true)
     }
     
@@ -69,7 +72,35 @@ struct WitlyKnowsTests {
         #expect(KnowsURLProtocol.requests.last?.httpMethod == "PUT")
     }
     
+    @Test
+    func aDraftIsAskedForLikeANote() async throws {
+        KnowsURLProtocol.responses = ["/context/describe": (200, #"{"text":"A close friend."}"#)]
+        #expect(try await makeService().describe(.chat, roomID: "!a:b") == "A close friend.")
+        #expect(KnowsURLProtocol.requests.last?.httpMethod == "POST")
+        
+        KnowsURLProtocol.responses = ["/context/describe": (409, #"{"detail":"not_enough_known"}"#)]
+        let error = await #expect(throws: AGChatAPIError.self) { try await makeService().describe(.aboutMe, roomID: nil) }
+        #expect(error?.status == 409)
+    }
+    
     // MARK: - Lock
+    
+    @Test
+    func thePadlockLooksAroundOnlyWhileItChecks() async {
+        let service = makeAppLock(.verified)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        var wasChecking = false
+        service.verifyDeviceOwnerReasonClosure = { _ in
+            wasChecking = lock.isChecking
+            return .verified
+        }
+        #expect(!lock.isChecking)
+        
+        _ = await lock.check()
+        #expect(wasChecking)
+        #expect(!lock.isChecking)
+        #expect(lock.isOpen)
+    }
     
     @Test
     func theLockOpensForTheDeviceOwner() async {
@@ -193,31 +224,23 @@ struct WitlyKnowsTests {
     // MARK: - Loading
     
     @Test
-    func ownLinesComeFirstThenTheNewest() async throws {
+    func aPageHasTheUsersTextAndWitlysLinesByTopic() async throws {
         let card = try await makeLoader().card(for: .chat(roomID: sam))
         
-        #expect(card.about.first?.text == "My oldest friend, we met at school")
-        #expect(card.about.first?.origin == .own)
-        #expect(card.about.dropFirst().map(\.text).prefix(2) == ["Plans the Lisbon trip with you", "Jokes a lot, rarely serious over text"])
-        #expect(card.about.filter(\.isGuess).count == 2)
+        #expect(card.words == "My oldest friend, we met at school\nHates phone calls")
         #expect(card.rules.isEmpty)
-        #expect(Set(card.about.map(\.id)).count == card.about.count)
+        #expect(card.topics.map(\.kind) == [.relationship, .talk, .jokes, .happened, .me])
+        #expect(card.lines.count == 12)
+        #expect(Set(card.lines.map(\.id)).count == card.lines.count)
     }
     
     @Test
-    func theUsersCardHasRulesWithOnePerRow() async throws {
+    func theUsersPageHasTheirRules() async throws {
         let card = try await makeLoader().card(for: .you)
         
-        #expect(card.about.count == 3)
-        #expect(card.rules.map(\.text) == ["Never agree to plans before asking me", "Keep it short"])
-    }
-    
-    @Test
-    func looseEndsAreNotShown() async throws {
-        let service = WitlyPreviewContextService(briefs: [sam: .init(sections: ["open": [.init(text: "Might still owe you")]])])
-        
-        #expect(try await makeLoader(service).card(for: .chat(roomID: sam)).isEmpty)
-        #expect(try await makeLoader(service).overview().isEmpty)
+        #expect(card.words == "I'm a nurse, I work nights every other week")
+        #expect(card.rules == "Never agree to plans before asking me\nKeep it short")
+        #expect(card.topics.map(\.kind) == [.me, .people, .talk, .happened])
     }
     
     @Test
@@ -226,6 +249,29 @@ struct WitlyKnowsTests {
         
         #expect(overview.knowsYou)
         #expect(overview.entries.map(\.chat.name) == ["Sam", "Friday football", "Priya", "Mum", "Jo"])
+    }
+    
+    @Test
+    func chatsThatFailAreLeftOut() async throws {
+        var service = WitlyPreviewContextService.samples
+        // Neither a failing chat nor a lost connection takes the others along.
+        service.brokenBriefs = ["!priya:example.com": AGChatAPIError(status: 500, detail: ""), "!mum:example.com": URLError(.networkConnectionLost)]
+        let loader = makeLoader(service)
+        #expect(try await loader.overview().entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+        // The same when only those are left to load.
+        #expect(try await loader.overview().entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+    }
+    
+    @Test
+    func theListFailsOnlyWhenNothingCouldBeLoaded() async throws {
+        var service = WitlyPreviewContextService.samples
+        service.notes = []
+        service.brokenBriefs = .init(uniqueKeysWithValues: WitlyPreviewKnowsDirectory.samples.chats.map { ($0.id, AGChatAPIError(status: 500, detail: "")) })
+        await #expect(throws: AGChatAPIError.self) { try await makeLoader(service).overview() }
+        
+        // What the user wrote themselves is still something.
+        service.notes = WitlyPreviewContextService.samples.notes
+        #expect(try await makeLoader(service).overview().entries.map(\.chat.name) == ["Sam", "Friday football"])
     }
     
     @Test
@@ -286,28 +332,27 @@ struct WitlyKnowsTests {
     }
     
     @Test
-    func aCardShowsWhoItIsBeforeItsLines() async {
+    func aPageShowsWhoItIsBeforeItsLines() async {
         let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: makeLoader())
         #expect(model.name == "Sam")
-        #expect(model.title(of: .about) == "About Sam")
+        #expect(model.subtitle == "WhatsApp")
         #expect(model.state.value == nil)
         
         await model.load()
-        #expect(model.allLines(in: .about).count == 7)
-        #expect(model.lines(in: .about).count == 5)
-        #expect(model.moreTitle(for: .about) == "Show all 7")
-        model.toggle(.about)
-        #expect(model.lines(in: .about).count == 7)
-        #expect(model.moreTitle(for: .about) == "Show fewer")
-        #expect(model.people == nil)
+        #expect(model.subtitle == "Close friend · WhatsApp")
+        #expect(model.everythingCount == 12)
+        #expect(model.members.isEmpty)
     }
     
     @Test
-    func aGroupsCardHasItsPeople() async {
+    func aGroupsPageHasItsPeople() async {
         let model = WitlyKnowsCardModel(subject: .chat(roomID: "!football:example.com"), loader: makeLoader())
+        #expect(model.subtitle == "Group · 8 people")
         await model.load()
         
-        #expect(model.title(of: .about) == "About this group")
+        #expect(model.members.count == 7)
+        #expect(model.people == nil)
+        await model.loadPeople()
         #expect(model.people?.others.count == 4)
     }
     
@@ -317,13 +362,32 @@ struct WitlyKnowsTests {
     func aScreenOpensOnlyBehindTheLock() async throws {
         let refused = makeFlow(.cancelled)
         refused.flow.open(.list)
-        try await waitUntil { refused.service.verifyDeviceOwnerReasonCallsCount == 1 }
-        try await Task.sleep(for: .milliseconds(50))
-        #expect(refused.stack.stackCoordinators.isEmpty)
+        // The screen with the padlock.
+        #expect(refused.stack.stackCoordinators.count == 1)
+        #expect(refused.lock.isCovered)
+        try await waitUntil { refused.stack.stackCoordinators.isEmpty }
+        #expect(refused.service.verifyDeviceOwnerReasonCallsCount == 1)
+        #expect(!refused.lock.isOpen)
         
         let passed = makeFlow(.verified)
         passed.flow.open(.card(.chat(roomID: sam)))
-        try await waitUntil { passed.stack.stackCoordinators.count == 1 }
+        #expect(passed.lock.isCovered)
+        try await waitUntil { passed.lock.isOpen }
+        #expect(passed.stack.stackCoordinators.count == 1)
+        
+        // Once it is open it doesn't ask again.
+        passed.flow.open(.list)
+        #expect(passed.stack.stackCoordinators.count == 2)
+        #expect(passed.service.verifyDeviceOwnerReasonCallsCount == 1)
+    }
+    
+    @Test
+    func openingTwiceWhileItAsksOpensOneScreen() async throws {
+        let flow = makeFlow(.verified)
+        flow.flow.open(.list)
+        flow.flow.open(.list)
+        try await waitUntil { flow.lock.isOpen }
+        #expect(flow.stack.stackCoordinators.count == 1)
     }
     
     @Test
@@ -331,12 +395,12 @@ struct WitlyKnowsTests {
         let withPIN = makeFlow(.appLockPINRequired)
         withPIN.flow.open(.list)
         try await waitUntil { withPIN.stack.fullScreenCoverCoordinator != nil }
-        #expect(withPIN.stack.stackCoordinators.isEmpty)
+        #expect(withPIN.lock.isCovered)
         
         let withoutPIN = makeFlow(.unavailable)
         withoutPIN.flow.open(.list)
         try await waitUntil { withoutPIN.stack.sheetCoordinator != nil }
-        #expect(withoutPIN.stack.stackCoordinators.isEmpty)
+        #expect(withoutPIN.lock.isCovered)
         
         // Dismissing it leaves the user where they were.
         withoutPIN.stack.setSheetCoordinator(nil)
@@ -349,7 +413,7 @@ struct WitlyKnowsTests {
     func theScreensGoWhenTheUserComesBackWithoutPassing() async throws {
         let flow = makeFlow(.verified)
         flow.flow.open(.list)
-        try await waitUntil { flow.stack.stackCoordinators.count == 1 }
+        try await waitUntil { flow.lock.isOpen }
         
         flow.lock.events.send(.closeScreens)
         #expect(flow.stack.stackCoordinators.isEmpty)

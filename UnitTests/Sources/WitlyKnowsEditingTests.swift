@@ -11,256 +11,325 @@ import Testing
 @MainActor
 struct WitlyKnowsEditingTests {
     private static let sam = "!sam:example.com"
-    private let service = WitlyKnowsNotesService([.init(kind: .chat, roomID: sam, text: "Met at school\nHates phone calls\nLives in Leeds"),
-                                                  .init(kind: .chat, roomID: "!priya:example.com", text: "Works on the ward"),
+    private static let priya = "!priya:example.com"
+    private static let saved = "Met at school\nHates phone calls\nLives in Leeds"
+    private let service = WitlyKnowsNotesService([.init(kind: .chat, roomID: sam, text: saved),
+                                                  .init(kind: .chat, roomID: priya, text: "Works on the ward"),
                                                   .init(kind: .instructions, text: "Keep it short")])
     
-    // MARK: - Lines
+    // MARK: - One text
     
     @Test
-    func aNewLineGoesAfterTheOthers() async {
+    func linesSavedBeforeAreAllInTheBoxAsTheyWere() async throws {
         let card = await makeCard()
-        await card.editor.add(to: .about)
-        #expect(card.editor.isAdding(to: .about))
-        card.editor.setText("  Has a dog ")
+        #expect(card.card.words == Self.saved)
+        let editor = try edit(card)
         
-        #expect(await card.editor.finish())
-        #expect(service.text(.chat, Self.sam) == "Met at school\nHates phone calls\nLives in Leeds\nHas a dog")
-        #expect(ownLines(of: card) == ["Met at school", "Hates phone calls", "Lives in Leeds", "Has a dog"])
-        #expect(card.editor.edit == nil)
-        #expect(card.editor.message == .saved(count: 1))
-        #expect(card.editor.canUndo)
-        // Nothing else is touched.
-        #expect(service.saved.count == 1)
-        #expect(service.text(.chat, "!priya:example.com") == "Works on the ward")
+        #expect(editor.text == Self.saved)
+        #expect(!editor.hasChanges)
+        #expect(!editor.canSave)
     }
     
     @Test
-    func aLineChangesInPlace() async throws {
-        let card = await makeCard()
-        let line = try #require(card.lines(in: .about).first { $0.text == "Hates phone calls" })
-        await card.editor.change(line, in: .about)
-        #expect(card.editor.edit?.text == "Hates phone calls")
-        card.editor.setText("Prefers texts")
-        await card.editor.finish()
-        
-        #expect(ownLines(of: card) == ["Met at school", "Prefers texts", "Lives in Leeds"])
-        #expect(service.text(.chat, Self.sam) == "Met at school\nPrefers texts\nLives in Leeds")
+    func theBoxStartsBlankWhenNothingIsSaved() async throws {
+        let editor = try await edit(makeCard(.chat(roomID: "!new:example.com")))
+        #expect(editor.text.isEmpty)
+        #expect(!editor.canSave)
+        editor.text = " \n "
+        #expect(!editor.canSave)
     }
     
     @Test
-    func theReturnKeyMeansDone() async throws {
+    func nothingIsSavedBeforeSave() async throws {
         let card = await makeCard()
-        await card.editor.add(to: .about)
-        card.editor.setText("Has a dog\n")
-        
-        try await waitUntil { card.editor.edit == nil }
-        #expect(ownLines(of: card).last == "Has a dog")
-    }
-    
-    @Test
-    func leavingALineAsItWasSavesNothing() async throws {
-        let card = await makeCard()
-        try await card.editor.change(#require(card.lines(in: .about).first), in: .about)
-        await card.editor.finish()
-        await card.editor.add(to: .about)
-        await card.editor.finish()
-        
-        #expect(card.editor.edit == nil)
-        #expect(card.editor.message == nil)
+        let editor = try edit(card)
+        service.draft = "A friend from school."
+        editor.text += "\nHas a dog"
+        await editor.generate()
+        editor.startBlank()
+        await editor.generate()
         #expect(service.saved.isEmpty)
+        
+        // Cancelling leaves everything as it was, also in the box the next time.
+        card.editor = nil
+        #expect(service.saved.isEmpty)
+        #expect(card.card.words == Self.saved)
+        #expect(try edit(card).text == Self.saved)
     }
     
     @Test
-    func removingAndEmptyingALine() async throws {
+    func savingReplacesTheWholeTextInTheSamePlace() async throws {
         let card = await makeCard()
-        try await card.editor.remove(#require(card.lines(in: .about).first), in: .about)
-        #expect(ownLines(of: card) == ["Hates phone calls", "Lives in Leeds"])
-        #expect(card.editor.message == .removed)
+        try edit(card).text = "Met at school. Lives in Leeds.\n"
+        await card.save()
         
-        try await card.editor.change(#require(card.lines(in: .about).first), in: .about)
-        card.editor.setText("")
-        await card.editor.finish()
-        #expect(ownLines(of: card) == ["Lives in Leeds"])
-        #expect(card.editor.message == .removed)
-        #expect(card.editor.edit == nil)
+        #expect(service.saved == [.init(kind: .chat, roomID: Self.sam, text: "Met at school. Lives in Leeds.")])
+        #expect(service.text(.chat, Self.priya) == "Works on the ward")
+        #expect(card.card.words == "Met at school. Lives in Leeds.")
+        #expect(card.editor == nil)
+        #expect(card.message == .saved)
+        #expect(card.canUndo)
     }
     
     @Test
-    func openingAnotherLineSavesTheFirst() async throws {
+    func anEmptyTextDeletesWhatWasThere() async throws {
         let card = await makeCard()
-        await card.editor.add(to: .about)
-        card.editor.setText("Has a dog")
-        try await card.editor.change(#require(card.lines(in: .about).first), in: .about)
+        try edit(card).text = ""
+        await card.save()
         
-        #expect(ownLines(of: card).last == "Has a dog")
-        #expect(card.editor.edit?.text == "Met at school")
+        #expect(service.text(.chat, Self.sam) == nil)
+        #expect(card.card.words.isEmpty)
+        #expect(card.message == .removed)
+        // Witly's own lines stay.
+        #expect(card.card.lines.map(\.text) == ["Jokes a lot"])
     }
     
     @Test
-    func witlysLinesStayAsTheyAre() async throws {
-        let card = await makeCard()
-        let line = try #require(card.allLines(in: .about).first { $0.origin != .own })
-        await card.editor.change(line, in: .about)
-        
-        #expect(card.editor.edit == nil)
-        #expect(card.allLines(in: .about).last?.text == "Jokes a lot")
-    }
-    
-    @Test
-    func onlyTheUsersOwnCardHasRules() async {
-        #expect(await !makeCard().editor.canEdit(.rules))
-        
+    func theUsersPageHasTwoTexts() async throws {
         let you = await makeCard(.you)
-        await you.editor.add(to: .rules)
-        you.editor.setText("Never use emoji")
-        await you.editor.finish()
+        try edit(you).text = "Nurse"
+        await you.save()
+        you.edit(.init(kind: .instructions))
+        #expect(you.editor?.text == "Keep it short")
+        // Witly writes no rules.
+        #expect(you.editor?.canGenerate == false)
+        you.editor?.text += "\nNever use emoji"
+        await you.save()
+        
+        #expect(service.text(.aboutMe) == "Nurse")
         #expect(service.text(.instructions) == "Keep it short\nNever use emoji")
-        #expect(you.lines(in: .rules).map(\.text) == ["Keep it short", "Never use emoji"])
+        #expect(you.card.words == "Nurse")
+        #expect(you.card.rules == "Keep it short\nNever use emoji")
+    }
+    
+    @Test
+    func theBoxNeverOpensBeforeWhatWasSavedIsKnown() async {
+        let card = WitlyKnowsCardModel(subject: .chat(roomID: Self.sam), loader: makeLoader(), isDescribing: true)
+        card.edit(.words(about: card.subject))
+        #expect(card.editor == nil)
+        
+        service.isBroken = true
+        await card.load()
+        #expect(card.editor == nil)
+        service.isBroken = false
+        await card.retry()
+        #expect(card.editor?.text == Self.saved)
+    }
+    
+    // MARK: - In the list
+    
+    @Test
+    func aChangeShowsInTheListWhileSomeChatsKeepFailing() async throws {
+        service.brokenRoomIDs = ["!mum:example.com", "!jo:example.com"]
+        let loader = makeLoader()
+        let list = WitlyKnowsListModel(loader: loader)
+        await list.load()
+        #expect(list.entries.map(\.firstLine) == ["Met at school", "Works on the ward"])
+        
+        let card = WitlyKnowsCardModel(subject: .chat(roomID: Self.sam), loader: loader)
+        await card.load()
+        try edit(card).text = "Has a dog"
+        await card.save()
+        
+        // At once, although the chats that fail take their time.
+        service.failureDelay = .seconds(30)
+        let load = Task { await list.load() }
+        defer { load.cancel() }
+        try await waitUntil { list.entries.first?.firstLine == "Has a dog" }
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        load.cancel()
+        await load.value
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        
+        // Also once they have failed again, and they are there as soon as they work.
+        service.failureDelay = .zero
+        await list.load()
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        service.brokenRoomIDs = []
+        service.set("Your landlord", .chat, "!jo:example.com")
+        await list.load()
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward", "Your landlord"])
     }
     
     // MARK: - Failing
     
     @Test
-    func whatWasTypedStaysWhenSavingFails() async {
+    func whatWasTypedStaysWhenSavingFails() async throws {
         let card = await makeCard()
-        await card.editor.add(to: .about)
-        card.editor.setText("Has a dog")
+        let editor = try edit(card)
+        editor.text += "\nHas a dog"
         service.isBroken = true
-        
-        #expect(await !card.editor.finish())
-        #expect(card.editor.edit?.text == "Has a dog")
-        #expect(card.editor.edit?.isSaving == false)
-        #expect(card.editor.message == .failed)
-        #expect(!card.editor.canUndo)
+        await card.save()
+        #expect(card.editor === editor)
+        #expect(editor.text.hasSuffix("Has a dog"))
+        #expect(editor.saveProblem == .failed)
+        #expect(!editor.isSaving)
+        #expect(card.message == nil)
         
         service.isBroken = false
-        #expect(await card.editor.finish())
-        #expect(ownLines(of: card).last == "Has a dog")
+        await card.save()
+        #expect(card.card.words.hasSuffix("Has a dog"))
+        #expect(card.editor == nil)
     }
     
     @Test
-    func aTextThatIsTooLongIsNotSent() async {
+    func aTextThatIsTooLongIsNotSent() async throws {
         let card = await makeCard()
-        await card.editor.add(to: .about)
-        card.editor.setText(String(repeating: "a", count: 1990))
-        
-        #expect(card.editor.editLength > WitlyKnowsNote.maxLength)
-        #expect(await !card.editor.finish())
+        let editor = try edit(card)
+        editor.text = String(repeating: "a", count: WitlyKnowsNote.maxLength + 1)
+        #expect(!editor.canSave)
+        await card.save()
         #expect(service.saved.isEmpty)
+        editor.text.removeLast()
+        #expect(editor.canSave)
     }
     
     // MARK: - At the same time
     
     @Test
-    func whatWasWrittenElsewhereIsKept() async throws {
+    func whatWasAddedElsewhereIsShownBeforeItIsSaved() async throws {
         let card = await makeCard()
-        service.set("Met at school\nWritten elsewhere", .chat, Self.sam)
-        try await card.editor.remove(#require(card.lines(in: .about).first), in: .about)
+        let editor = try edit(card)
+        editor.text = "Met at school"
+        service.set(Self.saved + "\nWritten elsewhere", .chat, Self.sam)
+        await card.save()
         
-        #expect(service.text(.chat, Self.sam) == "Written elsewhere")
-        #expect(ownLines(of: card) == ["Written elsewhere"])
+        #expect(service.saved.isEmpty)
+        #expect(editor.saveProblem == .addedElsewhere)
+        #expect(editor.text == "Met at school\nWritten elsewhere")
+        await card.save()
+        #expect(service.text(.chat, Self.sam) == "Met at school\nWritten elsewhere")
     }
     
     @Test
-    func changesWaitForEachOther() async {
+    func aTextSavedWhileThePageLoadsAgainIsNotLost() async throws {
         let card = await makeCard()
-        let lines = card.lines(in: .about)
-        async let first = card.editor.remove(lines[0], in: .about)
-        async let second = card.editor.remove(lines[1], in: .about)
-        _ = await (first, second)
-        
-        #expect(service.text(.chat, Self.sam) == "Lives in Leeds")
+        try edit(card).text = "Has a dog"
+        async let load: Void = card.load()
+        await card.save()
+        await load
+        #expect(card.card.words == "Has a dog")
     }
     
     // MARK: - Undo
     
     @Test
-    func undoPutsALineBackWhereItWas() async throws {
+    func undoPutsTheTextBack() async throws {
         let card = await makeCard()
-        try await card.editor.remove(#require(card.lines(in: .about).first), in: .about)
-        await card.editor.undo()
+        try edit(card).text = ""
+        await card.save()
+        await card.undo()
         
-        #expect(ownLines(of: card) == ["Met at school", "Hates phone calls", "Lives in Leeds"])
-        #expect(service.text(.chat, Self.sam) == "Met at school\nHates phone calls\nLives in Leeds")
-        #expect(card.editor.message == nil)
-        #expect(!card.editor.canUndo)
+        #expect(service.text(.chat, Self.sam) == Self.saved)
+        #expect(card.card.words == Self.saved)
+        #expect(card.message == nil)
+        #expect(!card.canUndo)
     }
     
     @Test
     func undoIsGoneAfterAWhile() async throws {
         let card = await makeCard(messageDuration: .milliseconds(20))
-        try await card.editor.remove(#require(card.lines(in: .about).first), in: .about)
-        
-        try await waitUntil { card.editor.message == nil }
-        #expect(!card.editor.canUndo)
-        await card.editor.undo()
-        #expect(ownLines(of: card).count == 2)
+        try edit(card).text = "Has a dog"
+        await card.save()
+        try await waitUntil { card.message == nil }
+        #expect(!card.canUndo)
+        await card.undo()
+        #expect(card.card.words == "Has a dog")
     }
     
     @Test
     func undoNeverReplacesSomethingNewer() async throws {
         let card = await makeCard()
-        try await card.editor.remove(#require(card.lines(in: .about).first), in: .about)
+        try edit(card).text = "Has a dog"
+        await card.save()
         service.set("Written elsewhere", .chat, Self.sam)
-        await card.editor.undo()
+        await card.undo()
         
         #expect(service.text(.chat, Self.sam) == "Written elsewhere")
-        #expect(card.editor.message == .failed)
+        #expect(card.message == .failed)
     }
     
-    // MARK: - Describe
+    // MARK: - Drafts
     
     @Test
-    func everySentenceIsALine() {
-        #expect(WitlyKnowsEditor.lines(from: "Sam's my cousin, not my brother. We grew up in Leeds!\n\nHates calls, so just text. Works for Dr. Jones...")
-            == ["Sam's my cousin, not my brother", "We grew up in Leeds!", "Hates calls, so just text", "Works for Dr. Jones..."])
-        #expect(WitlyKnowsEditor.lines(from: " \n . ").isEmpty)
+    func aDraftGoesBelowWhatWasTyped() async throws {
+        let editor = try await edit(makeCard(.chat(roomID: "!new:example.com")))
+        service.draft = "A friend from school."
+        await editor.generate()
+        #expect(editor.text == "A friend from school.")
+        #expect(editor.hasDraft)
+        editor.startBlank()
+        #expect(editor.text.isEmpty)
+        #expect(!editor.hasDraft)
+        
+        editor.text = "Has a dog"
+        await editor.generate()
+        #expect(editor.text == "Has a dog\nA friend from school.")
+        // Taking it out leaves the user's own.
+        editor.startBlank()
+        #expect(editor.text == "Has a dog")
+        #expect(service.saved.isEmpty)
     }
     
     @Test
-    func describingAddsLinesThatCanBeUndoneTogether() async {
-        let card = await makeCard()
+    func anotherDraftReplacesOnlyTheLastOne() async throws {
+        let editor = try await edit(makeCard())
+        service.draft = "First draft."
+        await editor.generate()
+        service.draft = "Second draft."
+        await editor.generate()
+        #expect(editor.text == Self.saved + "\nSecond draft.")
         
-        #expect(await card.editor.describe("Has a dog. Supports Leeds United."))
-        #expect(ownLines(of: card).suffix(2) == ["Has a dog", "Supports Leeds United"])
-        #expect(card.editor.message?.text == "Saved 2 things.")
-        // The new ones are in sight.
-        #expect(card.lines(in: .about).contains { $0.text == "Supports Leeds United" })
-        
-        await card.editor.undo()
-        #expect(ownLines(of: card).count == 3)
+        // Once the user worked on it, it's theirs.
+        editor.text = Self.saved + "\nSecond draft, but better."
+        service.draft = "Third draft."
+        await editor.generate()
+        #expect(editor.text == Self.saved + "\nSecond draft, but better.\nThird draft.")
     }
     
     @Test
-    func aQuickPickIsTheUsersOwnLine() async {
-        let card = await makeCard(.chat(roomID: "!new:example.com"))
-        #expect(card.state.value?.isEmpty == true)
-        #expect(card.quickPicks == ["cousin", "friend", "partner", "colleague"])
+    func whatIsTypedWhileWitlyWritesStays() async throws {
+        let editor = try await edit(makeCard())
+        service.draft = "A draft."
+        async let draft: Void = editor.generate()
+        try await waitUntil { editor.isGenerating }
+        #expect(!editor.canSave)
+        editor.text += "\nTyped meanwhile"
+        await draft
+        #expect(editor.text == Self.saved + "\nTyped meanwhile\nA draft.")
+    }
+    
+    @Test(arguments: [(409, WitlyKnowsEditor.DraftProblem.nothingToAdd), (404, .unavailable), (503, .unavailable), (402, .outOfCredits), (429, .failed), (502, .failed)])
+    func withoutADraftTheUserHearsWhy(status: Int, problem: WitlyKnowsEditor.DraftProblem) async throws {
+        let editor = try await edit(makeCard())
+        service.draftError = AGChatAPIError(status: status, detail: "")
+        await editor.generate()
         
-        await card.save(pick: "cousin")
-        #expect(service.text(.chat, "!new:example.com") == "Alex is my cousin")
-        #expect(ownLines(of: card) == ["Alex is my cousin"])
+        #expect(editor.draftProblem == problem)
+        #expect(problem.canRetry == (problem == .failed))
+        #expect(editor.text == Self.saved)
+        #expect(!editor.hasDraft)
+        #expect(!editor.isGenerating)
+    }
+    
+    @Test
+    func withNothingSavedTooLittleIsKnown() async throws {
+        let editor = try await edit(makeCard(.chat(roomID: "!new:example.com")))
+        service.draftError = AGChatAPIError(status: 409, detail: "", code: "not_enough_known")
+        await editor.generate()
+        #expect(editor.draftProblem == .notEnoughKnown)
     }
     
     @Test
     func groupsAndTheUserHaveTheirOwnWords() async {
         let group = await makeCard(.chat(roomID: "!football:example.com"))
         #expect(group.describeTitle == "Describe this group")
-        #expect(group.quickPicks.isEmpty)
+        #expect(group.nameInSentence == "this group")
         let you = await makeCard(.you)
         #expect(you.describeTitle == "Describe yourself")
-        #expect(you.quickPicks.isEmpty)
-    }
-    
-    @Test
-    func savingBeforeTheCardHasLoadedIsNotLost() async {
-        let card = WitlyKnowsCardModel(subject: .chat(roomID: Self.sam), loader: makeLoader(), isDescribing: true)
-        async let load: Void = card.load()
-        #expect(await card.editor.describe("Has a dog"))
-        await load
-        
-        #expect(ownLines(of: card).last == "Has a dog")
+        #expect(you.placeholder(for: .words(about: .you)) == "What should Witly know about you?")
+        let sam = await makeCard()
+        #expect(sam.placeholder(for: .words(about: sam.subject)) == "Who is Sam to you?")
     }
     
     // MARK: - Why
@@ -293,8 +362,11 @@ struct WitlyKnowsEditingTests {
         return card
     }
     
-    private func ownLines(of card: WitlyKnowsCardModel) -> [String] {
-        card.allLines(in: .about).filter { $0.origin == .own }.map(\.text)
+    /// Opens the box for the user's own words.
+    @discardableResult
+    private func edit(_ card: WitlyKnowsCardModel) throws -> WitlyKnowsEditor {
+        card.edit(.words(about: card.subject))
+        return try #require(card.editor)
     }
 }
 
@@ -304,6 +376,10 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
         var notes: [WitlyContextNote]
         var saved: [WitlyContextNote] = []
         var isBroken = false
+        var brokenRoomIDs: Set<String> = []
+        var failureDelay = Duration.zero
+        var draft = ""
+        var draftError: AGChatAPIError?
     }
     
     private let state: OSAllocatedUnfairLock<State>
@@ -315,6 +391,27 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
     var isBroken: Bool {
         get { state.withLock { $0.isBroken } }
         set { state.withLock { $0.isBroken = newValue } }
+    }
+    
+    /// Chats whose brief always fails, and how long that takes.
+    var brokenRoomIDs: Set<String> {
+        get { state.withLock { $0.brokenRoomIDs } }
+        set { state.withLock { $0.brokenRoomIDs = newValue } }
+    }
+    
+    var failureDelay: Duration {
+        get { state.withLock { $0.failureDelay } }
+        set { state.withLock { $0.failureDelay = newValue } }
+    }
+    
+    var draft: String {
+        get { state.withLock { $0.draft } }
+        set { state.withLock { $0.draft = newValue } }
+    }
+    
+    var draftError: AGChatAPIError? {
+        get { state.withLock { $0.draftError } }
+        set { state.withLock { $0.draftError = newValue } }
     }
     
     var saved: [WitlyContextNote] {
@@ -350,6 +447,10 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         try check()
+        if brokenRoomIDs.contains(roomID) {
+            try await Task.sleep(for: failureDelay)
+            throw AGChatAPIError(status: 500, detail: "")
+        }
         guard roomID == "!sam:example.com" else { return .init() }
         return .init(sections: ["tone": [.init(text: "Jokes a lot", isGuess: true, sources: [.init(roomID: roomID, eventID: "$1")])]])
     }
@@ -357,6 +458,15 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
     func summary() async throws -> WitlyContextSections {
         try check()
         return .init()
+    }
+    
+    func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
+        try check()
+        try await Task.sleep(for: .milliseconds(20))
+        if let draftError {
+            throw draftError
+        }
+        return draft
     }
     
     private func check() throws {

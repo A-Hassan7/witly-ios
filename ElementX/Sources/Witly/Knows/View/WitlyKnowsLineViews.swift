@@ -6,104 +6,6 @@
 import Compound
 import SwiftUI
 
-// MARK: - The user's own lines
-
-/// One of the user's own lines. A tap opens it for typing in place, a swipe removes it.
-struct WitlyKnowsOwnLineRow: View {
-    let line: WitlyKnowsLine
-    let section: WitlyKnowsCardModel.Section
-    let editor: WitlyKnowsEditor
-    let lock: WitlyKnowsLock
-    
-    var body: some View {
-        if editor.isEditing(line) {
-            WitlyKnowsLineField(editor: editor, lock: lock) {
-                Task { await editor.remove(line, in: section) }
-            }
-        } else {
-            WitlyKnowsLineRow(line: line) {
-                Task { await editor.change(line, in: section) }
-            } details: { }
-                .swipeActions(edge: .trailing) {
-                    Button(L10n.actionRemove, role: .destructive) {
-                        Task { await editor.remove(line, in: section) }
-                    }
-                }
-        }
-    }
-}
-
-/// "Add…", the last row of a section the user can write in.
-struct WitlyKnowsAddRow: View {
-    let section: WitlyKnowsCardModel.Section
-    let editor: WitlyKnowsEditor
-    let lock: WitlyKnowsLock
-    
-    var body: some View {
-        if editor.isAdding(to: section) {
-            WitlyKnowsLineField(editor: editor, lock: lock)
-        } else {
-            ListRow(kind: .custom {
-                Button {
-                    Task { await editor.add(to: section) }
-                } label: {
-                    Text(UntranslatedL10n.screenWitlyKnowsAdd)
-                        .font(.compound.bodyLG)
-                        .foregroundStyle(.compound.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(ListRowPadding.insets)
-                        .contentShape(Rectangle())
-                }
-            })
-        }
-    }
-}
-
-/// The line that is open for typing. Leaving it saves it.
-private struct WitlyKnowsLineField: View {
-    let editor: WitlyKnowsEditor
-    let lock: WitlyKnowsLock
-    var onRemove: (() -> Void)?
-    
-    @FocusState private var isFocused: Bool
-    
-    private var text: Binding<String> {
-        Binding { editor.edit?.text ?? "" } set: { editor.setText($0) }
-    }
-    
-    var body: some View {
-        ListRow(kind: .custom {
-            VStack(alignment: .leading, spacing: 8) {
-                TextField(UntranslatedL10n.screenWitlyKnowsAdd, text: text, axis: .vertical)
-                    .font(.compound.bodyLG)
-                    .foregroundStyle(.compound.textPrimary)
-                    .submitLabel(.done)
-                    .focused($isFocused)
-                    .opacity(editor.edit?.isSaving == true ? 0.5 : 1)
-                HStack {
-                    if let onRemove {
-                        WitlyKnowsLink(title: L10n.actionRemove, action: onRemove)
-                    }
-                    Spacer()
-                    WitlyKnowsLengthLabel(length: editor.editLength)
-                }
-            }
-            .padding(ListRowPadding.insets)
-        })
-        .onAppear { isFocused = true }
-        .onChange(of: lock.isCovered) { _, isCovered in
-            // The keyboard's suggestions would show words of it in the app switcher.
-            if isCovered {
-                isFocused = false
-            }
-        }
-        .onChange(of: isFocused) { _, isFocused in
-            guard !isFocused, !lock.isCovered else { return }
-            Task { await editor.finish() }
-        }
-    }
-}
-
 /// Counts once there is little space left in what the backend keeps.
 struct WitlyKnowsLengthLabel: View {
     let length: Int
@@ -145,8 +47,7 @@ struct WitlyKnowsFoundLineRow: View {
     let onOpenMessage: (WitlyContextSource) -> Void
     
     private var sources: [WitlyContextSource] {
-        guard loader != nil, case .witly(_, let sources, _) = line.origin else { return [] }
-        return Array(sources.prefix(5))
+        loader == nil ? [] : Array(line.sources.prefix(5))
     }
     
     var body: some View {
@@ -225,19 +126,19 @@ private struct WitlyKnowsSourceView: View {
 
 // MARK: - Messages
 
-/// "Saved." and the like at the bottom of a card, for a few seconds.
+/// "Saved." and the like at the bottom of a page, for a few seconds.
 struct WitlyKnowsMessageBar: View {
-    let editor: WitlyKnowsEditor
+    let model: WitlyKnowsCardModel
     
     var body: some View {
-        if let message = editor.message {
+        if let message = model.message {
             HStack(spacing: 16) {
                 Text(message.text)
                     .font(.compound.bodyMD)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if editor.canUndo {
+                if model.canUndo {
                     Button(UntranslatedL10n.screenWitlySuggestionsUndo) {
-                        Task { await editor.undo() }
+                        Task { await model.undo() }
                     }
                     .font(.compound.bodyMDSemibold)
                     .buttonStyle(.plain)

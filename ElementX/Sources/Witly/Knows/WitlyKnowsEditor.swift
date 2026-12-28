@@ -6,210 +6,163 @@
 import Observation
 import SwiftUI
 
-/// Adds, changes and removes the user's own lines on one card. What Witly worked out can't be changed.
-///
-/// A change is saved at once, and can be undone for a few seconds.
+/// One of the user's own texts while they edit it. Nothing is saved before `save()`.
 @Observable
-final class WitlyKnowsEditor {
-    typealias Section = WitlyKnowsCardModel.Section
-    
-    /// The line that is open for typing.
-    struct Edit: Equatable {
-        let section: Section
-        /// Nil for a new line.
-        var line: WitlyKnowsLine?
-        var text = ""
-        var isSaving = false
-    }
-    
-    enum Message: Equatable {
-        case saved(count: Int)
-        case removed
+final class WitlyKnowsEditor: Identifiable {
+    enum SaveProblem {
         case failed
+        /// What another device added is in the text now.
+        case addedElsewhere
     }
     
-    private struct Undo {
-        let section: Section
-        let note: WitlyKnowsNote
-        let change: WitlyKnowsChange
+    enum DraftProblem {
+        case notEnoughKnown
+        /// What the user saved says it all already.
+        case nothingToAdd
+        /// The backend doesn't write drafts, or not for this user.
+        case unavailable
+        case outOfCredits
+        case offline
+        case failed
+        
+        /// Whether asking again could help.
+        var canRetry: Bool {
+            self == .offline || self == .failed
+        }
     }
     
-    private(set) var edit: Edit?
-    private(set) var message: Message?
-    private(set) var canUndo = false
+    private struct Draft {
+        let text: String
+        /// Everything in the box before it was added.
+        let before: String
+    }
     
-    @ObservationIgnored private let subject: WitlyKnowsSubject
+    let note: WitlyKnowsNote
+    var text: String
+    private(set) var isSaving = false
+    private(set) var isGenerating = false
+    private(set) var saveProblem: SaveProblem?
+    private(set) var draftProblem: DraftProblem?
+    
+    /// What is saved now.
+    private var saved: String
+    /// What Witly wrote last.
+    private var draft: Draft?
+    
     @ObservationIgnored private let loader: WitlyKnowsLoader
-    @ObservationIgnored private let messageDuration: Duration
-    @ObservationIgnored private var undoable: Undo? {
-        didSet { canUndo = undoable != nil }
-    }
     
-    @ObservationIgnored private var messageTask: Task<Void, Never>?
-    /// The user's own lines on the card now, and what to do with new ones.
-    @ObservationIgnored var ownLines: (Section) -> [WitlyKnowsLine] = { _ in [] }
-    @ObservationIgnored var onChange: (Section, [WitlyKnowsLine]) -> Void = { _, _ in }
-    
-    init(subject: WitlyKnowsSubject, loader: WitlyKnowsLoader, messageDuration: Duration = .seconds(5)) {
-        self.subject = subject
+    init(note: WitlyKnowsNote, saved: String, loader: WitlyKnowsLoader) {
+        self.note = note
+        self.saved = saved
         self.loader = loader
-        self.messageDuration = messageDuration
-    }
-    
-    /// Whether the user can write in a section. The backend has no rules for one chat.
-    func canEdit(_ section: Section) -> Bool {
-        note(for: section) != nil
-    }
-    
-    // MARK: - Typing
-    
-    func isEditing(_ line: WitlyKnowsLine) -> Bool {
-        edit?.line?.id == line.id
-    }
-    
-    func isAdding(to section: Section) -> Bool {
-        edit.map { $0.section == section && $0.line == nil } ?? false
-    }
-    
-    func change(_ line: WitlyKnowsLine, in section: Section) async {
-        guard line.origin == .own, await finish() else { return }
-        edit = .init(section: section, line: line, text: line.text)
-    }
-    
-    func add(to section: Section) async {
-        guard canEdit(section), await finish() else { return }
-        edit = .init(section: section)
-    }
-    
-    /// A line has no line breaks, so the return key means done.
-    func setText(_ text: String) {
-        guard edit?.isSaving == false else { return }
-        edit?.text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
-        if text.contains(where: \.isNewline) {
-            Task { await finish() }
-        }
-    }
-    
-    /// Saves the line that is open. It stays open with what was typed when that fails.
-    @discardableResult
-    func finish() async -> Bool {
-        guard let edit else { return true }
-        guard !edit.isSaving else { return false }
-        let text = edit.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        
-        if text == (edit.line?.text ?? "") {
-            self.edit = nil
-            return true
-        }
-        if let line = edit.line, text.isEmpty {
-            return await remove(line, in: edit.section)
-        }
-        
-        self.edit?.isSaving = true
-        let isSaved = await save(in: edit.section, message: .saved(count: 1)) { lines in
-            var lines = lines
-            if let old = edit.line, let index = lines.firstIndex(of: old.text) {
-                lines[index] = text
-            } else {
-                lines.append(text)
-            }
-            return lines
-        }
-        if isSaved {
-            self.edit = nil
-        } else {
-            self.edit?.isSaving = false
-        }
-        return isSaved
-    }
-    
-    // MARK: - Changing
-    
-    @discardableResult
-    func remove(_ line: WitlyKnowsLine, in section: Section) async -> Bool {
-        if isEditing(line) {
-            edit = nil
-        }
-        return await save(in: section, message: .removed) { lines in
-            var lines = lines
-            if let index = lines.firstIndex(of: line.text) {
-                lines.remove(at: index)
-            }
-            return lines
-        }
-    }
-    
-    func undo() async {
-        guard let undoable else { return }
-        show(nil)
-        await save(in: undoable.section, message: nil) { lines in
-            // Never puts an old text over something written since.
-            guard lines == undoable.change.after else { throw WitlyKnowsSaveError.changedElsewhere }
-            return undoable.change.before
-        }
-    }
-    
-    // MARK: - Length
-    
-    /// How long the text on the backend gets with the line that is open.
-    var editLength: Int {
-        guard let edit else { return 0 }
-        return Self.length(ownLines(edit.section).filter { $0.id != edit.line?.id }.map(\.text) + [edit.text])
-    }
-    
-    /// As the backend counts them.
-    static func length(_ lines: [String]) -> Int {
-        lines.joined(separator: "\n").unicodeScalars.count
+        text = saved
     }
     
     // MARK: - Saving
     
-    @discardableResult
-    func save(in section: Section, message: Message?, _ change: @escaping ([String]) throws -> [String]) async -> Bool {
-        guard let note = note(for: section) else { return false }
+    private var trimmedText: String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    var hasChanges: Bool {
+        trimmedText != saved
+    }
+    
+    var length: Int {
+        WitlyKnowsLoader.length(of: trimmedText)
+    }
+    
+    /// An empty text can be saved too, which deletes what was there.
+    var canSave: Bool {
+        hasChanges && !isSaving && !isGenerating && length <= WitlyKnowsNote.maxLength
+    }
+    
+    /// What was saved, or nil when it wasn't. Then everything the user typed is still in the box.
+    func save() async -> String? {
+        guard canSave else { return nil }
+        let new = trimmedText
+        isSaving = true
+        saveProblem = nil
+        defer { isSaving = false }
         do {
-            let saved = try await loader.change(note, change)
-            onChange(section, saved.lines)
-            show(message, undo: message == nil || saved.before == saved.after ? nil : .init(section: section, note: note, change: saved))
-            return true
+            try await loader.save(new, as: note, over: saved)
+            saved = new
+            return new
+        } catch WitlyKnowsSaveError.addedElsewhere(let rows, let current) {
+            saved = current
+            text = Self.join(text, rows.joined(separator: "\n"))
+            saveProblem = .addedElsewhere
         } catch {
-            // Never the error itself, which could quote a line.
+            // Never the error itself, which could quote the text.
             WitlyLog.warning("knows: saving failed: \(type(of: error))")
-            show(.failed)
-            return false
+            saveProblem = .failed
+        }
+        return nil
+    }
+    
+    // MARK: - Drafts
+    
+    /// Witly has no drafts for the user's rules.
+    var canGenerate: Bool {
+        note.kind != .instructions
+    }
+    
+    var hasDraft: Bool {
+        draft != nil
+    }
+    
+    /// Adds a draft below what is in the box. Another one takes the place of the last, as long as the user left that as it was.
+    func generate() async {
+        guard canGenerate, !isGenerating, !isSaving else { return }
+        isGenerating = true
+        draftProblem = nil
+        defer { isGenerating = false }
+        do {
+            let new = try await loader.draft(of: note)
+            guard !new.isEmpty else {
+                draftProblem = saved.isEmpty ? .notEnoughKnown : .nothingToAdd
+                return
+            }
+            if let draft, let range = text.range(of: draft.text, options: .backwards) {
+                text.replaceSubrange(range, with: new)
+                self.draft = .init(text: new, before: draft.before)
+            } else {
+                draft = .init(text: new, before: text)
+                text = Self.join(text, new)
+            }
+        } catch {
+            WitlyLog.warning("knows: no draft: \(type(of: error))")
+            draftProblem = problem(for: error)
         }
     }
     
-    private func note(for section: Section) -> WitlyKnowsNote? {
-        switch (section, subject) {
-        case (.about, .you): .init(kind: .aboutMe)
-        case (.rules, .you): .init(kind: .instructions)
-        case (.about, .chat(let roomID)): .init(kind: .chat, roomID: roomID)
-        case (.rules, .chat): nil
+    /// Takes out what Witly wrote. What the user typed around it stays.
+    func startBlank() {
+        guard let draft else { return }
+        if let range = text.range(of: draft.text, options: .backwards) {
+            text.removeSubrange(range)
+            text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        } else {
+            text = draft.before
+        }
+        self.draft = nil
+        draftProblem = nil
+    }
+    
+    private func problem(for error: Error) -> DraftProblem {
+        if (error as? URLError)?.isWitlyOffline == true {
+            return .offline
+        }
+        return switch (error as? AGChatAPIError)?.status {
+        case 409: saved.isEmpty ? .notEnoughKnown : .nothingToAdd
+        case 404, 503: .unavailable
+        case 402: .outOfCredits
+        default: .failed
         }
     }
     
-    private func show(_ message: Message?, undo: Undo? = nil) {
-        messageTask?.cancel()
-        self.message = message
-        undoable = undo
-        guard let message else { return }
-        AccessibilityNotification.Announcement(message.text).post()
-        messageTask = Task { [weak self, messageDuration] in
-            try? await Task.sleep(for: messageDuration)
-            guard !Task.isCancelled else { return }
-            self?.show(nil)
-        }
-    }
-}
-
-extension WitlyKnowsEditor.Message {
-    var text: String {
-        switch self {
-        case .saved(let count) where count > 1: UntranslatedL10n.screenWitlyKnowsSavedCount(count)
-        case .saved: UntranslatedL10n.screenWitlyKnowsSaved
-        case .removed: UntranslatedL10n.screenWitlyKnowsRemoved
-        case .failed: UntranslatedL10n.screenWitlyKnowsSaveFailed
-        }
+    private static func join(_ first: String, _ second: String) -> String {
+        let first = first.trimmingCharacters(in: .whitespacesAndNewlines)
+        return first.isEmpty ? second : first + "\n" + second
     }
 }
