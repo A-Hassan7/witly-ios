@@ -50,13 +50,15 @@ struct WitlyPrivacySecurityScreenViewModelTests {
     func shareAnalyticsFollowsTheAnalyticsPromptAvailability() {
         let appSettings = AppSettings.volatile()
         let viewModel = WitlyPrivacySecurityScreenViewModel(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@alice:example.com")))),
-                                                            appSettings: appSettings)
+                                                            appSettings: appSettings,
+                                                            area: .inert())
         #expect(viewModel.context.viewState.showShareAnalytics == appSettings.canPromptForAnalytics)
     }
     
     private func makeViewModel() -> WitlyPrivacySecurityScreenViewModel {
         WitlyPrivacySecurityScreenViewModel(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@alice:example.com")))),
-                                            appSettings: .volatile())
+                                            appSettings: .volatile(),
+                                            area: .inert())
     }
 }
 

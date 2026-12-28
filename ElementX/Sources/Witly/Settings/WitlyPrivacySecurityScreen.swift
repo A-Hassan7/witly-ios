@@ -17,6 +17,8 @@ struct WitlyPrivacySecurityScreen: View {
         Form {
             securitySection
             
+            askWitlySection
+            
             if context.viewState.showShareAnalytics {
                 dataSharingSection
             }
@@ -48,6 +50,22 @@ struct WitlyPrivacySecurityScreen: View {
         }
     }
     
+    private var askWitlySection: some View {
+        Section {
+            ListRow(label: .default(title: UntranslatedL10n.screenWitlyAskAreaSettingTitle, icon: \.locationPin),
+                    kind: .toggle(Binding { context.viewState.usesGeneralArea } set: { context.send(viewAction: .useGeneralArea($0)) }))
+        } header: {
+            Text(UntranslatedL10n.screenWitlyAskAreaSettingSection)
+                .compoundListSectionHeader()
+        } footer: {
+            Text([UntranslatedL10n.screenWitlyAskAreaSettingDescription,
+                  context.viewState.isLocationRefused ? UntranslatedL10n.screenWitlyAskAreaRefused : nil]
+                    .compactMap { $0 }
+                    .joined(separator: "\n\n"))
+                .compoundListSectionFooter()
+        }
+    }
+    
     private var dataSharingSection: some View {
         Section {
             ListRow(label: .default(title: UntranslatedL10n.screenWitlyPrivacySecurityShareAnalytics,
@@ -75,6 +93,6 @@ struct WitlyPrivacySecurityScreen_Previews: PreviewProvider {
     
     static func makeViewModel() -> WitlyPrivacySecurityScreenViewModel {
         let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@alice:example.com"))))
-        return WitlyPrivacySecurityScreenViewModel(userSession: userSession, appSettings: .volatile())
+        return WitlyPrivacySecurityScreenViewModel(userSession: userSession, appSettings: .volatile(), area: .inert())
     }
 }

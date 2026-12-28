@@ -82,6 +82,7 @@ struct WitlyAskProgressView: View {
         switch step {
         case .searching: isDone ? UntranslatedL10n.screenWitlyAskStepSearched : UntranslatedL10n.screenWitlyAskStepSearching
         case .reading: isDone ? UntranslatedL10n.screenWitlyAskStepRead : UntranslatedL10n.screenWitlyAskStepReading
+        case .searchingWeb: isDone ? UntranslatedL10n.screenWitlyAskStepSearchedWeb : UntranslatedL10n.screenWitlyAskStepSearchingWeb
         }
     }
 }
@@ -98,6 +99,7 @@ struct WitlyAskAnswerView: View {
     var isLatest = true
     /// Shows what the answer used. Nil when there is nothing true to say about that.
     var onKnows: (() -> Void)?
+    var thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader()
     let onOpen: (WitlyAskSource) -> Void
     
     @State private var isCopied = false
@@ -137,8 +139,17 @@ struct WitlyAskAnswerView: View {
                     .transition(.opacity)
             }
             
+            if references == .all, !answer.webSources.isEmpty {
+                WitlyAskWebSourcesView(searches: answer.searches, sources: answer.webSources)
+                    .transition(.opacity)
+            }
+            
+            if !answer.images.isEmpty {
+                WitlyAskImagesView(images: answer.images, loader: thumbnails)
+            }
+            
             // The tool below follows from what the user asked, not from their messages.
-            if answer.create == nil, !answer.sources.isEmpty || answer.showsNotFromChatsNote || onKnows != nil {
+            if answer.create == nil, hasReferences || answer.showsNotFromChatsNote || onKnows != nil {
                 footer
             }
         }
@@ -148,7 +159,7 @@ struct WitlyAskAnswerView: View {
     /// One quiet line: what the answer is based on, or that it isn't based on the chats.
     private var footer: some View {
         HStack(spacing: 16) {
-            if !answer.sources.isEmpty {
+            if hasReferences {
                 referencesButton
             } else if answer.showsNotFromChatsNote {
                 Text(UntranslatedL10n.screenWitlyAskNotFromChats)
@@ -160,6 +171,10 @@ struct WitlyAskAnswerView: View {
                 WitlyKnowsInfoButton(action: onKnows)
             }
         }
+    }
+    
+    private var hasReferences: Bool {
+        !answer.sources.isEmpty || !answer.webSources.isEmpty
     }
     
     private var referencesButton: some View {
@@ -197,9 +212,16 @@ struct WitlyAskAnswerView: View {
         isCopied = true
     }
     
-    /// What the references are, such as "3 messages".
+    /// What the references are, such as "2 messages, 3 websites".
     static func referencesTitle(for answer: WitlyAskAnswer) -> String {
-        UntranslatedL10n.screenWitlyAskReferencesMessages(answer.sources.count)
+        var parts: [String] = []
+        if !answer.sources.isEmpty {
+            parts.append(UntranslatedL10n.screenWitlyAskReferencesMessages(answer.sources.count))
+        }
+        if !answer.webSources.isEmpty {
+            parts.append(UntranslatedL10n.screenWitlyAskReferencesWebsites(answer.webSources.count))
+        }
+        return parts.joined(separator: ", ")
     }
     
     private static let sourceScheme = "witly-source"

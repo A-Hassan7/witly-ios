@@ -7,7 +7,7 @@ import Foundation
 
 nonisolated protocol WitlyAskServiceProtocol: Sendable {
     /// Asks a question. The stream ends after the answer and throws a `WitlyAskError` if there is none.
-    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error>
+    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error>
 }
 
 /// `POST /ask`, then the answer over `GET /ai/stream/{stream_key}` (docs/witly/ask-witly.md in AGChat).
@@ -26,11 +26,11 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
         self.reconnectDelay = reconnectDelay
     }
     
-    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let streamKey = try await apiClient.postQuestion(question, roomID: roomID, history: history)
+                    let streamKey = try await apiClient.postQuestion(question, roomID: roomID, history: history, area: area)
                     try await readAnswer(streamKey: streamKey, into: continuation)
                     continuation.finish()
                 } catch {
@@ -87,10 +87,13 @@ nonisolated extension AGChatAPIClient {
     }
     
     /// Returns the key of the stream that will bring the answer.
-    func postQuestion(_ question: String, roomID: String?, history: [WitlyAskTurn]) async throws -> String {
+    func postQuestion(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) async throws -> String {
         var body: [String: Any] = ["question": question, "history": history.map(\.jsonObject)]
         if let roomID {
             body["room_id"] = roomID
+        }
+        if let area {
+            body["area"] = area.jsonObject
         }
         let response: AskResponse = try await request("/ask", method: "POST", body: body)
         return response.streamKey

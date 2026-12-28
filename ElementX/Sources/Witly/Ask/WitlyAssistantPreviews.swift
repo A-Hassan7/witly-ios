@@ -27,13 +27,30 @@ nonisolated extension WitlyAskAnswer {
     static let preview = WitlyAskAnswer(text: "Sam lands on Friday at 18:40 [1] and is getting a taxi, so nobody needs to pick them up [2].",
                                         sources: [.init(number: 1, roomID: "!sam:example.com", eventID: "$1"),
                                                   .init(number: 2, roomID: "!trip:example.com", eventID: "$2")])
+    
+    static let webPreview = WitlyAskAnswer(text: "The Copper Kettle and Nonna's both take bookings for Friday, and both are a short walk from the station.",
+                                           webSources: [.init(number: 1, title: "The Copper Kettle, book a table",
+                                                              url: URL(string: "https://example.com/kettle")!, site: "example.com"),
+                                                        .init(number: 2, title: "Nonna's opening hours",
+                                                              url: URL(string: "https://example.org/nonnas")!, site: "example.org"),
+                                                        .init(number: 3, title: "Ten places to eat near the station, from noodles to Sunday roasts",
+                                                              url: URL(string: "https://example.net/eating")!, site: "example.net")],
+                                           searches: ["restaurants near the station", "Nonna's opening hours"])
+    
+    static let picturesPreview = WitlyAskAnswer(text: "Here are a few mustard sofas like the one you described.",
+                                                webSources: [.init(number: 1, title: "Mustard sofas", url: URL(string: "https://example.com/sofas")!,
+                                                                   site: "example.com")],
+                                                images: (1...5).map { .init(title: "Mustard sofa \($0)", url: URL(string: "https://example.com/sofa\($0)")!,
+                                                                            thumbnailURL: URL(string: "https://example.com/sofa\($0).jpg")!,
+                                                                            site: "example.com") },
+                                                searches: ["mustard velvet sofa"])
 }
 
 nonisolated struct WitlyPreviewAskService: WitlyAskServiceProtocol {
     var events: [WitlyAskEvent] = []
     var error: WitlyAskError?
     
-    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn]) -> AsyncThrowingStream<WitlyAskEvent, Error> {
+    func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             events.forEach { continuation.yield($0) }
             continuation.finish(throwing: error)
@@ -153,6 +170,13 @@ nonisolated struct WitlyPreviewCreationService: WitlyCreationServiceProtocol {
     }
 }
 
+struct WitlyPreviewThumbnailLoader: WitlyAskThumbnailLoaderProtocol {
+    func thumbnail(at url: URL) async -> UIImage? {
+        let colors: [UIColor] = [.systemYellow, .systemOrange, .systemBrown, .systemTeal, .systemIndigo]
+        return .witlyPreview(colors[abs(url.lastPathComponent.unicodeScalars.reduce(0) { $0 + Int($1.value) }) % colors.count])
+    }
+}
+
 struct WitlyPreviewSourceLoader: WitlyAskSourceLoaderProtocol {
     func roomName(for roomID: String) -> String? {
         "Sam"
@@ -179,7 +203,8 @@ extension WitlyAssistant {
                                        creationService: WitlyPreviewCreationService(),
                                        historyService: history,
                                        loadCredits: { throw CancellationError() },
-                                       sources: WitlyPreviewSourceLoader())
+                                       sources: WitlyPreviewSourceLoader(),
+                                       thumbnails: WitlyPreviewThumbnailLoader())
         Task { await assistant.refresh() }
         return assistant
     }

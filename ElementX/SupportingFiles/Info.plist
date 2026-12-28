@@ -63,7 +63,7 @@
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>To share your live location, $(APP_DISPLAY_NAME) needs location access when the app is in the background.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Grant location access so that $(APP_DISPLAY_NAME) can share your location.</string>
+	<string>Grant location access so that $(APP_DISPLAY_NAME) can share your location, or find results near you if you turn that on.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>To record and send messages with audio, $(APP_DISPLAY_NAME) needs to access the microphone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>

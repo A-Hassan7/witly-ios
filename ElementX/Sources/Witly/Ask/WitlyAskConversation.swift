@@ -43,6 +43,8 @@ final class WitlyAskConversation {
     private(set) var isUnavailable = false
     /// The references that show below each answer. None do until the user asks for them.
     var references: [Entry.ID: WitlyAskReferences] = [:]
+    /// The one answer under which the user is asked for their general area, once per conversation.
+    private(set) var areaPrompt: Entry.ID?
     var text = ""
     var photo: WitlyCreationPhoto?
     private(set) var photoProblem: WitlyCreationProblem?
@@ -51,6 +53,8 @@ final class WitlyAskConversation {
     @ObservationIgnored private let credits: WitlyCredits
     @ObservationIgnored private let creations: WitlyCreationStore
     @ObservationIgnored private let history: WitlyAskHistory
+    @ObservationIgnored private let area: WitlyAskArea
+    @ObservationIgnored private var hasAskedForArea = false
     @ObservationIgnored private var isDeleted = false
     /// Those that came from the history. What Witly knew then isn't kept.
     @ObservationIgnored private var pastEntries: Set<Entry.ID> = []
@@ -60,7 +64,9 @@ final class WitlyAskConversation {
         entries.isEmpty
     }
     
-    init(scope: WitlyAskScope, service: WitlyAskServiceProtocol, credits: WitlyCredits, creations: WitlyCreationStore, history: WitlyAskHistory) {
+    init(scope: WitlyAskScope, service: WitlyAskServiceProtocol, credits: WitlyCredits, creations: WitlyCreationStore, history: WitlyAskHistory,
+         area: WitlyAskArea) {
+        self.area = area
         self.scope = scope
         self.service = service
         self.credits = credits
@@ -112,6 +118,8 @@ final class WitlyAskConversation {
         entries = []
         pastEntries = []
         references = [:]
+        areaPrompt = nil
+        hasAskedForArea = false
         isAnswering = false
         isSlow = false
         text = ""
@@ -120,6 +128,24 @@ final class WitlyAskConversation {
         id = UUID().uuidString.lowercased()
         roomID = scope.roomID
         isDeleted = false
+    }
+    
+    // MARK: - General area
+    
+    /// Whether to ask under this entry: only while it is the latest, as the question is asked again in its place.
+    func showsAreaPrompt(under id: Entry.ID) -> Bool {
+        areaPrompt == id && entries.last?.id == id && !area.isOn
+    }
+    
+    /// Asks the question again with the area, unless the iPhone says no, which leaves the prompt to say so.
+    func useArea(for id: Entry.ID) async {
+        guard await area.turnOn(), entries.last?.id == id else { return }
+        areaPrompt = nil
+        tryAgain(id)
+    }
+    
+    func declineArea() {
+        areaPrompt = nil
     }
     
     /// Goes on with a past conversation. The one that was here stays in the history.
@@ -211,15 +237,18 @@ final class WitlyAskConversation {
         isSlow = false
         save()
         
-        task = Task { [weak self, service, roomID] in
+        task = Task { [weak self, service, roomID, areaStore = area] in
             let slowTimer = Task { [weak self] in
                 try await Task.sleep(for: Self.slowAfter)
                 self?.isSlow = true
             }
             defer { slowTimer.cancel() }
             
+            let rough = await areaStore.current()
+            guard !Task.isCancelled else { return }
+            
             do {
-                for try await event in service.ask(question, roomID: roomID, history: history) {
+                for try await event in service.ask(question, roomID: roomID, history: history, area: rough) {
                     guard !Task.isCancelled else { return }
                     await self?.received(event, in: entry.id)
                 }
@@ -241,6 +270,11 @@ final class WitlyAskConversation {
             entries[index].content = .progress(steps + [step])
         case .answer(let answer):
             entries[index].content = .answer(answer)
+            // Also when the iPhone already allows it for chats: that isn't a yes to this.
+            if answer.wantsArea, !area.isOn, !hasAskedForArea {
+                areaPrompt = id
+                hasAskedForArea = true
+            }
             if let request = answer.create {
                 let photos = await request.fromLast ? photosOfLastCreation(for: request.kind) : []
                 guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
