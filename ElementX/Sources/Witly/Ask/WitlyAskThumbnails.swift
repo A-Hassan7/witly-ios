@@ -12,8 +12,8 @@ protocol WitlyAskThumbnailLoaderProtocol {
 
 /// Loads the thumbnail of a picture that was found: over https, without cookies, and nothing is written to disk.
 struct WitlyAskThumbnailLoader: WitlyAskThumbnailLoaderProtocol {
-    private static let maxBytes = 4_000_000
-    private static let maxPixels = 400
+    private nonisolated static let maxBytes = 4_000_000
+    private nonisolated static let maxPixels = 400
     
     static let configuration: URLSessionConfiguration = {
         let configuration = URLSessionConfiguration.ephemeral
@@ -57,11 +57,11 @@ struct WitlyAskThumbnailLoader: WitlyAskThumbnailLoaderProtocol {
         return UIImage(cgImage: image)
     }
     
-    /// A redirect mustn't lead away from https.
-    private final nonisolated class HTTPSOnly: NSObject, URLSessionTaskDelegate {
+    /// A redirect mustn't lead away from https. With a completion handler, as the compiler (Swift 6.4) crashes on the async form.
+    private nonisolated final class HTTPSOnly: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest) async -> URLRequest? {
-            request.url?.scheme?.lowercased() == "https" ? request : nil
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)
         }
     }
 }
