@@ -188,7 +188,10 @@ final class WitlyKnowsLoader {
                 guard let roomID = remaining.next() else { return }
                 group.addTask {
                     do {
-                        return try await (roomID, .success(service.brief(roomID: roomID)))
+                        // Wait first, then build the pair. Waiting inside the pair crashes optimised builds
+                        // (Swift 6.4): the finished task reports to a group that is already gone.
+                        let brief = try await service.brief(roomID: roomID)
+                        return (roomID, .success(brief))
                     } catch {
                         return (roomID, .failure(error))
                     }
