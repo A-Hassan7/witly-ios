@@ -73,6 +73,10 @@ struct WitlyAskView: View {
             await assistant.refresh()
         }
         .onDisappear { assistant.shownScopes.remove(conversation.scope) }
+        // The user may be coming back from the iPhone's settings.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            assistant.area.reload()
+        }
     }
     
     // MARK: - Conversation

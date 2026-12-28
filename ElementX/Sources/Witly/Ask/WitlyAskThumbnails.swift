@@ -27,7 +27,12 @@ struct WitlyAskThumbnailLoader: WitlyAskThumbnailLoaderProtocol {
         return configuration
     }()
     
-    private let session = URLSession(configuration: Self.configuration, delegate: HTTPSOnly(), delegateQueue: nil)
+    private let session: URLSession
+    
+    /// - Parameter configuration: another one only for tests.
+    init(configuration: URLSessionConfiguration = Self.configuration) {
+        session = URLSession(configuration: configuration, delegate: HTTPSOnly(), delegateQueue: nil)
+    }
     
     func thumbnail(at url: URL) async -> UIImage? {
         guard url.scheme?.lowercased() == "https",
@@ -58,7 +63,7 @@ struct WitlyAskThumbnailLoader: WitlyAskThumbnailLoaderProtocol {
     }
     
     /// A redirect mustn't lead away from https. With a completion handler, as the compiler (Swift 6.4) crashes on the async form.
-    private nonisolated final class HTTPSOnly: NSObject, URLSessionTaskDelegate {
+    private final nonisolated class HTTPSOnly: NSObject, URLSessionTaskDelegate {
         func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                         newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
             completionHandler(request.url?.scheme?.lowercased() == "https" ? request : nil)

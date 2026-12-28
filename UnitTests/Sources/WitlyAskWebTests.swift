@@ -7,6 +7,7 @@ import CoreLocation
 @testable import ElementX
 import Foundation
 import Testing
+import UIKit
 
 @MainActor
 struct WitlyAskWebTests {
@@ -92,6 +93,24 @@ struct WitlyAskWebTests {
         #expect(answer.webSources.map(\.site) == ["example.com"])
         #expect(answer.webSources.map(\.title) == [""])
         #expect(!answer.wantsArea)
+    }
+    
+    // MARK: - Thumbnails
+    
+    @Test
+    func aThumbnailIsLoadedOverHTTPSWithoutCookiesOrADiskCache() async throws {
+        let configuration = try #require(WitlyAskThumbnailLoader.configuration.copy() as? URLSessionConfiguration)
+        #expect(configuration.urlCache == nil)
+        #expect(configuration.httpCookieStorage == nil)
+        #expect(!configuration.httpShouldSetCookies)
+        #expect(configuration.urlCredentialStorage == nil)
+        configuration.protocolClasses = [PictureProtocol.self]
+        let loader = WitlyAskThumbnailLoader(configuration: configuration)
+        
+        let thumbnail = try await loader.thumbnail(at: #require(URL(string: "https://img.example/sofa.png")))
+        #expect(try #require(thumbnail).size == .init(width: 400, height: 200))
+        #expect(try await loader.thumbnail(at: #require(URL(string: "http://img.example/sofa.png"))) == nil)
+        #expect(try await loader.thumbnail(at: #require(URL(string: "https://img.example/missing.png"))) == nil)
     }
     
     // MARK: - Area
@@ -237,6 +256,35 @@ struct WitlyAskWebTests {
                                                 history: .init(service: WitlyPreviewAskHistoryService()), area: area)
         return (conversation, service)
     }
+}
+
+/// Serves a picture of 800 by 400 pixels for every address but `missing.png`.
+private final nonisolated class PictureProtocol: URLProtocol {
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let status = url.lastPathComponent == "missing.png" ? 404 : 200
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: .init(width: 800, height: 400), format: format).pngData { context in
+            UIColor.systemYellow.setFill()
+            context.fill(.init(x: 0, y: 0, width: 800, height: 400))
+        }
+        if let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        }
+        client?.urlProtocol(self, didLoad: picture)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    override func stopLoading() { }
 }
 
 @MainActor
