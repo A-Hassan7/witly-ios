@@ -47,6 +47,7 @@ final class WitlyAssistant {
     @ObservationIgnored var isPanelPresented = false
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
+    @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     init(askService: WitlyAskServiceProtocol,
@@ -57,8 +58,10 @@ final class WitlyAssistant {
          knows: WitlyKnows = .inert(),
          photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager(),
          area: WitlyAskArea = .inert(),
-         thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader()) {
+         thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader(),
+         reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
+        self.reportChatOpened = reportChatOpened
         self.area = area
         self.thumbnails = thumbnails
         history = WitlyAskHistory(service: historyService)
@@ -86,7 +89,8 @@ final class WitlyAssistant {
                   loadCredits: { try await apiClient.getCredits() },
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy),
                   knows: WitlyKnows(clientProxy: clientProxy, appLockService: appLockService),
-                  area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()))
+                  area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
+                  reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
     /// Loads what the entry points depend on, such as whether anything can be made.
@@ -94,6 +98,12 @@ final class WitlyAssistant {
         async let credits: Void = credits.refresh()
         async let creations: Void = creations.refresh()
         _ = await (credits, creations)
+    }
+    
+    /// Tells the server that the user opened a chat. Nothing waits for it and a failure is dropped.
+    @discardableResult
+    func chatOpened(roomID: String) -> Task<Void, Never> {
+        Task { try? await reportChatOpened(roomID) }
     }
     
     func conversation(for scope: WitlyAskScope) -> WitlyAskConversation {
