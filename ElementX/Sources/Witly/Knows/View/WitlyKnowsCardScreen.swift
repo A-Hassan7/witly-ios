@@ -262,7 +262,9 @@ struct WitlyKnowsCardScreen: View {
                     if model.state.value != nil {
                         words
                         WitlyKnowsWidgetsView(model: model, mediaProvider: mediaProvider, onOpen: onOpenTopic)
-                        if model.everythingCount == nil {
+                        if let count = model.everythingCount {
+                            WitlyKnowsEverythingButton(count: count, isNew: model.card.lines.contains(where: model.isNew), action: onOpenEverything)
+                        } else {
                             Text(UntranslatedL10n.screenWitlyKnowsMoreToCome)
                                 .font(.compound.bodyMD)
                                 .foregroundStyle(.compound.textSecondary)
@@ -276,9 +278,6 @@ struct WitlyKnowsCardScreen: View {
                 .listRowSeparator(.hidden)
             }
             if model.state.value != nil {
-                if let count = model.everythingCount {
-                    everythingSection(count)
-                }
                 if model.subject == .you {
                     rulesSection
                 }
@@ -289,6 +288,8 @@ struct WitlyKnowsCardScreen: View {
             }
         }
         .compoundList()
+        // The name is the title, so it goes where that would be.
+        .contentMargins(.top, 4, for: .scrollContent)
         .navigationTitle(model.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -345,30 +346,6 @@ struct WitlyKnowsCardScreen: View {
             WitlyKnowsDescribeButton(title: model.describeTitle) { model.edit(note) }
         } else {
             WitlyKnowsWordsBox(text: model.card.words) { model.edit(note) }
-        }
-    }
-    
-    private func everythingSection(_ count: Int) -> some View {
-        Section {
-            ListRow(kind: .custom {
-                Button(action: onOpenEverything) {
-                    HStack(spacing: 8) {
-                        Text(UntranslatedL10n.screenWitlyKnowsEverything)
-                            .font(.compound.bodyLGSemibold)
-                            .foregroundStyle(.compound.textPrimary)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        if model.card.lines.contains(where: model.isNew) {
-                            WitlyKnowsNewDot()
-                        }
-                        WitlyKnowsCount(count: count)
-                        ListRowAccessory.navigationLink
-                    }
-                    .padding(ListRowPadding.insets)
-                    .contentShape(Rectangle())
-                    .accessibilityElement(children: .combine)
-                }
-            })
         }
     }
     

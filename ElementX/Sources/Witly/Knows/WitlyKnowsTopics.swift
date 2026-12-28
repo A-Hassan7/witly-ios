@@ -106,10 +106,11 @@ nonisolated enum WitlyKnowsWidget: Identifiable, Equatable, Sendable {
         }
     }
     
-    /// Small ones share a row.
+    /// Small ones share a row. A whole sentence needs one of its own.
     var isSmall: Bool {
         switch self {
-        case .chips, .highlight: true
+        case .chips: true
+        case .highlight(_, let line): line.title != nil
         case .timeline, .people: false
         }
     }

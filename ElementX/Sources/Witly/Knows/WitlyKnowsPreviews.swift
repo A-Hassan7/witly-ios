@@ -16,6 +16,8 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var summary = WitlyContextSections()
     /// What Witly writes when asked to. Without one it doesn't know enough.
     var draft: String?
+    /// Chats whose brief fails, each with its own error.
+    var brokenBriefs: [String: any Error] = [:]
     /// Fails everything.
     var error: (any Error)?
     /// Never answers.
@@ -32,6 +34,9 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         try await check()
+        if let error = brokenBriefs[roomID] {
+            throw error
+        }
         return briefs[roomID] ?? .init()
     }
     
@@ -114,7 +119,7 @@ extension WitlyPreviewContextService {
                                                "people": [line("Sam", "Your oldest friend", day: 9)],
                                                "style": [line("short, dry, kind", "Hardly ever with a full stop", day: 8)],
                                                "now": [line("New ward", "You start on the new ward", date: "2027-01-04", day: 8)]]),
-                     draft: "Sam is a close friend from school. We swap favours and tease each other a lot, mostly about printers and football.")
+                     draft: "A close friend from school. We swap favours and tease each other a lot, mostly about printers and football.")
     }()
 }
 
@@ -245,7 +250,10 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         let model = WitlyKnowsCardModel(subject: .chat(roomID: "!priya:example.com"), loader: knows.loader, messageDuration: .seconds(3600))
         return card(model, knows)
             .task {
-                await model.load()
+                // The fake forgets what was saved, so not before the screen has loaded.
+                while model.state.value == nil {
+                    try? await Task.sleep(for: .milliseconds(20))
+                }
                 model.edit(.words(about: model.subject))
                 model.editor?.text = "We met at Dan's party. Always late."
                 await model.save()

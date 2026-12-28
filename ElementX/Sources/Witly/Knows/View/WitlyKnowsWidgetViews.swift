@@ -6,36 +6,40 @@
 import Compound
 import SwiftUI
 
-/// The icon and colours of a topic, wherever it shows.
+/// The icon and colour of a topic, wherever it shows.
 struct WitlyKnowsTopicStyle {
     let systemImage: String
-    let foreground: Color
-    let background: Color
+    let color: Color
+    
+    /// Soft enough for the colour itself to be read on it, in light and dark.
+    var tint: Color {
+        color.opacity(0.14)
+    }
     
     static var words: Self {
-        .init(systemImage: "pencil", foreground: WitlyBrand.colorScheme.accentText, background: WitlyBrand.colorScheme.accentTint)
+        .init(systemImage: "pencil", color: WitlyBrand.colorScheme.accentText)
     }
     
     static var rules: Self {
-        .init(systemImage: "text.bubble", foreground: WitlyBrand.colorScheme.accentText, background: WitlyBrand.colorScheme.accentTint)
+        .init(systemImage: "text.bubble", color: WitlyBrand.colorScheme.accentText)
     }
     
     static var messages: Self {
-        .init(systemImage: "bubble.left", foreground: .compound.iconInfoPrimary, background: .compound.bgInfoSubtle)
+        .init(systemImage: "bubble.left", color: .compound.textInfoPrimary)
     }
 }
 
 extension WitlyKnowsTopic.Kind {
     var style: WitlyKnowsTopicStyle {
         switch self {
-        case .relationship: .init(systemImage: "heart", foreground: .compound.textDecorative5, background: .compound.bgDecorative5)
-        case .group: .init(systemImage: "info.circle", foreground: .compound.textDecorative2, background: .compound.bgDecorative2)
-        case .people: .init(systemImage: "person.2", foreground: WitlyBrand.colorScheme.accentText, background: WitlyBrand.colorScheme.accentTint)
+        case .relationship: .init(systemImage: "heart", color: .compound.textDecorative5)
+        case .group: .init(systemImage: "info.circle", color: .compound.textDecorative2)
+        case .people: .init(systemImage: "person.2", color: WitlyBrand.colorScheme.accentText)
         case .talk: .messages
-        case .jokes: .init(systemImage: "face.smiling", foreground: .compound.textDecorative6, background: .compound.bgDecorative6)
-        case .happened: .init(systemImage: "clock", foreground: .compound.iconSuccessPrimary, background: .compound.bgSuccessSubtle)
-        case .me: .init(systemImage: "person", foreground: WitlyBrand.colorScheme.accentText, background: WitlyBrand.colorScheme.accentTint)
-        case .other: .init(systemImage: "ellipsis", foreground: .compound.iconSecondary, background: .compound.bgSubtlePrimary)
+        case .jokes: .init(systemImage: "face.smiling", color: .compound.textDecorative6)
+        case .happened: .init(systemImage: "clock", color: .compound.textSuccessPrimary)
+        case .me: .init(systemImage: "person", color: WitlyBrand.colorScheme.accentText)
+        case .other: .init(systemImage: "ellipsis", color: .compound.textSecondary)
         }
     }
     
@@ -73,9 +77,9 @@ struct WitlyKnowsTopicIcon: View {
     var body: some View {
         Image(systemName: style.systemImage)
             .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(style.foreground)
+            .foregroundStyle(style.color)
             .frame(width: size, height: size)
-            .background(style.background, in: RoundedRectangle(cornerRadius: size * 0.28))
+            .background(style.tint, in: RoundedRectangle(cornerRadius: size * 0.28))
             .accessibilityHidden(true)
     }
 }
@@ -136,6 +140,35 @@ struct WitlyKnowsDescribeButton: View {
                     .strokeBorder(WitlyBrand.colorScheme.accentText.opacity(0.6), style: .init(lineWidth: 1.5, dash: [5, 4]))
             }
             .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The way to the rest, below the widgets.
+struct WitlyKnowsEverythingButton: View {
+    let count: Int
+    let isNew: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(UntranslatedL10n.screenWitlyKnowsEverything)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundStyle(.compound.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isNew {
+                    WitlyKnowsNewDot()
+                }
+                WitlyKnowsCount(count: count)
+                ListRowAccessory.navigationLink
+            }
+            .padding(16)
+            .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
     }
@@ -226,10 +259,10 @@ private struct WitlyKnowsWidgetView: View {
                 ForEach(words, id: \.self) { word in
                     Text(word)
                         .font(.compound.bodyMDSemibold)
-                        .foregroundStyle(.compound.textInfoPrimary)
+                        .foregroundStyle(widget.kind.style.color)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(Color.compound.bgInfoSubtle, in: Capsule())
+                        .background(widget.kind.style.tint, in: Capsule())
                 }
             }
             guessMark(line)
@@ -339,6 +372,8 @@ private struct WitlyKnowsFaces: View {
                 }
             }
         }
+        // Larger ones don't fit beside each other.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(members.map(\.name).formatted(.list(type: .and)))
     }

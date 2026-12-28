@@ -116,6 +116,41 @@ struct WitlyKnowsEditingTests {
         #expect(card.editor?.text == Self.saved)
     }
     
+    // MARK: - In the list
+    
+    @Test
+    func aChangeShowsInTheListWhileSomeChatsKeepFailing() async throws {
+        service.brokenRoomIDs = ["!mum:example.com", "!jo:example.com"]
+        let loader = makeLoader()
+        let list = WitlyKnowsListModel(loader: loader)
+        await list.load()
+        #expect(list.entries.map(\.firstLine) == ["Met at school", "Works on the ward"])
+        
+        let card = WitlyKnowsCardModel(subject: .chat(roomID: Self.sam), loader: loader)
+        await card.load()
+        try edit(card).text = "Has a dog"
+        await card.save()
+        
+        // At once, although the chats that fail take their time.
+        service.failureDelay = .seconds(30)
+        let load = Task { await list.load() }
+        defer { load.cancel() }
+        try await waitUntil { list.entries.first?.firstLine == "Has a dog" }
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        load.cancel()
+        await load.value
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        
+        // Also once they have failed again, and they are there as soon as they work.
+        service.failureDelay = .zero
+        await list.load()
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        service.brokenRoomIDs = []
+        service.set("Your landlord", .chat, "!jo:example.com")
+        await list.load()
+        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward", "Your landlord"])
+    }
+    
     // MARK: - Failing
     
     @Test
@@ -341,6 +376,8 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
         var notes: [WitlyContextNote]
         var saved: [WitlyContextNote] = []
         var isBroken = false
+        var brokenRoomIDs: Set<String> = []
+        var failureDelay = Duration.zero
         var draft = ""
         var draftError: AGChatAPIError?
     }
@@ -354,6 +391,17 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
     var isBroken: Bool {
         get { state.withLock { $0.isBroken } }
         set { state.withLock { $0.isBroken = newValue } }
+    }
+    
+    /// Chats whose brief always fails, and how long that takes.
+    var brokenRoomIDs: Set<String> {
+        get { state.withLock { $0.brokenRoomIDs } }
+        set { state.withLock { $0.brokenRoomIDs = newValue } }
+    }
+    
+    var failureDelay: Duration {
+        get { state.withLock { $0.failureDelay } }
+        set { state.withLock { $0.failureDelay = newValue } }
     }
     
     var draft: String {
@@ -399,6 +447,10 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         try check()
+        if brokenRoomIDs.contains(roomID) {
+            try await Task.sleep(for: failureDelay)
+            throw AGChatAPIError(status: 500, detail: "")
+        }
         guard roomID == "!sam:example.com" else { return .init() }
         return .init(sections: ["tone": [.init(text: "Jokes a lot", isGuess: true, sources: [.init(roomID: roomID, eventID: "$1")])]])
     }

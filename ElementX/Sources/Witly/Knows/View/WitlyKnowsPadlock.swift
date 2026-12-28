@@ -86,7 +86,7 @@ struct WitlyKnowsPadlock: View {
             }
     }
     
-    private struct Shackle: Shape {
+    private nonisolated struct Shackle: Shape {
         func path(in rect: CGRect) -> Path {
             Path { path in
                 path.move(to: .init(x: 38, y: 56))
@@ -97,7 +97,7 @@ struct WitlyKnowsPadlock: View {
         }
     }
     
-    private struct Smile: Shape {
+    private nonisolated struct Smile: Shape {
         func path(in rect: CGRect) -> Path {
             Path { path in
                 path.move(to: .init(x: 53, y: 95))

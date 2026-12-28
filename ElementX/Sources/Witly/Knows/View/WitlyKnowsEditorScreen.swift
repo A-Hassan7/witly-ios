@@ -90,7 +90,18 @@ struct WitlyKnowsEditorScreen: View {
                 .background(WitlyBrand.colorScheme.accentTint, in: RoundedRectangle(cornerRadius: 16))
         }
         if let problem = editor.draftProblem {
-            WitlyNoticeCard(title: text(for: problem), actionTitle: problem.canRetry ? L10n.actionTryAgain : nil, action: generate)
+            VStack(alignment: .leading, spacing: 12) {
+                Text(text(for: problem))
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textPrimary)
+                if problem.canRetry {
+                    WitlyPillButton(title: L10n.actionTryAgain, action: generate)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: 16))
         }
         if editor.hasDraft {
             ViewThatFits(in: .horizontal) {

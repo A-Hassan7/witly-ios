@@ -50,6 +50,10 @@ final class WitlyKnowsListModel {
     }
     
     func load() async {
+        // Chats that keep failing can take a while to do so.
+        if state.value != nil, let overview = try? await loader.overviewWithoutFailed() {
+            state = .loaded(overview)
+        }
         state = await state.updated { try await loader.overview() }
     }
     

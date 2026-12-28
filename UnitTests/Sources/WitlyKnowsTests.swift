@@ -252,6 +252,29 @@ struct WitlyKnowsTests {
     }
     
     @Test
+    func chatsThatFailAreLeftOut() async throws {
+        var service = WitlyPreviewContextService.samples
+        // Neither a failing chat nor a lost connection takes the others along.
+        service.brokenBriefs = ["!priya:example.com": AGChatAPIError(status: 500, detail: ""), "!mum:example.com": URLError(.networkConnectionLost)]
+        let loader = makeLoader(service)
+        #expect(try await loader.overview().entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+        // The same when only those are left to load.
+        #expect(try await loader.overview().entries.map(\.chat.name) == ["Sam", "Friday football", "Jo"])
+    }
+    
+    @Test
+    func theListFailsOnlyWhenNothingCouldBeLoaded() async throws {
+        var service = WitlyPreviewContextService.samples
+        service.notes = []
+        service.brokenBriefs = .init(uniqueKeysWithValues: WitlyPreviewKnowsDirectory.samples.chats.map { ($0.id, AGChatAPIError(status: 500, detail: "")) })
+        await #expect(throws: AGChatAPIError.self) { try await makeLoader(service).overview() }
+        
+        // What the user wrote themselves is still something.
+        service.notes = WitlyPreviewContextService.samples.notes
+        #expect(try await makeLoader(service).overview().entries.map(\.chat.name) == ["Sam", "Friday football"])
+    }
+    
+    @Test
     func aGroupListsThoseWithACardFirst() async throws {
         let people = try await makeLoader().people(in: "!football:example.com")
         

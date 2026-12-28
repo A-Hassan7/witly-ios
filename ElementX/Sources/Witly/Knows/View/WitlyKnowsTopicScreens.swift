@@ -120,7 +120,9 @@ extension WitlyKnowsTopic {
     /// The first line in a few words, with its day: "Borrowed your drill, 20 Dec".
     var preview: String {
         guard let line = kind == .happened ? latest.first : best else { return "" }
-        return [line.headline, line.date?.witlyKnowsDay].compactMap(\.self).joined(separator: ", ")
+        // Titles such as "quick, warm" come without a capital.
+        let headline = line.headline.prefix(1).localizedUppercase + line.headline.dropFirst()
+        return [headline, line.date?.witlyKnowsDay].compactMap(\.self).joined(separator: ", ")
     }
 }
 
@@ -157,43 +159,66 @@ struct WitlyKnowsTopicRow: View {
     }
     
     private var content: some View {
-        HStack(spacing: 12) {
-            WitlyKnowsTopicIcon(style: style)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundStyle(.compound.textPrimary)
-                if !preview.isEmpty {
-                    Text(preview)
-                        .font(.compound.bodyMD)
-                        .foregroundStyle(.compound.textSecondary)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // Beside the icon there is no room for the words.
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 12) {
+                        WitlyKnowsTopicIcon(style: style)
+                        Spacer()
+                        details
+                    }
+                    words
                 }
-            }
-            .multilineTextAlignment(.leading)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if isNew {
-                WitlyKnowsNewDot()
-            }
-            if let count {
-                WitlyKnowsCount(count: count)
-            }
-            switch accessory {
-            case .none:
-                EmptyView()
-            case .navigationLink:
-                ListRowAccessory.navigationLink
-            case .disclosure(let isOpen):
-                CompoundIcon(\.chevronDown, size: .small, relativeTo: .compound.bodyLG)
-                    .foregroundStyle(.compound.iconTertiary)
-                    .rotationEffect(.degrees(isOpen ? 180 : 0))
-                    .accessibilityHidden(true)
+            } else {
+                HStack(spacing: 12) {
+                    WitlyKnowsTopicIcon(style: style)
+                    words
+                    details
+                }
             }
         }
         .padding(.horizontal, ListRowPadding.horizontal)
         .padding(.vertical, 10)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+    
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(.compound.bodyLGSemibold)
+                .foregroundStyle(.compound.textPrimary)
+            if !preview.isEmpty {
+                Text(preview)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textSecondary)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    @ViewBuilder
+    private var details: some View {
+        if isNew {
+            WitlyKnowsNewDot()
+        }
+        if let count {
+            WitlyKnowsCount(count: count)
+        }
+        switch accessory {
+        case .none:
+            EmptyView()
+        case .navigationLink:
+            ListRowAccessory.navigationLink
+        case .disclosure(let isOpen):
+            CompoundIcon(\.chevronDown, size: .small, relativeTo: .compound.bodyLG)
+                .foregroundStyle(.compound.iconTertiary)
+                .rotationEffect(.degrees(isOpen ? 180 : 0))
+                .accessibilityHidden(true)
+        }
     }
 }
 

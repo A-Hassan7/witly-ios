@@ -82,7 +82,7 @@ struct WitlyKnowsTopicsTests {
         
         #expect(page.subtitle == "WhatsApp")
         #expect(page.widgets.count == 2)
-        #expect(page.widgets.flatMap(\.lines).allSatisfy(\.isGuess))
+        #expect(page.widgets.flatMap(\.lines).map(\.isGuess) == [true, true])
     }
     
     @Test
