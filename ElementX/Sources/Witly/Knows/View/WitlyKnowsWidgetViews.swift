@@ -313,6 +313,7 @@ private struct WitlyKnowsTimeline: View {
                             .font(.compound.bodyLG)
                             .foregroundStyle(.compound.textPrimary)
                             .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                         if line.isGuess {
                             WitlyKnowsGuessMark()
                         }

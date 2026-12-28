@@ -28,17 +28,18 @@ struct WitlyKnowsPadlock: View {
         pose == .open && !reduceMotion
     }
     
-    /// The drawing is 120 points wide.
-    private var scale: CGFloat {
-        size / 120
+    /// Grows with the text, but leaves room for it.
+    private var width: CGFloat {
+        min(size, 220)
     }
     
-    init(pose: Pose, size: CGFloat = 120) {
+    init(pose: Pose, size: CGFloat = 180) {
         self.pose = pose
         _size = ScaledMetric(wrappedValue: size)
     }
     
     var body: some View {
+        // Drawn 120 points wide.
         ZStack {
             Shackle()
                 .stroke(WitlyBrand.colorScheme.accent.opacity(0.5), style: .init(lineWidth: 9, lineCap: .round))
@@ -56,8 +57,8 @@ struct WitlyKnowsPadlock: View {
                 .scaleEffect(isOpen ? 1.35 : 1, anchor: .init(x: 0.5, y: 95 / 120))
         }
         .frame(width: 120, height: 120)
-        .scaleEffect(scale)
-        .frame(width: size, height: size)
+        .scaleEffect(width / 120)
+        .frame(width: width, height: width)
         .animation(reduceMotion ? nil : .spring(duration: 0.4, bounce: 0.45), value: isOpen)
         .accessibilityHidden(true)
         .task(id: pose == .looking && !reduceMotion) {
@@ -112,7 +113,7 @@ struct WitlyKnowsLockCover: View {
     let pose: WitlyKnowsPadlock.Pose
     
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 8) {
             WitlyKnowsPadlock(pose: pose)
             VStack(spacing: 6) {
                 Text(UntranslatedL10n.screenWitlyKnowsLockTitle)
