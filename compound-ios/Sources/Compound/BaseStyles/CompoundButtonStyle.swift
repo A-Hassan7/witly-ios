@@ -176,6 +176,9 @@ public struct CompoundButtonStyle: ButtonStyle {
     
     private func textColor(configuration: Configuration) -> Color {
         if kind == .primary {
+            if isEnabled, configuration.role != .destructive, let color = Color.compound._textOnActionPrimary {
+                return color
+            }
             return .compound.textOnSolidPrimary
         } else {
             guard isEnabled else { return .compound.textDisabled }

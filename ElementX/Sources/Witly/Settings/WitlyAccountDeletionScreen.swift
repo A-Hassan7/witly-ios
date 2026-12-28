@@ -237,7 +237,7 @@ struct WitlyAccountDeletionScreen: View {
                 .disabled(context.viewState.step != .confirm)
                 .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.confirmationField)
             
-            Button(UntranslatedL10n.screenWitlyAccountDeletionDeleteButton) {
+            Button(UntranslatedL10n.screenWitlyAccountDeletionDeleteButton, role: .destructive) {
                 context.send(viewAction: .submitDeletion)
             }
             .buttonStyle(.compound(.primary))

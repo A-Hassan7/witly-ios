@@ -386,6 +386,7 @@
 "screen_witly_creations_making_image" = "Making image";
 "screen_witly_creations_making_video" = "Making video";
 "screen_witly_creations_empty_title" = "Nothing here yet";
+"screen_witly_creations_failed_title" = "Couldn't load your creations";
 "screen_witly_creations_empty_message" = "Images and videos you make stay here for 7 days.";
 "screen_witly_creations_empty_action" = "Make one";
 "screen_witly_creations_delete_title" = "Delete this for good?";

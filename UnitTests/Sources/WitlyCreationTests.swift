@@ -192,6 +192,64 @@ struct WitlyCreationTests {
         #expect(store.creations.isEmpty)
     }
     
+    // MARK: - Loading the list
+    
+    @Test
+    func theListIsLoadingUntilTheFirstAnswer() async {
+        let store = WitlyCreationStore(service: FakeCreationService())
+        #expect(store.loadState == .loading)
+        
+        await store.refresh()
+        #expect(store.loadState == .loaded)
+        #expect(store.creations.isEmpty)
+    }
+    
+    @Test
+    func aFailedFirstLoadCanBeTriedAgain() async {
+        let service = FakeCreationService()
+        await service.failList(with: AGChatAPIError(status: 500, detail: ""))
+        let store = WitlyCreationStore(service: service)
+        
+        await store.refresh()
+        #expect(store.loadState == .failed)
+        
+        await service.failList(with: nil)
+        await store.refresh()
+        #expect(store.loadState == .loaded)
+    }
+    
+    @Test
+    func aFailedReloadKeepsWhatIsThere() async {
+        let done = WitlyCreation(id: "1", kind: .image, status: .done, createdAt: .now)
+        let service = FakeCreationService(made: [done])
+        let store = WitlyCreationStore(service: service)
+        await store.refresh()
+        
+        await service.failList(with: AGChatAPIError(status: 500, detail: ""))
+        await store.refresh()
+        #expect(store.creations == [done])
+        #expect(store.loadState == .failed)
+    }
+    
+    @Test
+    func tryingAgainShowsLoadingNotEmpty() async throws {
+        let service = FakeCreationService()
+        let store = WitlyCreationStore(service: service)
+        await store.refresh()
+        await service.failList(with: AGChatAPIError(status: 500, detail: ""))
+        await store.refresh()
+        #expect(store.loadState == .failed)
+        
+        await service.holdList()
+        let retry = Task { await store.refresh() }
+        try await waitUntil { store.loadState == .loading }
+        
+        await service.failList(with: nil)
+        await service.releaseList()
+        await retry.value
+        #expect(store.loadState == .loaded)
+    }
+    
     @Test
     func theMarkIsDrawnIntoTheCopy() async throws {
         let file = URL.temporaryDirectory.appending(component: "\(UUID().uuidString).jpg")
@@ -222,6 +280,8 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
     private(set) var uploads = 0
     private var made: [WitlyCreation] = []
     private var refusal: AGChatAPIError?
+    private var listError: AGChatAPIError?
+    private var isListHeld = false
     private let file: Data
     
     init(file: Data = Data(), made: [WitlyCreation] = []) {
@@ -233,8 +293,26 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
         refusal = error
     }
     
+    func failList(with error: AGChatAPIError?) {
+        listError = error
+    }
+    
+    func holdList() {
+        isListHeld = true
+    }
+    
+    func releaseList() {
+        isListHeld = false
+    }
+    
     func creations() async throws -> WitlyCreationList {
-        .init(creations: made)
+        while isListHeld {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        if let listError {
+            throw listError
+        }
+        return .init(creations: made)
     }
     
     func creation(id: String) async throws -> WitlyCreation {

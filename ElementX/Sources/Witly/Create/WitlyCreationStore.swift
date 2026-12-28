@@ -11,6 +11,10 @@ import SwiftUI
 /// so that something keeps going while its screen is closed.
 @Observable
 final class WitlyCreationStore {
+    enum LoadState {
+        case loading, failed, loaded
+    }
+    
     /// What only this device knows about something it asked for.
     struct Origin {
         let photos: [WitlyCreationPhoto]
@@ -28,6 +32,8 @@ final class WitlyCreationStore {
     /// Newest first.
     private(set) var creations: [WitlyCreation] = []
     private(set) var hasLoaded = false
+    /// The last load failed, or is being tried again.
+    private(set) var loadState = LoadState.loading
     
     @ObservationIgnored private var origins: [WitlyCreation.ID: Origin] = [:]
     @ObservationIgnored private var pollingTasks: [WitlyCreation.ID: Task<Void, Never>] = [:]
@@ -62,16 +68,23 @@ final class WitlyCreationStore {
     }
     
     func refresh() async {
+        if loadState == .failed {
+            loadState = .loading
+        }
         do {
             let list = try await service.creations()
             kinds = list.availableKinds
             creations = list.creations
             hasLoaded = true
+            loadState = .loaded
             for creation in creations where creation.isInProgress {
                 poll(creation)
             }
         } catch {
+            // The screen was closed: nothing is known to be wrong.
+            guard !Task.isCancelled else { return }
             WitlyLog.warning("create: couldn't load the list: \(type(of: error))")
+            loadState = .failed
             if (error as? AGChatAPIError)?.status == 503 {
                 kinds = []
             }

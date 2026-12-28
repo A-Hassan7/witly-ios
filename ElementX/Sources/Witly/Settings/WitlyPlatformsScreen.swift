@@ -322,7 +322,7 @@ struct WitlyPillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.compound.bodyMDSemibold)
-            .foregroundColor(.compound.textActionPrimary)
+            .foregroundColor(WitlyBrand.colorScheme.accentText)
             .fixedSize()
             .padding(.horizontal, 16)
             .padding(.vertical, 8)

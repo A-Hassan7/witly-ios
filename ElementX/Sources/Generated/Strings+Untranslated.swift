@@ -522,6 +522,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreationsEmptyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_empty_message") }
   /// Nothing here yet
   internal static var screenWitlyCreationsEmptyTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_empty_title") }
+  /// Couldn't load your creations
+  internal static var screenWitlyCreationsFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_failed_title") }
   /// Gone %1$@
   internal static func screenWitlyCreationsGone(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_creations_gone", String(describing: p1))
