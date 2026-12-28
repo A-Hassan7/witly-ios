@@ -7,36 +7,62 @@ import Compound
 import Observation
 import SwiftUI
 
+/// The page of the user, a person or a group. The screens of its topics share it.
 @Observable
 final class WitlyKnowsCardModel {
-    enum Section: Hashable {
-        case about, rules
+    enum Message: Equatable {
+        case saved, removed, failed
+        
+        var text: String {
+            switch self {
+            case .saved: UntranslatedL10n.screenWitlyKnowsSaved
+            case .removed: UntranslatedL10n.screenWitlyKnowsRemoved
+            case .failed: UntranslatedL10n.screenWitlyKnowsSaveFailed
+            }
+        }
+    }
+    
+    private struct Undo {
+        let note: WitlyKnowsNote
+        let before: String
+        let after: String
     }
     
     let subject: WitlyKnowsSubject
-    /// Who it is about. Nil on the user's own card.
+    /// Who it is about. Nil on the user's own page.
     let chat: WitlyKnowsChat?
     private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading
-    /// Only of a group. They come after the lines, and are left out when they can't be loaded.
+    /// The pictures of the people in a group.
+    private(set) var members: [WitlyKnowsMember] = []
+    /// The people in a group, with those who have a page of their own. Loaded only for the screen that lists them.
     private(set) var people: WitlyKnowsPeople?
-    /// The sections that show every line.
-    private(set) var expandedSections: Set<Section> = []
     
-    let editor: WitlyKnowsEditor
-    /// Shows the box for the user's own words.
-    var isDescribing: Bool
+    /// The text that is open for editing.
+    var editor: WitlyKnowsEditor?
+    private(set) var message: Message?
+    private var undoable: Undo?
     
-    static let shortSectionCount = 5
+    /// Opens the editor as soon as what was saved is known, so that it never starts empty by mistake.
+    @ObservationIgnored private var opensEditor: Bool
     /// Goes up with every change, so that something loaded before it isn't shown after it.
     @ObservationIgnored private var changeCount = 0
-    
+    @ObservationIgnored private var messageTask: Task<Void, Never>?
+    @ObservationIgnored private let messageDuration: Duration
     @ObservationIgnored private let loader: WitlyKnowsLoader
     @ObservationIgnored private let seen: WitlyKnowsSeen?
-    /// How far the user had seen the card when it opened. The marks stay while they look at it.
+    /// How far the user had seen the page when it opened. The marks stay while they look at it.
     private var seenBefore: Date?
     
-    var name: String {
-        chat?.name ?? L10n.commonYou
+    var isGroup: Bool {
+        chat?.isGroup == true
+    }
+    
+    var card: WitlyKnowsCard {
+        state.value ?? .init()
+    }
+    
+    var canUndo: Bool {
+        undoable != nil
     }
     
     /// Without `seen` nothing is marked as new.
@@ -45,24 +71,17 @@ final class WitlyKnowsCardModel {
         self.subject = subject
         self.loader = loader
         self.seen = seen
-        self.isDescribing = isDescribing
-        editor = WitlyKnowsEditor(subject: subject, loader: loader, messageDuration: messageDuration)
+        self.messageDuration = messageDuration
+        opensEditor = isDescribing
         chat = switch subject {
         case .you: nil
-        // Without a summary it isn't in the inbox, so there is no better name for it.
-        case .chat(let roomID): loader.chat(roomID: roomID) ?? .init(id: roomID, name: "", avatar: .room(id: roomID, name: nil, avatarURL: nil))
-        }
-        
-        editor.ownLines = { [weak self] section in
-            self?.allLines(in: section).filter { $0.origin == .own } ?? []
-        }
-        editor.onChange = { [weak self] section, lines in
-            self?.replaceOwnLines(in: section, with: lines)
+        case .chat(let roomID): loader.anyChat(roomID: roomID)
         }
     }
     
+    // MARK: - Loading
+    
     func load() async {
-        let isFirstLoad = state.value == nil
         if let seen, seenBefore == nil {
             seenBefore = await seen.date(for: subject) ?? .distantPast
         }
@@ -73,18 +92,20 @@ final class WitlyKnowsCardModel {
             loadedState = await state.updated { try await loader.card(for: subject) }
         } while count != changeCount
         state = loadedState
-        
-        if let seen, let card = state.value {
-            // Not part of this task, which ends when the user leaves the card.
-            Task { await seen.save(card.about.compactMap(\.lastSeen).max(), for: subject) }
-        }
-        // The user's own lines come first, and can push everything that is new out of sight.
-        if isFirstLoad, allLines(in: .about).contains(where: isNew), !lines(in: .about).contains(where: isNew) {
-            expandedSections.insert(.about)
+        guard state.value != nil else {
+            return
         }
         
-        if let chat, chat.isGroup, state.value != nil {
-            people = await (try? loader.people(in: chat.id)) ?? people
+        if let seen {
+            // Not part of this task, which ends when the user leaves the page.
+            Task { await seen.save(card.lines.compactMap(\.lastSeen).max(), for: subject) }
+        }
+        if opensEditor {
+            opensEditor = false
+            edit(.words(about: subject))
+        }
+        if let chat, isGroup, members.isEmpty {
+            members = await loader.members(of: chat.id)
         }
     }
     
@@ -93,44 +114,30 @@ final class WitlyKnowsCardModel {
         await load()
     }
     
-    private func replaceOwnLines(in section: Section, with lines: [WitlyKnowsLine]) {
-        changeCount += 1
-        guard case .loaded(var card) = state else { return }
-        let count = allLines(in: section).count { $0.origin == .own }
-        switch section {
-        case .about: card.about = lines + card.about.filter { $0.origin != .own }
-        case .rules: card.rules = lines
-        }
-        state = .loaded(card)
-        // A new line goes after the others, where it could be out of sight.
-        if lines.count > count, lines.count > Self.shortSectionCount {
-            expandedSections.insert(section)
-        }
+    func loadPeople() async {
+        guard let chat, isGroup else { return }
+        people = await (try? loader.people(in: chat.id)) ?? people
     }
     
-    // MARK: - Sections
+    // MARK: - What is on it
     
-    func title(of section: Section) -> String {
-        switch (section, subject) {
-        case (.about, .you): UntranslatedL10n.screenWitlyKnowsAboutYou
-        case (.rules, .you): UntranslatedL10n.screenWitlyKnowsRulesYou
-        case (.about, .chat) where chat?.isGroup == true: UntranslatedL10n.screenWitlyKnowsAboutGroup
-        case (.rules, .chat) where chat?.isGroup == true: UntranslatedL10n.screenWitlyKnowsRulesGroup
-        case (.about, .chat): UntranslatedL10n.screenWitlyKnowsAboutPerson(name)
-        case (.rules, .chat): UntranslatedL10n.screenWitlyKnowsRulesPerson(name)
+    /// "Close friend · WhatsApp"
+    var subtitle: String {
+        guard let chat else { return UntranslatedL10n.screenWitlyKnowsYourOwnPage }
+        if isGroup {
+            return chat.peopleCount > 1 ? UntranslatedL10n.screenWitlyKnowsGroupPeople(chat.peopleCount) : chat.platform.displayName ?? ""
         }
+        return [card.role?.title, chat.platform.displayName].compactMap(\.self).joined(separator: " · ")
     }
     
-    /// Every line of a section.
-    func allLines(in section: Section) -> [WitlyKnowsLine] {
-        guard let card = state.value else { return [] }
-        return section == .about ? card.about : card.rules
+    var widgets: [WitlyKnowsWidget] {
+        WitlyKnowsWidget.widgets(for: card, isGroup: isGroup, hasPeople: isGroup && (chat?.peopleCount ?? 0) > 1)
     }
     
-    /// The lines to show now.
-    func lines(in section: Section) -> [WitlyKnowsLine] {
-        let lines = allLines(in: section)
-        return expandedSections.contains(section) ? lines : Array(lines.prefix(Self.shortSectionCount))
+    /// How many things Witly knows, when that is more than what the widgets show.
+    var everythingCount: Int? {
+        let count = card.lines.count
+        return count > widgets.flatMap(\.lines).count ? count : nil
     }
     
     func isNew(_ line: WitlyKnowsLine) -> Bool {
@@ -138,45 +145,142 @@ final class WitlyKnowsCardModel {
         return lastSeen > seenBefore
     }
     
-    /// "Show all 23" or "Show fewer", when there are more lines than fit.
-    func moreTitle(for section: Section) -> String? {
-        let count = allLines(in: section).count
-        guard count > Self.shortSectionCount else { return nil }
-        return expandedSections.contains(section) ? UntranslatedL10n.screenWitlyKnowsShowFewer : UntranslatedL10n.screenWitlyKnowsShowAll(count)
+    // MARK: - The user's own texts
+    
+    func edit(_ note: WitlyKnowsNote) {
+        guard let card = state.value else { return }
+        show(nil)
+        editor = .init(note: note, saved: note.kind == .instructions ? card.rules : card.words, loader: loader)
     }
     
-    func toggle(_ section: Section) {
-        expandedSections.formSymmetricDifference([section])
+    /// Saves the text that is open and closes it. It stays open when that fails.
+    func save() async {
+        guard let editor else { return }
+        let before = editor.note.kind == .instructions ? card.rules : card.words
+        guard let after = await editor.save() else { return }
+        replace(editor.note, with: after)
+        self.editor = nil
+        show(after.isEmpty ? .removed : .saved, undo: .init(note: editor.note, before: before, after: after))
+    }
+    
+    func undo() async {
+        guard let undoable else { return }
+        show(nil)
+        do {
+            // Never puts an old text over something written since.
+            try await loader.save(undoable.before, as: undoable.note, over: undoable.after)
+            replace(undoable.note, with: undoable.before)
+        } catch {
+            WitlyLog.warning("knows: undoing failed: \(type(of: error))")
+            show(.failed)
+        }
+    }
+    
+    private func replace(_ note: WitlyKnowsNote, with text: String) {
+        changeCount += 1
+        guard case .loaded(var card) = state else { return }
+        if note.kind == .instructions {
+            card.rules = text
+        } else {
+            card.words = text
+        }
+        state = .loaded(card)
+    }
+    
+    private func show(_ message: Message?, undo: Undo? = nil) {
+        messageTask?.cancel()
+        self.message = message
+        undoable = undo
+        guard let message else { return }
+        AccessibilityNotification.Announcement(message.text).post()
+        messageTask = Task { [weak self, messageDuration] in
+            try? await Task.sleep(for: messageDuration)
+            guard !Task.isCancelled else { return }
+            self?.show(nil)
+        }
     }
 }
 
-/// What Witly knows about the user, a person or a group.
+// MARK: - Names
+
+extension WitlyKnowsChat {
+    var describeTitle: String {
+        isGroup ? UntranslatedL10n.screenWitlyKnowsDescribeGroup : UntranslatedL10n.screenWitlyKnowsDescribePerson(name)
+    }
+    
+    /// As in "about Sam" and "about this group".
+    var nameInSentence: String {
+        if isGroup {
+            UntranslatedL10n.screenWitlyKnowsThisGroup
+        } else {
+            name.isEmpty ? UntranslatedL10n.screenWitlyKnowsThisChat : name
+        }
+    }
+}
+
+extension WitlyKnowsCardModel {
+    var name: String {
+        chat?.name ?? L10n.commonYou
+    }
+    
+    var nameInSentence: String {
+        chat?.nameInSentence ?? UntranslatedL10n.screenWitlyKnowsYou
+    }
+    
+    var describeTitle: String {
+        chat?.describeTitle ?? UntranslatedL10n.screenWitlyKnowsDescribeYourself
+    }
+    
+    func editorTitle(for note: WitlyKnowsNote) -> String {
+        note.kind == .instructions ? UntranslatedL10n.screenWitlyKnowsRulesYou : describeTitle
+    }
+    
+    func placeholder(for note: WitlyKnowsNote) -> String {
+        guard note.kind != .instructions else { return UntranslatedL10n.screenWitlyKnowsPlaceholderRules }
+        guard let chat else { return UntranslatedL10n.screenWitlyKnowsPlaceholderYou }
+        return chat.isGroup ? UntranslatedL10n.screenWitlyKnowsPlaceholderGroup : UntranslatedL10n.screenWitlyKnowsPlaceholderPerson(chat.name)
+    }
+}
+
+// MARK: - Screen
+
+/// What Witly knows about the user, a person or a group: the user's own words, a few highlights and the way to the rest.
 struct WitlyKnowsCardScreen: View {
     @Bindable var model: WitlyKnowsCardModel
     let lock: WitlyKnowsLock
     let mediaProvider: MediaProviderProtocol?
-    /// Reads the messages behind a line. Without it the lines don't say where they come from.
-    var sources: WitlyAskSourceLoaderProtocol?
-    let onOpen: (WitlyKnowsSubject) -> Void
-    var onOpenMessage: (WitlyContextSource) -> Void = { _ in }
+    let onOpenEverything: () -> Void
+    let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void
     var onClose: (() -> Void)?
-    
-    /// The line of Witly's that was tapped.
-    @State private var openLineID: WitlyKnowsLine.ID?
     
     var body: some View {
         Form {
-            header
-            if let card = model.state.value {
-                if card.isEmpty {
-                    WitlyKnowsEmptyCardSection(model: model)
-                } else {
-                    describeButton
-                    linesSection(.about)
-                    linesSection(.rules)
+            Section {
+                VStack(spacing: 10) {
+                    header
+                        .padding(.bottom, 4)
+                    if model.state.value != nil {
+                        words
+                        WitlyKnowsWidgetsView(model: model, mediaProvider: mediaProvider, onOpen: onOpenTopic)
+                        if model.everythingCount == nil {
+                            Text(UntranslatedL10n.screenWitlyKnowsMoreToCome)
+                                .font(.compound.bodyMD)
+                                .foregroundStyle(.compound.textSecondary)
+                                .multilineTextAlignment(.center)
+                                .padding(.top, 6)
+                        }
+                    }
                 }
-                if let people = model.people {
-                    peopleSections(people)
+                .listRowInsets(.init())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+            if model.state.value != nil {
+                if let count = model.everythingCount {
+                    everythingSection(count)
+                }
+                if model.subject == .you {
+                    rulesSection
                 }
             } else {
                 WitlyKnowsStatusSection(state: model.state) {
@@ -185,22 +289,25 @@ struct WitlyKnowsCardScreen: View {
             }
         }
         .compoundList()
-        .scrollDismissesKeyboard(.interactively)
         .navigationTitle(model.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // The name is right below. The title is for the back button of the next screen.
+            ToolbarItem(placement: .principal) {
+                Text(verbatim: "")
+                    .accessibilityHidden(true)
+            }
             if let onClose {
                 ToolbarItem(placement: .cancellationAction) {
                     ToolbarButton(role: .close, action: onClose)
                 }
             }
         }
-        .overlay(alignment: .bottom) { WitlyKnowsMessageBar(editor: model.editor) }
-        .animation(.default, value: model.editor.message)
-        .sheet(isPresented: $model.isDescribing) {
-            WitlyKnowsDescribeScreen(model: model, lock: lock) { model.isDescribing = false }
+        .overlay(alignment: .bottom) { WitlyKnowsMessageBar(model: model) }
+        .animation(.default, value: model.message)
+        .sheet(item: $model.editor) { editor in
+            WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
         }
-        .onDisappear { Task { await model.editor.finish() } }
         .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen else { return }
@@ -208,157 +315,73 @@ struct WitlyKnowsCardScreen: View {
         }
     }
     
-    // MARK: - Header
-    
     private var header: some View {
-        Section {
-            HStack(spacing: 14) {
-                if let chat = model.chat {
-                    RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(64), mediaProvider: mediaProvider)
-                        .accessibilityHidden(true)
-                } else {
-                    WitlyKnowsYouAvatar(size: 64)
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(model.name)
-                        .font(.compound.headingMDBold)
-                        .foregroundStyle(.compound.textPrimary)
-                        .accessibilityAddTraits(.isHeader)
-                    if let chat = model.chat {
-                        // Beside each other, unless the text is too large for that.
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 8) { details(of: chat) }
-                            VStack(alignment: .leading, spacing: 4) { details(of: chat) }
-                        }
-                    } else {
-                        detail(UntranslatedL10n.screenWitlyKnowsYourOwnCard)
-                    }
-                }
-                Spacer(minLength: 0)
+        HStack(spacing: 14) {
+            if let chat = model.chat {
+                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(56), mediaProvider: mediaProvider)
+                    .accessibilityHidden(true)
+            } else {
+                WitlyKnowsYouAvatar(size: 56)
             }
-            .listRowInsets(.init(top: 4, leading: 4, bottom: 4, trailing: 4))
-            .listRowBackground(Color.clear)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(model.name)
+                    .font(.compound.headingMDBold)
+                    .foregroundStyle(.compound.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                if !model.subtitle.isEmpty {
+                    Text(model.subtitle)
+                        .font(.compound.bodyMD)
+                        .foregroundStyle(.compound.textSecondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
     
     @ViewBuilder
-    private func details(of chat: WitlyKnowsChat) -> some View {
-        if let app = chat.platform.displayName {
-            Text(app)
-                .font(.compound.bodySM)
-                .foregroundStyle(.compound.textPrimary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .overlay { Capsule().strokeBorder(Color.compound.borderInteractiveSecondary) }
-        }
-        if chat.isGroup, chat.peopleCount > 1 {
-            detail(UntranslatedL10n.screenWitlyKnowsPeopleCount(chat.peopleCount))
-        }
-    }
-    
-    private func detail(_ text: String) -> some View {
-        Text(text)
-            .font(.compound.bodyMD)
-            .foregroundStyle(.compound.textSecondary)
-    }
-    
-    // MARK: - Lines
-    
-    private var describeButton: some View {
-        Section {
-            Button { model.isDescribing = true } label: {
-                Text(model.describeTitle)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundStyle(WitlyBrand.colorScheme.accentText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(WitlyBrand.colorScheme.accentTint, in: Capsule())
-            }
-            .buttonStyle(.plain)
-            .listRowInsets(.init())
-            .listRowBackground(Color.clear)
-        }
-    }
-    
-    @ViewBuilder
-    private func linesSection(_ section: WitlyKnowsCardModel.Section) -> some View {
-        let lines = model.lines(in: section)
-        let canEdit = model.editor.canEdit(section)
-        if !lines.isEmpty || canEdit {
-            Section {
-                ForEach(lines) { line in
-                    row(for: line, in: section)
-                }
-                if let title = model.moreTitle(for: section) {
-                    WitlyKnowsMoreRow(title: title) {
-                        withAnimation { model.toggle(section) }
-                    }
-                }
-                if canEdit {
-                    WitlyKnowsAddRow(section: section, editor: model.editor, lock: lock)
-                }
-            } header: {
-                Text(model.title(of: section))
-                    .compoundListSectionHeader()
-            } footer: {
-                switch (section, model.subject) {
-                case (.rules, .you):
-                    WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsRulesYouFooter)
-                case (.about, .chat) where model.chat?.isGroup == false:
-                    WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsStyleFooter)
-                default:
-                    EmptyView()
-                }
-            }
-        }
-    }
-    
-    @ViewBuilder
-    private func row(for line: WitlyKnowsLine, in section: WitlyKnowsCardModel.Section) -> some View {
-        if line.origin == .own {
-            WitlyKnowsOwnLineRow(line: line, section: section, editor: model.editor, lock: lock)
+    private var words: some View {
+        let note = WitlyKnowsNote.words(about: model.subject)
+        if model.card.words.isEmpty {
+            WitlyKnowsDescribeButton(title: model.describeTitle) { model.edit(note) }
         } else {
-            WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, isNew: model.isNew(line), loader: sources,
-                                   onTap: { withAnimation { openLineID = openLineID == line.id ? nil : line.id } },
-                                   onOpenMessage: onOpenMessage)
+            WitlyKnowsWordsBox(text: model.card.words) { model.edit(note) }
         }
     }
     
-    // MARK: - People
-    
-    @ViewBuilder
-    private func peopleSections(_ people: WitlyKnowsPeople) -> some View {
-        if !people.talkMost.isEmpty {
-            Section {
-                entryRows(people.talkMost)
-            } header: {
-                Text(UntranslatedL10n.screenWitlyKnowsTalkMost)
-                    .compoundListSectionHeader()
-            }
-        }
-        if !people.alsoHere.isEmpty || !people.others.isEmpty {
-            Section {
-                entryRows(people.alsoHere)
-                if !people.others.isEmpty {
-                    ListRow(kind: .custom {
-                        Text(people.others.formatted(.list(type: .and, width: .narrow)))
-                            .font(.compound.bodyLG)
-                            .foregroundStyle(.compound.textSecondary)
+    private func everythingSection(_ count: Int) -> some View {
+        Section {
+            ListRow(kind: .custom {
+                Button(action: onOpenEverything) {
+                    HStack(spacing: 8) {
+                        Text(UntranslatedL10n.screenWitlyKnowsEverything)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundStyle(.compound.textPrimary)
+                            .multilineTextAlignment(.leading)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(ListRowPadding.insets)
-                    })
+                        if model.card.lines.contains(where: model.isNew) {
+                            WitlyKnowsNewDot()
+                        }
+                        WitlyKnowsCount(count: count)
+                        ListRowAccessory.navigationLink
+                    }
+                    .padding(ListRowPadding.insets)
+                    .contentShape(Rectangle())
+                    .accessibilityElement(children: .combine)
                 }
-            } header: {
-                Text(UntranslatedL10n.screenWitlyKnowsAlsoHere)
-                    .compoundListSectionHeader()
-            }
+            })
         }
     }
     
-    private func entryRows(_ entries: [WitlyKnowsEntry]) -> some View {
-        ForEach(entries) { entry in
-            WitlyKnowsEntryRow(entry: entry, mediaProvider: mediaProvider) {
-                onOpen(.chat(roomID: entry.id))
+    /// How Witly should reply. It isn't a widget: it says what to do, not what is known.
+    private var rulesSection: some View {
+        Section {
+            WitlyKnowsTopicRow(style: .rules, title: UntranslatedL10n.screenWitlyKnowsRulesYou,
+                               preview: model.card.rules.isEmpty ? UntranslatedL10n.screenWitlyKnowsPlaceholderRules : model.card.rules,
+                               accessory: .navigationLink) {
+                model.edit(.init(kind: .instructions))
             }
+        } footer: {
+            WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsRulesYouFooter)
         }
     }
 }

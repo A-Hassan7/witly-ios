@@ -56,7 +56,7 @@ struct WitlyKnowsInfoButton: View {
 // MARK: - Privacy
 
 extension View {
-    /// Covers a screen with its title while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
+    /// Covers a screen while the lock isn't open, also in the app switcher. Every screen behind the lock has this.
     func witlyKnowsPrivacy(_ lock: WitlyKnowsLock) -> some View {
         modifier(WitlyKnowsPrivacyModifier(lock: lock))
     }
@@ -65,20 +65,50 @@ extension View {
 private struct WitlyKnowsPrivacyModifier: ViewModifier {
     let lock: WitlyKnowsLock
     
+    /// Stays a moment longer than the lock is closed, for the padlock to open.
+    @State private var isLockShown: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    init(lock: WitlyKnowsLock) {
+        self.lock = lock
+        _isLockShown = State(initialValue: !lock.isOpen)
+    }
+    
+    /// Goes up at once, whatever the animation is doing: the app switcher takes its picture right away.
+    private var isCovered: Bool {
+        lock.isCovered || isLockShown
+    }
+    
+    private var pose: WitlyKnowsPadlock.Pose {
+        if lock.isOpen {
+            isLockShown ? .open : .resting
+        } else {
+            lock.isChecking ? .looking : .resting
+        }
+    }
+    
     func body(content: Content) -> some View {
         content
-            .accessibilityHidden(lock.isCovered)
+            .accessibilityHidden(isCovered)
             .overlay {
-                if lock.isCovered {
-                    CompoundIcon(\.lock, size: .custom(40), relativeTo: .compound.headingLG)
-                        .foregroundStyle(.compound.iconTertiary)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(Color.compound.bgSubtleSecondaryLevel0)
-                        .ignoresSafeArea()
-                        .accessibilityHidden(true)
+                if isCovered {
+                    WitlyKnowsLockCover(pose: pose)
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            .toolbarVisibility(lock.isCovered ? .hidden : .automatic, for: .navigationBar)
+            .toolbarVisibility(isCovered ? .hidden : .automatic, for: .navigationBar)
+            .task(id: lock.isOpen) {
+                guard lock.isOpen else {
+                    isLockShown = true
+                    return
+                }
+                guard isLockShown else { return }
+                if !reduceMotion {
+                    try? await Task.sleep(for: .milliseconds(600))
+                }
+                guard !Task.isCancelled else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isLockShown = false }
+            }
             .onAppear(perform: lock.screenAppeared)
             .onDisappear(perform: lock.screenDisappeared)
     }
@@ -92,9 +122,7 @@ struct WitlyKnowsSetPINScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                CompoundIcon(\.lock, size: .custom(40), relativeTo: .compound.headingLG)
-                    .foregroundStyle(WitlyBrand.colorScheme.accentText)
-                    .accessibilityHidden(true)
+                WitlyKnowsPadlock(pose: .resting, size: 96)
                 VStack(spacing: 8) {
                     Text(UntranslatedL10n.screenWitlyKnowsSetPinTitle)
                         .font(.compound.headingMDBold)
@@ -216,11 +244,10 @@ struct WitlyKnowsYouAvatar: View {
     }
 }
 
-/// Someone with a card, or a group. A tap opens it.
+/// Someone with a page, or a group. A tap opens it.
 struct WitlyKnowsSubjectRow<Avatar: View>: View {
     let title: String
     let subtitle: String
-    var subtitleLineLimit: Int? = 2
     let action: () -> Void
     @ViewBuilder let avatar: () -> Avatar
     
@@ -236,7 +263,7 @@ struct WitlyKnowsSubjectRow<Avatar: View>: View {
                         Text(subtitle)
                             .font(.compound.bodyMD)
                             .foregroundStyle(.compound.textSecondary)
-                            .lineLimit(subtitleLineLimit)
+                            .lineLimit(2)
                     }
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -266,7 +293,7 @@ struct WitlyKnowsEntryRow: View {
     }
 }
 
-/// One line of a card, with a mark when Witly only guessed it and when it is new.
+/// One line of a topic, with a mark when Witly only guessed it and when it is new.
 struct WitlyKnowsLineRow<Details: View>: View {
     let line: WitlyKnowsLine
     var isNew = false
@@ -274,8 +301,6 @@ struct WitlyKnowsLineRow<Details: View>: View {
     var onTap: (() -> Void)?
     /// Shown under the line.
     @ViewBuilder let details: Details
-    
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         ListRow(kind: .custom {
@@ -294,31 +319,58 @@ struct WitlyKnowsLineRow<Details: View>: View {
     }
     
     private var content: some View {
-        layout {
-            Text(line.text)
-                .font(.compound.bodyLG)
-                .foregroundStyle(.compound.textPrimary)
-                .multilineTextAlignment(.leading)
-            if line.isGuess {
-                guessMark
+        WitlyKnowsLineText(line: line, isNew: isNew)
+            .contentShape(Rectangle().inset(by: -8))
+    }
+}
+
+/// The title of a line with its marks, and the line below it. Lines from before there were titles stand on their own.
+struct WitlyKnowsLineText: View {
+    let line: WitlyKnowsLine
+    var isNew = false
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if let date = line.date {
+                Text(date.witlyKnowsDay)
+                    .font(.compound.bodySM)
+                    .foregroundStyle(.compound.textSecondary)
             }
-            if isNew {
-                WitlyKnowsNewMark()
+            layout {
+                Text(line.headline)
+                    .font(line.title == nil ? .compound.bodyLG : .compound.bodyLGSemibold)
+                    .foregroundStyle(.compound.textPrimary)
+                if line.isGuess {
+                    WitlyKnowsGuessMark()
+                }
+                if isNew {
+                    WitlyKnowsNewMark()
+                }
+            }
+            if line.title != nil {
+                Text(line.text)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textSecondary)
             }
         }
+        .multilineTextAlignment(.leading)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(Rectangle().inset(by: -8))
         .accessibilityElement(children: .combine)
     }
     
-    /// With large text the mark goes under the line.
+    /// With large text the marks go under the title.
     private var layout: AnyLayout {
         dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
     }
-    
-    private var guessMark: some View {
+}
+
+/// On something that Witly worked out, and nobody said.
+struct WitlyKnowsGuessMark: View {
+    var body: some View {
         Text(UntranslatedL10n.screenWitlyKnowsGuess)
             .font(.compound.bodySMSemibold)
             .foregroundStyle(WitlyBrand.colorScheme.accentText)
@@ -329,7 +381,7 @@ struct WitlyKnowsLineRow<Details: View>: View {
     }
 }
 
-/// "See all 41", "Show all 23" and "Show fewer".
+/// "See all 41"
 struct WitlyKnowsMoreRow: View {
     let title: String
     let action: () -> Void

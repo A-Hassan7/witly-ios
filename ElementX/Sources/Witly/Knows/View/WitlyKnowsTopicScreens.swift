@@ -1,0 +1,211 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// Everything Witly knows on a page, one row for each topic.
+struct WitlyKnowsTopicsScreen: View {
+    let model: WitlyKnowsCardModel
+    let lock: WitlyKnowsLock
+    let onOpen: (WitlyKnowsTopic.Kind) -> Void
+    
+    var body: some View {
+        Form {
+            Section {
+                ForEach(model.card.topics) { topic in
+                    WitlyKnowsTopicRow(style: topic.kind.style, title: topic.kind.title(for: model.chat), preview: topic.preview,
+                                       count: topic.lines.count, isNew: topic.lines.contains(where: model.isNew),
+                                       accessory: .navigationLink) { onOpen(topic.kind) }
+                }
+            }
+        }
+        .compoundList()
+        .navigationTitle(UntranslatedL10n.screenWitlyKnowsEverything)
+        .navigationBarTitleDisplayMode(.inline)
+        .witlyKnowsPrivacy(lock)
+    }
+}
+
+/// The lines of one topic. That of the people in a group also lists them.
+struct WitlyKnowsTopicScreen: View {
+    let model: WitlyKnowsCardModel
+    let kind: WitlyKnowsTopic.Kind
+    let lock: WitlyKnowsLock
+    let mediaProvider: MediaProviderProtocol?
+    /// Reads the messages behind a line. Without it the lines don't say where they come from.
+    let sources: WitlyAskSourceLoaderProtocol?
+    let onOpen: (WitlyKnowsSubject) -> Void
+    let onOpenMessage: (WitlyContextSource) -> Void
+    
+    /// The line that was tapped.
+    @State private var openLineID: WitlyKnowsLine.ID?
+    
+    private var lines: [WitlyKnowsLine] {
+        model.card.topic(kind)?.lines ?? []
+    }
+    
+    var body: some View {
+        Form {
+            if !lines.isEmpty {
+                Section {
+                    ForEach(lines) { line in
+                        WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, isNew: model.isNew(line), loader: sources,
+                                               onTap: { withAnimation { openLineID = openLineID == line.id ? nil : line.id } },
+                                               onOpenMessage: onOpenMessage)
+                    }
+                } footer: {
+                    if sources != nil, lines.contains(where: { !$0.sources.isEmpty }) {
+                        WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsLinesFooter)
+                    }
+                }
+            }
+            if kind == .people, let people = model.people {
+                peopleSections(people)
+            }
+        }
+        .compoundList()
+        .navigationTitle(kind.title(for: model.chat))
+        .navigationBarTitleDisplayMode(.inline)
+        .witlyKnowsPrivacy(lock)
+        .task(id: lock.isOpen) {
+            guard lock.isOpen, kind == .people else { return }
+            await model.loadPeople()
+        }
+    }
+    
+    @ViewBuilder
+    private func peopleSections(_ people: WitlyKnowsPeople) -> some View {
+        if !people.talkMost.isEmpty {
+            Section {
+                entryRows(people.talkMost)
+            } header: {
+                Text(UntranslatedL10n.screenWitlyKnowsTalkMost)
+                    .compoundListSectionHeader()
+            }
+        }
+        if !people.alsoHere.isEmpty || !people.others.isEmpty {
+            Section {
+                entryRows(people.alsoHere)
+                if !people.others.isEmpty {
+                    ListRow(kind: .custom {
+                        Text(people.others.formatted(.list(type: .and, width: .narrow)))
+                            .font(.compound.bodyLG)
+                            .foregroundStyle(.compound.textSecondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(ListRowPadding.insets)
+                    })
+                }
+            } header: {
+                Text(UntranslatedL10n.screenWitlyKnowsAlsoHere)
+                    .compoundListSectionHeader()
+            }
+        }
+    }
+    
+    private func entryRows(_ entries: [WitlyKnowsEntry]) -> some View {
+        ForEach(entries) { entry in
+            WitlyKnowsEntryRow(entry: entry, mediaProvider: mediaProvider) {
+                onOpen(.chat(roomID: entry.id))
+            }
+        }
+    }
+}
+
+// MARK: - Rows
+
+extension WitlyKnowsTopic {
+    /// The first line in a few words, with its day: "Borrowed your drill, 20 Dec".
+    var preview: String {
+        guard let line = kind == .happened ? latest.first : best else { return "" }
+        return [line.headline, line.date?.witlyKnowsDay].compactMap(\.self).joined(separator: ", ")
+    }
+}
+
+/// A topic, or something else that was used, in a list.
+struct WitlyKnowsTopicRow: View {
+    enum Accessory {
+        case navigationLink
+        /// The row opens in place.
+        case disclosure(isOpen: Bool)
+    }
+    
+    let style: WitlyKnowsTopicStyle
+    let title: String
+    let preview: String
+    var count: Int?
+    var isNew = false
+    var accessory: Accessory?
+    /// Nil when there is nothing to open.
+    var action: (() -> Void)?
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        ListRow(kind: .custom { row })
+    }
+    
+    @ViewBuilder
+    private var row: some View {
+        if let action {
+            Button(action: action) { content }
+        } else {
+            content
+        }
+    }
+    
+    private var content: some View {
+        HStack(spacing: 12) {
+            WitlyKnowsTopicIcon(style: style)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundStyle(.compound.textPrimary)
+                if !preview.isEmpty {
+                    Text(preview)
+                        .font(.compound.bodyMD)
+                        .foregroundStyle(.compound.textSecondary)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if isNew {
+                WitlyKnowsNewDot()
+            }
+            if let count {
+                WitlyKnowsCount(count: count)
+            }
+            switch accessory {
+            case .none:
+                EmptyView()
+            case .navigationLink:
+                ListRowAccessory.navigationLink
+            case .disclosure(let isOpen):
+                CompoundIcon(\.chevronDown, size: .small, relativeTo: .compound.bodyLG)
+                    .foregroundStyle(.compound.iconTertiary)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+                    .accessibilityHidden(true)
+            }
+        }
+        .padding(.horizontal, ListRowPadding.horizontal)
+        .padding(.vertical, 10)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// How many things there are.
+struct WitlyKnowsCount: View {
+    let count: Int
+    
+    var body: some View {
+        Text(count.formatted())
+            .font(.compound.bodyMDSemibold)
+            .foregroundStyle(.compound.textSecondary)
+            .fixedSize()
+            .accessibilityLabel(WitlyKnowsTrace.things(count))
+    }
+}

@@ -9,10 +9,16 @@ import SwiftUI
 
 @Observable
 final class WitlyKnowsTraceModel {
+    /// A topic of the chat, or of the user.
+    struct RowID: Hashable {
+        let page: WitlyKnowsSubject
+        let kind: WitlyKnowsTopic.Kind
+    }
+    
     let subject: WitlyKnowsTraceSubject
     private(set) var state: WitlyKnowsState<WitlyKnowsTrace> = .loading
-    /// The cards that show every line.
-    private var expandedCards: Set<WitlyKnowsTrace.Card.ID> = []
+    /// The topics that are open.
+    private var openRows: Set<RowID> = []
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
     
@@ -20,7 +26,7 @@ final class WitlyKnowsTraceModel {
         loader.changeCount
     }
     
-    /// "Describe Sam", when there was nothing but the messages. Nil for a chat without a name to use.
+    /// "Describe Sam", when the user hasn't. Nil for a chat without a name to use.
     var describeTitle: String? {
         loader.chat(roomID: subject.roomID)?.describeTitle
     }
@@ -39,31 +45,83 @@ final class WitlyKnowsTraceModel {
         await load()
     }
     
-    // MARK: - Cards
-    
-    func title(of card: WitlyKnowsTrace.Card) -> String {
-        card.chat?.name ?? L10n.commonYou
+    func isOpen(_ row: RowID) -> Bool {
+        openRows.contains(row)
     }
     
-    /// The lines that were used, or which chat the messages are from.
-    func summary(of card: WitlyKnowsTrace.Card) -> String {
-        guard !card.lines.isEmpty else { return UntranslatedL10n.screenWitlyKnowsTraceFromChat(title(of: card)) }
-        let lines = expandedCards.contains(card.id) ? card.lines[...] : card.lines.prefix(WitlyKnowsCardModel.shortSectionCount)
-        return lines.map { $0.isGuess ? "\($0.text) (\(UntranslatedL10n.screenWitlyKnowsGuess))" : $0.text }.joined(separator: " · ")
-    }
-    
-    /// "Show all 23" or "Show fewer", when there are more lines than fit.
-    func moreTitle(for card: WitlyKnowsTrace.Card) -> String? {
-        guard card.lines.count > WitlyKnowsCardModel.shortSectionCount else { return nil }
-        return expandedCards.contains(card.id) ? UntranslatedL10n.screenWitlyKnowsShowFewer : UntranslatedL10n.screenWitlyKnowsShowAll(card.lines.count)
-    }
-    
-    func toggle(_ card: WitlyKnowsTrace.Card) {
-        expandedCards.formSymmetricDifference([card.id])
+    func toggle(_ row: RowID) {
+        openRows.formSymmetricDifference([row])
     }
 }
 
-/// "Why these replies?": what Witly used, to look at only. A card is where it can be changed.
+// MARK: - Sentence
+
+extension WitlyKnowsTrace {
+    /// "Witly used this chat, your words and 23 things it knows about Sam." Built from what there is, without AI.
+    var sentence: AttributedString {
+        let parts = parts
+        let list = parts.map(\.text).formatted(.list(type: .and).locale(Self.locale))
+        let format = isOnlyChat ? UntranslatedL10n.screenWitlyKnowsTraceOnly : UntranslatedL10n.screenWitlyKnowsTraceUsed
+        var sentence = AttributedString(format(list))
+        
+        // In their order, as a name could be the same as another part.
+        var position = sentence.startIndex
+        for part in parts {
+            guard let range = sentence[position...].range(of: part.text),
+                  let highlight = sentence[range].range(of: part.highlight) else { continue }
+            sentence[highlight].foregroundColor = WitlyBrand.colorScheme.accentText
+            sentence[highlight].backgroundColor = WitlyBrand.colorScheme.accentTint
+            position = range.upperBound
+        }
+        return sentence
+    }
+    
+    /// The words around the list are English for now, so its "and" has to be too.
+    private static let locale = Locale(identifier: "en_GB")
+    
+    private var parts: [(text: String, highlight: String)] {
+        func part(_ text: String) -> (String, String) {
+            (text, text)
+        }
+        func known(_ topics: [WitlyKnowsTopic], about name: String) -> (String, String)? {
+            let count = topics.map(\.lines.count).reduce(0, +)
+            guard count > 0 else { return nil }
+            return (UntranslatedL10n.screenWitlyKnowsTraceKnown(Self.things(count), name), Self.things(count))
+        }
+        
+        var parts = [part(UntranslatedL10n.screenWitlyKnowsThisChat)]
+        if !words.isEmpty || !yourWords.isEmpty {
+            parts.append(part(UntranslatedL10n.screenWitlyKnowsTraceYourWords))
+        }
+        if !rules.isEmpty {
+            parts.append(part(UntranslatedL10n.screenWitlyKnowsTraceYourRules))
+        }
+        parts += [known(topics, about: chat.nameInSentence), known(yourTopics, about: UntranslatedL10n.screenWitlyKnowsYou)].compactMap(\.self)
+        if otherChats.count == 1, let chat = otherChats.first {
+            parts.append(part(chat.name.isEmpty ? UntranslatedL10n.screenWitlyKnowsTraceAnotherChat : UntranslatedL10n.screenWitlyKnowsTraceOtherChat(chat.name)))
+        } else if !otherChats.isEmpty {
+            parts.append(part(UntranslatedL10n.screenWitlyKnowsTraceOtherChats(otherChats.count)))
+        }
+        return parts
+    }
+    
+    static func things(_ count: Int) -> String {
+        count == 1 ? UntranslatedL10n.screenWitlyKnowsOneThing : UntranslatedL10n.screenWitlyKnowsThings(count)
+    }
+    
+    /// Where a topic can be corrected.
+    var openPageTitle: String {
+        if chat.isGroup {
+            UntranslatedL10n.screenWitlyKnowsOpenGroupPage
+        } else {
+            chat.name.isEmpty ? UntranslatedL10n.screenWitlyKnowsOpenChatPage : UntranslatedL10n.screenWitlyKnowsOpenPage(chat.name)
+        }
+    }
+}
+
+// MARK: - Screen
+
+/// "Why these replies?": what Witly used, in one sentence and then piece by piece.
 struct WitlyKnowsTraceScreen: View {
     let model: WitlyKnowsTraceModel
     let lock: WitlyKnowsLock
@@ -72,14 +130,17 @@ struct WitlyKnowsTraceScreen: View {
     var onDescribe: () -> Void = { }
     var onClose: (() -> Void)?
     
+    private var page: WitlyKnowsSubject {
+        .chat(roomID: model.subject.roomID)
+    }
+    
     var body: some View {
         Form {
             if let trace = model.state.value {
-                if trace.cards.isEmpty {
-                    WitlyKnowsNotice(title: UntranslatedL10n.screenWitlyKnowsTraceOnlyChat, actionTitle: model.describeTitle, action: onDescribe)
-                } else {
-                    cardsSection(trace.cards)
-                }
+                sentenceSection(trace)
+                chatSection(trace)
+                yourSection(trace)
+                otherChatsSection(trace)
             } else {
                 WitlyKnowsStatusSection(state: model.state, hasAvatars: true) {
                     Task { await model.retry() }
@@ -97,42 +158,122 @@ struct WitlyKnowsTraceScreen: View {
             }
         }
         .witlyKnowsPrivacy(lock)
-        // Also runs when coming back from a card, once what was typed there is saved, and once the lock opens.
+        // Also runs when coming back from a page, once something was saved there, and once the lock opens.
         .task(id: lock.isOpen ? model.changeCount : nil) {
             guard lock.isOpen else { return }
             await model.load()
         }
     }
     
-    private func cardsSection(_ cards: [WitlyKnowsTrace.Card]) -> some View {
+    private func sentenceSection(_ trace: WitlyKnowsTrace) -> some View {
         Section {
-            ForEach(cards) { card in
-                WitlyKnowsSubjectRow(title: model.title(of: card), subtitle: model.summary(of: card), subtitleLineLimit: nil) {
-                    onOpen(card.id)
-                } avatar: {
-                    if let chat = card.chat {
+            Text(trace.sentence)
+                .font(.compound.headingMDBold)
+                .foregroundStyle(.compound.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .listRowInsets(.init(top: 4, leading: 4, bottom: 4, trailing: 4))
+                .listRowBackground(Color.clear)
+        }
+    }
+    
+    private func chatSection(_ trace: WitlyKnowsTrace) -> some View {
+        Section {
+            WitlyKnowsTopicRow(style: .messages, title: UntranslatedL10n.screenWitlyKnowsTraceChat, preview: messages)
+            if !trace.words.isEmpty {
+                wordsRow(trace.words, on: page)
+            }
+            if !trace.rules.isEmpty {
+                WitlyKnowsTopicRow(style: .rules, title: UntranslatedL10n.screenWitlyKnowsRulesYou, preview: trace.rules,
+                                   accessory: .navigationLink) { onOpen(.you) }
+            }
+            topicRows(trace.topics, on: page, chat: trace.chat, openPageTitle: trace.openPageTitle)
+        } footer: {
+            if trace.isOnlyChat, let title = model.describeTitle {
+                WitlyPillButton(title: title, action: onDescribe)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 12)
+            }
+        }
+    }
+    
+    /// Replies get the latest ones. An answer can come from older ones too.
+    private var messages: String {
+        switch model.subject {
+        case .replies: UntranslatedL10n.screenWitlyKnowsTraceChatLatest
+        case .answer: UntranslatedL10n.screenWitlyKnowsTraceChatMessages
+        }
+    }
+    
+    /// What an answer used about the user.
+    @ViewBuilder
+    private func yourSection(_ trace: WitlyKnowsTrace) -> some View {
+        if !trace.yourWords.isEmpty || !trace.yourTopics.isEmpty {
+            Section {
+                if !trace.yourWords.isEmpty {
+                    wordsRow(trace.yourWords, on: .you)
+                }
+                topicRows(trace.yourTopics, on: .you, chat: nil, openPageTitle: UntranslatedL10n.screenWitlyKnowsOpenYourPage)
+            } header: {
+                Text(UntranslatedL10n.screenWitlyKnowsTopicAboutYou)
+                    .compoundListSectionHeader()
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private func otherChatsSection(_ trace: WitlyKnowsTrace) -> some View {
+        if !trace.otherChats.isEmpty {
+            Section {
+                ForEach(trace.otherChats) { chat in
+                    WitlyKnowsSubjectRow(title: name(of: chat), subtitle: UntranslatedL10n.screenWitlyKnowsTraceFromChat(name(of: chat))) {
+                        onOpen(.chat(roomID: chat.id))
+                    } avatar: {
                         RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
                             .accessibilityHidden(true)
-                    } else {
-                        WitlyKnowsYouAvatar()
                     }
                 }
-                if let title = model.moreTitle(for: card) {
-                    WitlyKnowsMoreRow(title: title) {
-                        withAnimation { model.toggle(card) }
-                    }
-                }
+            } header: {
+                Text(UntranslatedL10n.screenWitlyKnowsTraceOtherChatsTitle)
+                    .compoundListSectionHeader()
             }
-        } header: {
-            Text(UntranslatedL10n.screenWitlyKnowsTraceIntroduction)
-                .compoundListSectionHeader()
-        } footer: {
-            WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsTraceFooter)
+        }
+    }
+    
+    private func name(of chat: WitlyKnowsChat) -> String {
+        chat.name.isEmpty ? L10n.commonNoRoomName : chat.name
+    }
+    
+    // MARK: - Rows
+    
+    private func wordsRow(_ words: String, on page: WitlyKnowsSubject) -> some View {
+        WitlyKnowsTopicRow(style: .words, title: UntranslatedL10n.screenWitlyKnowsTraceYourWordsTitle, preview: words,
+                           accessory: .navigationLink) { onOpen(page) }
+    }
+    
+    /// They open in place, so that the user doesn't lose where they were.
+    private func topicRows(_ topics: [WitlyKnowsTopic], on page: WitlyKnowsSubject, chat: WitlyKnowsChat?, openPageTitle: String) -> some View {
+        ForEach(topics) { topic in
+            let row = WitlyKnowsTraceModel.RowID(page: page, kind: topic.kind)
+            let isOpen = model.isOpen(row)
+            WitlyKnowsTopicRow(style: topic.kind.style, title: topic.kind.title(for: chat),
+                               preview: isOpen ? WitlyKnowsTrace.things(topic.lines.count) : topic.preview,
+                               count: topic.lines.count, accessory: .disclosure(isOpen: isOpen)) {
+                withAnimation { model.toggle(row) }
+            }
+            if isOpen {
+                ForEach(topic.lines) { line in
+                    ListRow(kind: .custom {
+                        WitlyKnowsLineText(line: line)
+                            .padding(ListRowPadding.insets)
+                    })
+                    // Not that of a line with the same name in another topic.
+                    .id("\(row.hashValue)-\(line.id)")
+                }
+                WitlyKnowsMoreRow(title: openPageTitle) { onOpen(page) }
+            }
         }
     }
 }
-
-// MARK: - Previews
 
 struct WitlyKnowsTraceScreen_Previews: PreviewProvider, TestablePreview {
     static let sam = "!sam:example.com"
@@ -140,6 +281,8 @@ struct WitlyKnowsTraceScreen_Previews: PreviewProvider, TestablePreview {
     static var previews: some View {
         trace(.replies(roomID: sam)).previewDisplayName("Replies")
         trace(.replies(roomID: sam)).dynamicTypeSize(.accessibility3).previewDisplayName("Replies, large text")
+        opened.previewDisplayName("Replies, a topic open")
+        trace(.replies(roomID: "!mum:example.com")).previewDisplayName("Replies, no titles")
         trace(.answer(roomID: sam, otherRoomIDs: ["!priya:example.com"])).previewDisplayName("Ask Witly")
         trace(.replies(roomID: sam), .init()).previewDisplayName("Only the messages")
         trace(.replies(roomID: sam), .init(isStuck: true)).previewDisplayName("Loading")
@@ -168,7 +311,17 @@ struct WitlyKnowsTraceScreen_Previews: PreviewProvider, TestablePreview {
         let seen = WitlyKnowsSeen(dates: [.chat(roomID: sam): Date(timeIntervalSince1970: 1_790_000_000 + 7 * 86400)])
         let model = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: knows.loader, seen: seen)
         return ElementNavigationStack {
-            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil) { _ in }
+            WitlyKnowsCardScreen(model: model, lock: knows.lock, mediaProvider: nil, onOpenEverything: { }, onOpenTopic: { _ in })
+        }
+    }
+    
+    /// With its topics open.
+    static var opened: some View {
+        let knows = WitlyKnows.preview()
+        let model = WitlyKnowsTraceModel(subject: .replies(roomID: sam), loader: knows.loader)
+        model.toggle(.init(page: .chat(roomID: sam), kind: .jokes))
+        return ElementNavigationStack {
+            WitlyKnowsTraceScreen(model: model, lock: knows.lock, mediaProvider: nil) { _ in }
         }
     }
 }

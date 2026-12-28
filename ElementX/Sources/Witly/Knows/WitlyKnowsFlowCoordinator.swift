@@ -34,7 +34,7 @@ final class WitlyKnows {
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy))
     }
     
-    /// Whether a chat's card has a line the user hasn't seen. This shows outside the lock, so it says nothing else.
+    /// Whether a chat's page has a line the user hasn't seen. This shows outside the lock, so it says nothing else.
     func hasNews(in roomID: String) async -> Bool {
         guard let newest = try? await loader.newestDate(in: roomID) else { return false }
         return await newest > seen.date(for: .chat(roomID: roomID)) ?? .distantPast
@@ -69,20 +69,23 @@ final class WitlyKnowsFlowCoordinator {
             .store(in: &cancellables)
     }
     
-    /// Pushes a screen once the user has proved it's them. Otherwise nothing changes.
+    /// Pushes a screen. It is covered, and loads nothing, until the user has proved it's them. Otherwise it goes again.
     func open(_ destination: WitlyKnowsDestination) {
         guard !isOpening else { return }
+        let previous = navigationStackCoordinator.stackCoordinators.last ?? navigationStackCoordinator.rootCoordinator
+        close = { [weak self, weak previous] in
+            guard let previous else { return }
+            self?.navigationStackCoordinator.pop(to: previous)
+        }
+        navigationStackCoordinator.push(coordinator(for: destination)) { [weak self] in
+            self?.close = nil
+        }
+        guard !lock.isOpen else { return }
         isOpening = true
         Task {
             defer { isOpening = false }
-            guard await unlock() else { return }
-            let previous = navigationStackCoordinator.stackCoordinators.last ?? navigationStackCoordinator.rootCoordinator
-            close = { [weak self, weak previous] in
-                guard let previous else { return }
-                self?.navigationStackCoordinator.pop(to: previous)
-            }
-            navigationStackCoordinator.push(coordinator(for: destination)) { [weak self] in
-                self?.close = nil
+            if await !unlock() {
+                close?()
             }
         }
     }
@@ -106,7 +109,7 @@ final class WitlyKnowsFlowCoordinator {
             guard let self else { return }
             navigationStackCoordinator.push(coordinator(for: .card(subject)))
         }
-        // The card, with the box for the user's own words.
+        // The page, with the box for the user's own words.
         let onDescribe: (WitlyKnowsSubject) -> Void = { [weak self] subject in
             guard let self else { return }
             navigationStackCoordinator.push(coordinator(for: .card(subject), isDescribing: true))
@@ -118,9 +121,18 @@ final class WitlyKnowsFlowCoordinator {
                                                                           onOpen: onOpen, onDescribe: { onDescribe(.you) }, onClose: onClose))
         case .card(let subject):
             let model = WitlyKnowsCardModel(subject: subject, loader: knows.loader, seen: knows.seen, isDescribing: isDescribing)
+            let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void = { [weak self] kind in
+                guard let self else { return }
+                let view = WitlyKnowsTopicScreen(model: model, kind: kind, lock: lock, mediaProvider: mediaProvider, sources: knows.sources,
+                                                 onOpen: onOpen, onOpenMessage: { [weak knows] in knows?.openMessage($0) })
+                navigationStackCoordinator.push(WitlyKnowsScreenCoordinator(view: view))
+            }
+            let onOpenEverything = { [weak self] in
+                guard let self else { return }
+                navigationStackCoordinator.push(WitlyKnowsScreenCoordinator(view: WitlyKnowsTopicsScreen(model: model, lock: lock, onOpen: onOpenTopic)))
+            }
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
-                                                                          sources: knows.sources, onOpen: onOpen,
-                                                                          onOpenMessage: { [weak knows] in knows?.openMessage($0) }, onClose: onClose))
+                                                                          onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic, onClose: onClose))
         case .trace(let subject):
             let model = WitlyKnowsTraceModel(subject: subject, loader: knows.loader)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,

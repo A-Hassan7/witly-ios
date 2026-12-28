@@ -98,7 +98,7 @@ struct WitlyKnowsListScreen: View {
             }
         }
         .witlyKnowsPrivacy(lock)
-        // Also runs when coming back from a card, once what was typed there is saved, and once the lock opens.
+        // Also runs when coming back from a page, once something was saved there, and once the lock opens.
         .task(id: lock.isOpen ? model.changeCount : nil) {
             guard lock.isOpen else { return }
             await model.load()
@@ -148,7 +148,7 @@ struct WitlyKnowsListScreen: View {
     
     private var youSection: some View {
         Section {
-            WitlyKnowsSubjectRow(title: L10n.commonYou, subtitle: UntranslatedL10n.screenWitlyKnowsYourOwnCard,
+            WitlyKnowsSubjectRow(title: L10n.commonYou, subtitle: UntranslatedL10n.screenWitlyKnowsYourOwnPage,
                                  action: { onOpen(.you) },
                                  avatar: { WitlyKnowsYouAvatar() })
         }

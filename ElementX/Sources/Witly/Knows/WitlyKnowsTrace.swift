@@ -19,20 +19,25 @@ nonisolated enum WitlyKnowsTraceSubject: Hashable, Sendable {
     }
 }
 
-/// What Witly used besides the messages in the chat.
+/// What the replies, or an answer, were made from. The messages of the chat always were.
 struct WitlyKnowsTrace: Equatable {
-    struct Card: Identifiable, Equatable {
-        /// Nil for the user's own card.
-        var chat: WitlyKnowsChat?
-        /// Empty when only messages of that chat were used.
-        var lines: [WitlyKnowsLine] = []
-        
-        var id: WitlyKnowsSubject {
-            chat.map { .chat(roomID: $0.id) } ?? .you
-        }
-    }
+    let chat: WitlyKnowsChat
+    /// What the user wrote about the chat.
+    var words = ""
+    /// What Witly knows about the chat.
+    var topics: [WitlyKnowsTopic] = []
+    /// How the user wants replies.
+    var rules = ""
+    /// Only for an answer: what the user wrote about themselves, and what Witly knows about them.
+    var yourWords = ""
+    var yourTopics: [WitlyKnowsTopic] = []
+    /// Chats that only messages were used of.
+    var otherChats: [WitlyKnowsChat] = []
     
-    var cards: [Card] = []
+    /// Whether nothing but the messages of the chat was used.
+    var isOnlyChat: Bool {
+        words.isEmpty && topics.isEmpty && rules.isEmpty && yourWords.isEmpty && yourTopics.isEmpty && otherChats.isEmpty
+    }
 }
 
 extension WitlyKnowsLoader {
@@ -40,32 +45,24 @@ extension WitlyKnowsLoader {
     private static let askSections: Set = ["relationship", "group", "members", "history", "open"]
     
     /// What the backend gives the model now, as `context/suggestions.py` and `context/ask.py` in AGChat have it.
-    /// That includes the loose ends which the cards leave out: hiding them here would be untrue.
     func trace(of subject: WitlyKnowsTraceSubject) async throws -> WitlyKnowsTrace {
-        let roomID = subject.roomID
+        let page = WitlyKnowsSubject.chat(roomID: subject.roomID)
         async let loadedNotes = service.notes()
-        async let loadedBrief = service.brief(roomID: roomID)
+        async let loadedBrief = service.brief(roomID: subject.roomID)
         
-        var yours = [WitlyKnowsLine]()
-        var otherRoomIDs = [String]()
+        var trace = WitlyKnowsTrace(chat: anyChat(roomID: subject.roomID))
         var isIncluded: (String) -> Bool = { _ in true }
-        if case .answer(_, let roomIDs) = subject {
-            async let summary = service.summary()
-            yours = try await Self.ownLines(of: loadedNotes.first { $0.kind == .aboutMe }) + Self.lines(of: summary) { _ in true }
-            otherRoomIDs = roomIDs
+        if case .answer(_, let otherRoomIDs) = subject {
+            trace.yourTopics = try await WitlyKnowsTopic.topics(of: service.summary(), about: .you)
+            trace.yourWords = try await Self.text(of: .words(about: .you), in: loadedNotes)
+            trace.otherChats = otherRoomIDs.map(anyChat)
             isIncluded = Self.askSections.contains
         }
         
-        let (notes, brief) = try await (loadedNotes, loadedBrief)
-        yours += Self.ownLines(of: notes.first { $0.kind == .instructions })
-        let chatLines = Self.ownLines(of: notes.first { $0.kind == .chat && $0.roomID == roomID })
-            + Self.lines(of: brief, isIncluded: isIncluded)
-        
-        return .init(cards: [.init(chat: namedChat(roomID), lines: chatLines), .init(lines: yours)].filter { !$0.lines.isEmpty }
-            + otherRoomIDs.map { .init(chat: namedChat($0)) })
-    }
-    
-    private func namedChat(_ roomID: String) -> WitlyKnowsChat {
-        chat(roomID: roomID) ?? .init(id: roomID, name: L10n.commonNoRoomName, avatar: .room(id: roomID, name: nil, avatarURL: nil))
+        let notes = try await loadedNotes
+        trace.words = Self.text(of: .words(about: page), in: notes)
+        trace.rules = Self.text(of: .init(kind: .instructions), in: notes)
+        trace.topics = try await WitlyKnowsTopic.topics(of: loadedBrief, about: page, isIncluded: isIncluded)
+        return trace
     }
 }
