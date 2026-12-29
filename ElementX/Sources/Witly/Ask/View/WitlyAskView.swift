@@ -32,7 +32,7 @@ struct WitlyAskView: View {
                     VStack(alignment: .leading, spacing: 20) {
                         if conversation.isEmpty {
                             WitlyAskIntroduction(room: room,
-                                                 showsExamples: !isFocused && fieldDisabledReason == nil,
+                                                 showsExamples: !isFocused && fieldDisabledReason == nil && !assistant.credits.isUsedUp,
                                                  showsCreate: room == nil && assistant.creations.isAvailable,
                                                  onAsk: conversation.ask,
                                                  onCreate: openCreate)
@@ -110,7 +110,7 @@ struct WitlyAskView: View {
         case .problem(let error):
             problemCard(error, entryID: entry.id)
         case .tool(let draft):
-            WitlyCreationToolView(draft: draft, store: assistant.creations, style: .conversation, onClose: { conversation.closeTool(entry.id) }) { creation in
+            WitlyCreationToolView(draft: draft, assistant: assistant, style: .conversation, onClose: { conversation.closeTool(entry.id) }) { creation in
                 conversation.toolMade(creation, in: entry.id)
             }
         case .creation(let id, let kind, _):
@@ -178,11 +178,7 @@ struct WitlyAskView: View {
     @ViewBuilder
     private var notices: some View {
         if assistant.credits.isUsedUp {
-            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
-                            message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
-                            actionTitle: UntranslatedL10n.screenWitlyCreditsAction) {
-                assistant.actions.send(.showCredits)
-            }
+            WitlyCreditsUsedUpCard(credits: assistant.credits) { assistant.actions.send(.showCredits) }
         } else if assistant.credits.isNearlyUsedUp, !conversation.isAnswering {
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsNearlyUsedUpTitle,
                             message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage($0) })
@@ -194,15 +190,9 @@ struct WitlyAskView: View {
     
     // MARK: - Field
     
-    private var fieldDisabledReason: String? {
-        if conversation.isUnavailable {
-            return UntranslatedL10n.screenWitlyAskFieldUnavailable
-        }
-        // A photo opens the tool, which has its own limit.
-        if assistant.credits.isUsedUp, conversation.photo == nil {
-            return assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsField($0) } ?? UntranslatedL10n.screenWitlyAskFieldUnavailable
-        }
-        return nil
+    /// Not without credits: questions about Witly itself are free, and only the server can tell them apart.
+    var fieldDisabledReason: String? {
+        conversation.isUnavailable ? UntranslatedL10n.screenWitlyAskFieldUnavailable : nil
     }
     
     private var placeholder: String {

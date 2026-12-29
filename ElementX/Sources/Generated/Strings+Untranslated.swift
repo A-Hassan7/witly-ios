@@ -422,6 +422,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyCreateModelErrorMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_model_error_message") }
   /// This costs more credits than you have left. An image or a shorter video costs less.
   internal static var screenWitlyCreateOutOfCreditsMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_out_of_credits_message") }
+  /// This costs more credits than you have left.
+  internal static var screenWitlyCreateOutOfCreditsMessageImage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_out_of_credits_message_image") }
   /// Not enough AI credits
   internal static var screenWitlyCreateOutOfCreditsTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_out_of_credits_title") }
   /// Photos are kept for 24 hours. Add it again.
