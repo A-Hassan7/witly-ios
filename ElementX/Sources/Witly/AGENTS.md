@@ -249,6 +249,7 @@ Matrix infrastructure rooms must never look like conversations: the homeserver a
 
 - Until the first answer is in, the grey loading rows stay. Never show "Connect your first app" before that.
 - It asks only while the inbox has no chats: when it appears, on return to the app, when Connected apps closes (also in Settings), and every 10 seconds while bringing in or reconnecting. A failed check keeps the last answer.
+- **The last chat goes:** the homeserver (Tuwunel 1.9.1) leaves a list without rooms out of its sync answer instead of sending a count of 0, so the SDK keeps the old count, also after a restart. `RoomSummaryProvider.updateState` (seam #59) reports 0 when the rooms on the phone say there is nothing to list (`witlyHasListableRooms`). After a restart it waits for the first sync, since chats may still come with it.
 - "Bringing in your chats…" can end before the first chat is on the phone. The backend only estimates it: 3 minutes after a login, then 5 minutes after the bridge last logged an import. The inbox then says that the app is connected, until the first chat arrives.
 
 ## 9. What landed when

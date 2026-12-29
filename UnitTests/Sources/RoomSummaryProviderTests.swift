@@ -113,9 +113,94 @@ final class RoomSummaryProviderTests {
             .all(filters: [.fuzzyMatchRoomName(pattern: "Alice"), .identifiers(identifiers: ["SomeRoom"])] + baseFilters))
     }
     
+    // MARK: - Witly: no rooms left
+    
+    // The homeserver leaves a list without rooms out of its answer, so the SDK never hears of a count of 0.
+    
+    @Test
+    func theLastRoomGoes() async throws {
+        var hasListableRooms = true
+        setup(state: .loaded(maximumNumberOfRooms: 1)) { hasListableRooms }
+        sendState(.loaded(maximumNumberOfRooms: 1))
+        try await sendRooms([.reset(values: [makeRoom()])], count: 1)
+        #expect(totalNumberOfRooms == 1)
+        
+        hasListableRooms = false
+        let empty = deferFulfillment(roomSummaryProvider.statePublisher) { $0.totalNumberOfRooms == 0 }
+        try await sendRooms([.clear], count: 0)
+        try await empty.fulfill()
+        
+        // A new room brings the count back, though the SDK has nothing new to say about it.
+        hasListableRooms = true
+        let loaded = deferFulfillment(roomSummaryProvider.statePublisher) { $0.totalNumberOfRooms == 1 }
+        try await sendRooms([.reset(values: [makeRoom()])], count: 1)
+        try await loaded.fulfill()
+    }
+    
+    @Test
+    func restartAfterTheLastRoomWent() async throws {
+        // The count is the one from the last launch.
+        setup(state: .loaded(maximumNumberOfRooms: 1)) { false }
+        #expect(totalNumberOfRooms == 1, "Rooms may still come with the first sync.")
+        
+        // The same count again, after the first sync.
+        let empty = deferFulfillment(roomSummaryProvider.statePublisher) { $0.totalNumberOfRooms == 0 }
+        sendState(.loaded(maximumNumberOfRooms: 1))
+        try await empty.fulfill()
+    }
+    
+    @Test
+    func roomsThatAreFilteredOutOrNotPublishedYetStillCount() async throws {
+        setup { true }
+        let loaded = deferFulfillment(roomSummaryProvider.statePublisher) { $0.isLoaded }
+        sendState(.loaded(maximumNumberOfRooms: 8))
+        try await loaded.fulfill()
+        #expect(totalNumberOfRooms == 8)
+        
+        try await sendRooms([.reset(values: [makeRoom()])], count: 1)
+        try await sendRooms([.clear], count: 0)
+        #expect(totalNumberOfRooms == 8)
+    }
+    
+    @Test(arguments: [(Membership.joined, false, true), (.joined, true, false), (.invited, true, true), (.knocked, false, true),
+                      (.left, false, false), (.banned, false, false)])
+    func listableRooms(membership: Membership, isSpace: Bool, isListable: Bool) {
+        let room = RoomSDKMock()
+        room.membershipReturnValue = membership
+        room.isSpaceReturnValue = isSpace
+        let client = ClientSDKMock()
+        client.roomsReturnValue = [room]
+        #expect(client.witlyHasListableRooms == isListable)
+    }
+    
     // MARK: - Helpers
     
-    private func setup(isLowPriorityFilterEnabled: Bool = false) {
+    private var totalNumberOfRooms: UInt? {
+        roomSummaryProvider.statePublisher.value.totalNumberOfRooms
+    }
+    
+    /// Its summary is a placeholder, which is enough to count.
+    private func makeRoom() -> RoomSDKMock {
+        let room = RoomSDKMock(.init())
+        room.idReturnValue = "!room:example.com"
+        room.latestEventReturnValue = LatestEventValue.none
+        room.roomInfoThrowableError = ClientProxyMockError.generic
+        return room
+    }
+    
+    private func sendState(_ state: RoomListLoadingState) {
+        roomList.loadingStateListenerReceivedListener?.onUpdate(state: state)
+    }
+    
+    private func sendRooms(_ updates: [RoomListEntriesUpdate], count: Int) async throws {
+        let published = deferFulfillment(roomSummaryProvider.roomListPublisher.dropFirst()) { $0.count == count }
+        roomList.entriesWithDynamicAdaptersPageSizeListenerReceivedArguments?.listener.onUpdate(roomEntriesUpdate: updates)
+        try await published.fulfill()
+    }
+    
+    private func setup(isLowPriorityFilterEnabled: Bool = false,
+                       state: RoomListLoadingState = .notLoaded,
+                       hasListableRooms: @escaping () -> Bool = { true }) {
         appSettings = AppSettings.volatile()
         appSettings.lowPriorityFilterEnabled = isLowPriorityFilterEnabled
         
@@ -130,7 +215,8 @@ final class RoomSummaryProviderTests {
                                                   eventStringBuilder: eventStringBuilder,
                                                   name: "Test",
                                                   notificationSettings: NotificationSettingsProxyMock(with: .init()),
-                                                  appSettings: appSettings)
+                                                  appSettings: appSettings,
+                                                  hasListableRooms: hasListableRooms)
         
         dynamicEntriesController = RoomListDynamicEntriesControllerSDKMock()
         dynamicEntriesController.setFilterKindReturnValue = true
@@ -138,7 +224,7 @@ final class RoomSummaryProviderTests {
         dynamicAdaptersResult.controllerReturnValue = dynamicEntriesController
         roomList = RoomListSDKMock()
         roomList.entriesWithDynamicAdaptersPageSizeListenerReturnValue = dynamicAdaptersResult
-        roomList.loadingStateListenerReturnValue = .some(.init(state: .notLoaded, stateStream: TaskHandleSDKMock()))
+        roomList.loadingStateListenerReturnValue = .some(.init(state: state, stateStream: TaskHandleSDKMock()))
         roomSummaryProvider.setRoomList(roomList)
     }
 }
