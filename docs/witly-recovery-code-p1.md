@@ -8,10 +8,11 @@ The device may take a while to be verified. So before anything else, a device-on
 
 Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup, `enableRecovery` takes the backup for somebody else's and refuses. So each try first waits until the SDK is done with it (`waitForE2eeInitializationTasks`). A refusal comes before anything is written on the server, so the attempt marker and the warning of step 2 are then taken back, and the next try starts again. The log gets only the kind of an error.
 
-Two cases stay unfinished:
+Three cases stay unfinished:
 
 - Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
 - A reset was begun on this phone and not finished. "Yes, reset now" deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity.
+- A second phone that signed in meanwhile and was never confirmed made the message backup. It lacks the signatures of the first phone and of the identity, so it stays, and nothing is set up.
 
 ### An empty backup that nobody can open
 
@@ -19,14 +20,14 @@ If the app is closed after the homeserver has made that backup and before the SD
 
 | Condition | Asked from |
 |---|---|
-| This is the account's first device, it is verified, and its own set-up is unfinished | The phone |
-| The SDK has no backup, and isn't making or opening one | The phone, also right before the deletion |
+| This is the account's first device, and its own set-up is unfinished | The phone |
+| The device is verified, and the SDK has no backup and isn't making or opening one | The phone |
 | The account still uses this phone's identity | The homeserver |
 | There is no default key (a live `M_NOT_FOUND`) | The homeserver |
-| The backup is signed by this device and by that identity, so no other device made it, and no reset was begun here before it | The homeserver, also right before the deletion |
-| It holds 0 keys | The homeserver, also right before the deletion |
+| The backup is signed by this device and by that identity, so no other device made it, and no reset was begun here before it | The homeserver |
+| It holds 0 keys | The homeserver |
 
-Offline, after an error or an unexpected answer, nothing is deleted. The log says when a backup was deleted. **A backup that another device uses is never deleted.** To open one, a device has to have made it or to get its key: from the recovery, which doesn't exist without a default key, or from the device that made it, which is this phone, and it doesn't have the key itself. The deletion names the version that was checked, so a backup that another phone made in the meantime isn't touched.
+All but the first are asked twice, the second time together right before the deletion. Offline, after an error or an unexpected answer, nothing is deleted. The log says when a backup was deleted, and when the homeserver didn't confirm a deletion. **A backup that another device uses is never deleted.** To open one, a device has to have made it or to get its key: from the recovery, which doesn't exist without a default key, or from the device that made it, which is this phone, and it doesn't have the key itself. The deletion names the version that was checked, so a backup that another phone made in the meantime isn't touched.
 
 The same gap after a reset that was finished on this phone is covered by the same conditions. After one that wasn't finished, the backup lacks the identity's signature and stays.
 

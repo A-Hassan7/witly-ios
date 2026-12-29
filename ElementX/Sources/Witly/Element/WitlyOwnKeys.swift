@@ -38,27 +38,44 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return await !isBackupSwitchedOff(session)
     }
     
+    enum Deletion {
+        /// Something didn't hold or couldn't be checked, so the homeserver wasn't asked to.
+        case notTried
+        case deleted
+        /// The homeserver refused, or its answer was lost. The backup may be gone.
+        case unconfirmed
+    }
+    
     /// Deletes the account's message backup if it is empty and nobody can ever open it, so that a new one can be made.
     ///
     /// That is what stays if the app is closed after the homeserver has made the backup and before the SDK has stored its key.
     /// This device made it, so nobody else ever had the key, and this phone doesn't have it either. Only for an account's first
     /// device with an unfinished set-up. Whatever can't be checked means that nothing is deleted.
     ///
+    /// Everything is asked twice, the second time at once right before the deletion, as it can have changed meanwhile.
+    ///
     /// - Parameters:
-    ///   - isBackupMissing: Whether the SDK has no backup and isn't working on one, at that moment.
+    ///   - isBackupMissing: Whether the SDK of this verified device has no backup and isn't working on one, at that moment.
     ///   - hasNoDefaultKey: Whether the homeserver says that there is none.
-    /// - Returns: Whether it was deleted.
     func deleteLockedEmptyBackup(for session: Session,
                                  masterKey: String?,
-                                 isBackupMissing: @Sendable () -> Bool,
-                                 hasNoDefaultKey: @Sendable () async -> Bool) async -> Bool {
-        guard let masterKey, isBackupMissing(),
-              let version = await emptyBackup(session, masterKey),
-              await isCurrent(masterKey, session), await hasNoDefaultKey(),
-              // Everything can have changed meanwhile. A backup made since has another version, so it is never the one deleted.
-              await emptyBackup(session, masterKey) == version, isBackupMissing(),
-              case .content = await answer(session, "room_keys/version/\(version)", method: "DELETE") else { return false }
-        return true
+                                 isBackupMissing: @escaping @Sendable () -> Bool,
+                                 hasNoDefaultKey: @escaping @Sendable () async -> Bool) async -> Deletion {
+        guard let masterKey else { return .notTried }
+        
+        @Sendable func lockedEmptyBackup() async -> String? {
+            guard isBackupMissing() else { return nil }
+            async let version = emptyBackup(session, masterKey)
+            async let isIdentityCurrent = isCurrent(masterKey, session)
+            async let isKeyMissing = hasNoDefaultKey()
+            guard await isIdentityCurrent, await isKeyMissing, let version = await version, isBackupMissing() else { return nil }
+            return version
+        }
+        
+        // A backup made between the two has another version, so it is never the one deleted.
+        guard let version = await lockedEmptyBackup(), await lockedEmptyBackup() == version else { return .notTried }
+        guard case .content = await answer(session, "room_keys/version/\(version)", method: "DELETE") else { return .unconfirmed }
+        return .deleted
     }
     
     /// The version of a backup that this device made and that holds no keys.

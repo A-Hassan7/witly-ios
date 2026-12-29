@@ -229,6 +229,50 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(server.enableCalls == 1)
     }
     
+    @Test
+    func aBackupThatTheSDKIsStillMakingIsNeverDeleted() async {
+        await signUp()
+        becomeVerified(isBackupLocked: true)
+        server.state.withLock {
+            $0.backup = .creating
+            $0.isWaitCutShort = true
+        }
+        #expect(await !recovery().attempt())
+        #expect(server.deleteCalls == 0)
+    }
+    
+    /// The answer is lost, and the app is closed or goes on. Either way the SDK makes a new backup.
+    @Test(arguments: [true, false])
+    func aDeletionWhoseAnswerIsLostIsNotRepeated(isAppClosed: Bool) async throws {
+        await signUp()
+        becomeVerified(isBackupLocked: true)
+        server.state.withLock {
+            $0.afterDeletion = .answerIsLost
+            $0.isOfflineAfterDeletion = isAppClosed
+        }
+        #expect(await recovery().attempt() == !isAppClosed)
+        
+        server.state.withLock { $0.isOfflineAfterDeletion = false }
+        #expect(await recovery().attempt())
+        #expect(server.deleteCalls == 1)
+        #expect(try savedCode() == server.passphrase)
+    }
+    
+    /// Another phone made one right after the deletion, or an older one with keys shows up behind the deleted one.
+    @Test(arguments: [Server.AfterDeletion.anotherPhoneMadeABackup, .olderBackupWithKeys])
+    func aBackupThatShowsUpAfterTheDeletionStays(afterDeletion: Server.AfterDeletion) async throws {
+        await signUp()
+        becomeVerified(isBackupLocked: true)
+        server.state.withLock { $0.afterDeletion = afterDeletion }
+        for _ in 1...2 {
+            #expect(await !recovery().attempt())
+        }
+        #expect(server.deleteCalls == 1)
+        #expect(server.passphrase == nil)
+        #expect(server.state.withLock { $0.backup } == .unknown, "The SDK isn't asked to make another one")
+        #expect(try savedCode() == nil)
+    }
+    
     // MARK: Going on
     
     @Test
@@ -438,6 +482,10 @@ final class WitlyFirstDeviceRecoveryTests {
     
     /// The account's homeserver, and what the SDK makes of it.
     private final nonisolated class Server: WitlyMatrix4SDefaultKeyProbing, Sendable {
+        enum AfterDeletion {
+            case answerIsLost, anotherPhoneMadeABackup, olderBackupWithKeys
+        }
+        
         struct State {
             var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
             var recovery = RecoveryState.disabled
@@ -449,6 +497,9 @@ final class WitlyFirstDeviceRecoveryTests {
             /// The homeserver has this device's empty backup, and the SDK never got its key.
             var isBackupLocked = false
             var deleteCalls = 0
+            var afterDeletion: AfterDeletion?
+            var isOfflineAfterDeletion = false
+            var backupCount = 0
             var backup = BackupState.unknown
             /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
             var isBackupHeld = false
@@ -497,17 +548,24 @@ final class WitlyFirstDeviceRecoveryTests {
         
         func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
             let url = try #require(request.url)
-            let (status, body) = state.withLock {
+            let (status, body) = try state.withLock {
                 if request.httpMethod == "DELETE" {
                     $0.deleteCalls += 1
-                    $0.isBackupLocked = false
+                    $0.isBackupLocked = [.anotherPhoneMadeABackup, .olderBackupWithKeys].contains($0.afterDeletion)
+                    switch $0.afterDeletion {
+                    case .answerIsLost: throw URLError(.networkConnectionLost)
+                    case .anotherPhoneMadeABackup: $0.backupDevice = "SECOND"
+                    case .olderBackupWithKeys: $0.backupCount = 1
+                    case nil: break
+                    }
                     return (200, "{}")
                 }
+                guard $0.deleteCalls == 0 || !$0.isOfflineAfterDeletion else { throw URLError(.notConnectedToInternet) }
                 return switch url.lastPathComponent {
                 case "query":
                     (200, #"{"master_keys":{"\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}}}"#)
                 case "version" where ($0.backup != .unknown || $0.isBackupLocked) && $0.backupDevice != nil:
-                    (200, #"{"version":"7","count":0,"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                    (200, #"{"version":"7","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
                     (404, #"{"errcode":"M_NOT_FOUND"}"#)
                 }

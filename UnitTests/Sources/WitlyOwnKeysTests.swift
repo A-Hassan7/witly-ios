@@ -89,62 +89,74 @@ nonisolated struct WitlyOwnKeysTests {
     @Test
     func aLockedEmptyBackupIsDeleted() async {
         let server = BackupServer()
-        #expect(await server.deleteLockedEmptyBackup())
+        #expect(await server.deleteLockedEmptyBackup() == .deleted)
         #expect(server.deleted == ["7"])
     }
     
     @Test(arguments: BackupServer.Obstacle.allCases)
     func oneFailedCheckKeepsTheBackup(obstacle: BackupServer.Obstacle) async {
         let server = BackupServer(obstacle)
-        #expect(await !server.deleteLockedEmptyBackup())
+        #expect(await server.deleteLockedEmptyBackup() == .notTried)
         #expect(server.deleted.isEmpty)
     }
     
-    @Test
-    func aDeletionThatTheHomeserverRefusesIsNoDeletion() async {
-        #expect(await !BackupServer(isRefusing: true).deleteLockedEmptyBackup())
+    @Test(arguments: [500, 0])
+    func aDeletionWithoutAClearAnswerIsUnconfirmed(status: Int) async {
+        let server = BackupServer(deletionStatus: status)
+        #expect(await server.deleteLockedEmptyBackup() == .unconfirmed)
+        #expect(server.deleted == ["7"])
     }
     
     final class BackupServer: Sendable {
         enum Obstacle: CaseIterable {
             case hasKeys, saysNoCount, countIsUnclear, madeByAnotherDevice, madeWithoutTheIdentity, unsigned
-            case noAnswerAboutTheBackup, brokenAnswerAboutTheBackup, noBackup
+            case noAnswerAboutTheBackup, brokenAnswerAboutTheBackup, noBackup, noVersion, unusableVersion
             case anotherIdentity, noAnswerAboutTheIdentity
             case defaultKeyOrNoAnswerAboutIt
             case phoneHasTheKey, phoneHasNoIdentity
             /// Not yet at the first look, only right before the deletion.
-            case hasKeysByNow, replacedByNow, noAnswerByNow, phoneHasTheKeyByNow
+            case hasKeysByNow, replacedByNow, noAnswerByNow, unsignedByNow, phoneHasTheKeyByNow
+            case anotherIdentityByNow, noAnswerAboutTheIdentityByNow, defaultKeyOrNoAnswerAboutItByNow
         }
         
         private struct State {
             var deleted = [String]()
             var looks = 0
             var phoneLooks = 0
+            var identityLooks = 0
+            var defaultKeyLooks = 0
         }
         
         let obstacle: Obstacle?
-        let isRefusing: Bool
+        /// Status 0 stands for a connection that broke off.
+        let deletionStatus: Int
         private let state = Mutex(State())
         
-        init(_ obstacle: Obstacle? = nil, isRefusing: Bool = false) {
+        init(_ obstacle: Obstacle? = nil, deletionStatus: Int = 200) {
             self.obstacle = obstacle
-            self.isRefusing = isRefusing
+            self.deletionStatus = deletionStatus
         }
         
         var deleted: [String] {
             state.withLock { $0.deleted }
         }
         
-        func deleteLockedEmptyBackup() async -> Bool {
-            await WitlyOwnKeys(send: answer).deleteLockedEmptyBackup(for: session, masterKey: obstacle == .phoneHasNoIdentity ? nil : "mine",
-                                                                     isBackupMissing: {
-                                                                         let isLater = self.state.withLock {
-                                                                             $0.phoneLooks += 1
-                                                                             return $0.phoneLooks > 1
-                                                                         }
-                                                                         return self.obstacle != .phoneHasTheKey
-                                                                             && !(isLater && self.obstacle == .phoneHasTheKeyByNow)
-                                                                     }, hasNoDefaultKey: { self.obstacle != .defaultKeyOrNoAnswerAboutIt })
+        func deleteLockedEmptyBackup() async -> WitlyOwnKeys.Deletion {
+            await WitlyOwnKeys(send: answer).deleteLockedEmptyBackup(for: session, masterKey: obstacle == .phoneHasNoIdentity ? nil : "mine") {
+                // Asked before and after each look.
+                let isLast = self.count(\.phoneLooks) == 4
+                return self.obstacle != .phoneHasTheKey && !(isLast && self.obstacle == .phoneHasTheKeyByNow)
+            } hasNoDefaultKey: {
+                let isLater = self.count(\.defaultKeyLooks) > 1
+                return self.obstacle != .defaultKeyOrNoAnswerAboutIt && !(isLater && self.obstacle == .defaultKeyOrNoAnswerAboutItByNow)
+            }
+        }
+        
+        private func count(_ looks: WritableKeyPath<State, Int> & Sendable) -> Int {
+            state.withLock {
+                $0[keyPath: looks] += 1
+                return $0[keyPath: looks]
+            }
         }
         
         private func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
@@ -152,17 +164,24 @@ nonisolated struct WitlyOwnKeysTests {
             let (status, body): (Int, String)
             if request.httpMethod == "DELETE" {
                 state.withLock { $0.deleted.append(url.lastPathComponent) }
-                (status, body) = isRefusing ? (500, "{}") : (200, "{}")
+                (status, body) = (deletionStatus, "{}")
             } else if url.lastPathComponent == "query" {
-                (status, body) = obstacle == .noAnswerAboutTheIdentity ? (502, "") : identity(obstacle == .anotherIdentity ? "other" : "mine")
+                (status, body) = answerAboutTheIdentity(isLater: count(\.identityLooks) > 1)
             } else {
-                let isLater = state.withLock {
-                    $0.looks += 1
-                    return $0.looks > 1
-                }
-                (status, body) = answerAboutTheBackup(isLater: isLater)
+                (status, body) = answerAboutTheBackup(isLater: count(\.looks) > 1)
             }
+            guard status != 0 else { throw URLError(.networkConnectionLost) }
             return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
+        }
+        
+        private func answerAboutTheIdentity(isLater: Bool) -> (Int, String) {
+            switch obstacle {
+            case .anotherIdentity: identity("other")
+            case .noAnswerAboutTheIdentity: (502, "")
+            case .anotherIdentityByNow where isLater: identity("other")
+            case .noAnswerAboutTheIdentityByNow where isLater: (502, "")
+            default: identity("mine")
+            }
         }
         
         private func answerAboutTheBackup(isLater: Bool) -> (Int, String) {
@@ -176,9 +195,12 @@ nonisolated struct WitlyOwnKeysTests {
             case .noAnswerAboutTheBackup: (502, "")
             case .brokenAnswerAboutTheBackup: (200, "{")
             case .noBackup: notFound
+            case .noVersion: (200, backup(signedBy: ["FIRST", "mine"]).1.replacing(#""version":"7","#, with: ""))
+            case .unusableVersion: backup(signedBy: ["FIRST", "mine"], version: "7/keys")
             case .hasKeysByNow where isLater: backup(signedBy: ["FIRST", "mine"], count: "1")
             case .replacedByNow where isLater: backup(signedBy: ["FIRST", "mine"], version: "8")
             case .noAnswerByNow where isLater: (502, "")
+            case .unsignedByNow where isLater: backup(signedBy: ["FIRST"])
             default: backup(signedBy: ["FIRST", "mine"])
             }
         }
