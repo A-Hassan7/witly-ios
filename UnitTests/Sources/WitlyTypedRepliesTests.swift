@@ -7,9 +7,10 @@
 import Foundation
 import os
 import Testing
+import UIKit
 
 /// The cards of `GET /ai/stream/{key}`, from today's server, an older one and a newer one. Everything here is invented.
-@MainActor
+@MainActor @Suite(.serialized)
 struct WitlyTypedRepliesTests {
     private let end = Date(timeIntervalSince1970: 1_798_632_000) // 2026-12-30T12:00:00Z
     
@@ -83,7 +84,72 @@ struct WitlyTypedRepliesTests {
         #expect(try await generate([]).phase == .failed)
     }
     
+    // MARK: - After their end
+    
+    @Test
+    func cardsShowUntilTheyEnd() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-0.05))
+        let viewModel = try await finishedRound([Self.card(0, "First"), Self.card(1, "Second")], clock: clock)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(viewModel.state.suggestions.count == 2)
+        
+        // The chat stays open. Nothing is asked for again.
+        clock.now = end
+        try await waitUntil { viewModel.state == .idle }
+        #expect(RepliesURLProtocol.requestCount == 2)
+    }
+    
+    @Test
+    func onlyTheCardsThatEndedGo() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-60))
+        let later = Self.card(1, "Second").replacingOccurrences(of: "12:00:00Z", with: "13:00:00Z")
+        let viewModel = try await finishedRound([Self.card(0, "First"), later, #"{"index":2,"text":"No end"}"#], clock: clock)
+        
+        clock.now = end
+        returnFromBackground()
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.suggestions.map(\.text) == ["Second", "No end"])
+    }
+    
+    @Test
+    func endedCardsAreGoneWhenTheAppReturns() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-24 * 60 * 60))
+        let viewModel = try await finishedRound([Self.card(0, "First")], clock: clock)
+        
+        clock.now = end.addingTimeInterval(-60)
+        returnFromBackground()
+        #expect(viewModel.state.suggestions.count == 1)
+        
+        clock.now = end.addingTimeInterval(24 * 60 * 60)
+        returnFromBackground()
+        #expect(viewModel.state == .idle)
+        #expect(RepliesURLProtocol.requestCount == 2)
+    }
+    
+    @Test
+    func cardsWithoutAnEndStay() async throws {
+        let clock = Clock(now: end)
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: clock)
+        
+        clock.now = end.addingTimeInterval(7 * 24 * 60 * 60)
+        returnFromBackground()
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.suggestions.count == 1)
+    }
+    
     // MARK: - Helpers
+    
+    private final class Clock {
+        var now: Date
+        
+        init(now: Date) {
+            self.now = now
+        }
+    }
+    
+    private func returnFromBackground() {
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+    }
     
     private static func card(_ index: Int, _ text: String, tone: String? = nil) -> String {
         let tone = tone.map { #","tone":"\#($0)""# } ?? ""
@@ -102,23 +168,26 @@ struct WitlyTypedRepliesTests {
     
     /// What the bar shows once the round is over.
     private func generate(_ cards: [String]) async throws -> WitlyRoomSuggestionsState {
+        try await finishedRound(cards, clock: .init(now: end.addingTimeInterval(-60))).state
+    }
+    
+    private func finishedRound(_ cards: [String], clock: Clock) async throws -> WitlyRoomSuggestionsViewModel {
         let urlSession = makeSession(cards)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
                                                       timelineController: TimelineControllerMock(.init()),
                                                       apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                                       streamClient: .init(urlSession: urlSession),
-                                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())))
+                                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                                      now: { clock.now })
         viewModel.generate()
-        let start = ContinuousClock.now
-        while [.generating, .streaming].contains(viewModel.state.phase), start.duration(to: .now) < .seconds(10) {
-            try await Task.sleep(for: .milliseconds(5))
-        }
-        return viewModel.state
+        try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
+        return viewModel
     }
     
     private func makeSession(_ cards: [String]) -> URLSession {
         let events = cards.map { "event: suggestion\ndata: \($0)\n\n" }.joined()
+        RepliesURLProtocol.requestCount = 0
         RepliesURLProtocol.stream = events + "event: done\ndata: {\"total\":\(cards.count),\"tokens_used\":1,\"request_id\":\"r1\"}\n\n"
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [RepliesURLProtocol.self]
@@ -135,6 +204,14 @@ private final nonisolated class RepliesURLProtocol: URLProtocol {
         set { state.withLock { $0 = newValue } }
     }
     
+    private static let requests = OSAllocatedUnfairLock(initialState: 0)
+    
+    /// Since the round was set up. One round takes two: asking, and reading the stream.
+    static var requestCount: Int {
+        get { requests.withLock { $0 } }
+        set { requests.withLock { $0 = newValue } }
+    }
+    
     override static func canInit(with request: URLRequest) -> Bool {
         true
     }
@@ -145,6 +222,7 @@ private final nonisolated class RepliesURLProtocol: URLProtocol {
     
     override func startLoading() {
         guard let url = request.url else { return }
+        Self.requests.withLock { $0 += 1 }
         let isStream = url.path().contains("/ai/stream/")
         guard let response = HTTPURLResponse(url: url, statusCode: isStream ? 200 : 202, httpVersion: nil, headerFields: nil) else { return }
         let body = isStream ? Self.stream : #"{"task_id":"t1","stream_key":"key","request_id":"r1"}"#

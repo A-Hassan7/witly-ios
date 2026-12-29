@@ -5,6 +5,7 @@
 
 import Combine
 import Foundation
+import UIKit
 
 /// Per-room state/orchestration for the in-room Witly suggestion bar. One instance per
 /// `RoomScreenCoordinator` (i.e. per open room), constructed and torn down alongside it, so leaving
@@ -55,7 +56,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let watcher: WitlyRoomTimelineWatcher
     private let service: WitlySuggestionsService
     private let apiClient: AGChatAPIClient
+    private let now: () -> Date
     private var generationTask: Task<Void, Never>?
+    private var endOfCardsTask: Task<Void, Never>?
     /// The latest round had cards that this build can't show.
     private var hasSkippedCards = false
     private var styleControlsLoadTask: Task<Void, Never>?
@@ -90,8 +93,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
          streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
-         mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil) {
+         mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
+         now: @escaping () -> Date = { .now }) {
         self.assistant = assistant
+        self.now = now
         self.mediaProvider = mediaProvider
         self.roomInfo = roomInfo
         self.roomID = roomID
@@ -119,6 +124,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             generate()
         }
         
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .sink { [weak self] _ in self?.hideEndedCards() }
+            .store(in: &cancellables)
+        
         // Going somewhere from one of Witly's sheets starts with closing it.
         assistant.actions
             .sink { [weak self] action in
@@ -141,6 +150,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         generationTask?.cancel()
         generationTask = nil
+        endOfCardsTask?.cancel()
         styleControlsLoadTask?.cancel()
         watcher.stop()
     }
@@ -342,12 +352,31 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 failed(isOutOfCredits: false)
             } else {
                 latestRound.phase = .ready
+                hideEndedCards()
             }
         case .serverError("witly_off", _):
             turnedOutToBeOff()
         case .serverError(let code, _):
             WitlyLog.warning("suggestions: backend reported error (code: \(code))")
             failed(isOutOfCredits: code == "credit_exceeded")
+        }
+    }
+    
+    /// Quiet, and without asking for new ones, as that costs credits. Runs again when the next card ends.
+    private func hideEndedCards() {
+        endOfCardsTask?.cancel()
+        guard latestRound.phase == .ready else { return }
+        let now = now()
+        latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
+        guard !latestRound.suggestions.isEmpty else {
+            latestRound = .init(replyTo: latestRound.replyTo)
+            return
+        }
+        guard let nextEnd = latestRound.suggestions.compactMap(\.expiresAt).min() else { return }
+        endOfCardsTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(nextEnd.timeIntervalSince(now)))
+            guard !Task.isCancelled else { return }
+            self?.hideEndedCards()
         }
     }
     

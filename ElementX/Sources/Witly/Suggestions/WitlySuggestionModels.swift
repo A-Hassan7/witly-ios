@@ -17,6 +17,10 @@ nonisolated struct WitlySuggestion: Identifiable, Equatable, Sendable {
     let tone: String?
     /// When the card stops being worth offering. Nil from an older server.
     var expiresAt: Date?
+    
+    func hasEnded(at date: Date) -> Bool {
+        expiresAt.map { $0 <= date } ?? false
+    }
 }
 
 /// What a card holds. Cards with any other format are for a newer build, and are skipped.
