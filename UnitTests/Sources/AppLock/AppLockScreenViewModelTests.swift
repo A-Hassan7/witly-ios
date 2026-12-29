@@ -58,6 +58,10 @@ final class AppLockScreenViewModelTests {
     
     @Test
     func forgotPIN() async throws {
+        let otherDevice = ClientProxyMock(.init(userID: "@user:one.example.com"))
+        otherDevice.isOnlyDeviceLeftReturnValue = .success(false)
+        appLockService.witlyLogoutCheck.clientProxy = otherDevice
+        
         // Given a fresh launch of the app.
         #expect(context.alertInfo == nil, "No alert should be shown initially.")
         

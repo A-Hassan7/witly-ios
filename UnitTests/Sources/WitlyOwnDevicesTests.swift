@@ -115,6 +115,70 @@ struct WitlyOwnDevicesTests {
         }
     }
     
+    // MARK: Forgot PIN
+    
+    @Test
+    func forgotPINWarnsWhenTheMessagesWouldBeLost() async {
+        let cases: [(Result<Bool, ClientProxyError>, SecureBackupControllerMock.Configuration, Bool)] = [
+            (.success(true), .init(recoveryState: .disabled), true),
+            (.success(true), .init(recoveryState: .incomplete), true),
+            (.success(true), .init(keyBackupState: .unknown), true),
+            (.failure(.sdkError(URLError(.unknown))), .init(recoveryState: .disabled), true),
+            (.success(true), .init(), false),
+            (.success(false), .init(recoveryState: .disabled), false)
+        ]
+        for (isOnlyDevice, backup, isLost) in cases {
+            let client = ClientProxyMock(.init(userID: Self.session.userId))
+            client.isOnlyDeviceLeftReturnValue = isOnlyDevice
+            client.secureBackupController = SecureBackupControllerMock(backup)
+            let check = WitlyLogoutCheck()
+            check.clientProxy = client
+            #expect(await (check.warning(id: 0) { } != nil) == isLost, "\(isOnlyDevice) \(backup)")
+        }
+    }
+    
+    @Test
+    func forgotPINOnTheLockScreenOnlyLogsOutAfterTheWarning() async throws {
+        // No session yet, so nothing is known.
+        let viewModel = AppLockScreenViewModel(appLockService: AppLockServiceMock.mock())
+        let context = viewModel.context
+        context.send(viewAction: .forgotPIN)
+        
+        let warned = deferFulfillment(context.$viewState) { $0.bindings.alertInfo?.id == .witlyLosesMessages }
+        let tooEarly = deferFailure(viewModel.actions, timeout: .seconds(1)) { $0 == .forceLogout }
+        context.alertInfo?.primaryButton.action?()
+        #expect(context.viewState.forcedLogoutIndicator != nil)
+        try await warned.fulfill()
+        try await tooEarly.fulfill()
+        #expect(context.viewState.forcedLogoutIndicator == nil)
+        #expect(context.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        #expect(context.alertInfo?.message == L10n.screenSignoutRecoveryDisabledSubtitle)
+        #expect(context.alertInfo?.secondaryButton?.title == L10n.actionCancel)
+        
+        let loggedOut = deferFulfillment(viewModel.actions) { $0 == .forceLogout }
+        context.alertInfo?.primaryButton.action?()
+        try await loggedOut.fulfill()
+    }
+    
+    @Test
+    func forgotPINInTheSettingsOnlyLogsOutAfterTheWarning() async throws {
+        let viewModel = AppLockSetupPINScreenViewModel(initialMode: .unlock, isMandatory: false, appLockService: AppLockServiceMock.mock())
+        let context = viewModel.context
+        context.send(viewAction: .forgotPIN)
+        
+        let warned = deferFulfillment(context.$viewState) { $0.bindings.alertInfo?.id == .witlyLosesMessages }
+        let tooEarly = deferFailure(viewModel.actions, timeout: .seconds(1)) { $0 == .forceLogout }
+        context.alertInfo?.primaryButton.action?()
+        #expect(context.viewState.isLoggingOut)
+        try await warned.fulfill()
+        try await tooEarly.fulfill()
+        #expect(!context.viewState.isLoggingOut, "The user can go back to entering a PIN.")
+        
+        let loggedOut = deferFulfillment(viewModel.actions) { $0 == .forceLogout }
+        context.alertInfo?.primaryButton.action?()
+        try await loggedOut.fulfill()
+    }
+    
     // MARK: - Private
     
     private nonisolated static func response(to request: URLRequest, status: Int = 200) throws -> URLResponse {

@@ -82,6 +82,8 @@ enum AppLockSetupPINScreenAlertType {
     case confirmResetPIN
     /// The user failed to unlock the app (or forgot their PIN).
     case forceLogout
+    /// WITLY SEAM (own-devices): the logout would lose the user's messages.
+    case witlyLosesMessages
 }
 
 enum AppLockSetupPINScreenViewAction {

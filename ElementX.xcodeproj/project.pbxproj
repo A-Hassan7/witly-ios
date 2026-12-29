@@ -364,6 +364,7 @@
 		32BFB9B4D2EC46196537B72F /* ContentScannerProxyProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E6EB3C22BACF0A17FEDA4C4 /* ContentScannerProxyProtocol.swift */; };
 		32D71185C397B9F85925C11B /* WitlyKnowsTopicsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8122A8A3D522E9D78E44041C /* WitlyKnowsTopicsTests.swift */; };
 		32F47002A331817F0E6BD7EB /* RoomMembershipDetailsProxyProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1434D5169F0EE319E226DA7F /* RoomMembershipDetailsProxyProtocol.swift */; };
+		33172743D3E94B4C510A5FC6 /* WitlyLogoutCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21D24F417E86C5E4EB0E4BB3 /* WitlyLogoutCheck.swift */; };
 		332446BC5ED6B7F41DE7FAF1 /* WitlyKnowsPreviews.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD7115FF627ABEAB72D267E5 /* WitlyKnowsPreviews.swift */; };
 		334D4665764E7DAE3CA9A7C9 /* preview_video.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 369236171C351AB8C70BB161 /* preview_video.jpg */; };
 		33544885F5DB8016736CC610 /* LinkNewDeviceScreenViewModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1714DD78BFE27ADD40A6F89 /* LinkNewDeviceScreenViewModelTests.swift */; };
@@ -2195,6 +2196,7 @@
 		218AAF7FAD89CC0686ADB824 /* WitlyBridgeConnectController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyBridgeConnectController.swift; sourceTree = "<group>"; };
 		218AB05B4E3889731959C5F1 /* EventBasedTimelineItemProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventBasedTimelineItemProtocol.swift; sourceTree = "<group>"; };
 		21BA866267F84BF4350B0CB7 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = "pt-BR"; path = "pt-BR.lproj/Localizable.stringsdict"; sourceTree = "<group>"; };
+		21D24F417E86C5E4EB0E4BB3 /* WitlyLogoutCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyLogoutCheck.swift; sourceTree = "<group>"; };
 		21DD8599815136EFF5B73F38 /* UserFlowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserFlowTests.swift; sourceTree = "<group>"; };
 		226A56746AD99ABDA97189E1 /* SpaceServiceProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceServiceProxy.swift; sourceTree = "<group>"; };
 		22730A30C50AC2E3D5BA8642 /* InviteUsersScreenViewModelProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InviteUsersScreenViewModelProtocol.swift; sourceTree = "<group>"; };
@@ -5292,6 +5294,7 @@
 				AB947E44E93697823B889B68 /* WitlyInbox.swift */,
 				AE7FD97BF9E7DB9F839C44EC /* WitlyInboxFilter.swift */,
 				108611F78FD4B6213B05DCA1 /* WitlyInstallationCredentialStore.swift */,
+				21D24F417E86C5E4EB0E4BB3 /* WitlyLogoutCheck.swift */,
 				B97703378F77759C188802A5 /* WitlyMatrix4SDefaultKeyRemoteProbe.swift */,
 				571EF2DF43D96B8A4C3D5D43 /* WitlyOwnDevices.swift */,
 				49A83B4C5E4BDD399A26D8F5 /* WitlyPlatformIdentity.swift */,
@@ -10648,6 +10651,7 @@
 				6FF7F1F4C5611A25D8C90E7A /* WitlyKnowsViews.swift in Sources */,
 				B33101E4D11CB5BB71C5AE8F /* WitlyKnowsWidgetViews.swift in Sources */,
 				41DE8DA3BD7FA6A865EF2606 /* WitlyLog.swift in Sources */,
+				33172743D3E94B4C510A5FC6 /* WitlyLogoutCheck.swift in Sources */,
 				FDB619C0395D7A614D92323C /* WitlyMakeSomethingScreen.swift in Sources */,
 				FB7FFD5D83D0C698F61679E4 /* WitlyMatrix4SDefaultKeyRemoteProbe.swift in Sources */,
 				6D341FAA7CD03C5F795A286F /* WitlyOnboardingAccountSetupCoordinator.swift in Sources */,

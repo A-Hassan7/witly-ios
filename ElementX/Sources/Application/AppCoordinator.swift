@@ -794,6 +794,8 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
             fatalError("User session not setup")
         }
         
+        appLockFlowCoordinator.appLockService.witlyLogoutCheck.clientProxy = userSession.clientProxy // WITLY SEAM (own-devices)
+        
         if let serverName = userSession.clientProxy.userIDServerName {
             analyticsService.signpost.addGlobalTag(.homeserver, value: serverName)
         }
