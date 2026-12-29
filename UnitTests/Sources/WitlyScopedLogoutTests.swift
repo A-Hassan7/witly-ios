@@ -447,6 +447,8 @@ final class WitlySignOutCleanupTests {
     @Test
     func aDeletedAccountLeavesNothing() async throws {
         let cleanup = try await signedIn()
+        // Left by an earlier sign-in, as it may have been the only key.
+        _ = try staged.stagePassphraseIfNeeded("earlier-code", for: account, deviceID: "instearlier")
         // The deletion screen ends the sign-in first, and the homeserver is gone.
         await harness.makeSession().clear()
         
@@ -455,6 +457,8 @@ final class WitlySignOutCleanupTests {
         #expect(outcome.signOut == nil)
         #expect(harness.stub.requests(path: Harness.logoutPath).isEmpty)
         try expectOnlyTheRecoveryCodeIsLeft(isLeft: false)
+        #expect(try staged.deviceIDs(for: account).isEmpty)
+        #expect(try staged.deviceIDs(for: otherAccount) == [otherDeviceID])
         try expectTheOtherAccountIsUntouched()
     }
     
@@ -513,6 +517,23 @@ final class WitlySignOutCleanupTests {
         _ = await cleanup.finish(departure(.accountDeleted))
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil)
         #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID))
+    }
+    
+    @Test
+    func aLogoutKeepsThePassphrasesOfEarlierSignIns() async throws {
+        let cleanup = try await signedIn()
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        _ = try staged.stagePassphraseIfNeeded("earlier-code", for: account, deviceID: "instearlier")
+        _ = try staged.claimAttemptedMarker(for: account, deviceID: "instearlier")
+        
+        _ = await cleanup.finish(departure(.explicitCustomerRequest))
+        
+        // This sign-in's own one is saved as the recovery code, so only that goes.
+        #expect(try staged.deviceIDs(for: account) == ["instearlier"])
+        #expect(try staged.stagedPassphrase(for: account, deviceID: "instearlier") == "earlier-code")
+        #expect(try staged.hasAttemptedMarker(for: account, deviceID: "instearlier"))
+        _ = await cleanup.finish(departure(.accountDeleted))
+        #expect(try staged.deviceIDs(for: account).isEmpty)
     }
     
     @Test
