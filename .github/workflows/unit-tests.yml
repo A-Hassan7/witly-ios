@@ -34,7 +34,7 @@ jobs:
   tests:
     name: Tests
     needs: code-style
-    # Xcode Cloud runs the tests on pull requests into witly-dev: see section 11 of ElementX/Sources/Witly/AGENTS.md.
+    # Xcode Cloud tests witly-dev every night, and risky pull requests by hand: see section 11 of ElementX/Sources/Witly/AGENTS.md.
     if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
