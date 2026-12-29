@@ -86,7 +86,7 @@ nonisolated enum WitlyRecoveryCodeEligibilityGate {
                 return .eligible
             case .present:
                 return .recoveryAlreadyConfigured
-            case .indeterminate:
+            case .removed, .indeterminate:
                 return .indeterminate
             }
         case .enabled, .incomplete:

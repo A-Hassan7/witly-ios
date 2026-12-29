@@ -123,6 +123,43 @@ extension WitlyRecoveryBootstrapTests {
     }
 }
 
+extension WitlyRecoveryBootstrapTests {
+    @Test(arguments: [true, false])
+    func afterAResetOfTheIdentityItGoesOnWithTheSameCode(isFirstTry: Bool) async {
+        let fixture = RecoveryFixture()
+        fixture.state.withLock {
+            $0.remote = .removed
+            $0.recovery = .disabled
+            $0.attempted = !isFirstTry
+            $0.pending = !isFirstTry
+        }
+        #expect(await fixture.run(fixture.coordinator(), first: isFirstTry, resumeOnly: !isFirstTry) == .completed)
+        #expect(fixture.state.withLock { $0.enableCalls } == 1)
+        #expect(fixture.state.withLock { $0.saved?.rawValue } == "staged-test-code")
+    }
+    
+    @Test(arguments: [true, false])
+    func recoveryThatWasSwitchedOffStaysOff(isFirstTry: Bool) async {
+        let fixture = RecoveryFixture()
+        fixture.state.withLock {
+            $0.remote = .removed
+            $0.recovery = .disabled
+            $0.attempted = !isFirstTry
+            $0.pending = !isFirstTry
+        }
+        let outcome = await fixture.run(fixture.coordinator(), first: isFirstTry, healthy: false, resumeOnly: !isFirstTry)
+        #expect(outcome == (isFirstTry ? .notEligible(.indeterminate) : .blockedByAmbiguousPriorAttempt))
+        #expect(fixture.state.withLock { $0.enableCalls } == 0)
+        #expect(fixture.state.withLock { $0.recoverCalls } == 0)
+    }
+    
+    @Test(arguments: [(200, #"{"key":"invented"}"#, WitlyMatrix4SDefaultKeyRemoteState.present), (200, "{}", .removed), (200, "", .present), (200, "[]", .present),
+                      (404, #"{"errcode":"M_NOT_FOUND"}"#, .absent), (404, "{}", .indeterminate), (502, "{}", .indeterminate)])
+    func whatTheHomeserverSaysAboutTheDefaultKey(statusCode: Int, body: String, state: WitlyMatrix4SDefaultKeyRemoteState) {
+        #expect(WitlyMatrix4SDefaultKeyRemoteProbe.remoteState(statusCode: statusCode, body: Data(body.utf8)) == state)
+    }
+}
+
 private final nonisolated class RecoveryFixture: WitlyRecoveryPassphraseStaging, WitlyRecoveryStoragePendingIndicating,
     WitlyRecoveryCodeStoring, WitlyMatrix4SDefaultKeyProbing, Sendable {
     struct State: Sendable {

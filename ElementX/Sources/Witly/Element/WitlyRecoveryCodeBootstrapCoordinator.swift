@@ -106,9 +106,13 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
             return .notEligible(.requiresFirstInstallProof)
         }
         
-        let remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
+        var remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
                                                                                    userID: account.userID,
                                                                                    accessToken: accessToken)
+        // A reset of the identity removes the key and ends with a new message backup. Whoever switched recovery off has none.
+        if remoteState == .removed, isBackupHealthy() {
+            remoteState = .absent
+        }
         if didAttempt, remoteState != .absent {
             // Resume only this device's own pending attempt after the server reports a default key.
             // recoverExisting opens the existing store with the staged credential; it never calls
