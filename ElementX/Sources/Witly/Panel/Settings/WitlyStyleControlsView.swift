@@ -21,6 +21,13 @@ struct WitlyStyleControlsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                WitlyChatSwitchRow(chatSwitch: viewModel.chatSwitch, identifier: WitlyKnowsA11yIdentifiers.panelSwitch) {
+                    // Switched off, the chat has no ✨ to have opened this from.
+                    if viewModel.isOff {
+                        viewModel.isPanelPresented = false
+                    }
+                }
+                Divider()
                 overrideToggle
                 
                 if viewModel.styleControls.isEmpty {

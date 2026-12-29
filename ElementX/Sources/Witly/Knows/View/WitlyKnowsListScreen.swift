@@ -28,17 +28,31 @@ final class WitlyKnowsListModel {
     
     /// Those to show now: the ones whose name matches, or the first few.
     var entries: [WitlyKnowsEntry] {
-        let all = state.value?.entries ?? []
+        let all = shownEntries
         if isSearching {
-            return all.filter { $0.chat.name.localizedStandardContains(trimmedQuery) }
+            return all.filter { matches($0.chat) }
         }
         return showsAll ? all : Array(all.prefix(Self.shortListCount))
     }
     
     /// How many there are, while some are left out.
     var seeAllCount: Int? {
-        guard !isSearching, !showsAll, let count = state.value?.entries.count, count > Self.shortListCount else { return nil }
+        let count = shownEntries.count
+        guard !isSearching, !showsAll, count > Self.shortListCount else { return nil }
         return count
+    }
+    
+    /// The chats Witly is switched off in, those of them that are in the inbox.
+    var offChats: [WitlyKnowsChat] {
+        loader.chatsOff.roomIDs.compactMap(loader.chat).filter { !isSearching || matches($0) }
+    }
+    
+    private var shownEntries: [WitlyKnowsEntry] {
+        (state.value?.entries ?? []).filter { !loader.chatsOff.isOff($0.id) }
+    }
+    
+    private func matches(_ chat: WitlyKnowsChat) -> Bool {
+        chat.name.localizedStandardContains(trimmedQuery)
     }
     
     var changeCount: Int {
@@ -75,7 +89,7 @@ struct WitlyKnowsListScreen: View {
     var body: some View {
         Form {
             if let overview = model.state.value {
-                if overview.isEmpty {
+                if overview.isEmpty, model.offChats.isEmpty, !model.isSearching {
                     emptySections
                 } else {
                     searchSection
@@ -83,6 +97,7 @@ struct WitlyKnowsListScreen: View {
                         youSection
                     }
                     peopleSection
+                    offSection
                 }
             } else {
                 WitlyKnowsStatusSection(state: model.state, hasAvatars: true) {
@@ -91,6 +106,7 @@ struct WitlyKnowsListScreen: View {
             }
         }
         .compoundList()
+        .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.list)
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle(UntranslatedL10n.screenWitlyKnowsTitle)
         .navigationBarTitleDisplayMode(.inline)
@@ -159,6 +175,27 @@ struct WitlyKnowsListScreen: View {
     }
     
     @ViewBuilder
+    private var offSection: some View {
+        let chats = model.offChats
+        if !chats.isEmpty {
+            Section {
+                ForEach(chats) { chat in
+                    WitlyKnowsSubjectRow(title: chat.name, subtitle: UntranslatedL10n.screenWitlyOffListRow,
+                                         action: { onOpen(.chat(roomID: chat.id)) },
+                                         avatar: {
+                                             RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
+                                                 .accessibilityHidden(true)
+                                         })
+                                         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.offListRow)
+                }
+            } header: {
+                Text(UntranslatedL10n.screenWitlyOffListHeading)
+                    .compoundListSectionHeader()
+            }
+        }
+    }
+    
+    @ViewBuilder
     private var peopleSection: some View {
         let entries = model.entries
         if !entries.isEmpty {
@@ -179,7 +216,7 @@ struct WitlyKnowsListScreen: View {
                         .compoundListSectionHeader()
                 }
             }
-        } else {
+        } else if model.offChats.isEmpty {
             Section { } footer: {
                 WitlyKnowsFooter(text: model.isSearching
                     ? UntranslatedL10n.screenWitlyKnowsNothingFound(model.query) : UntranslatedL10n.screenWitlyKnowsEmptyPeople)

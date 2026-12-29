@@ -44,6 +44,8 @@ final class WitlyKnowsCardModel {
     private var undoable: Undo?
     /// The user made Witly forget the whole chat while on this page.
     private(set) var hasForgottenAll = false
+    /// Switches Witly off and on in this chat. Nil on the user's own page.
+    @ObservationIgnored let chatSwitch: WitlyChatSwitch?
     
     /// Opens the editor as soon as what was saved is known, so that it never starts empty by mistake.
     @ObservationIgnored private var opensEditor: Bool
@@ -76,10 +78,28 @@ final class WitlyKnowsCardModel {
         self.seen = seen
         self.messageDuration = messageDuration
         opensEditor = isDescribing
-        chat = switch subject {
-        case .you: nil
-        case .chat(let roomID): loader.anyChat(roomID: roomID)
+        switch subject {
+        case .you:
+            chat = nil
+            chatSwitch = nil
+        case .chat(let roomID):
+            chat = loader.anyChat(roomID: roomID)
+            chatSwitch = .init(roomID: roomID, loader: loader)
         }
+    }
+    
+    var isOff: Bool {
+        chat.map { loader.chatsOff.isOff($0.id) } ?? false
+    }
+    
+    /// Switched off or on. What the page held of Witly's goes at once, and is asked for again.
+    func offChanged() async {
+        changeCount += 1
+        if isOff, case .loaded(var card) = state {
+            card.topics = []
+            state = .loaded(card)
+        }
+        await load()
     }
     
     // MARK: - Loading
@@ -297,7 +317,10 @@ struct WitlyKnowsCardScreen: View {
                 VStack(spacing: 10) {
                     header
                         .padding(.bottom, 4)
-                    if model.state.value != nil, model.hasForgottenAll, model.card.lines.isEmpty {
+                    if model.state.value != nil, model.isOff {
+                        words
+                        offNotice
+                    } else if model.state.value != nil, model.hasForgottenAll, model.card.lines.isEmpty {
                         words
                         nothingElse
                     } else if model.state.value != nil {
@@ -321,8 +344,12 @@ struct WitlyKnowsCardScreen: View {
             if model.state.value != nil {
                 if model.subject == .you {
                     rulesSection
+                } else if model.isOff {
+                    // Nothing to forget: it knows nothing from this chat.
                 } else if !model.hasForgottenAll || !model.card.lines.isEmpty {
                     forgetSection
+                } else {
+                    turnOffSection
                 }
             } else {
                 WitlyKnowsStatusSection(state: model.state) {
@@ -351,6 +378,8 @@ struct WitlyKnowsCardScreen: View {
             WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
         }
         .witlyKnowsForget($forgetting, model: model, lock: lock)
+        .witlyChatSwitch(model.chatSwitch, lock: lock)
+        .onChange(of: model.isOff) { Task { await model.offChanged() } }
         .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen else { return }
@@ -407,10 +436,42 @@ struct WitlyKnowsCardScreen: View {
         .accessibilityElement(children: .combine)
     }
     
+    private var offNotice: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 4) {
+                Text(UntranslatedL10n.screenWitlyOffPageTitle)
+                    .font(.compound.bodyLGSemibold)
+                    .foregroundStyle(.compound.textPrimary)
+                Text(UntranslatedL10n.screenWitlyOffPageMessage)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyOffTurnOn) {
+                Task { await model.chatSwitch?.turnOn() }
+            }
+            .disabled(model.chatSwitch?.isTurningOn == true)
+            .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.turnOn)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+    }
+    
+    private var turnOffSection: some View {
+        Section {
+            ListRow(label: .action(title: UntranslatedL10n.screenWitlyOffRow, systemIcon: .pauseCircle),
+                    kind: .button { model.chatSwitch?.set(false) })
+                .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.turnOff)
+        }
+    }
+    
     private var forgetSection: some View {
         Section {
             ListRow(label: .action(title: UntranslatedL10n.screenWitlyKnowsForgetChat, icon: \.delete, role: .destructive),
                     kind: .button { forgetting = model.forgetModel() })
+                .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.forgetChat)
         }
     }
     

@@ -28,8 +28,11 @@ final class WitlyKnows {
     }
     
     convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
+        let service = WitlyContextService()
+        let chatsOff = WitlyChatsOff(service: service, userID: clientProxy.userID, defaults: .standard)
+        chatsOff.keepCurrent()
         self.init(lock: WitlyKnowsLock(appLockService: appLockService),
-                  loader: WitlyKnowsLoader(service: WitlyContextService(), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
+                  loader: WitlyKnowsLoader(service: service, directory: WitlyKnowsDirectory(clientProxy: clientProxy), chatsOff: chatsOff),
                   seen: WitlyKnowsSeen(clientProxy: clientProxy),
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy))
     }

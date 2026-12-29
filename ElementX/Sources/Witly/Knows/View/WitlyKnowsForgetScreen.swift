@@ -18,7 +18,8 @@ extension View {
 /// What a Forget takes with it, to confirm. It scrolls, and its buttons stay in view.
 struct WitlyKnowsForgetScreen: View {
     let model: WitlyKnowsForgetModel
-    let lock: WitlyKnowsLock
+    /// Set on the pages of What Witly knows. A check from the chat or its info shows nothing from behind it.
+    let lock: WitlyKnowsLock?
     
     /// How much of a list shows before "Show all".
     private static let shortListCount = 3
@@ -31,13 +32,34 @@ struct WitlyKnowsForgetScreen: View {
         model.line == nil
     }
     
-    /// "Keep" would promise that it is still there.
+    /// "Keep" would promise that nothing has happened.
     private var dismissTitle: String {
         if case .failed(.unconfirmed, _) = model.phase {
             L10n.actionClose
         } else {
-            UntranslatedL10n.screenWitlyKnowsForgetKeep
+            model.isTurningOff ? UntranslatedL10n.screenWitlyOffKeep : UntranslatedL10n.screenWitlyKnowsForgetKeep
         }
+    }
+    
+    /// Only a switch off can delete nothing at all.
+    private var deletesNothing: Bool {
+        switch model.phase {
+        case .ready(let check), .forgetting(let check): model.isTurningOff && check.goes(isWholeChat: true).isEmpty
+        case .checking, .failed: false
+        }
+    }
+    
+    private var confirmTitle: String {
+        if model.isTurningOff {
+            deletesNothing ? UntranslatedL10n.screenWitlyOffConfirmNothing : UntranslatedL10n.screenWitlyOffConfirm
+        } else {
+            isWholeChat ? UntranslatedL10n.screenWitlyKnowsForgetEverything : UntranslatedL10n.screenWitlyKnowsForgetAction
+        }
+    }
+    
+    /// Turning off uses the same screen with identifiers of its own.
+    private func identifier(_ name: String) -> String {
+        "witly-\(model.isTurningOff ? "off" : "forget")-\(name)"
     }
     
     var body: some View {
@@ -56,9 +78,9 @@ struct WitlyKnowsForgetScreen: View {
         .background(Color.compound.bgCanvasDefault)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isForgetting)
-        .witlyKnowsPrivacy(lock)
-        .task(id: lock.isOpen) {
-            guard lock.isOpen else { return }
+        .modifier(Privacy(lock: lock))
+        .task(id: lock?.isOpen) {
+            guard lock?.isOpen != false else { return }
             await model.check()
         }
         .onChange(of: model.outcome) { dismiss() }
@@ -68,7 +90,13 @@ struct WitlyKnowsForgetScreen: View {
     
     @ViewBuilder
     private var content: some View {
-        title(isWholeChat ? wholeChatTitle : UntranslatedL10n.screenWitlyKnowsForgetTitle)
+        title(model.isTurningOff ? UntranslatedL10n.screenWitlyOffTitle
+            : isWholeChat ? wholeChatTitle : UntranslatedL10n.screenWitlyKnowsForgetTitle)
+        if let subtitle = model.subtitle {
+            Text(subtitle)
+                .font(.compound.bodyMD)
+                .foregroundStyle(.compound.textSecondary)
+        }
         if let line = model.line {
             Text(line.text)
                 .font(.compound.bodyLG)
@@ -76,21 +104,34 @@ struct WitlyKnowsForgetScreen: View {
                 .modifier(Box())
         }
         switch model.phase {
+        case .ready(let check), .forgetting(let check) where model.isTurningOff:
+            sentences([UntranslatedL10n.screenWitlyOffStops])
+            if check.things > 0 {
+                sentences([check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)])
+            } else {
+                list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true), isShortened: false)
+            }
+            sentences([UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay,
+                       UntranslatedL10n.screenWitlyOffAgain])
         case .ready(let check), .forgetting(let check):
             list(isWholeChat ? UntranslatedL10n.screenWitlyKnowsForgetThisGoes : UntranslatedL10n.screenWitlyKnowsForgetGoWithIt,
                  rows: check.goes(isWholeChat: isWholeChat), isShortened: !isWholeChat)
             list(UntranslatedL10n.screenWitlyKnowsForgetRewritten, rows: check.rewritten.map(\.text), isShortened: true)
-            VStack(alignment: .leading, spacing: 12) {
-                ForEach(promises, id: \.self) { promise in
-                    Text(promise)
-                        .font(.compound.bodyMD)
-                        .foregroundStyle(.compound.textSecondary)
-                }
-            }
+            sentences(promises)
         case .checking, .failed:
             HStack(spacing: 10) {
                 ProgressView()
                 Text(UntranslatedL10n.screenWitlyKnowsForgetChecking)
+                    .font(.compound.bodyMD)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+        }
+    }
+    
+    private func sentences(_ sentences: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(sentences, id: \.self) { sentence in
+                Text(sentence)
                     .font(.compound.bodyMD)
                     .foregroundStyle(.compound.textSecondary)
             }
@@ -143,6 +184,7 @@ struct WitlyKnowsForgetScreen: View {
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier(identifier("show_all"))
                     }
                 }
                 .modifier(Box())
@@ -159,6 +201,18 @@ struct WitlyKnowsForgetScreen: View {
         }
     }
     
+    private struct Privacy: ViewModifier {
+        let lock: WitlyKnowsLock?
+        
+        func body(content: Content) -> some View {
+            if let lock {
+                content.witlyKnowsPrivacy(lock)
+            } else {
+                content
+            }
+        }
+    }
+    
     // MARK: - Failures and buttons
     
     @ViewBuilder
@@ -167,7 +221,10 @@ struct WitlyKnowsForgetScreen: View {
         case .offline:
             (UntranslatedL10n.screenWitlyKnowsForgetOffline, UntranslatedL10n.screenWitlyKnowsOfflineMessage)
         case .unconfirmed:
-            (UntranslatedL10n.screenWitlyKnowsForgetUnconfirmed, UntranslatedL10n.screenWitlyKnowsForgetMaybe)
+            (UntranslatedL10n.screenWitlyKnowsForgetUnconfirmed,
+             model.isTurningOff ? UntranslatedL10n.screenWitlyOffMaybeOff : UntranslatedL10n.screenWitlyKnowsForgetMaybe)
+        case .nothingDone where model.isTurningOff:
+            (UntranslatedL10n.screenWitlyOffFailed, UntranslatedL10n.screenWitlyOffStillOn)
         case .nothingDone where wasForgetting:
             (UntranslatedL10n.screenWitlyKnowsForgetFailed, UntranslatedL10n.screenWitlyKnowsForgetNothingChanged)
         case .nothingDone:
@@ -185,23 +242,26 @@ struct WitlyKnowsForgetScreen: View {
                 WitlyPrimaryButton(title: L10n.actionTryAgain) {
                     Task { await model.tryAgain() }
                 }
+                .accessibilityIdentifier(identifier("try_again"))
             } else {
-                Button(role: .destructive) {
+                Button(role: deletesNothing ? nil : .destructive) {
                     Task { await model.forget() }
                 } label: {
                     HStack(spacing: 8) {
                         if model.isForgetting {
                             ProgressView()
                         }
-                        Text(isWholeChat ? UntranslatedL10n.screenWitlyKnowsForgetEverything : UntranslatedL10n.screenWitlyKnowsForgetAction)
+                        Text(confirmTitle)
                     }
                 }
                 .buttonStyle(.compound(.primary))
                 .disabled(model.phase == .checking || model.isForgetting)
+                .accessibilityIdentifier(identifier("confirm"))
             }
             Button(dismissTitle) { dismiss() }
                 .buttonStyle(.compound(.tertiary))
                 .disabled(model.isForgetting)
+                .accessibilityIdentifier(identifier("keep"))
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
@@ -228,6 +288,24 @@ struct WitlyKnowsForgetScreen_Previews: PreviewProvider, TestablePreview {
             .previewDisplayName("Forgetting unconfirmed")
         screen(line: line, service: .init(error: URLError(.notConnectedToInternet))).previewDisplayName("Offline")
         afterWholeChat.previewDisplayName("Page after a whole chat")
+        offScreen().previewDisplayName("Off")
+        offScreen().dynamicTypeSize(.accessibility3).previewDisplayName("Off, large text")
+        offScreen(service: .init(offCheckResult: .init(code: "1", media: ["photo": 3], aboutYou: 1, askAnswers: 2)))
+            .previewDisplayName("Off, nothing learned")
+        offScreen(service: .init(offCheckResult: .init(code: "1"))).previewDisplayName("Off, nothing to delete")
+        offScreen(service: .init(error: AGChatAPIError(status: 503, detail: ""))).previewDisplayName("Off failed")
+        offScreen(service: .init(forgetError: URLError(.networkConnectionLost))) { await $0.forget() }.previewDisplayName("Off unconfirmed")
+        offScreen(service: .init(error: URLError(.notConnectedToInternet))).previewDisplayName("Off, offline")
+    }
+    
+    static func offScreen(service: WitlyPreviewContextService = .samples,
+                          then: @escaping (WitlyKnowsForgetModel) async -> Void = { _ in }) -> some View {
+        let model = WitlyKnows.preview(service: service).loader.turnOffModel(roomID: sam)
+        return WitlyKnowsForgetScreen(model: model, lock: nil)
+            .task {
+                await model.check()
+                await then(model)
+            }
     }
     
     static let line = WitlyKnowsLine(id: "1", memoryID: "1", title: "The great paper heist",

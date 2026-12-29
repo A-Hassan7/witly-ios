@@ -44,7 +44,8 @@ struct TimelineView: View {
                                                              areThreadsEnabled: timelineContext.viewState.areThreadsEnabled,
                                                              isMultiSelectEnabled: timelineContext.viewState.canSelectMessages,
                                                              timelineKind: timelineContext.viewState.timelineKind,
-                                                             emojiProvider: timelineContext.viewState.emojiProvider)
+                                                             emojiProvider: timelineContext.viewState.emojiProvider,
+                                                             witlyIsOff: WitlyChatsOff.current.contains(timelineContext.viewState.roomID))
                     .makeActions()
                 if let actions {
                     TimelineItemMenu(item: info.item, actions: actions)

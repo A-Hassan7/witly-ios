@@ -952,7 +952,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                             // WITLY SEAM (knows)
                                                             witlyHasKnowsNews: { [knows = flowParameters.witlyAssistant.knows, roomID = roomProxy.id] in
                                                                 await knows.hasNews(in: roomID)
-                                                            })
+                                                            },
+                                                            witlyChatSwitch: .init(roomID: roomProxy.id, // WITLY SEAM (off)
+                                                                                   loader: flowParameters.witlyAssistant.knows.loader))
         let coordinator = RoomDetailsScreenCoordinator(parameters: params)
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }

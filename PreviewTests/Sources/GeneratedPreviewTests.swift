@@ -1643,6 +1643,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyChatSwitch() async throws {
+        for (index, preview) in WitlyChatSwitch_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyControls() async throws {
         for (index, preview) in WitlyControls_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)

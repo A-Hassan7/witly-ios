@@ -247,7 +247,8 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                                                       areThreadsEnabled: context.viewState.areThreadsEnabled,
                                                       isMultiSelectEnabled: context.viewState.canSelectMessages,
                                                       timelineKind: context.viewState.timelineKind,
-                                                      emojiProvider: context.viewState.emojiProvider)
+                                                      emojiProvider: context.viewState.emojiProvider,
+                                                      witlyIsOff: WitlyChatsOff.current.contains(context.viewState.roomID))
         TimelineItemMacContextMenu(item: timelineItem, actionProvider: provider) { action in
             context.send(viewAction: .handleTimelineItemMenuAction(itemID: timelineItem.id, action: action))
         }

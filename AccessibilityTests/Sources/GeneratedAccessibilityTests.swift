@@ -939,6 +939,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WitlyAuthChoiceCard_Previews")
     }
 
+    func testWitlyChatSwitch() async throws {
+        try await performAccessibilityAudit(named: "WitlyChatSwitch_Previews")
+    }
+
     func testWitlyControls() async throws {
         try await performAccessibilityAudit(named: "WitlyControls_Previews")
     }

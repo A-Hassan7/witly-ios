@@ -6,8 +6,9 @@
 import Foundation
 import Observation
 
-/// Making Witly forget one line of a chat, or everything of it: first what goes, then doing it once the user has
-/// confirmed that. "Make Witly forget" in AGChat's `docs/mobile-integration.md`. There is no Undo.
+/// Making Witly forget one line of a chat, or everything of it, or switching it off there: first what goes, then doing it
+/// once the user has confirmed that. "Make Witly forget" and "Switch Witly off in a chat" in AGChat's
+/// `docs/mobile-integration.md`. There is no Undo.
 @Observable
 final class WitlyKnowsForgetModel: Identifiable {
     enum Phase: Equatable {
@@ -20,7 +21,7 @@ final class WitlyKnowsForgetModel: Identifiable {
     
     enum Failure: Equatable {
         case offline
-        /// A Forget got no answer, so it may or may not have happened.
+        /// A confirmed call got no answer, so it may or may not have happened.
         case unconfirmed
         case nothingDone
     }
@@ -30,8 +31,9 @@ final class WitlyKnowsForgetModel: Identifiable {
         case forgotten(memoryIDs: Set<String>?)
         /// Witly didn't remember it any more.
         case gone
-        /// A Forget got no answer. The screen stays, to try again or close.
+        /// A confirmed call got no answer. The screen stays, to try again or close.
         case unconfirmed
+        case turnedOff
     }
     
     /// How often a call is made while the one before it is still running on the backend.
@@ -40,6 +42,10 @@ final class WitlyKnowsForgetModel: Identifiable {
     let chatName: String
     /// Nil for the whole chat.
     let line: WitlyKnowsLine?
+    /// Switching Witly off in the chat, which deletes what forgetting the whole chat would.
+    let isTurningOff: Bool
+    /// The line under the title of that: the chat's name and app.
+    let subtitle: String?
     private(set) var phase = Phase.checking
     /// Set once there is nothing left to do here.
     private(set) var outcome: Outcome?
@@ -60,11 +66,13 @@ final class WitlyKnowsForgetModel: Identifiable {
         }
     }
     
-    init(roomID: String, chatName: String, line: WitlyKnowsLine?, service: WitlyContextServiceProtocol,
-         retryDelay: Duration = .seconds(2), onOutcome: @escaping (Outcome) async -> Void = { _ in }) {
+    init(roomID: String, chatName: String, line: WitlyKnowsLine?, isTurningOff: Bool = false, subtitle: String? = nil,
+         service: WitlyContextServiceProtocol, retryDelay: Duration = .seconds(2), onOutcome: @escaping (Outcome) async -> Void = { _ in }) {
         self.roomID = roomID
         self.chatName = chatName
         self.line = line
+        self.isTurningOff = isTurningOff
+        self.subtitle = subtitle
         self.service = service
         self.retryDelay = retryDelay
         self.onOutcome = onOutcome
@@ -74,7 +82,9 @@ final class WitlyKnowsForgetModel: Identifiable {
         guard phase == .checking else { return }
         do {
             // Awaited on its own first: waiting inside the case has crashed optimised builds (AGENTS.md §6).
-            let check = try await whileBusy { try await service.forgetCheck(roomID: roomID, id: line?.memoryID) }
+            let check = try await whileBusy {
+                try await isTurningOff ? service.offCheck(roomID: roomID) : service.forgetCheck(roomID: roomID, id: line?.memoryID)
+            }
             unconfirmed = nil
             phase = .ready(check)
         } catch {
@@ -103,9 +113,15 @@ final class WitlyKnowsForgetModel: Identifiable {
     private func send(_ check: WitlyForgetCheck) async {
         phase = .forgetting(check)
         do {
-            try await whileBusy { try await service.forget(roomID: roomID, id: line?.memoryID, code: check.code) }
-            await end(forgotten(check))
-        } catch let error as AGChatAPIError where error.status == 409 {
+            try await whileBusy {
+                if isTurningOff {
+                    try await service.turnOff(roomID: roomID, code: check.code)
+                } else {
+                    try await service.forget(roomID: roomID, id: line?.memoryID, code: check.code)
+                }
+            }
+            await end(done(check))
+        } catch let error as AGChatAPIError where error.status == 409 && (!isTurningOff || error.code == "changed") {
             // Something else would go now, so the user has to see that first.
             phase = .checking
             await self.check()
@@ -131,9 +147,9 @@ final class WitlyKnowsForgetModel: Identifiable {
         if confirmed == nil, error is CancellationError || (error as? URLError)?.code == .cancelled {
             return
         }
-        if (error as? AGChatAPIError)?.status == 404 {
+        if !isTurningOff, (error as? AGChatAPIError)?.status == 404 {
             // Gone after a Forget that got no answer: that one did it.
-            await end(unconfirmed.map(forgotten) ?? .gone)
+            await end(unconfirmed.map(done) ?? .gone)
             return
         }
         WitlyLog.warning("knows: forgetting failed: \(type(of: error))")
@@ -148,13 +164,13 @@ final class WitlyKnowsForgetModel: Identifiable {
         }
     }
     
-    private func forgotten(_ check: WitlyForgetCheck) -> Outcome {
-        .forgotten(memoryIDs: line?.memoryID.map { Set([$0] + (check.also + check.rewritten).map(\.id)) })
+    private func done(_ check: WitlyForgetCheck) -> Outcome {
+        isTurningOff ? .turnedOff : .forgotten(memoryIDs: line?.memoryID.map { Set([$0] + (check.also + check.rewritten).map(\.id)) })
     }
     
-    /// Whether a Forget that failed this way may have happened: the connection went after sending it, it timed out, or only
+    /// Whether a change that failed this way may have happened: the connection went after sending it, it timed out, or only
     /// a gateway answered.
-    private static func isUnanswered(_ error: Error) -> Bool {
+    static func isUnanswered(_ error: Error) -> Bool {
         switch error {
         case let error as URLError: ![.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(error.code)
         case let error as AGChatAPIError: [-1, 502, 504].contains(error.status)

@@ -21,6 +21,8 @@ final class WitlyKnowsEditor: Identifiable {
         case nothingToAdd
         /// The backend doesn't write drafts, or not for this user.
         case unavailable
+        /// Witly is switched off in the chat.
+        case off
         case outOfCredits
         case offline
         case failed
@@ -104,7 +106,7 @@ final class WitlyKnowsEditor: Identifiable {
     
     /// Witly has no drafts for the user's rules.
     var canGenerate: Bool {
-        note.kind != .instructions
+        note.kind != .instructions && !(note.roomID.map(loader.chatsOff.isOff) ?? false)
     }
     
     var hasDraft: Bool {
@@ -150,6 +152,10 @@ final class WitlyKnowsEditor: Identifiable {
     }
     
     private func problem(for error: Error) -> DraftProblem {
+        if (error as? AGChatAPIError)?.code == "witly_off", let roomID = note.roomID {
+            loader.chatsOff.changed(roomID, isOff: true)
+            return .off
+        }
         if (error as? URLError)?.isWitlyOffline == true {
             return .offline
         }

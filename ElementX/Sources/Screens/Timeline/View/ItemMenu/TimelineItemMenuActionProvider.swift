@@ -20,6 +20,7 @@ struct TimelineItemMenuActionProvider {
     let isMultiSelectEnabled: Bool
     let timelineKind: TimelineKind
     let emojiProvider: EmojiProviderProtocol
+    var witlyIsOff = false // WITLY SEAM (off)
     
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func makeActions() -> TimelineItemMenuActions? {
@@ -41,12 +42,12 @@ struct TimelineItemMenuActionProvider {
         var secondaryActions: [TimelineItemMenuAction] = []
         
         // WITLY SEAM (suggestions)
-        if item.canBeRepliedTo, canCurrentUserSendMessage, !item.isOutgoing, !item.body.isEmpty, timelineKind == .live || timelineKind == .detached {
+        if !witlyIsOff, item.canBeRepliedTo, canCurrentUserSendMessage, !item.isOutgoing, !item.body.isEmpty, timelineKind == .live || timelineKind == .detached {
             actions.append(.suggestReply)
         }
         
         // WITLY SEAM (create)
-        if item is ImageRoomTimelineItem, timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
+        if !witlyIsOff, item is ImageRoomTimelineItem, timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
             actions.append(.makeSomething)
         }
         
