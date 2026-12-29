@@ -870,6 +870,8 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
             return
         }
         
+        WitlyAcceptedDeletion(userID: userSession.clientProxy.userID).forget() // WITLY SEAM (account-deletion)
+        
         // The user will log out, clear any existing notifications and unregister from receving new ones
         UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
         UNUserNotificationCenter.current().removeAllDeliveredNotifications()
