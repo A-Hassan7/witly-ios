@@ -844,11 +844,13 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func logout() async {
+    func logout() async -> Bool { // WITLY SEAM (sign-out): says whether the homeserver confirmed it
         do {
             try await client.logout()
+            return true
         } catch {
             MXLog.error("Failed logging out with error: \(error)")
+            return false
         }
     }
     

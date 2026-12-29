@@ -62,7 +62,7 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
     private var softLogoutCoordinator: SoftLogoutScreenCoordinator?
     // WITLY SEAM: only an explicit customer Log out may revoke the Witly (Supabase) session
     private var witlyLogoutIntent = WitlyLogoutIntentTracker()
-    private let witlyLogoutHandler = WitlyExplicitLogoutHandler(signer: WitlySession())
+    private lazy var witlySignOutCleanup = WitlySignOutCleanup()
     private var appDelegateObserver: AnyCancellable?
     private var userSessionObserver: AnyCancellable?
     private var clientProxyObserver: AnyCancellable?
@@ -82,7 +82,10 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
         let appHooks = AppHooks()
         appHooks.setUp()
         WitlyAppHooks.install(into: appHooks) // WITLY SEAM
-        MainActor.assumeIsolated { _ = WitlySharedCache().clearOnce() } // WITLY SEAM (cache)
+        MainActor.assumeIsolated { // WITLY SEAM (cache)
+            _ = WitlySharedCache().clearOnce()
+            WitlySignOutCleanup.removeFilesOnce()
+        }
         
         // Override colours before we start building any UI components.
         // Xcode 27/Swift 6.4 no longer infers `init` as MainActor-isolated here (WITLY SEAM).
@@ -835,11 +838,16 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
                     stateMachine.processEvent(.clearCache)
                 case .forceLogout:
                     stateMachine.processEvent(.signOut(isSoft: false, disableAppLock: true))
+                case .witlySignOut(let intent): // WITLY SEAM (sign-out)
+                    witlyLogoutIntent.mark(intent)
+                    stateMachine.processEvent(.signOut(isSoft: false, disableAppLock: true))
+                    _ = witlyLogoutIntent.consume()
                 }
             }
             .store(in: &cancellables)
         
         userSessionFlowCoordinator.start()
+        Task { await witlySignOutCleanup.sessionStarted() } // WITLY SEAM (sign-out)
         
         self.userSessionFlowCoordinator = userSessionFlowCoordinator
         
@@ -852,6 +860,7 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
         // Consumed first so a system-initiated logout can never inherit an explicit intent.
         let witlyIntent = witlyLogoutIntent.consume()
         WitlySharedCache().clear() // WITLY SEAM (cache): every way of signing out comes through here
+        WitlyCreationFiles.shared.removeAll()
         
         guard let userSession else {
             fatalError("User session not setup")
@@ -878,8 +887,11 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
         unregisterForRemoteNotifications()
         
         Task {
+            let witlyAccount = WitlyCanonicalAccount(userID: userSession.clientProxy.userID, homeserverURL: userSession.clientProxy.homeserver)
+            let witlyDeviceID = userSession.clientProxy.deviceID
+            
             // First log out from the server
-            await userSession.clientProxy.logout()
+            let isDeviceLoggedOut = await userSession.clientProxy.logout()
             
             // Regardless of the result, clear user data
             userSessionStore.logout(userSession: userSession)
@@ -892,12 +904,16 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
             analyticsService.optOut()
             analyticsService.resetConsentState()
             
-            // WITLY SEAM: after Matrix logout + local teardown; revokes only this device's Supabase session.
-            let witlyOutcome = await witlyLogoutHandler.completeLogout(intent: witlyIntent)
+            // WITLY SEAM: after Matrix logout + local teardown; removes what the account keeps on this phone and
+            // revokes only this device's Supabase session.
+            let witlyOutcome = await witlySignOutCleanup.finish(.init(account: witlyAccount, deviceID: witlyDeviceID,
+                                                                      intent: witlyIntent, isDeviceLoggedOut: isDeviceLoggedOut))
             
             stateMachine.processEvent(.completedSigningOut)
             
-            if let witlyOutcome, !witlyOutcome.isFullyConfirmed {
+            if witlyOutcome.wasSignedOutElsewhere {
+                navigationRootCoordinator.alertInfo = .init(id: .init(), title: UntranslatedL10n.screenWitlySignedOutElsewhere)
+            } else if let signOut = witlyOutcome.signOut, !signOut.isFullyConfirmed {
                 userIndicatorController.submitIndicator(UserIndicator(title: UntranslatedL10n.screenWitlyLogoutUnconfirmedTitle,
                                                                       message: UntranslatedL10n.screenWitlyLogoutUnconfirmedMessage))
             }

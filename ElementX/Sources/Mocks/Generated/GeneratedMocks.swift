@@ -3515,11 +3515,22 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     var logoutCalled: Bool {
         return logoutCallsCount > 0
     }
-    nonisolated(unsafe) var logoutClosure: (() async -> Void)?
 
-    @concurrent func logout() async {
+    private let logoutReturnValueLock = NSLock()
+    private nonisolated(unsafe) var logoutUnderlyingReturnValue: Bool!
+    var logoutReturnValue: Bool! {
+        get { logoutReturnValueLock.withLock { logoutUnderlyingReturnValue } }
+        set { logoutReturnValueLock.withLock { logoutUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var logoutClosure: (() async -> Bool)?
+
+    @concurrent func logout() async -> Bool {
         logoutCallsCountLock.withLock { logoutUnderlyingCallsCount += 1 }
-        await logoutClosure?()
+        if let logoutClosure = logoutClosure {
+            return await logoutClosure()
+        } else {
+            return logoutReturnValue
+        }
     }
     //MARK: - setPusher
 

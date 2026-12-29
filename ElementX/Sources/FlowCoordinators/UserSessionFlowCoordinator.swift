@@ -17,6 +17,8 @@ enum UserSessionFlowCoordinatorAction {
     case clearCache
     /// Logout and disable App Lock without any confirmation. The user forgot their PIN.
     case forceLogout
+    /// WITLY SEAM (sign-out): like `forceLogout`, with the reason.
+    case witlySignOut(WitlyLogoutIntent)
 }
 
 class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
@@ -48,7 +50,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // WITLY SEAM: signs out when the Witly account behind this session was deleted, see PATCHES.md.
     private lazy var witlyDeletedAccountWatcher = WitlyDeletedAccountWatcher { [weak self] in
-        self?.actionsSubject.send(.forceLogout)
+        self?.actionsSubject.send(.witlySignOut($0))
     }
     
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
@@ -416,6 +418,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.forceLogout)
             case .witlyIsDeletingAccount(let isDeleting):
                 witlyIsDeletingAccountSubject.send(isDeleting)
+            case .witlySignOut(let intent):
+                actionsSubject.send(.witlySignOut(intent))
             }
         }
         .store(in: &cancellables)

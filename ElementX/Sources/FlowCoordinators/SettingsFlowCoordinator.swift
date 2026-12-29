@@ -17,6 +17,8 @@ enum SettingsFlowCoordinatorAction {
     case forceLogout
     /// WITLY SEAM (account-deletion): whether an account deletion is under way.
     case witlyIsDeletingAccount(Bool)
+    /// WITLY SEAM (sign-out): like `forceLogout`, with the reason.
+    case witlySignOut(WitlyLogoutIntent)
 }
 
 class SettingsFlowCoordinator: FlowCoordinatorProtocol {
@@ -366,11 +368,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             .sink { [weak self] action in
                 switch action {
                 case .signedOutElsewhere:
-                    // Clears this device's Witly session, then reuses the existing teardown to reach sign-in.
-                    Task { [weak self] in
-                        await session.clear()
-                        self?.actionsSubject.send(.forceLogout)
-                    }
+                    // Reuses the existing teardown to reach sign-in, which also ends this device's Witly session.
+                    self?.actionsSubject.send(.witlySignOut(.signInRefused))
                 }
             }
             .store(in: &cancellables)
@@ -416,7 +415,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     Task { [weak self] in
                         await session.clear()
                         self?.witlyAccountDeletionCoordinator = nil
-                        self?.actionsSubject.send(.forceLogout)
+                        self?.actionsSubject.send(.witlySignOut(.accountDeleted))
                     }
                 case .isDeleting(let isDeleting):
                     self?.actionsSubject.send(.witlyIsDeletingAccount(isDeleting))
