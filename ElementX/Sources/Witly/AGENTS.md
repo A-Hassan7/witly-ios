@@ -32,6 +32,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Ask/` | Ask Witly (§7.6): `WitlyAssistant` (session-wide conversations, creations and credits), `WitlyAssistantNavigator` (the ways into the app and back), `WitlyAskConversation`, `WitlyAskService`, `WitlyAskSourceLoader`, `WitlyAskWeb` (web sources, pictures and safe links), `WitlyAskThumbnails`, `WitlyAskArea` (the general area), `WitlyAskHistory` (past conversations), `WitlyCredits`, `View/`. |
 | `Create/` | Images and videos (§7.7): `WitlyCreationStore`, `WitlyCreationDraft`, `WitlyCreationService`, `WitlyCreationMedia` (the "Made with AI" mark), `View/`. |
 | `Knows/` | What Witly knows (§7.8): `WitlyKnowsLock`, `WitlyKnowsFlowCoordinator` (the way in, with `WitlyKnows`), `WitlyKnowsLoader`, `WitlyKnowsTopics` (topics, and which widgets a page shows), `WitlyKnowsEditor` (the user's own texts and drafts), `WitlyContextService` (`/context`), `WitlyKnowsDirectory` (names, pictures and people), `WitlyKnowsTrace` ("Why these replies?"), `WitlyKnowsSeen` (what is new), `WitlyKnowsForgetModel` (Forget, and the check before Off), `WitlyChatsOff` and `WitlyChatSwitch` (Off per chat), `View/`. |
+| `Klipy/` | Popular memes and GIFs (§7.9): `WitlyKlipyClient` (search, trending, "shared", "report"), `WitlyKlipyModels`. |
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
 | `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
@@ -189,6 +190,20 @@ Reads and saves `/context/notes`, reads `/context/brief` and `/context/summary`,
   - *Ask Witly* (`context/ask.py`): also `about_me` and the summary, but only some sections of the brief (`askSections`). Other chats show when a reference comes from them ("From your chat with …"). It can read more chats than it refers to, and the backend doesn't say which. The icon shows only in a chat, on an answer with references that isn't from the history.
   - It loads what is known *now*. The backend doesn't keep what a reply was made from, so something changed since then shows as it is now. After a change on a page it loads again (`WitlyKnowsLoader.changeCount`), as the list does.
 - **New** (`WitlyKnowsSeen`): a line is new when its `last_seen` is later than the newest one that was on the page the last time, not later than that visit: briefs are written some time after the messages. Global account data `witly.knows_seen`, `{"seen": {"<room ID>" or "you": <epoch ms>}}`, dates only. A page that was never opened is all new. A dot leads from the page through its topics to the new lines. The dot in a chat's info loads the brief outside the lock, keeps only whether there is something new, and never shows on an error.
+
+### 7.9 Popular memes and GIFs (`Klipy/`)
+
+`WitlyKlipyClient` asks [KLIPY](https://docs.klipy.com/) from the phone: `search`, `trending`, `shared` and `report`. **Nothing uses it yet.** The
+screens to come share one per signed-in user, not one each. What KLIPY gets, and its rules: `docs/witly/gifs.md` in AGChat.
+
+- **The key** comes from our server (`GET /klipy`), once per start and again when KLIPY refuses it (a `404`). It stays in memory. The session has no
+  cache and no cookies.
+- **It throws one of three `WitlyKlipyError`s:** `.unavailable` (switched off, or the key was refused and our server has no other: KLIPY isn't asked
+  again until the next start, so hide everything that needs it), `.limitReached` and `.failed` (worth another try). Nothing found is an empty page.
+- **Never log a KLIPY address, a search word or an error from `URLSession`:** the address holds the key and the words, and the error holds the
+  address. The log says only `klipy: 200 for gifs/search`.
+- **Every call has the filter our server gave.** Without one KLIPY isn't asked. `customer_id` is never sent, and advertisements are left out.
+- **For the screens:** the search field says "Search KLIPY", results keep their order, and pictures load from KLIPY's own addresses, unchanged.
 
 ## 8. Bridge-ghost crypto/verification noise suppression (`Element/Witly{BridgeIdentity,EncryptionAuthenticity,VerificationState}.swift`)
 
