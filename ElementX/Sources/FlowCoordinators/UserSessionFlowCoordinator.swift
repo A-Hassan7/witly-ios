@@ -619,7 +619,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Logout
     
-    private func runLogoutFlow() async {
+    func runLogoutFlow() async { // WITLY SEAM (own-devices): not private, for the tests
         let secureBackupController = userSession.clientProxy.secureBackupController
         
         guard case let .success(isLastDevice) = await userSession.clientProxy.isOnlyDeviceLeft() else {

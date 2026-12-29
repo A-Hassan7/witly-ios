@@ -61,6 +61,8 @@ protocol AppLockServiceProtocol: AnyObject {
     
     /// Whether the user has unlocked the app since it was last in the background. False while it isn't locked at all.
     var witlyIsUnlockedPublisher: CurrentValuePublisher<Bool, Never> { get } // WITLY SEAM (knows)
+    /// What "Forgot PIN?" asks before it logs out.
+    var witlyLogoutCheck: WitlyLogoutCheck { get } // WITLY SEAM (own-devices)
     
     /// The type of biometric authentication supported by the device.
     var biometryType: LABiometryType { get }
@@ -120,6 +122,7 @@ extension AppLockServiceMock {
         mock.biometryType = biometryType
         mock.biometricUnlockEnabled = biometryType != .none
         mock.witlyIsUnlockedPublisher = CurrentValueSubject(false).asCurrentValuePublisher() // WITLY SEAM (knows)
+        mock.witlyLogoutCheck = WitlyLogoutCheck() // WITLY SEAM (own-devices)
         mock.unlockWithClosure = { $0 == pinCode }
         return mock
     }

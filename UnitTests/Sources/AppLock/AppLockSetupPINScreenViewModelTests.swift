@@ -122,6 +122,9 @@ final class AppLockSetupPINScreenViewModelTests {
     @Test
     func forgotPIN() async throws {
         setup(mode: .unlock)
+        let otherDevice = ClientProxyMock(.init(userID: "@user:one.example.com"))
+        otherDevice.isOnlyDeviceLeftReturnValue = .success(false)
+        appLockService.witlyLogoutCheck.clientProxy = otherDevice
         
         // Given the screen in unlock mode.
         #expect(context.alertInfo == nil, "There shouldn't be an alert to begin with.")
