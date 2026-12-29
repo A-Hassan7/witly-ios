@@ -7,6 +7,7 @@ import Combine
 @testable import ElementX
 import Foundation
 import Testing
+import UIKit
 
 /// Invented codes in Keychain services of their own; the confirming itself is a stand-in for the homeserver.
 @MainActor
@@ -18,6 +19,8 @@ final class WitlySavedRecoveryCodeTests {
     
     /// The code the homeserver accepts, and what was tried.
     private var rightCode: String? = "right-code"
+    private let lockedCodes = LockableCodeStore()
+    private let notificationCenter = NotificationCenter()
     private var tried = [String]()
     
     deinit {
@@ -87,6 +90,33 @@ final class WitlySavedRecoveryCodeTests {
         _ = try staged.stagePassphraseIfNeeded("right-code", for: account, deviceID: "OLD")
         #expect(await savedCode().confirmDevice() == .notSaved)
         #expect(tried.isEmpty)
+    }
+    
+    @Test
+    func aCodeThatCannotBeReadIsNotTakenForNoCode() async throws {
+        lockedCodes.code = .init(rawValue: "right-code")
+        lockedCodes.isLocked = true
+        let savedCode = savedCode(codes: lockedCodes)
+        #expect(await savedCode.confirmDevice() == .unreadable)
+        #expect(tried.isEmpty)
+        
+        // Another code that can be read still gets its chance.
+        try stage("right-code", for: account, deviceID: "OLD")
+        #expect(await savedCode.confirmDevice() == .confirmed)
+    }
+    
+    @Test
+    func onlyACodeThatWasNotTriedCountsAsNew() async throws {
+        let savedCode = savedCode()
+        #expect(!savedCode.hasUntriedCode)
+        
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        #expect(savedCode.hasUntriedCode)
+        #expect(await savedCode.confirmDevice() == .failed)
+        #expect(!savedCode.hasUntriedCode)
+        
+        try stage("right-code", for: account, deviceID: "OLD")
+        #expect(savedCode.hasUntriedCode)
     }
     
     // MARK: The page
@@ -170,21 +200,182 @@ final class WitlySavedRecoveryCodeTests {
         try await deferred.fulfill()
     }
     
+    @Test
+    func thePageTriesACodeAgainThatCouldNotBeReadOnTheLockedPhone() async throws {
+        lockedCodes.code = .init(rawValue: "right-code")
+        lockedCodes.isLocked = true
+        let (viewModel, security) = makeViewModel(codes: lockedCodes)
+        let context = viewModel.context
+        
+        let failed = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .failed }
+        security.send(.init(verificationState: .unverified, recoveryState: .incomplete))
+        try await failed.fulfill()
+        #expect(tried.isEmpty)
+        
+        lockedCodes.isLocked = false
+        let trying = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .trying }
+        becomeActive()
+        try await trying.fulfill()
+        try await waitUntil { self.tried == ["right-code"] }
+    }
+    
+    @Test
+    func anUnreadablePhoneThatTurnsOutToHoldNoCodeGoesBackToTheUsualPage() async throws {
+        lockedCodes.isLocked = true
+        let (viewModel, security) = makeViewModel(codes: lockedCodes)
+        let context = viewModel.context
+        
+        let failed = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .failed }
+        security.send(.init(verificationState: .unverified, recoveryState: .incomplete))
+        try await failed.fulfill()
+        
+        lockedCodes.isLocked = false
+        let notSaved = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .notSaved }
+        becomeActive()
+        try await notSaved.fulfill()
+    }
+    
+    @Test
+    func thePageTriesACodeThatArrivesLater() async throws {
+        let (viewModel, security) = makeViewModel()
+        let context = viewModel.context
+        
+        let notSaved = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .notSaved }
+        security.send(.init(verificationState: .unverified, recoveryState: .incomplete))
+        try await notSaved.fulfill()
+        
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        let failed = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .failed }
+        becomeActive()
+        try await failed.fulfill()
+        #expect(tried == ["old-code"])
+        
+        // Coming back to the app doesn't repeat a code that failed.
+        becomeActive()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(tried == ["old-code"])
+        #expect(context.viewState.witlySavedCode == .failed)
+    }
+    
+    // MARK: A confirmation that was cut off
+    
+    @Test
+    func aConfirmedDeviceWithoutTheBackupKeyIsFinished() async throws {
+        try codes.saveCode(.init(rawValue: "right-code"), for: account)
+        let (recovery, security, _) = makeUnfinishedRecovery()
+        for state in [SessionSecurityState(verificationState: .unverified, recoveryState: .incomplete),
+                      .init(verificationState: .verified, recoveryState: .enabled),
+                      .init(verificationState: .verified, recoveryState: .disabled)] {
+            security.send(state)
+            try await Task.sleep(for: .milliseconds(30))
+            #expect(tried.isEmpty)
+        }
+        
+        security.send(.init(verificationState: .verified, recoveryState: .incomplete))
+        try await waitUntil { self.tried == ["right-code"] }
+        withExtendedLifetime(recovery) { }
+    }
+    
+    @Test
+    func aConfirmationThatFinishesByItselfIsLeftAlone() async throws {
+        try codes.saveCode(.init(rawValue: "right-code"), for: account)
+        let (recovery, security, _) = makeUnfinishedRecovery(delay: .milliseconds(100))
+        security.send(.init(verificationState: .verified, recoveryState: .incomplete))
+        try await Task.sleep(for: .milliseconds(20))
+        security.send(.init(verificationState: .verified, recoveryState: .enabled))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(tried.isEmpty)
+        withExtendedLifetime(recovery) { }
+    }
+    
+    @Test
+    func itWaitsForTheHomeserver() async throws {
+        try codes.saveCode(.init(rawValue: "right-code"), for: account)
+        let (recovery, security, reachability) = makeUnfinishedRecovery()
+        reachability.send(.unreachable)
+        security.send(.init(verificationState: .verified, recoveryState: .incomplete))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(tried.isEmpty)
+        
+        reachability.send(.reachable)
+        try await waitUntil { self.tried == ["right-code"] }
+        withExtendedLifetime(recovery) { }
+    }
+    
+    @Test
+    func aCodeThatNeverWorksIsNotTriedForever() async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        let (recovery, security, _) = makeUnfinishedRecovery(delay: .milliseconds(1))
+        security.send(.init(verificationState: .verified, recoveryState: .incomplete))
+        try await waitUntil { self.tried.count == 5 }
+        becomeActive()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(tried.count == 5)
+        withExtendedLifetime(recovery) { }
+    }
+    
+    @Test
+    func aCodeThatIsMissingIsLookedForWhenTheAppBecomesActive() async throws {
+        let (recovery, security, _) = makeUnfinishedRecovery()
+        security.send(.init(verificationState: .verified, recoveryState: .incomplete))
+        try await Task.sleep(for: .milliseconds(50))
+        try codes.saveCode(.init(rawValue: "right-code"), for: account)
+        becomeActive()
+        try await waitUntil { self.tried == ["right-code"] }
+        withExtendedLifetime(recovery) { }
+    }
+    
     // MARK: - Private
+    
+    /// Stands for the keychain, which can't be read while the phone is locked.
+    private final nonisolated class LockableCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendable {
+        var code: WitlyRecoveryCode?
+        var isLocked = false
+        
+        func loadCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? {
+            guard !isLocked else { throw WitlyRecoveryCodeStoreError.readFailed }
+            return code
+        }
+        
+        func saveCode(_ code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) throws {
+            self.code = code
+        }
+    }
+    
+    private func becomeActive() {
+        notificationCenter.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<500 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+    
+    private func makeUnfinishedRecovery(delay: Duration = .milliseconds(10))
+        -> (WitlyUnfinishedRecovery, CurrentValueSubject<SessionSecurityState, Never>, CurrentValueSubject<HomeserverReachability, Never>) {
+        let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unknown, recoveryState: .unknown))
+        let reachability = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
+        return (WitlyUnfinishedRecovery(savedCode: savedCode(), securityState: security.asCurrentValuePublisher(),
+                                        reachability: reachability.asCurrentValuePublisher(),
+                                        notificationCenter: notificationCenter, delay: delay),
+                security, reachability)
+    }
     
     private func stage(_ passphrase: String, for account: WitlyCanonicalAccount, deviceID: String) throws {
         _ = try staged.stagePassphraseIfNeeded(passphrase, for: account, deviceID: deviceID)
         _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
     }
     
-    private func savedCode(confirm: ((WitlyRecoveryCode) async -> Bool)? = nil) -> WitlySavedRecoveryCode {
-        WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged, confirm: confirm ?? { [unowned self] code in
+    private func savedCode(codes: WitlyRecoveryCodeStoring? = nil, confirm: ((WitlyRecoveryCode) async -> Bool)? = nil) -> WitlySavedRecoveryCode {
+        WitlySavedRecoveryCode(account: account, recoveryCodes: codes ?? self.codes, stagedPassphrases: staged, confirm: confirm ?? { [unowned self] code in
             tried.append(code.rawValue)
             return code.rawValue == rightCode
         })
     }
     
-    private func makeViewModel(timeout: Duration = .seconds(30), confirm: ((WitlyRecoveryCode) async -> Bool)? = nil)
+    private func makeViewModel(codes: WitlyRecoveryCodeStoring? = nil, timeout: Duration = .seconds(30), confirm: ((WitlyRecoveryCode) async -> Bool)? = nil)
         -> (IdentityConfirmationScreenViewModel, CurrentValueSubject<SessionSecurityState, Never>) {
         let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .unknown))
         let clientProxy = ClientProxyMock(.init())
@@ -193,7 +384,8 @@ final class WitlySavedRecoveryCodeTests {
         userSession.sessionSecurityStatePublisher = security.asCurrentValuePublisher()
         return (IdentityConfirmationScreenViewModel(userSession: userSession, appSettings: .volatile(),
                                                     userIndicatorController: UserIndicatorControllerMock(),
-                                                    witlySavedCode: savedCode(confirm: confirm), witlySavedCodeTimeout: timeout),
+                                                    witlySavedCode: savedCode(codes: codes, confirm: confirm), witlySavedCodeTimeout: timeout,
+                                                    witlyNotificationCenter: notificationCenter),
                 security)
     }
 }

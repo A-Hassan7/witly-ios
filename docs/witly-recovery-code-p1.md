@@ -24,7 +24,10 @@ It calls the SDK's `recover`, which checks the key against the homeserver, impor
 |---|---|
 | It worked | The page loads for a moment and the app goes on |
 | Wrong or outdated code, a homeserver that can't be reached, or no result in 30 seconds | The page says that the saved code didn't work and offers "Try the saved code again", next to the usual ways |
-| No saved code, or it can't be read | The page as in Element |
+| A code can't be read now, as on a locked phone | The same, and the page tries by itself when the app becomes active |
+| No saved code | The page as in Element. One that iCloud Keychain brings later is tried when the app becomes active |
+
+`recover` signs the device first and stores the key of the message backup last. If the app is closed or goes offline in between, the session is verified but its recovery is incomplete, and the page never opens again. `WitlyUnfinishedRecovery` then tries the same codes for as long as the session lives: 10 seconds after it sees that state, so that a confirmation under way can finish by itself, and only while the homeserver can be reached. After a failure it waits longer each time and stops after five. Until it worked, Element's banner "Your key storage is out of sync" stays as the other way on.
 
 The recovery code syncs through iCloud Keychain, so this also confirms another iPhone of the user that has it. A code replaced elsewhere stays as it is: the store never overwrites one.
 
@@ -36,4 +39,5 @@ The recovery code syncs through iCloud Keychain, so this also confirms another i
 - Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A normal launch has no permission to generate a new recovery credential.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On the original verified iPhone, open Encryption settings, tap “Show Witly recovery code,” authenticate and check the app refuses to show an offline or outdated code, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
+- Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
 - Confirm subsequent devices cannot generate or replace a code. Verifying iCloud sync and restoring historical chats on a second device are separate tests.

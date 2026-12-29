@@ -520,6 +520,23 @@ final class WitlySignOutCleanupTests {
     }
     
     @Test
+    func aLogoutKeepsThePassphrasesOfEarlierSignIns() async throws {
+        let cleanup = try await signedIn()
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        _ = try staged.stagePassphraseIfNeeded("earlier-code", for: account, deviceID: "instearlier")
+        _ = try staged.claimAttemptedMarker(for: account, deviceID: "instearlier")
+        
+        _ = await cleanup.finish(departure(.explicitCustomerRequest))
+        
+        // This sign-in's own one is saved as the recovery code, so only that goes.
+        #expect(try staged.deviceIDs(for: account) == ["instearlier"])
+        #expect(try staged.stagedPassphrase(for: account, deviceID: "instearlier") == "earlier-code")
+        #expect(try staged.hasAttemptedMarker(for: account, deviceID: "instearlier"))
+        _ = await cleanup.finish(departure(.accountDeleted))
+        #expect(try staged.deviceIDs(for: account).isEmpty)
+    }
+    
+    @Test
     func aPassphraseThatDiffersFromTheSavedCodeStays() async throws {
         let cleanup = try await signedIn(savesCode: false)
         try codes.saveCode(.init(rawValue: "another-code"), for: account)

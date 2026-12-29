@@ -11,10 +11,12 @@ import Foundation
 /// Codes are only read for the user ID and homeserver that are signed in, and the homeserver's own key check then
 /// decides whether one is right. Nothing is written, replaced or removed here, and no code is shown or logged.
 @MainActor
-struct WitlySavedRecoveryCode {
+final class WitlySavedRecoveryCode {
     enum Outcome {
         /// This phone holds no code of this account.
         case notSaved
+        /// The keychain can't be read now, as on a locked phone, and nothing else worked.
+        case unreadable
         /// The verification state of the session follows.
         case confirmed
         /// Wrong, replaced elsewhere, or the homeserver can't be reached.
@@ -22,34 +24,57 @@ struct WitlySavedRecoveryCode {
     }
     
     let account: WitlyCanonicalAccount
-    var recoveryCodes = WitlyRecoveryCodeStore()
-    var stagedPassphrases = WitlyRecoveryPassphraseStagingStore()
-    let confirm: (WitlyRecoveryCode) async -> Bool
+    private let recoveryCodes: WitlyRecoveryCodeStoring
+    private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
+    private let confirm: (WitlyRecoveryCode) async -> Bool
+    /// Only tells a code that wasn't tried yet from the others.
+    private var triedHashes = Set<Int>()
+    
+    init(account: WitlyCanonicalAccount,
+         recoveryCodes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
+         stagedPassphrases: WitlyRecoveryPassphraseStagingStore = .init(),
+         confirm: @escaping (WitlyRecoveryCode) async -> Bool) {
+        self.account = account
+        self.recoveryCodes = recoveryCodes
+        self.stagedPassphrases = stagedPassphrases
+        self.confirm = confirm
+    }
+    
+    /// Whether the phone holds a code that wasn't tried yet, such as one that iCloud Keychain brought meanwhile.
+    var hasUntriedCode: Bool {
+        savedCodes().codes.contains { !triedHashes.contains($0.rawValue.hashValue) }
+    }
     
     func confirmDevice() async -> Outcome {
-        let codes = savedCodes()
-        guard !codes.isEmpty else { return .notSaved }
+        let (codes, isUnreadable) = savedCodes()
         
         for code in codes {
+            triedHashes.insert(code.rawValue.hashValue)
             if await confirm(code) {
                 WitlyLog.info("Confirmed this device with a saved recovery code")
                 return .confirmed
             }
         }
+        if isUnreadable {
+            return .unreadable
+        }
+        guard !codes.isEmpty else { return .notSaved }
         WitlyLog.warning("None of the \(codes.count) saved recovery codes confirmed this device")
         return .failed
     }
     
     /// The recovery code, then the passphrases that were kept because they may be the only key (`WitlySignOutCleanup`).
     /// Those are stored under the device that made them. One that was never used opens nothing.
-    private func savedCodes() -> [WitlyRecoveryCode] {
+    private func savedCodes() -> (codes: [WitlyRecoveryCode], isUnreadable: Bool) {
         var codes = [WitlyRecoveryCode]()
+        var isUnreadable = false
         do {
             if let code = try recoveryCodes.loadCode(for: account) {
                 codes.append(code)
             }
         } catch {
             WitlyLog.error("Failed reading the saved recovery code")
+            isUnreadable = true
         }
         do {
             for deviceID in try stagedPassphrases.deviceIDs(for: account) where try stagedPassphrases.hasAttemptedMarker(for: account, deviceID: deviceID) {
@@ -59,17 +84,19 @@ struct WitlySavedRecoveryCode {
             }
         } catch {
             WitlyLog.error("Failed reading the staged recovery passphrases")
+            isUnreadable = true
         }
-        return codes.reduce(into: []) { unique, code in
+        let unique = codes.reduce(into: [WitlyRecoveryCode]()) { unique, code in
             if !code.rawValue.isEmpty, !unique.contains(code) {
                 unique.append(code)
             }
         }
+        return (unique, isUnreadable)
     }
 }
 
 extension WitlySavedRecoveryCode {
-    init?(clientProxy: ClientProxyProtocol) {
+    convenience init?(clientProxy: ClientProxyProtocol) {
         guard !clientProxy.userID.isEmpty, !clientProxy.homeserver.isEmpty,
               let controller = clientProxy.secureBackupController as? SecureBackupController else { return nil }
         self.init(account: WitlyCanonicalAccount(userID: clientProxy.userID, homeserverURL: clientProxy.homeserver)) {

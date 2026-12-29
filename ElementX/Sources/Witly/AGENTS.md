@@ -292,6 +292,11 @@ A new sign-in is a new device, which can't read older encrypted messages until i
 does that by itself with the recovery code this phone still holds for the account, or a staged passphrase that was kept
 (§12). It runs on Element's page "Confirm your digital identity" (seam #63), once each time the page opens. If it fails,
 the page says so and offers to try again next to the usual ways. Without a saved code the page is as in Element.
+Whenever the app becomes active it looks again for a code that couldn't be read or that iCloud Keychain brought since.
+
+Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
+between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as
+long as a session lives: verified, but recovery incomplete.
 
 ## 11. Build / test commands (inherited from root `AGENTS.md`)
 
