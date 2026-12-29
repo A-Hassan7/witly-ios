@@ -1,0 +1,551 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
+import Synchronization
+import Testing
+
+/// The homeserver and the SDK are stand-ins, the keychain is real, and every name and code is invented.
+@MainActor
+final class WitlyFirstDeviceRecoveryTests {
+    private let server = Server()
+    private let id = UUID().uuidString
+    private let codes: WitlyRecoveryCodeStore
+    private let stores: WitlyFirstDeviceRecovery.Stores
+    private let session: Session
+    private let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .disabled))
+    private let reachability = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
+    
+    init() {
+        codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
+        stores = .init(passphrases: .init(service: "tests.\(id).staged"), pending: .init(service: "tests.\(id).pending"),
+                       codes: codes, probe: server, ownKeys: .init(send: server.answer))
+        session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@\(id.lowercased()):one.example.com", deviceId: "FIRST",
+                          homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+        server.state.withLock { [userID = session.userId] in $0.userID = userID }
+    }
+    
+    deinit {
+        let account = WitlyCanonicalAccount(userID: session.userId, homeserverURL: session.homeserverUrl)
+        codes.removeCode(for: account)
+        try? stores.passphrases.clear(for: account, deviceID: session.deviceId)
+        stores.pending.clearStoragePending(for: session.userId, deviceID: session.deviceId)
+    }
+    
+    // MARK: A slow sign-up
+    
+    @Test
+    func aDeviceThatIsVerifiedLateGetsItsCodeWithoutARestart() async throws {
+        await signUp()
+        #expect(server.enableCalls == 0)
+        #expect(recovery().isUnfinished)
+        
+        let setup = openApp()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.enableCalls == 0)
+        
+        becomeVerified()
+        try await waitUntil { try self.savedCode() != nil }
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aDeviceThatIsVerifiedAfterTheAppWasClosedGetsItsCode() async throws {
+        await signUp()
+        // Closed before anything was verified, and once more after the next start.
+        _ = openApp()
+        
+        becomeVerified()
+        let setup = openApp()
+        try await waitUntil { try self.savedCode() != nil }
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        withExtendedLifetime(setup) { }
+        
+        // The next starts have nothing to do.
+        let next = openApp()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.enableCalls == 1)
+        #expect(server.recoverCalls == 0)
+        withExtendedLifetime(next) { }
+    }
+    
+    @Test
+    func aDeviceThatIsVerifiedInTimeIsSetUpAtTheSignUp() async throws {
+        becomeVerified()
+        await signUp()
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        #expect(!recovery().isUnfinished)
+    }
+    
+    // MARK: Who may set it up
+    
+    @Test(arguments: [RecoveryState.disabled, .incomplete, .enabled])
+    func existingRecoveryStaysAsItIs(state: RecoveryState) async throws {
+        server.state.withLock {
+            $0.remote = .present
+            $0.recovery = state
+        }
+        await signUp()
+        #expect(recovery().isUnfinished)
+        
+        becomeVerified()
+        let setup = openApp()
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(server.enableCalls == 0)
+        #expect(server.recoverCalls == 0)
+        #expect(try savedCode() == nil)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aLaterDeviceNeverSetsRecoveryUp() async throws {
+        becomeVerified()
+        await signUp(isFirstInstall: false)
+        #expect(!recovery().isUnfinished)
+        
+        let setup = openApp()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 0)
+        withExtendedLifetime(setup) { }
+    }
+    
+    // MARK: The SDK's own message backup
+    
+    @Test
+    func theSetUpWaitsForTheBackupThatTheSDKMakes() async throws {
+        server.state.withLock { $0.isBackupHeld = true }
+        await signUp()
+        becomeVerified()
+        await signUp()
+        #expect(server.enableCalls == 0, "The sign-up doesn't wait for it longer than for the device.")
+        
+        let setup = openApp()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.enableCalls == 0)
+        
+        server.state.withLock { $0.backup = .enabled }
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aRefusalBeforeAnythingWasMadeLeavesNothingBehind() async throws {
+        server.state.withLock {
+            $0.isBackupHeld = true
+            $0.isWaitCutShort = true
+        }
+        await signUp()
+        becomeVerified()
+        
+        let recovery = recovery()
+        #expect(await !recovery.attempt())
+        #expect(server.enableCalls == 1)
+        #expect(try !stores.passphrases.hasAttemptedMarker(for: recovery.account, deviceID: session.deviceId))
+        #expect(!stores.pending.isStoragePending(for: session.userId, deviceID: session.deviceId))
+        #expect(recovery.isUnfinished)
+        
+        server.state.withLock { $0.backup = .enabled }
+        #expect(await self.recovery().attempt())
+        #expect(!recovery.isUnfinished)
+        #expect(try savedCode() == server.passphrase)
+        #expect(Set(server.triedPassphrases).count == 1)
+    }
+    
+    // MARK: Going on
+    
+    @Test
+    func aSetUpThatWasCutOffBeforeItsLastRequestGoesOnWithTheSameCode() async throws {
+        becomeVerified()
+        server.state.withLock { $0.isCutOff = true }
+        await signUp()
+        #expect(server.enableCalls == 1)
+        #expect(recovery().isUnfinished)
+        
+        // Every later start fails until the homeserver answers again.
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 2)
+        
+        server.state.withLock { $0.isCutOff = false }
+        let setup = openApp()
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.triedPassphrases.count == 3)
+        #expect(Set(server.triedPassphrases).count == 1)
+        #expect(server.recoverCalls == 0)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aCutOffSetUpNeverReplacesRecoveryThatWasMadeMeanwhile() async throws {
+        becomeVerified()
+        server.state.withLock { $0.isCutOff = true }
+        await signUp()
+        
+        server.state.withLock {
+            $0.isCutOff = false
+            $0.remote = .present
+            $0.recovery = .incomplete
+            $0.passphrase = "made-elsewhere"
+        }
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == nil)
+    }
+    
+    /// The homeserver says the same about the default key as before: there is none.
+    @Test(arguments: [true, false], [true, false])
+    func anotherPhoneThatResetOrSwitchedRecoveryOffMeanwhileStopsIt(isReset: Bool, isStarted: Bool) async throws {
+        if isStarted {
+            becomeVerified()
+            server.state.withLock { $0.isCutOff = true }
+        }
+        await signUp()
+        #expect(recovery().isUnfinished)
+        let enableCalls = server.enableCalls
+        
+        // This phone was closed, so it still believes that it is verified and has a backup.
+        becomeVerified()
+        server.state.withLock {
+            $0.isCutOff = false
+            if isReset {
+                $0.masterKey = "made-elsewhere"
+            }
+            $0.backupDevice = isReset ? "SECOND" : nil
+        }
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == enableCalls)
+        #expect(server.passphrase == nil)
+        #expect(try savedCode() == nil)
+    }
+    
+    /// It has deleted the backup and thrown the identity's keys away, but the homeserver still has the old identity.
+    @Test
+    func aResetThatWasNotFinishedOnThisPhoneStopsIt() async throws {
+        await signUp()
+        becomeVerified()
+        server.state.withLock { $0.isBackupSignedByIdentity = false }
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 0)
+        #expect(try savedCode() == nil)
+    }
+    
+    @Test
+    func aBackupThatTheSDKCouldNotMakeIsMadeFirst() async throws {
+        await signUp()
+        server.state.withLock { $0.isVerified = true }
+        #expect(await recovery().attempt())
+        #expect(server.state.withLock { $0.backup } == .enabled)
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == server.passphrase)
+    }
+    
+    @Test(arguments: [(RecoveryError.BackupExistsOnServer, "a message backup exists already"),
+                      (.SecretStorage(errorMessage: "invented-secret"), "secret storage"),
+                      (.Client(source: .MatrixApi(kind: .unknown, code: "M_UNKNOWN", msg: "invented-secret", details: "invented-secret")),
+                       "the homeserver answered M_UNKNOWN"),
+                      (.Client(source: .Generic(msg: "invented-secret", details: nil)), "no usable answer from the homeserver")])
+    func theLogOnlyGetsTheKindOfAnError(error: RecoveryError, kind: String) {
+        #expect(WitlyFirstDeviceRecovery.kind(of: error) == kind)
+    }
+    
+    @Test
+    func aSetUpThatWasCutOffIsFinishedWithTheSameCode() async throws {
+        becomeVerified()
+        server.state.withLock { $0.isBackupSlow = true }
+        await signUp()
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == nil)
+        #expect(recovery().isUnfinished)
+        
+        server.state.withLock { $0.isBackupSlow = false }
+        let setup = openApp()
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        #expect(server.recoverCalls == 1)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aHomeserverThatDoesNotAnswerIsAskedAgain() async throws {
+        server.state.withLock { $0.remote = .indeterminate }
+        await signUp()
+        becomeVerified()
+        reachability.send(.unreachable)
+        let setup = openApp()
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.probeCalls == 0)
+        
+        reachability.send(.reachable)
+        try await waitUntil { self.server.probeCalls >= 1 }
+        #expect(server.enableCalls == 0)
+        #expect(recovery().isUnfinished)
+        
+        server.state.withLock { $0.remote = .absent }
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(server.enableCalls == 1)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func itStopsAfterFiveTriesUntilTheNextStart() async throws {
+        server.state.withLock { $0.remote = .indeterminate }
+        await signUp()
+        becomeVerified()
+        let setup = openApp(delay: .milliseconds(1))
+        try await waitUntil { self.server.probeCalls == 5 }
+        security.send(security.value)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.probeCalls == 5)
+        #expect(recovery().isUnfinished)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aSignOutForgetsIt() async throws {
+        await signUp()
+        try stores.passphrases.clear(for: recovery().account, deviceID: session.deviceId)
+        #expect(!recovery().isUnfinished)
+    }
+    
+    // MARK: Two at a time
+    
+    @Test
+    func theUserCannotMakeAKeyMeanwhile() async {
+        let controller = SecureBackupController(encryption: server.encryption())
+        var states = [SecureBackupRecoveryState]()
+        let cancellable = controller.recoveryState.sink { states.append($0) }
+        
+        let isDone = await controller.witlySetUpRecovery {
+            guard case .failure = await controller.generateRecoveryKey(withPassphrase: nil) else {
+                Issue.record("A second key was made")
+                return false
+            }
+            return await !controller.witlySetUpRecovery { true }
+        }
+        #expect(isDone)
+        #expect(server.enableCalls == 0)
+        #expect(states.last == .disabled, "The banner is told to look again.")
+        
+        guard case .success = await controller.generateRecoveryKey(withPassphrase: nil) else {
+            Issue.record("It has to work again afterwards")
+            return
+        }
+        cancellable.cancel()
+    }
+    
+    @Test
+    func theSavedCodeIsNotTriedMeanwhile() async throws {
+        try codes.saveCode(.init(rawValue: "invented-code"), for: recovery().account)
+        var isSettingUp = true
+        var tries = 0
+        let savedCode = WitlySavedRecoveryCode(account: recovery().account, recoveryCodes: codes, stagedPassphrases: stores.passphrases) { _ in
+            tries += 1
+            return true
+        }
+        let unfinished = WitlyUnfinishedRecovery(savedCode: savedCode, isSettingUp: { isSettingUp },
+                                                 securityState: security.asCurrentValuePublisher(),
+                                                 reachability: reachability.asCurrentValuePublisher(), delay: .milliseconds(1))
+        security.send(.init(verificationState: .verified, recoveryState: .incomplete))
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(tries == 0)
+        
+        isSettingUp = false
+        security.send(security.value)
+        try await waitUntil { tries == 1 }
+        withExtendedLifetime(unfinished) { }
+    }
+    
+    // MARK: - Private
+    
+    /// The account's homeserver, and what the SDK makes of it.
+    private final nonisolated class Server: WitlyMatrix4SDefaultKeyProbing, Sendable {
+        struct State {
+            var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
+            var recovery = RecoveryState.disabled
+            var userID = ""
+            var isVerified = false
+            var masterKey = "mine"
+            var backupDevice: String? = "FIRST"
+            var isBackupSignedByIdentity = true
+            var backup = BackupState.unknown
+            /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
+            var isBackupHeld = false
+            var isWaitCutShort = false
+            var isBackupSlow = false
+            var isCutOff = false
+            var triedPassphrases = [String]()
+            var passphrase: String?
+            var enableCalls = 0
+            var recoverCalls = 0
+            var probeCalls = 0
+        }
+        
+        let state = Mutex(State())
+        
+        var passphrase: String? {
+            state.withLock { $0.passphrase }
+        }
+        
+        var triedPassphrases: [String] {
+            state.withLock { $0.triedPassphrases }
+        }
+        
+        var enableCalls: Int {
+            state.withLock { $0.enableCalls }
+        }
+        
+        var recoverCalls: Int {
+            state.withLock { $0.recoverCalls }
+        }
+        
+        var probeCalls: Int {
+            state.withLock { $0.probeCalls }
+        }
+        
+        func fetchDefaultKeyRemoteState(homeserverURL: String, userID: String, accessToken: String) async -> WitlyMatrix4SDefaultKeyRemoteState {
+            state.withLock {
+                $0.probeCalls += 1
+                return $0.remote
+            }
+        }
+        
+        func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
+            let url = try #require(request.url)
+            let (status, body) = state.withLock {
+                switch url.lastPathComponent {
+                case "query":
+                    (200, #"{"master_keys":{"\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}}}"#)
+                case "version" where $0.backup != .unknown && $0.backupDevice != nil:
+                    (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                default:
+                    (404, #"{"errcode":"M_NOT_FOUND"}"#)
+                }
+            }
+            return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
+        }
+        
+        func encryption() -> EncryptionSDKMock {
+            let encryption = EncryptionSDKMock(.init())
+            let identity = UserIdentitySDKMock()
+            identity.masterKeyReturnValue = "mine"
+            encryption.userIdentityUserIdFallbackToServerReturnValue = identity
+            encryption.verificationStateClosure = { self.state.withLock { $0.isVerified ? .verified : .unverified } }
+            encryption.recoveryStateClosure = { self.state.withLock { $0.recovery } }
+            encryption.backupStateClosure = { self.state.withLock { $0.passphrase != nil && $0.isBackupSlow ? .unknown : $0.backup } }
+            encryption.waitForE2eeInitializationTasksClosure = {
+                while self.state.withLock({ $0.backup == .creating && !$0.isWaitCutShort }) {
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+            }
+            encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { _, passphrase, _ in
+                try self.state.withLock {
+                    $0.enableCalls += 1
+                    $0.triedPassphrases.append(passphrase ?? "")
+                    guard $0.backup != .creating else { throw RecoveryError.BackupExistsOnServer }
+                    guard !$0.isCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
+                    $0.passphrase = passphrase
+                    $0.remote = .present
+                    $0.recovery = .enabled
+                }
+                return "export-key"
+            }
+            encryption.enableBackupsClosure = { self.state.withLock { $0.backup = .enabled } }
+            encryption.recoverRecoveryKeyClosure = { key in
+                try self.state.withLock {
+                    $0.recoverCalls += 1
+                    guard key == $0.passphrase else { throw WitlyRecoveryCodeStoreError.conflict }
+                }
+            }
+            return encryption
+        }
+    }
+    
+    /// Stands for the session that was saved in the keychain.
+    private final nonisolated class SavedSession: ClientSessionDelegate {
+        let session: Session
+        
+        init(session: Session) {
+            self.session = session
+        }
+        
+        func retrieveSessionFromKeychain(userId: String) throws -> Session {
+            session
+        }
+        
+        func saveSessionInKeychain(session: Session) { }
+    }
+    
+    /// A sign-up that waits only 20 milliseconds for the device to be verified.
+    private func signUp(isFirstInstall: Bool = true) async {
+        let client = ClientSDKMock(.init(userID: session.userId, session: session))
+        client.encryptionReturnValue = server.encryption()
+        let clientFactory = ClientFactoryMock()
+        clientFactory.makeAppClientCredentialsClientSessionDelegateAppSettingsAppHooksReturnValue = client
+        let userSessionStore = UserSessionStoreMock(.init())
+        userSessionStore.clientSessionDelegate = SavedSession(session: session)
+        let restorer = WitlySessionRestorer(userSessionStore: userSessionStore, appSettings: .volatile(), appHooks: AppHooks(),
+                                            clientFactory: clientFactory,
+                                            cryptoIdentityStore: .init(keychainService: "tests.\(id).crypto"),
+                                            recoveryStores: stores,
+                                            recoveryBootstrapVerificationTimeout: .milliseconds(20),
+                                            recoveryBootstrapVerificationPollInterval: .milliseconds(5))
+        let result = await restorer.restore(credentials: .init(userID: session.userId, accessToken: session.accessToken,
+                                                               homeserverURL: session.homeserverUrl, deviceID: session.deviceId,
+                                                               isFirstInstall: isFirstInstall))
+        guard case .success = result else {
+            Issue.record("The sign-up itself has to work")
+            return
+        }
+    }
+    
+    /// Everything that a new start of the app reads again.
+    private func recovery() -> WitlyFirstDeviceRecovery {
+        WitlyFirstDeviceRecovery(encryption: server.encryption(), session: session, stores: stores)
+    }
+    
+    private func openApp(delay: Duration = .milliseconds(20)) -> WitlyRecoverySetup {
+        let recovery = recovery()
+        return WitlyRecoverySetup(isUnfinished: { recovery.isUnfinished }, attempt: { await recovery.attempt() },
+                                  securityState: security.asCurrentValuePublisher(),
+                                  reachability: reachability.asCurrentValuePublisher(),
+                                  notificationCenter: NotificationCenter(), delay: delay)
+    }
+    
+    private func becomeVerified() {
+        server.state.withLock {
+            $0.isVerified = true
+            $0.backup = $0.isBackupHeld ? .creating : .enabled
+        }
+        security.send(.init(verificationState: .verified, recoveryState: .disabled))
+    }
+    
+    private func savedCode() throws -> String? {
+        try codes.loadCode(for: recovery().account)?.rawValue
+    }
+    
+    private func waitUntil(_ condition: () throws -> Bool) async throws {
+        for _ in 0..<500 {
+            if try condition() {
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("It never happened")
+    }
+}
