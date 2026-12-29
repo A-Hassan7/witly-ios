@@ -43,8 +43,8 @@ struct WitlyAccountManagementScreen: View {
                         kind: .button { context.send(viewAction: .reload) })
             case .noAllocation:
                 creditsCard { message(UntranslatedL10n.screenWitlyAccountCreditsNoAllocation) }
-            case .available(let remaining, let allocated):
-                availableRow(remaining: remaining, allocated: allocated)
+            case .available(let remaining, let allocated, let resetDate):
+                availableRow(remaining: remaining, allocated: allocated, resetDate: resetDate)
             }
         } footer: {
             Text(UntranslatedL10n.screenWitlyAccountCreditsFooter)
@@ -107,7 +107,7 @@ struct WitlyAccountManagementScreen: View {
         .padding(.vertical, 16)
     }
     
-    private func availableRow(remaining: Int, allocated: Int) -> some View {
+    private func availableRow(remaining: Int, allocated: Int, resetDate: Date?) -> some View {
         let credits = context.viewState.credits
         let percentage = UntranslatedL10n.screenWitlyAccountCreditsPercentRemaining(credits.remainingPercentage ?? 0)
         return creditsCard(trailing: percentage) {
@@ -123,6 +123,10 @@ struct WitlyAccountManagementScreen: View {
                 : UntranslatedL10n.screenWitlyAccountCreditsRemaining(remaining.formatted(), allocated.formatted()))
                 .font(.compound.bodyMD)
                 .foregroundColor(credits.isExhausted ? .compound.textCriticalPrimary : .compound.textPrimary)
+            
+            if credits.isExhausted, let resetDate {
+                message(UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage(WitlyCredits.text(for: resetDate)))
+            }
         }
         .accessibilityElement(children: .combine)
     }
@@ -156,7 +160,7 @@ struct WitlyAccountManagementScreen_Previews: PreviewProvider {
     static let viewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .available(remaining: 1200, allocated: 5000)))
     static let noAllocationViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .noAllocation))
     static let unavailableViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .unavailable))
-    static let exhaustedViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .available(remaining: 0, allocated: 5000)))
+    static let exhaustedViewModel = WitlyAccountManagementScreenViewModel(accountService: PreviewService(credits: .available(remaining: 0, allocated: 5000, resetDate: Date(timeIntervalSince1970: 1_798_761_600))))
     
     static var previews: some View {
         ElementNavigationStack {

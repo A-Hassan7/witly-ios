@@ -25,7 +25,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// What to show now: suggestions for a message only while the user replies to that message, and suggestions
     /// about the chat only while they don't.
     var state: WitlyRoomSuggestionsState {
-        latestRound.replyTo == replyTarget ? latestRound : .init(replyTo: replyTarget)
+        var state = latestRound.replyTo == replyTarget ? latestRound : .init(replyTo: replyTarget)
+        // As the credits are now, whether the round was refused or not: they may be used up elsewhere, or be back.
+        if state.phase == .idle || state.phase == .outOfCredits {
+            state.phase = assistant.credits.isUsedUp ? .outOfCredits : .idle
+        }
+        return state
     }
     
     @Published private var latestRound: WitlyRoomSuggestionsState = .idle
@@ -391,7 +396,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
         if isOutOfCredits {
-            Task { await assistant.credits.requestWasRefused() }
+            assistant.credits.requestWasRefused()
         }
     }
     

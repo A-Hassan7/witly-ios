@@ -5,6 +5,7 @@
 
 import Foundation
 import Observation
+import SwiftUI
 
 /// What is left of the user's AI credits, shared by Suggestions and Ask Witly.
 @Observable
@@ -30,7 +31,7 @@ final class WitlyCredits {
     
     /// "1 January", in words that fit in a sentence.
     var resetDateText: String? {
-        resetDate?.formatted(.dateTime.day().month(.wide))
+        resetDate.map(Self.text)
     }
     
     init(load: @escaping () async throws -> WitlyCreditsResponse) {
@@ -39,18 +40,26 @@ final class WitlyCredits {
     
     func refresh() async {
         guard let response = try? await load() else { return }
-        update(response, isRefused: false)
+        // A balance that can't be counted doesn't take a refusal back, and nor does a free answer.
+        update(response, isRefused: isRefused && (response.tokensAllocated ?? 0) <= 0)
     }
     
     /// A request was turned down for lack of credits.
-    func requestWasRefused() async {
+    @discardableResult
+    func requestWasRefused() -> Task<Void, Never> {
         isRefused = true
-        if let response = try? await load() {
-            update(response, isRefused: true)
+        return Task {
+            if let response = try? await load() {
+                update(response, isRefused: true)
+            }
         }
     }
     
-    static func nextReset(after date: Date, period: String?) -> Date? {
+    static func text(for resetDate: Date) -> String {
+        resetDate.formatted(.dateTime.day().month(.wide))
+    }
+    
+    nonisolated static func nextReset(after date: Date, period: String?) -> Date? {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .gmt
         return calendar.date(byAdding: period == "day" ? .day : .month, value: 1, to: date)
@@ -63,5 +72,17 @@ final class WitlyCredits {
         remaining = (response.tokensAllocated ?? 0) > 0 ? response.tokensRemaining : nil
         resetDate = response.lastResetAt.flatMap { Self.nextReset(after: $0, period: response.resetPeriod) }
         self.isRefused = isRefused
+    }
+}
+
+/// Says that the AI credits are used up and when there are more. The same card wherever they are needed.
+struct WitlyCreditsUsedUpCard: View {
+    let credits: WitlyCredits
+    let action: () -> Void
+    
+    var body: some View {
+        WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
+                        message: credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
+                        actionTitle: UntranslatedL10n.screenWitlyCreditsAction, action: action)
     }
 }

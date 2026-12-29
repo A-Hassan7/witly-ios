@@ -103,9 +103,7 @@ struct WitlyMakeSomethingScreen: View {
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
             }
             
-            if let problem = draft.problem {
-                WitlyNoticeCard(title: problem.title, message: problem.message)
-            }
+            WitlyCreationProblemCard(draft: draft, assistant: assistant)
             
             VStack(spacing: 10) {
                 WitlyPrimaryButton(title: draft.kind == .image ? UntranslatedL10n.screenWitlyCreateMakeImage : UntranslatedL10n.screenWitlyCreateMakeVideo,
@@ -113,7 +111,7 @@ struct WitlyMakeSomethingScreen: View {
                     isPromptFocused = false
                     Task { creation = await draft.make(in: assistant.creations) }
                 }
-                .disabled(!draft.canMake)
+                .disabled(!draft.canMake || assistant.credits.isUsedUp)
                 WitlyPhotoUseLine()
             }
         }

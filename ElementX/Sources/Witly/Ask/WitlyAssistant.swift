@@ -81,6 +81,10 @@ final class WitlyAssistant {
                 Task { await credits.refresh() }
             }
             .store(in: &cancellables)
+        // The credits may have been refilled meanwhile.
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .sink { [credits] _ in Task { await credits.refresh() } }
+            .store(in: &cancellables)
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
     }
     
