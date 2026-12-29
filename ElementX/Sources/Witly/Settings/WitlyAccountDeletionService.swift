@@ -32,7 +32,7 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
     /// session without installing it anywhere.
     init(session: WitlySession,
          authService: SupabaseAuthService = SupabaseAuthService(),
-         urlSession: URLSession = .shared,
+         urlSession: URLSession = .witly,
          oauthSignIn: @escaping OAuthSignIn,
          isEnabled: @escaping () -> Bool = { WitlyConfig.isAccountDeletionEnabled },
          now: @escaping () -> Date = Date.init) {
