@@ -56,6 +56,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let service: WitlySuggestionsService
     private let apiClient: AGChatAPIClient
     private var generationTask: Task<Void, Never>?
+    /// The latest round had cards that this build can't show.
+    private var hasSkippedCards = false
     private var styleControlsLoadTask: Task<Void, Never>?
     private var replacedDraftTask: Task<Void, Never>?
     /// The suggestion that is in the composer now.
@@ -87,7 +89,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
-         styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
+         streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
          mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil) {
         self.assistant = assistant
         self.mediaProvider = mediaProvider
@@ -97,7 +99,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         self.styleControlsStore = styleControlsStore
         WitlyLog.info("suggestions: watching room \(roomID)")
         watcher = WitlyRoomTimelineWatcher(timelineController: timelineController)
-        service = WitlySuggestionsService(apiClient: apiClient)
+        service = WitlySuggestionsService(apiClient: apiClient, streamClient: streamClient)
         
         // The Settings tab only observes `self`, not `styleControlsStore` directly — forward its
         // changes here so a control edit (global, per-room, or override enable/reset) is reflected
@@ -182,6 +184,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard !isOff else { return }
         generationTask?.cancel()
         let replyTo = replyTarget
+        hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
         
         let context = watcher.recentContext()
@@ -217,7 +220,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
-        WitlyLog.info("suggestions: inserted suggestion #\(suggestion.id) into composer")
+        WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
         let draft = composerDraftTextProvider?() ?? ""
         // Trying one suggestion after another keeps the user's own words.
         let ownDraft = draft == insertedText ? replacedDraft : draft
@@ -324,13 +327,18 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     private func received(_ event: WitlyAIStreamEvent) {
         switch event {
-        case .suggestion(let index, let text, let tone):
-            WitlyLog.verbose("suggestions: received suggestion #\(index) (tone: \(tone ?? "none"))")
-            latestRound.phase = .streaming
-            latestRound.suggestions.append(WitlySuggestion(id: index, text: text, tone: tone))
+        case .suggestion(let suggestion):
+            WitlyLog.verbose("suggestions: received suggestion \(suggestion.id) (tone: \(suggestion.tone ?? "none"))")
+            latestRound.add(suggestion)
+        case .skippedSuggestion(let format):
+            WitlyLog.info("suggestions: skipped a card with the unknown format \(format)")
+            hasSkippedCards = true
         case .done:
             WitlyLog.info("suggestions: generation done for room \(roomID) (\(latestRound.suggestions.count) suggestions)")
-            if latestRound.suggestions.isEmpty {
+            if latestRound.suggestions.isEmpty, hasSkippedCards {
+                // Nothing went wrong, and trying again would only cost credits.
+                latestRound = .init(replyTo: latestRound.replyTo)
+            } else if latestRound.suggestions.isEmpty {
                 failed(isOutOfCredits: false)
             } else {
                 latestRound.phase = .ready

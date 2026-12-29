@@ -27,9 +27,9 @@ struct WitlyRoomSuggestionsViewModelTests {
     @Test
     func undoBringsTheDraftBack() {
         composer.text = "My own words"
-        viewModel.insertSuggestion(.init(id: 0, text: "First", tone: nil))
+        viewModel.insertSuggestion(.init(id: "0", text: "First", tone: nil))
         // Trying another one doesn't make the first one the draft.
-        viewModel.insertSuggestion(.init(id: 1, text: "Second", tone: nil))
+        viewModel.insertSuggestion(.init(id: "1", text: "Second", tone: nil))
         #expect(composer.text == "Second")
         
         viewModel.undoInsertion()
@@ -39,14 +39,14 @@ struct WitlyRoomSuggestionsViewModelTests {
     
     @Test
     func thereIsNothingToUndoForAnEmptyComposer() {
-        viewModel.insertSuggestion(.init(id: 0, text: "First", tone: nil))
+        viewModel.insertSuggestion(.init(id: "0", text: "First", tone: nil))
         #expect(viewModel.replacedDraft == nil)
     }
     
     @Test
     func editingEndsUndo() {
         composer.text = "My own words"
-        viewModel.insertSuggestion(.init(id: 0, text: "First", tone: nil))
+        viewModel.insertSuggestion(.init(id: "0", text: "First", tone: nil))
         #expect(viewModel.replacedDraft == "My own words")
         
         viewModel.composerTextChanged("First!")

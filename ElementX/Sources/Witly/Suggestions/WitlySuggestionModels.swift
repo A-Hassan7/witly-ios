@@ -8,12 +8,21 @@ import Foundation
 
 /// A single reply suggestion, as rendered in the compact bar above the composer.
 nonisolated struct WitlySuggestion: Identifiable, Equatable, Sendable {
-    /// Stable within one generation round (the backend's `index`); not stable across rounds.
-    let id: Int
+    /// The card's own id, never used for another card. An older server sends none: then it is the card's place in
+    /// its round, which repeats from round to round.
+    let id: String
     let text: String
     /// The tone/persona label from the backend (e.g. "casual", "banter"). Deliberately not shown
     /// prominently in the UI (see product-spec §7.1 / DRIVE-C4) — kept only for potential future use.
     let tone: String?
+    /// When the card stops being worth offering. Nil from an older server.
+    var expiresAt: Date?
+}
+
+/// What a card holds. Cards with any other format are for a newer build, and are skipped.
+nonisolated enum WitlySuggestionFormat: String, Sendable {
+    /// A reply to put in the composer.
+    case text
 }
 
 /// The compact bar's visible state for one room. Mirrors the web engine's `RoomSuggestionState`
@@ -43,6 +52,13 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var replyTo: WitlyReplyTarget?
     
     static let idle = WitlyRoomSuggestionsState()
+    
+    /// Cards that already show keep their place and their text, also when one of them comes again.
+    mutating func add(_ suggestion: WitlySuggestion) {
+        phase = .streaming
+        guard !suggestions.contains(where: { $0.id == suggestion.id }) else { return }
+        suggestions.append(suggestion)
+    }
 }
 
 /// Someone else's message that the user is replying to. Its text is never logged.

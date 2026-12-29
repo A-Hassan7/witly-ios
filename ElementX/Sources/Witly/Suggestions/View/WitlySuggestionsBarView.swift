@@ -157,9 +157,9 @@ private struct WitlySuggestionCard: View {
 
 struct WitlySuggestionsBarView_Previews: PreviewProvider, TestablePreview {
     static let sampleSuggestions = [
-        WitlySuggestion(id: 0, text: "Haha no way, tell me everything", tone: "casual"),
-        WitlySuggestion(id: 1, text: "Bold of you to assume I wasn't already on my way", tone: "banter"),
-        WitlySuggestion(id: 2, text: "Sure, let me just drop everything for this 🙄", tone: "sarcastic")
+        WitlySuggestion(id: "0", text: "Haha no way, tell me everything", tone: "casual"),
+        WitlySuggestion(id: "1", text: "Bold of you to assume I wasn't already on my way", tone: "banter"),
+        WitlySuggestion(id: "2", text: "Sure, let me just drop everything for this 🙄", tone: "sarcastic")
     ]
     
     static var previews: some View {
