@@ -120,6 +120,54 @@ struct WitlyAskTests {
     }
     
     @Test
+    func aRefusalIsNotKeptAfterStartingOver() async throws {
+        let service = RecordingAskService(events: [.answer(.preview)], refusesFirst: true)
+        let conversation = makeConversation(service)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { !conversation.isAnswering }
+        #expect(conversation.isUnavailable)
+        
+        conversation.startOver()
+        #expect(!conversation.isUnavailable)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { !conversation.isAnswering }
+        
+        #expect(!conversation.isUnavailable)
+        guard case .answer(.preview) = conversation.entries.last?.content else { throw TestError.unexpected }
+    }
+    
+    @Test
+    func tryingAgainAfterARefusalShowsTheAnswer() async throws {
+        let service = RecordingAskService(events: [.answer(.preview)], refusesFirst: true)
+        let conversation = makeConversation(service)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { !conversation.isAnswering }
+        
+        guard case .problem(.unavailable) = conversation.entries[1].content else { throw TestError.unexpected }
+        conversation.tryAgain(conversation.entries[1].id)
+        #expect(!conversation.isUnavailable)
+        try await waitUntil { !conversation.isAnswering }
+        
+        #expect(!conversation.isUnavailable)
+        #expect(conversation.entries.count == 2)
+        guard case .answer(.preview) = conversation.entries[1].content else { throw TestError.unexpected }
+    }
+    
+    @Test
+    func openingTheScreenAgainClearsARefusalWithoutAsking() async throws {
+        let service = RecordingAskService(refusesFirst: true)
+        let conversation = makeConversation(service)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { !conversation.isAnswering }
+        conversation.screenOpened()
+        
+        #expect(!conversation.isUnavailable)
+        #expect(service.questions.count == 1)
+        // The question keeps its card, and with it the way to try again.
+        guard case .problem(.unavailable) = conversation.entries.last?.content else { throw TestError.unexpected }
+    }
+    
+    @Test
     func startingOverForgetsEverything() async throws {
         let service = RecordingAskService(events: [.answer(.preview)])
         let conversation = makeConversation(service)
@@ -413,16 +461,23 @@ private final class RecordingAskService: WitlyAskServiceProtocol {
     private(set) var questions: [(text: String, history: [WitlyAskTurn])] = []
     private let events: [WitlyAskEvent]
     private let error: WitlyAskError?
+    /// The first question is answered with a 503, the ones after it as above.
+    private let refusesFirst: Bool
     
-    init(events: [WitlyAskEvent] = [], error: WitlyAskError? = nil) {
+    init(events: [WitlyAskEvent] = [], error: WitlyAskError? = nil, refusesFirst: Bool = false) {
         self.events = events
         self.error = error
+        self.refusesFirst = refusesFirst
     }
     
     nonisolated func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
             Task { @MainActor in
                 questions.append((question, history))
+                if refusesFirst, questions.count == 1 {
+                    continuation.finish(throwing: WitlyAskError.unavailable)
+                    return
+                }
                 events.forEach { continuation.yield($0) }
                 continuation.finish(throwing: error)
             }

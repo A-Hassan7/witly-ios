@@ -40,6 +40,7 @@ final class WitlyAskConversation {
     private(set) var isAnswering = false
     /// The answer takes longer than most.
     private(set) var isSlow = false
+    /// The last question was refused. Not kept: asking again or opening the screen again tries the server again.
     private(set) var isUnavailable = false
     /// The references that show below each answer. None do until the user asks for them.
     var references: [Entry.ID: WitlyAskReferences] = [:]
@@ -122,12 +123,18 @@ final class WitlyAskConversation {
         hasAskedForArea = false
         isAnswering = false
         isSlow = false
+        isUnavailable = false
         text = ""
         photo = nil
         photoProblem = nil
         id = UUID().uuidString.lowercased()
         roomID = scope.roomID
         isDeleted = false
+    }
+    
+    /// A refusal may be over by now, such as once a new account is set up. Nothing is sent by itself.
+    func screenOpened() {
+        isUnavailable = false
     }
     
     // MARK: - General area
@@ -235,6 +242,7 @@ final class WitlyAskConversation {
         entries.insert(entry, at: index ?? entries.endIndex)
         isAnswering = true
         isSlow = false
+        isUnavailable = false
         save()
         
         task = Task { [weak self, service, roomID, areaStore = area] in

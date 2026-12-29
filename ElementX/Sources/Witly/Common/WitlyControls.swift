@@ -142,6 +142,7 @@ struct WitlyNoticeCard: View {
     let title: String
     var message: String?
     var actionTitle: String?
+    var actionIdentifier: String?
     var action: (() -> Void)?
     
     var body: some View {
@@ -162,6 +163,7 @@ struct WitlyNoticeCard: View {
             
             if let actionTitle, let action {
                 WitlyPillButton(title: actionTitle, action: action)
+                    .accessibilityIdentifier(actionIdentifier ?? "")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
