@@ -61,7 +61,9 @@ struct WitlyAskTests {
     func unknownEventsAreIgnoredAndErrorsThrow() throws {
         #expect(try WitlyAskEvent(raw("step", #"{"kind":"dancing"}"#)) == nil)
         #expect(try WitlyAskEvent(raw("usage", "{}")) == nil)
-        #expect(throws: WitlyAskError.failed) { try WitlyAskEvent(raw("error", #"{"code":"x"}"#)) }
+        for data in [#"{"code":"x","message":"No."}"#, "{}", "no JSON"] {
+            #expect(throws: WitlyAskError.failed) { try WitlyAskEvent(raw("error", data)) }
+        }
     }
     
     // MARK: - Text
@@ -165,6 +167,40 @@ struct WitlyAskTests {
         #expect(service.questions.count == 1)
         // The question keeps its card, and with it the way to try again.
         guard case .problem(.unavailable) = conversation.entries.last?.content else { throw TestError.unexpected }
+    }
+    
+    @Test
+    func creditsThatRunOutInTheStreamAreShownLikeA402() async throws {
+        let error = #expect(throws: WitlyAskError.self) {
+            try WitlyAskEvent(raw("error", #"{"code":"credit_exceeded","message":"You've used up your AI credits."}"#))
+        }
+        var loads = 0
+        let credits = WitlyCredits {
+            loads += 1
+            throw CancellationError()
+        }
+        let conversation = makeConversation(.init(events: [.step(.searching)], error: error), credits: credits)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { loads > 0 }
+        
+        guard case .problem(.outOfCredits) = conversation.entries.last?.content else { throw TestError.unexpected }
+        #expect(credits.isUsedUp)
+        #expect(!conversation.isUnavailable)
+    }
+    
+    @Test
+    func notReadyInTheStreamIsShownLikeA503() async throws {
+        let error = #expect(throws: WitlyAskError.self) {
+            try WitlyAskEvent(raw("error", #"{"code":"not_ready","message":"Ask Witly isn't available yet."}"#))
+        }
+        let credits = WitlyCredits { throw CancellationError() }
+        let conversation = makeConversation(.init(events: [.step(.searching)], error: error), credits: credits)
+        conversation.ask("When does Sam land?")
+        try await waitUntil { !conversation.isAnswering }
+        
+        guard case .problem(.unavailable) = conversation.entries.last?.content else { throw TestError.unexpected }
+        #expect(conversation.isUnavailable)
+        #expect(!credits.isUsedUp)
     }
     
     @Test
