@@ -63,7 +63,19 @@ struct IdentityConfirmationScreen: View {
     
     private var actionButtons: some View {
         VStack(spacing: 16) {
-            if let availableActions = context.viewState.availableActions {
+            if let availableActions = context.viewState.availableActions, context.viewState.witlySavedCode != .trying { // WITLY SEAM (saved-code)
+                if context.viewState.witlySavedCode == .failed {
+                    Text(UntranslatedL10n.screenWitlySavedCodeFailed)
+                        .font(.compound.bodyMD)
+                        .multilineTextAlignment(.center)
+                        .foregroundColor(.compound.textPrimary)
+                    
+                    Button(UntranslatedL10n.screenWitlySavedCodeRetry) {
+                        context.send(viewAction: .witlyRetrySavedCode)
+                    }
+                    .buttonStyle(.compound(.primary))
+                }
+                
                 if availableActions.contains(.interactiveVerification) {
                     Button(L10n.screenIdentityConfirmationUseAnotherDevice) {
                         context.send(viewAction: .otherDevice)

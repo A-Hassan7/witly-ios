@@ -287,6 +287,7 @@
 		281BED345D59A9A6A99E9D98 /* UNNotificationContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE148A4FFEE853C5A281500C /* UNNotificationContent.swift */; };
 		2835FD52F3F618D07F799B3D /* Publisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7310D8DFE01AF45F0689C3AA /* Publisher.swift */; };
 		28426806399E3659BEBC5918 /* NotificationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6ED50FE104992419310EEB /* NotificationHandler.swift */; };
+		2878BA72DD9E0669C7C7E02F /* WitlySavedRecoveryCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = D60689C290179D840A650497 /* WitlySavedRecoveryCode.swift */; };
 		288408E6151D7BD3EBAA073A /* RoomScreenHook.swift in Sources */ = {isa = PBXBuildFile; fileRef = B343C5255FB408DDE853CFDF /* RoomScreenHook.swift */; };
 		28A494A66D0F21EC1EC4EB11 /* VolatileUserDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2F56C9FFE8D55375CED9741 /* VolatileUserDefaults.swift */; };
 		28E8C44DD6E39BEB2A1599C8 /* AccessibilityTestsAppCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CABD320DE5566D133890B24 /* AccessibilityTestsAppCoordinator.swift */; };
@@ -1716,6 +1717,7 @@
 		F1C68F64FC8A66B6B9510BF7 /* ManageRoomMemberSheetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B30CD19ED6243FEDFBA8400 /* ManageRoomMemberSheetView.swift */; };
 		F24A3F5C12FA6392DFABCF41 /* WitlyPlatformsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 766B4B845541126CD47C9EBE /* WitlyPlatformsScreen.swift */; };
 		F255083E18CDBFDF7E640FB1 /* Avatars.swift in Sources */ = {isa = PBXBuildFile; fileRef = C142248014E08E885E323E56 /* Avatars.swift */; };
+		F28DD767920DA0C08EB6A28B /* WitlySavedRecoveryCodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7572A8D289D0503BB0DFCFCF /* WitlySavedRecoveryCodeTests.swift */; };
 		F2D5C0E1351DA7BD16867629 /* TimelineStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD4823EAB4B4E8BAB4F6B8C /* TimelineStyle.swift */; };
 		F2E580C0FBFBEFFE9D69893B /* RoomPreviewProxyProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 739077686814E4EA339B1C83 /* RoomPreviewProxyProtocol.swift */; };
 		F34D06F86C29E219E7132E87 /* AuthenticationStartScreenViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F71A54CB96DAA1E72C6541D /* AuthenticationStartScreenViewModel.swift */; };
@@ -2758,6 +2760,7 @@
 		751C3DC87817362097287DCC /* HomeserverCapabilitiesProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeserverCapabilitiesProxy.swift; sourceTree = "<group>"; };
 		752A0EB49BF5BCEA37EDF7A3 /* Signposter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signposter.swift; sourceTree = "<group>"; };
 		753B4C6C0EDDCBF0708DC384 /* TimelineItemSendInfoLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TimelineItemSendInfoLabel.swift; sourceTree = "<group>"; };
+		7572A8D289D0503BB0DFCFCF /* WitlySavedRecoveryCodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlySavedRecoveryCodeTests.swift; sourceTree = "<group>"; };
 		75B3CE05643C7791D46AC54B /* LeaveSpaceHandleProxy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeaveSpaceHandleProxy.swift; sourceTree = "<group>"; };
 		76310030C831D4610A705603 /* URLComponentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = URLComponentsTests.swift; sourceTree = "<group>"; };
 		766B4B845541126CD47C9EBE /* WitlyPlatformsScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyPlatformsScreen.swift; sourceTree = "<group>"; };
@@ -3400,6 +3403,7 @@
 		D5B4932E4EFBC8FAC10972CD /* UserProfileScreenCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserProfileScreenCoordinator.swift; sourceTree = "<group>"; };
 		D5D186A6DB8FAC5C9D0E4D61 /* RemoteSettingsHook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteSettingsHook.swift; sourceTree = "<group>"; };
 		D5EA0312A6262484AA393AC9 /* CompletionSuggestionServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompletionSuggestionServiceTests.swift; sourceTree = "<group>"; };
+		D60689C290179D840A650497 /* WitlySavedRecoveryCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlySavedRecoveryCode.swift; sourceTree = "<group>"; };
 		D622EC7898469BB1D0881CDD /* PollFormScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PollFormScreen.swift; sourceTree = "<group>"; };
 		D653265D006E708E4E51AD64 /* HomeScreenCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeScreenCoordinator.swift; sourceTree = "<group>"; };
 		D66B5D86A9AB95E0E01BED82 /* uk */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = uk; path = uk.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -5300,6 +5304,7 @@
 				5BB6CF684C4686E81E4FB2CD /* WitlyRecoveryCodeStore.swift */,
 				2A90647D28DF976E53A17B7D /* WitlyRecoveryPassphraseStagingStore.swift */,
 				0FEDF5A3E75A4E16EF505E63 /* WitlyRecoveryStoragePendingIndicator.swift */,
+				D60689C290179D840A650497 /* WitlySavedRecoveryCode.swift */,
 				89111F2AD7AD83E51A292335 /* WitlyServiceRoom.swift */,
 				30295EA9A30EAFE3C9040804 /* WitlyServiceRoomQuieter.swift */,
 				86E763BD6E325701C9139FEE /* WitlySessionRestorer.swift */,
@@ -6028,6 +6033,7 @@
 				433E202D51CF167E0F0ECFAB /* WitlyRecoveryCodePersisterTests.swift */,
 				555AD1BA7753C829366D4C56 /* WitlyRecoveryCodeStoreTests.swift */,
 				169101E3EFE1CE94DF3AF1F7 /* WitlyRoomSuggestionsViewModelTests.swift */,
+				7572A8D289D0503BB0DFCFCF /* WitlySavedRecoveryCodeTests.swift */,
 				9529F30A5D2316B053838F75 /* WitlyScopedLogoutTests.swift */,
 				DA7451EB798E8FEE75B94C2E /* WitlyServiceRoomTests.swift */,
 				67F4B87D4F62E0815A6DBB52 /* WitlyTypedRepliesTests.swift */,
@@ -9318,6 +9324,7 @@
 				AA3F5256E9ADE83D4922693E /* WitlyRecoveryCodePersisterTests.swift in Sources */,
 				71413008D640F58C06860665 /* WitlyRecoveryCodeStoreTests.swift in Sources */,
 				B74A63046830A9825380CCE5 /* WitlyRoomSuggestionsViewModelTests.swift in Sources */,
+				F28DD767920DA0C08EB6A28B /* WitlySavedRecoveryCodeTests.swift in Sources */,
 				26204AB9D420A479BAD76A44 /* WitlyScopedLogoutTests.swift in Sources */,
 				C58EE2F762A8A609AD7FCD29 /* WitlyServiceRoomTests.swift in Sources */,
 				4BD1A196AC7D38AE0763B0E7 /* WitlyTypedRepliesTests.swift in Sources */,
@@ -10690,6 +10697,7 @@
 				993BCAEA266AEC9242DB4EBE /* WitlyRoomBackground.swift in Sources */,
 				62051CD89B83FB611ECA3487 /* WitlyRoomSuggestionsViewModel.swift in Sources */,
 				BFC9F2C9F29AC04F81A40683 /* WitlyRoomTimelineWatcher.swift in Sources */,
+				2878BA72DD9E0669C7C7E02F /* WitlySavedRecoveryCode.swift in Sources */,
 				D883835BF5F2276445051B7D /* WitlyServiceRoom.swift in Sources */,
 				E2A22A54C8557EE8BE555B18 /* WitlyServiceRoomQuieter.swift in Sources */,
 				D2C0EDF867234708B9CA82C9 /* WitlySession.swift in Sources */,

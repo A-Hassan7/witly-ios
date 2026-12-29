@@ -447,6 +447,8 @@ final class WitlySignOutCleanupTests {
     @Test
     func aDeletedAccountLeavesNothing() async throws {
         let cleanup = try await signedIn()
+        // Left by an earlier sign-in, as it may have been the only key.
+        _ = try staged.stagePassphraseIfNeeded("earlier-code", for: account, deviceID: "instearlier")
         // The deletion screen ends the sign-in first, and the homeserver is gone.
         await harness.makeSession().clear()
         
@@ -455,6 +457,8 @@ final class WitlySignOutCleanupTests {
         #expect(outcome.signOut == nil)
         #expect(harness.stub.requests(path: Harness.logoutPath).isEmpty)
         try expectOnlyTheRecoveryCodeIsLeft(isLeft: false)
+        #expect(try staged.deviceIDs(for: account).isEmpty)
+        #expect(try staged.deviceIDs(for: otherAccount) == [otherDeviceID])
         try expectTheOtherAccountIsUntouched()
     }
     

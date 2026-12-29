@@ -23,7 +23,16 @@ struct IdentityConfirmationScreenViewState: BindableState {
         case interactiveVerification
     }
     
+    /// WITLY SEAM (saved-code): whether the recovery code saved on this phone confirmed the device.
+    enum WitlySavedCodeState {
+        case untried
+        case trying
+        case notSaved
+        case failed
+    }
+    
     var availableActions: [AvailableActions]?
+    var witlySavedCode = WitlySavedCodeState.untried
     let learnMoreURL: URL
     
     var bindings = IdentityConfirmationScreenBindings()
@@ -40,6 +49,8 @@ enum IdentityConfirmationScreenAlertType {
 enum IdentityConfirmationScreenViewAction {
     case otherDevice
     case recoveryKey
+    /// WITLY SEAM (saved-code)
+    case witlyRetrySavedCode
     /// Only possible in debug builds.
     case skip
     case reset

@@ -288,6 +288,11 @@ of the old device, so the secret and that record only ever go together (§12, "W
 
 There is no legacy migration. The first device's encryption recovery is described in `docs/witly-recovery-code-p1.md`.
 
+A new sign-in is a new device, which can't read older encrypted messages until it is confirmed. `WitlySavedRecoveryCode`
+does that by itself with the recovery code this phone still holds for the account, or a staged passphrase that was kept
+(§12). It runs on Element's page "Confirm your digital identity" (seam #63), once each time the page opens. If it fails,
+the page says so and offers to try again next to the usual ways. Without a saved code the page is as in Element.
+
 ## 11. Build / test commands (inherited from root `AGENTS.md`)
 
 ```bash
@@ -342,9 +347,9 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | Witly sign-in (`…witly.session`) | Goes | Goes |
   | Downloaded images and videos (`WitlyCreationFiles`) | Go, also at a soft logout | Go |
   | Installation secret and crypto identity | Go together once the homeserver has logged the device out, as its keys are gone too. After an offline logout they stay: the next sign-in needs them to log the old device out, and replaces them | Go |
-  | Staged recovery passphrase, its marker and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup | Go |
+  | Staged recovery passphrase, its marker and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup, and the next sign-in tries it | Go, also those of earlier sign-ins |
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
-  | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**, as it is needed to read the messages again | Goes, on all the user's devices |
+  | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10) | Goes, on all the user's devices |
 
   "Deleted" has to be certain: the deletion screen reached its end, or Supabase says `user_not_found`. A sign-in that was only rejected (`WitlyAccountPresence.gone`) counts as a passing failure. The app lock's "forgot PIN" keeps the Witly sign-in too.
 - **Delete account.** Behind `WitlyAccountDeletionEnabled` (true in `target.yml` for this release candidate; off when the key is absent). One page: a warning that names what goes and what stays, then "Step 1 of 2" verify identity (the account's own sign-in method: Google/Apple/Microsoft OAuth in an ephemeral session, email or phone code, or password), then "Step 2 of 2" typing `DELETE`; the fresh credential is memory-only and `DELETE /account` is sent once with the server-issued challenge. An uncertain outcome is never retried and says so.

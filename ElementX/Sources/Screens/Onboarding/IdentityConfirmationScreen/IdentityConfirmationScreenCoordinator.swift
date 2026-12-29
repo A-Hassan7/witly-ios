@@ -37,7 +37,8 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     init(parameters: IdentityConfirmationScreenCoordinatorParameters) {
         viewModel = IdentityConfirmationScreenViewModel(userSession: parameters.userSession,
                                                         appSettings: parameters.appSettings,
-                                                        userIndicatorController: parameters.userIndicatorController)
+                                                        userIndicatorController: parameters.userIndicatorController,
+                                                        witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy)) // WITLY SEAM (saved-code)
     }
     
     func start() {
