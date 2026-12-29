@@ -52,6 +52,37 @@ struct WitlyAppearanceScreenViewModelTests {
     }
 }
 
+/// SwiftUI may ask for a colour on a background thread, and the app stops if what gives it belongs to the main thread.
+@MainActor
+struct WitlyBackgroundColorTests {
+    @Test
+    func coloursCanBeReadOnABackgroundThread() async {
+        var colors = [Color.witlyWarningText]
+        for scheme in WitlyColorScheme.all {
+            colors += [scheme.accentTint, scheme.accentText, scheme.bubbleIncoming, scheme.bubbleOutgoing]
+        }
+        let light = await Self.read(colors, .light)
+        let dark = await Self.read(colors, .dark)
+        
+        #expect(light.count == colors.count)
+        #expect(zip(light, dark).allSatisfy { $0 != $1 })
+    }
+    
+    @Test
+    func theTintIsStrongerInTheDark() async {
+        for scheme in WitlyColorScheme.all {
+            #expect(await Self.read([scheme.accentTint], .light).first?.cgColor.alpha == 0.12)
+            #expect(await Self.read([scheme.accentTint], .dark).first?.cgColor.alpha == 0.2)
+        }
+    }
+    
+    @concurrent
+    private static func read(_ colors: [Color], _ style: UIUserInterfaceStyle) async -> [UIColor] {
+        dispatchPrecondition(condition: .notOnQueue(.main))
+        return colors.map { UIColor($0).resolvedColor(with: UITraitCollection(userInterfaceStyle: style)) }
+    }
+}
+
 /// Text on buttons and links stays readable (4.5 to 1) in every theme, in light and dark. Disabled controls are exempt, and so is
 /// the dimming Compound puts on an outlined or text button while it is held.
 @MainActor

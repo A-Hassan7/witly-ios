@@ -379,11 +379,8 @@ private struct WitlyPlatformStatusLabel: View {
 
 extension Color {
     /// Compound has no warning text token; these are the design's amber for light and dark.
-    static let witlyWarningText = Color(UIColor { traits in
-        traits.userInterfaceStyle == .dark
-            ? UIColor(red: 0.965, green: 0.569, blue: 0.239, alpha: 1)
-            : UIColor(red: 0.639, green: 0.294, blue: 0, alpha: 1)
-    })
+    static let witlyWarningText = Color(light: UIColor(red: 0.639, green: 0.294, blue: 0, alpha: 1),
+                                        dark: UIColor(red: 0.965, green: 0.569, blue: 0.239, alpha: 1))
 }
 
 /// Settings → Connected apps, saying how many need the user. Says nothing when all is well or unknown.

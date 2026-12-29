@@ -39,7 +39,7 @@ struct WitlyColorScheme: Sendable, Identifiable, Equatable {
     /// The soft fill behind accent-coloured text, as on a pill button.
     var accentTint: Color {
         let accent = UIColor(accent)
-        return Color(UIColor { accent.withAlphaComponent($0.isWitlyDark ? 0.2 : 0.12) })
+        return Color(light: accent.withAlphaComponent(0.12), dark: accent.withAlphaComponent(0.2))
     }
 }
 
@@ -51,11 +51,8 @@ extension WitlyColorScheme {
                                          name: "Violet",
                                          accent: Color(red: 0x7A / 255, green: 0x5A / 255, blue: 0xF8 / 255),
                                          accentPressed: Color(red: 0x5A / 255, green: 0x37 / 255, blue: 0xD8 / 255),
-                                         accentText: Color(UIColor {
-                                             $0.isWitlyDark
-                                                 ? UIColor(red: 0xA9 / 255, green: 0x95 / 255, blue: 0xFF / 255, alpha: 1)
-                                                 : UIColor(red: 0x5A / 255, green: 0x37 / 255, blue: 0xD8 / 255, alpha: 1)
-                                         }),
+                                         accentText: Color(light: UIColor(red: 0x5A / 255, green: 0x37 / 255, blue: 0xD8 / 255, alpha: 1),
+                                                           dark: UIColor(red: 0xA9 / 255, green: 0x95 / 255, blue: 0xFF / 255, alpha: 1)),
                                          onAccent: .white,
                                          gradientStops: [
                                              Color(red: 0x7A / 255, green: 0x5A / 255, blue: 0xF8 / 255),
@@ -63,16 +60,10 @@ extension WitlyColorScheme {
                                              Color(red: 0x93 / 255, green: 0x69 / 255, blue: 0xFC / 255),
                                              Color(red: 0xA0 / 255, green: 0x6B / 255, blue: 0xFF / 255)
                                          ],
-                                         bubbleIncoming: Color(UIColor {
-                                             $0.isWitlyDark
-                                                 ? UIColor(white: 0.20, alpha: 1)
-                                                 : UIColor(white: 0.90, alpha: 1)
-                                         }),
-                                         bubbleOutgoing: Color(UIColor {
-                                             $0.isWitlyDark
-                                                 ? UIColor(red: 0x3A / 255, green: 0x2A / 255, blue: 0x5C / 255, alpha: 1)
-                                                 : UIColor(red: 0xE9 / 255, green: 0xE3 / 255, blue: 0xFE / 255, alpha: 1)
-                                         }),
+                                         bubbleIncoming: Color(light: UIColor(white: 0.90, alpha: 1),
+                                                               dark: UIColor(white: 0.20, alpha: 1)),
+                                         bubbleOutgoing: Color(light: UIColor(red: 0xE9 / 255, green: 0xE3 / 255, blue: 0xFE / 255, alpha: 1),
+                                                               dark: UIColor(red: 0x3A / 255, green: 0x2A / 255, blue: 0x5C / 255, alpha: 1)),
                                          roomBackground: .defaultCanvas)
     
     /// A second built-in theme, proving the system end-to-end: a different accent, bubble colours,
@@ -81,11 +72,8 @@ extension WitlyColorScheme {
                                            name: "Midnight",
                                            accent: Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255),
                                            accentPressed: Color(red: 0x1F / 255, green: 0xA8 / 255, blue: 0x97 / 255),
-                                           accentText: Color(UIColor {
-                                               $0.isWitlyDark
-                                                   ? UIColor(red: 0x5D / 255, green: 0xF2 / 255, blue: 0xE3 / 255, alpha: 1)
-                                                   : UIColor(red: 0x0B / 255, green: 0x6E / 255, blue: 0x63 / 255, alpha: 1)
-                                           }),
+                                           accentText: Color(light: UIColor(red: 0x0B / 255, green: 0x6E / 255, blue: 0x63 / 255, alpha: 1),
+                                                             dark: UIColor(red: 0x5D / 255, green: 0xF2 / 255, blue: 0xE3 / 255, alpha: 1)),
                                            onAccent: .black,
                                            gradientStops: [
                                                Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255),
@@ -93,16 +81,10 @@ extension WitlyColorScheme {
                                                Color(red: 0x4D / 255, green: 0xE8 / 255, blue: 0xD7 / 255),
                                                Color(red: 0x5D / 255, green: 0xF2 / 255, blue: 0xE3 / 255)
                                            ],
-                                           bubbleIncoming: Color(UIColor {
-                                               $0.isWitlyDark
-                                                   ? UIColor(white: 0.16, alpha: 1)
-                                                   : UIColor(white: 0.88, alpha: 1)
-                                           }),
-                                           bubbleOutgoing: Color(UIColor {
-                                               $0.isWitlyDark
-                                                   ? UIColor(red: 0x16 / 255, green: 0x3A / 255, blue: 0x36 / 255, alpha: 1)
-                                                   : UIColor(red: 0xDC / 255, green: 0xF5 / 255, blue: 0xF1 / 255, alpha: 1)
-                                           }),
+                                           bubbleIncoming: Color(light: UIColor(white: 0.88, alpha: 1),
+                                                                 dark: UIColor(white: 0.16, alpha: 1)),
+                                           bubbleOutgoing: Color(light: UIColor(red: 0xDC / 255, green: 0xF5 / 255, blue: 0xF1 / 255, alpha: 1),
+                                                                 dark: UIColor(red: 0x16 / 255, green: 0x3A / 255, blue: 0x36 / 255, alpha: 1)),
                                            roomBackground: .pattern(.dots, tint: Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255)))
     
     /// All built-in themes, keyed by `id` for `WitlyThemeStore`'s persistence lookup. Add a new theme
@@ -110,9 +92,11 @@ extension WitlyColorScheme {
     static let all: [WitlyColorScheme] = [.violet, .midnight]
 }
 
-private extension UITraitCollection {
-    var isWitlyDark: Bool {
-        userInterfaceStyle == .dark
+nonisolated extension Color {
+    /// The way to make a colour that differs in light and dark. SwiftUI may ask for it on a background thread, and a
+    /// `UIColor { … }` written elsewhere in the app belongs to the main thread, so it would stop the app there.
+    init(light: UIColor, dark: UIColor) {
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
     }
 }
 
