@@ -64,7 +64,10 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             witlyTrySavedCode()
         case .skip:
             actionsSubject.send(.skip)
+        case .witlyCheckAgain:
+            witlyCheckAgain()
         case .reset:
+            guard WitlyIdentityReset.isOffered else { return } // WITLY SEAM (identity-reset)
             actionsSubject.send(.reset)
         case .logout:
             confirmLogout()
@@ -109,6 +112,18 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         }
         
         state.availableActions = availableActions
+    }
+    
+    /// WITLY SEAM (identity-reset): asks once more what the page asked when it opened. The button shows "Loading…" for at least
+    /// a second. A device that is confirmed by then moves the flow on by itself.
+    private func witlyCheckAgain() {
+        guard state.witlyOffersCheckAgain else { return }
+        state.availableActions = nil
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self else { return }
+            await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
+        }
     }
     
     /// WITLY SEAM (saved-code): the actions stay hidden meanwhile. When it worked the flow moves on by itself, as it does

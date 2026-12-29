@@ -322,12 +322,19 @@ The secret decides the device ID. When the crypto store of that device is gone (
 they already know ("the bridge hasn't received the decryption keys"). It knows this from the crypto identity record
 of the old device, so the secret and that record only ever go together (§12, "What stays on the phone").
 
+**Nothing offers Element's reset of the identity** (`WitlyIdentityReset.isOffered`, seam #68): it can't be finished in
+Witly. That hides "Can't confirm?" on "Confirm your digital identity" and "Forgot your recovery key?" on the inbox banner
+"Your key storage is out of sync". Where "Can't confirm?" was the only way on, "Try again" asks once more whether there is
+another device or a recovery to confirm with. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
+29 December 2026, until Witly's own reset is there.
+
 There is no legacy migration. The first device's encryption recovery is described in `docs/witly-recovery-code-p1.md`.
 
 A new sign-in is a new device, which can't read older encrypted messages until it is confirmed. `WitlySavedRecoveryCode`
 does that by itself with the recovery code this phone still holds for the account, or a staged passphrase that was kept
 (§12). It runs on Element's page "Confirm your digital identity" (seam #63), once each time the page opens. If it fails,
-the page says so and offers to try again next to the usual ways. Without a saved code the page is as in Element.
+the page says so and offers to try again next to the usual ways. Without a saved code the page is as in Element, but
+without "Can't confirm?" (below).
 Whenever the app becomes active it looks again for a code that couldn't be read or that iCloud Keychain brought since.
 
 Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
