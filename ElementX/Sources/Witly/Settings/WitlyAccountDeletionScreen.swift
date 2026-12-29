@@ -21,7 +21,7 @@ struct WitlyAccountDeletionScreen: View {
     private var isGuidedStep: Bool {
         switch context.viewState.step {
         case .explain, .reauthenticate, .confirm: true
-        case .deleting, .unavailable, .outcomeUnknown, .deletionPending: false
+        case .deleting, .deleted, .unavailable, .outcomeUnknown, .deletionPending: false
         }
     }
     
@@ -35,13 +35,15 @@ struct WitlyAccountDeletionScreen: View {
         }
         .navigationTitle(L10n.actionDeleteAccount)
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
-        .navigationBarBackButtonHidden(context.viewState.step == .deleting)
+        .navigationBarBackButtonHidden(context.viewState.mustStay)
+        .interactiveDismissDisabled(context.viewState.mustStay)
     }
     
     private var stepForm: some View {
         Form {
             switch context.viewState.step {
             case .deleting: deletingSection
+            case .deleted: deletedSection
             case .unavailable: unavailableSection
             case .outcomeUnknown: outcomeUnknownSection
             case .deletionPending: deletionPendingSection
@@ -87,6 +89,9 @@ struct WitlyAccountDeletionScreen: View {
                 .accessibilityAddTraits(.isHeader)
             bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningChats)
             bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningApps)
+            bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningKnows)
+            bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningCreations)
+            bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningCredits)
             bullet(UntranslatedL10n.screenWitlyAccountDeletionWarningAccounts)
             Text(UntranslatedL10n.screenWitlyAccountDeletionWarningNote)
                 .font(.compound.bodySM)
@@ -268,6 +273,17 @@ struct WitlyAccountDeletionScreen: View {
             ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionDeleting),
                     details: .isWaiting(true),
                     kind: .label)
+            bodyText(UntranslatedL10n.screenWitlyAccountDeletionDeletingMessage)
+        }
+    }
+    
+    private var deletedSection: some View {
+        Section {
+            ListRow(label: .plain(title: UntranslatedL10n.screenWitlyAccountDeletionDeletedTitle),
+                    kind: .label)
+            Button(UntranslatedL10n.screenWitlyAccountDeletionDeletedButton) { context.send(viewAction: .finish) }
+                .buttonStyle(.compound(.primary))
+                .padding(ListRowPadding.horizontal)
         }
     }
     
@@ -394,6 +410,10 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
         func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge)
             async throws
         { }
+        
+        func deletionProgress() async -> WitlyDeletionProgress {
+            .running
+        }
     }
     
     static let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
@@ -408,12 +428,17 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
         return viewModel
     }()
     
-    static let outcomeUnknownViewModel = {
+    static let outcomeUnknownViewModel = viewModel(at: .outcomeUnknown)
+    static let deletingViewModel = viewModel(at: .deleting)
+    static let deletedViewModel = viewModel(at: .deleted)
+    static let pendingViewModel = viewModel(at: .deletionPending)
+    
+    static func viewModel(at step: WitlyAccountDeletionStep) -> WitlyAccountDeletionScreenViewModel {
         let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
                                                             deletionService: PreviewDeletionService())
-        viewModel.state.step = .outcomeUnknown
+        viewModel.state.step = step
         return viewModel
-    }()
+    }
     
     static var previews: some View {
         ElementNavigationStack {
@@ -430,5 +455,20 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
             WitlyAccountDeletionScreen(context: outcomeUnknownViewModel.context)
         }
         .previewDisplayName("Outcome unknown")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: deletingViewModel.context)
+        }
+        .previewDisplayName("Deleting")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: deletedViewModel.context)
+        }
+        .previewDisplayName("Deleted")
+        
+        ElementNavigationStack {
+            WitlyAccountDeletionScreen(context: pendingViewModel.context)
+        }
+        .previewDisplayName("Takes long")
     }
 }

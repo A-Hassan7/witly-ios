@@ -62,8 +62,14 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionConfirmPlaceholder: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_confirm_placeholder") }
   /// Delete account
   internal static var screenWitlyAccountDeletionDeleteButton: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_delete_button") }
+  /// Go to the start page
+  internal static var screenWitlyAccountDeletionDeletedButton: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_deleted_button") }
+  /// Your account is deleted
+  internal static var screenWitlyAccountDeletionDeletedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_deleted_title") }
   /// Deleting your account…
   internal static var screenWitlyAccountDeletionDeleting: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_deleting") }
+  /// This can take a minute.
+  internal static var screenWitlyAccountDeletionDeletingMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_deleting_message") }
   /// This confirmation expired or is no longer valid. Nothing was deleted. Start again to continue.
   internal static var screenWitlyAccountDeletionErrorChallengeExpired: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_error_challenge_expired") }
   /// Account deletion checks are temporarily unavailable. Nothing was changed. Try again later.
@@ -122,12 +128,18 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_header") }
   /// Sign in again to carry on. Nothing is deleted yet.
   internal static var screenWitlyAccountDeletionVerifyMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_verify_message") }
-  /// Your WhatsApp and Instagram accounts stay as they are.
+  /// Your WhatsApp, Instagram and Slack accounts stay as they are.
   internal static var screenWitlyAccountDeletionWarningAccounts: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_accounts") }
   /// Your connected apps are removed from Witly.
   internal static var screenWitlyAccountDeletionWarningApps: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_apps") }
   /// Your Witly chats and settings go.
   internal static var screenWitlyAccountDeletionWarningChats: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_chats") }
+  /// Images and videos you made go, except those you saved or sent.
+  internal static var screenWitlyAccountDeletionWarningCreations: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_creations") }
+  /// Your AI credits go.
+  internal static var screenWitlyAccountDeletionWarningCredits: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_credits") }
+  /// What Witly knows about you goes, and so do your questions to Ask Witly.
+  internal static var screenWitlyAccountDeletionWarningKnows: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_knows") }
   /// Some operational records may be retained.
   internal static var screenWitlyAccountDeletionWarningNote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_warning_note") }
   /// This can't be undone

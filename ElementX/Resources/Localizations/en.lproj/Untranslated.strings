@@ -47,7 +47,10 @@
 "screen_witly_account_deletion_confirm_message" = "Type DELETE to confirm that you understand this action cannot be undone.";
 "screen_witly_account_deletion_confirm_placeholder" = "Type DELETE";
 "screen_witly_account_deletion_delete_button" = "Delete account";
+"screen_witly_account_deletion_deleted_button" = "Go to the start page";
+"screen_witly_account_deletion_deleted_title" = "Your account is deleted";
 "screen_witly_account_deletion_deleting" = "Deleting your account…";
+"screen_witly_account_deletion_deleting_message" = "This can take a minute.";
 "screen_witly_account_deletion_error_challenge_expired" = "This confirmation expired or is no longer valid. Nothing was deleted. Start again to continue.";
 "screen_witly_account_deletion_error_different_account" = "That sign-in belongs to a different account. Use the sign-in method for this account. Nothing was changed.";
 "screen_witly_account_deletion_error_fresh_auth_required" = "We need a fresh sign-in to continue. Confirm it's you again.";
@@ -112,9 +115,12 @@
 "screen_witly_account_credits_footer" = "Used for reply ideas, Ask Witly, and making images and videos.";
 "screen_witly_account_deletion_step_one" = "Step 1 of 2";
 "screen_witly_account_deletion_step_two" = "Step 2 of 2";
-"screen_witly_account_deletion_warning_accounts" = "Your WhatsApp and Instagram accounts stay as they are.";
+"screen_witly_account_deletion_warning_accounts" = "Your WhatsApp, Instagram and Slack accounts stay as they are.";
 "screen_witly_account_deletion_warning_apps" = "Your connected apps are removed from Witly.";
 "screen_witly_account_deletion_warning_chats" = "Your Witly chats and settings go.";
+"screen_witly_account_deletion_warning_creations" = "Images and videos you made go, except those you saved or sent.";
+"screen_witly_account_deletion_warning_credits" = "Your AI credits go.";
+"screen_witly_account_deletion_warning_knows" = "What Witly knows about you goes, and so do your questions to Ask Witly.";
 "screen_witly_account_logout_footer" = "Your apps stay connected while you're logged out.";
 "screen_witly_settings_about" = "About Witly";
 "screen_witly_settings_needs_you_many" = "%1$d need you";
