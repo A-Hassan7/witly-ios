@@ -12,25 +12,32 @@ import Testing
 struct WitlyEmptyInboxTests {
     // MARK: - What shows when
     
+    struct Line {
+        let status: WitlyPlatformStatus
+        let title: String
+        let message: String
+        let action: WitlyEmptyInboxState.Action?
+    }
+    
     @Test(arguments: [
-        (.connectedImportingHistory, "Bringing in your chats…", "They'll appear here as they arrive. This takes a few minutes.", nil),
-        (.needsAttention, "WhatsApp setup didn't finish", "Open Connected apps to see what to do next.", .openConnectedApps),
-        (.disconnected, "WhatsApp is disconnected", "Reconnect to get new messages.", .openConnectedApps),
-        (.interrupted, "WhatsApp is reconnecting…", "New messages will arrive once it's back.", nil),
-        (.connected, "No chats yet", "WhatsApp is connected. New chats will appear here.", .connectAnother),
-        (.unknown, "No chats yet", "We can't check your apps right now.", .tryAgain),
-        (.notConfigured, "Connect your first app", "Your chats will appear here.", .connectFirst),
-        (.readyToLink, "Connect your first app", "Your chats will appear here.", .connectFirst),
-        (.settingUp, "Connect your first app", "Your chats will appear here.", .connectFirst),
-        (.removing, "Connect your first app", "Your chats will appear here.", .connectFirst)
-    ] as [(WitlyPlatformStatus, String, String, WitlyEmptyInboxState.Action?)])
-    func eachStateHasItsOwnWordsAndButton(status: WitlyPlatformStatus, title: String, message: String, action: WitlyEmptyInboxState.Action?) {
-        let state = state([.whatsapp: status])
+        Line(status: .connectedImportingHistory, title: "Bringing in your chats…", message: "They'll appear here as they arrive. This takes a few minutes.", action: nil),
+        Line(status: .needsAttention, title: "WhatsApp setup didn't finish", message: "Open Connected apps to see what to do next.", action: .openConnectedApps),
+        Line(status: .disconnected, title: "WhatsApp is disconnected", message: "Reconnect to get new messages.", action: .openConnectedApps),
+        Line(status: .interrupted, title: "WhatsApp is reconnecting…", message: "New messages will arrive once it's back.", action: nil),
+        Line(status: .connected, title: "No chats yet", message: "WhatsApp is connected. New chats will appear here.", action: .connectAnother),
+        Line(status: .unknown, title: "No chats yet", message: "We can't check your apps right now.", action: .tryAgain),
+        Line(status: .notConfigured, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst),
+        Line(status: .readyToLink, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst),
+        Line(status: .settingUp, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst),
+        Line(status: .removing, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst)
+    ])
+    func eachStateHasItsOwnWordsAndButton(line: Line) {
+        let state = state([.whatsapp: line.status])
         
-        #expect(state.title == title)
-        #expect(state.message == message)
-        #expect(state.action == action)
-        #expect(state.isInProgress == (action == nil))
+        #expect(state.title == line.title)
+        #expect(state.message == line.message)
+        #expect(state.action == line.action)
+        #expect(state.isInProgress == (line.action == nil))
     }
     
     @Test
