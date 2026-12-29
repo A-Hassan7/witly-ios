@@ -111,6 +111,7 @@ struct WitlyIdeaStickersView: View {
                         .transition(.opacity)
                 } else {
                     stickers(in: geometry.size)
+                        .accessibilityHidden(!isFannedOut) // The button stands for all of them.
                     if !isFannedOut, !visibleIDs.isEmpty {
                         peekButton
                     }
@@ -126,6 +127,10 @@ struct WitlyIdeaStickersView: View {
         .animation(.default, value: peek)
         .animation(.default, value: ideas)
         .onChange(of: visibleIDs, initial: true) { arrive() }
+        .onChange(of: isFannedOut) {
+            // Not together with the change, when they are still hidden from VoiceOver.
+            focusedIdea = isFannedOut ? ideas.first?.id : nil
+        }
         .onChange(of: visibleIDs.isEmpty) { _, isEmpty in
             if isEmpty {
                 isFannedOut = false
@@ -141,7 +146,6 @@ struct WitlyIdeaStickersView: View {
                 let place = place(of: index, in: size)
                 WitlyIdeaSticker(idea: idea, index: index, isEmojiOnly: !isFannedOut && peek == .small)
                     .environment(\.layoutDirection, layoutDirection)
-                    .accessibilityHidden(!isFannedOut)
                     .accessibilityFocused($focusedIdea, equals: idea.id)
                     .allowsHitTesting(isFannedOut)
                     .modifier(Wiggle(hasArrived: arrived.contains(idea.id) && !reduceMotion, delay: Self.delay * Double(index)))
@@ -209,7 +213,6 @@ struct WitlyIdeaStickersView: View {
     
     private func fanOut() {
         withAnimation(reduceMotion ? .default : .spring(duration: 0.45, bounce: 0.25)) { isFannedOut = true }
-        focusedIdea = ideas.first?.id
     }
     
     private func fold() {
