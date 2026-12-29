@@ -17,19 +17,20 @@ struct WitlyFirstDeviceRecovery {
         var pending = WitlyRecoveryStoragePendingIndicatorStore()
         var codes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore()
         var probe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe()
+        var ownKeys = WitlyOwnKeys()
     }
     
     let encryption: Encryption
     let account: WitlyCanonicalAccount
     let deviceID: String
-    private let accessToken: String
+    private let session: Session
     private let stores: Stores
     
     init(encryption: Encryption, session: Session, stores: Stores = .init()) {
         self.encryption = encryption
         account = WitlyCanonicalAccount(userID: session.userId, homeserverURL: session.homeserverUrl)
         deviceID = session.deviceId
-        accessToken = session.accessToken
+        self.session = session
         self.stores = stores
     }
     
@@ -52,7 +53,7 @@ struct WitlyFirstDeviceRecovery {
     func attempt(isFirstDevice: Bool = false) async -> Bool {
         let mayStart = isFirstDevice || isToBeStarted
         let mayEnable = mayStart || isAttempted
-        let encryption = encryption
+        let (encryption, session, ownKeys) = (encryption, session, stores.ownKeys)
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
@@ -73,11 +74,14 @@ struct WitlyFirstDeviceRecovery {
             }
         }, recoverExisting: { passphrase in
             try await encryption.recover(recoveryKey: passphrase)
+        }, areKeysCurrent: {
+            let masterKey = try? await encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey()
+            return await ownKeys.areCurrent(for: session, phone: .init(masterKey: masterKey, isBackupEnabled: encryption.backupState() == .enabled))
         }, remote4SDefaultKeyProbe: stores.probe, passphraseStaging: stores.passphrases, codeStore: stores.codes, storagePending: stores.pending)
         
         let outcome = await coordinator.attemptBootstrap(for: account,
                                                          deviceID: deviceID,
-                                                         accessToken: accessToken,
+                                                         accessToken: session.accessToken,
                                                          isFirstInstallClaimed: mayStart,
                                                          resumeExistingOnly: !mayStart,
                                                          recoveryState: { Self.map(encryption.recoveryState()) },

@@ -16,12 +16,12 @@ import Foundation
 /// proof.
 nonisolated enum WitlyMatrix4SDefaultKeyRemoteState: Equatable, Sendable {
     /// The homeserver's own authoritative response for *this* request was a genuine Matrix
-    /// `M_NOT_FOUND` for `m.secret_storage.default_key` — no device has ever set up 4S for this
-    /// account, confirmed live, right now, directly from the server.
+    /// `M_NOT_FOUND` for `m.secret_storage.default_key` — this account has no 4S default key,
+    /// confirmed live, right now, directly from the server. It may have had one: Tuwunel answers the
+    /// same after a reset of the identity or after recovery was switched off (see `WitlyOwnKeys`).
     case absent
-    /// The homeserver returned the event — some device already has a 4S default key, or had one. Never
-    /// treated as "safe to enable fresh recovery". An event without a key counts too: it is what a reset of the
-    /// identity or switching recovery off leaves. Another device may have done that, and then the keys here are outdated.
+    /// The homeserver returned the event — some device already has a 4S default key, or had one (an event
+    /// without a key). Never treated as "safe to enable fresh recovery".
     case present
     /// Anything else: a network/offline failure, a non-200/404 status, a 404 whose body isn't a
     /// genuine `M_NOT_FOUND` Matrix error, or a response this type couldn't parse. **Not proof of

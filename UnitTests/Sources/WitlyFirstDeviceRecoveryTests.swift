@@ -25,9 +25,10 @@ final class WitlyFirstDeviceRecoveryTests {
     init() {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
         stores = .init(passphrases: .init(service: "tests.\(id).staged"), pending: .init(service: "tests.\(id).pending"),
-                       codes: codes, probe: server)
+                       codes: codes, probe: server, ownKeys: .init(send: server.answer))
         session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@\(id.lowercased()):one.example.com", deviceId: "FIRST",
                           homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+        server.state.withLock { [userID = session.userId] in $0.userID = userID }
     }
     
     deinit {
@@ -206,6 +207,32 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(try savedCode() == nil)
     }
     
+    /// The homeserver says the same about the default key as before: there is none.
+    @Test(arguments: [true, false], [true, false])
+    func anotherPhoneThatResetOrSwitchedRecoveryOffMeanwhileStopsIt(isReset: Bool, isStarted: Bool) async throws {
+        if isStarted {
+            becomeVerified()
+            server.state.withLock { $0.isCutOff = true }
+        }
+        await signUp()
+        #expect(recovery().isUnfinished)
+        let enableCalls = server.enableCalls
+        
+        // This phone was closed, so it still believes that it is verified and has a backup.
+        becomeVerified()
+        server.state.withLock {
+            $0.isCutOff = false
+            if isReset {
+                $0.masterKey = "made-elsewhere"
+            }
+            $0.backupDevice = isReset ? "SECOND" : nil
+        }
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == enableCalls)
+        #expect(server.passphrase == nil)
+        #expect(try savedCode() == nil)
+    }
+    
     @Test(arguments: [(RecoveryError.BackupExistsOnServer, "a message backup exists already"),
                       (.SecretStorage(errorMessage: "invented-secret"), "secret storage"),
                       (.Client(source: .MatrixApi(kind: .unknown, code: "M_UNKNOWN", msg: "invented-secret", details: "invented-secret")),
@@ -330,7 +357,10 @@ final class WitlyFirstDeviceRecoveryTests {
         struct State {
             var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
             var recovery = RecoveryState.disabled
+            var userID = ""
             var isVerified = false
+            var masterKey = "mine"
+            var backupDevice: String? = "FIRST"
             var backup = BackupState.unknown
             /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
             var isBackupHeld = false
@@ -373,8 +403,26 @@ final class WitlyFirstDeviceRecoveryTests {
             }
         }
         
+        func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
+            let url = try #require(request.url)
+            let (status, body) = state.withLock {
+                switch url.lastPathComponent {
+                case "query":
+                    (200, #"{"master_keys":{"\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}}}"#)
+                case "version" where $0.backup != .unknown && $0.backupDevice != nil:
+                    (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"}}}}"#)
+                default:
+                    (404, #"{"errcode":"M_NOT_FOUND"}"#)
+                }
+            }
+            return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
+        }
+        
         func encryption() -> EncryptionSDKMock {
             let encryption = EncryptionSDKMock(.init())
+            let identity = UserIdentitySDKMock()
+            identity.masterKeyReturnValue = "mine"
+            encryption.userIdentityUserIdFallbackToServerReturnValue = identity
             encryption.verificationStateClosure = { self.state.withLock { $0.isVerified ? .verified : .unverified } }
             encryption.recoveryStateClosure = { self.state.withLock { $0.recovery } }
             encryption.backupStateClosure = { self.state.withLock { $0.passphrase != nil && $0.isBackupSlow ? .unknown : $0.backup } }

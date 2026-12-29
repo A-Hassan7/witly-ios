@@ -46,6 +46,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
     @MainActor private static var activeAttempts = Set<String>()
     private let enableRecovery: @Sendable (String) async throws -> Void
     private let recoverExisting: @Sendable (String) async throws -> Void
+    private let areKeysCurrent: @Sendable () async -> Bool
     private let remote4SDefaultKeyProbe: WitlyMatrix4SDefaultKeyProbing
     private let passphraseStaging: WitlyRecoveryPassphraseStaging
     private let codeStore: WitlyRecoveryCodeStoring
@@ -53,8 +54,10 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
     private let storagePending: WitlyRecoveryStoragePendingIndicating
     private let generatePassphrase: @Sendable () throws -> String
     
+    /// - Parameter areKeysCurrent: Whether the homeserver confirms that the account still uses this device's identity and backup.
     init(enableRecovery: @escaping @Sendable (String) async throws -> Void,
          recoverExisting: @escaping @Sendable (String) async throws -> Void,
+         areKeysCurrent: @escaping @Sendable () async -> Bool,
          remote4SDefaultKeyProbe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe(),
          passphraseStaging: WitlyRecoveryPassphraseStaging = WitlyRecoveryPassphraseStagingStore(),
          codeStore: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
@@ -62,6 +65,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
          generatePassphrase: @escaping @Sendable () throws -> String = WitlyRecoveryCodeBootstrapCoordinator.generateCSPRNGPassphrase) {
         self.enableRecovery = enableRecovery
         self.recoverExisting = recoverExisting
+        self.areKeysCurrent = areKeysCurrent
         self.remote4SDefaultKeyProbe = remote4SDefaultKeyProbe
         self.passphraseStaging = passphraseStaging
         self.codeStore = codeStore
@@ -140,6 +144,11 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         guard eligibility == .eligible else {
             return didAttempt ? .blockedByAmbiguousPriorAttempt : .notEligible(eligibility)
         }
+        // Without a default key the identity may also have been reset, or recovery switched off, by another device. What this one
+        // would store is then outdated.
+        guard await areKeysCurrent() else {
+            return didAttempt ? .blockedByAmbiguousPriorAttempt : .notEligible(.indeterminate)
+        }
         guard isVerifiedDevice(), !Task.isCancelled else { return .deviceNotVerified }
         
         let passphrase: String
@@ -206,7 +215,8 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         // Store the same validated high-entropy passphrase on normal completion and after
         // interruption; the transient SDK-returned export key is never a competing value.
         guard !passphrase.isEmpty, !Task.isCancelled, isVerifiedDevice(),
-              recoveryState() == .enabled, isBackupHealthy()
+              recoveryState() == .enabled, isBackupHealthy(),
+              await areKeysCurrent() // Another device may have reset the identity since the check before the setup.
         else { return .completedPendingVerification }
         let code = WitlyRecoveryCode(rawValue: passphrase)
         guard await persister.persist(code, for: account) == .persisted else { return .persistenceFailed }

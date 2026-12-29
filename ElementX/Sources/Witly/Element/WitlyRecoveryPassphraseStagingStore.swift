@@ -31,7 +31,7 @@ import Security
 ///    marker is written but before the SDK call's result is durably handled, the *next* launch sees
 ///    "marker present, passphrase present". Only the same verified first device may go on, and only
 ///    with its own staged passphrase: it opens the recovery that the server has, or repeats the setup if the
-///    server confirms that there never was a default key.
+///    server has no default key and still uses the identity and backup of this device.
 ///
 /// After a logout the pair stays while the passphrase may be the only key (`WitlySignOutCleanup`). The next sign-in of the
 /// same account then tries it to confirm its new device (`WitlySavedRecoveryCode`), and only that.

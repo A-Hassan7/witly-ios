@@ -11,13 +11,23 @@ Once the device is verified, the SDK makes a message backup by itself. Until it 
 Two cases stay unfinished:
 
 - The app is closed while the server makes that backup, before the SDK has stored its key. `enableRecovery` then refuses every time. Witly never deletes a backup by itself.
-- The identity was reset ("Can't confirm?") before the set-up was done, on this phone or another one (step 5).
+- Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
 
-1. First persist the Matrix session and confirm it can be read back for the same device. Confirm the SDK reports disabled recovery and Matrix returns a live, authenticated `M_NOT_FOUND` for the secret-storage default key. Every other response starts nothing, also an event without a key. The one that follows a cut-off attempt is in steps 4 and 5.
+1. First persist the Matrix session and confirm it can be read back for the same device. Confirm the SDK reports disabled recovery and Matrix returns a live, authenticated `M_NOT_FOUND` for the secret-storage default key. Every other response starts nothing. What a default key means after a cut-off attempt is in step 4. Then check the identity and backup, as described after step 5.
 2. Stage a random passphrase in device-only Keychain, claim a durable one-attempt marker, then set a durable storage-pending warning before calling the SDK's initial setup. Keep the marker even after success.
 3. Store that same passphrase in synchronizable Keychain only after the verified device reports enabled recovery and backup. Compare the value read back before clearing the warning. Local read-back does not prove iCloud sync or that another device can recover chats. The recovery code stays after a logout, and is removed when the account is deleted. The staged passphrase goes at a logout only if the same value is saved as the recovery code, or if it was never used (`WitlySignOutCleanup`).
 4. On re-entry (also through `WitlyRecoverySetup`) with the same verified claimed device, existing attempt and pending markers, and a remote default key, the SDK may try to open the existing secret store with the staged passphrase. It must not re-enable setup, reset a key, fix a backup, or replace a conflicting Keychain value. If the passphrase cannot open it, leave the warning.
-5. The SDK writes the default key last. If the homeserver confirms with a live `M_NOT_FOUND` that there never was one, the same device's own attempt was cut off, and it calls the SDK's setup again with the same staged passphrase. Without that passphrase, or if another code is saved, leave the warning. A reset of the identity and switching recovery off both leave a default key event without a key, and that stops the set-up. The phone can't tell who did it: what the SDK reports about the backup and recovery is what this phone remembers, not what the server has now. After a reset on another phone it would store its outdated keys as the account's recovery.
+5. The SDK writes the default key last. If the homeserver has none, the same device's own attempt was cut off, and it calls the SDK's setup again with the same staged passphrase. Without that passphrase, or if another code is saved, leave the warning.
+
+**No default key doesn't mean that nothing happened.** Tuwunel answers `M_NOT_FOUND` for one that was emptied as well, and that is what a reset of the identity and switching recovery off do. Another phone may have done either while this one was closed or offline, and the SDK's states only say what this phone remembers. Its keys would then be outdated, and storing them would make the account look recoverable when it isn't. So before the setup, and again before the code is saved, `WitlyOwnKeys` asks the homeserver:
+
+| The homeserver has | Then |
+|---|---|
+| This phone's identity, and a message backup signed by this device (the SDK signs every new one) | Go on. This also holds after a reset on this phone |
+| This phone's identity and no backup | Go on only if the phone remembers none either, and backups weren't switched off (`m.key_backup`). The setup makes one |
+| Another identity, another device's backup, or an unclear answer | Set nothing up, or leave the warning and save no code |
+
+A few seconds stay open: another phone can still reset the identity between this check and the last request of the setup. The second check then only notices it.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 
@@ -62,8 +72,8 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 ## Checks before shipping
 
 - Build the complete app with Xcode and exercise the fresh-account first-device path. Check whether SDK verification/backup states settle in time and whether the banner clears only when storage is confirmed.
-- Reset the identity on a second phone while the first one's set-up is unfinished and its app is closed. Open the first one again: it sets nothing up, and the default key on the server stays without a key.
-- Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A launch may set recovery up only on the first device, and only while the homeserver confirms that there never was a default key: with a new recovery credential if the set-up never started, with the staged one if it was cut off.
+- Reset the identity on a second phone while the first one's set-up is unfinished and its app is closed. Open the first one again: it sets nothing up, and the server still has no default key.
+- Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A launch may set recovery up only on the first device, and only while the homeserver has no default key and still uses this phone's identity and backup: with a new recovery credential if the set-up never started, with the staged one if it was cut off.
 - Sign up with the homeserver's answers delayed, so that verification takes longer than 3 seconds: the recovery code exists afterwards, without a restart and after a force-quit in between. Repeat it several times: the set-up and the SDK's own backup start at the same moment.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
