@@ -39,6 +39,12 @@ struct WitlyCreationTests {
         #expect(WitlyCreationList(creations: [], kinds: ["image", "song"]).availableKinds == [.image])
     }
     
+    @Test
+    func aMemeCanNotBeAskedForYet() {
+        #expect(WitlyCreationList(creations: [], kinds: ["image", "video", "meme"]).availableKinds == [.image, .video])
+        #expect(WitlyCreationList(creations: [], kinds: ["meme"]).availableKinds.isEmpty)
+    }
+    
     // MARK: - Problems
     
     @Test(arguments: [(400, "not_a_photo", WitlyCreationProblem.photoUnreadable),
@@ -205,6 +211,71 @@ struct WitlyCreationTests {
     }
     
     @Test
+    func oneThatCanNotBeReadDoesNotHideTheOthers() throws {
+        let list = try list(#"""
+        {"creations":[\#(Self.json(id: "1", kind: "image")),
+                      \#(Self.json(id: "2", kind: "song")),
+                      \#(Self.json(id: "3", kind: "video", status: "paused")),
+                      {"id":"4"}, null, 5,
+                      \#(Self.json(id: "6", kind: "video"))],
+         "kinds":["image","song"]}
+        """#)
+        
+        #expect(list.creations.map(\.id) == ["1", "6"])
+        #expect(list.availableKinds == [.image])
+    }
+    
+    @Test
+    func aListThatIsNoListIsStillAFailure() {
+        #expect(throws: DecodingError.self) { try list(#"{"kinds":["image"]}"#) }
+        #expect(throws: DecodingError.self) { try list(#"{"creations":{}}"#) }
+    }
+    
+    @Test
+    func aMemeComesWithItsLettering() throws {
+        let meme = Self.json(id: "1", kind: "meme", extra: #","lettering":"Never used.","aspect_ratio":"1:1""#)
+        let list = try list(#"{"creations":[\#(meme),\#(Self.json(id: "2", kind: "image", extra: #","lettering":null"#))]}"#)
+        
+        #expect(list.creations.map(\.kind) == [.meme, .image])
+        #expect(list.creations.map(\.lettering) == ["Never used.", nil])
+        #expect(list.creations.first?.prompt == "A gym bag")
+    }
+    
+    @Test
+    func anOlderServerHasNoLetteringAndNoKinds() throws {
+        let list = try list(#"{"creations":[\#(Self.json(id: "1", kind: "image"))]}"#)
+        
+        #expect(list.creations.map(\.id) == ["1"])
+        #expect(list.creations.first?.lettering == nil)
+        #expect(list.availableKinds == [.image, .video])
+    }
+    
+    @Test
+    func aFinishedMemeIsAnImage() async throws {
+        var meme = WitlyCreation(id: "1", kind: .meme, status: .done, prompt: "A gym bag", lettering: "Never used.", createdAt: .now)
+        meme.result = .init(fileID: "file", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(3600))
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 400, height: 400), made: [meme]))
+        await store.refresh()
+        
+        #expect(store.creations == [meme])
+        let file = try await store.file(for: meme)
+        #expect(file.pathExtension == "jpg")
+        #expect(await store.image(for: meme) != nil)
+        // To make a video of it.
+        #expect(await store.photos(for: .video, from: "1").first?.uploadedID == "file")
+        #expect(try await WitlyCreationMedia.markedCopy(of: file, kind: .meme, label: "Made with AI").pathExtension == "jpg")
+    }
+    
+    @Test
+    func aMemeIsLookedAtAsOftenAsAnImage() async throws {
+        let meme = WitlyCreation(id: "1", kind: .meme, status: .running, createdAt: .now)
+        let store = WitlyCreationStore(service: FakeCreationService(made: [meme])) { $0 == .image ? .milliseconds(5) : .seconds(600) }
+        await store.refresh()
+        
+        try await waitUntil { store.creations.first?.status == .done }
+    }
+    
+    @Test
     func aFailedFirstLoadCanBeTriedAgain() async {
         let service = FakeCreationService()
         await service.failList(with: AGChatAPIError(status: 500, detail: ""))
@@ -264,6 +335,15 @@ struct WitlyCreationTests {
     }
     
     // MARK: - Helpers
+    
+    private func list(_ json: String) throws -> WitlyCreationList {
+        try AGChatAPIClient.jsonDecoder.decode(WitlyCreationList.self, from: Data(json.utf8))
+    }
+    
+    /// As a server without memes sends it, with `extra` after it.
+    private static func json(id: String, kind: String, status: String = "done", extra: String = "") -> String {
+        #"{"id":"\#(id)","kind":"\#(kind)","status":"\#(status)","reason":null,"prompt":"A gym bag","photo_ids":[],"created_at":"2026-12-28T10:00:00"\#(extra)}"#
+    }
     
     private func jpeg(width: CGFloat, height: CGFloat) -> Data {
         let format = UIGraphicsImageRendererFormat()

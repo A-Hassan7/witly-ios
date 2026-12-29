@@ -13,7 +13,7 @@ struct WitlyReadyToast: Equatable {
     let onTap: () -> Void
     
     var title: String {
-        kind == .image ? UntranslatedL10n.screenWitlyCreateReadyImage : UntranslatedL10n.screenWitlyCreateReadyVideo
+        kind.medium == .image ? UntranslatedL10n.screenWitlyCreateReadyImage : UntranslatedL10n.screenWitlyCreateReadyVideo
     }
     
     static func == (lhs: WitlyReadyToast, rhs: WitlyReadyToast) -> Bool {

@@ -50,9 +50,9 @@ struct WitlyAskTests {
         #expect(answer.create == .init(kind: .video, prompt: "They wave", seconds: 8, fromLast: true))
     }
     
-    @Test
-    func anUnknownKindToCreateLeavesTheText() throws {
-        let event = try WitlyAskEvent(raw("answer", #"{"text":"Add a photo.","create":{"kind":"song","prompt":"La"}}"#))
+    @Test(arguments: ["song", "meme"])
+    func aKindTheToolCanNotMakeLeavesTheText(kind: String) throws {
+        let event = try WitlyAskEvent(raw("answer", #"{"text":"Add a photo.","create":{"kind":"\#(kind)","prompt":"La"}}"#))
         
         #expect(event == .answer(.init(text: "Add a photo.")))
     }
@@ -371,6 +371,16 @@ struct WitlyAskTests {
         #expect(answer.create != nil)
         #expect(draft.kind == .video)
         #expect(draft.prompt == "They wave")
+    }
+    
+    @Test
+    func aSavedMemeOpensWithoutTheTool() {
+        let saved: [WitlyAskSavedEntry] = [.init(type: "creation", kind: "meme", prompt: "A gym bag"),
+                                           .init(type: "creation", creationID: "1", kind: "meme", prompt: "A gym bag")]
+        let opened = WitlyAskConversation.entries(from: saved, scope: .inbox)
+        
+        #expect(opened.count == 1)
+        #expect(opened.first?.creationID == "1")
     }
     
     @Test

@@ -27,7 +27,7 @@ nonisolated enum WitlyCreationMedia {
         let folder = URL.temporaryDirectory.appending(component: "witly-marked").appending(component: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         switch kind {
-        case .image:
+        case .image, .meme:
             let output = folder.appending(component: "Witly image.jpg")
             try await markImage(at: url, label: label, output: output)
             return output

@@ -150,7 +150,7 @@ final class WitlyCreationStore {
         
         let task = Task { [service] in
             let data = try await service.file(id: result.fileID)
-            return try await Self.store(data, name: "\(result.fileID).\(creation.kind == .image ? "jpg" : "mp4")")
+            return try await Self.store(data, name: "\(result.fileID).\(creation.kind.medium == .image ? "jpg" : "mp4")")
         }
         downloads[creation.id] = task
         do {
@@ -168,7 +168,7 @@ final class WitlyCreationStore {
         }
         guard let file = try? await file(for: creation) else { return nil }
         let image = switch creation.kind {
-        case .image: UIImage(contentsOfFile: file.path())
+        case .image, .meme: UIImage(contentsOfFile: file.path())
         case .video: await WitlyCreationMedia.firstFrame(ofVideoAt: file)
         }
         images[creation.id] = image
@@ -177,7 +177,7 @@ final class WitlyCreationStore {
     
     /// The finished image as a photo to make something else from.
     func photo(from creation: WitlyCreation) async -> WitlyCreationPhoto? {
-        guard creation.kind == .image, let result = creation.result,
+        guard creation.kind.medium == .image, let result = creation.result,
               let file = try? await file(for: creation), let data = try? Data(contentsOf: file) else { return nil }
         return try? await .load(data, upload: .init(id: result.fileID, expiresAt: result.expiresAt))
     }
@@ -231,7 +231,7 @@ final class WitlyCreationStore {
     
     private func poll(_ creation: WitlyCreation) {
         guard pollingTasks[creation.id] == nil else { return }
-        let interval = pollingInterval(creation.kind)
+        let interval = pollingInterval(creation.kind.medium)
         pollingTasks[creation.id] = Task { [weak self, service] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: interval)

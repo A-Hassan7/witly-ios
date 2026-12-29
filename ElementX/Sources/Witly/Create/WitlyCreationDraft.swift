@@ -50,7 +50,7 @@ final class WitlyCreationDraft: Identifiable {
     /// The shapes to choose from. A video has the shape of its photo.
     var shapes: [String] {
         switch kind {
-        case .image: Self.shapes
+        case .image, .meme: Self.shapes
         case .video: usedPhotos.isEmpty ? Self.videoShapes : []
         }
     }

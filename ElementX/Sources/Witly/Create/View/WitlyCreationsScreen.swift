@@ -126,7 +126,7 @@ private struct WitlyCreationTile: View {
                 } else if creation.isInProgress {
                     VStack(spacing: 6) {
                         ProgressView()
-                        Text(creation.kind == .image ? UntranslatedL10n.screenWitlyCreationsMakingImage : UntranslatedL10n.screenWitlyCreationsMakingVideo)
+                        Text(creation.kind.medium == .image ? UntranslatedL10n.screenWitlyCreationsMakingImage : UntranslatedL10n.screenWitlyCreationsMakingVideo)
                             .font(.compound.bodyXS)
                             .foregroundStyle(.compound.textSecondary)
                             .multilineTextAlignment(.center)
@@ -147,7 +147,7 @@ private struct WitlyCreationTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .contentShape(RoundedRectangle(cornerRadius: 10))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(creation.kind == .image ? L10n.commonImage : L10n.commonVideo), \(creation.prompt ?? "")")
+            .accessibilityLabel("\(creation.kind.medium == .image ? L10n.commonImage : L10n.commonVideo), \(creation.prompt ?? "")")
             .task(id: creation.status) {
                 if creation.status == .done {
                     image = await store.image(for: creation)

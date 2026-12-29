@@ -25,7 +25,7 @@ struct WitlyCreationFullScreenView: View {
                 // Keeps clear of the bars, as its controls are at the edges.
                 VideoPlayer(player: player)
             } else if let image {
-                if creation.kind == .image {
+                if creation.kind.medium == .image {
                     WitlyZoomableImage(image: image)
                         .ignoresSafeArea()
                         .accessibilityElement()

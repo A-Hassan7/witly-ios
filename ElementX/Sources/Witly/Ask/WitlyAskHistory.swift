@@ -187,7 +187,8 @@ extension WitlyAskConversation {
                 }
                 entries.append(.init(content: .answer(answer)))
             case "creation":
-                guard let kind = entry.kind.flatMap(WitlyCreationKind.init) else { continue }
+                guard let kind = entry.kind.flatMap(WitlyCreationKind.init),
+                      entry.creationID != nil || WitlyCreationKind.askable.contains(kind) else { continue }
                 let prompt = entry.prompt ?? ""
                 entries.append(.init(content: entry.creationID.map { .creation(id: $0, kind: kind, prompt: prompt) }
                         ?? .tool(.init(scope: scope, kind: kind, prompt: prompt))))

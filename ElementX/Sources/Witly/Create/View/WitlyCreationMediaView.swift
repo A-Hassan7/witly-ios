@@ -63,7 +63,7 @@ struct WitlyCreationMediaView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(creation.kind == .image ? L10n.commonImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
+            .accessibilityLabel("\(creation.kind.medium == .image ? L10n.commonImage : L10n.commonVideo), \(UntranslatedL10n.screenWitlyCreateMadeWithAi), \(creation.prompt ?? "")")
             .accessibilityHint(UntranslatedL10n.screenWitlyCreateFullScreen)
             .accessibilityAddTraits(.isButton)
         } else if hasFailed {
@@ -224,7 +224,7 @@ struct WitlyCreationActions: View {
                     if assistant.creations.kinds.contains(creation.kind) {
                         WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateChange, icon: \.edit) { openTool(for: creation.kind) }
                     }
-                    if creation.kind == .image, assistant.creations.kinds.contains(.video) {
+                    if creation.kind.medium == .image, assistant.creations.kinds.contains(.video) {
                         WitlyPillButton(title: L10n.commonVideo, icon: \.videoCall) { openTool(for: .video) }
                     }
                 }
@@ -251,7 +251,7 @@ struct WitlyCreationActions: View {
     
     private func save() {
         withMarkedCopy { file in
-            switch await assistant.photoLibrary.addResource(creation.kind == .image ? .photo : .video, at: file) {
+            switch await assistant.photoLibrary.addResource(creation.kind.medium == .image ? .photo : .video, at: file) {
             case .success:
                 isSaved = true
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreateSaved).post()
@@ -308,7 +308,7 @@ struct WitlyCreationStatusView: View {
             if creation.isInProgress {
                 progress
             } else if case let .refusedByModel(refusal) = creation.problem {
-                WitlyModelRefusalCard(refusal: refusal) { prompt in
+                WitlyModelRefusalCard(refusal: refusal, canChange: canOpenTool) { prompt in
                     openTool(for: creation, prompt: prompt)
                 }
             } else if let problem = creation.problem {
@@ -352,7 +352,7 @@ struct WitlyCreationStatusView: View {
                     VStack(spacing: 8) {
                         ProgressView()
                             .tint(photo == nil ? .compound.iconPrimary : .white)
-                        Text(kind == .image ? UntranslatedL10n.screenWitlyCreateMakingImage : UntranslatedL10n.screenWitlyCreateMakingVideo)
+                        Text(kind.medium == .image ? UntranslatedL10n.screenWitlyCreateMakingImage : UntranslatedL10n.screenWitlyCreateMakingVideo)
                             .font(.compound.bodyMDSemibold)
                             .foregroundStyle(photo == nil ? .compound.textPrimary : .white)
                     }
@@ -361,7 +361,7 @@ struct WitlyCreationStatusView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 18))
                 .frame(maxWidth: 240, maxHeight: 320, alignment: .leading)
                 .accessibilityElement(children: .combine)
-            Text(kind == .image ? UntranslatedL10n.screenWitlyCreateMakingImageHint : UntranslatedL10n.screenWitlyCreateMakingVideoHint)
+            Text(kind.medium == .image ? UntranslatedL10n.screenWitlyCreateMakingImageHint : UntranslatedL10n.screenWitlyCreateMakingVideoHint)
                 .font(.compound.bodySM)
                 .foregroundStyle(.compound.textSecondary)
             WitlyPillButton(title: L10n.actionCancel) {
@@ -374,8 +374,15 @@ struct WitlyCreationStatusView: View {
         }
     }
     
+    /// The tool can't fill in every kind again.
+    private var canOpenTool: Bool {
+        WitlyCreationKind.askable.contains(kind)
+    }
+    
     private func problemCard(_ problem: WitlyCreationProblem, creation: WitlyCreation) -> some View {
-        let title: String? = if problem.isAboutPhoto {
+        let title: String? = if !canOpenTool {
+            nil
+        } else if problem.isAboutPhoto {
             UntranslatedL10n.screenWitlyCreateChangePhoto
         } else if problem.canTryAgain {
             L10n.actionTryAgain
@@ -402,6 +409,7 @@ struct WitlyCreationStatusView: View {
 /// Says why the company behind the model didn't make it, and offers a description that may work.
 struct WitlyModelRefusalCard: View {
     let refusal: WitlyCreation.ModelRefusal
+    var canChange = true
     /// Opens the tool with this description, or with what the user wrote.
     let onChange: (String?) -> Void
     
@@ -419,7 +427,9 @@ struct WitlyModelRefusalCard: View {
                     .font(.compound.bodyMD)
                     .foregroundStyle(.compound.textSecondary)
             }
-            if let suggestion = refusal.tryInstead, !suggestion.isEmpty {
+            if !canChange {
+                EmptyView()
+            } else if let suggestion = refusal.tryInstead, !suggestion.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(UntranslatedL10n.screenWitlyCreateRefusedByModelTry)
                         .font(.compound.bodySMSemibold)
