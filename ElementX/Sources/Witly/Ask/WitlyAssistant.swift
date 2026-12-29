@@ -169,6 +169,12 @@ final class WitlyAssistant {
         return sources.roomName(for: roomID).map { .init(roomID: roomID, name: $0) } ?? .init()
     }
     
+    /// What was made for a chat goes there first, and the user can pick another one instead.
+    func offersAnotherChat(for creation: WitlyCreation, shownIn place: Destination) -> Bool {
+        guard let roomID = creations.roomID(of: creation) else { return false }
+        return destination(of: creation, shownIn: place).roomID == roomID
+    }
+    
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {
         openedSource = .init(scope: scope, roomID: source.roomID)
         actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))

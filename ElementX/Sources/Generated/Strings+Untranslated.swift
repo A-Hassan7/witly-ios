@@ -498,6 +498,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static func screenWitlyCreateSendTo(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_create_send_to", String(describing: p1))
   }
+  /// Send to another chat
+  internal static var screenWitlyCreateSendToAnotherChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_send_to_another_chat") }
   /// Shape
   internal static var screenWitlyCreateShape: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_create_shape") }
   /// Same as photo

@@ -203,7 +203,7 @@ struct WitlyCreationActions: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Button(action: send) {
+                    Button { send(to: roomID) } label: {
                         HStack(spacing: 6) {
                             CompoundIcon(\.sendSolid, size: .xSmall, relativeTo: .compound.bodySMSemibold)
                             Text(recipientName.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? L10n.actionSend)
@@ -218,6 +218,9 @@ struct WitlyCreationActions: View {
                     }
                     .buttonStyle(.plain)
                     
+                    if assistant.offersAnotherChat(for: creation, shownIn: .init(roomID: roomID, name: recipientName)) {
+                        WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: \.forward) { send(to: nil) }
+                    }
                     WitlyPillButton(title: isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave,
                                     icon: isSaved ? \.check : \.downloadIos, action: save)
                         .disabled(isSaved)
@@ -243,7 +246,8 @@ struct WitlyCreationActions: View {
     
     // MARK: - Private
     
-    private func send() {
+    /// Without a chat the user picks one.
+    private func send(to roomID: String?) {
         withMarkedCopy { file in
             assistant.actions.send(.send(file: file, roomID: roomID))
         }

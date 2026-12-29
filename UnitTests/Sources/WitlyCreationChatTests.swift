@@ -124,6 +124,31 @@ struct WitlyCreationChatTests {
         let assistant = makeAssistant(StandInServer(rooms: []))
         #expect(assistant.destination(of: creation, shownIn: .init()) == .init())
         #expect(assistant.destination(of: creation, shownIn: .init(roomID: gym, name: "Gym")) == .init())
+        #expect(!assistant.offersAnotherChat(for: creation, shownIn: .init(roomID: gym, name: "Gym")))
+    }
+    
+    @Test
+    func sendGoesToItsOwnChatOrToOneTheUserPicks() async throws {
+        var routes: [AppRoute] = []
+        let assistant = makeAssistant(StandInServer(rooms: [sam, gym]))
+        let navigator = WitlyAssistantNavigator(assistant: assistant,
+                                                userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))),
+                                                navigationTabCoordinator: NavigationTabCoordinator<Int>(),
+                                                userIndicatorController: UserIndicatorControllerMock(),
+                                                diagnosticsURL: nil,
+                                                openRoute: { routes.append($0) },
+                                                showCredits: { },
+                                                forceLogout: { })
+        navigator.start()
+        
+        let file = URL(filePath: "/moon.jpg")
+        for roomID in [sam, nil] {
+            routes = []
+            assistant.actions.send(.send(file: file, roomID: roomID))
+            try await waitUntil { !routes.isEmpty }
+            // Without a chat this opens the picker, see `UserSessionFlowCoordinatorTests.shareMediaRouteWithoutRoom`.
+            #expect(routes == [.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))])
+        }
     }
     
     // MARK: - Refused ids
@@ -207,11 +232,14 @@ struct WitlyCreationChatTests {
         #expect(store.creations(offeredIn: sam).map(\.id) == [id], sourceLocation: sourceLocation)
         #expect(store.creations(offeredIn: gym).isEmpty, sourceLocation: sourceLocation)
         #expect(store.creations(offeredIn: nil).map(\.id) == [id], sourceLocation: sourceLocation)
-        // Also from the list over the inbox it can only be sent to its own chat.
+        // Also from the list over the inbox it goes to its own chat, unless the user picks another one.
         let destination = store.creation(id: id).map { assistant.destination(of: $0, shownIn: .init()) }
         #expect(destination == .init(roomID: sam, name: "Sam"), sourceLocation: sourceLocation)
         let named = store.creation(id: id).map { assistant.destination(of: $0, shownIn: .init(roomID: sam)) }
         #expect(named == destination, sourceLocation: sourceLocation)
+        for place in [WitlyAssistant.Destination(), .init(roomID: sam, name: "Sam")] {
+            #expect(store.creation(id: id).map { assistant.offersAnotherChat(for: $0, shownIn: place) } == true, sourceLocation: sourceLocation)
+        }
     }
     
     private func expectAnywhere(_ id: WitlyCreation.ID, in assistant: WitlyAssistant, sourceLocation: SourceLocation = #_sourceLocation) throws {
@@ -221,6 +249,8 @@ struct WitlyCreationChatTests {
         let creation = try #require(assistant.creations.creation(id: id), sourceLocation: sourceLocation)
         #expect(assistant.destination(of: creation, shownIn: .init()) == .init(), sourceLocation: sourceLocation)
         #expect(assistant.destination(of: creation, shownIn: .init(roomID: gym, name: "Gym")) == .init(roomID: gym, name: "Gym"), sourceLocation: sourceLocation)
+        #expect(!assistant.offersAnotherChat(for: creation, shownIn: .init()), sourceLocation: sourceLocation)
+        #expect(!assistant.offersAnotherChat(for: creation, shownIn: .init(roomID: gym, name: "Gym")), sourceLocation: sourceLocation)
     }
     
     /// One start of the app, signed in to the account of this server.
