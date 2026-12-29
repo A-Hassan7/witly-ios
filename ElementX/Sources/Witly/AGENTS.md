@@ -302,7 +302,7 @@ swift run tools ci preview-tests                # picture tests alone (--record 
 WITLY_TEAM_ID=<Apple team ID> xcodegen --spec witly-dev.yml && open WitlyDev.xcodeproj
 ```
 
-Pushes to the `witly-dev` branch build it in Xcode Cloud and send it to TestFlight, as its own app next to Witly. Merge a change into `witly-dev` to try it on the dev server, and into `witly` to release it to the normal app; never merge `witly-dev` into `witly`. `ci_scripts/ci_post_clone.sh` recognises the app by its bundle ID and writes this variant over `ElementX.xcodeproj`, because Xcode Cloud only builds the project its workflow names.
+Xcode Cloud builds the `witly-dev` branch every night at 03:00 London time and sends it to TestFlight, as its own app next to Witly. A merge or push starts no build: to try a change sooner, start the workflow "Witly Dev Testflight" by hand in Xcode Cloud. Merge a change into `witly-dev` to try it on the dev server, and into `witly` to release it to the normal app; never merge `witly-dev` into `witly`. `ci_scripts/ci_post_clone.sh` recognises the app by its bundle ID and writes this variant over `ElementX.xcodeproj`, because Xcode Cloud only builds the project its workflow names.
 
 Sign in with an email and password: Google and Apple sign-in are not set up in the dev Supabase project. New testers sign up in the app with an email and password; dev confirms the address by itself, so they need not be added in the dashboard.
 
