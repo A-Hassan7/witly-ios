@@ -108,10 +108,7 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
     }
     
     init(session: WitlySession = WitlySession()) {
-        // The shared session writes responses to a cache on disk.
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
-        self.init(apiClient: AGChatAPIClient(session: session, urlSession: URLSession(configuration: configuration)))
+        self.init(apiClient: AGChatAPIClient(session: session))
     }
     
     /// Says that the user opened a chat, so that Witly catches up on it. Never sent a second time, not even after
