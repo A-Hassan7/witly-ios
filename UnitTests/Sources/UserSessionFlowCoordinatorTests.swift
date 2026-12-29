@@ -281,8 +281,10 @@ struct UserSessionFlowCoordinatorTests {
     
     /// WITLY SEAM (account-deletion)
     @Test
-    func startingWithoutAnAccountDeletionShowsTheInbox() {
-        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+    func startingWithoutAnAccountDeletionDoesNotShowOne() {
+        // The onboarding may be there, which a deletion holds back.
+        let cover = tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator
+        #expect(!(cover?.rootCoordinator is WitlyAccountDeletionScreenCoordinator))
         #expect(!userSessionFlowCoordinator.witlyIsDeletingAccountSubject.value)
     }
     
