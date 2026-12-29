@@ -166,6 +166,69 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(Set(server.triedPassphrases).count == 1)
     }
     
+    // MARK: Closed before the SDK had stored the key of its backup
+    
+    @Test(arguments: [true, false])
+    func anEmptyBackupThatThisPhoneCannotOpenIsReplaced(isVerifiedAtSignUp: Bool) async throws {
+        if isVerifiedAtSignUp {
+            becomeVerified(isBackupLocked: true)
+        }
+        await signUp()
+        #expect(server.deleteCalls == 0)
+        #expect(recovery().isUnfinished)
+        
+        becomeVerified(isBackupLocked: true)
+        let setup = openApp()
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(server.deleteCalls == 1)
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == server.passphrase)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test(arguments: [WitlyMatrix4SDefaultKeyRemoteState.present, .indeterminate])
+    func itStaysWhenThereMayBeADefaultKey(remote: WitlyMatrix4SDefaultKeyRemoteState) async {
+        await signUp()
+        becomeVerified(isBackupLocked: true)
+        server.state.withLock { $0.remote = remote }
+        #expect(await recovery().attempt() == (remote == .present))
+        #expect(server.deleteCalls == 0)
+        #expect(server.enableCalls == 0)
+    }
+    
+    @Test
+    func aLaterDeviceNeverDeletesIt() async {
+        becomeVerified(isBackupLocked: true)
+        await signUp(isFirstInstall: false)
+        #expect(await !recovery().attempt())
+        #expect(server.deleteCalls == 0)
+    }
+    
+    @Test
+    func aDeviceThatIsNotVerifiedNeverDeletesIt() async {
+        await signUp()
+        becomeVerified(isBackupLocked: true)
+        server.state.withLock { $0.isVerified = false }
+        #expect(await !recovery().attempt())
+        #expect(server.deleteCalls == 0)
+    }
+    
+    @Test
+    func aFinishedSetUpNeverDeletesIt() async {
+        becomeVerified()
+        await signUp()
+        #expect(!recovery().isUnfinished)
+        server.state.withLock {
+            $0.remote = .absent
+            $0.recovery = .disabled
+            $0.passphrase = nil
+        }
+        becomeVerified(isBackupLocked: true)
+        _ = await recovery().attempt()
+        #expect(server.deleteCalls == 0)
+        #expect(server.enableCalls == 1)
+    }
+    
     // MARK: Going on
     
     @Test
@@ -383,6 +446,9 @@ final class WitlyFirstDeviceRecoveryTests {
             var masterKey = "mine"
             var backupDevice: String? = "FIRST"
             var isBackupSignedByIdentity = true
+            /// The homeserver has this device's empty backup, and the SDK never got its key.
+            var isBackupLocked = false
+            var deleteCalls = 0
             var backup = BackupState.unknown
             /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
             var isBackupHeld = false
@@ -414,6 +480,10 @@ final class WitlyFirstDeviceRecoveryTests {
             state.withLock { $0.recoverCalls }
         }
         
+        var deleteCalls: Int {
+            state.withLock { $0.deleteCalls }
+        }
+        
         var probeCalls: Int {
             state.withLock { $0.probeCalls }
         }
@@ -428,11 +498,16 @@ final class WitlyFirstDeviceRecoveryTests {
         func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
             let url = try #require(request.url)
             let (status, body) = state.withLock {
-                switch url.lastPathComponent {
+                if request.httpMethod == "DELETE" {
+                    $0.deleteCalls += 1
+                    $0.isBackupLocked = false
+                    return (200, "{}")
+                }
+                return switch url.lastPathComponent {
                 case "query":
                     (200, #"{"master_keys":{"\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}}}"#)
-                case "version" where $0.backup != .unknown && $0.backupDevice != nil:
-                    (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                case "version" where ($0.backup != .unknown || $0.isBackupLocked) && $0.backupDevice != nil:
+                    (200, #"{"version":"7","count":0,"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
                     (404, #"{"errcode":"M_NOT_FOUND"}"#)
                 }
@@ -457,7 +532,7 @@ final class WitlyFirstDeviceRecoveryTests {
                 try self.state.withLock {
                     $0.enableCalls += 1
                     $0.triedPassphrases.append(passphrase ?? "")
-                    guard $0.backup != .creating else { throw RecoveryError.BackupExistsOnServer }
+                    guard $0.backup != .creating, !$0.isBackupLocked else { throw RecoveryError.BackupExistsOnServer }
                     guard !$0.isCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
                     $0.passphrase = passphrase
                     $0.remote = .present
@@ -527,10 +602,11 @@ final class WitlyFirstDeviceRecoveryTests {
                                   notificationCenter: NotificationCenter(), delay: delay)
     }
     
-    private func becomeVerified() {
+    private func becomeVerified(isBackupLocked: Bool = false) {
         server.state.withLock {
             $0.isVerified = true
-            $0.backup = $0.isBackupHeld ? .creating : .enabled
+            $0.isBackupLocked = isBackupLocked
+            $0.backup = isBackupLocked ? .unknown : $0.isBackupHeld ? .creating : .enabled
         }
         security.send(.init(verificationState: .verified, recoveryState: .disabled))
     }
