@@ -1,0 +1,139 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import CommonCrypto
+import CryptoKit
+import Foundation
+import MatrixRustSDK
+
+/// Whether a saved code opens the account's recovery as it is now.
+///
+/// It only reads. The SDK's own way (`recover`) also signs the device again and restarts the key backup, which is too
+/// much for opening a page. So this compares the code with the key's description on the homeserver, as the Matrix spec
+/// says (`m.secret_storage.v1.aes-hmac-sha2`). Nothing about the code is sent or logged.
+nonisolated struct WitlyRecoveryCodeCheck: Sendable {
+    enum Result {
+        case works
+        case outdated
+        /// Offline, or an answer that says nothing.
+        case unknown
+    }
+    
+    /// The content of the user's account data of this type. Nil when the homeserver didn't give it.
+    let accountData: @Sendable (_ type: String) async -> Data?
+    
+    @concurrent
+    func check(_ code: WitlyRecoveryCode) async -> Result {
+        guard let pointer = await accountData("m.secret_storage.default_key"),
+              let keyID = try? JSONDecoder().decode(DefaultKey.self, from: pointer).key,
+              let content = await accountData("m.secret_storage.key.\(keyID)"),
+              let description = try? JSONDecoder().decode(KeyDescription.self, from: content) else { return .unknown }
+        return description.isOpened(by: code.rawValue).map { $0 ? .works : .outdated } ?? .unknown
+    }
+    
+    private struct DefaultKey: Decodable {
+        let key: String
+    }
+    
+    struct KeyDescription: Decodable {
+        struct Passphrase: Decodable {
+            let algorithm: String
+            let salt: String
+            let iterations: UInt32
+            let bits: Int?
+        }
+        
+        let algorithm: String
+        let iv: String?
+        let mac: String?
+        let passphrase: Passphrase?
+        
+        /// Nil when the description can't tell.
+        func isOpened(by code: String) -> Bool? {
+            guard algorithm == "m.secret_storage.v1.aes-hmac-sha2",
+                  let iv = iv.flatMap(Self.decodeBase64), iv.count == kCCBlockSizeAES128,
+                  let mac = mac.flatMap(Self.decodeBase64) else { return nil }
+            var keys = [Self.decodeRecoveryKey(code)]
+            if let passphrase {
+                guard passphrase.algorithm == "m.pbkdf2", passphrase.bits ?? 256 == 256, 1...10_000_000 ~= passphrase.iterations else { return nil }
+                keys.append(Self.deriveKey(from: code, passphrase))
+            }
+            return keys.compactMap { $0 }.contains { Self.matches($0, iv: iv, mac: mac) }
+        }
+        
+        private static func matches(_ key: Data, iv: Data, mac: Data) -> Bool {
+            let derived = HKDF<SHA256>.deriveKey(inputKeyMaterial: SymmetricKey(data: key), salt: Data(count: 32), info: Data(), outputByteCount: 64)
+                .withUnsafeBytes { Data($0) }
+            guard let encrypted = encryptZeros(key: derived.prefix(32), iv: iv) else { return false }
+            return HMAC<SHA256>.isValidAuthenticationCode(mac, authenticating: encrypted, using: SymmetricKey(data: derived.suffix(32)))
+        }
+        
+        /// 32 zero bytes with AES-256 in counter mode.
+        private static func encryptZeros(key: Data, iv: Data) -> Data? {
+            var cryptor: CCCryptorRef?
+            guard CCCryptorCreateWithMode(CCOperation(kCCEncrypt), CCMode(kCCModeCTR), CCAlgorithm(kCCAlgorithmAES), CCPadding(ccNoPadding),
+                                          [UInt8](iv), [UInt8](key), key.count, nil, 0, 0, CCModeOptions(kCCModeOptionCTR_BE),
+                                          &cryptor) == kCCSuccess else { return nil }
+            defer { CCCryptorRelease(cryptor) }
+            var output = [UInt8](repeating: 0, count: 32)
+            var count = 0
+            guard CCCryptorUpdate(cryptor, [UInt8](repeating: 0, count: 32), 32, &output, 32, &count) == kCCSuccess, count == 32 else { return nil }
+            return Data(output)
+        }
+        
+        private static func deriveKey(from code: String, _ passphrase: Passphrase) -> Data? {
+            let code = Array(code.utf8CString.dropLast())
+            let salt = [UInt8](passphrase.salt.utf8)
+            var key = [UInt8](repeating: 0, count: 32)
+            let status = CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), code, code.count, salt, salt.count,
+                                              CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA512), passphrase.iterations, &key, key.count)
+            return status == kCCSuccess ? Data(key) : nil
+        }
+        
+        /// A key as the SDK shows it: Base58 of two fixed bytes, the 32 bytes of the key, and one that makes the XOR of all zero.
+        private static func decodeRecoveryKey(_ code: String) -> Data? {
+            let alphabet = Array("123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz")
+            let digits = code.filter { !$0.isWhitespace }
+            guard digits.count <= 64 else { return nil }
+            var bytes = [UInt8](repeating: 0, count: 35)
+            for digit in digits {
+                guard var carry = alphabet.firstIndex(of: digit) else { return nil }
+                for index in bytes.indices.reversed() {
+                    carry += Int(bytes[index]) * 58
+                    bytes[index] = UInt8(carry & 0xFF)
+                    carry >>= 8
+                }
+                guard carry == 0 else { return nil }
+            }
+            guard bytes.starts(with: [0x8B, 0x01]), bytes.reduce(0, ^) == 0 else { return nil }
+            return Data(bytes[2..<34])
+        }
+        
+        /// Matrix leaves the padding out, some clients don't.
+        private static func decodeBase64(_ string: String) -> Data? {
+            let digits = string.prefix { $0 != "=" }
+            return Data(base64Encoded: digits + String(repeating: "=", count: (4 - digits.count % 4) % 4))
+        }
+    }
+}
+
+nonisolated extension WitlyRecoveryCodeCheck {
+    init(session: Session, urlSession: URLSession = .witly) {
+        accountData = { type in
+            guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
+            let url = homeserver.appending(path: "_matrix/client/v3/user")
+                .appending(component: session.userId)
+                .appending(component: "account_data")
+                .appending(component: type)
+            var request = URLRequest(url: url)
+            request.timeoutInterval = 5
+            request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
+            // The request carries the access token, so it only ever goes to the homeserver itself.
+            guard let (data, response) = try? await urlSession.data(for: request, delegate: WitlyMatrix4SDefaultKeyRemoteProbe.RejectRedirects()),
+                  (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+            return data
+        }
+    }
+}

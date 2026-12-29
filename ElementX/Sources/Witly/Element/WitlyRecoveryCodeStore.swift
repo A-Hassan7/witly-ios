@@ -39,7 +39,7 @@ nonisolated enum WitlyRecoveryCodeStoreError: Error, Sendable, Equatable {
 /// `errSecDuplicateItem` is handled explicitly instead: if the already-stored value is
 /// byte-for-byte identical to `code`, the call is idempotent (returns normally — safe to retry
 /// after an ambiguous prior attempt); if it differs, `.conflict` is thrown and the existing entry
-/// is left untouched. There is no update/overwrite code path at all.
+/// is left untouched. Only `replaceCode` overwrites, for a code that the user's recovery just accepted.
 ///
 /// **Synchronizable + `.whenUnlocked`** (`kSecAttrSynchronizable = true`,
 /// `kSecAttrAccessible = kSecAttrAccessibleWhenUnlocked`) — this secret is meant to follow the
@@ -84,6 +84,22 @@ final class WitlyRecoveryCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendabl
         default:
             throw WitlyRecoveryCodeStoreError.writeFailed
         }
+    }
+    
+    /// Only for a code that just opened the account's recovery (`WitlyRecoveryCodeKeeper`): the one stored before is
+    /// outdated then, on the user's other devices too, where this one syncs to.
+    func replaceCode(with code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) throws {
+        var query = query(for: account)
+        query[kSecAttrSynchronizable as String] = true
+        switch SecItemUpdate(query as CFDictionary, [kSecValueData as String: Data(code.rawValue.utf8)] as CFDictionary) {
+        case errSecSuccess:
+            break
+        case errSecItemNotFound:
+            try saveCode(code, for: account)
+        default:
+            throw WitlyRecoveryCodeStoreError.writeFailed
+        }
+        guard try loadStoredCode(for: account) == code else { throw WitlyRecoveryCodeStoreError.readFailed }
     }
     
     /// Only for an account that was deleted: the code opens nothing then. It syncs, so this removes it from the user's

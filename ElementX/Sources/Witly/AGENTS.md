@@ -127,7 +127,7 @@ people before ideas can be made**. The contract is "Ideas for memes, images and 
 - **Until when:** `ideas` is part of `WitlyRoomSuggestionsState`, so they go with their round. They also go when they end, when Witly is switched off,
   and when something was forgotten in this chat (`WitlyKnowsLoader.forgottenRooms`), as the server doesn't say which ideas that took.
 - **Never logged:** the words. Only the format and the number of characters are.
-- **Where** (`WitlyIdeaStickersContainer`, seam #66): one overlay over the whole screen of the chat. It draws nothing below the edge the stickers come
+- **Where** (`WitlyIdeaStickersContainer`, seam #67): one overlay over the whole screen of the chat. It draws nothing below the edge the stickers come
   up from, which is the first view with `witlyIdeasEdge()`: the "not encrypted" line, or else the bar.
 - **How they peek** (`WitlyIdeaStickersView.Peek`): the words of the newest message are never covered. Each bubble that is the newest one reports how
   far it reaches (`witlyNewestBubble`).
@@ -391,7 +391,7 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | Installation secret and crypto identity | Go together once the homeserver has logged the device out, as its keys are gone too. After an offline logout they stay: the next sign-in needs them to log the old device out, and replaces them | Go |
   | Staged recovery passphrase, its marker and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup, and the next sign-in tries it | Go, also those of earlier sign-ins |
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
-  | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10) | Goes, on all the user's devices |
+  | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10). A recovery key that the user changed or typed replaces it once it has worked (`WitlyRecoveryCodeKeeper`), and Settings shows it on any confirmed device unless it is outdated (`WitlyRecoveryCodeReveal`) | Goes, on all the user's devices |
 
   "Deleted" has to be certain: the deletion screen reached its end, or Supabase says `user_not_found`. A sign-in that was only rejected (`WitlyAccountPresence.gone`) counts as a passing failure. The app lock's "forgot PIN" keeps the Witly sign-in too.
 - **Delete account.** Behind `WitlyAccountDeletionEnabled` (true in `target.yml` for this release candidate; off when the key is absent). One page: a warning that names what goes and what stays, then "Step 1 of 2" verify identity (the account's own sign-in method: Google/Apple/Microsoft OAuth in an ephemeral session, email or phone code, or password), then "Step 2 of 2" typing `DELETE`; the fresh credential is memory-only and `DELETE /account` is sent once with the server-issued challenge. An uncertain outcome is never retried and says so.

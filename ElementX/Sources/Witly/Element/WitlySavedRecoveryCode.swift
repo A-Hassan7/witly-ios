@@ -5,11 +5,12 @@
 
 import Foundation
 
-/// Confirms a new device with the recovery code that this phone still holds for the account, so that a new sign-in can
-/// read the older messages without asking for anything.
+/// The recovery code that this phone holds for the account. It confirms a new device, so that a new sign-in can read the
+/// older messages without asking for anything, and Settings shows it (`WitlyRecoveryCodeReveal`).
 ///
 /// Codes are only read for the user ID and homeserver that are signed in, and the homeserver's own key check then
-/// decides whether one is right. Nothing is written, replaced or removed here, and no code is shown or logged.
+/// decides whether one is right. Nothing is written, replaced or removed here (`WitlyRecoveryCodeKeeper` does that), and
+/// no code is logged.
 @MainActor
 final class WitlySavedRecoveryCode {
     enum Outcome {
@@ -23,21 +24,50 @@ final class WitlySavedRecoveryCode {
         case failed
     }
     
+    enum Current: Equatable {
+        case works(WitlyRecoveryCode)
+        /// The account's recovery has another key by now.
+        case outdated
+        /// No code here, or nobody could tell, as when offline.
+        case unknown
+    }
+    
     let account: WitlyCanonicalAccount
     private let recoveryCodes: WitlyRecoveryCodeStoring
     private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
     private let confirm: (WitlyRecoveryCode) async -> Bool
+    private let check: (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result
     /// Only tells a code that wasn't tried yet from the others.
     private var triedHashes = Set<Int>()
     
     init(account: WitlyCanonicalAccount,
          recoveryCodes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
          stagedPassphrases: WitlyRecoveryPassphraseStagingStore = .init(),
-         confirm: @escaping (WitlyRecoveryCode) async -> Bool) {
+         confirm: @escaping (WitlyRecoveryCode) async -> Bool,
+         check: @escaping (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result = { _ in .unknown }) {
         self.account = account
         self.recoveryCodes = recoveryCodes
         self.stagedPassphrases = stagedPassphrases
         self.confirm = confirm
+        self.check = check
+    }
+    
+    var hasCode: Bool {
+        !savedCodes().codes.isEmpty
+    }
+    
+    /// The code that opens the account's recovery as it is now. Changes nothing on this device or the homeserver.
+    func current() async -> Current {
+        let (codes, isUnreadable) = savedCodes()
+        var canTell = !codes.isEmpty && !isUnreadable
+        for code in codes {
+            switch await check(code) {
+            case .works: return .works(code)
+            case .outdated: continue
+            case .unknown: canTell = false
+            }
+        }
+        return canTell ? .outdated : .unknown
     }
     
     /// Whether the phone holds a code that wasn't tried yet, such as one that iCloud Keychain brought meanwhile.
@@ -99,8 +129,9 @@ extension WitlySavedRecoveryCode {
     convenience init?(clientProxy: ClientProxyProtocol) {
         guard !clientProxy.userID.isEmpty, !clientProxy.homeserver.isEmpty,
               let controller = clientProxy.secureBackupController as? SecureBackupController else { return nil }
-        self.init(account: WitlyCanonicalAccount(userID: clientProxy.userID, homeserverURL: clientProxy.homeserver)) {
-            await controller.confirmDevice(withWitlyCode: $0)
-        }
+        let codeCheck = (clientProxy as? ClientProxy)?.witlyRecoveryCodeCheck
+        self.init(account: WitlyCanonicalAccount(userID: clientProxy.userID, homeserverURL: clientProxy.homeserver),
+                  confirm: { await controller.confirmDevice(withWitlyCode: $0) },
+                  check: { await codeCheck?.check($0) ?? .unknown })
     }
 }
