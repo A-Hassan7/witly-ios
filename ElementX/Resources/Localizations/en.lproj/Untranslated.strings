@@ -71,7 +71,7 @@
 "screen_witly_account_deletion_outcome_unknown_message" = "We didn't get a confirmation, so your account may or may not have been deleted. We won't try again automatically. Close this screen, then check later by opening Witly; if you can still sign in, try again.";
 "screen_witly_account_deletion_outcome_unknown_title" = "We couldn't confirm the deletion";
 "screen_witly_account_deletion_password" = "Password";
-"screen_witly_account_deletion_pending_message" = "We received your request and are still finishing it. You're still signed in. We won't try again automatically; check back later.";
+"screen_witly_account_deletion_pending_message" = "This is taking longer than usual. We're still working on it, so you don't need to ask again. Check back later.";
 "screen_witly_account_deletion_pending_title" = "Deletion in progress";
 "screen_witly_account_deletion_send_code" = "Send code";
 "screen_witly_account_deletion_verify" = "Verify";

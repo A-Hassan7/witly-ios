@@ -110,7 +110,7 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAccountDeletionOutcomeUnknownTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_outcome_unknown_title") }
   /// Password
   internal static var screenWitlyAccountDeletionPassword: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_password") }
-  /// We received your request and are still finishing it. You're still signed in. We won't try again automatically; check back later.
+  /// This is taking longer than usual. We're still working on it, so you don't need to ask again. Check back later.
   internal static var screenWitlyAccountDeletionPendingMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_message") }
   /// Deletion in progress
   internal static var screenWitlyAccountDeletionPendingTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_account_deletion_pending_title") }
