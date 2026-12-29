@@ -32,6 +32,9 @@ import Security
 ///    "marker present, passphrase present". Only the same verified first device may reconcile
 ///    with its own staged passphrase, and only if the server already has a default key.
 ///
+/// After a logout the pair stays while the passphrase may be the only key (`WitlySignOutCleanup`). The next sign-in of the
+/// same account then tries it to confirm its new device (`WitlySavedRecoveryCode`), and only that.
+///
 /// Both items are `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` and explicitly
 /// non-synchronizable — this bookkeeping is specific to *this* installation's own in-flight
 /// attempt and must never follow the account to another device via iCloud Keychain (unlike
@@ -143,6 +146,33 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
         }
     }
     
+    /// The devices of `account` that staged a passphrase on this phone, the newest first. A new sign-in has a new device ID,
+    /// so what an earlier one left can only be found this way.
+    func deviceIDs(for account: WitlyCanonicalAccount) throws -> [String] {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecReturnAttributes as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll
+        ]
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status != errSecItemNotFound else { return [] }
+        guard status == errSecSuccess, let items = result as? [[String: Any]] else {
+            throw WitlyRecoveryPassphraseStagingError.readFailed
+        }
+        
+        // The whole account is in the prefix: its key never contains the separator that follows it.
+        let prefix = itemName(.passphrase, for: account, deviceID: "")
+        return items
+            .compactMap { item -> (deviceID: String, date: Date)? in
+                guard let name = item[kSecAttrAccount as String] as? String, name.hasPrefix(prefix) else { return nil }
+                return (String(name.dropFirst(prefix.count)), item[kSecAttrCreationDate as String] as? Date ?? .distantPast)
+            }
+            .sorted { $0.date > $1.date }
+            .map(\.deviceID)
+    }
+    
     func clear(for account: WitlyCanonicalAccount, deviceID: String) throws {
         try delete(.passphrase, for: account, deviceID: deviceID)
         try delete(.attemptedMarker, for: account, deviceID: deviceID)
@@ -202,10 +232,14 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            // Scoped per (kind, account, deviceID) so the passphrase and the marker are entirely
-            // independent items — never readable/writable as a side effect of touching the other
-            // kind, a different account, or a different device ID on the same account.
-            kSecAttrAccount as String: "\(kind.rawValue):\(account.canonicalKey):\(deviceID)"
+            kSecAttrAccount as String: itemName(kind, for: account, deviceID: deviceID)
         ]
+    }
+    
+    /// Scoped per (kind, account, deviceID) so the passphrase and the marker are entirely
+    /// independent items — never readable/writable as a side effect of touching the other
+    /// kind, a different account, or a different device ID on the same account.
+    private func itemName(_ kind: ItemKind, for account: WitlyCanonicalAccount, deviceID: String) -> String {
+        "\(kind.rawValue):\(account.canonicalKey):\(deviceID)"
     }
 }
