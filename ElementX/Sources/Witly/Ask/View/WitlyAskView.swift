@@ -69,6 +69,7 @@ struct WitlyAskView: View {
             WitlyCreateScreen(assistant: assistant, recipientName: room?.name, onMade: conversation.add, draft: draft)
         }
         .task {
+            conversation.screenOpened()
             assistant.shownScopes.insert(conversation.scope)
             await assistant.refresh()
         }
@@ -162,7 +163,13 @@ struct WitlyAskView: View {
         case .busy:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskBusyTitle, message: UntranslatedL10n.screenWitlyAskBusyMessage,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(entryID) }
-        case .outOfCredits, .unavailable:
+        case .unavailable:
+            // The server doesn't say why, and it may work a moment later.
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskUnavailableTitle, message: UntranslatedL10n.screenWitlyAskUnavailableMessage,
+                            actionTitle: L10n.actionTryAgain, actionIdentifier: "witlyAskRefusalTryAgain") { conversation.tryAgain(entryID) }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("witlyAskRefusal")
+        case .outOfCredits:
             // Shown below, for as long as it is so.
             EmptyView()
         }
@@ -170,9 +177,7 @@ struct WitlyAskView: View {
     
     @ViewBuilder
     private var notices: some View {
-        if conversation.isUnavailable {
-            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskUnavailableTitle, message: UntranslatedL10n.screenWitlyAskUnavailableMessage)
-        } else if assistant.credits.isUsedUp {
+        if assistant.credits.isUsedUp {
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
                             message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
                             actionTitle: UntranslatedL10n.screenWitlyCreditsAction) {
@@ -389,6 +394,7 @@ struct WitlyAskView_Previews: PreviewProvider, TestablePreview {
     static let withoutSources = WitlyAssistant.preview(events: [.answer(.init(text: "I couldn't find anything about that in your chats.", found: false))])
     static let general = WitlyAssistant.preview(events: [.answer(.init(text: "Layers, a waterproof jacket, boots that are already worn in, water and a snack."))])
     static let failed = WitlyAssistant.preview(error: .failed)
+    static let refused = WitlyAssistant.preview(error: .unavailable)
     static let outOfCredits = WitlyAssistant.preview(error: .outOfCredits)
     static let creating = WitlyAssistant.preview(events: [.answer(.init(text: "Add a photo, and change anything you like.",
                                                                         create: .init(kind: .image, prompt: "Two friends as astronauts on the moon")))])
@@ -407,6 +413,8 @@ struct WitlyAskView_Previews: PreviewProvider, TestablePreview {
             .previewDisplayName("General answer")
         asked(failed, "When does Sam land?")
             .previewDisplayName("Failed")
+        asked(refused, "When does Sam land?")
+            .previewDisplayName("Not ready")
         asked(outOfCredits, "When does Sam land?")
             .previewDisplayName("Out of credits")
         asked(creating, "Make a picture of us on the moon")

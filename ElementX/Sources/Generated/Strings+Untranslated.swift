@@ -276,9 +276,9 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyAskStepThinking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_step_thinking") }
   /// Ask Witly
   internal static var screenWitlyAskTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_title") }
-  /// It isn't switched on for your account. Suggestions still work in every chat.
+  /// It may still be setting up. Try again in a moment. Suggestions still work in every chat.
   internal static var screenWitlyAskUnavailableMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_unavailable_message") }
-  /// Ask Witly isn't available yet
+  /// Ask Witly isn't ready yet
   internal static var screenWitlyAskUnavailableTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ask_unavailable_title") }
   /// This chat is a continuation of another chat
   internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_chat_continuation_message") }
