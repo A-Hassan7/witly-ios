@@ -600,3 +600,16 @@
 "screen_witly_off_turn_on_failed" = "Couldn't turn Witly on";
 "screen_witly_off_still_off" = "It's still off in this chat.";
 "screen_witly_off_maybe_on" = "Witly may or may not be on in this chat. Try again to make sure.";
+"screen_witly_inbox_bringing_in_message" = "They'll appear here as they arrive. This takes a few minutes.";
+"screen_witly_inbox_setup_unfinished" = "%1$@ setup didn't finish";
+"screen_witly_inbox_setup_unfinished_message" = "Open Connected apps to see what to do next.";
+"screen_witly_inbox_disconnected" = "%1$@ is disconnected";
+"screen_witly_inbox_reconnecting" = "%1$@ is reconnecting…";
+"screen_witly_inbox_no_chats" = "No chats yet";
+"screen_witly_inbox_connected_message" = "%1$@ is connected. New chats will appear here.";
+"screen_witly_inbox_unknown_message" = "We can't check your apps right now.";
+"screen_witly_inbox_connect_first" = "Connect your first app";
+"screen_witly_inbox_connect_first_message" = "Your chats will appear here.";
+"screen_witly_inbox_connect_app" = "Connect an app";
+"screen_witly_inbox_connect_another" = "Connect another app";
+"screen_witly_inbox_open_connected_apps" = "Open Connected apps";

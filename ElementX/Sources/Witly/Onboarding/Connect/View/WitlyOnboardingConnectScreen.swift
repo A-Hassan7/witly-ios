@@ -103,7 +103,7 @@ struct WitlyOnboardingConnectScreen: View {
     private var picker: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Connect your first app")
+                Text(UntranslatedL10n.screenWitlyInboxConnectFirst)
                     .font(.compound.headingXLBold)
                     .foregroundColor(.compound.textPrimary)
                     .accessibilityAddTraits(.isHeader)

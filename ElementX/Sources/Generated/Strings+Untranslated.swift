@@ -622,6 +622,40 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
   /// Share diagnostics
   internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
+  /// They'll appear here as they arrive. This takes a few minutes.
+  internal static var screenWitlyInboxBringingInMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_bringing_in_message") }
+  /// Connect another app
+  internal static var screenWitlyInboxConnectAnother: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connect_another") }
+  /// Connect an app
+  internal static var screenWitlyInboxConnectApp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connect_app") }
+  /// Connect your first app
+  internal static var screenWitlyInboxConnectFirst: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connect_first") }
+  /// Your chats will appear here.
+  internal static var screenWitlyInboxConnectFirstMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connect_first_message") }
+  /// %1$@ is connected. New chats will appear here.
+  internal static func screenWitlyInboxConnectedMessage(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connected_message", String(describing: p1))
+  }
+  /// %1$@ is disconnected
+  internal static func screenWitlyInboxDisconnected(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_disconnected", String(describing: p1))
+  }
+  /// No chats yet
+  internal static var screenWitlyInboxNoChats: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_no_chats") }
+  /// Open Connected apps
+  internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_open_connected_apps") }
+  /// %1$@ is reconnecting…
+  internal static func screenWitlyInboxReconnecting(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_reconnecting", String(describing: p1))
+  }
+  /// %1$@ setup didn't finish
+  internal static func screenWitlyInboxSetupUnfinished(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_setup_unfinished", String(describing: p1))
+  }
+  /// Open Connected apps to see what to do next.
+  internal static var screenWitlyInboxSetupUnfinishedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_setup_unfinished_message") }
+  /// We can't check your apps right now.
+  internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_unknown_message") }
   /// You added something on another device. It's in the text now. Check it, then save.
   internal static var screenWitlyKnowsAddedElsewhere: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_added_elsewhere") }
   /// Also here

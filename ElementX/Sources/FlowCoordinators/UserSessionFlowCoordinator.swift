@@ -55,7 +55,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private lazy var witlyAssistantNavigator = WitlyAssistantNavigator(assistant: flowParameters.witlyAssistant,
                                                                        userSession: userSession,
                                                                        navigationTabCoordinator: navigationTabCoordinator,
-                                                                       userIndicatorController: flowParameters.userIndicatorController) { [weak self] route in
+                                                                       userIndicatorController: flowParameters.userIndicatorController,
+                                                                       diagnosticsURL: flowParameters.appSettings.bugReportSentryURL) { [weak self] route in
         self?.handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)

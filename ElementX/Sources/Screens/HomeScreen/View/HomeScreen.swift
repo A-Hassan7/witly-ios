@@ -17,6 +17,9 @@ struct HomeScreen: View {
     @ObservedObject var context: HomeScreenViewModel.Context
     // WITLY SEAM (assistant)
     var onAskWitly: () -> Void = { }
+    // WITLY SEAM (empty-inbox)
+    var emptyInbox = WitlyEmptyInbox.inert()
+    var onConnectApp: () -> Void = { }
     
     @State private var scrollViewAdapter = ScrollViewAdapter()
     
@@ -26,7 +29,7 @@ struct HomeScreen: View {
     }
     
     var body: some View {
-        HomeScreenContent(context: context, scrollViewAdapter: scrollViewAdapter)
+        HomeScreenContent(context: context, scrollViewAdapter: scrollViewAdapter, emptyInbox: emptyInbox, onConnectApp: onConnectApp)
             .alert(item: $context.alertInfo)
             .alert(item: $context.leaveRoomAlertItem,
                    actions: leaveRoomAlertActions,
@@ -208,7 +211,7 @@ struct HomeScreen_Previews: PreviewProvider, TestablePreview {
         .previewDisplayName("Loading")
         
         ElementNavigationStack {
-            HomeScreen(context: emptyViewModel.context)
+            HomeScreen(context: emptyViewModel.context, emptyInbox: .inert(WitlyEmptyInboxView_Previews.state([:])))
         }
         .snapshotPreferences(expect: emptyViewModel.context.$viewState.map { state in
             state.roomListMode == .empty

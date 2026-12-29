@@ -21,18 +21,21 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let userSession: UserSessionProtocol
     private let navigationTabCoordinator: NavigationTabCoordinator<Tab>
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let diagnosticsURL: URL?
     private let openRoute: (AppRoute) -> Void
     private let showCredits: () -> Void
     private let forceLogout: () -> Void
     
     private weak var sheetCoordinator: CoordinatorProtocol?
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
+    private var platformsFlowCoordinator: WitlyPlatformsFlowCoordinator?
     private var cancellables = Set<AnyCancellable>()
     
     init(assistant: WitlyAssistant,
          userSession: UserSessionProtocol,
          navigationTabCoordinator: NavigationTabCoordinator<Tab>,
          userIndicatorController: UserIndicatorControllerProtocol,
+         diagnosticsURL: URL?,
          openRoute: @escaping (AppRoute) -> Void,
          showCredits: @escaping () -> Void,
          forceLogout: @escaping () -> Void) {
@@ -40,6 +43,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         self.userSession = userSession
         self.navigationTabCoordinator = navigationTabCoordinator
         self.userIndicatorController = userIndicatorController
+        self.diagnosticsURL = diagnosticsURL
         self.openRoute = openRoute
         self.showCredits = showCredits
         self.forceLogout = forceLogout
@@ -90,6 +94,8 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingSheets { $0.showCredits() }
         case .showKnows(let destination):
             afterDismissingPanel { $0.present(destination) }
+        case .showConnectedApps:
+            presentConnectedApps()
         }
     }
     
@@ -120,6 +126,25 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         navigationTabCoordinator.setSheetCoordinator(stackCoordinator) { [weak self, weak flowCoordinator] in
             guard let self, knowsFlowCoordinator === flowCoordinator else { return }
             knowsFlowCoordinator = nil
+        }
+    }
+    
+    /// The page from Settings, over the inbox.
+    private func presentConnectedApps() {
+        guard canPresent else { return }
+        let stackCoordinator = NavigationStackCoordinator()
+        let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator,
+                                                            witlySession: WitlySession(),
+                                                            matrixDeviceID: userSession.clientProxy.deviceID,
+                                                            diagnostics: .live(dsn: diagnosticsURL?.absoluteString))
+        platformsFlowCoordinator = flowCoordinator
+        sheetCoordinator = stackCoordinator
+        flowCoordinator.startAsRoot { [weak self] in
+            self?.dismissSheet(animated: true)
+        }
+        navigationTabCoordinator.setSheetCoordinator(stackCoordinator) { [weak self, weak flowCoordinator] in
+            guard let self, platformsFlowCoordinator === flowCoordinator else { return }
+            platformsFlowCoordinator = nil
         }
     }
     

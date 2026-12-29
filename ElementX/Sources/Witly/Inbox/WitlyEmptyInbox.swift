@@ -1,0 +1,194 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import SwiftUI
+
+/// What an inbox without chats says, from the state of every app. The first kind that any app is in wins.
+struct WitlyEmptyInboxState: Hashable {
+    /// In order of importance.
+    enum Kind: CaseIterable {
+        case bringingIn, setupUnfinished, disconnected, reconnecting, connected, unknown, connectFirst
+        
+        init(_ status: WitlyPlatformStatus) {
+            self = switch status {
+            case .connectedImportingHistory: .bringingIn
+            case .needsAttention: .setupUnfinished
+            case .disconnected: .disconnected
+            case .interrupted: .reconnecting
+            case .connected: .connected
+            case .checking, .unknown: .unknown
+            // An app that is being set up is only being prepared: nobody is logged in to it yet.
+            case .notConfigured, .readyToLink, .settingUp, .removing: .connectFirst
+            }
+        }
+    }
+    
+    enum Action: Equatable {
+        case connectFirst, openConnectedApps, connectAnother, tryAgain
+    }
+    
+    let kind: Kind
+    /// The apps in this state, in the usual order, as far as this build can connect them.
+    let logos: [WitlyPlatform]
+    /// The app that the title or the text names.
+    private let platform: WitlyPlatform
+    private let canConnectAnother: Bool
+    
+    /// An app without a status counts as unknown.
+    init(statuses: [WitlyPlatform: WitlyPlatformStatus], connectable: Set<WitlyPlatform>) {
+        let kinds = WitlyPlatform.allCases.map { (platform: $0, kind: Kind(statuses[$0] ?? .unknown)) }
+        let kind = Kind.allCases.first { kind in kinds.contains { $0.kind == kind } } ?? .unknown
+        let platforms = kinds.filter { $0.kind == kind }.map(\.platform)
+        self.kind = kind
+        logos = platforms.filter(connectable.contains)
+        platform = platforms.first ?? .whatsapp
+        canConnectAnother = kinds.contains { $0.kind == .connectFirst && connectable.contains($0.platform) }
+    }
+    
+    /// It changes by itself, so it's worth asking again.
+    var isInProgress: Bool {
+        kind == .bringingIn || kind == .reconnecting
+    }
+    
+    var title: String {
+        switch kind {
+        case .bringingIn: UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting
+        case .setupUnfinished: UntranslatedL10n.screenWitlyInboxSetupUnfinished(platform.name)
+        case .disconnected: UntranslatedL10n.screenWitlyInboxDisconnected(platform.name)
+        case .reconnecting: UntranslatedL10n.screenWitlyInboxReconnecting(platform.name)
+        case .connected, .unknown: UntranslatedL10n.screenWitlyInboxNoChats
+        case .connectFirst: UntranslatedL10n.screenWitlyInboxConnectFirst
+        }
+    }
+    
+    var message: String {
+        switch kind {
+        case .bringingIn: UntranslatedL10n.screenWitlyInboxBringingInMessage
+        case .setupUnfinished: UntranslatedL10n.screenWitlyInboxSetupUnfinishedMessage
+        case .disconnected: UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect
+        case .reconnecting: UntranslatedL10n.screenWitlyPlatformsDescriptionInterrupted
+        case .connected: UntranslatedL10n.screenWitlyInboxConnectedMessage(platform.name)
+        case .unknown: UntranslatedL10n.screenWitlyInboxUnknownMessage
+        case .connectFirst: UntranslatedL10n.screenWitlyInboxConnectFirstMessage
+        }
+    }
+    
+    var action: Action? {
+        switch kind {
+        case .bringingIn, .reconnecting: nil
+        case .setupUnfinished, .disconnected: .openConnectedApps
+        case .connected: canConnectAnother ? .connectAnother : nil
+        case .unknown: .tryAgain
+        case .connectFirst: .connectFirst
+        }
+    }
+}
+
+/// Asks the backend about the user's apps while the inbox has no chats, and only then.
+@Observable
+final class WitlyEmptyInbox {
+    /// Nil until the first answer is in, so that nobody with an app is asked to connect their first one.
+    private(set) var state: WitlyEmptyInboxState?
+    private(set) var isRetrying = false
+    
+    @ObservationIgnored private let service: any WitlyPlatformsService
+    @ObservationIgnored private let connectable: Set<WitlyPlatform>
+    @ObservationIgnored private let recentConnections: WitlyRecentConnections
+    @ObservationIgnored private let interval: Duration
+    /// Only the newest load may say something.
+    @ObservationIgnored private var loadCount = 0
+    
+    init(service: any WitlyPlatformsService,
+         state: WitlyEmptyInboxState? = nil,
+         isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
+         recentConnections: WitlyRecentConnections = .shared,
+         interval: Duration = .seconds(10)) {
+        self.service = service
+        self.state = state
+        connectable = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
+        self.recentConnections = recentConnections
+        self.interval = interval
+    }
+    
+    /// Asks now, and again while something is in progress, until the task is cancelled.
+    func keepCurrent() async {
+        await load()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: interval)
+            if !Task.isCancelled, state?.isInProgress == true {
+                await load()
+            }
+        }
+    }
+    
+    /// Read as Connected apps does. When it fails, the last answer stays.
+    func load() async {
+        loadCount += 1
+        let count = loadCount
+        var statuses: [WitlyPlatform: WitlyPlatformStatus]?
+        do {
+            statuses = try await service.bridgeList().statuses()
+        } catch {
+            WitlyLog.warning("Couldn't load the apps for the empty inbox")
+        }
+        guard count == loadCount, !Task.isCancelled, statuses != nil || state == nil else { return }
+        
+        let current = (statuses ?? [:]).map { ($0, recentConnections.apply(to: $1, of: $0)) }
+        state = .init(statuses: .init(uniqueKeysWithValues: current), connectable: connectable)
+    }
+    
+    func retry() async {
+        isRetrying = true
+        await load()
+        isRetrying = false
+    }
+    
+    /// There are chats now. Should they ever all go, the old answer would no longer hold.
+    func reset() {
+        loadCount += 1
+        state = nil
+    }
+}
+
+extension Notification.Name {
+    /// Connected apps was closed, so an app may have been connected or removed.
+    static let witlyConnectedAppsClosed = Notification.Name("WitlyConnectedAppsClosed")
+}
+
+extension View {
+    /// Keeps `emptyInbox` current for as long as this view shows an inbox without chats.
+    func witlyEmptyInbox(_ emptyInbox: WitlyEmptyInbox, isEmpty: Bool) -> some View {
+        modifier(WitlyEmptyInboxUpdates(emptyInbox: emptyInbox, isEmpty: isEmpty))
+    }
+}
+
+private struct WitlyEmptyInboxUpdates: ViewModifier {
+    let emptyInbox: WitlyEmptyInbox
+    let isEmpty: Bool
+    
+    private let reasonsToAsk = NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+        .merge(with: NotificationCenter.default.publisher(for: .witlyConnectedAppsClosed))
+    
+    func body(content: Content) -> some View {
+        content
+            .task(id: isEmpty) {
+                if isEmpty {
+                    await emptyInbox.keepCurrent()
+                } else {
+                    emptyInbox.reset()
+                }
+            }
+            .onReceive(reasonsToAsk) { _ in
+                guard isEmpty else { return }
+                Task { await emptyInbox.load() }
+            }
+            // Once, not with every check.
+            .onChange(of: emptyInbox.state?.kind == .bringingIn, initial: true) { _, isBringingIn in
+                guard isEmpty, isBringingIn, let title = emptyInbox.state?.title else { return }
+                AccessibilityNotification.Announcement(title).post()
+            }
+    }
+}

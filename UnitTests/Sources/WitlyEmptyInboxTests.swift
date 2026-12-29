@@ -1,0 +1,267 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import SwiftUI
+import Testing
+
+@MainActor
+struct WitlyEmptyInboxTests {
+    // MARK: - What shows when
+    
+    @Test(arguments: [
+        (.connectedImportingHistory, "Bringing in your chats…", "They'll appear here as they arrive. This takes a few minutes.", nil),
+        (.needsAttention, "WhatsApp setup didn't finish", "Open Connected apps to see what to do next.", .openConnectedApps),
+        (.disconnected, "WhatsApp is disconnected", "Reconnect to get new messages.", .openConnectedApps),
+        (.interrupted, "WhatsApp is reconnecting…", "New messages will arrive once it's back.", nil),
+        (.connected, "No chats yet", "WhatsApp is connected. New chats will appear here.", .connectAnother),
+        (.unknown, "No chats yet", "We can't check your apps right now.", .tryAgain),
+        (.notConfigured, "Connect your first app", "Your chats will appear here.", .connectFirst),
+        (.readyToLink, "Connect your first app", "Your chats will appear here.", .connectFirst),
+        (.settingUp, "Connect your first app", "Your chats will appear here.", .connectFirst),
+        (.removing, "Connect your first app", "Your chats will appear here.", .connectFirst)
+    ] as [(WitlyPlatformStatus, String, String, WitlyEmptyInboxState.Action?)])
+    func eachStateHasItsOwnWordsAndButton(status: WitlyPlatformStatus, title: String, message: String, action: WitlyEmptyInboxState.Action?) {
+        let state = state([.whatsapp: status])
+        
+        #expect(state.title == title)
+        #expect(state.message == message)
+        #expect(state.action == action)
+        #expect(state.isInProgress == (action == nil))
+    }
+    
+    @Test
+    func theFirstLineThatFitsWins() {
+        let inOrder: [WitlyPlatformStatus] = [.connectedImportingHistory, .needsAttention, .disconnected, .interrupted,
+                                              .connected, .unknown, .notConfigured]
+        for (index, status) in inOrder.enumerated() {
+            for other in inOrder.dropFirst(index + 1) {
+                // Whichever app comes first in the usual order.
+                #expect(state([.whatsapp: other, .instagram: status, .slack: other]).kind == .init(status))
+            }
+        }
+    }
+    
+    @Test
+    func theFirstAppIsNamedAndAllInThatStateShow() {
+        let two = state([.instagram: .disconnected, .slack: .disconnected])
+        #expect(two.title == "Instagram is disconnected")
+        #expect(two.logos == [.instagram, .slack])
+        
+        #expect(state([:]).logos == [.whatsapp, .instagram, .slack])
+        #expect(state([:], connectable: [.whatsapp, .instagram]).logos == [.whatsapp, .instagram])
+    }
+    
+    @Test
+    func anotherAppIsOnlyOfferedWhenThereIsOneLeft() {
+        #expect(state([.whatsapp: .connected, .instagram: .connected]).action == .connectAnother)
+        #expect(state([.whatsapp: .connected, .instagram: .connected], connectable: [.whatsapp, .instagram]).action == nil)
+        #expect(state([.whatsapp: .connected, .instagram: .connected, .slack: .connected]).action == nil)
+    }
+    
+    // MARK: - The answer
+    
+    @Test
+    func nothingIsSaidBeforeTheAnswerIsIn() async {
+        let service = StandInService([.success(list(.whatsapp))])
+        await service.hold()
+        let emptyInbox = makeInbox(service)
+        
+        let load = Task { await emptyInbox.load() }
+        await service.waitUntilAsked()
+        #expect(emptyInbox.state == nil)
+        
+        await service.release()
+        await load.value
+        #expect(emptyInbox.state?.kind == .connected)
+    }
+    
+    @Test
+    func aFailedCheckKeepsTheLastAnswer() async {
+        let emptyInbox = makeInbox(StandInService([.failure(URLError(.timedOut)), .success(list(.whatsapp)), .failure(URLError(.timedOut))]))
+        
+        await emptyInbox.load()
+        #expect(emptyInbox.state?.action == .tryAgain)
+        
+        await emptyInbox.retry()
+        #expect(emptyInbox.state?.kind == .connected)
+        #expect(!emptyInbox.isRetrying)
+        
+        await emptyInbox.load()
+        #expect(emptyInbox.state?.kind == .connected)
+    }
+    
+    @Test
+    func anAppConnectedOnThisPhoneIsBringingInChats() async {
+        let recentConnections = WitlyRecentConnections()
+        recentConnections.record(.whatsapp)
+        let emptyInbox = makeInbox(StandInService([.success(list(.whatsapp))]), recentConnections: recentConnections)
+        
+        await emptyInbox.load()
+        
+        #expect(emptyInbox.state?.kind == .bringingIn)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func itAsksAgainOnlyWhileSomethingIsInProgress() async {
+        let service = StandInService([.success(list(.whatsapp, isBackfilling: true)), .success(list(.whatsapp, isBackfilling: true)), .success(list(.whatsapp))])
+        let emptyInbox = makeInbox(service)
+        
+        let updates = Task { await emptyInbox.keepCurrent() }
+        while emptyInbox.state?.kind != .connected {
+            await Task.yield()
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await service.askCount == 3)
+        
+        updates.cancel()
+        await updates.value
+    }
+    
+    @Test
+    func anAnswerThatComesAfterTheFirstChatIsDropped() async {
+        let service = StandInService([.success(list())])
+        await service.hold()
+        let emptyInbox = makeInbox(service)
+        let load = Task { await emptyInbox.load() }
+        await service.waitUntilAsked()
+        
+        emptyInbox.reset()
+        await service.release()
+        await load.value
+        
+        #expect(emptyInbox.state == nil)
+    }
+    
+    // MARK: - Connected apps
+    
+    @Test
+    func takeMeToMyChatsClosesTheSheetOverTheInbox() {
+        let stackCoordinator = NavigationStackCoordinator()
+        let flowCoordinator = makeFlowCoordinator(stackCoordinator)
+        var closeCount = 0
+        flowCoordinator.startAsRoot { closeCount += 1 }
+        #expect(stackCoordinator.rootCoordinator is WitlyPlatformsCoordinator)
+        
+        stackCoordinator.push(BlankCoordinator())
+        flowCoordinator.connectEnded(.skipped)
+        #expect(stackCoordinator.stackCoordinators.isEmpty)
+        #expect(closeCount == 0)
+        
+        stackCoordinator.push(BlankCoordinator())
+        flowCoordinator.connectEnded(.connected)
+        #expect(closeCount == 1)
+    }
+    
+    @Test
+    func takeMeToMyChatsGoesBackToTheListInSettings() {
+        let stackCoordinator = NavigationStackCoordinator()
+        stackCoordinator.setRootCoordinator(BlankCoordinator())
+        let flowCoordinator = makeFlowCoordinator(stackCoordinator)
+        flowCoordinator.start()
+        stackCoordinator.push(BlankCoordinator())
+        
+        flowCoordinator.connectEnded(.connected)
+        
+        #expect(stackCoordinator.stackCoordinators.count == 1)
+        #expect(stackCoordinator.stackCoordinators.last is WitlyPlatformsCoordinator)
+    }
+    
+    @Test
+    func closingConnectedAppsTellsTheInbox() {
+        let stackCoordinator = NavigationStackCoordinator()
+        let flowCoordinator = makeFlowCoordinator(stackCoordinator)
+        flowCoordinator.startAsRoot { }
+        var closeCount = 0
+        let cancellable = NotificationCenter.default.publisher(for: .witlyConnectedAppsClosed).sink { _ in closeCount += 1 }
+        
+        stackCoordinator.stop()
+        
+        #expect(closeCount == 1)
+        cancellable.cancel()
+    }
+    
+    @Test
+    func theConnectStepSaysHowItEnded() {
+        let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession())
+        var actions: [WitlyOnboardingConnectViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        
+        viewModel.process(viewAction: .skip)
+        viewModel.process(viewAction: .finish)
+        
+        #expect(actions == [.skipped, .connected])
+        cancellable.cancel()
+    }
+    
+    // MARK: - Helpers
+    
+    /// The apps that aren't named were never connected.
+    private func state(_ statuses: [WitlyPlatform: WitlyPlatformStatus],
+                       connectable: Set<WitlyPlatform> = Set(WitlyPlatform.allCases)) -> WitlyEmptyInboxState {
+        let others = WitlyPlatform.allCases.map { ($0, WitlyPlatformStatus.notConfigured) }
+        return .init(statuses: statuses.merging(others) { status, _ in status }, connectable: connectable)
+    }
+    
+    private func list(_ connected: WitlyPlatform..., isBackfilling: Bool = false) -> WitlyBridgeList {
+        .init(entries: connected.map {
+            .platform($0, .init(deploy: .ready, registration: .registered, login: .connected, remote: .connected,
+                                statusStale: false, backfilling: isBackfilling))
+        })
+    }
+    
+    private func makeInbox(_ service: StandInService, recentConnections: WitlyRecentConnections = .init()) -> WitlyEmptyInbox {
+        .init(service: service, isSlackLoginEnabled: false, recentConnections: recentConnections, interval: .milliseconds(5))
+    }
+    
+    private func makeFlowCoordinator(_ stackCoordinator: NavigationStackCoordinator) -> WitlyPlatformsFlowCoordinator {
+        .init(navigationStackCoordinator: stackCoordinator, witlySession: WitlySession(), matrixDeviceID: nil,
+              diagnostics: .unavailable, service: StandInService([.success(list())]))
+    }
+}
+
+private final class BlankCoordinator: CoordinatorProtocol { }
+
+/// Answers in order, and then with the last one again.
+private actor StandInService: WitlyPlatformsService {
+    private var answers: [Result<WitlyBridgeList, Error>]
+    private var isHeld = false
+    private(set) var askCount = 0
+    
+    init(_ answers: [Result<WitlyBridgeList, Error>]) {
+        self.answers = answers
+    }
+    
+    func hold() {
+        isHeld = true
+    }
+    
+    func release() {
+        isHeld = false
+    }
+    
+    func waitUntilAsked() async {
+        while askCount == 0 {
+            await Task.yield()
+        }
+    }
+    
+    func bridgeList() async throws -> WitlyBridgeList {
+        askCount += 1
+        while isHeld {
+            await Task.yield()
+        }
+        return try (answers.count > 1 ? answers.removeFirst() : answers[0]).get()
+    }
+    
+    func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
+        throw URLError(.unsupportedURL)
+    }
+    
+    func bridgeLogins(service: BridgeService) async throws -> WitlyBridgeLogins {
+        throw URLError(.unsupportedURL)
+    }
+}

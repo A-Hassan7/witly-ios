@@ -19,7 +19,8 @@ struct WitlyOnboardingConnectCoordinatorParameters {
 }
 
 enum WitlyOnboardingConnectCoordinatorAction {
-    case finished
+    case connected
+    case skipped
 }
 
 /// The final onboarding step: connect WhatsApp (phone number → pairing code) or Instagram (username and
@@ -48,8 +49,10 @@ final class WitlyOnboardingConnectCoordinator: CoordinatorProtocol {
     func start() {
         viewModel.actionsPublisher.sink { [weak self] action in
             switch action {
-            case .finished:
-                self?.actionsSubject.send(.finished)
+            case .connected:
+                self?.actionsSubject.send(.connected)
+            case .skipped:
+                self?.actionsSubject.send(.skipped)
             }
         }
         .store(in: &cancellables)

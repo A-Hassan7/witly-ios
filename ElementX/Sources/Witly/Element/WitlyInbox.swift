@@ -21,9 +21,6 @@ enum WitlyInbox {
     /// The space-filter button in the inbox header.
     static let showsHeaderSpaceFilterButton = false
     
-    /// The legacy "get started by messaging someone" copy and start-chat button in the empty state.
-    static let showsEmptyStateStartChat = false
-    
     /// Room-list filters offered as chips (Element's own order is kept).
     static func isFilterVisible(_ filter: RoomListFilter) -> Bool {
         switch filter {

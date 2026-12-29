@@ -170,11 +170,10 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             state.bindings.isShowingWebChallenge = false
             clearInstagramSecrets()
             state.phase = state.platform == .instagram ? .instagramLogin : .phone
-        case .skip, .finish:
-            beginAttempt()
-            clearInstagramSecrets()
-            dropSlackAttempt()
-            actionsSubject.send(.finished)
+        case .skip:
+            endStep(.skipped)
+        case .finish:
+            endStep(.connected)
         case .submitSlackEmail:
             submitSlackEmail()
         case .submitSlackEmailCode:
@@ -205,6 +204,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     }
     
     // MARK: - Private
+    
+    private func endStep(_ action: WitlyOnboardingConnectViewModelAction) {
+        beginAttempt()
+        clearInstagramSecrets()
+        dropSlackAttempt()
+        actionsSubject.send(action)
+    }
     
     @discardableResult
     private func beginAttempt() -> Int {

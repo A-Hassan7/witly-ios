@@ -163,6 +163,7 @@ extension WitlyOnboardingConnectViewAction: CustomStringConvertible {
 }
 
 enum WitlyOnboardingConnectViewModelAction {
-    /// The user is done with this step, whether they connected a platform or skipped.
-    case finished
+    /// The user connected a platform and is done with this step.
+    case connected
+    case skipped
 }
