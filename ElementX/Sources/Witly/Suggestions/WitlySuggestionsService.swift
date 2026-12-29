@@ -17,6 +17,12 @@ import Foundation
 /// storage yet (`docs/witly/parity-ledger.md` §2/§4). Swap the feature/variables here, not the
 /// call sites, if/when Wit-mix support lands on iOS.
 nonisolated struct WitlySuggestionsService: Sendable {
+    struct Round: Sendable {
+        /// Names the round when asking for ideas beside it.
+        let requestID: String
+        let events: AsyncThrowingStream<WitlyAIStreamEvent, Error>
+    }
+    
     private static let feature = "suggestions/me_wittier"
     
     private let apiClient: AGChatAPIClient
@@ -41,7 +47,7 @@ nonisolated struct WitlySuggestionsService: Sendable {
     ///     effective response-style selections (global default + per-room override already merged
     ///     by the caller). Omitted entirely when empty so the backend's own defaults apply.
     func generate(context: [WitlyContextMessage], roomID: String, customIntent: String? = nil, replyTo: WitlyReplyTarget? = nil,
-                  styleControls: [String: String] = [:]) async throws -> AsyncThrowingStream<WitlyAIStreamEvent, Error> {
+                  styleControls: [String: String] = [:]) async throws -> Round {
         var variables: [String: Any] = ["messages": context.map(\.jsonObject)]
         if let customIntent, !customIntent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             variables["draft_text"] = customIntent
@@ -51,6 +57,6 @@ nonisolated struct WitlySuggestionsService: Sendable {
         }
         let response = try await apiClient.postSuggestions(feature: Self.feature, variables: variables, roomId: roomID,
                                                            styleControls: styleControls.isEmpty ? nil : styleControls)
-        return streamClient.stream(streamKey: response.streamKey)
+        return .init(requestID: response.requestId, events: streamClient.stream(streamKey: response.streamKey))
     }
 }

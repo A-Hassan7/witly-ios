@@ -1,0 +1,332 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Foundation
+import os
+import Testing
+import UIKit
+
+/// Ideas beside suggested replies: `POST /ideas` and their own stream. Every idea here is invented.
+@MainActor @Suite(.serialized)
+struct WitlyIdeasTests {
+    private let end = Date(timeIntervalSince1970: 1_798_632_000) // 2026-12-30T12:00:00Z
+    
+    init() {
+        IdeasURLProtocol.server = .init()
+    }
+    
+    // MARK: - Reading an idea
+    
+    @Test
+    func anIdeaHasItsWordsAndItsEnd() throws {
+        let meme = try #require(WitlyIdea(Self.event(Self.meme("i1"))))
+        #expect(meme == .init(id: "i1", format: .meme, emoji: "👜", words: "Sam's gym bag. Never used.", expiresAt: end))
+        
+        // Nothing but the scene says what an image or video would show.
+        let video = try #require(WitlyIdea(Self.event(#"{"index":1,"id":"i2","format":"video","scene":"A cat signs for a parcel"}"#)))
+        #expect(video == .init(id: "i2", format: .video, words: "A cat signs for a parcel"))
+    }
+    
+    @Test
+    func wordsAreShownWholeOrNotAtAll() {
+        func idea(_ format: String, _ field: String, length: Int) -> WitlyIdea? {
+            WitlyIdea(Self.event(#"{"id":"i1","format":"\#(format)","\#(field)":"\#(String(repeating: "a", count: length))"}"#))
+        }
+        #expect(idea("meme", "lettering", length: 70)?.words.count == 70)
+        #expect(idea("meme", "lettering", length: 71) == nil)
+        #expect(idea("image", "scene", length: 70)?.words.count == 70)
+        #expect(idea("image", "scene", length: 71) == nil)
+    }
+    
+    @Test
+    func aLongSceneHasAShortDescription() {
+        let scene = String(repeating: "a", count: 200)
+        let idea = WitlyIdea(Self.event(#"{"id":"i1","format":"video","scene":"\#(scene)","short_description":"A treadmill gathers dust"}"#))
+        #expect(idea?.words == "A treadmill gathers dust")
+        // Not every image or video has one.
+        #expect(WitlyIdea(Self.event(#"{"id":"i1","format":"video","scene":"\#(scene)"}"#)) == nil)
+    }
+    
+    @Test(arguments: [#"{"id":"i1","format":"popular_gif","emoji":"👏","search":"standing ovation"}"#,
+                      #"{"id":"i1","format":"hologram","emoji":"👏","scene":"A crowd"}"#,
+                      #"{"id":"i1","format":"meme","emoji":"👏","scene":"A crowd"}"#,
+                      #"{"id":"i1","format":"image","emoji":"👏"}"#,
+                      #"{"format":"image","emoji":"👏","scene":"A crowd"}"#])
+    func whatCannotBeShownIsSkipped(payload: String) {
+        #expect(WitlyIdea(Self.event(payload)) == nil)
+    }
+    
+    @Test
+    func theNextIdeaTakesThePlaceOfASkippedOne() async throws {
+        IdeasURLProtocol.server.ideas = [#"{"id":"i0","format":"popular_meme","emoji":"👏","search":"slow clap"}"#, Self.meme("i1"), Self.meme("i2")]
+        let viewModel = try await finishedRound()
+        try await waitUntil { viewModel.state.ideas.count == 2 }
+        #expect(viewModel.state.ideas.map(\.id) == ["i1", "i2"])
+    }
+    
+    // MARK: - Asking
+    
+    @Test
+    func theUsersOwnRequestIsARefresh() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let viewModel = makeViewModel()
+        viewModel.regenerate()
+        try await waitUntil { !viewModel.state.ideas.isEmpty }
+        
+        let body = try JSONSerialization.jsonObject(with: #require(IdeasURLProtocol.server.asked.first)) as? NSDictionary
+        #expect(body == ["request_id": "r1", "refresh": true])
+        #expect(viewModel.state.suggestions.map(\.text) == ["Reply"])
+        #expect(viewModel.state.ideas.map(\.id) == ["i1"])
+    }
+    
+    @Test
+    func anAutomaticRoundIsNoRefresh() async throws {
+        let viewModel = makeViewModel()
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { !IdeasURLProtocol.server.asked.isEmpty }
+        
+        let body = try JSONSerialization.jsonObject(with: #require(IdeasURLProtocol.server.asked.first)) as? NSDictionary
+        #expect(body == ["request_id": "r1", "refresh": false])
+    }
+    
+    @Test(arguments: [204, 404, 500])
+    func withoutIdeasTheRepliesAreAsAlways(status: Int) async throws {
+        IdeasURLProtocol.server.ideasStatus = status
+        let viewModel = try await finishedRound()
+        try await waitUntil { !IdeasURLProtocol.server.asked.isEmpty }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.suggestions.count == 1)
+        #expect(viewModel.state.ideas.isEmpty)
+        #expect(IdeasURLProtocol.server.asked.count == 1)
+        #expect(IdeasURLProtocol.server.ideaStreams == 0)
+    }
+    
+    @Test
+    func repliesDoNotWaitForIdeas() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.5
+        let viewModel = try await finishedRound()
+        #expect(viewModel.state.ideas.isEmpty)
+        
+        let replies = viewModel.state.suggestions
+        try await waitUntil { !viewModel.state.ideas.isEmpty }
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.suggestions == replies)
+    }
+    
+    // MARK: - Showing them
+    
+    @Test
+    func thereAreAtMostTwoAndEachOnlyOnce() {
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        for id in ["i1", "i1", "i2", "i3"] {
+            state.add(.init(id: id, format: .image, words: "A cat"))
+        }
+        #expect(state.ideas.map(\.id) == ["i1", "i2"])
+    }
+    
+    @Test(arguments: [WitlyRoomSuggestionsPhase.idle, .failed, .outOfCredits])
+    func thereAreNoneWithoutReplies(phase: WitlyRoomSuggestionsPhase) {
+        var state = WitlyRoomSuggestionsState(phase: phase)
+        state.add(.init(id: "i1", format: .image, words: "A cat"))
+        #expect(state.ideas.isEmpty)
+    }
+    
+    @Test
+    func theyPeekOutWithoutCoveringTheNewestMessage() {
+        typealias Peek = WitlyIdeaStickersView.Peek
+        #expect(Peek.fitting(2, freeWidth: nil) == .sunk)
+        #expect(Peek.fitting(1, freeWidth: nil) == .sunk)
+        
+        // One takes less room than two.
+        #expect(Peek.fitting(2, freeWidth: 271) == .full)
+        #expect(Peek.fitting(2, freeWidth: 269) == .small)
+        #expect(Peek.fitting(1, freeWidth: 187) == .full)
+        #expect(Peek.fitting(1, freeWidth: 184) == .small)
+        
+        // The least that a bubble leaves is 64.
+        #expect(Peek.fitting(2, freeWidth: 64) == .small)
+        #expect(Peek.fitting(1, freeWidth: 64) == .small)
+        #expect(Peek.fitting(2, freeWidth: 60) == .raised)
+    }
+    
+    // MARK: - Taking them away
+    
+    @Test
+    func theyAreGoneAtTheNextRound() async throws {
+        let viewModel = try await finishedRoundWithIdeas()
+        IdeasURLProtocol.server.ideasStatus = 204
+        viewModel.generate()
+        #expect(viewModel.state.ideas.isEmpty)
+        
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.ideas.isEmpty)
+    }
+    
+    @Test
+    func anIdeaOfAnEarlierRoundDoesNotShowInTheNext() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        IdeasURLProtocol.server.ideasDelay = 0.3
+        let viewModel = try await finishedRound()
+        try await waitUntil { IdeasURLProtocol.server.ideaStreams == 1 }
+        
+        IdeasURLProtocol.server.ideasStatus = 204
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(viewModel.state.ideas.isEmpty)
+    }
+    
+    @Test
+    func aForgetInThisChatTakesThemAway() async throws {
+        let viewModel = try await finishedRoundWithIdeas()
+        viewModel.assistant.knows.loader.forgottenRooms.send("!other:b")
+        #expect(viewModel.state.ideas.count == 1)
+        
+        viewModel.assistant.knows.loader.forgottenRooms.send("!a:b")
+        #expect(viewModel.state.ideas.isEmpty)
+        #expect(viewModel.state.suggestions.count == 1)
+    }
+    
+    @Test
+    func switchingWitlyOffTakesThemAway() async throws {
+        let viewModel = try await finishedRoundWithIdeas()
+        viewModel.turnedOff()
+        #expect(viewModel.state == .idle)
+    }
+    
+    @Test
+    func theyGoWhenTheyEnd() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-60))
+        let viewModel = try await finishedRoundWithIdeas(clock: clock)
+        
+        clock.now = end
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        #expect(viewModel.state.ideas.isEmpty)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.suggestions.count == 1)
+    }
+    
+    // MARK: - Helpers
+    
+    private final class Clock {
+        var now: Date
+        
+        init(now: Date) {
+            self.now = now
+        }
+    }
+    
+    private static func meme(_ id: String) -> String {
+        #"{"index":0,"id":"\#(id)","format":"meme","expires_at":"2026-12-30T12:00:00Z","emoji":"👜","#
+            + #""scene":"A gym bag in a museum case","lettering":"Sam's gym bag. Never used."}"#
+    }
+    
+    private static func event(_ payload: String) -> WitlyAIRawStreamEvent {
+        .init(name: "suggestion", data: Data(payload.utf8))
+    }
+    
+    private func finishedRoundWithIdeas(clock: Clock? = nil) async throws -> WitlyRoomSuggestionsViewModel {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let viewModel = try await finishedRound(clock: clock)
+        try await waitUntil { !viewModel.state.ideas.isEmpty }
+        return viewModel
+    }
+    
+    private func finishedRound(clock: Clock? = nil) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(clock: clock)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        return viewModel
+    }
+    
+    private func makeViewModel(clock: Clock? = nil) -> WitlyRoomSuggestionsViewModel {
+        let clock = clock ?? Clock(now: end.addingTimeInterval(-3600))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IdeasURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
+        return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                             timelineController: TimelineControllerMock(.init()),
+                                             apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
+                                             streamClient: .init(urlSession: urlSession),
+                                             styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                             now: { clock.now })
+    }
+}
+
+/// One reply in every round, and the ideas that `server` says.
+private final nonisolated class IdeasURLProtocol: URLProtocol {
+    struct Server {
+        var ideasStatus = 202
+        var ideas: [String] = []
+        /// How long after the replies they come.
+        var ideasDelay: TimeInterval = 0
+        /// The bodies of `POST /ideas`.
+        var asked: [Data] = []
+        var ideaStreams = 0
+    }
+    
+    private static let state = OSAllocatedUnfairLock(initialState: Server())
+    
+    static var server: Server {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+    
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        let server = Self.server
+        switch request.url?.path() ?? "" {
+        case let path where path.hasSuffix("/suggestions"):
+            answer(202, #"{"task_id":"t1","stream_key":"replies","request_id":"r1"}"#)
+        case let path where path.hasSuffix("/ideas"):
+            let body = Self.body(of: request)
+            Self.state.withLock { $0.asked.append(body) }
+            answer(server.ideasStatus, server.ideasStatus == 202 ? #"{"request_id":"r2","stream_key":"idea-cards"}"# : "")
+        case let path where path.hasSuffix("/ai/stream/replies"):
+            answer(200, Self.stream([#"{"index":0,"id":"r1:0","format":"text","text":"Reply"}"#]))
+        case let path where path.hasSuffix("/ai/stream/idea-cards"):
+            Self.state.withLock { $0.ideaStreams += 1 }
+            Thread.sleep(forTimeInterval: server.ideasDelay)
+            answer(200, Self.stream(server.ideas))
+        default:
+            answer(404, "")
+        }
+    }
+    
+    override func stopLoading() { }
+    
+    private func answer(_ status: Int, _ body: String) {
+        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    private static func stream(_ cards: [String]) -> String {
+        cards.map { "event: suggestion\ndata: \($0)\n\n" }.joined() + "event: done\ndata: {\"total\":\(cards.count),\"tokens_used\":0}\n\n"
+    }
+    
+    /// A request's body reaches a `URLProtocol` as a stream.
+    private static func body(of request: URLRequest) -> Data {
+        guard let stream = request.httpBodyStream else { return request.httpBody ?? Data() }
+        stream.open()
+        defer { stream.close() }
+        var buffer = [UInt8](repeating: 0, count: 1024)
+        let count = stream.read(&buffer, maxLength: buffer.count)
+        return Data(buffer.prefix(max(0, count)))
+    }
+}

@@ -114,6 +114,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         }
                         
                         messageBubbleWithReactions
+                            .witlyNewestBubble(timelineItem, in: context) // WITLY SEAM (ideas)
                     }
                     .padding(timelineItem.isOutgoing ? .leading : .trailing, 48) // Additional padding to differentiate alignment.
                     

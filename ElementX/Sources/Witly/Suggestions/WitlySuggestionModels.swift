@@ -50,18 +50,28 @@ nonisolated enum WitlyRoomSuggestionsPhase: Equatable, Sendable {
 nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var phase: WitlyRoomSuggestionsPhase = .idle
     var suggestions: [WitlySuggestion] = []
+    /// Up to two, the best first. They come some seconds after the replies, and usually there are none.
+    var ideas: [WitlyIdea] = []
     /// What the user asked these suggestions to say, from the panel. Nil for suggestions about the chat itself.
     var request: String?
     /// The message these suggestions answer. Nil for suggestions about the chat itself.
     var replyTo: WitlyReplyTarget?
     
     static let idle = WitlyRoomSuggestionsState()
+    static let maxIdeas = 2
     
     /// Cards that already show keep their place and their text, also when one of them comes again.
     mutating func add(_ suggestion: WitlySuggestion) {
         phase = .streaming
         guard !suggestions.contains(where: { $0.id == suggestion.id }) else { return }
         suggestions.append(suggestion)
+    }
+    
+    /// Only beside replies: a round that failed or was taken away gets none.
+    mutating func add(_ idea: WitlyIdea) {
+        guard [.generating, .streaming, .ready].contains(phase), ideas.count < Self.maxIdeas,
+              !ideas.contains(where: { $0.id == idea.id }) else { return }
+        ideas.append(idea)
     }
 }
 

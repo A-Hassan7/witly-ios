@@ -164,6 +164,14 @@ nonisolated struct SuggestionsResponse: Sendable, Codable {
     }
 }
 
+nonisolated struct IdeasResponse: Sendable, Codable {
+    let streamKey: String
+    
+    enum CodingKeys: String, CodingKey {
+        case streamKey = "stream_key"
+    }
+}
+
 // MARK: - Bridges
 
 nonisolated enum BridgeService: String, Sendable, Codable {
@@ -433,6 +441,13 @@ nonisolated struct AGChatAPIClient: Sendable {
             body["style_controls"] = styleControls
         }
         return try await request("/suggestions", method: "POST", body: body)
+    }
+    
+    /// Asks for ideas beside the suggested replies with the request ID `repliesID`. Returns the key of their stream, or nil
+    /// when Witly doesn't look now, which is normal.
+    func postIdeas(repliesID: String, isRefresh: Bool) async throws -> String? {
+        let (data, statusCode) = try await send("/ideas", method: "POST", body: ["request_id": repliesID, "refresh": isRefresh])
+        return statusCode == 204 ? nil : try Self.jsonDecoder.decode(IdeasResponse.self, from: data).streamKey
     }
     
     /// The set of active prompts (+ the features/style-controls they expose). Used to render the
