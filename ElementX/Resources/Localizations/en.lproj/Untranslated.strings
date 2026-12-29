@@ -245,8 +245,8 @@
 "screen_witly_ask_failed_message" = "Something went wrong while looking. Trying again uses more AI credits.";
 "screen_witly_ask_busy_title" = "Witly is busy right now";
 "screen_witly_ask_busy_message" = "Try again in a few seconds. This didn't use any credits.";
-"screen_witly_ask_unavailable_title" = "Ask Witly isn't available yet";
-"screen_witly_ask_unavailable_message" = "It isn't switched on for your account. Suggestions still work in every chat.";
+"screen_witly_ask_unavailable_title" = "Ask Witly isn't ready yet";
+"screen_witly_ask_unavailable_message" = "It may still be setting up. Try again in a moment. Suggestions still work in every chat.";
 "screen_witly_ask_field_unavailable" = "Not available";
 "screen_witly_ask_copied" = "Copied";
 "screen_witly_ask_references_show" = "Show references";
