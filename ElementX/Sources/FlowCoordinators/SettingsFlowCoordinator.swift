@@ -397,12 +397,9 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     
     private func presentWitlyAccountDeletion() {
         let session = WitlySession()
-        let windowManager = flowParameters.windowManager
-        let deletionService = WitlyAccountDeletionService(session: session) { provider in
-            await SupabaseOAuthPresenter(presentationAnchor: windowManager.mainWindow, prefersEphemeralSession: true).signIn(with: provider)
-        }
-        let coordinator = WitlyAccountDeletionScreenCoordinator(parameters: .init(accountService: WitlyAccountService(session: session),
-                                                                                  deletionService: deletionService))
+        let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
+                                                                acceptedDeletion: .init(userID: flowParameters.userSession.clientProxy.userID),
+                                                                windowManager: flowParameters.windowManager)
         witlyAccountDeletionCoordinator = coordinator
         
         coordinator.actionsPublisher
@@ -418,6 +415,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                         self?.witlyAccountDeletionCoordinator = nil
                         self?.actionsSubject.send(.forceLogout)
                     }
+                case .notDeleting:
+                    break // The page explains itself again.
                 case .isDeleting(let isDeleting):
                     self?.actionsSubject.send(.witlyIsDeletingAccount(isDeleting))
                 }

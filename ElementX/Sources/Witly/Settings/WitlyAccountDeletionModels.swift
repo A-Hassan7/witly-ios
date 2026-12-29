@@ -104,9 +104,34 @@ nonisolated enum WitlyDeletionProgress: Equatable, Sendable {
     case failed
     /// Complete, or the call was refused: the login goes last, and without it nobody can ask any more.
     case done
-    case noAnswer
-    /// This phone is offline, or signing in can't be reached. It says nothing about the deletion.
+    /// The server knows of no deletion of this account.
+    case notRequested
+    /// Offline, a timeout or a server error. It says nothing about the deletion.
     case unknown
+}
+
+/// Remembers that the server accepted the deletion of an account, so that the app can go on with it after it was closed.
+struct WitlyAcceptedDeletion {
+    private static let key = "witly.acceptedAccountDeletion"
+    
+    /// The Matrix ID, which is there without asking anybody.
+    let userID: String
+    var defaults: UserDefaults? = .standard
+    
+    /// When it was accepted, or `nil` when no deletion of this account is remembered.
+    var date: Date? {
+        guard let saved = defaults?.dictionary(forKey: Self.key), saved["userID"] as? String == userID else { return nil }
+        return saved["date"] as? Date
+    }
+    
+    func remember(_ date: Date) {
+        defaults?.set(["userID": userID, "date": date], forKey: Self.key)
+    }
+    
+    func forget() {
+        guard date != nil else { return }
+        defaults?.removeObject(forKey: Self.key)
+    }
 }
 
 /// Pure parsing of the backend contract so it can be tested without networking.
@@ -214,7 +239,7 @@ nonisolated enum WitlyAccountDeletionResponses {
         let complete: Bool?
     }
     
-    /// Maps the answer to `GET /account/deletion`, asked only about a deletion the server has accepted.
+    /// Maps the answer to `GET /account/deletion`. Only `complete`, or a refusal because the account is gone, is the end.
     static func progress(status: Int, data: Data) -> WitlyDeletionProgress {
         switch status {
         case 200:
@@ -222,10 +247,17 @@ nonisolated enum WitlyAccountDeletionResponses {
             if body?.complete == true {
                 return .done
             }
-            return body?.status == "PARTIAL_FAILURE" ? .failed : .running
-        case 401, 403: return .done
-        case 500...: return .noAnswer
-        default: return .running
+            switch body?.status {
+            case "PARTIAL_FAILURE": return .failed
+            case nil: return .unknown
+            default: return .running
+            }
+        case 401: return .done
+        // Signed out from another device, which leaves the account as it is.
+        case 403: return errorCode(in: data) == "device_signed_out" ? .unknown : .done
+        // The API answers in JSON. Anything else comes from the server in front of it, which does this during a restart.
+        case 404: return (try? JSONSerialization.jsonObject(with: data)) == nil ? .unknown : .notRequested
+        default: return .unknown
         }
     }
     

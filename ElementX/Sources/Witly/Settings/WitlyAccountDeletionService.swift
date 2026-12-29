@@ -14,7 +14,7 @@ protocol WitlyAccountDeletionServiceProtocol {
     func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws -> WitlyFreshCredential
     /// `DELETE /account`. Throws only `WitlyAccountDeletionError`; never retries.
     func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws
-    /// `GET /account/deletion`: how far a deletion is that the server has accepted.
+    /// `GET /account/deletion`: how far the deletion of this account is, if there is one.
     func deletionProgress() async -> WitlyDeletionProgress
 }
 
@@ -147,8 +147,6 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
             let (data, response) = try await urlSession.data(for: request)
             guard let http = response as? HTTPURLResponse else { return .unknown }
             return WitlyAccountDeletionResponses.progress(status: http.statusCode, data: data)
-        } catch let error as URLError where !error.isWitlyOffline && error.code != .cancelled {
-            return .noAnswer
         } catch {
             return .unknown
         }

@@ -15,6 +15,7 @@ import Testing
 struct UserSessionFlowCoordinatorTests {
     private var userSessionFlowCoordinator: UserSessionFlowCoordinator!
     private var rootCoordinator: NavigationRootCoordinator!
+    private let flowParameters: CommonFlowParameters
     private let userIndicatorController: UserIndicatorControllerMock
     private let stateMachineFactory = PublishedStateMachineFactory()
     
@@ -50,19 +51,19 @@ struct UserSessionFlowCoordinatorTests {
         userIndicatorController = UserIndicatorControllerMock()
         let appSettings = AppSettings.volatile()
         
-        let flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                                  bugReportService: BugReportServiceMock(.init()),
-                                                  elementCallService: ElementCallServiceMock(.init()),
-                                                  timelineControllerFactory: TimelineControllerFactoryMock(.init()),
-                                                  emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                  linkMetadataProvider: LinkMetadataProvider(),
-                                                  appMediator: appMediator,
-                                                  appSettings: appSettings,
-                                                  appHooks: AppHooks(),
-                                                  analytics: AnalyticsServiceMock(.init()),
-                                                  userIndicatorController: userIndicatorController,
-                                                  notificationManager: NotificationManagerMock(),
-                                                  stateMachineFactory: stateMachineFactory)
+        flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                              bugReportService: BugReportServiceMock(.init()),
+                                              elementCallService: ElementCallServiceMock(.init()),
+                                              timelineControllerFactory: TimelineControllerFactoryMock(.init()),
+                                              emojiProvider: EmojiProvider(appSettings: appSettings),
+                                              linkMetadataProvider: LinkMetadataProvider(),
+                                              appMediator: appMediator,
+                                              appSettings: appSettings,
+                                              appHooks: AppHooks(),
+                                              analytics: AnalyticsServiceMock(.init()),
+                                              userIndicatorController: userIndicatorController,
+                                              notificationManager: NotificationManagerMock(),
+                                              stateMachineFactory: stateMachineFactory)
         
         userSessionFlowCoordinator = UserSessionFlowCoordinator(isNewLogin: false,
                                                                 navigationRootCoordinator: rootCoordinator,
@@ -259,6 +260,30 @@ struct UserSessionFlowCoordinatorTests {
         userSessionFlowCoordinator.witlyIsDeletingAccountSubject.send(false)
         try await Task.sleep(for: .milliseconds(100))
         #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.commonServerUnreachable)
+    }
+    
+    /// WITLY SEAM (account-deletion)
+    @Test
+    func startingDuringAnAccountDeletionShowsItInsteadOfTheInbox() throws {
+        let accepted = WitlyAcceptedDeletion(userID: "hi@bob", defaults: UserDefaults(suiteName: "deletion-\(UUID().uuidString)"))
+        accepted.remember(.now)
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyAcceptedDeletion: accepted)
+        coordinator.start()
+        
+        let cover = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(cover.rootCoordinator is WitlyAccountDeletionScreenCoordinator)
+        #expect(coordinator.witlyIsDeletingAccountSubject.value)
+    }
+    
+    /// WITLY SEAM (account-deletion)
+    @Test
+    func startingWithoutAnAccountDeletionShowsTheInbox() {
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+        #expect(!userSessionFlowCoordinator.witlyIsDeletingAccountSubject.value)
     }
     
     // MARK: - Helpers
