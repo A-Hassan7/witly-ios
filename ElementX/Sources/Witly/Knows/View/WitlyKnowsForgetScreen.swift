@@ -104,7 +104,7 @@ struct WitlyKnowsForgetScreen: View {
                 .modifier(Box())
         }
         switch model.phase {
-        case .ready(let check), .forgetting(let check) where model.isTurningOff:
+        case .ready(let check) where model.isTurningOff, .forgetting(let check) where model.isTurningOff:
             sentences([UntranslatedL10n.screenWitlyOffStops])
             if check.things > 0 {
                 sentences([check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)])

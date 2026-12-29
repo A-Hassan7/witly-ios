@@ -48,7 +48,7 @@ extension WitlyKnowsLoader {
     func trace(of subject: WitlyKnowsTraceSubject) async throws -> WitlyKnowsTrace {
         let page = WitlyKnowsSubject.chat(roomID: subject.roomID)
         async let loadedNotes = service.notes()
-        async let loadedBrief = service.brief(roomID: subject.roomID)
+        async let loadedBrief = chatsOff.isOff(subject.roomID) ? WitlyContextSections() : service.brief(roomID: subject.roomID)
         
         var trace = WitlyKnowsTrace(chat: anyChat(roomID: subject.roomID))
         var isIncluded: (String) -> Bool = { _ in true }

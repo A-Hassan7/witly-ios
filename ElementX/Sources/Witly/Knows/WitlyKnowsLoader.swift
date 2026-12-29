@@ -51,8 +51,13 @@ final class WitlyKnowsLoader {
             async let summary = service.summary()
             return try await Self.yourCard(notes: notes, summary: summary)
         case .chat(let roomID):
-            async let brief = service.brief(roomID: roomID)
-            briefs[roomID] = try await brief
+            // Not asked for while Witly is off there, so nothing it learned can show.
+            if chatsOff.isOff(roomID) {
+                briefs[roomID] = nil
+            } else {
+                async let brief = service.brief(roomID: roomID)
+                briefs[roomID] = try await brief
+            }
             return try await chatCard(roomID: roomID, notes: notes)
         }
     }
@@ -136,7 +141,8 @@ final class WitlyKnowsLoader {
     
     /// The date of the newest line on a chat's page. The lines themselves are not kept, as this also runs outside the lock.
     func newestDate(in roomID: String) async throws -> Date? {
-        try await service.brief(roomID: roomID).sections.values.joined().compactMap(\.lastSeen).max()
+        guard !chatsOff.isOff(roomID) else { return nil }
+        return try await service.brief(roomID: roomID).sections.values.joined().compactMap(\.lastSeen).max()
     }
     
     /// After a Forget in a chat: what was loaded before it goes, and what it can have changed is loaded again.

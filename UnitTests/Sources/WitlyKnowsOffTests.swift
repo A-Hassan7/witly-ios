@@ -218,6 +218,22 @@ struct WitlyKnowsOffTests {
         #expect(list.offChats.map(\.id) == [sam])
     }
     
+    /// Not even from a server that still has one: what Witly learned, such as who someone is to the user, must not show.
+    @Test
+    func theBriefOfAChatThatIsOffIsNeverAskedFor() async throws {
+        let service = ForgetService()
+        let loader = makeLoader(service)
+        let page = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        loader.chatsOff.changed(sam, isOff: true)
+        
+        await page.load()
+        _ = try await loader.newestDate(in: sam)
+        _ = try await loader.trace(of: .answer(roomID: sam, otherRoomIDs: []))
+        
+        #expect(page.state.value != nil)
+        #expect(!service.calls.contains(.brief))
+    }
+    
     @Test
     func noSuggestionsAreAskedForWhereItIsOff() {
         let viewModel = makeSuggestions(makeAssistant(ForgetService(), history: ForgetHistoryService()))
