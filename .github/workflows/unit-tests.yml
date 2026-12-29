@@ -13,7 +13,7 @@ on:
 permissions: {}
 
 jobs:
-  # The build on the Mac runs these too, but only after waiting for a free Mac and compiling the app.
+  # The only job here that runs on pull requests. A build on a Mac checks these too, but only after compiling the app.
   code-style:
     name: Code style
     runs-on: ubuntu-latest
@@ -34,6 +34,8 @@ jobs:
   tests:
     name: Tests
     needs: code-style
+    # Xcode Cloud runs the tests on pull requests into witly-dev: see section 11 of ElementX/Sources/Witly/AGENTS.md.
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
 
