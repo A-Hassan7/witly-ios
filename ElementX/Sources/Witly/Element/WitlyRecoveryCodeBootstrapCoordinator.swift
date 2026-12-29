@@ -25,6 +25,8 @@ nonisolated enum WitlyRecoveryCodeBootstrapOutcome: Equatable, Sendable {
     case blockedByAmbiguousPriorAttempt
     /// The SDK call failed; a remote mutation is possible, so the attempt marker is retained.
     case generationFailed
+    /// The SDK refused before it wrote anything, so the attempt doesn't count and nothing of it is left behind.
+    case nothingStarted
     /// A code was generated, and the SDK's own recovery state was genuinely mutated, but this
     /// install's local copy could not be durably saved and confirmed identical (a genuine, repeated
     /// Keychain error, or a read-back mismatch) — or the staging layer itself could not be
@@ -33,6 +35,9 @@ nonisolated enum WitlyRecoveryCodeBootstrapOutcome: Equatable, Sendable {
     /// that type's own doc comment.
     case persistenceFailed
 }
+
+/// Thrown by `enableRecovery` when the SDK refused before it wrote anything on the server.
+nonisolated struct WitlyRecoveryNotStartedError: Error { }
 
 /// Initial setup and nonrotating reconciliation on the verified, backend-claimed first device.
 struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
@@ -104,7 +109,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         let remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
                                                                                    userID: account.userID,
                                                                                    accessToken: accessToken)
-        if didAttempt {
+        if didAttempt, remoteState != .absent {
             // Resume only this device's own pending attempt after the server reports a default key.
             // recoverExisting opens the existing store with the staged credential; it never calls
             // enableRecovery, replaces a key, or tries to repair a backup.
@@ -124,24 +129,40 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
                 return .blockedByAmbiguousPriorAttempt
             }
         }
-        guard !resumeExistingOnly, !isPending, storedCode == nil else {
-            return .blockedByAmbiguousPriorAttempt
+        
+        // The SDK writes the default key last. Without one, this device's own attempt was cut off before anything could be
+        // used, so it goes on with the same passphrase. A code or a staged passphrase that doesn't fit stops it.
+        let interrupted: String?
+        if didAttempt {
+            guard let staged = try? passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID), !staged.isEmpty,
+                  storedCode == nil || storedCode == WitlyRecoveryCode(rawValue: staged)
+            else { return .blockedByAmbiguousPriorAttempt }
+            interrupted = staged
+        } else {
+            guard !resumeExistingOnly, !isPending, storedCode == nil else { return .blockedByAmbiguousPriorAttempt }
+            interrupted = nil
         }
         let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
                                                                     recoveryState: recoveryState(),
                                                                     isFirstInstallClaimed: true,
                                                                     remote4SDefaultKeyState: remoteState)
-        guard eligibility == .eligible else { return .notEligible(eligibility) }
+        guard eligibility == .eligible else {
+            return didAttempt ? .blockedByAmbiguousPriorAttempt : .notEligible(eligibility)
+        }
         guard isVerifiedDevice(), !Task.isCancelled else { return .deviceNotVerified }
         
         let passphrase: String
         do {
-            let candidate = try passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID) ?? generatePassphrase()
-            switch try passphraseStaging.stagePassphraseIfNeeded(candidate, for: account, deviceID: deviceID) {
-            case .staged(let staged), .alreadyStaged(let staged): passphrase = staged
-            }
-            guard try passphraseStaging.claimAttemptedMarker(for: account, deviceID: deviceID) == .acquired else {
-                return .blockedByAmbiguousPriorAttempt
+            if let interrupted {
+                passphrase = interrupted
+            } else {
+                let candidate = try passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID) ?? generatePassphrase()
+                switch try passphraseStaging.stagePassphraseIfNeeded(candidate, for: account, deviceID: deviceID) {
+                case .staged(let staged), .alreadyStaged(let staged): passphrase = staged
+                }
+                guard try passphraseStaging.claimAttemptedMarker(for: account, deviceID: deviceID) == .acquired else {
+                    return .blockedByAmbiguousPriorAttempt
+                }
             }
             try storagePending.markStoragePending(for: account.userID, deviceID: deviceID)
         } catch {
@@ -154,6 +175,16 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         
         do {
             try await enableRecovery(passphrase)
+        } catch is WitlyRecoveryNotStartedError where !didAttempt {
+            // The warning goes first: a marker that stays alone doesn't stop the next try, a warning would.
+            storagePending.clearStoragePending(for: account.userID, deviceID: deviceID)
+            do {
+                try passphraseStaging.releaseAttemptedMarker(for: account, deviceID: deviceID)
+                return .nothingStarted
+            } catch {
+                try? storagePending.markStoragePending(for: account.userID, deviceID: deviceID)
+                return .generationFailed
+            }
         } catch {
             // A thrown SDK call can have completed a remote mutation. Keep the marker.
             return .generationFailed

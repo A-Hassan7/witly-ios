@@ -63,6 +63,9 @@ nonisolated protocol WitlyRecoveryPassphraseStaging: Sendable {
     /// in-flight/prior attempt already owns it) — see `WitlyRecoveryPassphraseMarkerClaim`.
     func claimAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseMarkerClaim
     
+    /// Takes back the marker of an attempt that the SDK refused before it wrote anything. Only for the call that claimed it.
+    func releaseAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws
+    
     /// Clears both the staged passphrase and the attempted marker for `(account, deviceID)` — only
     /// ever called by the coordinator once bootstrap has been confirmed fully complete (verified
     /// device, healthy backup, code durably saved and read back identical). Never called
@@ -158,6 +161,10 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
         case .duplicate:
             return .duplicate
         }
+    }
+    
+    func releaseAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        try delete(.attemptedMarker, for: account, deviceID: deviceID)
     }
     
     /// The devices of `account` that staged a passphrase on this phone, the newest first. A new sign-in has a new device ID,

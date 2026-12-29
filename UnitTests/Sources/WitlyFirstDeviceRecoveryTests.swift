@@ -121,7 +121,99 @@ final class WitlyFirstDeviceRecoveryTests {
         withExtendedLifetime(setup) { }
     }
     
+    // MARK: The SDK's own message backup
+    
+    @Test
+    func theSetUpWaitsForTheBackupThatTheSDKMakes() async throws {
+        server.state.withLock { $0.isBackupHeld = true }
+        await signUp()
+        becomeVerified()
+        await signUp()
+        #expect(server.enableCalls == 0, "The sign-up doesn't wait for it longer than for the device.")
+        
+        let setup = openApp()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.enableCalls == 0)
+        
+        server.state.withLock { $0.backup = .enabled }
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aRefusalBeforeAnythingWasMadeLeavesNothingBehind() async throws {
+        server.state.withLock {
+            $0.isBackupHeld = true
+            $0.isWaitCutShort = true
+        }
+        await signUp()
+        becomeVerified()
+        
+        let recovery = recovery()
+        #expect(await !recovery.attempt())
+        #expect(server.enableCalls == 1)
+        #expect(try !stores.passphrases.hasAttemptedMarker(for: recovery.account, deviceID: session.deviceId))
+        #expect(!stores.pending.isStoragePending(for: session.userId, deviceID: session.deviceId))
+        #expect(recovery.isUnfinished)
+        
+        server.state.withLock { $0.backup = .enabled }
+        #expect(await self.recovery().attempt())
+        #expect(!recovery.isUnfinished)
+        #expect(try savedCode() == server.passphrase)
+        #expect(Set(server.triedPassphrases).count == 1)
+    }
+    
     // MARK: Going on
+    
+    @Test
+    func aSetUpThatWasCutOffBeforeItsLastRequestGoesOnWithTheSameCode() async throws {
+        becomeVerified()
+        server.state.withLock { $0.isCutOff = true }
+        await signUp()
+        #expect(server.enableCalls == 1)
+        #expect(recovery().isUnfinished)
+        
+        // Every later start fails until the homeserver answers again.
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 2)
+        
+        server.state.withLock { $0.isCutOff = false }
+        let setup = openApp()
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.triedPassphrases.count == 3)
+        #expect(Set(server.triedPassphrases).count == 1)
+        #expect(server.recoverCalls == 0)
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test
+    func aCutOffSetUpNeverReplacesRecoveryThatWasMadeMeanwhile() async throws {
+        becomeVerified()
+        server.state.withLock { $0.isCutOff = true }
+        await signUp()
+        
+        server.state.withLock {
+            $0.isCutOff = false
+            $0.remote = .present
+            $0.recovery = .incomplete
+            $0.passphrase = "made-elsewhere"
+        }
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == nil)
+    }
+    
+    @Test(arguments: [(RecoveryError.BackupExistsOnServer, "a message backup exists already"),
+                      (.SecretStorage(errorMessage: "invented-secret"), "secret storage"),
+                      (.Client(source: .MatrixApi(kind: .unknown, code: "M_UNKNOWN", msg: "invented-secret", details: "invented-secret")),
+                       "the homeserver answered M_UNKNOWN"),
+                      (.Client(source: .Generic(msg: "invented-secret", details: nil)), "no usable answer from the homeserver")])
+    func theLogOnlyGetsTheKindOfAnError(error: RecoveryError, kind: String) {
+        #expect(WitlyFirstDeviceRecovery.kind(of: error) == kind)
+    }
     
     @Test
     func aSetUpThatWasCutOffIsFinishedWithTheSameCode() async throws {
@@ -239,7 +331,13 @@ final class WitlyFirstDeviceRecoveryTests {
             var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
             var recovery = RecoveryState.disabled
             var isVerified = false
+            var backup = BackupState.unknown
+            /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
+            var isBackupHeld = false
+            var isWaitCutShort = false
             var isBackupSlow = false
+            var isCutOff = false
+            var triedPassphrases = [String]()
             var passphrase: String?
             var enableCalls = 0
             var recoverCalls = 0
@@ -250,6 +348,10 @@ final class WitlyFirstDeviceRecoveryTests {
         
         var passphrase: String? {
             state.withLock { $0.passphrase }
+        }
+        
+        var triedPassphrases: [String] {
+            state.withLock { $0.triedPassphrases }
         }
         
         var enableCalls: Int {
@@ -275,10 +377,18 @@ final class WitlyFirstDeviceRecoveryTests {
             let encryption = EncryptionSDKMock(.init())
             encryption.verificationStateClosure = { self.state.withLock { $0.isVerified ? .verified : .unverified } }
             encryption.recoveryStateClosure = { self.state.withLock { $0.recovery } }
-            encryption.backupStateClosure = { self.state.withLock { $0.passphrase == nil || $0.isBackupSlow ? .unknown : .enabled } }
+            encryption.backupStateClosure = { self.state.withLock { $0.passphrase != nil && $0.isBackupSlow ? .unknown : $0.backup } }
+            encryption.waitForE2eeInitializationTasksClosure = {
+                while self.state.withLock({ $0.backup == .creating && !$0.isWaitCutShort }) {
+                    try? await Task.sleep(for: .milliseconds(5))
+                }
+            }
             encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { _, passphrase, _ in
-                self.state.withLock {
+                try self.state.withLock {
                     $0.enableCalls += 1
+                    $0.triedPassphrases.append(passphrase ?? "")
+                    guard $0.backup != .creating else { throw RecoveryError.BackupExistsOnServer }
+                    guard !$0.isCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
                     $0.passphrase = passphrase
                     $0.remote = .present
                     $0.recovery = .enabled
@@ -347,7 +457,10 @@ final class WitlyFirstDeviceRecoveryTests {
     }
     
     private func becomeVerified() {
-        server.state.withLock { $0.isVerified = true }
+        server.state.withLock {
+            $0.isVerified = true
+            $0.backup = $0.isBackupHeld ? .creating : .enabled
+        }
         security.send(.init(verificationState: .verified, recoveryState: .disabled))
     }
     

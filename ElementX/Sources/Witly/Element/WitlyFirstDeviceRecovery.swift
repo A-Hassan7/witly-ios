@@ -8,7 +8,7 @@ import MatrixRustSDK
 import UIKit
 
 /// The recovery set-up of an account on its first device. That it is still to be done is remembered in the keychain
-/// before the wait for the device to be verified, so neither a slow sign-up nor a closed app can drop it.
+/// before the wait for the device to be verified, so that it goes on after a slow sign-up or a restart.
 /// `WitlyRecoveryCodeBootstrapCoordinator` holds the rules, such as that existing recovery is never replaced.
 @MainActor
 struct WitlyFirstDeviceRecovery {
@@ -35,7 +35,7 @@ struct WitlyFirstDeviceRecovery {
     
     /// Still to be started, or started and cut off.
     var isUnfinished: Bool {
-        isToBeStarted || (isAttempted && stores.pending.isStoragePending(for: account.userID, deviceID: deviceID))
+        isToBeStarted || (isAttempted && isPending)
     }
     
     /// Only for the device that the backend named as the account's first.
@@ -51,12 +51,26 @@ struct WitlyFirstDeviceRecovery {
     /// - Returns: Whether nothing is left to do.
     func attempt(isFirstDevice: Bool = false) async -> Bool {
         let mayStart = isFirstDevice || isToBeStarted
+        let mayEnable = mayStart || isAttempted
         let encryption = encryption
+        // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
+        // `enableRecovery` takes it for somebody else's and refuses.
+        await encryption.waitForE2eeInitializationTasks()
+        
         let coordinator = WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
-            guard mayStart else { throw WitlyRecoveryCodeStoreError.conflict }
-            _ = try await encryption.enableRecovery(waitForBackupsToUpload: false,
-                                                    passphrase: passphrase,
-                                                    progressListener: SDKListener.onMainActor { _ in })
+            guard mayEnable else { throw WitlyRecoveryCodeStoreError.conflict }
+            do {
+                _ = try await encryption.enableRecovery(waitForBackupsToUpload: false,
+                                                        passphrase: passphrase,
+                                                        progressListener: SDKListener.onMainActor { _ in })
+            } catch {
+                WitlyLog.error("Enabling recovery failed: \(Self.kind(of: error))")
+                // The SDK looks for a backup before it writes anything.
+                if case RecoveryError.BackupExistsOnServer = error {
+                    throw WitlyRecoveryNotStartedError()
+                }
+                throw error
+            }
         }, recoverExisting: { passphrase in
             try await encryption.recover(recoveryKey: passphrase)
         }, remote4SDefaultKeyProbe: stores.probe, passphraseStaging: stores.passphrases, codeStore: stores.codes, storagePending: stores.pending)
@@ -72,7 +86,7 @@ struct WitlyFirstDeviceRecovery {
         WitlyLog.info("Recovery set-up on the first device: \(outcome)")
         
         let isSettled = [.completed, .notEligible(.alreadyStored), .notEligible(.recoveryAlreadyConfigured)].contains(outcome)
-        if isSettled || isAttempted { // From the attempt on, its own marks say what is left.
+        if isSettled || (isAttempted && isPending) { // From the attempt on, its own marks say what is left.
             do {
                 try stores.passphrases.clearSetupNeeded(for: account, deviceID: deviceID)
             } catch {
@@ -90,6 +104,22 @@ struct WitlyFirstDeviceRecovery {
         case .disabled: .disabled
         case .incomplete: .incomplete
         }
+    }
+    
+    /// Never the message: only the kind and Matrix's own error code are safe to log.
+    nonisolated static func kind(of error: Error) -> String {
+        switch error {
+        case RecoveryError.BackupExistsOnServer: "a message backup exists already"
+        case RecoveryError.SecretStorage: "secret storage"
+        case RecoveryError.Import: "importing a secret"
+        case RecoveryError.Client(.MatrixApi(_, let code, _, _)): "the homeserver answered \(code)"
+        case RecoveryError.Client: "no usable answer from the homeserver"
+        default: "\(type(of: error))"
+        }
+    }
+    
+    private var isPending: Bool {
+        stores.pending.isStoragePending(for: account.userID, deviceID: deviceID)
     }
     
     private var isToBeStarted: Bool {

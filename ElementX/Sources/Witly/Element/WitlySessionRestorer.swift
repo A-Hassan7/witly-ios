@@ -126,10 +126,10 @@ struct WitlySessionRestorer {
     
     /// Never fails the restore itself. When the wait runs out, `WitlyRecoverySetup` goes on once the device is verified.
     private func setUpRecovery(_ recovery: WitlyFirstDeviceRecovery) async {
-        guard await Self.waitForVerifiedDevice(encryption: recovery.encryption,
-                                               timeout: recoveryBootstrapVerificationTimeout,
-                                               pollInterval: recoveryBootstrapVerificationPollInterval) else {
-            WitlyLog.warning("The first device isn't verified yet, so the recovery set-up goes on later")
+        guard await Self.waitUntilReady(encryption: recovery.encryption,
+                                        timeout: recoveryBootstrapVerificationTimeout,
+                                        pollInterval: recoveryBootstrapVerificationPollInterval) else {
+            WitlyLog.warning("The first device isn't verified yet or has no message backup, so the recovery set-up goes on later")
             return
         }
         _ = await recovery.attempt(isFirstDevice: true)
@@ -139,19 +139,21 @@ struct WitlySessionRestorer {
     /// (`ClientFactory`'s `autoEnableCrossSigning(true)`) to settle on `.verified` — mirrors
     /// `WitlyOnboardingFlowCoordinator.markIfGenuinelyVerifiedFirstInstall`'s bounded wait, but reads
     /// the raw `Encryption.verificationState()` directly rather than waiting for a UI publisher.
-    private static func waitForVerifiedDevice(encryption: Encryption, timeout: Duration, pollInterval: Duration) async -> Bool {
+    /// The message backup that the SDK then makes by itself has to be there too (see `WitlyFirstDeviceRecovery.attempt`).
+    private static func waitUntilReady(encryption: Encryption, timeout: Duration, pollInterval: Duration) async -> Bool {
+        let isReady = { encryption.verificationState() == .verified && encryption.backupState() == .enabled }
         let deadline = ContinuousClock.now.advanced(by: timeout)
         
         while ContinuousClock.now < deadline {
             if Task.isCancelled {
                 return false
             }
-            if encryption.verificationState() == .verified {
+            if isReady() {
                 return true
             }
             try? await Task.sleep(for: pollInterval)
         }
         
-        return encryption.verificationState() == .verified
+        return isReady()
     }
 }

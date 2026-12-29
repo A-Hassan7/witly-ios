@@ -97,6 +97,32 @@ struct WitlyRecoveryBootstrapTests {
     }
 }
 
+extension WitlyRecoveryBootstrapTests {
+    @Test
+    func anAttemptWithoutADefaultKeyGoesOnOnlyForThisDeviceAndItsOwnCode() async {
+        let fixture = RecoveryFixture()
+        fixture.state.withLock {
+            $0.remote = .absent
+            $0.recovery = .disabled
+            $0.saved = WitlyRecoveryCode(rawValue: "existing-test-code")
+        }
+        let coordinator = fixture.coordinator()
+        #expect(await fixture.run(coordinator, first: false, resumeOnly: true) == .blockedByAmbiguousPriorAttempt)
+        fixture.state.withLock {
+            $0.saved = nil
+            $0.recovery = .unknown
+        }
+        #expect(await fixture.run(coordinator, first: false, resumeOnly: true) == .blockedByAmbiguousPriorAttempt)
+        #expect(fixture.state.withLock { $0.enableCalls } == 0)
+        
+        fixture.state.withLock { $0.recovery = .disabled }
+        #expect(await fixture.run(coordinator, first: false, resumeOnly: true) == .completed)
+        #expect(fixture.state.withLock { $0.enableCalls } == 1)
+        #expect(fixture.state.withLock { $0.recoverCalls } == 0)
+        #expect(fixture.state.withLock { $0.saved?.rawValue } == "staged-test-code")
+    }
+}
+
 private final nonisolated class RecoveryFixture: WitlyRecoveryPassphraseStaging, WitlyRecoveryStoragePendingIndicating,
     WitlyRecoveryCodeStoring, WitlyMatrix4SDefaultKeyProbing, Sendable {
     struct State: Sendable {
@@ -152,6 +178,10 @@ private final nonisolated class RecoveryFixture: WitlyRecoveryPassphraseStaging,
             $0.attempted = true
             return .acquired
         }
+    }
+    
+    func releaseAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        Issue.record("Attempt marker must stay set")
     }
     
     func clear(for account: WitlyCanonicalAccount, deviceID: String) throws {
