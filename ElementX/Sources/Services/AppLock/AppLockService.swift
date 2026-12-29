@@ -49,6 +49,8 @@ class AppLockService: AppLockServiceProtocol {
         witlyIsUnlockedSubject.asCurrentValuePublisher()
     }
     
+    let witlyLogoutCheck = WitlyLogoutCheck() // WITLY SEAM (own-devices)
+    
     var biometryType: LABiometryType {
         updateBiometrics()
         guard context.evaluatedPolicyDomainState != nil else { return .none }

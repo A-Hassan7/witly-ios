@@ -693,6 +693,11 @@ nonisolated class AppLockServiceMock: AppLockServiceProtocol, @unchecked Sendabl
         set(value) { underlyingWitlyIsUnlockedPublisher = value }
     }
     nonisolated(unsafe) var underlyingWitlyIsUnlockedPublisher: CurrentValuePublisher<Bool, Never>!
+    var witlyLogoutCheck: WitlyLogoutCheck {
+        get { return underlyingWitlyLogoutCheck }
+        set(value) { underlyingWitlyLogoutCheck = value }
+    }
+    nonisolated(unsafe) var underlyingWitlyLogoutCheck: WitlyLogoutCheck!
     var biometryType: LABiometryType {
         get { return underlyingBiometryType }
         set(value) { underlyingBiometryType = value }
