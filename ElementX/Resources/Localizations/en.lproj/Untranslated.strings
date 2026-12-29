@@ -298,6 +298,12 @@
 "screen_witly_suggestions_request" = "Suggestions for";
 "screen_witly_suggestions_clear_request" = "Back to suggestions for this chat";
 "screen_witly_suggestions_placeholder" = "What do you want to say?";
+"screen_witly_ideas_one" = "Witly has 1 idea";
+"screen_witly_ideas_two" = "Witly has 2 ideas";
+"screen_witly_ideas_meme" = "Meme";
+"screen_witly_ideas_meme_label" = "Meme idea";
+"screen_witly_ideas_image_label" = "Image idea";
+"screen_witly_ideas_video_label" = "Video idea";
 "screen_witly_create_title" = "Create";
 "screen_witly_create_kind" = "What to make";
 "screen_witly_create_kind_image" = "Image";

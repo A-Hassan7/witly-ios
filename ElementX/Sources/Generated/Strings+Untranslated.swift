@@ -638,6 +638,18 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_sent_title") }
   /// Share diagnostics
   internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_diagnostics_share") }
+  /// Image idea
+  internal static var screenWitlyIdeasImageLabel: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ideas_image_label") }
+  /// Meme
+  internal static var screenWitlyIdeasMeme: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ideas_meme") }
+  /// Meme idea
+  internal static var screenWitlyIdeasMemeLabel: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ideas_meme_label") }
+  /// Witly has 1 idea
+  internal static var screenWitlyIdeasOne: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ideas_one") }
+  /// Witly has 2 ideas
+  internal static var screenWitlyIdeasTwo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ideas_two") }
+  /// Video idea
+  internal static var screenWitlyIdeasVideoLabel: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_ideas_video_label") }
   /// They'll appear here as they arrive. This takes a few minutes.
   internal static var screenWitlyInboxBringingInMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_bringing_in_message") }
   /// Connect another app

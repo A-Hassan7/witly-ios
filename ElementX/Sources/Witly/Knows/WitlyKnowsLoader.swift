@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 import Observation
 
@@ -19,6 +20,8 @@ final class WitlyKnowsLoader {
     private(set) var changeCount = 0
     /// For what else holds something that was forgotten. `WitlyAssistant` sets it.
     @ObservationIgnored var onForgotten: () async -> Void = { }
+    /// The chat in which something was forgotten, or may have been.
+    @ObservationIgnored let forgottenRooms = PassthroughSubject<String, Never>()
     
     /// The chats Witly is switched off in. Nothing is asked about them.
     let chatsOff: WitlyChatsOff
@@ -149,6 +152,7 @@ final class WitlyKnowsLoader {
     /// The page that asked loads the chat's lines itself.
     func forgot(roomID: String) async {
         changed(roomID: roomID)
+        forgottenRooms.send(roomID)
         await onForgotten()
         _ = try? await service.summary()
     }
