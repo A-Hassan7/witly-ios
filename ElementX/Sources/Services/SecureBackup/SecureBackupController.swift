@@ -95,6 +95,20 @@ class SecureBackupController: SecureBackupControllerProtocol {
         }
     }
     
+    /// WITLY SEAM (first-device): while Witly sets recovery up by itself, a key the user makes would compete with it.
+    private var witlyIsSettingUp = false
+    
+    func witlySetUpRecovery(_ setUp: () async -> Bool) async -> Bool {
+        guard !witlyIsSettingUp, recoveryStateSubject.value != .settingUp else { return false }
+        witlyIsSettingUp = true
+        defer {
+            witlyIsSettingUp = false
+            // The home screen's banner also depends on what the set-up left behind.
+            recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
+        }
+        return await setUp()
+    }
+    
     func enable() async -> Result<Void, SecureBackupControllerError> {
         MXLog.info("Enabling secure backup")
         
@@ -123,6 +137,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     func generateRecoveryKey(withPassphrase passphrase: String?) async -> Result<String, SecureBackupControllerError> {
+        guard !witlyIsSettingUp else { return .failure(.failedGeneratingRecoveryKey) } // WITLY SEAM (first-device)
+        
         do {
             if recoveryState.value == .disabled {
                 MXLog.info("Enabling recovery")

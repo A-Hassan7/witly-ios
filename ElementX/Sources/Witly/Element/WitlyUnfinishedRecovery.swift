@@ -19,8 +19,11 @@ final class WitlyUnfinishedRecovery {
     private var cancellable: AnyCancellable?
     @CancellableTask private var task: Task<Void, Never>?
     
-    /// - Parameter delay: Confirming on the page passes through the same state, and needs a moment to finish by itself.
+    /// - Parameters:
+    ///   - isSettingUp: The first set-up of recovery passes through the same state.
+    ///   - delay: Confirming on the page does too, and needs a moment to finish by itself.
     init(savedCode: WitlySavedRecoveryCode,
+         isSettingUp: @escaping () -> Bool = { false },
          securityState: CurrentValuePublisher<SessionSecurityState, Never>,
          reachability: CurrentValuePublisher<HomeserverReachability, Never>,
          notificationCenter: NotificationCenter = .default,
@@ -34,14 +37,15 @@ final class WitlyUnfinishedRecovery {
             .sink { [weak self] _ in
                 self?.finishIfNeeded {
                     securityState.value.verificationState == .verified && securityState.value.recoveryState == .incomplete
-                        && reachability.value == .reachable
+                        && reachability.value == .reachable && !isSettingUp()
                 }
             }
     }
     
-    convenience init?(userSession: UserSessionProtocol) {
+    convenience init?(userSession: UserSessionProtocol, setup: WitlyRecoverySetup?) {
         guard let savedCode = WitlySavedRecoveryCode(clientProxy: userSession.clientProxy) else { return nil }
         self.init(savedCode: savedCode,
+                  isSettingUp: { [weak setup] in setup?.isRunning == true },
                   securityState: userSession.sessionSecurityStatePublisher,
                   reachability: userSession.clientProxy.homeserverReachabilityPublisher)
     }

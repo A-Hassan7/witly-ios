@@ -29,8 +29,9 @@ import Security
 /// 2. The attempted marker is claimed only after the passphrase is durably staged, and only
 ///    immediately before the coordinator calls the mutating SDK API. If the process dies after the
 ///    marker is written but before the SDK call's result is durably handled, the *next* launch sees
-///    "marker present, passphrase present". Only the same verified first device may reconcile
-///    with its own staged passphrase, and only if the server already has a default key.
+///    "marker present, passphrase present". Only the same verified first device may go on, and only
+///    with its own staged passphrase: it opens the recovery that the server has, or repeats the setup if the
+///    server has no default key and still uses the identity and backup of this device.
 ///
 /// After a logout the pair stays while the passphrase may be the only key (`WitlySignOutCleanup`). The next sign-in of the
 /// same account then tries it to confirm its new device (`WitlySavedRecoveryCode`), and only that.
@@ -62,6 +63,9 @@ nonisolated protocol WitlyRecoveryPassphraseStaging: Sendable {
     /// call the mutating SDK API; a caller that observes `.duplicate` must never call it (another
     /// in-flight/prior attempt already owns it) — see `WitlyRecoveryPassphraseMarkerClaim`.
     func claimAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseMarkerClaim
+    
+    /// Takes back the marker of an attempt that the SDK refused before it wrote anything. Only for the call that claimed it.
+    func releaseAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws
     
     /// Clears both the staged passphrase and the attempted marker for `(account, deviceID)` — only
     /// ever called by the coordinator once bootstrap has been confirmed fully complete (verified
@@ -107,6 +111,20 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
     private enum ItemKind: String {
         case passphrase
         case attemptedMarker
+        /// This is the account's first device, and it hasn't started to set recovery up.
+        case setupNeeded
+    }
+    
+    func markSetupNeeded(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        _ = try insert(.setupNeeded, value: "1", for: account, deviceID: deviceID)
+    }
+    
+    func isSetupNeeded(for account: WitlyCanonicalAccount, deviceID: String) throws -> Bool {
+        try load(.setupNeeded, for: account, deviceID: deviceID) != nil
+    }
+    
+    func clearSetupNeeded(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        try delete(.setupNeeded, for: account, deviceID: deviceID)
     }
     
     func stagedPassphrase(for account: WitlyCanonicalAccount, deviceID: String) throws -> String? {
@@ -146,6 +164,10 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
         }
     }
     
+    func releaseAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        try delete(.attemptedMarker, for: account, deviceID: deviceID)
+    }
+    
     /// The devices of `account` that staged a passphrase on this phone, the newest first. A new sign-in has a new device ID,
     /// so what an earlier one left can only be found this way.
     func deviceIDs(for account: WitlyCanonicalAccount) throws -> [String] {
@@ -176,6 +198,7 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
     func clear(for account: WitlyCanonicalAccount, deviceID: String) throws {
         try delete(.passphrase, for: account, deviceID: deviceID)
         try delete(.attemptedMarker, for: account, deviceID: deviceID)
+        try clearSetupNeeded(for: account, deviceID: deviceID)
     }
     
     // MARK: - Private

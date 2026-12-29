@@ -1,0 +1,220 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import MatrixRustSDK
+import UIKit
+
+/// The recovery set-up of an account on its first device. That it is still to be done is remembered in the keychain
+/// before the wait for the device to be verified, so that it goes on after a slow sign-up or a restart.
+/// `WitlyRecoveryCodeBootstrapCoordinator` holds the rules, such as that existing recovery is never replaced.
+@MainActor
+struct WitlyFirstDeviceRecovery {
+    nonisolated struct Stores {
+        var passphrases = WitlyRecoveryPassphraseStagingStore()
+        var pending = WitlyRecoveryStoragePendingIndicatorStore()
+        var codes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore()
+        var probe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe()
+        var ownKeys = WitlyOwnKeys()
+    }
+    
+    let encryption: Encryption
+    let account: WitlyCanonicalAccount
+    let deviceID: String
+    private let session: Session
+    private let stores: Stores
+    
+    init(encryption: Encryption, session: Session, stores: Stores = .init()) {
+        self.encryption = encryption
+        account = WitlyCanonicalAccount(userID: session.userId, homeserverURL: session.homeserverUrl)
+        deviceID = session.deviceId
+        self.session = session
+        self.stores = stores
+    }
+    
+    /// Still to be started, or started and cut off.
+    var isUnfinished: Bool {
+        isToBeStarted || (isAttempted && isPending)
+    }
+    
+    /// Only for the device that the backend named as the account's first.
+    func remember() {
+        do {
+            try stores.passphrases.markSetupNeeded(for: account, deviceID: deviceID)
+        } catch {
+            WitlyLog.error("Failed remembering that recovery has to be set up on \(deviceID)")
+        }
+    }
+    
+    /// - Parameter isFirstDevice: What the backend said just now. Later it is known from `remember()`.
+    /// - Returns: Whether nothing is left to do.
+    func attempt(isFirstDevice: Bool = false) async -> Bool {
+        let mayStart = isFirstDevice || isToBeStarted
+        let mayEnable = mayStart || isAttempted
+        let (encryption, session, ownKeys) = (encryption, session, stores.ownKeys)
+        // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
+        // `enableRecovery` takes it for somebody else's and refuses.
+        await encryption.waitForE2eeInitializationTasks()
+        await makeMissingBackup()
+        
+        let coordinator = WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
+            guard mayEnable else { throw WitlyRecoveryCodeStoreError.conflict }
+            do {
+                _ = try await encryption.enableRecovery(waitForBackupsToUpload: false,
+                                                        passphrase: passphrase,
+                                                        progressListener: SDKListener.onMainActor { _ in })
+            } catch {
+                WitlyLog.error("Enabling recovery failed: \(Self.kind(of: error))")
+                // The SDK looks for a backup before it writes anything.
+                if case RecoveryError.BackupExistsOnServer = error {
+                    throw WitlyRecoveryNotStartedError()
+                }
+                throw error
+            }
+        }, recoverExisting: { passphrase in
+            try await encryption.recover(recoveryKey: passphrase)
+        }, areKeysCurrent: {
+            await ownKeys.areCurrent(for: session, masterKey: Self.masterKey(encryption, session))
+        }, remote4SDefaultKeyProbe: stores.probe, passphraseStaging: stores.passphrases, codeStore: stores.codes, storagePending: stores.pending)
+        
+        let outcome = await coordinator.attemptBootstrap(for: account,
+                                                         deviceID: deviceID,
+                                                         accessToken: session.accessToken,
+                                                         isFirstInstallClaimed: mayStart,
+                                                         resumeExistingOnly: !mayStart,
+                                                         recoveryState: { Self.map(encryption.recoveryState()) },
+                                                         isVerifiedDevice: { encryption.verificationState() == .verified },
+                                                         isBackupHealthy: { encryption.backupState() == .enabled })
+        WitlyLog.info("Recovery set-up on the first device: \(outcome)")
+        
+        let isSettled = [.completed, .notEligible(.alreadyStored), .notEligible(.recoveryAlreadyConfigured)].contains(outcome)
+        if isSettled || (isAttempted && isPending) { // From the attempt on, its own marks say what is left.
+            do {
+                try stores.passphrases.clearSetupNeeded(for: account, deviceID: deviceID)
+            } catch {
+                WitlyLog.error("Failed forgetting the finished recovery set-up of \(deviceID)")
+            }
+        }
+        return isSettled
+    }
+    
+    /// The SDK tries it only once per start, so a lost connection leaves the account without one.
+    private func makeMissingBackup() async {
+        guard isUnfinished, encryption.verificationState() == .verified, encryption.backupState() == .unknown,
+              await stores.ownKeys.isBackupToBeMade(for: session, masterKey: Self.masterKey(encryption, session)) else { return }
+        do {
+            try await encryption.enableBackups()
+        } catch {
+            WitlyLog.error("Making the message backup failed: \(Self.kind(of: error))")
+        }
+    }
+    
+    private nonisolated static func masterKey(_ encryption: Encryption, _ session: Session) async -> String? {
+        try? await encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey()
+    }
+    
+    /// Like the listener in `SecureBackupController`. The SDK itself never reports `.settingUp`.
+    nonisolated static func map(_ state: RecoveryState) -> SecureBackupRecoveryState {
+        switch state {
+        case .unknown: .unknown
+        case .enabled: .enabled
+        case .disabled: .disabled
+        case .incomplete: .incomplete
+        }
+    }
+    
+    /// Never the message: only the kind and Matrix's own error code are safe to log.
+    nonisolated static func kind(of error: Error) -> String {
+        switch error {
+        case RecoveryError.BackupExistsOnServer: "a message backup exists already"
+        case RecoveryError.SecretStorage: "secret storage"
+        case RecoveryError.Import: "importing a secret"
+        case RecoveryError.Client(.MatrixApi(_, let code, _, _)): "the homeserver answered \(code)"
+        case RecoveryError.Client: "no usable answer from the homeserver"
+        default: "\(type(of: error))"
+        }
+    }
+    
+    private var isPending: Bool {
+        stores.pending.isStoragePending(for: account.userID, deviceID: deviceID)
+    }
+    
+    private var isToBeStarted: Bool {
+        (try? stores.passphrases.isSetupNeeded(for: account, deviceID: deviceID)) == true
+    }
+    
+    private var isAttempted: Bool {
+        (try? stores.passphrases.hasAttemptedMarker(for: account, deviceID: deviceID)) == true
+    }
+}
+
+/// Goes on with an unfinished set-up as soon as the device is verified, for as long as the session lives.
+@MainActor
+final class WitlyRecoverySetup {
+    private let isUnfinished: () -> Bool
+    private let attempt: () async -> Bool
+    private let delay: Duration
+    private var triesLeft = 5
+    private var cancellable: AnyCancellable?
+    @CancellableTask private var task: Task<Void, Never>?
+    
+    /// `WitlyUnfinishedRecovery` waits meanwhile.
+    private(set) var isRunning = false
+    
+    /// - Parameters:
+    ///   - attempt: Returns whether nothing is left to do.
+    ///   - delay: Before the second try. It gets longer each time.
+    init(isUnfinished: @escaping () -> Bool,
+         attempt: @escaping () async -> Bool,
+         securityState: CurrentValuePublisher<SessionSecurityState, Never>,
+         reachability: CurrentValuePublisher<HomeserverReachability, Never>,
+         notificationCenter: NotificationCenter = .default,
+         delay: Duration = .seconds(10)) {
+        self.isUnfinished = isUnfinished
+        self.attempt = attempt
+        self.delay = delay
+        
+        let becameActive = notificationCenter.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in () }.prepend(())
+        cancellable = securityState.combineLatest(reachability, becameActive)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                self?.goOn { securityState.value.verificationState == .verified && reachability.value == .reachable }
+            }
+    }
+    
+    convenience init?(userSession: UserSessionProtocol) {
+        guard let clientProxy = userSession.clientProxy as? ClientProxy,
+              let controller = clientProxy.secureBackupController as? SecureBackupController else { return nil }
+        self.init(isUnfinished: { [weak clientProxy] in clientProxy?.witlyFirstDeviceRecovery?.isUnfinished ?? false },
+                  attempt: { [weak clientProxy, weak controller] in
+                      guard let recovery = clientProxy?.witlyFirstDeviceRecovery, let controller else { return false }
+                      return await controller.witlySetUpRecovery { await recovery.attempt() }
+                  },
+                  securityState: userSession.sessionSecurityStatePublisher,
+                  reachability: clientProxy.homeserverReachabilityPublisher)
+    }
+    
+    private func goOn(isPossible: @escaping () -> Bool) {
+        guard task == nil, triesLeft > 0, isPossible(), isUnfinished() else { return }
+        task = Task { [weak self, delay] in
+            var delay = delay
+            while await self?.tryOnce(isPossible: isPossible) == false {
+                try? await Task.sleep(for: delay)
+                delay *= 3
+                guard !Task.isCancelled else { return }
+            }
+            self?.task = nil
+        }
+    }
+    
+    /// - Returns: `nil` if there is nothing to do now, or no more tries.
+    private func tryOnce(isPossible: () -> Bool) async -> Bool? {
+        guard triesLeft > 0, isPossible(), isUnfinished() else { return nil }
+        triesLeft -= 1
+        isRunning = true
+        defer { isRunning = false }
+        return await attempt()
+    }
+}
