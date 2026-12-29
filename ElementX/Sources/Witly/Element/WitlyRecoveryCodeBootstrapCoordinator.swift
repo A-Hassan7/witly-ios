@@ -113,34 +113,25 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         if remoteState == .removed, isBackupHealthy() {
             remoteState = .absent
         }
-        if didAttempt, remoteState != .absent {
-            // Resume only this device's own pending attempt after the server reports a default key.
-            // recoverExisting opens the existing store with the staged credential; it never calls
-            // enableRecovery, replaces a key, or tries to repair a backup.
-            guard isPending, remoteState == .present, isVerifiedDevice(), !Task.isCancelled else {
+        let interrupted: String?
+        if didAttempt {
+            guard let staged = interruptedPassphrase(for: account, deviceID: deviceID, storedCode: storedCode) else {
                 return .blockedByAmbiguousPriorAttempt
             }
-            do {
-                guard let staged = try passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID),
-                      !staged.isEmpty,
-                      storedCode == nil || storedCode == WitlyRecoveryCode(rawValue: staged)
-                else { return .blockedByAmbiguousPriorAttempt }
-                try await recoverExisting(staged)
+            // Without a default key this device's own attempt was cut off before anything could be used, as the SDK writes that
+            // one last. So it goes on below with the same passphrase.
+            if remoteState != .absent {
+                // Resume only this device's own pending attempt after the server reports a default key.
+                // recoverExisting opens the existing store with the staged credential; it never calls
+                // enableRecovery, replaces a key, or tries to repair a backup.
+                guard isPending, remoteState == .present, isVerifiedDevice(), !Task.isCancelled,
+                      await (try? recoverExisting(staged)) != nil else {
+                    return .blockedByAmbiguousPriorAttempt
+                }
                 return await finish(passphrase: staged, for: account, deviceID: deviceID,
                                     recoveryState: recoveryState, isVerifiedDevice: isVerifiedDevice,
                                     isBackupHealthy: isBackupHealthy)
-            } catch {
-                return .blockedByAmbiguousPriorAttempt
             }
-        }
-        
-        // The SDK writes the default key last. Without one, this device's own attempt was cut off before anything could be
-        // used, so it goes on with the same passphrase. A code or a staged passphrase that doesn't fit stops it.
-        let interrupted: String?
-        if didAttempt {
-            guard let staged = try? passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID), !staged.isEmpty,
-                  storedCode == nil || storedCode == WitlyRecoveryCode(rawValue: staged)
-            else { return .blockedByAmbiguousPriorAttempt }
             interrupted = staged
         } else {
             guard !resumeExistingOnly, !isPending, storedCode == nil else { return .blockedByAmbiguousPriorAttempt }
@@ -180,15 +171,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         do {
             try await enableRecovery(passphrase)
         } catch is WitlyRecoveryNotStartedError where !didAttempt {
-            // The warning goes first: a marker that stays alone doesn't stop the next try, a warning would.
-            storagePending.clearStoragePending(for: account.userID, deviceID: deviceID)
-            do {
-                try passphraseStaging.releaseAttemptedMarker(for: account, deviceID: deviceID)
-                return .nothingStarted
-            } catch {
-                try? storagePending.markStoragePending(for: account.userID, deviceID: deviceID)
-                return .generationFailed
-            }
+            return takeBackAttempt(for: account, deviceID: deviceID)
         } catch {
             // A thrown SDK call can have completed a remote mutation. Keep the marker.
             return .generationFailed
@@ -196,6 +179,25 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         return await finish(passphrase: passphrase, for: account, deviceID: deviceID,
                             recoveryState: recoveryState, isVerifiedDevice: isVerifiedDevice,
                             isBackupHealthy: isBackupHealthy)
+    }
+    
+    /// What an earlier attempt of this device used, unless another code is saved.
+    private func interruptedPassphrase(for account: WitlyCanonicalAccount, deviceID: String, storedCode: WitlyRecoveryCode?) -> String? {
+        guard let staged = try? passphraseStaging.stagedPassphrase(for: account, deviceID: deviceID), !staged.isEmpty,
+              storedCode == nil || storedCode == WitlyRecoveryCode(rawValue: staged) else { return nil }
+        return staged
+    }
+    
+    /// The warning goes first: a marker that stays alone doesn't stop the next try, a warning would.
+    private func takeBackAttempt(for account: WitlyCanonicalAccount, deviceID: String) -> WitlyRecoveryCodeBootstrapOutcome {
+        storagePending.clearStoragePending(for: account.userID, deviceID: deviceID)
+        do {
+            try passphraseStaging.releaseAttemptedMarker(for: account, deviceID: deviceID)
+            return .nothingStarted
+        } catch {
+            try? storagePending.markStoragePending(for: account.userID, deviceID: deviceID)
+            return .generationFailed
+        }
     }
     
     @MainActor
