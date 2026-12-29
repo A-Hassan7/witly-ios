@@ -257,8 +257,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
 
 - `witly-dev.yml` and `Components/Variants/WitlyDev/`: a second app, "Witly Dev", for the dev server, following upstream's
   Nightly variant. `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
-  every other build. Xcode Cloud builds it for TestFlight from the `witly-dev` branch: `ci_post_clone.sh` picks the variant by
-  `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`. In a test action, `ci_post_clone.sh` and `ci_post_xcodebuild.sh`
+  every other build. Xcode Cloud builds it for TestFlight from the `witly-dev` branch, every night and by hand, not after
+  each merge: `ci_post_clone.sh` picks the variant by `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`. In a test action, `ci_post_clone.sh` and `ci_post_xcodebuild.sh`
   stop early: tests use the committed project and have no archive.
 - `project.yml`: `ORGANIZATIONNAME` is `Witly`, so Xcode shows Witly as the project's organisation. The project, scheme, target
   and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
