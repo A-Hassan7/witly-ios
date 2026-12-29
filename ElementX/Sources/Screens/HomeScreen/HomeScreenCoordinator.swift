@@ -36,11 +36,14 @@ enum HomeScreenCoordinatorAction {
     case presentStartChatScreen
     // WITLY SEAM (assistant)
     case presentAskWitly
+    // WITLY SEAM (empty-inbox)
+    case presentWitlyConnectedApps
     case logout
 }
 
 final class HomeScreenCoordinator: CoordinatorProtocol {
     private var viewModel: HomeScreenViewModelProtocol
+    private let witlyEmptyInbox = WitlyEmptyInbox(service: AGChatAPIClient(session: WitlySession())) // WITLY SEAM (empty-inbox)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -101,7 +104,10 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     // MARK: - Public
     
     func toPresentable() -> AnyView {
-        // WITLY SEAM (assistant)
-        AnyView(HomeScreen(context: viewModel.context) { [weak self] in self?.actionsSubject.send(.presentAskWitly) })
+        // WITLY SEAM (assistant, empty-inbox)
+        AnyView(HomeScreen(context: viewModel.context,
+                           onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly) },
+                           emptyInbox: witlyEmptyInbox,
+                           onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
     }
 }

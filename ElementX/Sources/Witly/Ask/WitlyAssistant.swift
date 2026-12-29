@@ -19,6 +19,7 @@ enum WitlyAssistantAction {
     case showCredits
     /// Shows a screen of What Witly knows, covered until the lock is open.
     case showKnows(WitlyKnowsDestination)
+    case showConnectedApps
 }
 
 /// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.

@@ -165,7 +165,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                                                                               diagnostics: makeDiagnosticsReporter()))
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
-            case .finished:
+            case .connected, .skipped:
                 self?.finishOnboarding()
             }
         }

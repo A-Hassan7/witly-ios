@@ -130,6 +130,8 @@ struct WitlyPrimaryButton: View {
                     .font(.compound.bodyLGSemibold)
             }
             .foregroundStyle(isEnabled ? WitlyBrand.colorScheme.onAccent : .compound.textDisabled)
+            // Only large text is high enough to need it.
+            .padding(.vertical, 8)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(isEnabled ? WitlyBrand.colorScheme.accent : .compound.bgSubtleSecondary, in: Capsule())
         }

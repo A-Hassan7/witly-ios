@@ -14,6 +14,9 @@ import SwiftUIIntrospect
 struct HomeScreenContent: View {
     @ObservedObject var context: HomeScreenViewModel.Context
     let scrollViewAdapter: ScrollViewAdapter
+    // WITLY SEAM (empty-inbox)
+    let emptyInbox: WitlyEmptyInbox
+    let onConnectApp: () -> Void
     
     @State private var topSectionHeight: CGFloat = 0
     
@@ -27,22 +30,14 @@ struct HomeScreenContent: View {
             ScrollView {
                 switch context.viewState.roomListMode {
                 case .skeletons:
-                    LazyVStack(spacing: 0) {
-                        ForEach(context.viewState.visibleRooms) { room in
-                            HomeScreenRoomCell(room: room, isSelected: false, mediaProvider: context.mediaProvider, action: context.send)
-                                .redacted(reason: .placeholder)
-                                .shimmer() // Putting this directly on the LazyVStack creates an accordion animation on iOS 16.
-                        }
-                    }
-                    .disabled(true)
-                    .accessibilityRepresentation {
-                        Text(L10n.commonLoading)
-                    }
+                    skeletons
+                case .empty where emptyInbox.state == nil: // WITLY SEAM (empty-inbox)
+                    skeletons
                 case .empty:
                     HomeScreenEmptyStateLayout(minHeight: geometry.size.height) {
                         topSection
                         
-                        HomeScreenEmptyStateView(context: context)
+                        HomeScreenEmptyStateView(emptyInbox: emptyInbox, onConnectApp: onConnectApp) // WITLY SEAM (empty-inbox)
                             .layoutPriority(1)
                     }
                 case .rooms:
@@ -107,7 +102,23 @@ struct HomeScreenContent: View {
             .scrollDisabled(context.viewState.roomListMode == .skeletons)
             .scrollBounceBehavior(context.viewState.roomListMode == .empty ? .basedOnSize : .automatic)
             .animation(.elementDefault, value: context.viewState.roomListMode)
+            .animation(.elementDefault, value: emptyInbox.state) // WITLY SEAM (empty-inbox)
+            .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty)
             .animation(.none, value: context.viewState.visibleRooms)
+        }
+    }
+    
+    private var skeletons: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(context.viewState.placeholderRooms) { room in
+                HomeScreenRoomCell(room: room, isSelected: false, mediaProvider: context.mediaProvider, action: context.send)
+                    .redacted(reason: .placeholder)
+                    .shimmer() // Putting this directly on the LazyVStack creates an accordion animation on iOS 16.
+            }
+        }
+        .disabled(true)
+        .accessibilityRepresentation {
+            Text(L10n.commonLoading)
         }
     }
     

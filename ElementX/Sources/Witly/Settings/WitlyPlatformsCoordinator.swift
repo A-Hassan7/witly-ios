@@ -15,6 +15,7 @@ enum WitlyPlatformsCoordinatorAction {
 
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
+    private let onClose: (() -> Void)?
     
     var context: WitlyPlatformsViewModelType.Context {
         viewModel.context
@@ -27,7 +28,9 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(service: any WitlyPlatformsService) {
+    /// - Parameter onClose: set where the page is a sheet of its own, which then has a close button.
+    init(service: any WitlyPlatformsService, onClose: (() -> Void)? = nil) {
+        self.onClose = onClose
         viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
     
@@ -47,10 +50,14 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
         .store(in: &cancellables)
     }
     
+    func stop() {
+        NotificationCenter.default.post(name: .witlyConnectedAppsClosed, object: nil)
+    }
+    
     func toPresentable() -> AnyView {
         let context = viewModel.context
         // Reloads on every appearance, so returning from a connect login shows the new status.
-        return AnyView(WitlyPlatformsScreen(context: context)
+        return AnyView(WitlyPlatformsScreen(context: context, onClose: onClose)
             .task { context.send(viewAction: .refresh) })
     }
 }
@@ -75,7 +82,7 @@ private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     }
 }
 
-/// Settings → Connected apps: pushes the platforms list and, for Connect/Reconnect, the existing onboarding
+/// Connected apps, from Settings or as a sheet over the inbox: shows the platforms list and, for Connect/Reconnect, the existing onboarding
 /// Connect step for just that platform. Reconnecting reuses the existing bridge (status reads only);
 /// only a platform with no bridge goes through the idempotent provisioning `POST`.
 final class WitlyPlatformsFlowCoordinator {
@@ -84,6 +91,8 @@ final class WitlyPlatformsFlowCoordinator {
     private let matrixDeviceID: String?
     private let diagnostics: WitlyDiagnosticsReporter
     private let service: any WitlyPlatformsService
+    /// Closes the whole sheet, where there is one.
+    private var onClose: (() -> Void)?
     private var cancellables = Set<AnyCancellable>()
     
     init(navigationStackCoordinator: NavigationStackCoordinator,
@@ -99,7 +108,19 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     func start() {
-        let coordinator = WitlyPlatformsCoordinator(service: service)
+        navigationStackCoordinator.push(makeListCoordinator())
+    }
+    
+    /// Fills a navigation stack of its own, in a sheet that `onClose` closes.
+    func startAsRoot(onClose: @escaping () -> Void) {
+        self.onClose = onClose
+        navigationStackCoordinator.setRootCoordinator(makeListCoordinator())
+    }
+    
+    // MARK: - Private
+    
+    private func makeListCoordinator() -> WitlyPlatformsCoordinator {
+        let coordinator = WitlyPlatformsCoordinator(service: service, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
@@ -117,8 +138,7 @@ final class WitlyPlatformsFlowCoordinator {
                 }
             }
             .store(in: &cancellables)
-        
-        navigationStackCoordinator.push(coordinator)
+        return coordinator
     }
     
     private enum ConnectMode {
@@ -152,9 +172,18 @@ final class WitlyPlatformsFlowCoordinator {
                                                                                      diagnostics: diagnostics,
                                                                                      initialPlatform: platform.connectPlatform))
         connectCoordinator.actionsPublisher
-            .sink { [weak self] _ in self?.navigationStackCoordinator.pop() }
+            .sink { [weak self] action in self?.connectEnded(action) }
             .store(in: &cancellables)
         
         navigationStackCoordinator.push(connectCoordinator)
+    }
+    
+    /// "Take me to my chats" leads to the inbox where this is a sheet over it, and back to the list in Settings.
+    func connectEnded(_ action: WitlyOnboardingConnectCoordinatorAction) {
+        if action == .connected, let onClose {
+            onClose()
+        } else {
+            navigationStackCoordinator.pop()
+        }
     }
 }

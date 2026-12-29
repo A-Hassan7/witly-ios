@@ -9,6 +9,7 @@ import SwiftUI
 struct WitlyPlatformsScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Bindable var context: WitlyPlatformsViewModelType.Context
+    var onClose: (() -> Void)?
     
     var body: some View {
         Form {
@@ -28,6 +29,14 @@ struct WitlyPlatformsScreen: View {
         .navigationTitle(UntranslatedL10n.screenWitlyPlatformsTitle)
         // A large title is cut off at accessibility text sizes.
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close, action: onClose)
+                        .accessibilityIdentifier("witly-connected_apps-close")
+                }
+            }
+        }
         .refreshable { context.send(viewAction: .refresh) }
         .task { await context.pollWhileVisible() }
     }

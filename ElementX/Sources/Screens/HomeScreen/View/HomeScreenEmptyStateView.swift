@@ -6,40 +6,30 @@
 // Please see LICENSE files in the repository root for full details.
 //
 
-import Combine
 import Compound
 import SwiftUI
 
 /// The view shown when the user isn't part of any rooms.
 struct HomeScreenEmptyStateView: View {
-    let context: HomeScreenViewModel.Context
+    // WITLY SEAM (empty-inbox): says what is going on with the user's apps, see PATCHES.md.
+    let emptyInbox: WitlyEmptyInbox
+    var onConnectApp: () -> Void = { }
     
     var body: some View {
-        VStack(spacing: 6) {
-            Text(L10n.screenRoomlistEmptyTitle)
-                .font(.compound.bodyLG)
-                .foregroundColor(.compound.textSecondary)
-                .multilineTextAlignment(.center)
-            
-            if WitlyInbox.showsEmptyStateStartChat {
-                Text(L10n.screenRoomlistEmptyMessage)
-                    .font(.compound.bodyLG)
-                    .foregroundColor(.compound.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.bottom, 12)
-                
-                Button { context.send(viewAction: .startChat) } label: {
-                    Label(L10n.actionStartChat, icon: \.compose)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundColor(.compound.textOnSolidPrimary)
-                        .padding(.vertical, 6)
-                        .padding(.horizontal, 22)
+        // One view for the layout, also while one state fades into another.
+        ZStack {
+            if let state = emptyInbox.state {
+                WitlyEmptyInboxView(state: state, isRetrying: emptyInbox.isRetrying) { action in
+                    if action == .tryAgain {
+                        Task { await emptyInbox.retry() }
+                    } else {
+                        onConnectApp()
+                    }
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.capsule)
+                .id(state)
+                .transition(.opacity)
             }
         }
-        .padding(16)
     }
 }
 
@@ -97,7 +87,7 @@ struct HomeScreenEmptyStateLayout: Layout {
 
 struct HomeScreenEmptyStateView_Previews: PreviewProvider, TestablePreview {
     static var previews: some View {
-        HomeScreenEmptyStateView(context: viewModel.context)
+        HomeScreenEmptyStateView(emptyInbox: emptyInbox)
             .previewDisplayName("View")
         
         GeometryReader { geometry in
@@ -105,7 +95,7 @@ struct HomeScreenEmptyStateView_Previews: PreviewProvider, TestablePreview {
                 HomeScreenEmptyStateLayout(minHeight: geometry.size.height) {
                     banner
                     
-                    HomeScreenEmptyStateView(context: viewModel.context)
+                    HomeScreenEmptyStateView(emptyInbox: emptyInbox)
                         .layoutPriority(1)
                 }
             }
@@ -119,7 +109,7 @@ struct HomeScreenEmptyStateView_Previews: PreviewProvider, TestablePreview {
                     banner
                     banner
                     
-                    HomeScreenEmptyStateView(context: viewModel.context)
+                    HomeScreenEmptyStateView(emptyInbox: emptyInbox)
                         .layoutPriority(1)
                 }
             }
@@ -142,15 +132,5 @@ struct HomeScreenEmptyStateView_Previews: PreviewProvider, TestablePreview {
             .padding()
     }
     
-    static let viewModel = {
-        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@user:example.com",
-                                                                                   roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded([])))))))
-        return HomeScreenViewModel(userSession: userSession,
-                                   selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
-                                   appSettings: .volatile(),
-                                   analyticsService: AnalyticsServiceMock(.init()),
-                                   bugReportService: BugReportServiceMock(.init()),
-                                   notificationManager: NotificationManagerMock(),
-                                   userIndicatorController: UserIndicatorControllerMock())
-    }()
+    static let emptyInbox = WitlyEmptyInbox.inert(WitlyEmptyInboxView_Previews.state([:]))
 }
