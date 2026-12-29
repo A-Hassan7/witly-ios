@@ -107,6 +107,20 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
     private enum ItemKind: String {
         case passphrase
         case attemptedMarker
+        /// This is the account's first device, and it hasn't started to set recovery up.
+        case setupNeeded
+    }
+    
+    func markSetupNeeded(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        _ = try insert(.setupNeeded, value: "1", for: account, deviceID: deviceID)
+    }
+    
+    func isSetupNeeded(for account: WitlyCanonicalAccount, deviceID: String) throws -> Bool {
+        try load(.setupNeeded, for: account, deviceID: deviceID) != nil
+    }
+    
+    func clearSetupNeeded(for account: WitlyCanonicalAccount, deviceID: String) throws {
+        try delete(.setupNeeded, for: account, deviceID: deviceID)
     }
     
     func stagedPassphrase(for account: WitlyCanonicalAccount, deviceID: String) throws -> String? {
@@ -176,6 +190,7 @@ final class WitlyRecoveryPassphraseStagingStore: WitlyRecoveryPassphraseStaging,
     func clear(for account: WitlyCanonicalAccount, deviceID: String) throws {
         try delete(.passphrase, for: account, deviceID: deviceID)
         try delete(.attemptedMarker, for: account, deviceID: deviceID)
+        try clearSetupNeeded(for: account, deviceID: deviceID)
     }
     
     // MARK: - Private

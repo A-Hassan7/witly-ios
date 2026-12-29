@@ -339,6 +339,11 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    /// WITLY SEAM (first-device)
+    var witlyFirstDeviceRecovery: WitlyFirstDeviceRecovery? {
+        (try? client.session()).map { WitlyFirstDeviceRecovery(encryption: client.encryption(), session: $0) }
+    }
+    
     var deviceID: String? {
         do {
             return try client.deviceId()

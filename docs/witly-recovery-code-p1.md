@@ -4,10 +4,12 @@ Witly attempts encrypted backup and recovery setup only on the device that owns 
 
 ## Initial setup and interruption
 
+The device may take a while to be verified. So before anything else, a device-only Keychain mark says that this first device still needs its set-up. The sign-up waits at most 3 seconds, logs when that runs out, and lets the user in. `WitlyRecoverySetup` then goes on as soon as the device is verified and the homeserver can be reached, in this session or after a restart. A try that couldn't start is repeated with a growing delay, at most five times per start of the app. The mark goes when the set-up below starts, when recovery turns out to exist already, or at a logout. Meanwhile `WitlyUnfinishedRecovery` waits, and a recovery key made in Settings is refused with the usual error, so two set-ups never run at once.
+
 1. First persist the Matrix session and confirm it can be read back for the same device. Confirm the SDK reports disabled recovery and Matrix returns a live, authenticated `M_NOT_FOUND` for the secret-storage default key. Fail closed on all other responses.
 2. Stage a random passphrase in device-only Keychain, claim a durable one-attempt marker, then set a durable storage-pending warning before calling the SDK's initial setup. Keep the marker even after success.
 3. Store that same passphrase in synchronizable Keychain only after the verified device reports enabled recovery and backup. Compare the value read back before clearing the warning. Local read-back does not prove iCloud sync or that another device can recover chats. The recovery code stays after a logout, and is removed when the account is deleted. The staged passphrase goes at a logout only if the same value is saved as the recovery code, or if it was never used (`WitlySignOutCleanup`).
-4. On re-entry with the same verified claimed device, existing attempt and pending markers, and a remote default key, the SDK may try to open the existing secret store with the staged passphrase. It must not re-enable setup, reset a key, fix a backup, or replace a conflicting Keychain value. If there is no remote key or the passphrase cannot open it, leave the warning.
+4. On re-entry (also through `WitlyRecoverySetup`) with the same verified claimed device, existing attempt and pending markers, and a remote default key, the SDK may try to open the existing secret store with the staged passphrase. It must not re-enable setup, reset a key, fix a backup, or replace a conflicting Keychain value. If there is no remote key or the passphrase cannot open it, leave the warning.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 
@@ -36,7 +38,8 @@ The recovery code syncs through iCloud Keychain, so this also confirms another i
 ## Checks before shipping
 
 - Build the complete app with Xcode and exercise the fresh-account first-device path. Check whether SDK verification/backup states settle in time and whether the banner clears only when storage is confirmed.
-- Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A normal launch has no permission to generate a new recovery credential.
+- Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A launch may only generate a recovery credential for a first device whose set-up never started.
+- Sign up with the homeserver's answers delayed, so that verification takes longer than 3 seconds: the recovery code exists afterwards, without a restart and after a force-quit in between.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On the original verified iPhone, open Encryption settings, tap “Show Witly recovery code,” authenticate and check the app refuses to show an offline or outdated code, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
