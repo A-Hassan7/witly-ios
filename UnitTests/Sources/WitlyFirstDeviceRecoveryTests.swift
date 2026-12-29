@@ -258,9 +258,13 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(try savedCode() == server.passphrase)
     }
     
+    nonisolated enum AfterDeletion {
+        case answerIsLost, anotherPhoneMadeABackup, olderBackupWithKeys
+    }
+    
     /// Another phone made one right after the deletion, or an older one with keys shows up behind the deleted one.
-    @Test(arguments: [Server.AfterDeletion.anotherPhoneMadeABackup, .olderBackupWithKeys])
-    func aBackupThatShowsUpAfterTheDeletionStays(afterDeletion: Server.AfterDeletion) async throws {
+    @Test(arguments: [AfterDeletion.anotherPhoneMadeABackup, .olderBackupWithKeys])
+    func aBackupThatShowsUpAfterTheDeletionStays(afterDeletion: AfterDeletion) async throws {
         await signUp()
         becomeVerified(isBackupLocked: true)
         server.state.withLock { $0.afterDeletion = afterDeletion }
@@ -482,10 +486,6 @@ final class WitlyFirstDeviceRecoveryTests {
     
     /// The account's homeserver, and what the SDK makes of it.
     private final nonisolated class Server: WitlyMatrix4SDefaultKeyProbing, Sendable {
-        enum AfterDeletion {
-            case answerIsLost, anotherPhoneMadeABackup, olderBackupWithKeys
-        }
-        
         struct State {
             var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
             var recovery = RecoveryState.disabled
