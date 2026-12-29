@@ -780,7 +780,7 @@ private final nonisolated class ProgressURLProtocol: URLProtocol, @unchecked Sen
     }
     
     override func startLoading() {
-        Self.lastRequest.withLock { $0 = request }
+        Self.lastRequest.withLock { [request] in $0 = request }
         switch Self.answer.withLock({ $0 }) {
         case .success((let status, let body)):
             guard let url = request.url,

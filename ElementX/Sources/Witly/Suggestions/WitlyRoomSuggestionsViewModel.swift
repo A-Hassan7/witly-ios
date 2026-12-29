@@ -47,6 +47,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
+    @Published var ideasHaveRoom = false
+    
     /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
     @Published private(set) var replacedDraft: String?
     /// The response-style controls (Boldness/Flirt/…) the active "Me + Wittier" prompt supports,
@@ -60,9 +63,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let roomInfo: (() -> WitlyAskRoom)?
     private let watcher: WitlyRoomTimelineWatcher
     private let service: WitlySuggestionsService
+    private let ideasService: WitlyIdeasService
     private let apiClient: AGChatAPIClient
     private let now: () -> Date
     private var generationTask: Task<Void, Never>?
+    private var ideasTask: Task<Void, Never>?
     private var endOfCardsTask: Task<Void, Never>?
     /// The latest round had cards that this build can't show.
     private var hasSkippedCards = false
@@ -110,6 +115,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         WitlyLog.info("suggestions: watching room \(roomID)")
         watcher = WitlyRoomTimelineWatcher(timelineController: timelineController)
         service = WitlySuggestionsService(apiClient: apiClient, streamClient: streamClient)
+        ideasService = WitlyIdeasService(apiClient: apiClient, streamClient: streamClient)
         
         // The Settings tab only observes `self`, not `styleControlsStore` directly — forward its
         // changes here so a control edit (global, per-room, or override enable/reset) is reflected
@@ -126,11 +132,20 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         watcher.onShouldGenerate = { [weak self] in
             // The user is busy with one message, and these would be about the whole chat.
             guard let self, replyTarget == nil else { return }
-            generate()
+            generate(isAutomatic: true)
         }
         
         NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [weak self] _ in self?.hideEndedCards() }
+            .store(in: &cancellables)
+        
+        // The server drops the ideas that rest on what was forgotten, without saying which.
+        assistant.knows.loader.forgottenRooms
+            .filter { $0 == roomID }
+            .sink { [weak self] _ in
+                self?.ideasTask?.cancel()
+                self?.latestRound.ideas = []
+            }
             .store(in: &cancellables)
         
         // Going somewhere from one of Witly's sheets starts with closing it.
@@ -153,8 +168,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         if !isMakingWayForSource {
             assistant.forgetOpenedSource(in: roomID)
         }
-        generationTask?.cancel()
-        generationTask = nil
+        cancelRound()
         endOfCardsTask?.cancel()
         styleControlsLoadTask?.cancel()
         watcher.stop()
@@ -172,7 +186,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         let target = eventID.flatMap(watcher.replyTarget)
         guard target != replyTarget else { return }
         if latestRound.replyTo != nil {
-            generationTask?.cancel()
+            cancelRound()
             latestRound = .idle
         }
         replyTarget = target
@@ -195,9 +209,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Also the entry point for the Smart-timing auto-trigger and manual regenerate (both omit
     /// `customIntent`, in which case whatever's currently typed in the composer is sent instead —
     /// see `composerDraftTextProvider`).
-    func generate(customIntent: String? = nil) {
+    /// - Parameter isAutomatic: nobody asked for these. Witly then looks for ideas only now and then.
+    func generate(customIntent: String? = nil, isAutomatic: Bool = false) {
         guard !isOff else { return }
-        generationTask?.cancel()
+        cancelRound()
         let replyTo = replyTarget
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
@@ -209,9 +224,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         generationTask = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
             do {
-                let stream = try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo,
-                                                        styleControls: effectiveStyleControls)
-                for try await event in stream {
+                let round = try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo,
+                                                       styleControls: effectiveStyleControls)
+                guard !Task.isCancelled else { return }
+                lookForIdeas(besideReplies: round.requestID, isRefresh: !isAutomatic)
+                for try await event in round.events {
                     guard !Task.isCancelled else { return }
                     received(event)
                 }
@@ -229,7 +246,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// Witly was switched off in this chat. Nothing made before is offered when it is on again.
     func turnedOff() {
-        generationTask?.cancel()
+        cancelRound()
         latestRound = .idle
         offerUndo(nil)
     }
@@ -340,6 +357,28 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     // MARK: - Private
     
+    private func cancelRound() {
+        generationTask?.cancel()
+        ideasTask?.cancel()
+    }
+    
+    /// Beside the replies, which never wait for this. When it fails there are simply no ideas.
+    private func lookForIdeas(besideReplies repliesID: String, isRefresh: Bool) {
+        ideasTask = Task { [weak self, ideasService] in
+            do {
+                for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {
+                    guard !Task.isCancelled, let self else { return }
+                    WitlyLog.info("ideas: received a \(idea.format)")
+                    latestRound.add(idea)
+                    hideEndedCards()
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                WitlyLog.warning("ideas: failed: \(type(of: error))")
+            }
+        }
+    }
+    
     private func received(_ event: WitlyAIStreamEvent) {
         switch event {
         case .suggestion(let suggestion):
@@ -373,11 +412,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard latestRound.phase == .ready else { return }
         let now = now()
         latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
+        latestRound.ideas.removeAll { $0.hasEnded(at: now) }
         guard !latestRound.suggestions.isEmpty else {
             latestRound = .init(replyTo: latestRound.replyTo)
             return
         }
-        guard let nextEnd = latestRound.suggestions.compactMap(\.expiresAt).min() else { return }
+        guard let nextEnd = (latestRound.suggestions.map(\.expiresAt) + latestRound.ideas.map(\.expiresAt)).compactMap(\.self).min() else { return }
         endOfCardsTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(nextEnd.timeIntervalSince(now)))
             guard !Task.isCancelled else { return }
@@ -423,8 +463,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private func invalidateForNewMessage() {
         // A new message doesn't change which one the user is answering.
         guard latestRound.replyTo == nil else { return }
-        generationTask?.cancel()
-        generationTask = nil
+        cancelRound()
         latestRound = .idle
     }
 }

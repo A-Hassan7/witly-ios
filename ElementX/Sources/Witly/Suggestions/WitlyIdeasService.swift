@@ -1,0 +1,96 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+/// An idea for a picture joke that fits the chat. It is words only: nothing has been made yet. Its words are never logged.
+nonisolated struct WitlyIdea: Identifiable, Equatable, Sendable {
+    /// Ideas in any other format are skipped.
+    enum Format: String, Sendable {
+        case meme
+        case image
+        case video
+    }
+    
+    /// All the words have to fit on the sticker. An idea with more isn't shown, as they are never cut.
+    static let maxLength = 70
+    
+    /// The idea on our server, which keeps it until `expiresAt`.
+    let id: String
+    let format: Format
+    var emoji: String?
+    /// The exact words in a meme, and what an image or video shows.
+    let words: String
+    var expiresAt: Date?
+    
+    func hasEnded(at date: Date) -> Bool {
+        expiresAt.map { $0 <= date } ?? false
+    }
+}
+
+extension WitlyIdea {
+    private nonisolated struct Payload: Decodable {
+        let id: String
+        let format: String
+        let emoji: String?
+        let scene: String?
+        let short_description: String?
+        let lettering: String?
+        let expires_at: String?
+    }
+    
+    /// Nil for an idea that this build can't show.
+    nonisolated init?(_ event: WitlyAIRawStreamEvent) {
+        guard event.name == "suggestion", let payload = try? JSONDecoder().decode(Payload.self, from: event.data) else { return nil }
+        guard let format = Format(rawValue: payload.format) else {
+            WitlyLog.info("ideas: skipped one with the format \(payload.format)")
+            return nil
+        }
+        let words = (format == .meme ? payload.lettering : payload.short_description ?? payload.scene) ?? ""
+        guard !words.isEmpty, words.count <= Self.maxLength else {
+            WitlyLog.warning("ideas: skipped a \(format) with \(words.count) characters")
+            return nil
+        }
+        self.init(id: payload.id, format: format, emoji: payload.emoji, words: words,
+                  expiresAt: payload.expires_at.flatMap { try? Date($0, strategy: .iso8601) })
+    }
+}
+
+/// Asks for ideas beside a round of suggested replies. "Ideas for memes, images and videos" in AGChat's `docs/mobile-integration.md`.
+nonisolated struct WitlyIdeasService: Sendable {
+    /// The server says nothing until it has looked, which it only begins once the replies are done. It gives up after this long.
+    private static let idleTimeout: TimeInterval = 300
+    
+    private let apiClient: AGChatAPIClient
+    private let streamClient: WitlyAIStreamClient
+    
+    init(apiClient: AGChatAPIClient, streamClient: WitlyAIStreamClient) {
+        self.apiClient = apiClient
+        self.streamClient = streamClient
+    }
+    
+    /// The ideas as they come, the best first. Usually there are none, also because Witly doesn't look every time.
+    /// - Parameters:
+    ///   - repliesID: the `request_id` of the replies.
+    ///   - isRefresh: the user asked for new suggestions, so it doesn't matter when Witly last looked.
+    func ideas(besideReplies repliesID: String, isRefresh: Bool) -> AsyncThrowingStream<WitlyIdea, Error> {
+        AsyncThrowingStream { continuation in
+            let task = Task {
+                do {
+                    if let streamKey = try await apiClient.postIdeas(repliesID: repliesID, isRefresh: isRefresh) {
+                        for try await event in streamClient.rawEvents(streamKey: streamKey, idleTimeout: Self.idleTimeout) {
+                            guard let idea = WitlyIdea(event) else { continue }
+                            continuation.yield(idea)
+                        }
+                    }
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+}
