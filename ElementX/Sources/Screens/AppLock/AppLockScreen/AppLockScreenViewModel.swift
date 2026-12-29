@@ -70,8 +70,20 @@ class AppLockScreenViewModel: AppLockScreenViewModelType, AppLockScreenViewModel
         state.bindings.alertInfo = .init(id: .confirmResetPIN,
                                          title: L10n.screenAppLockSignoutAlertTitle,
                                          message: L10n.screenAppLockSignoutAlertMessage,
-                                         primaryButton: .init(title: L10n.actionOk) { self.forceLogout() },
+                                         primaryButton: .init(title: L10n.actionOk) { self.witlyCheckBeforeLogout() },
                                          secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+    }
+    
+    /// WITLY SEAM (own-devices): the usual warning, when the logout would lose the user's messages.
+    private func witlyCheckBeforeLogout() {
+        state.forcedLogoutIndicator = UserIndicator(type: .modal, title: L10n.commonLoading, persistent: true)
+        Task { [weak self, check = appLockService.witlyLogoutCheck] in
+            let warning = await check.warning(id: AppLockScreenAlertType.witlyLosesMessages) { self?.forceLogout() }
+            guard let self else { return }
+            guard let warning else { return forceLogout() }
+            state.forcedLogoutIndicator = nil
+            state.bindings.alertInfo = warning
+        }
     }
     
     private func handleInvalidPIN() {

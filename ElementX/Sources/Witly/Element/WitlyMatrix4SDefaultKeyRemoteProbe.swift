@@ -134,7 +134,7 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
         return components.url
     }
     
-    private final class RejectRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+    final class RejectRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         func urlSession(_ session: URLSession,
                         task: URLSessionTask,
                         willPerformHTTPRedirection response: HTTPURLResponse,

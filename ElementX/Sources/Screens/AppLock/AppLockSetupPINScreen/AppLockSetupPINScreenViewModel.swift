@@ -139,7 +139,7 @@ class AppLockSetupPINScreenViewModel: AppLockSetupPINScreenViewModelType, AppLoc
             state.bindings.alertInfo = .init(id: alertType,
                                              title: L10n.screenAppLockSignoutAlertTitle,
                                              message: L10n.screenAppLockSignoutAlertMessage,
-                                             primaryButton: .init(title: L10n.actionOk) { self.forceLogout() },
+                                             primaryButton: .init(title: L10n.actionOk) { self.witlyCheckBeforeLogout() },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
         case .forceLogout:
             state.isLoggingOut = true // Disable the screen before showing the alert.
@@ -147,6 +147,20 @@ class AppLockSetupPINScreenViewModel: AppLockSetupPINScreenViewModelType, AppLoc
                                              title: L10n.screenAppLockSignoutAlertTitle,
                                              message: L10n.screenAppLockSignoutAlertMessage,
                                              primaryButton: .init(title: L10n.actionOk) { self.forceLogout() })
+        case .witlyLosesMessages:
+            break // Comes from `witlyCheckBeforeLogout()`.
+        }
+    }
+    
+    /// WITLY SEAM (own-devices): the usual warning, when the logout would lose the user's messages.
+    private func witlyCheckBeforeLogout() {
+        state.isLoggingOut = true // Disables the screen meanwhile.
+        Task { [weak self, check = appLockService.witlyLogoutCheck] in
+            let warning = await check.warning(id: AppLockSetupPINScreenAlertType.witlyLosesMessages) { self?.forceLogout() }
+            guard let self else { return }
+            guard let warning else { return forceLogout() }
+            state.isLoggingOut = false
+            state.bindings.alertInfo = warning
         }
     }
     
