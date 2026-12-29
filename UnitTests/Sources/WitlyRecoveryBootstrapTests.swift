@@ -124,36 +124,25 @@ extension WitlyRecoveryBootstrapTests {
 }
 
 extension WitlyRecoveryBootstrapTests {
-    @Test(arguments: [true, false])
-    func afterAResetOfTheIdentityItGoesOnWithTheSameCode(isFirstTry: Bool) async {
+    /// Both leave an event without a key. This device still remembers its old backup, and its keys are outdated after a reset.
+    @Test(arguments: [true, false], [true, false])
+    func aResetOrSwitchingRecoveryOffOnAnotherDeviceStopsTheSetUp(isFirstTry: Bool, remembersBackup: Bool) async {
         let fixture = RecoveryFixture()
         fixture.state.withLock {
-            $0.remote = .removed
+            $0.remote = WitlyMatrix4SDefaultKeyRemoteProbe.remoteState(statusCode: 200, body: Data("{}".utf8))
             $0.recovery = .disabled
             $0.attempted = !isFirstTry
             $0.pending = !isFirstTry
+            $0.canOpenRecovery = false
         }
-        #expect(await fixture.run(fixture.coordinator(), first: isFirstTry, resumeOnly: !isFirstTry) == .completed)
-        #expect(fixture.state.withLock { $0.enableCalls } == 1)
-        #expect(fixture.state.withLock { $0.saved?.rawValue } == "staged-test-code")
-    }
-    
-    @Test(arguments: [true, false])
-    func recoveryThatWasSwitchedOffStaysOff(isFirstTry: Bool) async {
-        let fixture = RecoveryFixture()
-        fixture.state.withLock {
-            $0.remote = .removed
-            $0.recovery = .disabled
-            $0.attempted = !isFirstTry
-            $0.pending = !isFirstTry
-        }
-        let outcome = await fixture.run(fixture.coordinator(), first: isFirstTry, healthy: false, resumeOnly: !isFirstTry)
-        #expect(outcome == (isFirstTry ? .notEligible(.indeterminate) : .blockedByAmbiguousPriorAttempt))
+        let outcome = await fixture.run(fixture.coordinator(), first: isFirstTry, healthy: remembersBackup, resumeOnly: !isFirstTry)
+        #expect(outcome == (isFirstTry ? .notEligible(.recoveryAlreadyConfigured) : .blockedByAmbiguousPriorAttempt))
         #expect(fixture.state.withLock { $0.enableCalls } == 0)
-        #expect(fixture.state.withLock { $0.recoverCalls } == 0)
+        #expect(fixture.state.withLock { $0.saved } == nil)
+        #expect(fixture.state.withLock { $0.pending } == !isFirstTry)
     }
     
-    @Test(arguments: [(200, #"{"key":"invented"}"#, WitlyMatrix4SDefaultKeyRemoteState.present), (200, "{}", .removed), (200, "", .present), (200, "[]", .present),
+    @Test(arguments: [(200, #"{"key":"invented"}"#, WitlyMatrix4SDefaultKeyRemoteState.present), (200, "{}", .present), (200, "", .present), (200, "[]", .present),
                       (404, #"{"errcode":"M_NOT_FOUND"}"#, .absent), (404, "{}", .indeterminate), (502, "{}", .indeterminate)])
     func whatTheHomeserverSaysAboutTheDefaultKey(statusCode: Int, body: String, state: WitlyMatrix4SDefaultKeyRemoteState) {
         #expect(WitlyMatrix4SDefaultKeyRemoteProbe.remoteState(statusCode: statusCode, body: Data(body.utf8)) == state)
@@ -170,6 +159,7 @@ private final nonisolated class RecoveryFixture: WitlyRecoveryPassphraseStaging,
         var saved: WitlyRecoveryCode?
         var enableCalls = 0
         var recoverCalls = 0
+        var canOpenRecovery = true
     }
     
     let state = Mutex(State())
@@ -183,7 +173,7 @@ private final nonisolated class RecoveryFixture: WitlyRecoveryPassphraseStaging,
                 $0.recovery = .enabled
             }
         }, recoverExisting: { passphrase in
-            guard passphrase == "staged-test-code" else { throw WitlyRecoveryCodeStoreError.conflict }
+            guard passphrase == "staged-test-code", self.state.withLock({ $0.canOpenRecovery }) else { throw WitlyRecoveryCodeStoreError.conflict }
             self.state.withLock { $0.recoverCalls += 1 }
         }, remote4SDefaultKeyProbe: self, passphraseStaging: self, codeStore: self, storagePending: self)
     }

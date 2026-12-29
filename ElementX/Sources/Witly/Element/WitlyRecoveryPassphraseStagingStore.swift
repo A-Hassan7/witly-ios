@@ -29,8 +29,9 @@ import Security
 /// 2. The attempted marker is claimed only after the passphrase is durably staged, and only
 ///    immediately before the coordinator calls the mutating SDK API. If the process dies after the
 ///    marker is written but before the SDK call's result is durably handled, the *next* launch sees
-///    "marker present, passphrase present". Only the same verified first device may reconcile
-///    with its own staged passphrase, and only if the server already has a default key.
+///    "marker present, passphrase present". Only the same verified first device may go on, and only
+///    with its own staged passphrase: it opens the recovery that the server has, or repeats the setup if the
+///    server confirms that there never was a default key.
 ///
 /// After a logout the pair stays while the passphrase may be the only key (`WitlySignOutCleanup`). The next sign-in of the
 /// same account then tries it to confirm its new device (`WitlySavedRecoveryCode`), and only that.

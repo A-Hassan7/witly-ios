@@ -41,8 +41,8 @@ nonisolated struct WitlyRecoveryNotStartedError: Error { }
 
 /// Initial setup and nonrotating reconciliation on the verified, backend-claimed first device.
 struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
-    // MainActor serialises in-process entry, including across instances. A durable, per-device
-    // Keychain claim separately prevents duplicate initial setup across restarts and processes.
+    // MainActor serialises in-process entry, including across instances. A durable, per-device Keychain
+    // claim makes sure that only one passphrase is ever used, also when a restart repeats a cut-off setup.
     @MainActor private static var activeAttempts = Set<String>()
     private let enableRecovery: @Sendable (String) async throws -> Void
     private let recoverExisting: @Sendable (String) async throws -> Void
@@ -106,13 +106,9 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
             return .notEligible(.requiresFirstInstallProof)
         }
         
-        var remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
+        let remoteState = await remote4SDefaultKeyProbe.fetchDefaultKeyRemoteState(homeserverURL: account.homeserverURL,
                                                                                    userID: account.userID,
                                                                                    accessToken: accessToken)
-        // A reset of the identity removes the key and ends with a new message backup. Whoever switched recovery off has none.
-        if remoteState == .removed, isBackupHealthy() {
-            remoteState = .absent
-        }
         let interrupted: String?
         if didAttempt {
             guard let staged = interruptedPassphrase(for: account, deviceID: deviceID, storedCode: storedCode) else {

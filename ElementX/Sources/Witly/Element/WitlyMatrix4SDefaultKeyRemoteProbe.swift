@@ -19,13 +19,10 @@ nonisolated enum WitlyMatrix4SDefaultKeyRemoteState: Equatable, Sendable {
     /// `M_NOT_FOUND` for `m.secret_storage.default_key` — no device has ever set up 4S for this
     /// account, confirmed live, right now, directly from the server.
     case absent
-    /// The homeserver returned the event — some device already has a 4S default key. Never
-    /// treated as "safe to enable fresh recovery".
+    /// The homeserver returned the event — some device already has a 4S default key, or had one. Never
+    /// treated as "safe to enable fresh recovery". An event without a key counts too: it is what a reset of the
+    /// identity or switching recovery off leaves. Another device may have done that, and then the keys here are outdated.
     case present
-    /// The homeserver returned the event without a key in it. Account data can't be deleted, so this is what is left after the
-    /// identity was reset or recovery was switched off: there is no recovery that could be replaced. On its own it doesn't
-    /// say which of the two happened, so it is no permission to set recovery up.
-    case removed
     /// Anything else: a network/offline failure, a non-200/404 status, a 404 whose body isn't a
     /// genuine `M_NOT_FOUND` Matrix error, or a response this type couldn't parse. **Not proof of
     /// anything** — a caller must treat this exactly like `.present` for safety (fail closed).
@@ -104,8 +101,7 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
     static func remoteState(statusCode: Int, body data: Data) -> WitlyMatrix4SDefaultKeyRemoteState {
         switch statusCode {
         case 200:
-            guard let content = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return .present }
-            return content["key"] == nil ? .removed : .present
+            return .present
         case 404:
             // Only a genuine `M_NOT_FOUND` Matrix error body counts — a 404 from, say, a
             // misconfigured proxy or a wrong path must never be mistaken for proof of absence.

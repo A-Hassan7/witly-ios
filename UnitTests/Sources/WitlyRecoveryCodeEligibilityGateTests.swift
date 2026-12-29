@@ -11,7 +11,7 @@ struct WitlyRecoveryCodeEligibilityGateTests {
     func alreadyStoredLocallyAlwaysWinsRegardlessOfRecoveryState() {
         for state: SecureBackupRecoveryState in [.disabled, .enabled, .incomplete, .unknown, .settingUp] {
             for claimed in [true, false] {
-                for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .removed, .indeterminate] {
+                for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .indeterminate] {
                     let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: true,
                                                                                 recoveryState: state,
                                                                                 isFirstInstallClaimed: claimed,
@@ -36,7 +36,7 @@ struct WitlyRecoveryCodeEligibilityGateTests {
         // Two genuine devices of the same account can both observe this exact local state at the
         // same time — it must never be upgraded to `.eligible` without the backend's claim, and the
         // remote probe must never even need to be consulted to reach that conclusion.
-        for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .removed, .indeterminate] {
+        for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .indeterminate] {
             let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
                                                                         recoveryState: .disabled,
                                                                         isFirstInstallClaimed: false,
@@ -70,7 +70,7 @@ struct WitlyRecoveryCodeEligibilityGateTests {
     func enabledOrIncompleteRecoveryStateIsNeverEligibleRegardlessOfRemoteState() {
         for state: SecureBackupRecoveryState in [.enabled, .incomplete] {
             for claimed in [true, false] {
-                for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .removed, .indeterminate] {
+                for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .indeterminate] {
                     let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
                                                                                 recoveryState: state,
                                                                                 isFirstInstallClaimed: claimed,
@@ -85,7 +85,7 @@ struct WitlyRecoveryCodeEligibilityGateTests {
     func indeterminateRecoveryStateIsNeverEligibleRegardlessOfRemoteState() {
         for state: SecureBackupRecoveryState in [.unknown, .settingUp] {
             for claimed in [true, false] {
-                for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .removed, .indeterminate] {
+                for remoteState: WitlyMatrix4SDefaultKeyRemoteState in [.absent, .present, .indeterminate] {
                     let eligibility = WitlyRecoveryCodeEligibilityGate.evaluate(hasStoredCodeLocally: false,
                                                                                 recoveryState: state,
                                                                                 isFirstInstallClaimed: claimed,
