@@ -31,11 +31,20 @@ struct WitlyKnowsForgetScreen: View {
         model.line == nil
     }
     
+    /// "Keep" would promise that it is still there.
+    private var dismissTitle: String {
+        if case .failed(.unconfirmed, _) = model.phase {
+            L10n.actionClose
+        } else {
+            UntranslatedL10n.screenWitlyKnowsForgetKeep
+        }
+    }
+    
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                if case .failed(let isOffline, let confirmed) = model.phase {
-                    failure(isOffline: isOffline, wasForgetting: confirmed != nil)
+                if case .failed(let reason, let confirmed) = model.phase {
+                    failure(reason, wasForgetting: confirmed != nil)
                 } else {
                     content
                 }
@@ -153,12 +162,15 @@ struct WitlyKnowsForgetScreen: View {
     // MARK: - Failures and buttons
     
     @ViewBuilder
-    private func failure(isOffline: Bool, wasForgetting: Bool) -> some View {
-        let (heading, message) = if isOffline {
+    private func failure(_ reason: WitlyKnowsForgetModel.Failure, wasForgetting: Bool) -> some View {
+        let (heading, message) = switch reason {
+        case .offline:
             (UntranslatedL10n.screenWitlyKnowsForgetOffline, UntranslatedL10n.screenWitlyKnowsOfflineMessage)
-        } else if wasForgetting {
+        case .unconfirmed:
+            (UntranslatedL10n.screenWitlyKnowsForgetUnconfirmed, UntranslatedL10n.screenWitlyKnowsForgetMaybe)
+        case .nothingDone where wasForgetting:
             (UntranslatedL10n.screenWitlyKnowsForgetFailed, UntranslatedL10n.screenWitlyKnowsForgetNothingChanged)
-        } else {
+        case .nothingDone:
             (UntranslatedL10n.screenWitlyKnowsForgetCheckFailed, UntranslatedL10n.screenWitlyKnowsForgetNothingForgotten)
         }
         title(heading)
@@ -187,7 +199,7 @@ struct WitlyKnowsForgetScreen: View {
                 .buttonStyle(.compound(.primary))
                 .disabled(model.phase == .checking || model.isForgetting)
             }
-            Button(UntranslatedL10n.screenWitlyKnowsForgetKeep) { dismiss() }
+            Button(dismissTitle) { dismiss() }
                 .buttonStyle(.compound(.tertiary))
                 .disabled(model.isForgetting)
         }
@@ -212,6 +224,8 @@ struct WitlyKnowsForgetScreen_Previews: PreviewProvider, TestablePreview {
         screen(line: line, service: .init(error: AGChatAPIError(status: 503, detail: ""))).previewDisplayName("Check failed")
         screen(line: line, service: .init(forgetError: AGChatAPIError(status: 503, detail: ""))) { await $0.forget() }
             .previewDisplayName("Forgetting failed")
+        screen(line: line, service: .init(forgetError: URLError(.networkConnectionLost))) { await $0.forget() }
+            .previewDisplayName("Forgetting unconfirmed")
         screen(line: line, service: .init(error: URLError(.notConnectedToInternet))).previewDisplayName("Offline")
         afterWholeChat.previewDisplayName("Page after a whole chat")
     }

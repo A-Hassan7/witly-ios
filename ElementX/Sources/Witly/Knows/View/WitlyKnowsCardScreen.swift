@@ -204,6 +204,9 @@ final class WitlyKnowsCardModel {
             }
             hasForgottenAll = hasForgottenAll || memoryIDs == nil
             await loader.forgot(roomID: roomID)
+        } else if outcome == .unconfirmed {
+            // It may have happened, so what was loaded and asked before goes all the same.
+            await loader.forgot(roomID: roomID)
         }
         await load()
     }

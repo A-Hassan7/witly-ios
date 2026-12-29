@@ -142,7 +142,7 @@ struct WitlyKnowsForgetTests {
         let busy = ForgetService(checks: Array(repeating: .failure(.status(429)), count: WitlyKnowsForgetModel.maxAttempts))
         let givenUp = makeModel(busy)
         await givenUp.check()
-        #expect(givenUp.phase == .failed(isOffline: false, confirmed: nil))
+        #expect(givenUp.phase == .failed(.nothingDone, confirmed: nil))
         #expect(busy.calls.count == WitlyKnowsForgetModel.maxAttempts)
     }
     
@@ -151,20 +151,20 @@ struct WitlyKnowsForgetTests {
         let model = makeModel(ForgetService(checks: [.failure(.status(status)), .success(.sample)]))
         
         await model.check()
-        #expect(model.phase == .failed(isOffline: false, confirmed: nil))
+        #expect(model.phase == .failed(.nothingDone, confirmed: nil))
         
         await model.tryAgain()
         #expect(model.phase == .ready(.sample))
     }
     
-    @Test(arguments: [422, 503, -1])
+    @Test(arguments: [422, 503, 500])
     func aForgetThatFailsSendsTheSameCodeWhenTriedAgain(status: Int) async {
         let service = ForgetService(forgets: [status, 204])
         let model = makeModel(service)
         await model.check()
         
         await model.forget()
-        #expect(model.phase == .failed(isOffline: false, confirmed: .sample))
+        #expect(model.phase == .failed(.nothingDone, confirmed: .sample))
         #expect(model.outcome == nil)
         
         await model.tryAgain()
@@ -172,11 +172,82 @@ struct WitlyKnowsForgetTests {
         #expect(model.outcome != nil)
     }
     
+    @Test(arguments: [-1, 502, 504, URLError.Code.networkConnectionLost.rawValue, URLError.Code.cancelled.rawValue])
+    func aForgetWithNoAnswerMayHaveHappened(status: Int) async {
+        var outcomes = [WitlyKnowsForgetModel.Outcome]()
+        let service = ForgetService(forgets: [status, 204])
+        let model = makeModel(service) { outcomes.append($0) }
+        await model.check()
+        
+        await model.forget()
+        #expect(model.phase == .failed(.unconfirmed, confirmed: .sample))
+        #expect(model.outcome == nil)
+        #expect(outcomes == [.unconfirmed])
+        
+        await model.tryAgain()
+        #expect(service.calls == [.check(id: "a"), .forget(id: "a", code: "1"), .forget(id: "a", code: "1")])
+        #expect(outcomes.count == 2)
+    }
+    
+    @Test
+    func onceUnconfirmedNothingSaysThatNothingHappened() async {
+        let service = ForgetService(checks: [.success(.sample), .failure(.status(503))], forgets: [-1, 503, 409])
+        let model = makeModel(service)
+        await model.check()
+        await model.forget()
+        
+        await model.tryAgain()
+        #expect(model.phase == .failed(.unconfirmed, confirmed: .sample))
+        
+        // The check after a 409 fails as well.
+        await model.tryAgain()
+        #expect(model.phase == .failed(.unconfirmed, confirmed: nil))
+        
+        // Until a check shows that there is still something to forget.
+        await model.tryAgain()
+        #expect(model.phase == .ready(.sample))
+    }
+    
+    @Test
+    func beingOfflineOnALaterTryStillDoesNotSayIt() async {
+        let model = makeModel(ForgetService(forgets: [-1, URLError.Code.notConnectedToInternet.rawValue]))
+        await model.check()
+        await model.forget()
+        
+        await model.tryAgain()
+        
+        #expect(model.phase == .failed(.unconfirmed, confirmed: .sample))
+    }
+    
+    @Test(arguments: [[-1, 404], [-1, 409]])
+    func goneAfterNoAnswerEndsAsAForgetThatWorked(forgets: [Int]) async {
+        var outcomes = [WitlyKnowsForgetModel.Outcome]()
+        // After the 409 it is the check that answers 404.
+        let checks: [Result<WitlyForgetCheck, ForgetService.Failure>] = forgets.last == 409 ? [.success(.sample), .failure(.status(404))] : []
+        let model = makeModel(ForgetService(checks: checks, forgets: forgets)) { outcomes.append($0) }
+        await model.check()
+        await model.forget()
+        
+        await model.tryAgain()
+        
+        let ids = Set(["a"] + (WitlyForgetCheck.sample.also + WitlyForgetCheck.sample.rewritten).map(\.id))
+        #expect(outcomes == [.unconfirmed, .forgotten(memoryIDs: ids)])
+        #expect(model.outcome == .forgotten(memoryIDs: ids))
+    }
+    
     @Test
     func beingOfflineIsSaidAsSuch() async {
-        let model = makeModel(ForgetService(checks: [.failure(.offline)]))
+        var outcomes = [WitlyKnowsForgetModel.Outcome]()
+        let model = makeModel(ForgetService(checks: [.failure(.offline)])) { outcomes.append($0) }
         await model.check()
-        #expect(model.phase == .failed(isOffline: true, confirmed: nil))
+        #expect(model.phase == .failed(.offline, confirmed: nil))
+        
+        // Never sent, so not one that may have happened.
+        let atForget = makeModel(ForgetService(forgets: [URLError.Code.notConnectedToInternet.rawValue])) { outcomes.append($0) }
+        await atForget.check()
+        await atForget.forget()
+        #expect(atForget.phase == .failed(.offline, confirmed: .sample))
+        #expect(outcomes.isEmpty)
     }
     
     // MARK: - On the page
@@ -219,6 +290,38 @@ struct WitlyKnowsForgetTests {
         #expect(history.listed == 1)
         #expect(conversation.isEmpty)
         #expect(assistant.knows.loader.changeCount > changes)
+    }
+    
+    @Test
+    func aForgetWithNoAnswerClosesConversationsAndLoadsAgain() async throws {
+        let service = ForgetService(forgets: [-1])
+        let history = ForgetHistoryService()
+        let assistant = makeAssistant(service, history: history)
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.open(id: "1", roomID: nil, entries: [.init(type: "question", text: "When does Sam land?")])
+        let page = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: assistant.knows.loader, messageDuration: .seconds(60))
+        await page.load()
+        let line = try #require(page.card.lines.first { $0.memoryID == "a" })
+        service.reset()
+        
+        let model = try #require(page.forgetModel(for: line))
+        await model.check()
+        await model.forget()
+        
+        #expect(service.calls == [.check(id: "a"), .forget(id: "a", code: "1"), .summary, .brief])
+        #expect(history.listed == 1)
+        #expect(conversation.isEmpty)
+        // Nothing is taken off the page or said to be forgotten: only the backend knows.
+        #expect(page.card.lines.compactMap(\.memoryID) == ["a", "2", "3", "d"])
+        #expect(page.message == nil)
+        
+        // What was asked in the meantime goes too, once the next try finds the line gone.
+        conversation.open(id: "2", roomID: nil, entries: [.init(type: "question", text: "When does Sam land?")])
+        service.gone()
+        await model.tryAgain()
+        
+        #expect(page.message == .forgotten)
+        #expect(conversation.isEmpty)
     }
     
     @Test
@@ -348,6 +451,11 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
         state.withLock { $0.calls = [] }
     }
     
+    /// The next forget answers 404.
+    func gone() {
+        state.withLock { $0.forgets = [404] }
+    }
+    
     func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
         let result = state.withLock { state in
             state.calls.append(.check(id: id))
@@ -365,7 +473,8 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
             return state.forgets.isEmpty ? 204 : state.forgets.removeFirst()
         }
         if status != 204 {
-            throw Failure.status(status).error
+            // Below -1 are URLError codes.
+            throw status < -1 ? URLError(.init(rawValue: status)) : Failure.status(status).error
         }
     }
     

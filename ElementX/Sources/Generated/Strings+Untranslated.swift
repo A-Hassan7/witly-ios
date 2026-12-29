@@ -690,6 +690,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsForgetGoWithIt: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_go_with_it") }
   /// Keep
   internal static var screenWitlyKnowsForgetKeep: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_keep") }
+  /// Witly may or may not have forgotten it. Try again to make sure.
+  internal static var screenWitlyKnowsForgetMaybe: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_maybe") }
   /// Your messages stay in the chat.
   internal static var screenWitlyKnowsForgetMessagesStay: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_messages_stay") }
   /// Witly forgets this and won't learn it again from these messages.
@@ -750,6 +752,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsForgetThisGoes: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_this_goes") }
   /// Forget this?
   internal static var screenWitlyKnowsForgetTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_title") }
+  /// Couldn't confirm this
+  internal static var screenWitlyKnowsForgetUnconfirmed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_unconfirmed") }
   /// Forget everything from this chat?
   internal static var screenWitlyKnowsForgetUnnamedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_unnamed_title") }
   /// What it noted about %1$d videos

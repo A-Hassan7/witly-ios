@@ -544,6 +544,8 @@
 "screen_witly_knows_forget_nothing_forgotten" = "Nothing has been forgotten.";
 "screen_witly_knows_forget_failed" = "Couldn't forget this";
 "screen_witly_knows_forget_nothing_changed" = "Nothing has changed.";
+"screen_witly_knows_forget_unconfirmed" = "Couldn't confirm this";
+"screen_witly_knows_forget_maybe" = "Witly may or may not have forgotten it. Try again to make sure.";
 "screen_witly_knows_forget_offline" = "You're offline";
 "screen_witly_knows_forget_nothing_else" = "Nothing else here now";
 "screen_witly_knows_forget_still_learns" = "Witly can still learn from other messages in this chat.";

@@ -15,7 +15,14 @@ final class WitlyKnowsForgetModel: Identifiable {
         case ready(WitlyForgetCheck)
         case forgetting(WitlyForgetCheck)
         /// `confirmed` is what the user had confirmed, and nil when it was the check that failed.
-        case failed(isOffline: Bool, confirmed: WitlyForgetCheck?)
+        case failed(Failure, confirmed: WitlyForgetCheck?)
+    }
+    
+    enum Failure: Equatable {
+        case offline
+        /// A Forget got no answer, so it may or may not have happened.
+        case unconfirmed
+        case nothingDone
     }
     
     enum Outcome: Equatable {
@@ -23,6 +30,8 @@ final class WitlyKnowsForgetModel: Identifiable {
         case forgotten(memoryIDs: Set<String>?)
         /// Witly didn't remember it any more.
         case gone
+        /// A Forget got no answer. The screen stays, to try again or close.
+        case unconfirmed
     }
     
     /// How often a call is made while the one before it is still running on the backend.
@@ -38,7 +47,10 @@ final class WitlyKnowsForgetModel: Identifiable {
     @ObservationIgnored private let roomID: String
     @ObservationIgnored private let service: WitlyContextServiceProtocol
     @ObservationIgnored private let retryDelay: Duration
-    @ObservationIgnored private let onEnd: (Outcome) async -> Void
+    @ObservationIgnored private let onOutcome: (Outcome) async -> Void
+    /// What a Forget that got no answer had confirmed. A later try that fails says nothing about it, so it stays until a
+    /// check shows that there is still something to forget.
+    @ObservationIgnored private var unconfirmed: WitlyForgetCheck?
     
     var isForgetting: Bool {
         if case .forgetting = phase {
@@ -49,13 +61,13 @@ final class WitlyKnowsForgetModel: Identifiable {
     }
     
     init(roomID: String, chatName: String, line: WitlyKnowsLine?, service: WitlyContextServiceProtocol,
-         retryDelay: Duration = .seconds(2), onEnd: @escaping (Outcome) async -> Void = { _ in }) {
+         retryDelay: Duration = .seconds(2), onOutcome: @escaping (Outcome) async -> Void = { _ in }) {
         self.roomID = roomID
         self.chatName = chatName
         self.line = line
         self.service = service
         self.retryDelay = retryDelay
-        self.onEnd = onEnd
+        self.onOutcome = onOutcome
     }
     
     func check() async {
@@ -63,6 +75,7 @@ final class WitlyKnowsForgetModel: Identifiable {
         do {
             // Awaited on its own first: waiting inside the case has crashed optimised builds (AGENTS.md §6).
             let check = try await whileBusy { try await service.forgetCheck(roomID: roomID, id: line?.memoryID) }
+            unconfirmed = nil
             phase = .ready(check)
         } catch {
             await failed(error, confirmed: nil)
@@ -91,7 +104,7 @@ final class WitlyKnowsForgetModel: Identifiable {
         phase = .forgetting(check)
         do {
             try await whileBusy { try await service.forget(roomID: roomID, id: line?.memoryID, code: check.code) }
-            await end(.forgotten(memoryIDs: line?.memoryID.map { Set([$0] + (check.also + check.rewritten).map(\.id)) }))
+            await end(forgotten(check))
         } catch let error as AGChatAPIError where error.status == 409 {
             // Something else would go now, so the user has to see that first.
             phase = .checking
@@ -115,18 +128,43 @@ final class WitlyKnowsForgetModel: Identifiable {
     
     private func failed(_ error: Error, confirmed: WitlyForgetCheck?) async {
         // The screen went, or the lock closed. It checks again when it is back.
-        guard !(error is CancellationError), (error as? URLError)?.code != .cancelled else { return }
+        if confirmed == nil, error is CancellationError || (error as? URLError)?.code == .cancelled {
+            return
+        }
         if (error as? AGChatAPIError)?.status == 404 {
-            await end(.gone)
-        } else {
-            WitlyLog.warning("knows: forgetting failed: \(type(of: error))")
-            phase = .failed(isOffline: (error as? URLError)?.isWitlyOffline == true, confirmed: confirmed)
+            // Gone after a Forget that got no answer: that one did it.
+            await end(unconfirmed.map(forgotten) ?? .gone)
+            return
+        }
+        WitlyLog.warning("knows: forgetting failed: \(type(of: error))")
+        let isUnanswered = confirmed != nil && Self.isUnanswered(error)
+        if isUnanswered {
+            unconfirmed = confirmed
+        }
+        let isOffline = (error as? URLError)?.isWitlyOffline == true
+        phase = .failed(unconfirmed != nil ? .unconfirmed : isOffline ? .offline : .nothingDone, confirmed: confirmed)
+        if isUnanswered {
+            await onOutcome(.unconfirmed)
+        }
+    }
+    
+    private func forgotten(_ check: WitlyForgetCheck) -> Outcome {
+        .forgotten(memoryIDs: line?.memoryID.map { Set([$0] + (check.also + check.rewritten).map(\.id)) })
+    }
+    
+    /// Whether a Forget that failed this way may have happened: the connection went after sending it, it timed out, or only
+    /// a gateway answered.
+    private static func isUnanswered(_ error: Error) -> Bool {
+        switch error {
+        case let error as URLError: ![.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(error.code)
+        case let error as AGChatAPIError: [-1, 502, 504].contains(error.status)
+        default: error is CancellationError
         }
     }
     
     private func end(_ outcome: Outcome) async {
         self.outcome = outcome
-        await onEnd(outcome)
+        await onOutcome(outcome)
     }
 }
 
