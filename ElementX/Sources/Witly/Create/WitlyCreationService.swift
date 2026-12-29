@@ -14,12 +14,23 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     var aspectRatio: String?
     /// Videos only.
     var seconds: Int?
+    /// The chat it is for, if any.
+    var roomID: String?
+    /// The answer of Ask Witly that led to it.
+    var requestID: String?
+    /// The newest message of the chat when the user asked.
+    var afterEventID: String?
     
     /// The backend refuses a setting that doesn't fit.
     var jsonObject: [String: Any] {
         var object: [String: Any] = ["kind": kind.rawValue, "prompt": prompt, "photo_ids": photoIDs]
         if !photoIDs.isEmpty {
             object["people_agreed"] = true
+        }
+        object["request_id"] = requestID
+        if let roomID {
+            object["room_id"] = roomID
+            object["after_event_id"] = afterEventID
         }
         switch kind {
         case .image: object["aspect_ratio"] = aspectRatio

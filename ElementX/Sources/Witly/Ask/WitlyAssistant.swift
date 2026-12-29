@@ -60,6 +60,7 @@ final class WitlyAssistant {
          photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager(),
          area: WitlyAskArea = .inert(),
          thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader(),
+         creationPollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval,
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
@@ -70,7 +71,7 @@ final class WitlyAssistant {
         self.knows = knows
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
-        creations = WitlyCreationStore(service: creationService)
+        creations = WitlyCreationStore(service: creationService, pollingInterval: creationPollingInterval)
         knows.openMessage = { [actions] source in
             actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
         }
@@ -154,6 +155,18 @@ final class WitlyAssistant {
     /// Where the user can see something that was made: its conversation, if it is still there.
     func scope(showing id: WitlyCreation.ID) -> WitlyAskScope? {
         conversations.values.first { $0.contains(creationID: id) }?.scope
+    }
+    
+    /// Where a creation can be sent. Without a chat the user picks one.
+    struct Destination: Equatable {
+        var roomID: String?
+        var name: String?
+    }
+    
+    /// The chat it was made for, wherever it is shown. The user picks one if they have left that chat.
+    func destination(of creation: WitlyCreation, shownIn place: Destination) -> Destination {
+        guard let roomID = creations.roomID(of: creation), place.name == nil || roomID != place.roomID else { return place }
+        return sources.roomName(for: roomID).map { .init(roomID: roomID, name: $0) } ?? .init()
     }
     
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {

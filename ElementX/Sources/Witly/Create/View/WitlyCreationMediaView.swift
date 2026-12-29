@@ -318,8 +318,9 @@ struct WitlyCreationStatusView: View {
                     WitlyCreationMediaView(creation: creation, store: assistant.creations)
                         .frame(maxWidth: 320, maxHeight: 420, alignment: .leading)
                     WitlyCreationCaption(creation: creation)
-                    WitlyCreationActions(creation: creation, assistant: assistant, roomID: roomID,
-                                         recipientName: recipientName, onOpenTool: onOpenTool)
+                    let destination = destination(of: creation)
+                    WitlyCreationActions(creation: creation, assistant: assistant, roomID: destination.roomID,
+                                         recipientName: destination.name, onOpenTool: onOpenTool)
                 }
             }
         } else if assistant.creations.hasLoaded {
@@ -330,6 +331,10 @@ struct WitlyCreationStatusView: View {
     }
     
     // MARK: - Private
+    
+    private func destination(of creation: WitlyCreation) -> WitlyAssistant.Destination {
+        assistant.destination(of: creation, shownIn: .init(roomID: roomID, name: recipientName))
+    }
     
     private var photo: UIImage? {
         assistant.creations.origin(of: id)?.photos.first?.image
@@ -392,9 +397,9 @@ struct WitlyCreationStatusView: View {
         Task {
             let photos = withPhotos ? await assistant.creations.originalPhotos(of: id) : []
             let origin = assistant.creations.origin(of: id)
-            onOpenTool(.init(scope: roomID.map { .room(id: $0) } ?? .inbox, kind: kind, prompt: prompt ?? creation.prompt ?? "",
+            onOpenTool(.init(scope: destination(of: creation).roomID.map { .room(id: $0) } ?? .inbox, kind: kind, prompt: prompt ?? creation.prompt ?? "",
                              photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
-                             seconds: origin?.seconds ?? creation.seconds))
+                             seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID))
         }
     }
 }

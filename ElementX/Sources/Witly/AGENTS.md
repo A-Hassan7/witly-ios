@@ -143,6 +143,12 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **Photos are uploaded only when the user presses Make**, one at a time, as a JPEG without metadata. `WitlyCreationStore` remembers the upload, so a second try doesn't send them again.
 - **`GET /create` says what can be made** (`kinds`). While it is empty, every way in is hidden.
 - **Changing** an image starts from the original photos while this device has them, since faces lose detail with every change. A video starts from the finished image.
+- **It belongs to the chat it was made for.** `POST /create` gets the chat (`room_id`), the answer of Ask Witly that led to it (`request_id`) and the newest message when the user pressed Make (`after_event_id`, only while the chat shows its live timeline). The backend returns them, so this also holds after a restart:
+  - "Your creations" opened in a chat shows what was made for that chat, and what wasn't made for any. Over the inbox it shows everything (`WitlyCreationStore.creations(offeredIn:)`).
+  - "Send" goes to its own chat wherever it is opened, and says so. Only without a chat, or once the user has left that chat, do they pick one (`WitlyAssistant.destination(of:shownIn:)`).
+  - A past conversation about a chat that is opened over the inbox makes things for that chat (`WitlyAskConversation.creationScope`).
+  - An older backend returns none of the ids. Then only this device knows the chat, until the app restarts.
+  - `404 unknown_request`: started once more without the request. `404 unknown_chat`: shown as a failure with everything still filled in, and never made without the chat, as it could turn up in any other then.
 - **The "Made with AI" mark** is drawn into the copy that is saved or sent (`WitlyCreationMedia.markedCopy`).
 - **Sending** opens Element's media preview. Nothing is sent until the user presses send there.
 - A refusal reason the app doesn't know gets the general text.

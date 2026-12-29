@@ -36,6 +36,11 @@ final class WitlyAskConversation {
     private(set) var id = UUID().uuidString.lowercased()
     /// The chat it is about. One from the history that was opened over the inbox can still have one.
     private(set) var roomID: String?
+    /// What is made here is for the chat it is about.
+    var creationScope: WitlyAskScope {
+        roomID.map { .room(id: $0) } ?? scope
+    }
+    
     private(set) var entries: [Entry] = []
     private(set) var isAnswering = false
     /// The answer takes longer than most.
@@ -89,7 +94,7 @@ final class WitlyAskConversation {
         
         if let photo {
             entries.append(.init(content: .question(question, photo: photo)))
-            entries.append(.init(content: .tool(.init(scope: scope, prompt: question, photos: [photo]))))
+            entries.append(.init(content: .tool(.init(scope: creationScope, prompt: question, photos: [photo]))))
             self.photo = nil
             save()
         } else {
@@ -160,7 +165,7 @@ final class WitlyAskConversation {
         startOver()
         self.id = id
         self.roomID = roomID
-        entries = Self.entries(from: saved, scope: scope)
+        entries = Self.entries(from: saved, scope: creationScope)
         pastEntries = Set(entries.map(\.id))
     }
     
@@ -286,7 +291,7 @@ final class WitlyAskConversation {
             if let request = answer.create {
                 let photos = await request.fromLast ? photosOfLastCreation(for: request.kind) : []
                 guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
-                entries.insert(.init(content: .tool(.init(request: request, scope: scope, photos: photos))), at: index + 1)
+                entries.insert(.init(content: .tool(.init(request: request, scope: creationScope, photos: photos, requestID: answer.requestID))), at: index + 1)
             }
             AccessibilityNotification.Announcement(answer.textWithoutNumbers).post()
         }
