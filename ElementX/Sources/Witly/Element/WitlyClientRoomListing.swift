@@ -24,3 +24,17 @@ nonisolated struct WitlyClientRoomListing: WitlyPlatformRoomListing {
         }
     }
 }
+
+extension ClientProtocol {
+    /// Whether the phone knows a room that the room list could show. The same rule as the base filter of
+    /// `RoomSummaryProvider`: no left rooms, and a space only as an invite.
+    var witlyHasListableRooms: Bool {
+        rooms().contains { room in
+            switch room.membership() {
+            case .invited: true
+            case .joined, .knocked: !room.isSpace()
+            case .left, .banned: false
+            }
+        }
+    }
+}

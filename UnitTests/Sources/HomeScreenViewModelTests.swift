@@ -459,6 +459,27 @@ final class HomeScreenViewModelTests {
         try await failure.fulfill()
     }
     
+    @Test
+    func theEmptyInboxShowsWhenTheLastChatGoesAndAfterARestart() async throws {
+        let (roomListSubject, stateSubject) = setupViewModelWithManualProvider()
+        stateSubject.send(.loaded(totalNumberOfRooms: 1))
+        let rooms = deferFulfillment(context.$viewState) { $0.roomListMode == .rooms }
+        roomListSubject.send([.mock(id: "!last", name: "Last chat")])
+        try await rooms.fulfill()
+        
+        let empty = deferFulfillment(context.$viewState) { $0.roomListMode == .empty }
+        roomListSubject.send([])
+        stateSubject.send(.loaded(totalNumberOfRooms: 0))
+        try await empty.fulfill()
+        
+        let (_, restartedStateSubject) = setupViewModelWithManualProvider()
+        restartedStateSubject.send(.loaded(totalNumberOfRooms: 1))
+        #expect(context.viewState.roomListMode == .skeletons)
+        let emptyAgain = deferFulfillment(context.$viewState) { $0.roomListMode == .empty }
+        restartedStateSubject.send(.loaded(totalNumberOfRooms: 0))
+        try await emptyAgain.fulfill()
+    }
+    
     private func setupViewModelWithManualProvider() -> (CurrentValueSubject<[RoomSummary], Never>, CurrentValueSubject<RoomSummaryProviderState, Never>) {
         let roomListSubject = CurrentValueSubject<[RoomSummary], Never>([])
         let stateSubject = CurrentValueSubject<RoomSummaryProviderState, Never>(.notLoaded)

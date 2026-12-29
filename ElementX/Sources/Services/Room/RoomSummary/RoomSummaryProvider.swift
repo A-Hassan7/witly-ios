@@ -17,6 +17,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     private let shouldUpdateVisibleRange: Bool
     private let notificationSettings: NotificationSettingsProxyProtocol
     private let appSettings: AppSettings
+    /// Witly: whether the account has a room this list could show, whatever the filter.
+    private let hasListableRooms: () -> Bool
     
     private let roomListPageSize: UInt32
     /// Remember how many rooms we had on the previous requests so we can deduplicate
@@ -34,6 +36,10 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     
     private let roomListSubject = CurrentValueSubject<[RoomSummary], Never>([])
     private let stateSubject = CurrentValueSubject<RoomSummaryProviderState, Never>(.notLoaded)
+    /// Witly: the state as the SDK last reported it, see `updateState`.
+    private var loadingState = RoomListLoadingState.notLoaded
+    /// Witly: the SDK reports the state again after each launch's first sync, until then it's the one from the last launch.
+    private var hasSynced = false
     
     /// Bridge from the SDK's synchronous callback into Swift Concurrency. Yielding is safe from any
     /// thread; a single long-lived `for await` consumer (set up in `init`) applies the diffs on the
@@ -54,6 +60,9 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     private var rooms: [RoomSummary] = [] {
         didSet {
             roomListSubject.send(rooms)
+            if rooms.isEmpty != oldValue.isEmpty {
+                updateState()
+            }
         }
     }
     
@@ -68,7 +77,9 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
          shouldUpdateVisibleRange: Bool = false,
          roomListPageSize: UInt32 = 100,
          notificationSettings: NotificationSettingsProxyProtocol,
-         appSettings: AppSettings) {
+         appSettings: AppSettings,
+         hasListableRooms: @escaping () -> Bool = { true }) {
+        self.hasListableRooms = hasListableRooms
         self.roomListService = roomListService
         self.eventStringBuilder = eventStringBuilder
         self.name = name
@@ -93,7 +104,9 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         Task { [weak self, name] in
             for await state in loadingStateStream {
                 MXLog.info("\(name): Received state update: \(state)")
-                self?.stateSubject.send(RoomSummaryProviderState(roomListState: state))
+                self?.hasSynced = true
+                self?.loadingState = state
+                self?.updateState()
             }
         }
         
@@ -130,7 +143,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             
             stateUpdatesTaskHandle = stateUpdatesSubscriptionResult.stateStream
             
-            stateSubject.send(RoomSummaryProviderState(roomListState: stateUpdatesSubscriptionResult.state))
+            loadingState = stateUpdatesSubscriptionResult.state
+            updateState()
         } catch {
             MXLog.error("Failed setting up room list entry listener with error: \(error)")
         }
@@ -204,6 +218,16 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     }
     
     // MARK: - Private
+    
+    /// Witly: the homeserver leaves a list without rooms out of its answer instead of sending a count of 0, so when the
+    /// last room goes the SDK keeps the old count, also after a restart. The rooms on the phone tell that there are none.
+    private func updateState() {
+        if hasSynced, rooms.isEmpty, !hasListableRooms() {
+            stateSubject.send(.loaded(totalNumberOfRooms: 0))
+        } else {
+            stateSubject.send(RoomSummaryProviderState(roomListState: loadingState))
+        }
+    }
     
     private func setupVisibleRangeObservers() {
         // Unthrottled to add another page half way through the last one
