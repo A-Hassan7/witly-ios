@@ -182,7 +182,8 @@ struct WitlyOwnDevicesTests {
     // MARK: - Private
     
     private nonisolated static func response(to request: URLRequest, status: Int = 200) throws -> URLResponse {
-        try #require(HTTPURLResponse(url: #require(request.url), statusCode: status, httpVersion: nil, headerFields: nil))
+        let url = try #require(request.url)
+        return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
     }
     
     private nonisolated static func devices(_ deviceIDs: [String]) -> WitlyOwnDevices {
