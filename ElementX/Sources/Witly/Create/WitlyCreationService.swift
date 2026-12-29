@@ -22,7 +22,7 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
             object["people_agreed"] = true
         }
         switch kind {
-        case .image: object["aspect_ratio"] = aspectRatio
+        case .image, .meme: object["aspect_ratio"] = aspectRatio
         case .video:
             object["seconds"] = seconds
             if photoIDs.isEmpty {
@@ -39,8 +39,37 @@ nonisolated struct WitlyCreationList: Sendable, Decodable {
     var kinds: [String]?
     
     var availableKinds: [WitlyCreationKind] {
-        guard let kinds else { return WitlyCreationKind.allCases }
-        return WitlyCreationKind.allCases.filter { kinds.contains($0.rawValue) }
+        guard let kinds else { return WitlyCreationKind.askable }
+        return WitlyCreationKind.askable.filter { kinds.contains($0.rawValue) }
+    }
+}
+
+nonisolated extension WitlyCreationList {
+    private enum CodingKeys: String, CodingKey {
+        case creations, kinds
+    }
+    
+    /// One that can't be read, such as a kind or status from a newer backend, doesn't take the others with it.
+    private struct Entry: Decodable {
+        private enum CodingKeys: String, CodingKey {
+            case kind
+        }
+        
+        let creation: WitlyCreation?
+        
+        init(from decoder: Decoder) throws {
+            creation = try? WitlyCreation(from: decoder)
+            if creation == nil {
+                let kind = try? decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .kind)
+                WitlyLog.warning("create: left out one that can't be read, of the kind \(kind ?? "unknown")")
+            }
+        }
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        creations = try container.decode([Entry].self, forKey: .creations).compactMap(\.creation)
+        kinds = try container.decodeIfPresent([String].self, forKey: .kinds)
     }
 }
 

@@ -9,9 +9,18 @@ import SwiftUI
 nonisolated enum WitlyCreationKind: String, CaseIterable, Sendable, Codable {
     case image
     case video
+    case meme
+    
+    /// What the user can ask for in this app. A meme can't be yet: the tool has no field for its lettering.
+    static let askable: [Self] = [.image, .video]
+    
+    /// What it is to look at, save and send: a meme is an image with lettering in it.
+    var medium: Self {
+        self == .meme ? .image : self
+    }
 }
 
-/// An image or video the user asked for, as the backend reports it.
+/// An image, video or meme the user asked for, as the backend reports it.
 nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     nonisolated enum Status: String, Sendable, Decodable {
         case queued
@@ -58,7 +67,10 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     var status: Status
     var reason: String?
     var refusal: ModelRefusal?
+    /// Of a meme, what is to be seen in it.
     var prompt: String?
+    /// What is written in a meme. Only a meme has it, and older backends leave it out.
+    var lettering: String?
     /// What it was made with. Older backends leave these out.
     var photoIDs: [String]?
     var aspectRatio: String?
@@ -70,7 +82,7 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     var result: Output?
     
     enum CodingKeys: String, CodingKey {
-        case id, kind, status, reason, refusal, prompt, seconds, credits, result
+        case id, kind, status, reason, refusal, prompt, lettering, seconds, credits, result
         case photoIDs = "photo_ids"
         case aspectRatio = "aspect_ratio"
         case createdAt = "created_at"

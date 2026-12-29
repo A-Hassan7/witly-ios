@@ -56,6 +56,9 @@ nonisolated extension WitlyCreationRequest {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         kind = try container.decode(WitlyCreationKind.self, forKey: .kind)
+        guard WitlyCreationKind.askable.contains(kind) else {
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: container, debugDescription: "The tool can't make this kind")
+        }
         prompt = try container.decode(String.self, forKey: .prompt)
         aspectRatio = try container.decodeIfPresent(String.self, forKey: .aspectRatio)
         seconds = try container.decodeIfPresent(Int.self, forKey: .seconds)
@@ -104,7 +107,7 @@ nonisolated extension WitlyAskAnswer {
         text = try container.decode(String.self, forKey: .text)
         sources = try container.decodeIfPresent([WitlyAskSource].self, forKey: .sources) ?? []
         found = try container.decodeIfPresent(Bool.self, forKey: .found) ?? true
-        // A kind this app doesn't know leaves the text, which still makes sense.
+        // A kind the tool can't make leaves the text, which still makes sense.
         create = try? container.decodeIfPresent(WitlyCreationRequest.self, forKey: .create)
         webSources = (try? container.decodeIfPresent(WitlyLossyArray<WitlyAskWebSource>.self, forKey: .webSources))?.elements ?? []
         images = (try? container.decodeIfPresent(WitlyLossyArray<WitlyAskImage>.self, forKey: .images))?.elements ?? []

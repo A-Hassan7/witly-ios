@@ -146,6 +146,8 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **Photos are optional.** A description alone is enough, except after "Make something" on a photo (`WitlyCreationDraft.needsPhoto`). Without a photo an image is square and a video 9:16, unless the user or Ask Witly chose a shape. The backend asks that everyone in the photos agrees, so `people_agreed` only matters when there are photos.
 - **Photos are uploaded only when the user presses Make**, one at a time, as a JPEG without metadata. `WitlyCreationStore` remembers the upload, so a second try doesn't send them again.
 - **`GET /create` says what can be made** (`kinds`). While it is empty, every way in is hidden.
+- **One creation the app can't read never hides the others.** `WitlyCreationList` leaves out one with a kind or status it doesn't know, and logs only its kind.
+- **A meme is an image with lettering in it** (`WitlyCreationKind.medium`), so it is shown, saved and sent like one, and a video can be made of it. `WitlyCreation.lettering` keeps what is written in it. **The app can't ask for one yet** (`askable`): `kinds` leaves it out, and a meme has no Change or Try again, as the tool would lose the lettering.
 - **Changing** an image starts from the original photos while this device has them, since faces lose detail with every change. A video starts from the finished image.
 - **The "Made with AI" mark** is drawn into the copy that is saved or sent (`WitlyCreationMedia.markedCopy`).
 - **Sending** opens Element's media preview. Nothing is sent until the user presses send there.
