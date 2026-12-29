@@ -20,14 +20,20 @@ nonisolated struct WitlyOwnKeysTests {
         #expect(await areCurrent(isBackupEnabled: isBackupEnabled, identity: Self.identity("mine"), backup: Self.mine))
     }
     
-    @Test(arguments: [("reset", identity("other"), backup(by: "SECOND"), (200, #"{"enabled":true}"#)),
-                      ("reset, its backup is still to be made", identity("other"), notFound, (200, #"{"enabled":true}"#)),
-                      ("reset, and this phone made the backup afterwards", identity("other"), mine, (200, #"{"enabled":true}"#)),
-                      ("another backup", identity("mine"), backup(by: "SECOND"), (200, #"{"enabled":true}"#)),
-                      ("recovery switched off", identity("mine"), notFound, (200, #"{"enabled":false}"#))],
-          [true, false])
-    func whatAnotherPhoneChangedIsNoticed(server: (String, (Int, String), (Int, String), (Int, String)), isBackupEnabled: Bool) async {
-        #expect(await !areCurrent(isBackupEnabled: isBackupEnabled, identity: server.1, backup: server.2, setting: server.3), "\(server.0)")
+    enum Change: CaseIterable {
+        case reset, resetWithoutABackupYet, resetAndThisPhoneMadeTheBackupAfterwards, anotherBackup, recoverySwitchedOff
+    }
+    
+    @Test(arguments: Change.allCases, [true, false])
+    func whatAnotherPhoneChangedIsNoticed(change: Change, isBackupEnabled: Bool) async {
+        let backup = switch change {
+        case .reset, .anotherBackup: Self.backup(by: "SECOND")
+        case .resetAndThisPhoneMadeTheBackupAfterwards: Self.mine
+        case .resetWithoutABackupYet, .recoverySwitchedOff: Self.notFound
+        }
+        let isIdentityMine = change == .anotherBackup || change == .recoverySwitchedOff
+        #expect(await !areCurrent(isBackupEnabled: isBackupEnabled, identity: Self.identity(isIdentityMine ? "mine" : "other"), backup: backup,
+                                  setting: (200, #"{"enabled":\#(change != .recoverySwitchedOff)}"#)))
     }
     
     @Test(arguments: [notFound, (200, #"{"enabled":true}"#)])
