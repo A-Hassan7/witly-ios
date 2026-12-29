@@ -79,6 +79,7 @@ final class WitlyAssistant {
                 Task { await credits.refresh() }
             }
             .store(in: &cancellables)
+        knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
     }
     
     convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
@@ -134,6 +135,13 @@ final class WitlyAssistant {
     func deleteAllConversations() async throws {
         try await history.deleteAll()
         forget { _ in true }
+    }
+    
+    /// After the user made Witly forget something. The next question of an open conversation would send the old answers
+    /// along, so they all close. The saved ones are in the history, which the backend has cleared of them.
+    private func witlyForgot() async {
+        forget { _ in true }
+        _ = try? await history.service.conversations(roomID: nil, before: nil)
     }
     
     private func forget(where isForgotten: (WitlyAskConversation) -> Bool) {

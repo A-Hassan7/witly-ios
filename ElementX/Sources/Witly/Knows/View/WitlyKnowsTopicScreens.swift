@@ -42,6 +42,8 @@ struct WitlyKnowsTopicScreen: View {
     
     /// The line that was tapped.
     @State private var openLineID: WitlyKnowsLine.ID?
+    /// The check before a line is forgotten.
+    @State private var forgetting: WitlyKnowsForgetModel?
     
     private var lines: [WitlyKnowsLine] {
         model.card.topic(kind)?.lines ?? []
@@ -54,7 +56,8 @@ struct WitlyKnowsTopicScreen: View {
                     ForEach(lines) { line in
                         WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, isNew: model.isNew(line), loader: sources,
                                                onTap: { withAnimation { openLineID = openLineID == line.id ? nil : line.id } },
-                                               onOpenMessage: onOpenMessage)
+                                               onOpenMessage: onOpenMessage,
+                                               onForget: line.memoryID == nil ? nil : { forgetting = model.forgetModel(for: line) })
                     }
                 } footer: {
                     if sources != nil, lines.contains(where: { !$0.sources.isEmpty }) {
@@ -69,6 +72,7 @@ struct WitlyKnowsTopicScreen: View {
         .compoundList()
         .navigationTitle(kind.title(for: model.chat))
         .navigationBarTitleDisplayMode(.inline)
+        .witlyKnowsForget($forgetting, model: model, lock: lock)
         .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen, kind == .people else { return }

@@ -431,6 +431,14 @@ final nonisolated class WitlyKnowsNotesService: WitlyContextServiceProtocol {
         }
     }
     
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
+        throw CancellationError()
+    }
+    
+    func forget(roomID: String, id: String?, code: String) async throws {
+        throw CancellationError()
+    }
+    
     func notes() async throws -> [WitlyContextNote] {
         try check()
         let notes = state.withLock { $0.notes }

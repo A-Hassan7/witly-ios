@@ -15,8 +15,10 @@ final class WitlyKnowsLoader {
     /// Of a group, the people that get the first heading.
     private static let maxTalkMost = 2
     
-    /// Goes up when something of the user's own was saved, so that the screens under it load again.
+    /// Goes up when something of the user's own was saved or forgotten, so that the screens under it load again.
     private(set) var changeCount = 0
+    /// For what else holds something that was forgotten. `WitlyAssistant` sets it.
+    @ObservationIgnored var onForgotten: () async -> Void = { }
     
     @ObservationIgnored let service: WitlyContextServiceProtocol
     @ObservationIgnored private let directory: WitlyKnowsDirectoryProtocol
@@ -132,6 +134,15 @@ final class WitlyKnowsLoader {
     /// The date of the newest line on a chat's page. The lines themselves are not kept, as this also runs outside the lock.
     func newestDate(in roomID: String) async throws -> Date? {
         try await service.brief(roomID: roomID).sections.values.joined().compactMap(\.lastSeen).max()
+    }
+    
+    /// After a Forget in a chat: what was loaded before it goes, and what it can have changed is loaded again.
+    /// The page that asked loads the chat's lines itself.
+    func forgot(roomID: String) async {
+        briefs[roomID] = nil
+        changeCount += 1
+        await onForgotten()
+        _ = try? await service.summary()
     }
     
     /// Called when the lock closes.

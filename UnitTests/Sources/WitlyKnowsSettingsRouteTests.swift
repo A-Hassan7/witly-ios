@@ -117,6 +117,14 @@ private final nonisolated class SlowContextService: WitlyContextServiceProtocol 
     
     func save(_ note: WitlyContextNote) async throws { }
     
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
+        throw CancellationError()
+    }
+    
+    func forget(roomID: String, id: String?, code: String) async throws {
+        throw CancellationError()
+    }
+    
     func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
         ""
     }
