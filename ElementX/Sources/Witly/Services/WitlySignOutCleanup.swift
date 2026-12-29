@@ -132,12 +132,16 @@ final class WitlySignOutCleanup {
             WitlyLog.warning("Kept the staged recovery passphrase of \(deviceID): there is no other copy on this phone")
             return
         }
-        do {
-            try stagedPassphrases.clear(for: departure.account, deviceID: deviceID)
-        } catch {
-            WitlyLog.error("Failed removing the staged recovery passphrase of \(deviceID)")
+        // Earlier sign-ins may have left one too. It is only useless once the account is deleted.
+        let earlier = isDeleted ? (try? stagedPassphrases.deviceIDs(for: departure.account)) ?? [] : []
+        for deviceID in Set(earlier + [deviceID]) {
+            do {
+                try stagedPassphrases.clear(for: departure.account, deviceID: deviceID)
+            } catch {
+                WitlyLog.error("Failed removing the staged recovery passphrase of \(deviceID)")
+            }
+            pendingIndicator.clearStoragePending(for: departure.account.userID, deviceID: deviceID)
         }
-        pendingIndicator.clearStoragePending(for: departure.account.userID, deviceID: deviceID)
     }
     
     /// A staged passphrase that was used opens the account's message backup. It may only go once it is saved as the

@@ -15,14 +15,25 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private let userSession: UserSessionProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     
+    // WITLY SEAM (saved-code)
+    private let witlySavedCode: WitlySavedRecoveryCode?
+    private let witlySavedCodeTimeout: Duration
+    private var witlyCouldNotReadCode = false
+    @CancellableTask private var witlySavedCodeTask: Task<Void, Never>?
+    @CancellableTask private var witlySavedCodeTimer: Task<Void, Never>?
+    
     private let actionsSubject: PassthroughSubject<IdentityConfirmationScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<IdentityConfirmationScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(userSession: UserSessionProtocol, appSettings: AppSettings, userIndicatorController: UserIndicatorControllerProtocol) {
+    init(userSession: UserSessionProtocol, appSettings: AppSettings, userIndicatorController: UserIndicatorControllerProtocol,
+         witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
+         witlyNotificationCenter: NotificationCenter = .default) {
         self.userSession = userSession
         self.userIndicatorController = userIndicatorController
+        self.witlySavedCode = witlySavedCode
+        self.witlySavedCodeTimeout = witlySavedCodeTimeout
         
         super.init(initialViewState: IdentityConfirmationScreenViewState(learnMoreURL: appSettings.deviceVerificationURL))
         
@@ -33,6 +44,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             }
         }
         .store(in: &cancellables)
+        
+        witlyNotificationCenter.publisher(for: UIApplication.didBecomeActiveNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.witlyLookForSavedCodeAgain() }
+            .store(in: &cancellables)
     }
     
     // MARK: - Public
@@ -44,6 +60,8 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             actionsSubject.send(.otherDevice)
         case .recoveryKey:
             actionsSubject.send(.recoveryKey)
+        case .witlyRetrySavedCode:
+            witlyTrySavedCode()
         case .skip:
             actionsSubject.send(.skip)
         case .reset:
@@ -74,6 +92,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             return
         }
         
+        // WITLY SEAM (saved-code): once by itself, and only when there is something for a code to open.
+        if state.witlySavedCode == .untried, [.enabled, .incomplete].contains(sessionSecurityState.recoveryState) {
+            witlyTrySavedCode()
+        }
+        
         var availableActions: [IdentityConfirmationScreenViewState.AvailableActions] = []
         
         if case let .success(hasDevicesToVerifyAgainst) = await userSession.clientProxy.hasDevicesToVerifyAgainst(),
@@ -86,6 +109,35 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         }
         
         state.availableActions = availableActions
+    }
+    
+    /// WITLY SEAM (saved-code): the actions stay hidden meanwhile. When it worked the flow moves on by itself, as it does
+    /// after typing the code. If that doesn't happen in time, the user gets the actions back.
+    private func witlyTrySavedCode() {
+        guard let witlySavedCode, state.witlySavedCode != .trying else { return }
+        state.witlySavedCode = .trying
+        witlyCouldNotReadCode = false
+        
+        witlySavedCodeTask = Task { [weak self] in
+            let outcome = await witlySavedCode.confirmDevice()
+            guard let self, !Task.isCancelled, outcome != .confirmed else { return }
+            witlySavedCodeTimer = nil
+            witlyCouldNotReadCode = outcome == .unreadable
+            state.witlySavedCode = outcome == .notSaved ? .notSaved : .failed
+        }
+        witlySavedCodeTimer = Task { [weak self, witlySavedCodeTimeout] in
+            try? await Task.sleep(for: witlySavedCodeTimeout)
+            guard let self, !Task.isCancelled else { return }
+            state.witlySavedCode = .failed
+        }
+    }
+    
+    /// WITLY SEAM (saved-code): a code that couldn't be read on the locked phone, or that iCloud Keychain brought since.
+    /// One that already failed is only tried again when the user asks.
+    private func witlyLookForSavedCodeAgain() {
+        guard [.notSaved, .failed].contains(state.witlySavedCode),
+              witlyCouldNotReadCode || witlySavedCode?.hasUntriedCode == true else { return }
+        witlyTrySavedCode()
     }
     
     private func confirmLogout() {

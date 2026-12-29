@@ -53,6 +53,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self?.actionsSubject.send(.witlySignOut($0))
     }
     
+    // WITLY SEAM (saved-code): finishes confirming this device if that was cut off.
+    private let witlyUnfinishedRecovery: WitlyUnfinishedRecovery?
+    
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
     private let witlyAcceptedDeletion: WitlyAcceptedDeletion
@@ -109,6 +112,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self.appLockService = appLockService
         self.flowParameters = flowParameters
         self.witlyAcceptedDeletion = witlyAcceptedDeletion ?? .init(userID: flowParameters.userSession.clientProxy.userID)
+        witlyUnfinishedRecovery = WitlyUnfinishedRecovery(userSession: flowParameters.userSession) // WITLY SEAM (saved-code)
         presenceService = PresenceService(clientProxy: flowParameters.userSession.clientProxy,
                                           appSettings: flowParameters.appSettings)
         
@@ -615,7 +619,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Logout
     
-    private func runLogoutFlow() async {
+    func runLogoutFlow() async { // WITLY SEAM (own-devices): not private, for the tests
         let secureBackupController = userSession.clientProxy.secureBackupController
         
         guard case let .success(isLastDevice) = await userSession.clientProxy.isOnlyDeviceLeft() else {

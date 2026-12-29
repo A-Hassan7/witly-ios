@@ -1136,6 +1136,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyProfileIdentityTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_identity_title") }
   /// Profile
   internal static var screenWitlyProfileTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_profile_title") }
+  /// The recovery code saved on this phone didn't work. Check your connection and try again, or choose another way.
+  internal static var screenWitlySavedCodeFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_saved_code_failed") }
+  /// Try the saved code again
+  internal static var screenWitlySavedCodeRetry: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_saved_code_retry") }
   /// Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.
   /// No one besides the chat members will be able to read messages. This may stop bots and connected apps from working correctly.
   /// We do not recommend enabling encryption for chats that anyone can find and join.

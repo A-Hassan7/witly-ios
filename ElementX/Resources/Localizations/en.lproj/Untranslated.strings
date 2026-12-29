@@ -108,6 +108,8 @@
 "screen_witly_logout_confirm_title" = "Log out of Witly?";
 "screen_witly_logout_unconfirmed_message" = "We couldn't confirm the sign-out with Witly's servers.";
 "screen_witly_logout_unconfirmed_title" = "Signed out on this device";
+"screen_witly_saved_code_failed" = "The recovery code saved on this phone didn't work. Check your connection and try again, or choose another way.";
+"screen_witly_saved_code_retry" = "Try the saved code again";
 "screen_witly_security_encryption_alert_description" = "Once enabled, encryption for a chat cannot be disabled. Message history will only be visible to chat members since they were invited or since they joined the chat.\nNo one besides the chat members will be able to read messages. This may stop bots and connected apps from working correctly.\nWe do not recommend enabling encryption for chats that anyone can find and join.";
 "screen_witly_security_key_forwarded_known_profile" = "%1$@ (%2$@) shared this message since you were not in the chat when it was sent.";
 "screen_witly_security_key_forwarded_unknown_profile" = "%1$@ shared this message since you were not in the chat when it was sent.";

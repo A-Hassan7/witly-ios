@@ -417,9 +417,15 @@ class ClientProxy: ClientProxyProtocol {
         return digest.compactMap { String(format: "%02x", $0) }.joined()
     }()
     
+    /// WITLY SEAM (own-devices)
+    var witlyOwnDevices = WitlyOwnDevices()
+    
     func isOnlyDeviceLeft() async -> Result<Bool, ClientProxyError> {
         do {
             let result = try await client.encryption().isLastDevice()
+            guard result else { // WITLY SEAM (own-devices): the SDK also counts the Witly AI device.
+                return try await .success(witlyOwnDevices.isOnlyDevice(client.session()))
+            }
             return .success(result)
         } catch {
             MXLog.error("Failed checking isLastDevice with error: \(error)")

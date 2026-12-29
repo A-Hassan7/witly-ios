@@ -98,6 +98,18 @@ class SecureBackupController: SecureBackupControllerProtocol {
         }
     }
     
+    /// Confirms this device with a code that Witly saved for the account. Unlike `confirmRecoveryKey` it never replaces a
+    /// key backup: nobody asked for that when a saved code is tried by itself.
+    func confirmDevice(withWitlyCode code: WitlyRecoveryCode) async -> Bool {
+        do {
+            try await encryption.recover(recoveryKey: code.rawValue)
+            return true
+        } catch {
+            // Do not expose the key or SDK error.
+            return false
+        }
+    }
+    
     func enable() async -> Result<Void, SecureBackupControllerError> {
         MXLog.info("Enabling secure backup")
         

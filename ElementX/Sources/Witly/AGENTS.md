@@ -324,6 +324,16 @@ of the old device, so the secret and that record only ever go together (§12, "W
 
 There is no legacy migration. The first device's encryption recovery is described in `docs/witly-recovery-code-p1.md`.
 
+A new sign-in is a new device, which can't read older encrypted messages until it is confirmed. `WitlySavedRecoveryCode`
+does that by itself with the recovery code this phone still holds for the account, or a staged passphrase that was kept
+(§12). It runs on Element's page "Confirm your digital identity" (seam #63), once each time the page opens. If it fails,
+the page says so and offers to try again next to the usual ways. Without a saved code the page is as in Element.
+Whenever the app becomes active it looks again for a code that couldn't be read or that iCloud Keychain brought since.
+
+Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
+between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as
+long as a session lives: verified, but recovery incomplete.
+
 ## 11. Build / test commands (inherited from root `AGENTS.md`)
 
 ```bash
@@ -369,7 +379,8 @@ These tests run in Debug, but TestFlight and App Store builds are Release, where
 
 Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profile · Connected apps ("1 needs you" for disconnected or unfinished ones) and Account · **App**: Appearance, Notifications, Privacy and security (with Ask Witly's "Use my general area", §7.6), Your devices (`Settings/WitlyDevices*`: `GET /devices`, sign out one or all others after one confirmation page, no password step; `device_name` is the iPhone model, sent with the installation session) · **Help**: Report a problem, About Witly, Developer options (the seven-tap gesture on the version text unlocks it). Appearance opens directly (System/Light/Dark and Violet/Midnight). Account (`Settings/WitlyAccountManagementScreen*`) shows the AI credit balance (`GET /ai/credits`; exhausted, with the day there are more, no allocation and unavailable are distinct states), Log out and Delete account. The verified sign-in method and email/phone are shown read-only on the Profile screen (`WitlyProfileIdentitySection`), not here.
 
-- **Log out.** Reuses Element's confirmation and recovery/backup safeguards (`UserSessionFlowCoordinator.runLogoutFlow`, wording "Log out of Witly?", `PATCHES.md` #44), then Matrix logout and local teardown, then `WitlyExplicitLogoutHandler` revokes **only this device's** Supabase session (`scope=local`). Only an explicit customer logout does this; token invalidation, app-lock force logout, soft logout and account deletion never contact Supabase for a revoke (details: `PATCHES.md` LOG-01). A sign-out from another device counts as the user's own request, see below. Every way of signing out also empties the cache of `URLSession.shared` (`WitlySharedCache`, seam #61), and so does the first start of an installation that hasn't done it yet.
+- **Log out.** Reuses Element's confirmation and recovery/backup safeguards (`UserSessionFlowCoordinator.runLogoutFlow`, wording "Log out of Witly?", `PATCHES.md` #44; the "Witly AI" device doesn't count as a second device and without an answer from the homeserver this one counts as the only one, `Element/WitlyOwnDevices.swift`, #64), then Matrix logout and local teardown, then `WitlyExplicitLogoutHandler` revokes **only this device's** Supabase session (`scope=local`). Only an explicit customer logout does this; token invalidation, app-lock force logout, soft logout and account deletion never contact Supabase for a revoke (details: `PATCHES.md` LOG-01). A sign-out from another device counts as the user's own request, see below. Every way of signing out also empties the cache of `URLSession.shared` (`WitlySharedCache`, seam #61), and so does the first start of an installation that hasn't done it yet.
+- **Which sign-outs warn about messages.** The three Log out buttons (inbox, Settings, Account) go through `runLogoutFlow`. "Forgot PIN?" can't, as the app is locked: after its own question, `WitlyLogoutCheck` (`Element/`, seam #64) makes the same check and shows the same warning with Log out / Cancel, but only if the messages would be lost. With recovery set up it logs out without the page about the recovery key. Before the session is there, it warns. Two sign-outs don't check, on purpose: too many wrong PINs, which protects the account and leaves nothing to choose, and "Remove this device" on "Confirm your digital identity", where the device was never confirmed and holds no older messages.
 - **Signed out from another device.** The homeserver ends the session. `WitlySignOutCleanup` then asks AGChat with the Witly sign-in, and only `403 device_signed_out` means that the user did it: the sign-in is ended as at a logout, and the start page says "You were signed out from another device." Any other answer, or none within 5 seconds, counts as a passing failure and keeps the sign-in.
 - **What stays on the phone.** `WitlySignOutCleanup` (`Services/`, seam #62) is the one place that removes things, after every way of signing out except a soft logout, and only for the account that leaves. A new thing the app keeps for an account belongs there.
 
@@ -378,9 +389,9 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | Witly sign-in (`…witly.session`) | Goes | Goes |
   | Downloaded images and videos (`WitlyCreationFiles`) | Go, also at a soft logout | Go |
   | Installation secret and crypto identity | Go together once the homeserver has logged the device out, as its keys are gone too. After an offline logout they stay: the next sign-in needs them to log the old device out, and replaces them | Go |
-  | Staged recovery passphrase, its marker and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup | Go |
+  | Staged recovery passphrase, its marker and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup, and the next sign-in tries it | Go, also those of earlier sign-ins |
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
-  | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**, as it is needed to read the messages again | Goes, on all the user's devices |
+  | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10) | Goes, on all the user's devices |
 
   "Deleted" has to be certain: the deletion screen reached its end, or Supabase says `user_not_found`. A sign-in that was only rejected (`WitlyAccountPresence.gone`) counts as a passing failure. The app lock's "forgot PIN" keeps the Witly sign-in too.
 - **Delete account.** Behind `WitlyAccountDeletionEnabled` (true in `target.yml` for this release candidate; off when the key is absent). One page: a warning that names what goes and what stays, then "Step 1 of 2" verify identity (the account's own sign-in method: Google/Apple/Microsoft OAuth in an ephemeral session, email or phone code, or password), then "Step 2 of 2" typing `DELETE`; the fresh credential is memory-only and `DELETE /account` is sent once with the server-issued challenge. An uncertain outcome is never retried and says so.
