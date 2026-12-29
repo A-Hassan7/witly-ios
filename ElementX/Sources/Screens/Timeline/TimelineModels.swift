@@ -175,6 +175,9 @@ struct TimelineViewState: BindableState {
 struct TimelineViewStateBindings {
     var isScrolledToBottom = true
     
+    // WITLY SEAM (ideas): written by the newest bubble, so that Witly's stickers don't cover its words.
+    var witlyNewestBubble: WitlyNewestBubble?
+    
     /// Whether the read marker (NEW banner) is currently visible in the timeline viewport.
     /// Used to hide the jump-to-unread button once the user has scrolled to the read marker.
     var isReadMarkerVisible = false

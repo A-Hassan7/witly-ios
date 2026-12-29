@@ -118,15 +118,19 @@ struct RoomScreen: View {
                         context.send(viewAction: .footerViewAction(action))
                     }
                     
+                    WitlyIdeasRoom(viewModel: witlySuggestionsViewModel) // WITLY SEAM (ideas)
+                    
                     // WITLY SEAM: moved from ComposerToolbar.swift so it no longer separates the
                     // suggestion carousel from the composer beneath it.
                     if !composerToolbar.context.viewState.isRoomEncrypted {
                         notEncryptedNotice
+                            .witlyIdeasEdge() // WITLY SEAM (ideas)
                     }
                     
                     // WITLY SEAM: the compact suggestion bar sits between the timeline and the
                     // standard composer, which remains Element's own and unmodified below.
                     WitlySuggestionsBarContainer(viewModel: witlySuggestionsViewModel)
+                        .witlyIdeasEdge() // WITLY SEAM (ideas)
                     
                     composer
                         .padding(.top, 8)
@@ -138,6 +142,11 @@ struct RoomScreen: View {
                                      !timelineContext.viewState.hideTimelineMedia)
                         .collapsedInPlace(isSelectionActive)
                 }
+            }
+            // WITLY SEAM (ideas): stickers that peek out from behind the bar, and fan out over the chat, bar and composer.
+            .overlayPreferenceValue(WitlyIdeasEdgeKey.self) { edge in
+                WitlyIdeaStickersContainer(viewModel: witlySuggestionsViewModel, timelineContext: timelineContext, composerContext: composerToolbar.context,
+                                           hasWarning: context.viewState.footerDetails != nil, edge: edge)
             }
             .navigationBarBackButtonHidden(isSelectionActive)
             .toolbarRole(RoomHeaderView.toolbarRole)

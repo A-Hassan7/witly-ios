@@ -222,6 +222,11 @@ private final nonisolated class RepliesURLProtocol: URLProtocol {
     
     override func startLoading() {
         guard let url = request.url else { return }
+        // Ideas are asked for beside every round, and have tests of their own.
+        guard !url.path().hasSuffix("/ideas") else {
+            client?.urlProtocol(self, didFailWithError: URLError(.cancelled))
+            return
+        }
         Self.requests.withLock { $0 += 1 }
         let isStream = url.path().contains("/ai/stream/")
         guard let response = HTTPURLResponse(url: url, statusCode: isStream ? 200 : 202, httpVersion: nil, headerFields: nil) else { return }
