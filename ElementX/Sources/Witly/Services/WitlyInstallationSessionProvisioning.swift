@@ -92,10 +92,8 @@ struct WitlyInstallationSessionProvisioning {
         return renewed
     }
     
-    // MARK: - Private
-    
     /// Best effort: a failure leaves an unused device behind but must not block signing in.
-    private static func logOut(_ credentials: WitlyInstallationMatrixCredentials) async {
+    static func logOut(_ credentials: WitlyInstallationMatrixCredentials) async {
         guard let url = URL(string: credentials.homeserverURL)?.appending(path: "_matrix/client/v3/logout") else {
             return
         }
@@ -106,13 +104,15 @@ struct WitlyInstallationSessionProvisioning {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("{}".utf8)
         
-        let response = try? await URLSession.shared.data(for: request).1 as? HTTPURLResponse
+        let response = try? await URLSession.witly.data(for: request).1 as? HTTPURLResponse
         if response?.statusCode == 200 {
             WitlyLog.info("Removed the replaced device \(credentials.deviceID)")
         } else {
             WitlyLog.error("Failed removing the replaced device \(credentials.deviceID)")
         }
     }
+    
+    // MARK: - Private
     
     private func issueSession(supabaseUserID: String) async throws -> WitlyInstallationMatrixCredentials {
         let secret = try credentialStore.secret(forSupabaseUserID: supabaseUserID)

@@ -42,7 +42,7 @@ nonisolated struct WitlyAIStreamError: Error, Sendable {
 nonisolated struct WitlyAIStreamClient: Sendable {
     private let urlSession: URLSession
     
-    init(urlSession: URLSession = .shared) {
+    init(urlSession: URLSession = .witly) {
         self.urlSession = urlSession
     }
     

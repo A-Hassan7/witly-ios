@@ -82,6 +82,7 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
         let appHooks = AppHooks()
         appHooks.setUp()
         WitlyAppHooks.install(into: appHooks) // WITLY SEAM
+        MainActor.assumeIsolated { _ = WitlySharedCache().clearOnce() } // WITLY SEAM (cache)
         
         // Override colours before we start building any UI components.
         // Xcode 27/Swift 6.4 no longer infers `init` as MainActor-isolated here (WITLY SEAM).
@@ -850,6 +851,7 @@ class AppCoordinator: AppCoordinatorProtocol, AuthenticationFlowCoordinatorDeleg
     private func logout(isSoft: Bool) {
         // Consumed first so a system-initiated logout can never inherit an explicit intent.
         let witlyIntent = witlyLogoutIntent.consume()
+        WitlySharedCache().clear() // WITLY SEAM (cache): every way of signing out comes through here
         
         guard let userSession else {
             fatalError("User session not setup")
