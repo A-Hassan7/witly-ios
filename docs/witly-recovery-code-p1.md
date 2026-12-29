@@ -57,4 +57,4 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
-- Confirm subsequent devices cannot generate or replace a code. Verifying iCloud sync and restoring historical chats on a second device are separate tests.
+- Confirm subsequent devices cannot generate or replace a code by themselves. Verifying iCloud sync and restoring historical chats on a second device are separate tests.

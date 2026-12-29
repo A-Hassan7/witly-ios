@@ -105,6 +105,28 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(await savedCode().confirmDevice() == .confirmed)
     }
     
+    /// Through a real `ClientProxy`, which connects the saving, so this uses the app's own Keychain service.
+    @Test
+    func theSignedInClientSavesTheKey() async throws {
+        let userID = "@\(UUID().uuidString.lowercased()):one.example.com"
+        let account = WitlyCanonicalAccount(userID: userID, homeserverURL: "https://one.example.com")
+        let store = WitlyRecoveryCodeStore()
+        defer { store.removeCode(for: account) }
+        
+        let client = ClientSDKMock(.init(homeserverURL: account.homeserverURL, userID: userID))
+        client.deviceIdReturnValue = "DEVICE"
+        client.encryptionReturnValue = makeEncryption()
+        let clientProxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                                appSettings: .volatile(), analyticsService: AnalyticsServiceMock(.init()))
+        
+        _ = await clientProxy.secureBackupController.confirmRecoveryKey("first-cod")
+        #expect(try store.loadCode(for: account) == nil)
+        _ = await clientProxy.secureBackupController.confirmRecoveryKey("first-code")
+        #expect(try store.loadCode(for: account)?.rawValue == "first-code")
+        _ = await clientProxy.secureBackupController.generateRecoveryKey(withPassphrase: nil)
+        #expect(try store.loadCode(for: account)?.rawValue == "changed-code")
+    }
+    
     // MARK: Showing
     
     @Test
