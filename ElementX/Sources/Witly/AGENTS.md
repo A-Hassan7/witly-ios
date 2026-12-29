@@ -232,7 +232,8 @@ There is no legacy migration. The first device's encryption recovery is describe
 
 ```bash
 xcodegen                              # regenerate ElementX.xcodeproj from project.yml/target.yml
-swift run tools ci unit-tests         # unit tests
+swift run tools ci unit-tests --skip-previews   # unit tests, as on pull requests
+swift run tools ci preview-tests                # picture tests alone (--record saves new reference pictures)
 ```
 
 **Witly Dev** is the same app against the dev server (`infrastructure/dev-server` in AGChat), with its own name, bundle ID and data, so it installs next to Witly. The phone has to be on Tailscale. Its settings are in `Components/Variants/WitlyDev/witly-dev.yml`, and its project isn't committed:
@@ -243,9 +244,13 @@ WITLY_TEAM_ID=<Apple team ID> xcodegen --spec witly-dev.yml && open WitlyDev.xco
 
 Pushes to the `witly-dev` branch build it in Xcode Cloud and send it to TestFlight, as its own app next to Witly. Merge a change into `witly-dev` to try it on the dev server, and into `witly` to release it to the normal app; never merge `witly-dev` into `witly`. `ci_scripts/ci_post_clone.sh` recognises the app by its bundle ID and writes this variant over `ElementX.xcodeproj`, because Xcode Cloud only builds the project its workflow names.
 
-Sign in with an email and password: Google and Apple sign-in are not set up in the dev Supabase project. Add users in its dashboard, because it only emails sign-up links to members of the Supabase organisation.
+Sign in with an email and password: Google and Apple sign-in are not set up in the dev Supabase project. New testers sign up in the app with an email and password; dev confirms the address by itself, so they need not be added in the dashboard.
 
 Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (bridge logins, platforms and platform index, inbox, account management and deletion, scoped logout and deleted-account detection, onboarding diagnostics). They use synthetic transports only: nothing talks to a real Supabase project or bridge, so they prove the app's handling, not live behaviour. View-level coverage uses the Element X pattern: `PreviewProvider` + `TestablePreview` previews are picked up by the Sourcery build phases into `PreviewTests/Sources/GeneratedPreviewTests.swift` and `AccessibilityTests/Sources/GeneratedAccessibilityTests.swift`.
+
+**Picture tests (`PreviewTests`) are not checked on pull requests yet.** They compare each preview with a saved picture, and here most of them fail: Element's saved pictures predate Witly's colours, Witly's own previews have no saved pictures, and many of those previews are captured while still loading. The tests stay in the repo and run on their own with the command above. To check them on pull requests again, make the previews settle, record and review the pictures, then remove `--skip-previews` from `.github/workflows/unit-tests.yml`.
+
+**Unit tests in Xcode Cloud** need a workflow with a Test action (scheme `UnitTests`, iOS 26.5 simulator); the scripts in `ci_scripts/` are ready for one. A test build uses the committed `ElementX.xcodeproj`, not the Witly Dev variant, because `WitlyConfigTests` expects the production addresses.
 
 These tests run in Debug, but TestFlight and App Store builds are Release, where the optimiser can break code that passes here (§6). After changing how `Knows/` loads, also run `WitlyKnowsSettingsRouteTests` with `-configuration Release ENABLE_TESTABILITY=YES`.
 

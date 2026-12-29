@@ -2,6 +2,12 @@
 
 source ci_common.sh
 
+# Tests use the committed project, as on GitHub. The variants below are for builds that are sent to TestFlight:
+# Witly Dev has other server addresses, which the unit tests don't expect.
+case "${CI_XCODEBUILD_ACTION:-}" in
+    build-for-testing|test-without-building) exit 0 ;;
+esac
+
 # Move to the project root
 cd ..
 

@@ -2,6 +2,11 @@
 
 source ci_common.sh
 
+# Everything below is for an archive. Xcode Cloud also runs this script after tests, which have no archive or dSYMs.
+if [ "${CI_XCODEBUILD_ACTION:-archive}" != "archive" ]; then
+    exit 0
+fi
+
 # Move to the project root
 cd ..
 
