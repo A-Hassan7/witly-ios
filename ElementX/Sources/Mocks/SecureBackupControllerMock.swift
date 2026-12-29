@@ -23,6 +23,7 @@ extension SecureBackupControllerMock {
         
         let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(configuration.keyBackupState)
         keyBackupState = .init(keyBackupStateSubject)
+        waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(()) // WITLY SEAM (own-devices)
         
         disableClosure = {
             recoveryStateSubject.send(.disabled)
