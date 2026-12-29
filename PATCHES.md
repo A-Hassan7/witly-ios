@@ -252,7 +252,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
 - `witly-dev.yml` and `Components/Variants/WitlyDev/`: a second app, "Witly Dev", for the dev server, following upstream's
   Nightly variant. `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
   every other build. Xcode Cloud builds it for TestFlight from the `witly-dev` branch: `ci_post_clone.sh` picks the variant by
-  `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`.
+  `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`. In a test action, `ci_post_clone.sh` and `ci_post_xcodebuild.sh`
+  stop early: tests use the committed project and have no archive.
 - `project.yml`: `ORGANIZATIONNAME` is `Witly`, so Xcode shows Witly as the project's organisation. The project, scheme, target
   and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
   name, so renaming them would add conflicts to every upstream merge. The licence header in `IDETemplateMacros.plist` is unchanged.
@@ -262,7 +263,8 @@ target's `sources` already includes the whole `Sources` folder recursively).
 **CI unit tests (`.github/workflows/unit-tests.yml`):** changes to Element's workflow. A `code-style` job runs SwiftLint and
 SwiftFormat on Linux first (`ci_scripts/lint_linux.sh`, a new file), so a style error is reported in about a minute instead of after
 waiting for a Mac and compiling. Pushes to `witly` also run the tests and save the compilation cache, which only `develop` did.
-Pull requests that only change Markdown are skipped. The Codecov uploads only run for `element-hq`, because without a token they
+Pull requests that only change Markdown are skipped. The tests run with `--skip-previews`, so picture tests aren't checked yet
+(why: `ElementX/Sources/Witly/AGENTS.md` §11). The Codecov uploads only run for `element-hq`, because without a token they
 fail an otherwise passing run.
 
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` and `ci_scripts/lint_linux.sh` install SwiftFormat 0.63.0 instead of Homebrew's latest, because
