@@ -57,6 +57,7 @@ struct WitlyFirstDeviceRecovery {
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
+        await makeMissingBackup()
         
         let coordinator = WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
             guard mayEnable else { throw WitlyRecoveryCodeStoreError.conflict }
@@ -75,8 +76,7 @@ struct WitlyFirstDeviceRecovery {
         }, recoverExisting: { passphrase in
             try await encryption.recover(recoveryKey: passphrase)
         }, areKeysCurrent: {
-            let masterKey = try? await encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey()
-            return await ownKeys.areCurrent(for: session, phone: .init(masterKey: masterKey, isBackupEnabled: encryption.backupState() == .enabled))
+            await ownKeys.areCurrent(for: session, masterKey: Self.masterKey(encryption, session))
         }, remote4SDefaultKeyProbe: stores.probe, passphraseStaging: stores.passphrases, codeStore: stores.codes, storagePending: stores.pending)
         
         let outcome = await coordinator.attemptBootstrap(for: account,
@@ -98,6 +98,21 @@ struct WitlyFirstDeviceRecovery {
             }
         }
         return isSettled
+    }
+    
+    /// The SDK tries it only once per start, so a lost connection leaves the account without one.
+    private func makeMissingBackup() async {
+        guard isUnfinished, encryption.verificationState() == .verified, encryption.backupState() == .unknown,
+              await stores.ownKeys.isBackupToBeMade(for: session, masterKey: Self.masterKey(encryption, session)) else { return }
+        do {
+            try await encryption.enableBackups()
+        } catch {
+            WitlyLog.error("Making the message backup failed: \(Self.kind(of: error))")
+        }
+    }
+    
+    private nonisolated static func masterKey(_ encryption: Encryption, _ session: Session) async -> String? {
+        try? await encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey()
     }
     
     /// Like the listener in `SecureBackupController`. The SDK itself never reports `.settingUp`.

@@ -8,10 +8,11 @@ The device may take a while to be verified. So before anything else, a device-on
 
 Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup, `enableRecovery` takes the backup for somebody else's and refuses. So each try first waits until the SDK is done with it (`waitForE2eeInitializationTasks`). A refusal comes before anything is written on the server, so the attempt marker and the warning of step 2 are then taken back, and the next try starts again. The log gets only the kind of an error.
 
-Two cases stay unfinished:
+Three cases stay unfinished:
 
 - The app is closed while the server makes that backup, before the SDK has stored its key. `enableRecovery` then refuses every time. Witly never deletes a backup by itself.
 - Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
+- A reset was begun on this phone and not finished. "Yes, reset now" deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity.
 
 1. First persist the Matrix session and confirm it can be read back for the same device. Confirm the SDK reports disabled recovery and Matrix returns a live, authenticated `M_NOT_FOUND` for the secret-storage default key. Every other response starts nothing. What a default key means after a cut-off attempt is in step 4. Then check the identity and backup, as described after step 5.
 2. Stage a random passphrase in device-only Keychain, claim a durable one-attempt marker, then set a durable storage-pending warning before calling the SDK's initial setup. Keep the marker even after success.
@@ -23,9 +24,9 @@ Two cases stay unfinished:
 
 | The homeserver has | Then |
 |---|---|
-| This phone's identity, and a message backup signed by this device (the SDK signs every new one) | Go on. This also holds after a reset on this phone |
-| This phone's identity and no backup | Go on only if the phone remembers none either, and backups weren't switched off (`m.key_backup`). The setup makes one |
-| Another identity, another device's backup, or an unclear answer | Set nothing up, or leave the warning and save no code |
+| This phone's identity, and a message backup signed by this device and by that identity (the SDK signs every new one with both, if the phone has the keys) | Go on |
+| This phone's identity and no backup, because the SDK lost the connection when it tried | Let the SDK make one first, unless the phone remembers one or backups were switched off (`m.key_backup`) |
+| Another identity, a backup without one of the two signatures, or an unclear answer | Set nothing up, or leave the warning and save no code |
 
 A few seconds stay open: another phone can still reset the identity between this check and the last request of the setup. The second check then only notices it.
 

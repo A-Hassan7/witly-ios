@@ -233,6 +233,27 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(try savedCode() == nil)
     }
     
+    /// It has deleted the backup and thrown the identity's keys away, but the homeserver still has the old identity.
+    @Test
+    func aResetThatWasNotFinishedOnThisPhoneStopsIt() async throws {
+        await signUp()
+        becomeVerified()
+        server.state.withLock { $0.isBackupSignedByIdentity = false }
+        #expect(await !recovery().attempt())
+        #expect(server.enableCalls == 0)
+        #expect(try savedCode() == nil)
+    }
+    
+    @Test
+    func aBackupThatTheSDKCouldNotMakeIsMadeFirst() async throws {
+        await signUp()
+        server.state.withLock { $0.isVerified = true }
+        #expect(await recovery().attempt())
+        #expect(server.state.withLock { $0.backup } == .enabled)
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == server.passphrase)
+    }
+    
     @Test(arguments: [(RecoveryError.BackupExistsOnServer, "a message backup exists already"),
                       (.SecretStorage(errorMessage: "invented-secret"), "secret storage"),
                       (.Client(source: .MatrixApi(kind: .unknown, code: "M_UNKNOWN", msg: "invented-secret", details: "invented-secret")),
@@ -361,6 +382,7 @@ final class WitlyFirstDeviceRecoveryTests {
             var isVerified = false
             var masterKey = "mine"
             var backupDevice: String? = "FIRST"
+            var isBackupSignedByIdentity = true
             var backup = BackupState.unknown
             /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
             var isBackupHeld = false
@@ -410,7 +432,7 @@ final class WitlyFirstDeviceRecoveryTests {
                 case "query":
                     (200, #"{"master_keys":{"\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}}}"#)
                 case "version" where $0.backup != .unknown && $0.backupDevice != nil:
-                    (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"}}}}"#)
+                    (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
                     (404, #"{"errcode":"M_NOT_FOUND"}"#)
                 }
@@ -443,6 +465,7 @@ final class WitlyFirstDeviceRecoveryTests {
                 }
                 return "export-key"
             }
+            encryption.enableBackupsClosure = { self.state.withLock { $0.backup = .enabled } }
             encryption.recoverRecoveryKeyClosure = { key in
                 try self.state.withLock {
                     $0.recoverCalls += 1

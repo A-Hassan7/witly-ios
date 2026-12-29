@@ -10,40 +10,36 @@ import MatrixRustSDK
 ///
 /// The SDK's states only say what this phone remembers. Another phone may have reset the identity or switched recovery off
 /// while this one was closed or offline. A missing default key doesn't show it: Tuwunel gives the same answer for one that was
-/// emptied as for one that never existed. A backup does, as the SDK signs every new one with the device that made it.
+/// emptied as for one that never existed. A backup does, as the SDK signs every new one with the device that made it, and with
+/// the identity if the phone has its keys. A reset that was begun on this phone and not finished has thrown those away.
 nonisolated struct WitlyOwnKeys: Sendable {
-    struct Phone {
-        /// The public part of the identity's master key. Nil if the phone knows none.
-        let masterKey: String?
-        let isBackupEnabled: Bool
-    }
-    
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         // The request carries the access token, so it only ever goes to the homeserver itself.
         try await URLSession.witly.data(for: $0, delegate: WitlyMatrix4SDefaultKeyRemoteProbe.RejectRedirects())
     }
     
     /// Also `false` when the homeserver doesn't say.
-    func areCurrent(for session: Session, phone: Phone) async -> Bool {
-        guard let masterKey = phone.masterKey else { return false }
-        async let identity = answer(session, "keys/query", body: ["device_keys": [session.userId: [String]()]])
+    /// - Parameter masterKey: The public part of the identity's master key, as this phone knows it.
+    func areCurrent(for session: Session, masterKey: String?) async -> Bool {
+        guard let masterKey else { return false }
+        async let isIdentityCurrent = isCurrent(masterKey, session)
         async let backup = answer(session, "room_keys/version")
         
-        guard case .content(let data) = await identity,
-              let identity = try? JSONDecoder().decode(Identity.self, from: data),
-              identity.masterKeys[session.userId].map({ Array($0.keys.values) }) == [masterKey] else { return false }
-        
-        switch await backup {
-        case .content(let data):
-            guard let signatures = try? JSONDecoder().decode(Backup.self, from: data).authData.signatures else { return false }
-            return signatures[session.userId]?["ed25519:\(session.deviceId)"] != nil
-        case .notFound:
-            // Then the SDK's set-up makes one, unless the phone remembers one that somebody deleted, or backups were switched off.
-            guard !phone.isBackupEnabled else { return false }
-            return await !isBackupSwitchedOff(session)
-        case nil:
-            return false
-        }
+        guard await isIdentityCurrent, case .content(let data) = await backup,
+              let signatures = try? JSONDecoder().decode(Backup.self, from: data).authData.signatures[session.userId] else { return false }
+        return signatures["ed25519:\(session.deviceId)"] != nil && signatures["ed25519:\(masterKey)"] != nil
+    }
+    
+    /// Whether the account has no message backup and nobody switched them off.
+    func isBackupToBeMade(for session: Session, masterKey: String?) async -> Bool {
+        guard let masterKey, case .notFound = await answer(session, "room_keys/version"), await isCurrent(masterKey, session) else { return false }
+        return await !isBackupSwitchedOff(session)
+    }
+    
+    private func isCurrent(_ masterKey: String, _ session: Session) async -> Bool {
+        guard case .content(let data) = await answer(session, "keys/query", body: ["device_keys": [session.userId: [String]()]]),
+              let identity = try? JSONDecoder().decode(Identity.self, from: data).masterKeys[session.userId] else { return false }
+        return Array(identity.keys.values) == [masterKey]
     }
     
     private func isBackupSwitchedOff(_ session: Session) async -> Bool {

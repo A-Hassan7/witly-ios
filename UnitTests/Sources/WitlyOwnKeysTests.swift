@@ -13,65 +13,84 @@ import Testing
 nonisolated struct WitlyOwnKeysTests {
     private static let user = "@ada:one.example.com"
     private static let notFound = (404, #"{"errcode":"M_NOT_FOUND","error":"Data not found."}"#)
-    private static let mine = backup(by: "FIRST")
+    private static let mine = backup(signedBy: ["FIRST", "mine"])
     
-    @Test(arguments: [true, false])
-    func theOwnIdentityWithABackupMadeByThisDeviceIsCurrent(isBackupEnabled: Bool) async {
-        #expect(await areCurrent(isBackupEnabled: isBackupEnabled, identity: Self.identity("mine"), backup: Self.mine))
+    @Test
+    func theOwnIdentityWithABackupMadeByThisDeviceIsCurrent() async {
+        #expect(await ownKeys(backup: Self.mine).areCurrent(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys(backup: Self.mine).isBackupToBeMade(for: Self.session, masterKey: "mine"))
     }
     
     enum Change: CaseIterable {
         case reset, resetWithoutABackupYet, resetAndThisPhoneMadeTheBackupAfterwards, anotherBackup, recoverySwitchedOff
+        /// The homeserver still has the old identity, and this phone made a backup without its keys, or with those of the new one.
+        case unfinishedResetOnThisPhone, unfinishedResetOnThisPhoneWithNewKeys
     }
     
-    @Test(arguments: Change.allCases, [true, false])
-    func whatAnotherPhoneChangedIsNoticed(change: Change, isBackupEnabled: Bool) async {
+    @Test(arguments: Change.allCases)
+    func whatChangedMeanwhileIsNoticed(change: Change) async {
         let backup = switch change {
-        case .reset, .anotherBackup: Self.backup(by: "SECOND")
+        case .reset: Self.backup(signedBy: ["SECOND", "other"])
+        case .anotherBackup: Self.backup(signedBy: ["SECOND", "mine"])
         case .resetAndThisPhoneMadeTheBackupAfterwards: Self.mine
+        case .unfinishedResetOnThisPhone: Self.backup(signedBy: ["FIRST"])
+        case .unfinishedResetOnThisPhoneWithNewKeys: Self.backup(signedBy: ["FIRST", "new"])
         case .resetWithoutABackupYet, .recoverySwitchedOff: Self.notFound
         }
-        let isIdentityMine = change == .anotherBackup || change == .recoverySwitchedOff
-        #expect(await !areCurrent(isBackupEnabled: isBackupEnabled, identity: Self.identity(isIdentityMine ? "mine" : "other"), backup: backup,
-                                  setting: (200, #"{"enabled":\#(change != .recoverySwitchedOff)}"#)))
+        let isReset = [.reset, .resetWithoutABackupYet, .resetAndThisPhoneMadeTheBackupAfterwards].contains(change)
+        let ownKeys = ownKeys(identity: Self.identity(isReset ? "other" : "mine"), backup: backup,
+                              setting: (200, #"{"enabled":\#(change != .recoverySwitchedOff)}"#))
+        #expect(await !ownKeys.areCurrent(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys.isBackupToBeMade(for: Self.session, masterKey: "mine"))
     }
     
     @Test(arguments: [notFound, (200, #"{"enabled":true}"#)])
-    func aBackupThatWasNeverMadeIsNoObstacle(setting: (Int, String)) async {
-        #expect(await areCurrent(isBackupEnabled: false, identity: Self.identity("mine"), backup: Self.notFound, setting: setting))
-        #expect(await !areCurrent(isBackupEnabled: true, identity: Self.identity("mine"), backup: Self.notFound, setting: setting),
-                "Somebody deleted the one that the phone remembers.")
+    func aBackupThatWasNeverMadeHasToBeMadeFirst(setting: (Int, String)) async {
+        #expect(await ownKeys(backup: Self.notFound, setting: setting).isBackupToBeMade(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys(backup: Self.notFound, setting: setting).areCurrent(for: Self.session, masterKey: "mine"))
     }
     
     @Test(arguments: [(0, ""), (200, ""), (200, "{}"), (404, "{}"), (404, #"{"errcode":"M_UNRECOGNIZED"}"#), (502, notFound.1)])
-    func anUnclearAnswerCountsAsNotCurrent(answer: (Int, String)) async {
-        #expect(await !areCurrent(isBackupEnabled: true, identity: answer, backup: Self.mine))
-        #expect(await !areCurrent(isBackupEnabled: true, identity: Self.identity("mine"), backup: answer))
-        #expect(await !areCurrent(isBackupEnabled: false, identity: Self.identity("mine"), backup: Self.notFound, setting: answer))
+    func anUnclearAnswerChangesNothing(answer: (Int, String)) async {
+        #expect(await !ownKeys(identity: answer, backup: Self.mine).areCurrent(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys(backup: answer).areCurrent(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys(identity: answer, backup: Self.notFound).isBackupToBeMade(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys(backup: answer).isBackupToBeMade(for: Self.session, masterKey: "mine"))
+        #expect(await !ownKeys(backup: Self.notFound, setting: answer).isBackupToBeMade(for: Self.session, masterKey: "mine"))
     }
     
     @Test
     func aPhoneWithoutAnIdentityAsksNothing() async {
-        #expect(await !areCurrent(masterKey: nil, isBackupEnabled: true, identity: Self.identity("mine"), backup: Self.mine))
+        let ownKeys = WitlyOwnKeys { _ in
+            Issue.record("Nothing has to be asked")
+            throw URLError(.unknown)
+        }
+        #expect(await !ownKeys.areCurrent(for: Self.session, masterKey: nil))
+        #expect(await !ownKeys.isBackupToBeMade(for: Self.session, masterKey: nil))
     }
     
     // MARK: - Private
+    
+    private static var session: Session {
+        Session(accessToken: "invented-token", refreshToken: nil, userId: user, deviceId: "FIRST",
+                homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+    }
     
     private static func identity(_ masterKey: String) -> (Int, String) {
         (200, #"{"device_keys":{},"master_keys":{"\#(user)":{"keys":{"ed25519:\#(masterKey)":"\#(masterKey)"},"usage":["master"]}}}"#)
     }
     
-    private static func backup(by deviceID: String) -> (Int, String) {
-        (200, #"{"version":"1","count":0,"auth_data":{"public_key":"x","signatures":{"\#(user)":{"ed25519:\#(deviceID)":"x","ed25519:mine":"x"}}}}"#)
+    private static func backup(signedBy keys: [String]) -> (Int, String) {
+        let signatures = keys.map { #""ed25519:\#($0)":"x""# }.joined(separator: ",")
+        return (200, #"{"version":"1","count":0,"auth_data":{"public_key":"x","signatures":{"\#(user)":{\#(signatures)}}}}"#)
     }
     
     /// Status 0 stands for a connection that broke off.
-    private func areCurrent(masterKey: String? = "mine", isBackupEnabled: Bool, identity: (Int, String), backup: (Int, String),
-                            setting: (Int, String) = (200, #"{"enabled":true}"#)) async -> Bool {
-        let ownKeys = WitlyOwnKeys { request in
+    private func ownKeys(identity: (Int, String) = Self.identity("mine"), backup: (Int, String),
+                         setting: (Int, String) = (200, #"{"enabled":true}"#)) -> WitlyOwnKeys {
+        WitlyOwnKeys { request in
             let url = try #require(request.url)
             #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer invented-token")
-            #expect(masterKey != nil)
             let (status, body) = switch url.path(percentEncoded: false) {
             case "/_matrix/client/v3/keys/query": identity
             case "/_matrix/client/v3/room_keys/version": backup
@@ -81,8 +100,5 @@ nonisolated struct WitlyOwnKeysTests {
             guard status != 0 else { throw URLError(.networkConnectionLost) }
             return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
         }
-        let session = Session(accessToken: "invented-token", refreshToken: nil, userId: Self.user, deviceId: "FIRST",
-                              homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
-        return await ownKeys.areCurrent(for: session, phone: .init(masterKey: masterKey, isBackupEnabled: isBackupEnabled))
     }
 }
