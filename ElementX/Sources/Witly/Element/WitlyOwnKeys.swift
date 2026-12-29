@@ -12,6 +12,8 @@ import MatrixRustSDK
 /// while this one was closed or offline. A missing default key doesn't show it: Tuwunel gives the same answer for one that was
 /// emptied as for one that never existed. A backup does, as the SDK signs every new one with the device that made it, and with
 /// the identity if the phone has its keys. A reset that was begun on this phone and not finished has thrown those away.
+///
+/// Only whether the homeserver lists these signatures is checked. They are not verified.
 nonisolated struct WitlyOwnKeys: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         // The request carries the access token, so it only ever goes to the homeserver itself.
@@ -125,7 +127,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
         let count: Int?
         let authData: AuthData
         
-        /// By the device and by the identity.
+        /// Whether signatures of the device and of the identity are listed. They are not verified.
         func isSigned(by masterKey: String, _ session: Session) -> Bool {
             let signatures = authData.signatures[session.userId] ?? [:]
             return signatures["ed25519:\(session.deviceId)"] != nil && signatures["ed25519:\(masterKey)"] != nil
