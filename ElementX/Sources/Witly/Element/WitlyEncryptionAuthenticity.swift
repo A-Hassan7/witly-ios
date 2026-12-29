@@ -60,7 +60,7 @@ extension EventBasedTimelineItemProtocol {
 }
 
 extension TimelineItemSendFailure.VerifiedUser {
-    /// The backend gives every account one read-only "Witly AI" device (`WITLYAI` plus 10 random characters).
+    /// The backend gives every account one read-only "Witly AI" device (`WitlyOwnDevices.isWitlyAIDevice`).
     /// Nothing ever verifies it, so a verified account can't send until it is accepted.
     ///
     /// Returns the devices to accept only when that device is the sole cause of the failure. Any other
@@ -70,7 +70,7 @@ extension TimelineItemSendFailure.VerifiedUser {
               devices.count == 1,
               let ownDevices = devices[ownUserID],
               ownDevices.count == 1,
-              ownDevices[0].wholeMatch(of: /WITLYAI[A-Z0-9]{10}/) != nil else {
+              WitlyOwnDevices.isWitlyAIDevice(ownDevices[0]) else {
             return nil
         }
         return devices
