@@ -1,0 +1,254 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
+import Testing
+
+/// A recovery key that was changed or typed is saved for the next sign-in, and Settings shows the saved code on any
+/// confirmed device. Invented codes in Keychain services of their own.
+@MainActor
+final class WitlyRecoveryCodeKeptTests {
+    private enum TestError: Error { case refused }
+    
+    private let account = WitlyCanonicalAccount(userID: "@user:one.example.com", homeserverURL: "https://one.example.com")
+    private let otherAccount = WitlyCanonicalAccount(userID: "@user:two.example.com", homeserverURL: "https://two.example.com")
+    private let codes = WitlyRecoveryCodeStore(service: "tests.\(UUID().uuidString)")
+    private let staged = WitlyRecoveryPassphraseStagingStore(service: "tests.\(UUID().uuidString)")
+    private let pending = WitlyRecoveryStoragePendingIndicatorStore(service: "tests.\(UUID().uuidString)")
+    
+    /// The key the account's recovery has now, and whether the homeserver can be asked.
+    private var currentKey = "first-code"
+    private var isOffline = false
+    
+    deinit {
+        for account in [account, otherAccount] {
+            codes.removeCode(for: account)
+            try? staged.clear(for: account, deviceID: "OLD")
+            pending.clearStoragePending(for: account.userID, deviceID: "DEVICE")
+        }
+    }
+    
+    // MARK: Saving
+    
+    @Test
+    func aChangedKeyReplacesTheSavedCode() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        try codes.saveCode(.init(rawValue: "other-code"), for: otherAccount)
+        try pending.markStoragePending(for: account.userID, deviceID: "DEVICE")
+        
+        let result = await makeController().generateRecoveryKey(withPassphrase: nil)
+        #expect(try result.get() == "changed-code")
+        #expect(try codes.loadCode(for: account)?.rawValue == "changed-code")
+        #expect(try codes.loadCode(for: otherAccount)?.rawValue == "other-code")
+        #expect(!pending.isStoragePending(for: account.userID, deviceID: "DEVICE"))
+        
+        // The next sign-in needs nothing typed.
+        #expect(await savedCode().confirmDevice() == .confirmed)
+    }
+    
+    @Test
+    func aChangedKeyIsAlsoSavedWhenUploadingTheMessageKeysFailed() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        let encryption = makeEncryption()
+        encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { [unowned self] _, _, listener in
+            listener.onUpdate(status: .roomKeyUploadError)
+            currentKey = "changed-code"
+            return "changed-code"
+        }
+        _ = await makeController(encryption).generateRecoveryKey(withPassphrase: nil)
+        #expect(try codes.loadCode(for: account)?.rawValue == "changed-code")
+    }
+    
+    @Test
+    func aChangeThatFailedKeepsTheSavedCode() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        let encryption = makeEncryption()
+        encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { _, _, _ in throw TestError.refused }
+        guard case .failure = await makeController(encryption).generateRecoveryKey(withPassphrase: nil) else {
+            Issue.record("it has to fail")
+            return
+        }
+        #expect(try codes.loadCode(for: account)?.rawValue == "first-code")
+    }
+    
+    @Test
+    func aTypedKeyThatWorksIsSaved() async throws {
+        currentKey = "typed-code"
+        // With an outdated code on the phone, and without any.
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        for _ in 0..<2 {
+            #expect(await savedCode().confirmDevice() != .confirmed)
+            guard case .success = await makeController().confirmRecoveryKey("typed-code") else {
+                Issue.record("it has to work")
+                return
+            }
+            #expect(try codes.loadCode(for: account)?.rawValue == "typed-code")
+            #expect(await savedCode().confirmDevice() == .confirmed)
+            codes.removeCode(for: account)
+        }
+    }
+    
+    @Test
+    func aTypingMistakeKeepsTheSavedCode() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        guard case .failure = await makeController().confirmRecoveryKey("first-cod") else {
+            Issue.record("it has to fail")
+            return
+        }
+        #expect(try codes.loadCode(for: account)?.rawValue == "first-code")
+        #expect(await savedCode().confirmDevice() == .confirmed)
+    }
+    
+    // MARK: Showing
+    
+    @Test
+    func aNewSignInShowsTheSavedCode() async throws {
+        // Nothing of the first set-up is left on this device but the code itself.
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        let reveal = makeReveal()
+        #expect(reveal.isOffered)
+        await reveal.refresh()
+        #expect(reveal.isOffered)
+        #expect(await reveal.codeToShow()?.rawValue == "first-code")
+    }
+    
+    @Test
+    func anOutdatedCodeIsNotOffered() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        currentKey = "changed-elsewhere"
+        let reveal = makeReveal()
+        #expect(await reveal.codeToShow() == nil)
+        await reveal.refresh()
+        #expect(!reveal.isOffered)
+        
+        // iCloud Keychain brings the new one.
+        try codes.replaceCode(with: .init(rawValue: "changed-elsewhere"), for: account)
+        await reveal.refresh()
+        #expect(reveal.isOffered)
+        #expect(await reveal.codeToShow()?.rawValue == "changed-elsewhere")
+    }
+    
+    @Test
+    func offlineTheRowStaysButShowsNoCode() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        isOffline = true
+        let reveal = makeReveal()
+        await reveal.refresh()
+        #expect(reveal.isOffered)
+        #expect(await reveal.codeToShow() == nil)
+    }
+    
+    @Test
+    func withoutACodeOfThisAccountThereIsNoRow() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: otherAccount)
+        let reveal = makeReveal()
+        await reveal.refresh()
+        #expect(!reveal.isOffered)
+        #expect(await reveal.codeToShow() == nil)
+    }
+    
+    @Test
+    func aKeptPassphraseThatWorksIsShown() async throws {
+        try codes.saveCode(.init(rawValue: "outdated-code"), for: account)
+        _ = try staged.stagePassphraseIfNeeded("first-code", for: account, deviceID: "OLD")
+        _ = try staged.claimAttemptedMarker(for: account, deviceID: "OLD")
+        #expect(await makeReveal().codeToShow()?.rawValue == "first-code")
+    }
+    
+    @Test(arguments: [(SessionVerificationState.unverified, SecureBackupRecoveryState.enabled, SecureBackupKeyBackupState.enabled),
+                      (.verified, .incomplete, .enabled), (.verified, .disabled, .enabled), (.verified, .enabled, .unknown)])
+    func onlyAConfirmedDeviceWithWorkingRecoveryShowsIt(verification: SessionVerificationState,
+                                                        recovery: SecureBackupRecoveryState,
+                                                        backup: SecureBackupKeyBackupState) async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        let reveal = makeReveal(verification: verification, recovery: recovery, backup: backup)
+        #expect(!reveal.isOffered)
+        #expect(await reveal.codeToShow() == nil)
+    }
+    
+    // MARK: The check
+    
+    /// Both keys and descriptions are the public test values of the Matrix Rust SDK (`secret_storage.rs`).
+    private nonisolated static let withPassphrase = """
+    {"algorithm":"m.secret_storage.v1.aes-hmac-sha2","iv":"gH2iNpiETFhApvW6/FFEJQ","mac":"9Lw12m5SKDipNghdQXKjgpfdj1/K7HFI2brO+UWAGoM",
+     "passphrase":{"algorithm":"m.pbkdf2","salt":"IuLnH7S85YtZmkkBJKwNUKxWF42g9O1H","iterations":10}}
+    """
+    private nonisolated static let withoutPassphrase = """
+    {"algorithm":"m.secret_storage.v1.aes-hmac-sha2","iv":"xv5b6/p3ExEw++wTyfSHEg==","mac":"ujBBbXahnTAMkmPUX2/0+VTfUh63pGyVRuBcDMgmJC8="}
+    """
+    private nonisolated static let passphrase = "It's a secret to everybody"
+    private nonisolated static let key = "EsTj 3yST y93F SLpB jJsz eAXc 2XzA ygD3 w69H fGaN TKBj jXEd"
+    
+    @Test(arguments: [(passphrase, withPassphrase, WitlyRecoveryCodeCheck.Result.works),
+                      (key, withoutPassphrase, .works),
+                      (key.replacingOccurrences(of: " ", with: ""), withoutPassphrase, .works),
+                      (passphrase + ".", withPassphrase, .outdated),
+                      (key, withPassphrase, .outdated),
+                      (passphrase, withoutPassphrase, .outdated),
+                      (String(key.dropLast()) + "e", withoutPassphrase, .outdated),
+                      (String(key.dropLast()), withoutPassphrase, .outdated),
+                      ("", withoutPassphrase, .outdated),
+                      (key, #"{"algorithm":"m.secret_storage.v1.aes-hmac-sha2"}"#, .unknown),
+                      (key, #"{"algorithm":"another"}"#, .unknown),
+                      (key, "{}", .unknown)])
+    func aCodeIsComparedWithTheKeysDescription(code: String, description: String, expected: WitlyRecoveryCodeCheck.Result) async {
+        let check = WitlyRecoveryCodeCheck { type in
+            switch type {
+            case "m.secret_storage.default_key": Data(#"{"key":"KEYID"}"#.utf8)
+            case "m.secret_storage.key.KEYID": Data(description.utf8)
+            default: nil
+            }
+        }
+        #expect(await check.check(.init(rawValue: code)) == expected)
+    }
+    
+    @Test
+    func withoutAnAnswerTheCheckSaysNothing() async {
+        #expect(await WitlyRecoveryCodeCheck { _ in nil }.check(.init(rawValue: Self.key)) == .unknown)
+        // Recovery that was turned off leaves an empty entry behind.
+        #expect(await WitlyRecoveryCodeCheck { _ in Data("{}".utf8) }.check(.init(rawValue: Self.key)) == .unknown)
+    }
+    
+    // MARK: - Private
+    
+    /// Stands for the homeserver: a change makes "changed-code" the key, and only the present key is accepted.
+    private func makeEncryption() -> EncryptionSDKMock {
+        let encryption = EncryptionSDKMock(.init())
+        encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { [unowned self] _, _, _ in
+            currentKey = "changed-code"
+            return "changed-code"
+        }
+        encryption.recoverAndFixBackupRecoveryKeyClosure = { [unowned self] key in
+            guard key == currentKey else { throw TestError.refused }
+        }
+        return encryption
+    }
+    
+    private func makeController(_ encryption: EncryptionSDKMock? = nil) -> SecureBackupController {
+        let keeper = WitlyRecoveryCodeKeeper(account: account, deviceID: "DEVICE", store: codes, pendingIndicator: pending)
+        return SecureBackupController(encryption: encryption ?? makeEncryption()) { await keeper.keep($0) }
+    }
+    
+    private func savedCode() -> WitlySavedRecoveryCode {
+        WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged) { [unowned self] in
+            $0.rawValue == currentKey
+        } check: { [unowned self] in
+            isOffline ? .unknown : $0.rawValue == currentKey ? .works : .outdated
+        }
+    }
+    
+    private func makeReveal(verification: SessionVerificationState = .verified,
+                            recovery: SecureBackupRecoveryState = .enabled,
+                            backup: SecureBackupKeyBackupState = .enabled) -> WitlyRecoveryCodeReveal {
+        let client = ClientProxyMock(.init())
+        client.verificationStatePublisher = CurrentValueSubject<SessionVerificationState, Never>(verification).asCurrentValuePublisher()
+        client.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: backup))
+        return WitlyRecoveryCodeReveal(client: client, savedCode: savedCode())
+    }
+}

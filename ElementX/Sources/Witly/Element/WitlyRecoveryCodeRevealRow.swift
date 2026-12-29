@@ -9,12 +9,18 @@ import SwiftUI
 /// A deliberate, device-authenticated reveal. This does not sync, generate, rotate or log a code.
 struct WitlyRecoveryCodeRevealRow: View {
     let client: ClientProxyProtocol
+    @State private var reveal: WitlyRecoveryCodeReveal
     @Environment(\.scenePhase) private var scenePhase
     @State private var revealedCode: WitlyRecoveryCode?
     @State private var revealFailed = false
     @State private var authInProgress = false
     @State private var request: Task<Void, Never>?
     @State private var expiry: Task<Void, Never>?
+    
+    init(client: ClientProxyProtocol) {
+        self.client = client
+        reveal = WitlyRecoveryCodeReveal(client: client, savedCode: WitlySavedRecoveryCode(clientProxy: client))
+    }
     
     var body: some View {
         content
@@ -47,13 +53,14 @@ struct WitlyRecoveryCodeRevealRow: View {
     
     @ViewBuilder
     private var content: some View {
-        if let account, let deviceID = client.deviceID, mayReveal(account, deviceID: deviceID) {
+        if reveal.isOffered {
             Button("Show Witly recovery code") {
                 request?.cancel()
-                request = Task { await authenticateAndReveal(account, deviceID: deviceID) }
+                request = Task { await authenticateAndReveal() }
             }
             .disabled(authInProgress)
             .accessibilityIdentifier("witlyShowRecoveryCode")
+            .task { await reveal.refresh() }
             
             if scenePhase == .active, let revealedCode {
                 VStack(alignment: .leading, spacing: 8) {
@@ -73,48 +80,18 @@ struct WitlyRecoveryCodeRevealRow: View {
         }
     }
     
-    private var account: WitlyCanonicalAccount? {
-        guard !client.userID.isEmpty, !client.homeserver.isEmpty else { return nil }
-        return WitlyCanonicalAccount(userID: client.userID, homeserverURL: client.homeserver)
-    }
-    
-    private func mayReveal(_ account: WitlyCanonicalAccount, deviceID: String) -> Bool {
-        guard client.verificationStatePublisher.value == .verified,
-              client.secureBackupController.recoveryState.value == .enabled,
-              client.secureBackupController.keyBackupState.value == .enabled,
-              !WitlyRecoveryStoragePendingIndicatorStore().isStoragePending(for: account.userID, deviceID: deviceID)
-        else { return false }
-        return (try? WitlyRecoveryPassphraseStagingStore().hasAttemptedMarker(for: account, deviceID: deviceID)) == true
-    }
-    
-    private func authenticateAndReveal(_ expectedAccount: WitlyCanonicalAccount, deviceID: String) async {
+    private func authenticateAndReveal() async {
         guard !authInProgress else { return }
         hideCode()
         revealFailed = false
         authInProgress = true
         defer { authInProgress = false }
         do {
-            let context = LAContext()
-            guard try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Show your Witly recovery code"),
+            // Fail closed on an offline request, an outdated code, or a changed session.
+            guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Show your Witly recovery code"),
                   !Task.isCancelled, scenePhase == .active,
-                  account?.canonicalKey == expectedAccount.canonicalKey, client.deviceID == deviceID,
-                  mayReveal(expectedAccount, deviceID: deviceID),
-                  let code = try WitlyRecoveryCodeStore().loadCode(for: expectedAccount),
-                  !code.rawValue.isEmpty,
-                  try code.rawValue == (WitlyRecoveryPassphraseStagingStore().stagedPassphrase(for: expectedAccount, deviceID: deviceID))
-            else {
-                if !Task.isCancelled {
-                    revealFailed = true
-                }
-                return
-            }
-            // Matching local copies are not proof the current homeserver key is unchanged.
-            // Fail closed on an offline request, a stale code, or a changed session.
-            guard let controller = client.secureBackupController as? SecureBackupController,
-                  await controller.canOpenWitlyRecovery(with: code),
-                  !Task.isCancelled, scenePhase == .active,
-                  account?.canonicalKey == expectedAccount.canonicalKey, client.deviceID == deviceID,
-                  mayReveal(expectedAccount, deviceID: deviceID)
+                  let code = await reveal.codeToShow(),
+                  !Task.isCancelled, scenePhase == .active
             else {
                 if !Task.isCancelled {
                     revealFailed = true

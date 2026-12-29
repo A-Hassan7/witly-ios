@@ -13,6 +13,7 @@ import Synchronization
 
 class SecureBackupController: SecureBackupControllerProtocol {
     private let encryption: Encryption
+    private let witlyKeepCode: ((String) async -> Void)? // WITLY SEAM (kept-code)
     
     private let recoveryStateSubject = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
     private let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.unknown)
@@ -33,8 +34,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
         keyBackupStateSubject.asCurrentValuePublisher()
     }
     
-    init(encryption: Encryption) {
+    init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil) {
         self.encryption = encryption
+        self.witlyKeepCode = witlyKeepCode
         
         backupStateListenerTaskHandle = encryption.backupStateListener(listener: SDKListener.onMainActor { [weak self] state in
             guard let self else { return }
@@ -79,23 +81,6 @@ class SecureBackupController: SecureBackupControllerProtocol {
             
             MXLog.info("Recovery state changed to: \(state), setting local state to \(recoveryStateSubject.value)")
         })
-    }
-    
-    /// Check that the saved Witly credential still opens the current Matrix secret store.
-    /// Only called following device-owner authentication on the already-verified first device.
-    /// This imports existing secrets locally; it never resets, repairs or enables backup.
-    func canOpenWitlyRecovery(with code: WitlyRecoveryCode) async -> Bool {
-        guard encryption.verificationState() == .verified, encryption.recoveryState() == .enabled,
-              encryption.backupState() == .enabled, !Task.isCancelled else { return false }
-        
-        do {
-            try await encryption.recover(recoveryKey: code.rawValue)
-            return !Task.isCancelled && encryption.verificationState() == .verified
-                && encryption.recoveryState() == .enabled && encryption.backupState() == .enabled
-        } catch {
-            // Do not expose the key or SDK error. The code may have been changed elsewhere.
-            return false
-        }
     }
     
     /// Confirms this device with a code that Witly saved for the account. Unlike `confirmRecoveryKey` it never replaces a
@@ -162,6 +147,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 }
             })
             
+            // WITLY SEAM (kept-code): from here on only this key works, also when uploading the messages' keys failed.
+            await witlyKeepCode?(recoveryKey)
+            
             return keyUploadErrored.withLock { $0 } ? .failure(.failedGeneratingRecoveryKey) : .success(recoveryKey)
         } catch {
             MXLog.error("Failed generating recovery key with error: \(error)")
@@ -174,6 +162,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         do {
             MXLog.info("Confirming recovery key")
             try await encryption.recoverAndFixBackup(recoveryKey: key)
+            await witlyKeepCode?(key) // WITLY SEAM (kept-code)
             return .success(())
         } catch {
             MXLog.info("Failed confirming recovery key with error: \(error)")
