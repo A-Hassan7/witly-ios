@@ -89,6 +89,7 @@ struct WitlyInstallationSessionProvisioning {
         // Issuing the first session brought the old device back. It can never be verified again, so leaving
         // it on the account makes the SDK refuse to send until the user accepts an unverified device.
         await endSession(credentials)
+        cryptoIdentityStore.remove(deviceID: credentials.deviceID)
         return renewed
     }
     

@@ -243,7 +243,8 @@ protocol ClientProxyProtocol: AnyObject {
     
     func deactivateAccount(password: String?, eraseData: Bool) async -> Result<Void, ClientProxyError>
     
-    func logout() async
+    /// Whether the homeserver confirmed it. // WITLY SEAM (sign-out)
+    func logout() async -> Bool
     
     func setPusher(with configuration: PusherConfiguration) async throws
     

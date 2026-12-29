@@ -41,6 +41,7 @@ final class WitlyCreationStore {
     @ObservationIgnored private var downloads: [WitlyCreation.ID: Task<URL, Error>] = [:]
     @ObservationIgnored private var images: [WitlyCreation.ID: UIImage] = [:]
     @ObservationIgnored private let service: WitlyCreationServiceProtocol
+    @ObservationIgnored private let files: WitlyCreationFiles
     @ObservationIgnored private let pollingInterval: (WitlyCreationKind) -> Duration
     
     /// The newest message of a chat, as far as it is open.
@@ -54,8 +55,10 @@ final class WitlyCreationStore {
     }
     
     init(service: WitlyCreationServiceProtocol,
+         files: WitlyCreationFiles = .shared,
          pollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval) {
         self.service = service
+        self.files = files
         self.pollingInterval = pollingInterval
     }
     
@@ -170,9 +173,11 @@ final class WitlyCreationStore {
         }
         guard let result = creation.result else { throw WitlyCreationProblem.expired }
         
-        let task = Task { [service] in
+        let round = files.round
+        let task = Task { [service, files] in
             let data = try await service.file(id: result.fileID)
-            return try await Self.store(data, name: "\(result.fileID).\(creation.kind.medium == .image ? "jpg" : "mp4")")
+            let file = try await Self.store(data, name: "\(result.fileID).\(creation.kind.medium == .image ? "jpg" : "mp4")", in: files.downloads)
+            return try files.keep(file, from: round)
         }
         downloads[creation.id] = task
         do {
@@ -304,8 +309,7 @@ final class WitlyCreationStore {
     }
     
     @concurrent
-    private nonisolated static func store(_ data: Data, name: String) async throws -> URL {
-        let folder = URL.temporaryDirectory.appending(component: "witly-creations")
+    private nonisolated static func store(_ data: Data, name: String, in folder: URL) async throws -> URL {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let url = folder.appending(component: name)
         try data.write(to: url, options: [.atomic, .completeFileProtection])

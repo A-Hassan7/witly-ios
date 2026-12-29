@@ -128,6 +128,7 @@
 "screen_witly_settings_profile_subtitle" = "Profile and status";
 "screen_witly_settings_section_app" = "App";
 "screen_witly_settings_section_help" = "Help";
+"screen_witly_signed_out_elsewhere" = "You were signed out from another device.";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";

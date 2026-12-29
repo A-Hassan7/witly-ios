@@ -196,10 +196,15 @@ struct WitlyScopedLogoutTests {
         let handler = WitlyExplicitLogoutHandler(signer: signer)
         
         #expect(await handler.completeLogout(intent: .system) == nil)
+        #expect(await handler.completeLogout(intent: .accountDeleted) == nil)
         #expect(signer.callCount == 0)
         
         #expect(await handler.completeLogout(intent: .explicitCustomerRequest) != nil)
         #expect(signer.callCount == 1)
+        
+        // The user asked for it on another device.
+        #expect(await handler.completeLogout(intent: .signInRefused) != nil)
+        #expect(signer.callCount == 2)
     }
     
     @Test
@@ -238,13 +243,13 @@ struct WitlyDeletedAccountPresenceTests {
     }
     
     @Test
-    func userNotFoundIsGoneAndClearsTheLocalSession() async {
+    func userNotFoundIsDeletedAndClearsTheLocalSession() async {
         let harness = Harness()
         harness.stub.respond(path: Self.userPath, status: 403, body: Data(#"{"error_code":"user_not_found"}"#.utf8))
         let session = harness.makeSession()
         await session.establish(from: harness.freshSession())
         
-        #expect(await session.accountPresence() == .gone)
+        #expect(await session.accountPresence() == .deleted)
         #expect(harness.persistence.load() == nil)
     }
     
@@ -297,29 +302,46 @@ struct WitlyDeletedAccountWatcherTests {
     }
     
     private final class Counter {
-        var value = 0
+        private(set) var intents = [WitlyLogoutIntent]()
+        var value: Int {
+            intents.count
+        }
+        
+        func add(_ intent: WitlyLogoutIntent) {
+            intents.append(intent)
+        }
     }
     
     @Test
     func signsOutOnceWhenTheAccountIsGone() async throws {
         let checker = ScriptedChecker([.gone])
         let signOuts = Counter()
-        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.value += 1 })
+        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.add($0) })
         
         watcher.homeserverBecameUnreachable()
         watcher.homeserverBecameUnreachable()
         try await waitUntil { signOuts.value > 0 }
         try await Task.sleep(for: .milliseconds(50))
         
-        #expect(signOuts.value == 1)
+        #expect(signOuts.intents == [.system], "a rejected sign-in doesn't prove that the account is deleted")
         #expect(await checker.checkCount == 1)
+    }
+    
+    @Test
+    func saysWhenTheAccountIsCertainlyDeleted() async throws {
+        let signOuts = Counter()
+        let watcher = WitlyDeletedAccountWatcher(checker: ScriptedChecker([.deleted]), sleep: { _ in }, onAccountGone: { signOuts.add($0) })
+        
+        watcher.homeserverBecameUnreachable()
+        try await waitUntil { signOuts.value > 0 }
+        #expect(signOuts.intents == [.accountDeleted])
     }
     
     @Test
     func keepsCheckingWhileTheAnswerIsUnclear() async throws {
         let checker = ScriptedChecker([.unknown, .present, .gone])
         let signOuts = Counter()
-        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.value += 1 })
+        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.add($0) })
         
         watcher.homeserverBecameUnreachable()
         try await waitUntil { signOuts.value > 0 }
@@ -331,7 +353,7 @@ struct WitlyDeletedAccountWatcherTests {
     func neverSignsOutWhileAccountIsPresent() async throws {
         let checker = ScriptedChecker([.present, .present])
         let signOuts = Counter()
-        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.value += 1 })
+        let watcher = WitlyDeletedAccountWatcher(checker: checker, sleep: { _ in }, onAccountGone: { signOuts.add($0) })
         
         watcher.homeserverBecameUnreachable()
         try await waitUntil { await checker.checkCount >= 2 }
@@ -346,7 +368,7 @@ struct WitlyDeletedAccountWatcherTests {
         let signOuts = Counter()
         let watcher = WitlyDeletedAccountWatcher(checker: checker,
                                                  sleep: { _ in try await Task.sleep(for: .seconds(60)) },
-                                                 onAccountGone: { signOuts.value += 1 })
+                                                 onAccountGone: { signOuts.add($0) })
         
         watcher.homeserverBecameUnreachable()
         watcher.homeserverRecovered()
@@ -364,6 +386,291 @@ struct WitlyDeletedAccountWatcherTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         Issue.record("Timed out waiting")
+    }
+}
+
+// MARK: - What stays on the phone
+
+/// Every store has a Keychain service of its own here, and every file a folder of its own.
+@MainActor
+final class WitlySignOutCleanupTests {
+    private let harness = Harness()
+    private let account = WitlyCanonicalAccount(userID: "@user:one.example.com", homeserverURL: "https://one.example.com")
+    private let otherAccount = WitlyCanonicalAccount(userID: "@user:two.example.com", homeserverURL: "https://two.example.com")
+    private let deviceID = "instleaving"
+    private let otherDeviceID = "instother"
+    private let otherUserID = "other-user"
+    private let code = "synthetic-recovery-code"
+    
+    private let directory = URL.temporaryDirectory.appending(component: UUID().uuidString)
+    private let files: WitlyCreationFiles
+    private let secrets = WitlyInstallationCredentialStore(keychainService: "tests.\(UUID().uuidString)")
+    private let identities = WitlyCryptoIdentityStore(keychainService: "tests.\(UUID().uuidString)")
+    private let staged = WitlyRecoveryPassphraseStagingStore(service: "tests.\(UUID().uuidString)")
+    private let pending = WitlyRecoveryStoragePendingIndicatorStore(service: "tests.\(UUID().uuidString)")
+    private let codes = WitlyRecoveryCodeStore(service: "tests.\(UUID().uuidString)")
+    private let defaultsName = "tests.\(UUID().uuidString)"
+    private let defaults: UserDefaults
+    
+    private var userID = ""
+    private var secret: WitlyInstallationSecret?
+    private var otherSecret: WitlyInstallationSecret?
+    
+    init() {
+        files = WitlyCreationFiles(directory: directory)
+        defaults = UserDefaults(suiteName: defaultsName)!
+    }
+    
+    deinit {
+        try? FileManager.default.removeItem(at: directory)
+        UserDefaults.standard.removePersistentDomain(forName: defaultsName)
+        for account in [account, otherAccount] {
+            codes.removeCode(for: account)
+        }
+    }
+    
+    // MARK: The three ways out
+    
+    @Test
+    func aLogoutKeepsOnlyTheRecoveryCode() async throws {
+        let cleanup = try await signedIn()
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        
+        let outcome = await cleanup.finish(departure(.explicitCustomerRequest))
+        
+        #expect(outcome.signOut?.serverRevocation == .revoked)
+        #expect(!outcome.wasSignedOutElsewhere)
+        try expectOnlyTheRecoveryCodeIsLeft()
+        try expectTheOtherAccountIsUntouched()
+    }
+    
+    @Test
+    func aDeletedAccountLeavesNothing() async throws {
+        let cleanup = try await signedIn()
+        // The deletion screen ends the sign-in first, and the homeserver is gone.
+        await harness.makeSession().clear()
+        
+        let outcome = await cleanup.finish(departure(.accountDeleted, isDeviceLoggedOut: false))
+        
+        #expect(outcome.signOut == nil)
+        #expect(harness.stub.requests(path: Harness.logoutPath).isEmpty)
+        try expectOnlyTheRecoveryCodeIsLeft(isLeft: false)
+        try expectTheOtherAccountIsUntouched()
+    }
+    
+    @Test(arguments: [WitlyLogoutIntent.system, .signInRefused])
+    func aSignOutFromAnotherDeviceIsLikeALogout(intent: WitlyLogoutIntent) async throws {
+        let cleanup = try await signedIn(isSignedOutElsewhere: true)
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        
+        // The homeserver no longer knows the device, so it doesn't confirm a logout.
+        let outcome = await cleanup.finish(departure(intent, isDeviceLoggedOut: false))
+        
+        #expect(outcome.wasSignedOutElsewhere)
+        try expectOnlyTheRecoveryCodeIsLeft()
+        try expectTheOtherAccountIsUntouched()
+    }
+    
+    // MARK: What has to stay
+    
+    @Test
+    func aPassingFailureKeepsTheSignInAndTheDevice() async throws {
+        let cleanup = try await signedIn()
+        
+        let outcome = await cleanup.finish(departure(.system, isDeviceLoggedOut: false))
+        
+        #expect(outcome.signOut == nil)
+        #expect(!outcome.wasSignedOutElsewhere)
+        #expect(harness.persistence.load() != nil)
+        #expect(try secrets.secret(forSupabaseUserID: userID) == secret)
+        #expect(identities.hasLostIdentity(deviceID: deviceID))
+        #expect(!hasFiles)
+    }
+    
+    @Test
+    func anOfflineLogoutKeepsWhatLogsTheOldDeviceOutLater() async throws {
+        let cleanup = try await signedIn()
+        harness.stub.respond(path: Harness.logoutPath, error: URLError(.notConnectedToInternet))
+        
+        let outcome = await cleanup.finish(departure(.explicitCustomerRequest, isDeviceLoggedOut: false))
+        
+        #expect(outcome.signOut?.isFullyConfirmed == false)
+        #expect(harness.persistence.load() == nil)
+        #expect(try secrets.secret(forSupabaseUserID: userID) == secret)
+        #expect(identities.hasLostIdentity(deviceID: deviceID))
+    }
+    
+    @Test
+    func aPassphraseWithoutAnotherCopyStaysUnlessTheAccountIsDeleted() async throws {
+        let cleanup = try await signedIn(savesCode: false)
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        
+        _ = await cleanup.finish(departure(.explicitCustomerRequest))
+        #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == code)
+        #expect(try staged.hasAttemptedMarker(for: account, deviceID: deviceID))
+        #expect(pending.isStoragePending(for: account.userID, deviceID: deviceID))
+        
+        _ = await cleanup.finish(departure(.accountDeleted))
+        #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil)
+        #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID))
+    }
+    
+    @Test
+    func aPassphraseThatDiffersFromTheSavedCodeStays() async throws {
+        let cleanup = try await signedIn(savesCode: false)
+        try codes.saveCode(.init(rawValue: "another-code"), for: account)
+        
+        _ = await cleanup.finish(departure(.system))
+        #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == code)
+    }
+    
+    @Test
+    func aPassphraseThatWasNeverUsedGoes() async throws {
+        let cleanup = try await signedIn(savesCode: false)
+        try staged.clear(for: account, deviceID: deviceID)
+        _ = try staged.stagePassphraseIfNeeded(code, for: account, deviceID: deviceID)
+        
+        _ = await cleanup.finish(departure(.system))
+        #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil)
+    }
+    
+    @Test
+    func keysThatAreStillThereKeepTheirDevice() async throws {
+        let cleanup = try await signedIn()
+        let directories = SessionDirectories()
+        try FileManager.default.createDirectory(at: directories.dataDirectory, withIntermediateDirectories: true)
+        try Data().write(to: directories.dataDirectory.appending(component: "matrix-sdk-crypto.sqlite3"))
+        defer { directories.delete() }
+        identities.save(.init(sessionDirectories: directories, passphrase: "test"), deviceID: deviceID)
+        
+        _ = await cleanup.finish(departure(.system))
+        #expect(identities.load(deviceID: deviceID) != nil)
+        #expect(try secrets.secret(forSupabaseUserID: userID) == secret)
+    }
+    
+    // MARK: Asking the server
+    
+    @Test
+    func onlyTheAnswerThatTheDeviceWasSignedOutCounts() async {
+        func isRefused(_ error: Error?) async -> Bool {
+            await WitlySignOutCleanup.isRefusedAsSignedOut {
+                if let error {
+                    throw error
+                }
+            }
+        }
+        #expect(await isRefused(AGChatAPIError(status: 403, detail: "", code: "device_signed_out")))
+        #expect(await !isRefused(nil))
+        #expect(await !isRefused(AGChatAPIError(status: 403, detail: "")))
+        #expect(await !isRefused(AGChatAPIError(status: 401, detail: "")))
+        #expect(await !isRefused(AGChatAPIError(status: 503, detail: "")))
+        #expect(await !isRefused(URLError(.notConnectedToInternet)))
+    }
+    
+    @Test
+    func aServerThatDoesNotAnswerIsNotWaitedFor() async {
+        let isRefused = await WitlySignOutCleanup.isRefusedAsSignedOut(timeout: .milliseconds(20)) {
+            try await Task.sleep(for: .seconds(60))
+        }
+        #expect(!isRefused)
+    }
+    
+    // MARK: Files
+    
+    @Test
+    func aFileThatArrivesAfterTheSignOutIsNotKept() throws {
+        let round = files.round
+        files.removeAll()
+        let late = try addFile(to: files.downloads)
+        #expect(throws: CancellationError.self) { try files.keep(late, from: round) }
+        #expect(!hasFiles)
+        
+        let current = try addFile(to: files.downloads)
+        #expect(try files.keep(current, from: files.round) == current)
+        #expect(hasFiles)
+    }
+    
+    @Test
+    func olderFilesAreRemovedOnce() throws {
+        let name = "tests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        
+        try addFile(to: files.downloads)
+        WitlySignOutCleanup.removeFilesOnce(files: files, defaults: defaults)
+        #expect(!hasFiles)
+        
+        try addFile(to: files.downloads)
+        WitlySignOutCleanup.removeFilesOnce(files: files, defaults: defaults)
+        #expect(hasFiles)
+    }
+    
+    // MARK: - Helpers
+    
+    /// Two accounts have used this phone. The files of the first one's chats are gone already, as after `UserSessionStore.logout`.
+    private func signedIn(savesCode: Bool = true, isSignedOutElsewhere: Bool = false) async throws -> WitlySignOutCleanup {
+        let session = harness.makeSession()
+        await session.establish(from: harness.freshSession())
+        userID = try #require(await session.userID)
+        secret = try secrets.secret(forSupabaseUserID: userID)
+        otherSecret = try secrets.secret(forSupabaseUserID: otherUserID)
+        
+        for (account, deviceID) in [(account, deviceID), (otherAccount, otherDeviceID)] {
+            identities.save(.init(sessionDirectories: SessionDirectories(), passphrase: "test"), deviceID: deviceID)
+            _ = try staged.stagePassphraseIfNeeded(code, for: account, deviceID: deviceID)
+            _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
+            try pending.markStoragePending(for: account.userID, deviceID: deviceID)
+            if savesCode {
+                try codes.saveCode(.init(rawValue: code), for: account)
+            }
+        }
+        try addFile(to: files.downloads)
+        try addFile(to: files.markedCopies)
+        
+        let cleanup = WitlySignOutCleanup(session: session, isSignedOutElsewhere: { isSignedOutElsewhere }, files: files,
+                                          installationSecrets: secrets, cryptoIdentities: identities, stagedPassphrases: staged,
+                                          pendingIndicator: pending, recoveryCodes: codes, defaults: defaults)
+        WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
+        await cleanup.sessionStarted()
+        return cleanup
+    }
+    
+    private func departure(_ intent: WitlyLogoutIntent, isDeviceLoggedOut: Bool = true) -> WitlySignOutCleanup.Departure {
+        .init(account: account, deviceID: deviceID, intent: intent, isDeviceLoggedOut: isDeviceLoggedOut)
+    }
+    
+    private func expectOnlyTheRecoveryCodeIsLeft(isLeft: Bool = true, sourceLocation: SourceLocation = #_sourceLocation) throws {
+        #expect(harness.persistence.load() == nil, sourceLocation: sourceLocation)
+        #expect(!hasFiles, sourceLocation: sourceLocation)
+        #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
+        #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
+        #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
+        #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)
+        #expect(try !staged.hasAttemptedMarker(for: account, deviceID: deviceID), sourceLocation: sourceLocation)
+        #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID), sourceLocation: sourceLocation)
+        #expect(try codes.loadCode(for: account) == (isLeft ? .init(rawValue: code) : nil), sourceLocation: sourceLocation)
+    }
+    
+    private func expectTheOtherAccountIsUntouched(sourceLocation: SourceLocation = #_sourceLocation) throws {
+        #expect(try secrets.secret(forSupabaseUserID: otherUserID) == otherSecret, sourceLocation: sourceLocation)
+        #expect(identities.hasLostIdentity(deviceID: otherDeviceID), sourceLocation: sourceLocation)
+        #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
+        #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)
+        #expect(try codes.loadCode(for: otherAccount) == .init(rawValue: code), sourceLocation: sourceLocation)
+    }
+    
+    private var hasFiles: Bool {
+        [files.downloads, files.markedCopies].contains {
+            (try? FileManager.default.contentsOfDirectory(atPath: $0.path(percentEncoded: false)).isEmpty) == false
+        }
+    }
+    
+    @discardableResult
+    private func addFile(to folder: URL) throws -> URL {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appending(component: "\(UUID().uuidString).jpg")
+        try Data("synthetic".utf8).write(to: file)
+        return file
     }
 }
 

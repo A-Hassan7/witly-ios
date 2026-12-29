@@ -81,6 +81,7 @@ struct WitlyInstallationSessionProvisioningTests {
         let second = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
         #expect(second.deviceID != first.deviceID)
         #expect(endedDeviceIDs == [first.deviceID])
+        #expect(!cryptoIdentityStore.hasLostIdentity(deviceID: first.deviceID), "nothing is left of the old device")
         
         // The new device is then kept.
         let secondDirectories = try createCryptoStore(deviceID: second.deviceID)

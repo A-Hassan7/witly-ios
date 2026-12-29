@@ -267,6 +267,25 @@ struct WitlyCreationTests {
     }
     
     @Test
+    func aSignOutRemovesTheFiles() async throws {
+        let directory = URL.temporaryDirectory.appending(component: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let files = WitlyCreationFiles(directory: directory)
+        var image = WitlyCreation(id: "1", kind: .image, status: .done, createdAt: .now)
+        image.result = .init(fileID: "file", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(3600))
+        let store = WitlyCreationStore(service: FakeCreationService(file: jpeg(width: 400, height: 400), made: [image]), files: files)
+        
+        let file = try await store.file(for: image)
+        let copy = try await WitlyCreationMedia.markedCopy(of: file, kind: .image, label: "Made with AI", files: files)
+        #expect(FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+        #expect(FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)))
+        
+        files.removeAll()
+        #expect(!FileManager.default.fileExists(atPath: file.path(percentEncoded: false)))
+        #expect(!FileManager.default.fileExists(atPath: copy.path(percentEncoded: false)))
+    }
+    
+    @Test
     func aMemeIsLookedAtAsOftenAsAnImage() async throws {
         let meme = WitlyCreation(id: "1", kind: .meme, status: .running, createdAt: .now)
         let store = WitlyCreationStore(service: FakeCreationService(made: [meme])) { $0 == .image ? .milliseconds(5) : .seconds(600) }

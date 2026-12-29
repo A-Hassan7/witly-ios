@@ -8,6 +8,9 @@ import Foundation
 /// Whether the Witly (Supabase) account behind this session still exists.
 nonisolated enum WitlyAccountPresence: Equatable, Sendable {
     case present
+    /// Supabase says that the user doesn't exist.
+    case deleted
+    /// The sign-in was rejected and removed. The account is most likely deleted, but that isn't certain.
     case gone
     /// Offline or a server error: nothing is concluded from it.
     case unknown
@@ -18,7 +21,7 @@ nonisolated protocol WitlyAccountPresenceChecking: Sendable {
 }
 
 extension WitlySession: WitlyAccountPresenceChecking {
-    /// `gone` only when Supabase says the user no longer exists, or the session was already rejected and removed.
+    /// Anything but `present` and `unknown` signs the user out.
     func accountPresence() async -> WitlyAccountPresence {
         guard isAuthenticated else { return .gone }
         do {
@@ -27,7 +30,7 @@ extension WitlySession: WitlyAccountPresenceChecking {
         } catch let error as SupabaseAuthError {
             if error.errorCode == "user_not_found" {
                 clear()
-                return .gone
+                return .deleted
             }
             return isAuthenticated ? .unknown : .gone
         } catch {
@@ -43,7 +46,7 @@ final class WitlyDeletedAccountWatcher {
     private let checker: any WitlyAccountPresenceChecking
     private let delays: [Duration]
     private let sleep: @Sendable (Duration) async throws -> Void
-    private let onAccountGone: @MainActor () -> Void
+    private let onAccountGone: @MainActor (WitlyLogoutIntent) -> Void
     private var task: Task<Void, Never>?
     
     init(checker: any WitlyAccountPresenceChecking = WitlySession(),
@@ -51,7 +54,7 @@ final class WitlyDeletedAccountWatcher {
          sleep: @escaping @Sendable (Duration) async throws -> Void = {
              try await Task.sleep(for: $0)
          },
-         onAccountGone: @escaping @MainActor () -> Void) {
+         onAccountGone: @escaping @MainActor (WitlyLogoutIntent) -> Void) {
         self.checker = checker
         self.delays = delays
         self.sleep = sleep
@@ -71,11 +74,12 @@ final class WitlyDeletedAccountWatcher {
                     return
                 }
                 guard !Task.isCancelled else { return }
-                if await checker.accountPresence() == .gone {
+                let presence = await checker.accountPresence()
+                if [.deleted, .gone].contains(presence) {
                     guard !Task.isCancelled else { return }
                     WitlyLog.warning("The Witly account no longer exists; signing out")
                     task = nil
-                    onAccountGone()
+                    onAccountGone(presence == .deleted ? .accountDeleted : .system)
                     return
                 }
                 attempt += 1

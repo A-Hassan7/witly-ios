@@ -86,6 +86,17 @@ final class WitlyRecoveryCodeStore: WitlyRecoveryCodeStoring, @unchecked Sendabl
         }
     }
     
+    /// Only for an account that was deleted: the code opens nothing then. It syncs, so this removes it from the user's
+    /// other devices too, and at a logout it is still needed to read the messages again.
+    func removeCode(for account: WitlyCanonicalAccount) {
+        var query = query(for: account)
+        query[kSecAttrSynchronizable as String] = true
+        let status = SecItemDelete(query as CFDictionary)
+        if status != errSecSuccess, status != errSecItemNotFound {
+            WitlyLog.error("Failed removing the recovery code of a deleted account")
+        }
+    }
+    
     // MARK: - Private
     
     private func loadStoredCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? {

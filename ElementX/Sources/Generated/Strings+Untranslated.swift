@@ -1152,6 +1152,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlySettingsSectionApp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_settings_section_app") }
   /// Help
   internal static var screenWitlySettingsSectionHelp: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_settings_section_help") }
+  /// You were signed out from another device.
+  internal static var screenWitlySignedOutElsewhere: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_signed_out_elsewhere") }
   /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
   internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_slack_browser_required_message") }
   /// Slack needs a sign-in step Witly can't do yet
