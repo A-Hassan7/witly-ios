@@ -11,8 +11,8 @@ Once the device is verified, the SDK makes a message backup by itself. Until it 
 Three cases stay unfinished:
 
 - The app is closed while the server makes that backup, before the SDK has stored its key. `enableRecovery` then refuses every time. Witly never deletes a backup by itself.
-- Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
-- A reset was begun on this phone and not finished. "Yes, reset now" deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity.
+- Another phone reset the identity or switched recovery off before the set-up was done (see after step 5).
+- A reset was begun on this phone and not finished. Element's reset deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity. The app no longer offers that reset (`WitlyIdentityReset`), but an earlier build may have begun one.
 
 1. First persist the Matrix session and confirm it can be read back for the same device. Confirm the SDK reports disabled recovery and Matrix returns a live, authenticated `M_NOT_FOUND` for the secret-storage default key. Every other response starts nothing. What a default key means after a cut-off attempt is in step 4. Then check the identity and backup, as described after step 5.
 2. Stage a random passphrase in device-only Keychain, claim a durable one-attempt marker, then set a durable storage-pending warning before calling the SDK's initial setup. Keep the marker even after success.
@@ -73,7 +73,8 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 ## Checks before shipping
 
 - Build the complete app with Xcode and exercise the fresh-account first-device path. Check whether SDK verification/backup states settle in time and whether the banner clears only when storage is confirmed.
-- Reset the identity on a second phone while the first one's set-up is unfinished and its app is closed. Open the first one again: it sets nothing up, and the server still has no default key.
+- While the first phone's set-up is unfinished and its app is closed, do on the server what a reset on another phone does first: delete the backup, empty the default key, and make a backup signed by another session. Open the app again: it sets nothing up, and the server still has no default key.
+- Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?".
 - Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A launch may set recovery up only on the first device, and only while the homeserver has no default key and still uses this phone's identity and backup: with a new recovery credential if the set-up never started, with the staged one if it was cut off.
 - Sign up with the homeserver's answers delayed, so that verification takes longer than 3 seconds: the recovery code exists afterwards, without a restart and after a force-quit in between. Repeat it several times: the set-up and the SDK's own backup start at the same moment.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
