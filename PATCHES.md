@@ -259,12 +259,13 @@ target's `sources` already includes the whole `Sources` folder recursively).
   and module are still called `ElementX`: Xcode Cloud finds the app by project and scheme name, and the tests import the module by
   name, so renaming them would add conflicts to every upstream merge. The licence header in `IDETemplateMacros.plist` is unchanged.
 - `ElementX/SupportingFiles/target.yml`: a second scheme, `Witly`, is the `ElementX` scheme under our own name, so Xcode's scheme menu
-  offers Witly. Keep both: Xcode Cloud's workflows use `ElementX`.
+  offers Witly. Keep both: Xcode Cloud's TestFlight workflows use `ElementX`.
 
 **CI unit tests (`.github/workflows/unit-tests.yml`):** changes to Element's workflow. A `code-style` job runs SwiftLint and
 SwiftFormat on Linux first (`ci_scripts/lint_linux.sh`, a new file), so a style error is reported in about a minute instead of after
 waiting for a Mac and compiling. Pushes to `witly` also run the tests and save the compilation cache, which only `develop` did.
-Pull requests that only change Markdown are skipped. The tests run with `--skip-previews`, so picture tests aren't checked yet
+Pull requests that only change Markdown are skipped, and the others only get `code-style`: an `if` on the `tests` job skips it, because
+Xcode Cloud runs the unit tests on pull requests into `witly-dev`. The job still runs on pushes and by hand. The tests run with `--skip-previews`, so picture tests aren't checked yet
 (why: `ElementX/Sources/Witly/AGENTS.md` §11). The Codecov uploads only run for `element-hq`, because without a token they
 fail an otherwise passing run.
 
