@@ -21,13 +21,17 @@ struct WitlyAccountDeletionScreen: View {
     private var isGuidedStep: Bool {
         switch context.viewState.step {
         case .explain, .reauthenticate, .confirm: true
-        case .deleting, .deleted, .unavailable, .outcomeUnknown, .deletionPending: false
+        case .checking, .deleting, .deleted, .unavailable, .outcomeUnknown, .deletionPending: false
         }
     }
     
     var body: some View {
         Group {
-            if isGuidedStep {
+            if context.viewState.step == .checking {
+                ProgressView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.compound.bgSubtleSecondaryLevel0)
+            } else if isGuidedStep {
                 guidedLayout
             } else {
                 stepForm
@@ -47,7 +51,7 @@ struct WitlyAccountDeletionScreen: View {
             case .unavailable: unavailableSection
             case .outcomeUnknown: outcomeUnknownSection
             case .deletionPending: deletionPendingSection
-            case .explain, .reauthenticate, .confirm: EmptyView()
+            case .checking, .explain, .reauthenticate, .confirm: EmptyView()
             }
             
             if let message = context.viewState.failure?.message {
@@ -417,11 +421,13 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
     }
     
     static let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
-                                                               deletionService: PreviewDeletionService())
+                                                               deletionService: PreviewDeletionService(),
+                                                               acceptedDeletion: .init(userID: "", defaults: nil))
     
     static let confirmViewModel = {
         let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
-                                                            deletionService: PreviewDeletionService())
+                                                            deletionService: PreviewDeletionService(),
+                                                            acceptedDeletion: .init(userID: "", defaults: nil))
         viewModel.state.step = .confirm
         viewModel.state.bindings.confirmation =
             WitlyAccountDeletionScreenViewState.confirmationPhrase
@@ -435,7 +441,8 @@ struct WitlyAccountDeletionScreen_Previews: PreviewProvider {
     
     static func viewModel(at step: WitlyAccountDeletionStep) -> WitlyAccountDeletionScreenViewModel {
         let viewModel = WitlyAccountDeletionScreenViewModel(accountService: PreviewAccountService(),
-                                                            deletionService: PreviewDeletionService())
+                                                            deletionService: PreviewDeletionService(),
+                                                            acceptedDeletion: .init(userID: "", defaults: nil))
         viewModel.state.step = step
         return viewModel
     }

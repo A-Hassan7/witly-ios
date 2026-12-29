@@ -21,12 +21,8 @@ struct WitlyPanelSuggestionsView: View {
         viewModel.assistant.credits
     }
     
-    private var isOutOfCredits: Bool {
-        viewModel.state.phase == .outOfCredits || credits.isUsedUp
-    }
-    
     private var fieldDisabledReason: String? {
-        guard isOutOfCredits else { return nil }
+        guard credits.isUsedUp else { return nil }
         return credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsField($0) } ?? UntranslatedL10n.screenWitlyAskFieldUnavailable
     }
     
@@ -83,10 +79,8 @@ struct WitlyPanelSuggestionsView: View {
     @ViewBuilder
     private var suggestionsSection: some View {
         switch viewModel.state.phase {
-        case .idle where credits.isUsedUp, .outOfCredits:
-            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreditsUsedUpTitle,
-                            message: credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsUsedUpMessage($0) },
-                            actionTitle: UntranslatedL10n.screenWitlyCreditsAction, action: viewModel.openCredits)
+        case .outOfCredits:
+            WitlyCreditsUsedUpCard(credits: credits, action: viewModel.openCredits)
         case .idle where viewModel.state.replyTo != nil:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlySuggestionsEmptyTitle, message: UntranslatedL10n.screenWitlySuggestionsReplyEmptyMessage,
                             actionTitle: UntranslatedL10n.screenWitlySuggestionsReplyAction, action: viewModel.regenerate)

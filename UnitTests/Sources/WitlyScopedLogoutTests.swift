@@ -409,6 +409,8 @@ final class WitlySignOutCleanupTests {
     private let staged = WitlyRecoveryPassphraseStagingStore(service: "tests.\(UUID().uuidString)")
     private let pending = WitlyRecoveryStoragePendingIndicatorStore(service: "tests.\(UUID().uuidString)")
     private let codes = WitlyRecoveryCodeStore(service: "tests.\(UUID().uuidString)")
+    private let defaultsName = "tests.\(UUID().uuidString)"
+    private let defaults: UserDefaults
     
     private var userID = ""
     private var secret: WitlyInstallationSecret?
@@ -416,10 +418,12 @@ final class WitlySignOutCleanupTests {
     
     init() {
         files = WitlyCreationFiles(directory: directory)
+        defaults = UserDefaults(suiteName: defaultsName)!
     }
     
     deinit {
         try? FileManager.default.removeItem(at: directory)
+        UserDefaults.standard.removePersistentDomain(forName: defaultsName)
         for account in [account, otherAccount] {
             codes.removeCode(for: account)
         }
@@ -625,7 +629,8 @@ final class WitlySignOutCleanupTests {
         
         let cleanup = WitlySignOutCleanup(session: session, isSignedOutElsewhere: { isSignedOutElsewhere }, files: files,
                                           installationSecrets: secrets, cryptoIdentities: identities, stagedPassphrases: staged,
-                                          pendingIndicator: pending, recoveryCodes: codes)
+                                          pendingIndicator: pending, recoveryCodes: codes, defaults: defaults)
+        WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -637,6 +642,7 @@ final class WitlySignOutCleanupTests {
     private func expectOnlyTheRecoveryCodeIsLeft(isLeft: Bool = true, sourceLocation: SourceLocation = #_sourceLocation) throws {
         #expect(harness.persistence.load() == nil, sourceLocation: sourceLocation)
         #expect(!hasFiles, sourceLocation: sourceLocation)
+        #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
         #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
         #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)

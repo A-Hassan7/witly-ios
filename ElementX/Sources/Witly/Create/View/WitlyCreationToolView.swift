@@ -16,7 +16,7 @@ struct WitlyCreationToolView: View {
     }
     
     @Bindable var draft: WitlyCreationDraft
-    let store: WitlyCreationStore
+    let assistant: WitlyAssistant
     let style: Style
     /// Shows a ✕ to put it away, where it isn't on a screen of its own.
     var onClose: (() -> Void)?
@@ -26,6 +26,10 @@ struct WitlyCreationToolView: View {
     @State private var isEditingPrompt = false
     @FocusState private var isPromptFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    private var store: WitlyCreationStore {
+        assistant.creations
+    }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -51,12 +55,10 @@ struct WitlyCreationToolView: View {
             if style == .sheet {
                 settings
             }
-            if let problem = draft.problem {
-                problemCard(problem)
-            }
+            WitlyCreationProblemCard(draft: draft, assistant: assistant)
             VStack(spacing: 10) {
                 WitlyPrimaryButton(title: makeTitle, isBusy: draft.isStarting, action: make)
-                    .disabled(!draft.canMake)
+                    .disabled(!draft.canMake || assistant.credits.isUsedUp)
                 WitlyPhotoUseLine()
             }
         }
@@ -249,11 +251,6 @@ struct WitlyCreationToolView: View {
             .layoutPriority(1)
     }
     
-    private func problemCard(_ problem: WitlyCreationProblem) -> some View {
-        // The Make button below is the way to try again.
-        WitlyNoticeCard(title: problem.title, message: problem.message)
-    }
-    
     private var makeTitle: String {
         draft.kind == .image ? UntranslatedL10n.screenWitlyCreateMakeImage : UntranslatedL10n.screenWitlyCreateMakeVideo
     }
@@ -273,6 +270,40 @@ struct WitlyCreationToolView: View {
         case "1:1": UntranslatedL10n.screenWitlyCreateShapeSquare
         case .some(let ratio): ratio
         }
+    }
+}
+
+/// Why nothing can be made now. The Make button below it is the way to try again.
+struct WitlyCreationProblemCard: View {
+    let draft: WitlyCreationDraft
+    let assistant: WitlyAssistant
+    
+    var body: some View {
+        Group {
+            if assistant.credits.isUsedUp {
+                WitlyCreditsUsedUpCard(credits: assistant.credits, action: showCredits)
+            } else if draft.problem == .outOfCredits {
+                WitlyNoticeCard(title: WitlyCreationProblem.outOfCredits.title, message: outOfCreditsMessage,
+                                actionTitle: UntranslatedL10n.screenWitlyCreditsAction, action: showCredits)
+            } else if let problem = draft.problem {
+                WitlyNoticeCard(title: problem.title, message: problem.message)
+            }
+        }
+        .onChange(of: draft.problem) {
+            // Another kind may still be affordable, so this isn't a refusal of everything.
+            guard draft.problem == .outOfCredits else { return }
+            Task { await assistant.credits.refresh() }
+        }
+    }
+    
+    private var outOfCreditsMessage: String {
+        let message = WitlyCreationProblem.outOfCredits.message(for: draft.kind)
+        guard let date = assistant.credits.resetDateText else { return message }
+        return "\(message) \(UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage(date))"
+    }
+    
+    private func showCredits() {
+        assistant.actions.send(.showCredits)
     }
 }
 
@@ -315,7 +346,7 @@ struct WitlyCreateScreen: View {
                     }
                 }
                 WitlyFormScrollView {
-                    WitlyCreationToolView(draft: draft, store: assistant.creations, style: .sheet) { creation in
+                    WitlyCreationToolView(draft: draft, assistant: assistant, style: .sheet) { creation in
                         onMade(creation)
                         dismiss()
                     }
@@ -364,7 +395,7 @@ struct WitlyCreationToolView_Previews: PreviewProvider, TestablePreview {
                           draft: .init(scope: .inbox, kind: .video, prompt: "They laugh and wave at the camera", photos: [.preview(.systemTeal)]))
             .previewDisplayName("Video")
         WitlyCreationToolView(draft: .init(scope: .inbox, prompt: "Two friends as astronauts on the moon, Earth in the sky behind them"),
-                              store: assistant.creations, style: .conversation, onClose: { }) { _ in }
+                              assistant: assistant, style: .conversation, onClose: { }) { _ in }
             .padding(16)
             .previewLayout(.sizeThatFits)
             .previewDisplayName("In a conversation")

@@ -204,6 +204,12 @@ extension WitlyCreationProblem {
         }
     }
     
+    /// What to say about a creation of this kind.
+    func message(for kind: WitlyCreationKind) -> String {
+        // Nothing costs less than an image.
+        self == .outOfCredits && kind != .video ? UntranslatedL10n.screenWitlyCreateOutOfCreditsMessageImage : message
+    }
+    
     var message: String {
         switch self {
         case .refused(.underAge): UntranslatedL10n.screenWitlyCreateRefusedUnderAge

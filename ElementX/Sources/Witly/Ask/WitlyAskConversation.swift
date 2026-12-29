@@ -312,7 +312,7 @@ final class WitlyAskConversation {
         }
         Task { [credits] in
             if error == .outOfCredits {
-                await credits.requestWasRefused()
+                credits.requestWasRefused()
             } else {
                 await credits.refresh()
             }

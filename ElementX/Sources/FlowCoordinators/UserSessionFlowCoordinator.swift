@@ -55,6 +55,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
+    private let witlyAcceptedDeletion: WitlyAcceptedDeletion
+    /// Over everything else while the app goes on with a deletion it was closed during.
+    private var witlyResumedDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
     
     // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
     private lazy var witlyAssistantNavigator = WitlyAssistantNavigator(assistant: flowParameters.witlyAssistant,
@@ -100,10 +103,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     init(isNewLogin: Bool,
          navigationRootCoordinator: NavigationRootCoordinator,
          appLockService: AppLockServiceProtocol,
-         flowParameters: CommonFlowParameters) {
+         flowParameters: CommonFlowParameters,
+         witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil) { // WITLY SEAM (account-deletion)
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
+        self.witlyAcceptedDeletion = witlyAcceptedDeletion ?? .init(userID: flowParameters.userSession.clientProxy.userID)
         presenceService = PresenceService(clientProxy: flowParameters.userSession.clientProxy,
                                           appSettings: flowParameters.appSettings)
         
@@ -240,6 +245,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             chatsTabFlowCoordinator.start()
             spacesTabFlowCoordinator.start()
             witlyAssistantNavigator.start() // WITLY SEAM (assistant)
+            witlyResumeAccountDeletion() // WITLY SEAM (account-deletion)
             attemptStartingOnboarding()
         }
         
@@ -383,10 +389,50 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func attemptStartingOnboarding() {
         MXLog.info("Attempting to start onboarding")
         
+        guard witlyResumedDeletionCoordinator == nil else { return } // WITLY SEAM (account-deletion)
+        
         if onboardingFlowCoordinator.shouldStart {
             clearRoute(animated: false)
             onboardingFlowCoordinator.start()
         }
+    }
+    
+    // MARK: - Account deletion (WITLY SEAM)
+    
+    /// The app was closed after the server accepted the deletion of this account: shows how far it is instead of the inbox.
+    private func witlyResumeAccountDeletion() {
+        guard witlyAcceptedDeletion.date != nil else { return }
+        WitlyLog.info("Going on with an accepted account deletion")
+        
+        let session = WitlySession()
+        let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
+                                                                acceptedDeletion: witlyAcceptedDeletion,
+                                                                windowManager: flowParameters.windowManager)
+        witlyResumedDeletionCoordinator = coordinator
+        witlyIsDeletingAccountSubject.send(true)
+        
+        coordinator.actionsPublisher
+            .sink { [weak self] action in
+                switch action {
+                case .close, .notDeleting:
+                    self?.navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+                    self?.witlyResumedDeletionCoordinator = nil
+                    self?.witlyIsDeletingAccountSubject.send(false)
+                    self?.attemptStartingOnboarding()
+                case .accountDeleted:
+                    Task { [weak self] in
+                        await session.clear()
+                        self?.actionsSubject.send(.witlySignOut(.accountDeleted))
+                    }
+                case .isDeleting(let isDeleting):
+                    self?.witlyIsDeletingAccountSubject.send(isDeleting)
+                }
+            }
+            .store(in: &cancellables)
+        
+        let navigationStackCoordinator = NavigationStackCoordinator()
+        navigationStackCoordinator.setRootCoordinator(coordinator)
+        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: false)
     }
     
     // MARK: - Settings

@@ -398,7 +398,7 @@ struct WitlyCreationStatusView: View {
         } else {
             nil
         }
-        return WitlyNoticeCard(title: problem.title, message: problem.message, actionTitle: title) {
+        return WitlyNoticeCard(title: problem.title, message: problem.message(for: creation.kind), actionTitle: title) {
             openTool(for: creation, withPhotos: !problem.isAboutPhoto)
         }
     }

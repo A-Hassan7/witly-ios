@@ -7,6 +7,8 @@ import Combine
 import SwiftUI
 
 enum WitlyAccountDeletionStep: Equatable {
+    /// Asking the server whether a deletion is already under way.
+    case checking
     /// Consent copy and the start button.
     case explain
     case reauthenticate
@@ -68,6 +70,8 @@ enum WitlyAccountDeletionScreenViewModelAction {
     case close
     /// The account is deleted and the user has read it.
     case accountDeleted
+    /// A deletion was remembered on this phone, but the server knows of none.
+    case notDeleting
 }
 
 typealias WitlyAccountDeletionScreenViewModelType = StateStoreViewModelV2<WitlyAccountDeletionScreenViewState, WitlyAccountDeletionScreenViewAction>
@@ -75,11 +79,10 @@ typealias WitlyAccountDeletionScreenViewModelType = StateStoreViewModelV2<WitlyA
 class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelType {
     /// It usually takes about 20 seconds. After this the screen says to check back later.
     static let slowAfter: TimeInterval = 120
-    /// So that a restart of the server isn't taken for the end.
-    static let unansweredLimit = 3
     
     private let accountService: WitlyAccountServiceProtocol
     private let deletionService: WitlyAccountDeletionServiceProtocol
+    private let acceptedDeletion: WitlyAcceptedDeletion
     private let isAppleEnabled: Bool
     private let isMicrosoftEnabled: Bool
     private let now: () -> Date
@@ -99,12 +102,14 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
     
     init(accountService: WitlyAccountServiceProtocol,
          deletionService: WitlyAccountDeletionServiceProtocol,
+         acceptedDeletion: WitlyAcceptedDeletion,
          isAppleEnabled: Bool = WitlyConfig.isAppleSignInEnabled,
          isMicrosoftEnabled: Bool = WitlyConfig.isMicrosoftSignInEnabled,
          now: @escaping () -> Date = Date.init,
          sleep: @escaping (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.accountService = accountService
         self.deletionService = deletionService
+        self.acceptedDeletion = acceptedDeletion
         self.isAppleEnabled = isAppleEnabled
         self.isMicrosoftEnabled = isMicrosoftEnabled
         self.now = now
@@ -140,6 +145,13 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
         }
     }
     
+    /// The screen opens.
+    func start() {
+        // Said at once, before anybody is asked.
+        state.step = acceptedDeletion.date == nil ? .checking : .deleting
+        run { await self.open() }
+    }
+    
     /// The screen is gone.
     func stop() {
         task?.cancel()
@@ -147,6 +159,26 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
     }
     
     // MARK: - Steps (internal so tests can await them)
+    
+    /// Goes on with a deletion that is under way, or explains what one does.
+    func open() async {
+        guard !Task.isCancelled else { return }
+        guard acceptedDeletion.date == nil else {
+            await followDeletion()
+            return
+        }
+        
+        state.step = .checking
+        let progress = await deletionService.deletionProgress()
+        guard !Task.isCancelled else { return }
+        switch progress {
+        case .running, .failed:
+            await followDeletion()
+        case .done, .notRequested, .unknown:
+            // This phone knows of no accepted deletion, so a refusal is no proof of one.
+            state.step = .explain
+        }
+    }
     
     func begin() async {
         discardSecrets()
@@ -251,6 +283,7 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
         do {
             try await deletionService.deleteAccount(credential: credential, challenge: challenge)
             discardSecrets()
+            acceptedDeletion.remember(now())
             state.step = .deleted
         } catch WitlyAccountDeletionError.deletionPending {
             await followDeletion()
@@ -265,21 +298,28 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
     // MARK: - Private
     
     /// Asks how far an accepted deletion is, until it is done or the screen is gone. The request itself is never sent again.
+    /// Remembered on the phone until the sign-out, so that it goes on after the app was closed.
     private func followDeletion() async {
         discardSecrets()
         state.failure = nil
         state.step = .deleting
         isDeletingSubject.send(true)
         
-        let start = now()
-        var unanswered = 0
+        let start = min(acceptedDeletion.date ?? now(), now())
+        acceptedDeletion.remember(start)
         while !Task.isCancelled {
             let progress = await deletionService.deletionProgress()
             guard !Task.isCancelled else { return }
             
-            unanswered = progress == .noAnswer ? unanswered + 1 : 0
-            if progress == .done || unanswered == Self.unansweredLimit {
+            if progress == .done {
                 state.step = .deleted
+                return
+            }
+            if progress == .notRequested {
+                acceptedDeletion.forget()
+                isDeletingSubject.send(false)
+                state.step = .explain
+                actionsSubject.send(.notDeleting)
                 return
             }
             if progress == .failed || now().timeIntervalSince(start) >= Self.slowAfter {
@@ -352,11 +392,14 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
 struct WitlyAccountDeletionScreenCoordinatorParameters {
     let accountService: WitlyAccountServiceProtocol
     let deletionService: WitlyAccountDeletionServiceProtocol
+    let acceptedDeletion: WitlyAcceptedDeletion
 }
 
 enum WitlyAccountDeletionScreenCoordinatorAction {
     case close
     case accountDeleted
+    /// A deletion was remembered on this phone, but the server knows of none.
+    case notDeleting
     /// Whether an account deletion is under way on this screen.
     case isDeleting(Bool)
 }
@@ -372,7 +415,17 @@ final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: WitlyAccountDeletionScreenCoordinatorParameters) {
         viewModel = WitlyAccountDeletionScreenViewModel(accountService: parameters.accountService,
-                                                        deletionService: parameters.deletionService)
+                                                        deletionService: parameters.deletionService,
+                                                        acceptedDeletion: parameters.acceptedDeletion)
+    }
+    
+    convenience init(session: WitlySession, acceptedDeletion: WitlyAcceptedDeletion, windowManager: WindowManagerProtocol) {
+        let deletionService = WitlyAccountDeletionService(session: session) { provider in
+            await SupabaseOAuthPresenter(presentationAnchor: windowManager.mainWindow, prefersEphemeralSession: true).signIn(with: provider)
+        }
+        self.init(parameters: .init(accountService: WitlyAccountService(session: session),
+                                    deletionService: deletionService,
+                                    acceptedDeletion: acceptedDeletion))
     }
     
     func start() {
@@ -381,6 +434,7 @@ final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .close: self?.actionsSubject.send(.close)
                 case .accountDeleted: self?.actionsSubject.send(.accountDeleted)
+                case .notDeleting: self?.actionsSubject.send(.notDeleting)
                 }
             }
             .store(in: &cancellables)
@@ -388,6 +442,8 @@ final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
         viewModel.isDeletingSubject.dropFirst().removeDuplicates()
             .sink { [weak self] in self?.actionsSubject.send(.isDeleting($0)) }
             .store(in: &cancellables)
+        
+        viewModel.start()
     }
     
     func stop() {

@@ -144,11 +144,15 @@ struct WitlyAccountDeletionTests {
         #expect(progress(200, #"{"deletion_id":"d","status":"COMPLETE","complete":true}"#) == .done)
         #expect(progress(401) == .done)
         #expect(progress(403) == .done)
-        #expect(progress(502) == .noAnswer)
-        // Nothing that says the deletion is over.
-        #expect(progress(200, "?") == .running)
-        #expect(progress(404) == .running)
-        #expect(progress(429) == .running)
+        #expect(progress(404, #"{"detail":"No account deletion requested"}"#) == .notRequested)
+        // Nothing that says the deletion is over, or that there is none.
+        for status in [408, 429, 500, 502, 503, 504] {
+            #expect(progress(status) == .unknown)
+        }
+        #expect(progress(200, "?") == .unknown)
+        #expect(progress(404, "404 page not found") == .unknown)
+        #expect(progress(403, #"{"detail":{"code":"device_signed_out","message":"m"}}"#) == .unknown)
+        #expect(progress(403, #"{"detail":"Account has been deleted"}"#) == .done)
     }
     
     // MARK: After an accepted deletion
@@ -188,17 +192,138 @@ struct WitlyAccountDeletionTests {
     }
     
     @Test
-    func aServerThatStopsAnsweringIsTheEnd() async {
+    func aServerThatStopsAnsweringIsNeverTheEnd() async {
         let service = MockDeletionService(now: referenceDate)
         service.deleteError = WitlyAccountDeletionError.deletionPending
-        // Two misses and an answer: a restart. Being offline says nothing either.
-        service.progress = [.noAnswer, .noAnswer, .running, .noAnswer, .noAnswer, .unknown, .unknown, .unknown, .noAnswer, .noAnswer, .noAnswer]
-        let viewModel = makeViewModel(service: service)
+        service.progress = Array(repeating: .unknown, count: 60) + [.done]
+        var clock = referenceDate
+        let log = StepLog()
+        let viewModel = makeViewModel(service: service, now: { clock }, sleep: { _ in
+            log.record()
+            clock += 3
+        })
+        log.viewModel = viewModel
         
         await submitDeletion(viewModel)
         
-        #expect(service.progress.isEmpty)
+        // 2 minutes of waiting, then "taking longer", and only the server's word ends it.
+        #expect(log.steps == Array(repeating: .deleting, count: 40) + Array(repeating: .deletionPending, count: 20))
         #expect(viewModel.context.viewState.step == .deleted)
+    }
+    
+    // MARK: Opening the page
+    
+    @Test
+    func openingThePageDuringADeletionShowsHowFarItIs() async {
+        for (answer, step) in [(WitlyDeletionProgress.running, WitlyAccountDeletionStep.deleting), (.failed, .deletionPending)] {
+            let service = MockDeletionService(now: referenceDate)
+            service.progress = [answer, answer, .done]
+            let log = StepLog()
+            let accepted = remembered(nil)
+            let viewModel = makeViewModel(service: service, accepted: accepted, sleep: { _ in log.record() })
+            log.viewModel = viewModel
+            
+            await viewModel.open()
+            
+            #expect(log.steps == [step])
+            #expect(viewModel.context.viewState.step == .deleted)
+            #expect(accepted.date == referenceDate)
+            #expect(service.challengeCalls == 0)
+            #expect(service.deleteCalls == 0)
+        }
+    }
+    
+    @Test
+    func openingThePageWithoutADeletionExplainsIt() async {
+        // A refusal is no proof of a deletion nobody on this phone knows of.
+        for answer in [WitlyDeletionProgress.notRequested, .unknown, .done] {
+            let service = MockDeletionService(now: referenceDate)
+            service.progress = [answer]
+            let accepted = remembered(nil)
+            let viewModel = makeViewModel(service: service, accepted: accepted)
+            
+            await viewModel.open()
+            
+            #expect(viewModel.context.viewState.step == .explain)
+            #expect(!viewModel.isDeletingSubject.value)
+            #expect(service.progressCalls == 1)
+            #expect(accepted.date == nil)
+        }
+    }
+    
+    // MARK: After the app was closed
+    
+    @Test
+    func anAcceptedDeletionIsRemembered() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.deleteError = WitlyAccountDeletionError.deletionPending
+        let accepted = remembered(nil)
+        await submitDeletion(makeViewModel(service: service, accepted: accepted))
+        
+        #expect(accepted.date == referenceDate)
+        #expect(WitlyAcceptedDeletion(userID: "@other:example.com", defaults: accepted.defaults).date == nil)
+        WitlyAcceptedDeletion(userID: "@other:example.com", defaults: accepted.defaults).forget()
+        #expect(accepted.date == referenceDate)
+        
+        accepted.forget()
+        #expect(accepted.date == nil)
+    }
+    
+    @Test
+    func aFailedRequestIsNotRemembered() async {
+        for error in [WitlyAccountDeletionError.outcomeUnknown, .rejected] {
+            let service = MockDeletionService(now: referenceDate)
+            service.deleteError = error
+            let accepted = remembered(nil)
+            await submitDeletion(makeViewModel(service: service, accepted: accepted))
+            #expect(accepted.date == nil)
+        }
+    }
+    
+    @Test
+    func aRememberedDeletionGoesOnAtOnce() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.progress = [.unknown, .unknown, .done]
+        var clock = referenceDate
+        let log = StepLog()
+        // Accepted 100 seconds ago: the 2 minutes don't start again.
+        let accepted = remembered(referenceDate.addingTimeInterval(-100))
+        let viewModel = makeViewModel(service: service, accepted: accepted, now: { clock }, sleep: { _ in
+            log.record()
+            clock += 30
+        })
+        log.viewModel = viewModel
+        
+        viewModel.start()
+        #expect(viewModel.context.viewState.step == .deleting, "before anybody was asked")
+        viewModel.stop()
+        
+        await viewModel.open()
+        
+        #expect(log.steps == [.deleting, .deletionPending])
+        #expect(viewModel.context.viewState.step == .deleted)
+        #expect(accepted.date == referenceDate.addingTimeInterval(-100), "until the sign-out")
+    }
+    
+    @Test
+    func aRememberedDeletionTheServerKnowsNothingOfIsForgotten() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.progress = [.notRequested]
+        let accepted = remembered(referenceDate)
+        let viewModel = makeViewModel(service: service, accepted: accepted)
+        var emitted = [WitlyAccountDeletionScreenViewModelAction]()
+        let subscription = viewModel.actionsPublisher.sink { emitted.append($0) }
+        defer { subscription.cancel() }
+        
+        await viewModel.open()
+        
+        #expect(accepted.date == nil)
+        #expect(viewModel.context.viewState.step == .explain)
+        #expect(!viewModel.isDeletingSubject.value)
+        guard case .notDeleting = emitted.first, emitted.count == 1 else {
+            Issue.record("Expected notDeleting")
+            return
+        }
     }
     
     @Test
@@ -541,14 +666,25 @@ struct WitlyAccountDeletionTests {
     
     private func makeViewModel(service: MockDeletionService,
                                provider: String? = "google",
+                               accepted: WitlyAcceptedDeletion? = nil,
                                now: (() -> Date)? = nil,
                                sleep: @escaping (Duration) async throws -> Void = { _ in }) -> WitlyAccountDeletionScreenViewModel {
         WitlyAccountDeletionScreenViewModel(accountService: StubIdentityService(identity: identity(provider: provider)),
                                             deletionService: service,
+                                            acceptedDeletion: accepted ?? remembered(nil),
                                             isAppleEnabled: true,
                                             isMicrosoftEnabled: true,
                                             now: now ?? { referenceDate },
                                             sleep: sleep)
+    }
+    
+    /// In a store of its own, which is empty at first.
+    private func remembered(_ date: Date?) -> WitlyAcceptedDeletion {
+        let accepted = WitlyAcceptedDeletion(userID: "@user:example.com", defaults: UserDefaults(suiteName: "deletion-\(UUID().uuidString)"))
+        if let date {
+            accepted.remember(date)
+        }
+        return accepted
     }
     
     private func submitDeletion(_ viewModel: WitlyAccountDeletionScreenViewModel) async {
@@ -575,15 +711,13 @@ struct WitlyDeletionProgressServiceTests {
     }
     
     @Test
-    func tellsARefusalASilentServerAndNoNetworkApart() async {
+    func aRefusalIsTheEndAndNoAnswerIsNot() async {
         ProgressURLProtocol.answer.withLock { $0 = .success((401, "{}")) }
         #expect(await makeService().deletionProgress() == .done)
         
-        for code in [URLError.Code.timedOut, .cannotConnectToHost] {
-            ProgressURLProtocol.answer.withLock { $0 = .failure(URLError(code)) }
-            #expect(await makeService().deletionProgress() == .noAnswer)
-        }
-        for code in [URLError.Code.notConnectedToInternet, .networkConnectionLost] {
+        ProgressURLProtocol.answer.withLock { $0 = .success((502, "")) }
+        #expect(await makeService().deletionProgress() == .unknown)
+        for code in [URLError.Code.timedOut, .cannotConnectToHost, .notConnectedToInternet, .networkConnectionLost] {
             ProgressURLProtocol.answer.withLock { $0 = .failure(URLError(code)) }
             #expect(await makeService().deletionProgress() == .unknown)
         }

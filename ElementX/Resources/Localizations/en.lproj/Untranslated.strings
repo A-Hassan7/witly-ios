@@ -356,6 +356,7 @@
 "screen_witly_create_full_screen" = "Shows it on the full screen";
 "screen_witly_create_out_of_credits_title" = "Not enough AI credits";
 "screen_witly_create_out_of_credits_message" = "This costs more credits than you have left. An image or a shorter video costs less.";
+"screen_witly_create_out_of_credits_message_image" = "This costs more credits than you have left.";
 /* The company behind the model, such as Kling. Localazy: change %x$@ -> %x$s */
 "screen_witly_create_refused_by_model_title" = "%1$@ wouldn't make this";
 "screen_witly_create_refused_by_model_message" = "Its filter flagged this as sensitive. It can be too careful, so other words may work.";

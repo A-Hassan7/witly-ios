@@ -35,6 +35,7 @@ final class WitlySignOutCleanup {
     private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
     private let pendingIndicator: WitlyRecoveryStoragePendingIndicatorStore
     private let recoveryCodes: WitlyRecoveryCodeStore
+    private let defaults: UserDefaults
     
     /// Read while the account is signed in: some ways out have already removed the sign-in.
     private var witlyUserID: String?
@@ -46,7 +47,8 @@ final class WitlySignOutCleanup {
          cryptoIdentities: WitlyCryptoIdentityStore = WitlyCryptoIdentityStore(),
          stagedPassphrases: WitlyRecoveryPassphraseStagingStore = WitlyRecoveryPassphraseStagingStore(),
          pendingIndicator: WitlyRecoveryStoragePendingIndicatorStore = WitlyRecoveryStoragePendingIndicatorStore(),
-         recoveryCodes: WitlyRecoveryCodeStore = WitlyRecoveryCodeStore()) {
+         recoveryCodes: WitlyRecoveryCodeStore = WitlyRecoveryCodeStore(),
+         defaults: UserDefaults = .standard) {
         self.session = session
         self.isSignedOutElsewhere = isSignedOutElsewhere ?? {
             let client = AGChatAPIClient(session: session)
@@ -58,6 +60,7 @@ final class WitlySignOutCleanup {
         self.stagedPassphrases = stagedPassphrases
         self.pendingIndicator = pendingIndicator
         self.recoveryCodes = recoveryCodes
+        self.defaults = defaults
     }
     
     /// Once after an update, for files from before they were removed at every sign-out.
@@ -73,6 +76,7 @@ final class WitlySignOutCleanup {
     
     func finish(_ departure: Departure) async -> Outcome {
         files.removeAll()
+        WitlyAcceptedDeletion(userID: departure.account.userID, defaults: defaults).forget()
         
         let currentUserID = await session.userID
         let userID = witlyUserID ?? currentUserID

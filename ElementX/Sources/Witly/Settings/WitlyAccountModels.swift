@@ -62,31 +62,33 @@ nonisolated enum WitlyCreditsState: Equatable, Sendable {
     case loading
     case unavailable
     case noAllocation
-    case available(remaining: Int, allocated: Int)
+    /// `resetDate` is the day the allowance is refilled, if the backend said so.
+    case available(remaining: Int, allocated: Int, resetDate: Date? = nil)
     
     init(response: WitlyCreditsResponse) {
         guard let remaining = response.tokensRemaining, let allocated = response.tokensAllocated else {
             self = .unavailable
             return
         }
-        self = allocated > 0 ? .available(remaining: max(remaining, 0), allocated: allocated) : .noAllocation
+        let resetDate = response.lastResetAt.flatMap { WitlyCredits.nextReset(after: $0, period: response.resetPeriod) }
+        self = allocated > 0 ? .available(remaining: max(remaining, 0), allocated: allocated, resetDate: resetDate) : .noAllocation
     }
     
     /// 0...1 progress of the remaining allowance; 0 unless there is a positive allowance.
     var fraction: Double {
-        guard case let .available(remaining, allocated) = self else { return 0 }
+        guard case let .available(remaining, allocated, _) = self else { return 0 }
         return min(Double(remaining) / Double(allocated), 1)
     }
     
     /// Whole-number percentage remaining. Rounded down, but never 0% while credits remain.
     var remainingPercentage: Int? {
-        guard case let .available(remaining, _) = self else { return nil }
+        guard case let .available(remaining, _, _) = self else { return nil }
         let percentage = Int((fraction * 100).rounded(.down))
         return remaining > 0 ? max(percentage, 1) : 0
     }
     
     var isExhausted: Bool {
-        guard case let .available(remaining, _) = self else { return false }
+        guard case let .available(remaining, _, _) = self else { return false }
         return remaining == 0
     }
 }
