@@ -8,7 +8,9 @@ import Foundation
 /// One event parsed from the `GET /ai/stream/{stream_key}` SSE relay. Mirrors the backend's
 /// `ai/stream.py` payloads (`{"event": ..., "data": {...}}`) and `ai_worker.py`'s publish calls 1:1.
 nonisolated enum WitlyAIStreamEvent: Sendable {
-    case suggestion(index: Int, text: String, tone: String?)
+    case suggestion(WitlySuggestion)
+    /// A card in a format that this build doesn't know.
+    case skippedSuggestion(format: String)
     case done(total: Int, tokensUsed: Int)
     /// A structured failure reported by the backend itself (not a transport error).
     case serverError(code: String, message: String)
@@ -133,10 +135,15 @@ nonisolated struct WitlyAIStreamClient: Sendable {
         
         switch event.name {
         case "suggestion":
+            // An older server sends no format, and only text. Checked first, as other formats may have no text.
+            if let format = object["format"] as? String, WitlySuggestionFormat(rawValue: format) == nil {
+                return .skippedSuggestion(format: format)
+            }
             guard let index = object["index"] as? Int, let text = object["text"] as? String else {
                 return nil
             }
-            return .suggestion(index: index, text: text, tone: object["tone"] as? String)
+            let expiresAt = (object["expires_at"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
+            return .suggestion(.init(id: object["id"] as? String ?? "\(index)", text: text, tone: object["tone"] as? String, expiresAt: expiresAt))
         case "done":
             let total = object["total"] as? Int ?? 0
             let tokensUsed = object["tokens_used"] as? Int ?? 0
