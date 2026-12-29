@@ -19,6 +19,8 @@ final class WitlyCreationDraft: Identifiable {
     
     let id = UUID()
     let scope: WitlyAskScope
+    /// The answer of Ask Witly that opened this.
+    let requestID: String?
     /// It is about a photo, so a description alone isn't enough.
     let needsPhoto: Bool
     var kind: WitlyCreationKind {
@@ -73,8 +75,9 @@ final class WitlyCreationDraft: Identifiable {
     }
     
     init(scope: WitlyAskScope, kind: WitlyCreationKind = .image, prompt: String = "", photos: [WitlyCreationPhoto] = [],
-         aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false) {
+         aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, requestID: String? = nil) {
         self.scope = scope
+        self.requestID = requestID
         self.needsPhoto = needsPhoto
         self.kind = kind
         self.prompt = prompt
@@ -83,9 +86,9 @@ final class WitlyCreationDraft: Identifiable {
         self.seconds = seconds
     }
     
-    convenience init(request: WitlyCreationRequest, scope: WitlyAskScope, photos: [WitlyCreationPhoto] = []) {
+    convenience init(request: WitlyCreationRequest, scope: WitlyAskScope, photos: [WitlyCreationPhoto] = [], requestID: String? = nil) {
         self.init(scope: scope, kind: request.kind, prompt: request.prompt, photos: photos,
-                  aspectRatio: request.aspectRatio, seconds: request.seconds)
+                  aspectRatio: request.aspectRatio, seconds: request.seconds, requestID: requestID)
     }
     
     func addPhoto(_ photo: WitlyCreationPhoto) {
@@ -121,7 +124,8 @@ final class WitlyCreationDraft: Identifiable {
             return try await store.make(kind: kind, prompt: trimmedPrompt,
                                         origin: .init(photos: usedPhotos, scope: scope,
                                                       aspectRatio: shape,
-                                                      seconds: kind == .video ? seconds : nil))
+                                                      seconds: kind == .video ? seconds : nil,
+                                                      requestID: requestID))
         } catch {
             problem = WitlyCreationProblem(error)
             return nil

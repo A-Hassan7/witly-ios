@@ -329,7 +329,7 @@ struct WitlyCreateScreen: View {
             .navigationDestination(for: Page.self) { page in
                 switch page {
                 case .creations:
-                    WitlyCreationsGrid(store: assistant.creations, isBack: true, onClose: { path.removeLast() },
+                    WitlyCreationsGrid(store: assistant.creations, roomID: draft.scope.roomID, isBack: true, onClose: { path.removeLast() },
                                        onOpen: { path.append(.creation($0)) }, onMakeOne: { path = [] })
                 case .creation(let id):
                     WitlyCreationDetailView(id: id, assistant: assistant, roomID: draft.scope.roomID, recipientName: recipientName,

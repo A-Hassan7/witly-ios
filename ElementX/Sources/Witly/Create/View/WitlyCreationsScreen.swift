@@ -9,6 +9,8 @@ import SwiftUI
 /// Everything made in the last 7 days, by day.
 struct WitlyCreationsGrid: View {
     let store: WitlyCreationStore
+    /// The chat it was opened in.
+    var roomID: String?
     var isBack = false
     let onClose: () -> Void
     let onOpen: (WitlyCreation.ID) -> Void
@@ -16,7 +18,7 @@ struct WitlyCreationsGrid: View {
     
     /// Refused and failed ones were explained where they were asked for.
     private var days: [(date: Date, creations: [WitlyCreation])] {
-        Dictionary(grouping: store.creations.filter { $0.problem == nil }) { Calendar.current.startOfDay(for: $0.createdAt) }
+        Dictionary(grouping: store.creations(offeredIn: roomID).filter { $0.problem == nil }) { Calendar.current.startOfDay(for: $0.createdAt) }
             .sorted { $0.key > $1.key }
             .map { (date: $0.key, creations: $0.value) }
     }

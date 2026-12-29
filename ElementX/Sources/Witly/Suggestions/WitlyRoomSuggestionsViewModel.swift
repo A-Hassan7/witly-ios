@@ -33,13 +33,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     @Published private var replyTarget: WitlyReplyTarget?
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
     @Published var isPanelPresented = false {
-        didSet { assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil }
+        didSet { sheetsChanged() }
     }
     
     @Published var panelTab = WitlyPanelTab.suggestions
     /// A photo in the chat that the user wants to make something from.
     @Published var photoToMakeFrom: WitlyPhotoInChat? {
-        didSet { assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil }
+        didSet { sheetsChanged() }
     }
     
     /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
@@ -392,6 +392,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
         if isOutOfCredits {
             Task { await assistant.credits.requestWasRefused() }
+        }
+    }
+    
+    private func sheetsChanged() {
+        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil
+        guard assistant.isPanelPresented else { return }
+        // Something can be made for this chat from here.
+        assistant.creations.newestEventID = { [weak self] roomID in
+            self?.roomID == roomID ? self?.watcher.newestEventID : nil
         }
     }
     

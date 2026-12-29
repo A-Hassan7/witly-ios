@@ -150,6 +150,12 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **One creation the app can't read never hides the others.** `WitlyCreationList` leaves out one with a kind or status it doesn't know, and logs only its kind.
 - **A meme is an image with lettering in it** (`WitlyCreationKind.medium`), so it is shown, saved and sent like one, and a video can be made of it. `WitlyCreation.lettering` keeps what is written in it. **The app can't ask for one yet** (`askable`): `kinds` leaves it out, and a meme has no Change or Try again, as the tool would lose the lettering.
 - **Changing** an image starts from the original photos while this device has them, since faces lose detail with every change. A video starts from the finished image.
+- **It belongs to the chat it was made for.** `POST /create` gets the chat (`room_id`), the answer of Ask Witly that led to it (`request_id`) and the newest message when the user pressed Make (`after_event_id`, only while the chat shows its live timeline). The backend returns them, so this also holds after a restart:
+  - "Your creations" opened in a chat shows what was made for that chat, and what wasn't made for any. Over the inbox it shows everything (`WitlyCreationStore.creations(offeredIn:)`).
+  - "Send to Sam" goes to its own chat wherever it is opened (`WitlyAssistant.destination(of:shownIn:)`). "Send to another chat" next to it opens Element's chat picker (`offersAnotherChat(for:shownIn:)`). Without a chat, or once the user has left it, there is only "Send", with the same picker. Without a chat but opened in one, it is "Send to" that chat.
+  - A past conversation about a chat that is opened over the inbox makes things for that chat (`WitlyAskConversation.creationScope`).
+  - An older backend returns none of the ids. Then only this device knows the chat, until the app restarts.
+  - `404 unknown_request`: started once more without the request. `404 unknown_chat`: shown as a failure with everything still filled in, and never made without the chat, as it could turn up in any other then.
 - **The "Made with AI" mark** is drawn into the copy that is saved or sent (`WitlyCreationMedia.markedCopy`).
 - **Sending** opens Element's media preview. Nothing is sent until the user presses send there.
 - A refusal reason the app doesn't know gets the general text.

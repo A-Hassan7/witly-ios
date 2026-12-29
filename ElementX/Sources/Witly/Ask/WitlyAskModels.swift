@@ -78,6 +78,8 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
     var searches: [String] = []
     /// The answer would have been better with the user's general area.
     var wantsArea = false
+    /// The question's, from the reply to `POST /ask`. Not part of the answer itself.
+    var requestID: String?
     
     enum CodingKeys: String, CodingKey {
         case text, sources, found, create, images, searches

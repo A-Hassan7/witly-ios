@@ -203,7 +203,7 @@ struct WitlyCreationActions: View {
         VStack(alignment: .leading, spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Button(action: send) {
+                    Button { send(to: roomID) } label: {
                         HStack(spacing: 6) {
                             CompoundIcon(\.sendSolid, size: .xSmall, relativeTo: .compound.bodySMSemibold)
                             Text(recipientName.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? L10n.actionSend)
@@ -218,6 +218,9 @@ struct WitlyCreationActions: View {
                     }
                     .buttonStyle(.plain)
                     
+                    if assistant.offersAnotherChat(for: creation, shownIn: .init(roomID: roomID, name: recipientName)) {
+                        WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: \.forward) { send(to: nil) }
+                    }
                     WitlyPillButton(title: isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave,
                                     icon: isSaved ? \.check : \.downloadIos, action: save)
                         .disabled(isSaved)
@@ -243,7 +246,8 @@ struct WitlyCreationActions: View {
     
     // MARK: - Private
     
-    private func send() {
+    /// Without a chat the user picks one.
+    private func send(to roomID: String?) {
         withMarkedCopy { file in
             assistant.actions.send(.send(file: file, roomID: roomID))
         }
@@ -318,8 +322,9 @@ struct WitlyCreationStatusView: View {
                     WitlyCreationMediaView(creation: creation, store: assistant.creations)
                         .frame(maxWidth: 320, maxHeight: 420, alignment: .leading)
                     WitlyCreationCaption(creation: creation)
-                    WitlyCreationActions(creation: creation, assistant: assistant, roomID: roomID,
-                                         recipientName: recipientName, onOpenTool: onOpenTool)
+                    let destination = destination(of: creation)
+                    WitlyCreationActions(creation: creation, assistant: assistant, roomID: destination.roomID,
+                                         recipientName: destination.name, onOpenTool: onOpenTool)
                 }
             }
         } else if assistant.creations.hasLoaded {
@@ -330,6 +335,10 @@ struct WitlyCreationStatusView: View {
     }
     
     // MARK: - Private
+    
+    private func destination(of creation: WitlyCreation) -> WitlyAssistant.Destination {
+        assistant.destination(of: creation, shownIn: .init(roomID: roomID, name: recipientName))
+    }
     
     private var photo: UIImage? {
         assistant.creations.origin(of: id)?.photos.first?.image
@@ -399,9 +408,9 @@ struct WitlyCreationStatusView: View {
         Task {
             let photos = withPhotos ? await assistant.creations.originalPhotos(of: id) : []
             let origin = assistant.creations.origin(of: id)
-            onOpenTool(.init(scope: roomID.map { .room(id: $0) } ?? .inbox, kind: kind, prompt: prompt ?? creation.prompt ?? "",
+            onOpenTool(.init(scope: destination(of: creation).roomID.map { .room(id: $0) } ?? .inbox, kind: kind, prompt: prompt ?? creation.prompt ?? "",
                              photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
-                             seconds: origin?.seconds ?? creation.seconds))
+                             seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID))
         }
     }
 }

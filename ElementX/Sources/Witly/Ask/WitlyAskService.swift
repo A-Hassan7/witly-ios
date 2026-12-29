@@ -30,8 +30,8 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let streamKey = try await apiClient.postQuestion(question, roomID: roomID, history: history, area: area)
-                    try await readAnswer(streamKey: streamKey, into: continuation)
+                    let request = try await apiClient.postQuestion(question, roomID: roomID, history: history, area: area)
+                    try await readAnswer(to: request, into: continuation)
                     continuation.finish()
                 } catch {
                     WitlyLog.warning("ask: failed: \(type(of: error))")
@@ -46,15 +46,17 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     
     /// iOS closes the connection when the app is in the background for a while. The answer is still made then,
     /// so the stream is opened again, which sends every event from the start.
-    private func readAnswer(streamKey: String, into continuation: AsyncThrowingStream<WitlyAskEvent, Error>.Continuation) async throws {
+    private func readAnswer(to request: WitlyAskRequest, into continuation: AsyncThrowingStream<WitlyAskEvent, Error>.Continuation) async throws {
         for connection in 1...Self.maxConnections {
             do {
-                for try await rawEvent in streamClient.rawEvents(streamKey: streamKey, idleTimeout: Self.idleTimeout) {
+                for try await rawEvent in streamClient.rawEvents(streamKey: request.streamKey, idleTimeout: Self.idleTimeout) {
                     guard let event = try WitlyAskEvent(rawEvent) else { continue }
-                    continuation.yield(event)
-                    if case .answer = event {
+                    if case .answer(var answer) = event {
+                        answer.requestID = request.requestID
+                        continuation.yield(.answer(answer))
                         return
                     }
+                    continuation.yield(event)
                 }
             } catch let error as URLError where connection < Self.maxConnections {
                 WitlyLog.info("ask: stream interrupted (\(error.code.rawValue)), opening it again")
@@ -77,17 +79,20 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     }
 }
 
-nonisolated extension AGChatAPIClient {
-    private struct AskResponse: Decodable {
-        let streamKey: String
-        
-        enum CodingKeys: String, CodingKey {
-            case streamKey = "stream_key"
-        }
-    }
+/// A question that was taken.
+nonisolated struct WitlyAskRequest: Sendable, Decodable {
+    /// Of the stream that will bring the answer. Never logged.
+    let streamKey: String
+    var requestID: String?
     
-    /// Returns the key of the stream that will bring the answer.
-    func postQuestion(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) async throws -> String {
+    enum CodingKeys: String, CodingKey {
+        case streamKey = "stream_key"
+        case requestID = "request_id"
+    }
+}
+
+nonisolated extension AGChatAPIClient {
+    func postQuestion(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) async throws -> WitlyAskRequest {
         var body: [String: Any] = ["question": question, "history": history.map(\.jsonObject)]
         if let roomID {
             body["room_id"] = roomID
@@ -95,7 +100,6 @@ nonisolated extension AGChatAPIClient {
         if let area {
             body["area"] = area.jsonObject
         }
-        let response: AskResponse = try await request("/ask", method: "POST", body: body)
-        return response.streamKey
+        return try await request("/ask", method: "POST", body: body)
     }
 }

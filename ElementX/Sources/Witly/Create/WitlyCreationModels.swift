@@ -75,6 +75,10 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     var photoIDs: [String]?
     var aspectRatio: String?
     var seconds: Int?
+    /// The chat it was made for, and what led to it. Older backends leave these out, and they are gone after 7 days.
+    var roomID: String?
+    var requestID: String?
+    var afterEventID: String?
     /// What it cost, once it is done.
     var credits: Int?
     let createdAt: Date
@@ -85,6 +89,9 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
         case id, kind, status, reason, refusal, prompt, lettering, seconds, credits, result
         case photoIDs = "photo_ids"
         case aspectRatio = "aspect_ratio"
+        case roomID = "room_id"
+        case requestID = "request_id"
+        case afterEventID = "after_event_id"
         case createdAt = "created_at"
         case finishedAt = "finished_at"
     }

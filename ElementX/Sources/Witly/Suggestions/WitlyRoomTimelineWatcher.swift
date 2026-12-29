@@ -90,6 +90,15 @@ final class WitlyRoomTimelineWatcher {
         return out.reversed()
     }
     
+    /// The newest message that is on the server. Nil while the timeline shows an older part of the chat.
+    var newestEventID: String? {
+        guard timelineController.timelineKind == .live else { return nil }
+        return timelineController.timelineItems.reversed().lazy
+            .filter { $0 is EventBasedTimelineItemProtocol && !($0 is StateRoomTimelineItem) }
+            .compactMap(\.id.eventID)
+            .first
+    }
+    
     /// The message to suggest replies to. Nil for the user's own messages, and for ones that aren't loaded.
     func replyTarget(eventID: String) -> WitlyReplyTarget? {
         for case let item as EventBasedTimelineItemProtocol in timelineController.timelineItems.reversed() where item.id.eventID == eventID {

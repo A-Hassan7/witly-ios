@@ -154,7 +154,7 @@ struct WitlyMakeSomethingScreen: View {
     private func openTool(_ draft: WitlyCreationDraft) {
         // Without a photo it is about the one in the chat again.
         self.draft = .init(scope: draft.scope, kind: draft.kind, prompt: draft.prompt, photos: draft.photos,
-                           aspectRatio: draft.aspectRatio, seconds: draft.seconds, needsPhoto: true)
+                           aspectRatio: draft.aspectRatio, seconds: draft.seconds, needsPhoto: true, requestID: draft.requestID)
         creation = nil
         isLoading = true
         Task { await load() }

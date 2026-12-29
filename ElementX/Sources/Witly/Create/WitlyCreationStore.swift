@@ -21,6 +21,7 @@ final class WitlyCreationStore {
         let scope: WitlyAskScope
         var aspectRatio: String?
         var seconds: Int?
+        var requestID: String?
     }
     
     /// What can be made now. Empty until the backend has said so.
@@ -42,6 +43,9 @@ final class WitlyCreationStore {
     @ObservationIgnored private let service: WitlyCreationServiceProtocol
     @ObservationIgnored private let pollingInterval: (WitlyCreationKind) -> Duration
     
+    /// The newest message of a chat, as far as it is open.
+    @ObservationIgnored var newestEventID: (_ roomID: String) -> String? = { _ in nil }
+    
     /// Sends something as soon as it is ready.
     @ObservationIgnored let readyPublisher = PassthroughSubject<WitlyCreation, Never>()
     
@@ -50,7 +54,7 @@ final class WitlyCreationStore {
     }
     
     init(service: WitlyCreationServiceProtocol,
-         pollingInterval: @escaping (WitlyCreationKind) -> Duration = { $0 == .image ? .seconds(3) : .seconds(10) }) {
+         pollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval) {
         self.service = service
         self.pollingInterval = pollingInterval
     }
@@ -59,12 +63,27 @@ final class WitlyCreationStore {
         pollingTasks.values.forEach { $0.cancel() }
     }
     
+    nonisolated static func pollingInterval(for kind: WitlyCreationKind) -> Duration {
+        kind == .image ? .seconds(3) : .seconds(10)
+    }
+    
     func creation(id: WitlyCreation.ID) -> WitlyCreation? {
         creations.first { $0.id == id }
     }
     
     func origin(of id: WitlyCreation.ID) -> Origin? {
         origins[id]
+    }
+    
+    /// The chat it was made for. The backend knows it, also after a restart; an older one doesn't, and then only this device does.
+    func roomID(of creation: WitlyCreation) -> String? {
+        creation.roomID ?? origins[creation.id]?.scope.roomID
+    }
+    
+    /// Everything outside of a chat. In a chat only what was made for it, and what wasn't made for any.
+    func creations(offeredIn roomID: String?) -> [WitlyCreation] {
+        guard let roomID else { return creations }
+        return creations.filter { [nil, roomID].contains(self.roomID(of: $0)) }
     }
     
     func refresh() async {
@@ -93,13 +112,16 @@ final class WitlyCreationStore {
     
     /// Uploads what isn't uploaded yet and starts making it. Throws a `WitlyCreationProblem`.
     func make(kind: WitlyCreationKind, prompt: String, origin: Origin) async throws -> WitlyCreation {
+        // Uploading takes a while, in which more messages may come.
+        let afterEventID = origin.scope.roomID.flatMap(newestEventID)
         do {
             var photoIDs: [String] = []
             for photo in origin.photos {
                 try await photoIDs.append(uploadedID(of: photo))
             }
-            let creation = try await service.make(.init(kind: kind, prompt: prompt, photoIDs: photoIDs,
-                                                        aspectRatio: origin.aspectRatio, seconds: origin.seconds))
+            let creation = try await start(.init(kind: kind, prompt: prompt, photoIDs: photoIDs,
+                                                 aspectRatio: origin.aspectRatio, seconds: origin.seconds,
+                                                 roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID))
             WitlyLog.info("create: started a new \(kind.rawValue)")
             origins[creation.id] = origin
             creations.insert(creation, at: 0)
@@ -219,6 +241,19 @@ final class WitlyCreationStore {
     }
     
     // MARK: - Private
+    
+    /// Without the request it is still what the user asked for. Without its chat it could be offered in any other, so
+    /// `unknown_chat` is a failure.
+    private func start(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
+        do {
+            return try await service.make(order)
+        } catch let error as AGChatAPIError where error.code == "unknown_request" {
+            WitlyLog.warning("create: the backend doesn't know the request, starting without it")
+            var order = order
+            order.requestID = nil
+            return try await service.make(order)
+        }
+    }
     
     private func uploadedID(of photo: WitlyCreationPhoto) async throws -> String {
         if let id = photo.uploadedID {

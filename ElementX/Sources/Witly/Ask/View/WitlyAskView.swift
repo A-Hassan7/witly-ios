@@ -262,7 +262,7 @@ struct WitlyAskView: View {
     
     private func openCreate() {
         isFocused = false
-        createDraft = .init(scope: conversation.scope)
+        createDraft = .init(scope: conversation.creationScope)
     }
 }
 
