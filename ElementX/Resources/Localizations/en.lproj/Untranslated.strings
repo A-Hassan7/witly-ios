@@ -606,7 +606,8 @@
 "screen_witly_inbox_disconnected" = "%1$@ is disconnected";
 "screen_witly_inbox_reconnecting" = "%1$@ is reconnecting…";
 "screen_witly_inbox_no_chats" = "No chats yet";
-"screen_witly_inbox_connected_message" = "%1$@ is connected. New chats will appear here.";
+"screen_witly_inbox_connected_message" = "%1$@ is connected. Your chats will appear here.";
+"screen_witly_inbox_connected_several_message" = "Your apps are connected. Your chats will appear here.";
 "screen_witly_inbox_unknown_message" = "We can't check your apps right now.";
 "screen_witly_inbox_connect_first" = "Connect your first app";
 "screen_witly_inbox_connect_first_message" = "Your chats will appear here.";

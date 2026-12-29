@@ -632,10 +632,12 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyInboxConnectFirst: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connect_first") }
   /// Your chats will appear here.
   internal static var screenWitlyInboxConnectFirstMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connect_first_message") }
-  /// %1$@ is connected. New chats will appear here.
+  /// %1$@ is connected. Your chats will appear here.
   internal static func screenWitlyInboxConnectedMessage(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connected_message", String(describing: p1))
   }
+  /// Your apps are connected. Your chats will appear here.
+  internal static var screenWitlyInboxConnectedSeveralMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_connected_several_message") }
   /// %1$@ is disconnected
   internal static func screenWitlyInboxDisconnected(_ p1: Any) -> String {
     return UntranslatedL10n.tr("Untranslated", "screen_witly_inbox_disconnected", String(describing: p1))

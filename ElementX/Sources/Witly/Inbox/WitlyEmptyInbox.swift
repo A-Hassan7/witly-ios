@@ -35,6 +35,8 @@ struct WitlyEmptyInboxState: Hashable {
     let logos: [WitlyPlatform]
     /// The app that the title or the text names.
     private let platform: WitlyPlatform
+    /// More than one app is in this state.
+    private let isSeveral: Bool
     private let canConnectAnother: Bool
     
     /// An app without a status counts as unknown.
@@ -45,6 +47,7 @@ struct WitlyEmptyInboxState: Hashable {
         self.kind = kind
         logos = platforms.filter(connectable.contains)
         platform = platforms.first ?? .whatsapp
+        isSeveral = platforms.count > 1
         canConnectAnother = kinds.contains { $0.kind == .connectFirst && connectable.contains($0.platform) }
     }
     
@@ -70,6 +73,7 @@ struct WitlyEmptyInboxState: Hashable {
         case .setupUnfinished: UntranslatedL10n.screenWitlyInboxSetupUnfinishedMessage
         case .disconnected: UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect
         case .reconnecting: UntranslatedL10n.screenWitlyPlatformsDescriptionInterrupted
+        case .connected where isSeveral: UntranslatedL10n.screenWitlyInboxConnectedSeveralMessage
         case .connected: UntranslatedL10n.screenWitlyInboxConnectedMessage(platform.name)
         case .unknown: UntranslatedL10n.screenWitlyInboxUnknownMessage
         case .connectFirst: UntranslatedL10n.screenWitlyInboxConnectFirstMessage

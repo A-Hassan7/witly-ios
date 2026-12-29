@@ -24,7 +24,7 @@ struct WitlyEmptyInboxTests {
         Line(status: .needsAttention, title: "WhatsApp setup didn't finish", message: "Open Connected apps to see what to do next.", action: .openConnectedApps),
         Line(status: .disconnected, title: "WhatsApp is disconnected", message: "Reconnect to get new messages.", action: .openConnectedApps),
         Line(status: .interrupted, title: "WhatsApp is reconnecting…", message: "New messages will arrive once it's back.", action: nil),
-        Line(status: .connected, title: "No chats yet", message: "WhatsApp is connected. New chats will appear here.", action: .connectAnother),
+        Line(status: .connected, title: "No chats yet", message: "WhatsApp is connected. Your chats will appear here.", action: .connectAnother),
         Line(status: .unknown, title: "No chats yet", message: "We can't check your apps right now.", action: .tryAgain),
         Line(status: .notConfigured, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst),
         Line(status: .readyToLink, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst),
@@ -60,6 +60,14 @@ struct WitlyEmptyInboxTests {
         
         #expect(state([:]).logos == [.whatsapp, .instagram, .slack])
         #expect(state([:], connectable: [.whatsapp, .instagram]).logos == [.whatsapp, .instagram])
+    }
+    
+    @Test
+    func severalConnectedAppsAreNotNamed() {
+        let message = "Your apps are connected. Your chats will appear here."
+        #expect(state([.whatsapp: .connected, .instagram: .connected]).message == message)
+        #expect(state([.instagram: .connected, .slack: .connected]).message == message)
+        #expect(state([.instagram: .connected]).message == "Instagram is connected. Your chats will appear here.")
     }
     
     @Test
