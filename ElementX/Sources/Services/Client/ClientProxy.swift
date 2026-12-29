@@ -232,7 +232,9 @@ class ClientProxy: ClientProxyProtocol {
         
         notificationSettings = await NotificationSettingsProxy(notificationSettings: client.getNotificationSettings())
         
-        secureBackupController = SecureBackupController(encryption: client.encryption())
+        secureBackupController = SecureBackupController(encryption: client.encryption()) { [client] in // WITLY SEAM (kept-code)
+            await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
+        }
         
         spaceService = await SpaceServiceProxy(spaceService: client.spaceService())
         
@@ -346,6 +348,11 @@ class ClientProxy: ClientProxyProtocol {
             MXLog.error("Failed retrieving deviceID with error: \(error)")
             return nil
         }
+    }
+    
+    /// WITLY SEAM (kept-code)
+    var witlyRecoveryCodeCheck: WitlyRecoveryCodeCheck? {
+        (try? client.session()).map { WitlyRecoveryCodeCheck(session: $0) }
     }
     
     var homeserver: String {
