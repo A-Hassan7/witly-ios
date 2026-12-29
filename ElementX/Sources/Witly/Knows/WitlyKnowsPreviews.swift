@@ -20,6 +20,9 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var brokenBriefs: [String: any Error] = [:]
     /// Fails everything.
     var error: (any Error)?
+    /// Fails forgetting, after a check that works.
+    var forgetError: (any Error)?
+    var forgetCheckResult = WitlyForgetCheck.sample
     /// Never answers.
     var isStuck = false
     
@@ -51,6 +54,23 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
         return draft
     }
     
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
+        try await check()
+        var result = forgetCheckResult
+        // As the backend answers: a whole chat names no lines.
+        if id == nil {
+            (result.also, result.rewritten) = ([], [])
+        }
+        return result
+    }
+    
+    func forget(roomID: String, id: String?, code: String) async throws {
+        try await check()
+        if let forgetError {
+            throw forgetError
+        }
+    }
+    
     private func check() async throws {
         if isStuck {
             try await Task.sleep(for: .seconds(3600))
@@ -59,6 +79,13 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
             throw error
         }
     }
+}
+
+nonisolated extension WitlyForgetCheck {
+    static let sample = Self(code: "1", things: 12,
+                             also: [.init(id: "2", text: "Sam calls the stock cupboard the vault")],
+                             rewritten: [.init(id: "3", text: "You and Sam tease each other about work")],
+                             media: ["photo": 9], aboutYou: 2, askAnswers: 3)
 }
 
 struct WitlyPreviewKnowsDirectory: WitlyKnowsDirectoryProtocol {

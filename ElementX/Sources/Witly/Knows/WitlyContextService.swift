@@ -13,6 +13,8 @@ nonisolated struct WitlyContextSource: Hashable, Sendable {
 
 /// Something Witly worked out from the user's chats.
 nonisolated struct WitlyContextLine: Equatable, Sendable {
+    /// Only on lines of a chat that Witly remembers one by one. It is what Forget takes.
+    var memoryID: String?
     /// A few words. For how someone talks it is one to three of them, with commas.
     var title: String?
     let text: String
@@ -28,6 +30,33 @@ nonisolated struct WitlyContextLine: Equatable, Sendable {
 /// Lines by the backend's section names, for one chat or for the user. The names can change there at any time.
 nonisolated struct WitlyContextSections: Equatable, Sendable {
     var sections: [String: [WitlyContextLine]] = [:]
+}
+
+/// What a Forget would take with it, as the backend says before it does anything.
+nonisolated struct WitlyForgetCheck: Equatable, Sendable, Decodable {
+    struct Line: Equatable, Sendable, Decodable {
+        let id: String
+        let text: String
+    }
+    
+    /// Sent back to forget exactly this.
+    let code: String
+    /// Lines of the chat's page that go, the chosen one included.
+    var things = 0
+    /// The other lines that go.
+    var also: [Line] = []
+    /// Lines that are written again without the messages.
+    var rewritten: [Line] = []
+    /// Descriptions that go, by kind.
+    var media: [String: Int] = [:]
+    var aboutYou = 0
+    var askAnswers = 0
+    
+    enum CodingKeys: String, CodingKey {
+        case code, things, also, rewritten, media
+        case aboutYou = "about_you"
+        case askAnswers = "ask_answers"
+    }
 }
 
 /// Something the user wrote for Witly to go by. There is one text per kind, and per chat for `chat`.
@@ -57,6 +86,10 @@ nonisolated protocol WitlyContextServiceProtocol: Sendable {
     func summary() async throws -> WitlyContextSections
     /// A draft of a note, written from what Witly knows. It isn't saved. Fails with 409 when that is too little.
     func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String
+    /// What forgetting one line of a chat would take, or without an `id`, everything of the chat. Changes nothing.
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck
+    /// Forgets what a check showed. Fails with 409 when something else would go now.
+    func forget(roomID: String, id: String?, code: String) async throws
 }
 
 /// `/context` (docs/mobile-integration.md in AGChat). Everything it returns is private: never log it or keep it on this device.
@@ -97,7 +130,11 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         try await emptyIfMissing {
             let path = "/context/brief?room_id=\(AGChatAPIClient.pathComponent(roomID))"
             let response: BriefResponse = try await apiClient.request(path, method: "GET")
-            return .init(sections: response.brief.sections.mapValues { $0.map { $0.line { .init(roomID: roomID, eventID: $0) } } })
+            return .init(sections: response.brief.sections.mapValues { $0.map { line in
+                var result = line.line { .init(roomID: roomID, eventID: $0) }
+                result.memoryID = line.id
+                return result
+            } })
         }
     }
     
@@ -113,6 +150,18 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         body["room_id"] = roomID
         let response: DescribeResponse = try await apiClient.request("/context/describe", method: "POST", body: body, timeout: 60)
         return response.text
+    }
+    
+    func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck {
+        var body = ["room_id": roomID]
+        body["id"] = id
+        return try await apiClient.request("/context/forget/check", method: "POST", body: body, timeout: 45)
+    }
+    
+    func forget(roomID: String, id: String?, code: String) async throws {
+        var body = ["room_id": roomID, "code": code]
+        body["id"] = id
+        _ = try await apiClient.send("/context/forget", method: "POST", body: body, timeout: 45)
     }
     
     // MARK: - Private
@@ -180,6 +229,7 @@ private nonisolated struct RoomAndEvent: Decodable {
 
 private nonisolated struct SectionsResponse<Source: Decodable>: Decodable {
     struct Line: Decodable {
+        let id: String?
         let title: String?
         let text: String
         let date: String?
@@ -188,7 +238,7 @@ private nonisolated struct SectionsResponse<Source: Decodable>: Decodable {
         let lastSeen: Double?
         
         enum CodingKeys: String, CodingKey {
-            case title, text, date, basis, sources
+            case id, title, text, date, basis, sources
             case lastSeen = "last_seen"
         }
         

@@ -656,6 +656,118 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsEverything: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_everything") }
   /// Couldn't load this.
   internal static var screenWitlyKnowsFailedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_failed_title") }
+  /// %1$d lines about you
+  internal static func screenWitlyKnowsForgetAboutYou(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_about_you", p1)
+  }
+  /// Forget
+  internal static var screenWitlyKnowsForgetAction: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_action") }
+  /// %1$d saved Ask Witly answers
+  internal static func screenWitlyKnowsForgetAnswers(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_answers", p1)
+  }
+  /// Forget everything from this chat
+  internal static var screenWitlyKnowsForgetChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_chat") }
+  /// Witly won't learn these again from the same messages. Other messages in this chat, old or new, can still teach it things.
+  internal static var screenWitlyKnowsForgetChatNotAgain: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_chat_not_again") }
+  /// Forget everything from your chat with %1$@?
+  internal static func screenWitlyKnowsForgetChatTitle(_ p1: Any) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_chat_title", String(describing: p1))
+  }
+  /// Couldn't check what goes with it
+  internal static var screenWitlyKnowsForgetCheckFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_check_failed") }
+  /// Checking what goes with it…
+  internal static var screenWitlyKnowsForgetChecking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_checking") }
+  /// Forget everything
+  internal static var screenWitlyKnowsForgetEverything: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_everything") }
+  /// Couldn't forget this
+  internal static var screenWitlyKnowsForgetFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_failed") }
+  /// What it noted about %1$d GIFs
+  internal static func screenWitlyKnowsForgetGifs(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_gifs", p1)
+  }
+  /// These go with it
+  internal static var screenWitlyKnowsForgetGoWithIt: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_go_with_it") }
+  /// Keep
+  internal static var screenWitlyKnowsForgetKeep: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_keep") }
+  /// Witly may or may not have forgotten it. Try again to make sure.
+  internal static var screenWitlyKnowsForgetMaybe: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_maybe") }
+  /// Your messages stay in the chat.
+  internal static var screenWitlyKnowsForgetMessagesStay: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_messages_stay") }
+  /// Witly forgets this and won't learn it again from these messages.
+  internal static var screenWitlyKnowsForgetNotAgain: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_not_again") }
+  /// Nothing has changed.
+  internal static var screenWitlyKnowsForgetNothingChanged: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_nothing_changed") }
+  /// Nothing else here now
+  internal static var screenWitlyKnowsForgetNothingElse: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_nothing_else") }
+  /// Nothing has been forgotten.
+  internal static var screenWitlyKnowsForgetNothingForgotten: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_nothing_forgotten") }
+  /// You're offline
+  internal static var screenWitlyKnowsForgetOffline: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_offline") }
+  /// Some older Ask Witly answers may still mention it.
+  internal static var screenWitlyKnowsForgetOldAnswers: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_old_answers") }
+  /// 1 line about you
+  internal static var screenWitlyKnowsForgetOneAboutYou: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_about_you") }
+  /// 1 saved Ask Witly answer
+  internal static var screenWitlyKnowsForgetOneAnswer: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_answer") }
+  /// What it noted about 1 GIF
+  internal static var screenWitlyKnowsForgetOneGif: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_gif") }
+  /// What it noted about 1 photo
+  internal static var screenWitlyKnowsForgetOnePhoto: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_photo") }
+  /// What it noted about 1 sticker
+  internal static var screenWitlyKnowsForgetOneSticker: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_sticker") }
+  /// 1 thing Witly learned here
+  internal static var screenWitlyKnowsForgetOneThing: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_thing") }
+  /// What it noted about 1 video
+  internal static var screenWitlyKnowsForgetOneVideo: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_video") }
+  /// What it noted about 1 voice note
+  internal static var screenWitlyKnowsForgetOneVoiceNote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_one_voice_note") }
+  /// Only this chat changes. Your messages stay.
+  internal static var screenWitlyKnowsForgetOnlyThisChat: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_only_this_chat") }
+  /// What it noted about %1$d photos
+  internal static func screenWitlyKnowsForgetPhotos(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_photos", p1)
+  }
+  /// Witly still sees recent messages there when it suggests replies.
+  internal static var screenWitlyKnowsForgetRecent: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_recent") }
+  /// These are written again without it
+  internal static var screenWitlyKnowsForgetRewritten: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_rewritten") }
+  /// Show all %1$d
+  internal static func screenWitlyKnowsForgetShowAll(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_show_all", p1)
+  }
+  /// What it noted about %1$d stickers
+  internal static func screenWitlyKnowsForgetStickers(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_stickers", p1)
+  }
+  /// Witly can still learn from other messages in this chat.
+  internal static var screenWitlyKnowsForgetStillLearns: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_still_learns") }
+  /// %1$d things Witly learned here
+  internal static func screenWitlyKnowsForgetThings(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_things", p1)
+  }
+  /// Forget this
+  internal static var screenWitlyKnowsForgetThis: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_this") }
+  /// This goes
+  internal static var screenWitlyKnowsForgetThisGoes: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_this_goes") }
+  /// Forget this?
+  internal static var screenWitlyKnowsForgetTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_title") }
+  /// Couldn't confirm this
+  internal static var screenWitlyKnowsForgetUnconfirmed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_unconfirmed") }
+  /// Forget everything from this chat?
+  internal static var screenWitlyKnowsForgetUnnamedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_unnamed_title") }
+  /// What it noted about %1$d videos
+  internal static func screenWitlyKnowsForgetVideos(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_videos", p1)
+  }
+  /// What it noted about %1$d voice notes
+  internal static func screenWitlyKnowsForgetVoiceNotes(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_voice_notes", p1)
+  }
+  /// What you wrote in "In your words" stays.
+  internal static var screenWitlyKnowsForgetWordsStay: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forget_words_stay") }
+  /// Forgotten.
+  internal static var screenWitlyKnowsForgotten: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_forgotten") }
   /// Generate
   internal static var screenWitlyKnowsGenerate: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_generate") }
   /// Witly uses what it already knows about %1$@.

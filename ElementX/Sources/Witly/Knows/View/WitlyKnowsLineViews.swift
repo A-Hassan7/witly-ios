@@ -21,13 +21,14 @@ struct WitlyKnowsLengthLabel: View {
 
 private struct WitlyKnowsLink: View {
     let title: String
+    var color = WitlyBrand.colorScheme.accentText
     let action: () -> Void
     
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(.compound.bodyMDSemibold)
-                .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                .foregroundStyle(color)
                 .contentShape(Rectangle().inset(by: -12))
         }
         .buttonStyle(.plain)
@@ -45,14 +46,16 @@ struct WitlyKnowsFoundLineRow: View {
     @State var showsSources = false
     let onTap: () -> Void
     let onOpenMessage: (WitlyContextSource) -> Void
+    /// Nil on a line that can't be forgotten on its own.
+    var onForget: (() -> Void)?
     
     private var sources: [WitlyContextSource] {
         loader == nil ? [] : Array(line.sources.prefix(5))
     }
     
     var body: some View {
-        WitlyKnowsLineRow(line: line, isNew: isNew, onTap: sources.isEmpty ? nil : onTap) {
-            if isOpen, let loader {
+        WitlyKnowsLineRow(line: line, isNew: isNew, onTap: sources.isEmpty && onForget == nil ? nil : onTap) {
+            if isOpen, let loader, !sources.isEmpty {
                 if showsSources {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(UntranslatedL10n.screenWitlyKnowsGotThisFrom)
@@ -68,6 +71,17 @@ struct WitlyKnowsFoundLineRow: View {
                         withAnimation { showsSources = true }
                     }
                 }
+            }
+            if isOpen, let onForget {
+                WitlyKnowsLink(title: UntranslatedL10n.screenWitlyKnowsForgetThis, color: .compound.textCriticalPrimary, action: onForget)
+                    .padding(.vertical, 8)
+            }
+        }
+        .swipeActions {
+            if let onForget {
+                // Not a destructive role: the row would leave before the user has confirmed.
+                Button(UntranslatedL10n.screenWitlyKnowsForgetThis, action: onForget)
+                    .tint(.compound.bgCriticalPrimary)
             }
         }
         .onChange(of: isOpen) { showsSources = false }

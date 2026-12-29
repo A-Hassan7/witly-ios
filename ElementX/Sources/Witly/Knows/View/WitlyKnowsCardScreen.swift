@@ -11,13 +11,14 @@ import SwiftUI
 @Observable
 final class WitlyKnowsCardModel {
     enum Message: Equatable {
-        case saved, removed, failed
+        case saved, removed, failed, forgotten
         
         var text: String {
             switch self {
             case .saved: UntranslatedL10n.screenWitlyKnowsSaved
             case .removed: UntranslatedL10n.screenWitlyKnowsRemoved
             case .failed: UntranslatedL10n.screenWitlyKnowsSaveFailed
+            case .forgotten: UntranslatedL10n.screenWitlyKnowsForgotten
             }
         }
     }
@@ -41,6 +42,8 @@ final class WitlyKnowsCardModel {
     var editor: WitlyKnowsEditor?
     private(set) var message: Message?
     private var undoable: Undo?
+    /// The user made Witly forget the whole chat while on this page.
+    private(set) var hasForgottenAll = false
     
     /// Opens the editor as soon as what was saved is known, so that it never starts empty by mistake.
     @ObservationIgnored private var opensEditor: Bool
@@ -176,6 +179,38 @@ final class WitlyKnowsCardModel {
         }
     }
     
+    // MARK: - Forget
+    
+    /// The check before forgetting a line of this page, or without one, the whole chat. Nil where that isn't offered.
+    func forgetModel(for line: WitlyKnowsLine? = nil, retryDelay: Duration = .seconds(2)) -> WitlyKnowsForgetModel? {
+        guard case .chat(let roomID) = subject, line == nil || line?.memoryID != nil else { return nil }
+        return .init(roomID: roomID, chatName: chat?.name ?? "", line: line, service: loader.service, retryDelay: retryDelay) { [weak self] outcome in
+            await self?.forgetEnded(outcome, roomID: roomID)
+        }
+    }
+    
+    private func forgetEnded(_ outcome: WitlyKnowsForgetModel.Outcome, roomID: String) async {
+        if case .forgotten(let memoryIDs) = outcome {
+            changeCount += 1
+            show(.forgotten)
+            // Gone at once, also when loading again fails.
+            if case .loaded(var card) = state {
+                card.topics = card.topics.compactMap { topic in
+                    var topic = topic
+                    topic.lines.removeAll { line in memoryIDs.map { ids in line.memoryID.map(ids.contains) ?? false } ?? true }
+                    return topic.lines.isEmpty ? nil : topic
+                }
+                state = .loaded(card)
+            }
+            hasForgottenAll = hasForgottenAll || memoryIDs == nil
+            await loader.forgot(roomID: roomID)
+        } else if outcome == .unconfirmed {
+            // It may have happened, so what was loaded and asked before goes all the same.
+            await loader.forgot(roomID: roomID)
+        }
+        await load()
+    }
+    
     private func replace(_ note: WitlyKnowsNote, with text: String) {
         changeCount += 1
         guard case .loaded(var card) = state else { return }
@@ -253,13 +288,19 @@ struct WitlyKnowsCardScreen: View {
     let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void
     var onClose: (() -> Void)?
     
+    /// The check before the whole chat is forgotten.
+    @State private var forgetting: WitlyKnowsForgetModel?
+    
     var body: some View {
         Form {
             Section {
                 VStack(spacing: 10) {
                     header
                         .padding(.bottom, 4)
-                    if model.state.value != nil {
+                    if model.state.value != nil, model.hasForgottenAll, model.card.lines.isEmpty {
+                        words
+                        nothingElse
+                    } else if model.state.value != nil {
                         words
                         WitlyKnowsWidgetsView(model: model, mediaProvider: mediaProvider, onOpen: onOpenTopic)
                         if let count = model.everythingCount {
@@ -280,6 +321,8 @@ struct WitlyKnowsCardScreen: View {
             if model.state.value != nil {
                 if model.subject == .you {
                     rulesSection
+                } else if !model.hasForgottenAll || !model.card.lines.isEmpty {
+                    forgetSection
                 }
             } else {
                 WitlyKnowsStatusSection(state: model.state) {
@@ -304,11 +347,10 @@ struct WitlyKnowsCardScreen: View {
                 }
             }
         }
-        .overlay(alignment: .bottom) { WitlyKnowsMessageBar(model: model) }
-        .animation(.default, value: model.message)
         .sheet(item: $model.editor) { editor in
             WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
         }
+        .witlyKnowsForget($forgetting, model: model, lock: lock)
         .witlyKnowsPrivacy(lock)
         .task(id: lock.isOpen) {
             guard lock.isOpen else { return }
@@ -346,6 +388,29 @@ struct WitlyKnowsCardScreen: View {
             WitlyKnowsDescribeButton(title: model.describeTitle) { model.edit(note) }
         } else {
             WitlyKnowsWordsBox(text: model.card.words) { model.edit(note) }
+        }
+    }
+    
+    private var nothingElse: some View {
+        VStack(spacing: 4) {
+            Text(UntranslatedL10n.screenWitlyKnowsForgetNothingElse)
+                .font(.compound.bodyLGSemibold)
+                .foregroundStyle(.compound.textPrimary)
+            Text(UntranslatedL10n.screenWitlyKnowsForgetStillLearns)
+                .font(.compound.bodyMD)
+                .foregroundStyle(.compound.textSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 16)
+        .padding(.top, 16)
+        .accessibilityElement(children: .combine)
+    }
+    
+    private var forgetSection: some View {
+        Section {
+            ListRow(label: .action(title: UntranslatedL10n.screenWitlyKnowsForgetChat, icon: \.delete, role: .destructive),
+                    kind: .button { forgetting = model.forgetModel() })
         }
     }
     

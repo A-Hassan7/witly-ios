@@ -23,6 +23,8 @@ nonisolated enum WitlyKnowsDestination: Hashable, Sendable {
 /// One thing Witly worked out.
 nonisolated struct WitlyKnowsLine: Identifiable, Equatable, Sendable {
     let id: String
+    /// Missing on lines that can't be forgotten one by one.
+    var memoryID: String?
     /// Missing on what Witly wrote down before it gave its lines titles.
     var title: String?
     let text: String

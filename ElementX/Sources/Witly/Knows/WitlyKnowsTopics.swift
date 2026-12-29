@@ -52,7 +52,7 @@ nonisolated struct WitlyKnowsTopic: Identifiable, Equatable, Sendable {
         // The order of a dictionary changes, that of the lines shouldn't. This one has the history before the loose ends.
         for (name, section) in sections.sections.sorted(by: { $0.key < $1.key }) where isIncluded(name) {
             let new = section.enumerated().map { index, line in
-                WitlyKnowsLine(id: "\(name)-\(index)", title: line.title, text: line.text, date: line.date,
+                WitlyKnowsLine(id: line.memoryID ?? "\(name)-\(index)", memoryID: line.memoryID, title: line.title, text: line.text, date: line.date,
                                isGuess: line.isGuess, sources: line.sources, lastSeen: line.lastSeen)
             }
             // The backend writes the history oldest first.
