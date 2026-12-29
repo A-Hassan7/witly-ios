@@ -55,6 +55,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // WITLY SEAM (saved-code): finishes confirming this device if that was cut off.
     private let witlyUnfinishedRecovery: WitlyUnfinishedRecovery?
+    // WITLY SEAM (first-device): sets recovery up once the account's first device is verified.
+    private let witlyRecoverySetup: WitlyRecoverySetup?
     
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
@@ -112,7 +114,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self.appLockService = appLockService
         self.flowParameters = flowParameters
         self.witlyAcceptedDeletion = witlyAcceptedDeletion ?? .init(userID: flowParameters.userSession.clientProxy.userID)
-        witlyUnfinishedRecovery = WitlyUnfinishedRecovery(userSession: flowParameters.userSession) // WITLY SEAM (saved-code)
+        witlyRecoverySetup = WitlyRecoverySetup(userSession: flowParameters.userSession) // WITLY SEAM (first-device)
+        witlyUnfinishedRecovery = WitlyUnfinishedRecovery(userSession: flowParameters.userSession, setup: witlyRecoverySetup) // WITLY SEAM (saved-code)
         presenceService = PresenceService(clientProxy: flowParameters.userSession.clientProxy,
                                           appSettings: flowParameters.appSettings)
         

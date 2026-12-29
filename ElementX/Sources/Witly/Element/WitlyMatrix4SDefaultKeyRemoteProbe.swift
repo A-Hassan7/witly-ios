@@ -16,11 +16,12 @@ import Foundation
 /// proof.
 nonisolated enum WitlyMatrix4SDefaultKeyRemoteState: Equatable, Sendable {
     /// The homeserver's own authoritative response for *this* request was a genuine Matrix
-    /// `M_NOT_FOUND` for `m.secret_storage.default_key` — no device has ever set up 4S for this
-    /// account, confirmed live, right now, directly from the server.
+    /// `M_NOT_FOUND` for `m.secret_storage.default_key` — this account has no 4S default key,
+    /// confirmed live, right now, directly from the server. It may have had one: Tuwunel answers the
+    /// same after a reset of the identity or after recovery was switched off (see `WitlyOwnKeys`).
     case absent
-    /// The homeserver returned the event — some device already has a 4S default key. Never
-    /// treated as "safe to enable fresh recovery".
+    /// The homeserver returned the event — some device already has a 4S default key, or had one (an event
+    /// without a key). Never treated as "safe to enable fresh recovery".
     case present
     /// Anything else: a network/offline failure, a non-200/404 status, a 404 whose body isn't a
     /// genuine `M_NOT_FOUND` Matrix error, or a response this type couldn't parse. **Not proof of
@@ -78,7 +79,7 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-        request.timeoutInterval = 5
+        request.timeoutInterval = 30 // Like the SDK's own requests, or a slow homeserver never gets past this check.
         request.cachePolicy = .reloadIgnoringLocalCacheData
         
         let data: Data
@@ -94,7 +95,11 @@ struct WitlyMatrix4SDefaultKeyRemoteProbe: WitlyMatrix4SDefaultKeyProbing {
             return .indeterminate
         }
         
-        switch http.statusCode {
+        return Self.remoteState(statusCode: http.statusCode, body: data)
+    }
+    
+    static func remoteState(statusCode: Int, body data: Data) -> WitlyMatrix4SDefaultKeyRemoteState {
+        switch statusCode {
         case 200:
             return .present
         case 404:

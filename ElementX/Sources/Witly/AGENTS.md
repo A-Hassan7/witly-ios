@@ -322,7 +322,8 @@ The secret decides the device ID. When the crypto store of that device is gone (
 they already know ("the bridge hasn't received the decryption keys"). It knows this from the crypto identity record
 of the old device, so the secret and that record only ever go together (§12, "What stays on the phone").
 
-There is no legacy migration. The first device's encryption recovery is described in `docs/witly-recovery-code-p1.md`.
+There is no legacy migration. The first device's encryption recovery is described in `docs/witly-recovery-code-p1.md`. It goes on after a slow sign-up or a
+restart (`Element/WitlyFirstDeviceRecovery.swift`, seam #65).
 
 A new sign-in is a new device, which can't read older encrypted messages until it is confirmed. `WitlySavedRecoveryCode`
 does that by itself with the recovery code this phone still holds for the account, or a staged passphrase that was kept
@@ -389,7 +390,7 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | Witly sign-in (`…witly.session`) | Goes | Goes |
   | Downloaded images and videos (`WitlyCreationFiles`) | Go, also at a soft logout | Go |
   | Installation secret and crypto identity | Go together once the homeserver has logged the device out, as its keys are gone too. After an offline logout they stay: the next sign-in needs them to log the old device out, and replaces them | Go |
-  | Staged recovery passphrase, its marker and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup, and the next sign-in tries it | Go, also those of earlier sign-ins |
+  | Staged recovery passphrase, its markers and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup, and the next sign-in tries it | Go, also those of earlier sign-ins |
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
   | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10). A recovery key that the user changed or typed replaces it once it has worked (`WitlyRecoveryCodeKeeper`), and Settings shows it on any confirmed device unless it is outdated (`WitlyRecoveryCodeReveal`) | Goes, on all the user's devices |
 
