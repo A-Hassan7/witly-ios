@@ -15,6 +15,29 @@ struct WitlySuggestionsBarContainer: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
     var body: some View {
+        // Not a `Group`, which would give each of the two views sheets of its own.
+        VStack(spacing: 0) {
+            if viewModel.isOff {
+                WitlyOffNote()
+            } else {
+                bar
+            }
+        }
+        .onChange(of: viewModel.isOff) {
+            if viewModel.isOff {
+                viewModel.turnedOff()
+            }
+        }
+        .sheet(isPresented: $viewModel.isPanelPresented) {
+            WitlyPanelView(viewModel: viewModel)
+        }
+        .sheet(item: $viewModel.photoToMakeFrom) { photo in
+            WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
+                                     recipientName: viewModel.room.name, loadPhoto: photo.load)
+        }
+    }
+    
+    private var bar: some View {
         WitlySuggestionsBarView(state: viewModel.state,
                                 creditsResetDate: viewModel.assistant.credits.resetDateText,
                                 hasReplacedDraft: viewModel.replacedDraft != nil,
@@ -23,13 +46,6 @@ struct WitlySuggestionsBarContainer: View {
                                 onUndo: viewModel.undoInsertion,
                                 onOpenCredits: viewModel.openCredits,
                                 onOpenWitly: viewModel.openWitly)
-            .sheet(isPresented: $viewModel.isPanelPresented) {
-                WitlyPanelView(viewModel: viewModel)
-            }
-            .sheet(item: $viewModel.photoToMakeFrom) { photo in
-                WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
-                                         recipientName: viewModel.room.name, loadPhoto: photo.load)
-            }
     }
 }
 

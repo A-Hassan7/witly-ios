@@ -90,6 +90,13 @@ nonisolated protocol WitlyContextServiceProtocol: Sendable {
     func forgetCheck(roomID: String, id: String?) async throws -> WitlyForgetCheck
     /// Forgets what a check showed. Fails with 409 when something else would go now.
     func forget(roomID: String, id: String?, code: String) async throws
+    /// The chats Witly is switched off in, the one switched off last first.
+    func offChats() async throws -> [String]
+    /// What switching Witly off in a chat would delete. Changes nothing.
+    func offCheck(roomID: String) async throws -> WitlyForgetCheck
+    /// Fails with 409 `changed` when something else would go now.
+    func turnOff(roomID: String, code: String) async throws
+    func turnOn(roomID: String) async throws
 }
 
 /// `/context` (docs/mobile-integration.md in AGChat). Everything it returns is private: never log it or keep it on this device.
@@ -164,6 +171,25 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         _ = try await apiClient.send("/context/forget", method: "POST", body: body, timeout: 45)
     }
     
+    func offChats() async throws -> [String] {
+        let response: OffChatsResponse = try await apiClient.request("/context/off", method: "GET")
+        return response.chats.map(\.roomID)
+    }
+    
+    func offCheck(roomID: String) async throws -> WitlyForgetCheck {
+        let response: OffCheckResponse = try await apiClient.request("/context/off/check", method: "POST", body: ["room_id": roomID], timeout: 45)
+        return .init(code: response.code, things: response.things, media: response.media,
+                     aboutYou: response.aboutYou, askAnswers: response.askAnswers)
+    }
+    
+    func turnOff(roomID: String, code: String) async throws {
+        _ = try await apiClient.send("/context/off", method: "POST", body: ["room_id": roomID, "code": code], timeout: 45)
+    }
+    
+    func turnOn(roomID: String) async throws {
+        _ = try await apiClient.send("/context/on", method: "POST", body: ["room_id": roomID])
+    }
+    
     // MARK: - Private
     
     private func emptyIfMissing(_ load: () async throws -> WitlyContextSections) async throws -> WitlyContextSections {
@@ -201,6 +227,32 @@ private nonisolated struct NotesResponse: Decodable {
     }
     
     let notes: [Note]
+}
+
+private nonisolated struct OffChatsResponse: Decodable {
+    struct Chat: Decodable {
+        let roomID: String
+        
+        enum CodingKeys: String, CodingKey {
+            case roomID = "room_id"
+        }
+    }
+    
+    let chats: [Chat]
+}
+
+private nonisolated struct OffCheckResponse: Decodable {
+    let code: String
+    let things: Int
+    let media: [String: Int]
+    let aboutYou: Int
+    let askAnswers: Int
+    
+    enum CodingKeys: String, CodingKey {
+        case code, things, media
+        case aboutYou = "about_you"
+        case askAnswers = "ask_answers"
+    }
 }
 
 private nonisolated struct DescribeResponse: Decodable {

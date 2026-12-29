@@ -956,6 +956,58 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device
   internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_title") }
+  /// You can turn it on again. Witly then reads this chat afresh, except what you told it to forget.
+  internal static var screenWitlyOffAgain: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_again") }
+  /// Turn off and delete
+  internal static var screenWitlyOffConfirm: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_confirm") }
+  /// Turn off
+  internal static var screenWitlyOffConfirmNothing: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_confirm_nothing") }
+  /// Couldn't turn Witly off
+  internal static var screenWitlyOffFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_failed") }
+  /// Keep Witly on
+  internal static var screenWitlyOffKeep: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_keep") }
+  /// The %1$d things Witly learned here are deleted, with everything made from them.
+  internal static func screenWitlyOffLearned(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_off_learned", p1)
+  }
+  /// The 1 thing Witly learned here is deleted, with everything made from it.
+  internal static var screenWitlyOffLearnedOne: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_learned_one") }
+  /// Witly is off
+  internal static var screenWitlyOffListHeading: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_list_heading") }
+  /// Witly doesn't read this chat
+  internal static var screenWitlyOffListRow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_list_row") }
+  /// Witly may or may not be off in this chat. Try again to make sure.
+  internal static var screenWitlyOffMaybeOff: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_maybe_off") }
+  /// Witly may or may not be on in this chat. Try again to make sure.
+  internal static var screenWitlyOffMaybeOn: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_maybe_on") }
+  /// Witly is off in this chat. Turn it on in chat info.
+  internal static var screenWitlyOffNote: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_note") }
+  /// It doesn't read this chat, and it knows nothing from it.
+  internal static var screenWitlyOffPageMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_page_message") }
+  /// Witly is off in this chat
+  internal static var screenWitlyOffPageTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_page_title") }
+  /// Turn Witly off in this chat
+  internal static var screenWitlyOffRow: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_row") }
+  /// It's still off in this chat.
+  internal static var screenWitlyOffStillOff: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_still_off") }
+  /// It's still on in this chat.
+  internal static var screenWitlyOffStillOn: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_still_on") }
+  /// Witly stops reading this chat. No suggested replies, and Ask Witly won't use it.
+  internal static var screenWitlyOffStops: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_stops") }
+  /// Off. Witly doesn't read this chat
+  internal static var screenWitlyOffSwitchOff: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_switch_off") }
+  /// Reads this chat, suggests replies and remembers what matters
+  internal static var screenWitlyOffSwitchOn: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_switch_on") }
+  /// Witly in this chat
+  internal static var screenWitlyOffSwitchTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_switch_title") }
+  /// Turn Witly off in this chat?
+  internal static var screenWitlyOffTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_title") }
+  /// Turn on
+  internal static var screenWitlyOffTurnOn: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_turn_on") }
+  /// Couldn't turn Witly on
+  internal static var screenWitlyOffTurnOnFailed: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_turn_on_failed") }
+  /// What you wrote in "In your words" stays, but isn't used.
+  internal static var screenWitlyOffWordsStay: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_words_stay") }
   /// Checking…
   internal static var screenWitlyPlatformsDescriptionChecking: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_platforms_description_checking") }
   /// Connecting %1$@ isn't available in this version yet.

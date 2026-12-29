@@ -403,12 +403,16 @@ struct WitlyKnowsForgetTests {
 }
 
 /// Records what is asked of it, and answers as told.
-private final nonisolated class ForgetService: WitlyContextServiceProtocol {
+final nonisolated class ForgetService: WitlyContextServiceProtocol {
     enum Call: Equatable {
         case check(id: String?)
         case forget(id: String?, code: String)
         case brief
         case summary
+        case offChats
+        case offCheck
+        case turnOff(code: String)
+        case turnOn
     }
     
     enum Failure: Error {
@@ -428,6 +432,9 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
         var forgets: [Int]
         var calls: [Call] = []
         var isBroken = false
+        var off: [String] = []
+        var turnOns: [Int] = []
+        var whileListing: (@Sendable () async -> Void)?
     }
     
     private let state: OSAllocatedUnfairLock<State>
@@ -449,6 +456,70 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
     
     func reset() {
         state.withLock { $0.calls = [] }
+    }
+    
+    /// What the backend says is switched off.
+    var off: [String] {
+        get { state.withLock { $0.off } }
+        set { state.withLock { $0.off = newValue } }
+    }
+    
+    /// How switching on answers, once each.
+    var turnOns: [Int] {
+        get { state.withLock { $0.turnOns } }
+        set { state.withLock { $0.turnOns = newValue } }
+    }
+    
+    /// Runs once, before the list is answered.
+    func whileListing(_ run: @escaping @Sendable () async -> Void) {
+        state.withLock { $0.whileListing = run }
+    }
+    
+    func offChats() async throws -> [String] {
+        try record(.offChats)
+        let listed = off
+        let run = state.withLock { state in
+            defer { state.whileListing = nil }
+            return state.whileListing
+        }
+        await run?()
+        return listed
+    }
+    
+    func offCheck(roomID: String) async throws -> WitlyForgetCheck {
+        let result = state.withLock { state in
+            state.calls.append(.offCheck)
+            return state.checks.isEmpty ? .success(.sample) : state.checks.removeFirst()
+        }
+        switch result {
+        case .success(let check): return check
+        case .failure(let failure): throw failure.error
+        }
+    }
+    
+    func turnOff(roomID: String, code: String) async throws {
+        let status = state.withLock { state in
+            state.calls.append(.turnOff(code: code))
+            return state.forgets.isEmpty ? 204 : state.forgets.removeFirst()
+        }
+        switch status {
+        case 204: state.withLock { $0.off = [roomID] }
+        case 409: throw AGChatAPIError(status: 409, detail: "", code: "changed")
+        // The other 409 of the contract.
+        case 4090: throw AGChatAPIError(status: 409, detail: "", code: "too_many")
+        default: throw status < -1 ? URLError(.init(rawValue: status)) : Failure.status(status).error
+        }
+    }
+    
+    func turnOn(roomID: String) async throws {
+        let status = state.withLock { state in
+            state.calls.append(.turnOn)
+            return state.turnOns.isEmpty ? 204 : state.turnOns.removeFirst()
+        }
+        if status != 204 {
+            throw status < -1 ? URLError(.init(rawValue: status)) : Failure.status(status).error
+        }
+        state.withLock { $0.off.removeAll { $0 == roomID } }
     }
     
     /// The next forget answers 404.
@@ -480,6 +551,9 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         try record(.brief)
+        if off.contains(roomID) {
+            return .init()
+        }
         let lines = ["a", "2", "3", "d"].map { WitlyContextLine(memoryID: $0, text: "Line \($0)") }
         return .init(sections: ["tone": lines])
     }
@@ -496,7 +570,10 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
     func save(_ note: WitlyContextNote) async throws { }
     
     func describe(_ kind: WitlyContextNote.Kind, roomID: String?) async throws -> String {
-        ""
+        if let roomID, off.contains(roomID) {
+            throw AGChatAPIError(status: 409, detail: "", code: "witly_off")
+        }
+        return ""
     }
     
     private func record(_ call: Call) throws {
@@ -510,7 +587,7 @@ private final nonisolated class ForgetService: WitlyContextServiceProtocol {
     }
 }
 
-private final nonisolated class ForgetHistoryService: WitlyAskHistoryServiceProtocol {
+final nonisolated class ForgetHistoryService: WitlyAskHistoryServiceProtocol {
     private let count = OSAllocatedUnfairLock(initialState: 0)
     
     var listed: Int {
@@ -531,7 +608,7 @@ private final nonisolated class ForgetHistoryService: WitlyAskHistoryServiceProt
     func deleteAll() async throws { }
 }
 
-private nonisolated struct ForgetSignedIn: WitlySessionPersisting {
+nonisolated struct ForgetSignedIn: WitlySessionPersisting {
     let identifier = UUID().uuidString
     
     func load() -> WitlySessionData? {
@@ -543,7 +620,7 @@ private nonisolated struct ForgetSignedIn: WitlySessionPersisting {
 }
 
 /// Gives one answer to everything, without a network.
-private final nonisolated class ForgetURLProtocol: URLProtocol {
+final nonisolated class ForgetURLProtocol: URLProtocol {
     struct Request: Equatable {
         let method: String
         let path: String

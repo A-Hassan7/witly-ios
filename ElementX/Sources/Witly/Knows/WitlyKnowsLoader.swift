@@ -20,15 +20,18 @@ final class WitlyKnowsLoader {
     /// For what else holds something that was forgotten. `WitlyAssistant` sets it.
     @ObservationIgnored var onForgotten: () async -> Void = { }
     
+    /// The chats Witly is switched off in. Nothing is asked about them.
+    let chatsOff: WitlyChatsOff
     @ObservationIgnored let service: WitlyContextServiceProtocol
     @ObservationIgnored private let directory: WitlyKnowsDirectoryProtocol
     @ObservationIgnored private var briefs: [String: WitlyContextSections] = [:]
     /// The chats that couldn't be loaded the last time. Every load tries them again.
     @ObservationIgnored private var failedRoomIDs: Set<String> = []
     
-    init(service: WitlyContextServiceProtocol, directory: WitlyKnowsDirectoryProtocol) {
+    init(service: WitlyContextServiceProtocol, directory: WitlyKnowsDirectoryProtocol, chatsOff: WitlyChatsOff? = nil) {
         self.service = service
         self.directory = directory
+        self.chatsOff = chatsOff ?? .init(service: service)
     }
     
     func chat(roomID: String) -> WitlyKnowsChat? {
@@ -48,8 +51,13 @@ final class WitlyKnowsLoader {
             async let summary = service.summary()
             return try await Self.yourCard(notes: notes, summary: summary)
         case .chat(let roomID):
-            async let brief = service.brief(roomID: roomID)
-            briefs[roomID] = try await brief
+            // Not asked for while Witly is off there, so nothing it learned can show.
+            if chatsOff.isOff(roomID) {
+                briefs[roomID] = nil
+            } else {
+                async let brief = service.brief(roomID: roomID)
+                briefs[roomID] = try await brief
+            }
             return try await chatCard(roomID: roomID, notes: notes)
         }
     }
@@ -87,7 +95,7 @@ final class WitlyKnowsLoader {
     }
     
     private var shownChats: [WitlyKnowsChat] {
-        Array(directory.chats.prefix(Self.maxChats))
+        Array(directory.chats.filter { !chatsOff.isOff($0.id) }.prefix(Self.maxChats))
     }
     
     /// The people in a group. Someone's card is that of the one-to-one chat with them.
@@ -95,7 +103,7 @@ final class WitlyKnowsLoader {
         async let notes = service.notes()
         let members = await directory.members(of: roomID)
         let memberIDs = Set(members.map(\.id))
-        let chats = directory.chats.filter { $0.contactID.map(memberIDs.contains) ?? false }
+        let chats = directory.chats.filter { !chatsOff.isOff($0.id) && $0.contactID.map(memberIDs.contains) ?? false }
         let failure = try await loadBriefs(of: chats.map(\.id))
         
         let entries = try await entries(for: chats, notes: notes)
@@ -133,16 +141,38 @@ final class WitlyKnowsLoader {
     
     /// The date of the newest line on a chat's page. The lines themselves are not kept, as this also runs outside the lock.
     func newestDate(in roomID: String) async throws -> Date? {
-        try await service.brief(roomID: roomID).sections.values.joined().compactMap(\.lastSeen).max()
+        guard !chatsOff.isOff(roomID) else { return nil }
+        return try await service.brief(roomID: roomID).sections.values.joined().compactMap(\.lastSeen).max()
     }
     
     /// After a Forget in a chat: what was loaded before it goes, and what it can have changed is loaded again.
     /// The page that asked loads the chat's lines itself.
     func forgot(roomID: String) async {
-        briefs[roomID] = nil
-        changeCount += 1
+        changed(roomID: roomID)
         await onForgotten()
         _ = try? await service.summary()
+    }
+    
+    /// The check before Witly is switched off in a chat.
+    func turnOffModel(roomID: String, retryDelay: Duration = .seconds(2)) -> WitlyKnowsForgetModel {
+        let chat = chat(roomID: roomID)
+        let subtitle = chat.map { [$0.name, $0.platform.displayName].compactMap(\.self).joined(separator: " · ") }
+        return .init(roomID: roomID, chatName: chat?.name ?? "", line: nil, isTurningOff: true, subtitle: subtitle,
+                     service: service, retryDelay: retryDelay) { [weak self] outcome in
+            await self?.turnOffEnded(outcome, roomID: roomID)
+        }
+    }
+    
+    func turnOn(roomID: String) async throws {
+        try await service.turnOn(roomID: roomID)
+        chatsOff.changed(roomID, isOff: false)
+        changed(roomID: roomID)
+    }
+    
+    /// What was loaded about a chat no longer holds.
+    func changed(roomID: String) {
+        briefs[roomID] = nil
+        changeCount += 1
     }
     
     /// Called when the lock closes.
@@ -152,6 +182,15 @@ final class WitlyKnowsLoader {
     }
     
     // MARK: - Private
+    
+    private func turnOffEnded(_ outcome: WitlyKnowsForgetModel.Outcome, roomID: String) async {
+        if outcome == .turnedOff {
+            chatsOff.changed(roomID, isOff: true)
+        }
+        // Also when it got no answer, as it may have happened.
+        await forgot(roomID: roomID)
+        await chatsOff.load()
+    }
     
     private func entries(for chats: [WitlyKnowsChat], notes: [WitlyContextNote]) -> [WitlyKnowsEntry] {
         chats.compactMap { chat in

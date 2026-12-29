@@ -29,7 +29,7 @@ struct WitlyKnowsEditorScreen: View {
                     WitlyKnowsLengthLabel(length: editor.length)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     saveNotice
-                    if editor.canGenerate {
+                    if editor.canGenerate || editor.draftProblem == .off {
                         draftControls
                     }
                 }
@@ -159,6 +159,7 @@ struct WitlyKnowsEditorScreen: View {
         case .notEnoughKnown: UntranslatedL10n.screenWitlyKnowsDraftNotEnough(model.nameInSentence)
         case .nothingToAdd: UntranslatedL10n.screenWitlyKnowsDraftNothingToAdd
         case .unavailable: UntranslatedL10n.screenWitlyKnowsDraftUnavailable
+        case .off: UntranslatedL10n.screenWitlyOffPageTitle
         case .outOfCredits: UntranslatedL10n.screenWitlyCreditsUsedUpTitle
         case .offline: UntranslatedL10n.screenWitlyKnowsOfflineTitle
         case .failed: UntranslatedL10n.screenWitlyKnowsDraftFailed

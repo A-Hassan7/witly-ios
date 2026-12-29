@@ -74,6 +74,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// live composer draft, not just an explicit panel submission). Wired by `RoomScreenCoordinator`.
     var composerDraftTextProvider: (() -> String)?
     
+    var isOff: Bool {
+        assistant.knows.loader.chatsOff.isOff(roomID)
+    }
+    
+    /// "Witly in this chat", in the panel's Settings.
+    lazy var chatSwitch = WitlyChatSwitch(roomID: roomID, loader: assistant.knows.loader)
+    
     /// The chat as the panel names it. Read when needed, as a chat can be renamed.
     var room: WitlyAskRoom {
         roomInfo?() ?? .init(id: roomID, name: "", isDirect: false)
@@ -172,6 +179,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// `customIntent`, in which case whatever's currently typed in the composer is sent instead —
     /// see `composerDraftTextProvider`).
     func generate(customIntent: String? = nil) {
+        guard !isOff else { return }
         generationTask?.cancel()
         let replyTo = replyTarget
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
@@ -191,10 +199,21 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 }
             } catch {
                 guard !Task.isCancelled else { return }
+                if (error as? AGChatAPIError)?.code == "witly_off" {
+                    turnedOutToBeOff()
+                    return
+                }
                 WitlyLog.warning("suggestions: generation failed: \(type(of: error))")
                 failed(isOutOfCredits: (error as? AGChatAPIError)?.status == 402)
             }
         }
+    }
+    
+    /// Witly was switched off in this chat. Nothing made before is offered when it is on again.
+    func turnedOff() {
+        generationTask?.cancel()
+        latestRound = .idle
+        offerUndo(nil)
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
@@ -316,10 +335,19 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             } else {
                 latestRound.phase = .ready
             }
+        case .serverError("witly_off", _):
+            turnedOutToBeOff()
         case .serverError(let code, _):
             WitlyLog.warning("suggestions: backend reported error (code: \(code))")
             failed(isOutOfCredits: code == "credit_exceeded")
         }
+    }
+    
+    /// The backend refused because Witly is off here, which this device didn't know yet. Not a failure.
+    private func turnedOutToBeOff() {
+        latestRound = .idle
+        assistant.knows.loader.chatsOff.changed(roomID, isOff: true)
+        Task { await assistant.knows.loader.chatsOff.load() }
     }
     
     private func failed(isOutOfCredits: Bool) {

@@ -12,6 +12,16 @@ enum WitlyKnowsA11yIdentifiers {
     static let settingsRow = "witly-settings-knows"
     static let chatInfoRow = "witly-chat_info-knows"
     static let infoButton = "witly-knows-info"
+    static let list = "witly-knows-list"
+    static let offListRow = "witly-knows-off_row"
+    static let forgetChat = "witly-knows-forget_chat"
+    static let turnOff = "witly-knows-turn_off"
+    static let turnOn = "witly-knows-turn_on"
+    static let panelSwitch = "witly-panel-witly_switch"
+    static let chatInfoSwitch = "witly-chat_info-witly_switch"
+    static let offNote = "witly-chat-off_note"
+    static let turnOnTryAgain = "witly-turn_on-try_again"
+    static let turnOnClose = "witly-turn_on-close"
 }
 
 /// The row in Settings and in a chat's info. It shows nothing from behind the lock.

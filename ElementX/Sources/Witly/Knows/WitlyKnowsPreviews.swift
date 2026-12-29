@@ -20,9 +20,10 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var brokenBriefs: [String: any Error] = [:]
     /// Fails everything.
     var error: (any Error)?
-    /// Fails forgetting, after a check that works.
+    /// Fails forgetting and switching off, after a check that works.
     var forgetError: (any Error)?
     var forgetCheckResult = WitlyForgetCheck.sample
+    var offCheckResult = WitlyForgetCheck(code: "1", things: 12, media: ["photo": 9], aboutYou: 2, askAnswers: 3)
     /// Never answers.
     var isStuck = false
     
@@ -69,6 +70,24 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
         if let forgetError {
             throw forgetError
         }
+    }
+    
+    func offChats() async throws -> [String] {
+        try await check()
+        return []
+    }
+    
+    func offCheck(roomID: String) async throws -> WitlyForgetCheck {
+        try await check()
+        return offCheckResult
+    }
+    
+    func turnOff(roomID: String, code: String) async throws {
+        try await forget(roomID: roomID, id: nil, code: code)
+    }
+    
+    func turnOn(roomID: String) async throws {
+        try await check()
     }
     
     private func check() async throws {
@@ -204,6 +223,8 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         card(.chat(roomID: "!football:example.com")).previewDisplayName("Group")
         card(.chat(roomID: "!new:example.com")).previewDisplayName("Nothing known")
         card(.chat(roomID: "!sam:example.com"), .preview(service: .init(isStuck: true))).previewDisplayName("Person loading")
+        card(.chat(roomID: "!sam:example.com"), off("!sam:example.com")).previewDisplayName("Person, Witly off")
+        list(off("!sam:example.com", "!football:example.com")).previewDisplayName("List, Witly off")
         
         topics(.chat(roomID: "!sam:example.com")).previewDisplayName("Everything")
         topic(.jokes, of: .chat(roomID: "!sam:example.com")).previewDisplayName("Topic")
@@ -224,6 +245,12 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         }
         .compoundList()
         .previewDisplayName("Row")
+    }
+    
+    static func off(_ roomIDs: String...) -> WitlyKnows {
+        let knows = WitlyKnows.preview()
+        roomIDs.forEach { knows.loader.chatsOff.changed($0, isOff: true) }
+        return knows
     }
     
     static func list(_ knows: WitlyKnows = .preview(), _ change: (WitlyKnowsListModel) -> Void = { _ in }) -> some View {

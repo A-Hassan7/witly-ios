@@ -12,6 +12,7 @@ import SwiftUI
 struct RoomDetailsScreen: View {
     @Bindable var context: RoomDetailsScreenViewModel.Context
     var witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
+    var witlyChatSwitch: WitlyChatSwitch? // WITLY SEAM (off)
     
     @State private var isTopicExpanded = false
     
@@ -178,6 +179,9 @@ struct RoomDetailsScreen: View {
     // WITLY SEAM (knows): see PATCHES.md.
     private var witlyKnowsSection: some View {
         Section {
+            if let witlyChatSwitch {
+                WitlyChatSwitchRow(chatSwitch: witlyChatSwitch, identifier: WitlyKnowsA11yIdentifiers.chatInfoSwitch, isListRow: true)
+            }
             WitlyKnowsRow(hasNews: witlyHasKnowsNews) {
                 context.send(viewAction: .processTapWitlyKnows)
             }
