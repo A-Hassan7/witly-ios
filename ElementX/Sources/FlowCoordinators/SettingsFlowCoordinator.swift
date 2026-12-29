@@ -15,6 +15,8 @@ enum SettingsFlowCoordinatorAction {
     case runLogoutFlow
     /// Logout without a confirmation. The user forgot their PIN.
     case forceLogout
+    /// WITLY SEAM (account-deletion): whether an account deletion is under way.
+    case witlyIsDeletingAccount(Bool)
 }
 
 class SettingsFlowCoordinator: FlowCoordinatorProtocol {
@@ -410,12 +412,14 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                     self?.navigationStackCoordinator.pop()
                     self?.witlyAccountDeletionCoordinator = nil
                 case .accountDeleted:
-                    // Only emitted after a confirmed 204. Clears this device's Witly session, then reuses the existing teardown.
+                    // Only emitted once the account is deleted and the user has read it. Clears this device's Witly session, then reuses the existing teardown.
                     Task { [weak self] in
                         await session.clear()
                         self?.witlyAccountDeletionCoordinator = nil
                         self?.actionsSubject.send(.forceLogout)
                     }
+                case .isDeleting(let isDeleting):
+                    self?.actionsSubject.send(.witlyIsDeletingAccount(isDeleting))
                 }
             }
             .store(in: &cancellables)

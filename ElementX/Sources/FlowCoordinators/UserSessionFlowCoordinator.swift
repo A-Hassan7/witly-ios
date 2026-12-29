@@ -51,6 +51,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self?.actionsSubject.send(.forceLogout)
     }
     
+    // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
+    let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
+    
     // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
     private lazy var witlyAssistantNavigator = WitlyAssistantNavigator(assistant: flowParameters.witlyAssistant,
                                                                        userSession: userSession,
@@ -302,9 +305,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
-            .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates())
+            .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
+                           witlyIsDeletingAccountSubject.removeDuplicates()) // WITLY SEAM (account-deletion)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] homeserverReachability, networkReachability in
+            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
                 
                 guard let self else { return }
@@ -314,13 +318,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
                                                                                  title: L10n.commonOffline,
                                                                                  persistent: true))
-                case (.reachable, .unreachable):
+                case (.reachable, .unreachable) where !witlyIsDeletingAccount:
                     witlyDeletedAccountWatcher.homeserverBecameUnreachable()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,
                                                                                  title: L10n.commonServerUnreachable,
                                                                                  persistent: true))
                 // Don't alarm the user while we've intentionally suspended the client.
-                case (.reachable, .reachable), (.reachable, .suspended):
+                case (.reachable, _):
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 }
@@ -410,6 +414,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 }
             case .forceLogout:
                 actionsSubject.send(.forceLogout)
+            case .witlyIsDeletingAccount(let isDeleting):
+                witlyIsDeletingAccountSubject.send(isDeleting)
             }
         }
         .store(in: &cancellables)

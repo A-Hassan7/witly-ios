@@ -6,6 +6,7 @@
 import Combine
 @testable import ElementX
 import Foundation
+import os
 import Testing
 
 @MainActor
@@ -133,10 +134,106 @@ struct WitlyAccountDeletionTests {
     }
     
     @Test
-    func pendingDeletionKeepsTheSessionAndNeverSendsAgain() async {
+    func progressIsReadFromTheAnswer() {
+        func progress(_ status: Int, _ body: String = "") -> WitlyDeletionProgress {
+            WitlyAccountDeletionResponses.progress(status: status, data: Data(body.utf8))
+        }
+        
+        #expect(progress(200, #"{"deletion_id":"d","status":"PENDING","complete":false}"#) == .running)
+        #expect(progress(200, #"{"deletion_id":"d","status":"PARTIAL_FAILURE","complete":false}"#) == .failed)
+        #expect(progress(200, #"{"deletion_id":"d","status":"COMPLETE","complete":true}"#) == .done)
+        #expect(progress(401) == .done)
+        #expect(progress(403) == .done)
+        #expect(progress(502) == .noAnswer)
+        // Nothing that says the deletion is over.
+        #expect(progress(200, "?") == .running)
+        #expect(progress(404) == .running)
+        #expect(progress(429) == .running)
+    }
+    
+    // MARK: After an accepted deletion
+    
+    @Test
+    func aRefusedStatusAfterAcceptanceIsTheEnd() async {
         let service = MockDeletionService(now: referenceDate)
         service.deleteError = WitlyAccountDeletionError.deletionPending
+        service.progress = [.running, .running, .done]
+        let log = StepLog()
+        let viewModel = makeViewModel(service: service, sleep: { _ in log.record() })
+        log.viewModel = viewModel
+        var emitted = [WitlyAccountDeletionScreenViewModelAction]()
+        let subscription = viewModel.actionsPublisher.sink { emitted.append($0) }
+        defer { subscription.cancel() }
+        
+        await submitDeletion(viewModel)
+        
+        #expect(log.steps == [.deleting, .deleting], "the same screen all the way")
+        #expect(viewModel.context.viewState.step == .deleted)
+        #expect(viewModel.context.viewState.failure == nil)
+        #expect(viewModel.context.confirmation.isEmpty)
+        #expect(viewModel.context.secret.isEmpty)
+        #expect(viewModel.isDeletingSubject.value)
+        #expect(service.deleteCalls == 1)
+        #expect(emitted.isEmpty, "nobody is signed out before they have read it")
+        
+        viewModel.context.send(viewAction: .close)
+        #expect(emitted.isEmpty, "there is nothing to go back to")
+        
+        viewModel.context.send(viewAction: .finish)
+        #expect(emitted.count == 1)
+        guard case .accountDeleted = emitted.first else {
+            Issue.record("Expected accountDeleted")
+            return
+        }
+    }
+    
+    @Test
+    func aServerThatStopsAnsweringIsTheEnd() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.deleteError = WitlyAccountDeletionError.deletionPending
+        // Two misses and an answer: a restart. Being offline says nothing either.
+        service.progress = [.noAnswer, .noAnswer, .running, .noAnswer, .noAnswer, .unknown, .unknown, .unknown, .noAnswer, .noAnswer, .noAnswer]
         let viewModel = makeViewModel(service: service)
+        
+        await submitDeletion(viewModel)
+        
+        #expect(service.progress.isEmpty)
+        #expect(viewModel.context.viewState.step == .deleted)
+    }
+    
+    @Test
+    func aSlowDeletionSaysToCheckBackAndStillEnds() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.deleteError = WitlyAccountDeletionError.deletionPending
+        service.progress = [.running, .running, .running, .running, .done]
+        var clock = referenceDate
+        let log = StepLog()
+        let viewModel = makeViewModel(service: service, now: { clock }, sleep: { _ in
+            log.record()
+            clock += 50
+        })
+        log.viewModel = viewModel
+        
+        await submitDeletion(viewModel)
+        
+        #expect(log.steps == [.deleting, .deleting, .deleting, .deletionPending])
+        #expect(viewModel.context.viewState.step == .deleted)
+    }
+    
+    @Test
+    func aFailedDeletionSaysToCheckBackAndCanBeClosed() async throws {
+        let service = MockDeletionService(now: referenceDate)
+        service.deleteError = WitlyAccountDeletionError.deletionPending
+        // The server tries again by itself, which doesn't bring the progress back.
+        service.progress = [.running, .failed, .running]
+        let log = StepLog()
+        let viewModel = makeViewModel(service: service, sleep: { _ in
+            log.record()
+            if log.steps.count == 3 {
+                try await Task.sleep(for: .seconds(60))
+            }
+        })
+        log.viewModel = viewModel
         var emitted = [WitlyAccountDeletionScreenViewModelAction]()
         let subscription = viewModel.actionsPublisher.sink { emitted.append($0) }
         defer { subscription.cancel() }
@@ -144,18 +241,34 @@ struct WitlyAccountDeletionTests {
         await viewModel.begin()
         await viewModel.submitReauthentication()
         viewModel.context.confirmation = "DELETE"
-        await viewModel.submitDeletion()
+        viewModel.context.send(viewAction: .submitDeletion)
+        for _ in 0..<200 where log.steps.count < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         
-        #expect(viewModel.context.viewState.step == .deletionPending)
-        #expect(viewModel.context.viewState.failure == .deletionPending)
-        #expect(viewModel.context.confirmation.isEmpty)
-        #expect(viewModel.context.secret.isEmpty)
+        #expect(log.steps == [.deleting, .deletionPending, .deletionPending])
         #expect(emitted.isEmpty)
         
-        viewModel.context.confirmation = "DELETE"
-        await viewModel.submitDeletion()
+        viewModel.context.send(viewAction: .close)
+        guard case .close = emitted.first else {
+            Issue.record("Expected close")
+            return
+        }
+        viewModel.stop()
+        #expect(!viewModel.isDeletingSubject.value)
         #expect(service.deleteCalls == 1)
-        #expect(emitted.isEmpty)
+    }
+    
+    @Test
+    func aFailedRequestIsNotADeletion() async {
+        let service = MockDeletionService(now: referenceDate)
+        service.deleteError = WitlyAccountDeletionError.rejected
+        let viewModel = makeViewModel(service: service)
+        
+        await submitDeletion(viewModel)
+        
+        #expect(!viewModel.isDeletingSubject.value)
+        #expect(service.progressCalls == 0)
     }
     
     @Test
@@ -206,6 +319,10 @@ struct WitlyAccountDeletionTests {
         await viewModel.submitDeletion()
         #expect(service.deleteCalls == 1)
         #expect(service.lastDeletedChallengeID == "challenge-1")
+        #expect(viewModel.context.viewState.step == .deleted)
+        #expect(emitted.isEmpty)
+        
+        viewModel.context.send(viewAction: .finish)
         #expect(emitted.count == 1)
         if case .accountDeleted = emitted.first {
             // Expected.
@@ -424,12 +541,137 @@ struct WitlyAccountDeletionTests {
     
     private func makeViewModel(service: MockDeletionService,
                                provider: String? = "google",
-                               now: (() -> Date)? = nil) -> WitlyAccountDeletionScreenViewModel {
+                               now: (() -> Date)? = nil,
+                               sleep: @escaping (Duration) async throws -> Void = { _ in }) -> WitlyAccountDeletionScreenViewModel {
         WitlyAccountDeletionScreenViewModel(accountService: StubIdentityService(identity: identity(provider: provider)),
                                             deletionService: service,
                                             isAppleEnabled: true,
                                             isMicrosoftEnabled: true,
-                                            now: now ?? { referenceDate })
+                                            now: now ?? { referenceDate },
+                                            sleep: sleep)
+    }
+    
+    private func submitDeletion(_ viewModel: WitlyAccountDeletionScreenViewModel) async {
+        await viewModel.begin()
+        await viewModel.submitReauthentication()
+        viewModel.context.confirmation = "DELETE"
+        await viewModel.submitDeletion()
+    }
+}
+
+/// The real service against a stand-in server.
+@MainActor
+@Suite(.serialized)
+struct WitlyDeletionProgressServiceTests {
+    @Test
+    func asksWithTheAppsOwnSession() async throws {
+        ProgressURLProtocol.answer.withLock { $0 = .success((200, #"{"status":"PENDING","complete":false}"#)) }
+        #expect(await makeService().deletionProgress() == .running)
+        
+        let request = try #require(ProgressURLProtocol.lastRequest.withLock { $0 })
+        #expect(request.httpMethod == "GET")
+        #expect(request.url?.path == "/account/deletion")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer app-token")
+    }
+    
+    @Test
+    func tellsARefusalASilentServerAndNoNetworkApart() async {
+        ProgressURLProtocol.answer.withLock { $0 = .success((401, "{}")) }
+        #expect(await makeService().deletionProgress() == .done)
+        
+        for code in [URLError.Code.timedOut, .cannotConnectToHost] {
+            ProgressURLProtocol.answer.withLock { $0 = .failure(URLError(code)) }
+            #expect(await makeService().deletionProgress() == .noAnswer)
+        }
+        for code in [URLError.Code.notConnectedToInternet, .networkConnectionLost] {
+            ProgressURLProtocol.answer.withLock { $0 = .failure(URLError(code)) }
+            #expect(await makeService().deletionProgress() == .unknown)
+        }
+    }
+    
+    @Test
+    func aSessionThatIsGoneIsARefusal() async {
+        #expect(await makeService(signedIn: false).deletionProgress() == .done)
+        
+        // The token has run out: Supabase refuses a new one, or can't be reached.
+        ProgressURLProtocol.answer.withLock { $0 = .success((400, #"{"error_code":"refresh_token_not_found"}"#)) }
+        #expect(await makeService(expiresIn: 0).deletionProgress() == .done)
+        ProgressURLProtocol.answer.withLock { $0 = .failure(URLError(.timedOut)) }
+        #expect(await makeService(expiresIn: 0).deletionProgress() == .unknown)
+    }
+    
+    private func makeService(signedIn: Bool = true, expiresIn: TimeInterval = 3600) -> WitlyAccountDeletionService {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [ProgressURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let data = WitlySessionData(supabaseToken: "app-token", supabaseRefreshToken: "refresh",
+                                    supabaseTokenExpiresAt: Date().timeIntervalSince1970 + expiresIn, userId: "u", email: nil)
+        let session = WitlySession(authService: SupabaseAuthService(urlSession: urlSession, baseURL: "https://supabase.test", apiKey: "k"),
+                                   persistence: MemoryPersistence(signedIn ? data : nil))
+        return WitlyAccountDeletionService(session: session, urlSession: urlSession) { _ in .failure(.init(message: "", status: 0)) }
+    }
+}
+
+private final nonisolated class MemoryPersistence: WitlySessionPersisting {
+    let identifier = UUID().uuidString
+    private let data: OSAllocatedUnfairLock<WitlySessionData?>
+    
+    init(_ data: WitlySessionData?) {
+        self.data = .init(initialState: data)
+    }
+    
+    func load() -> WitlySessionData? {
+        data.withLock { $0 }
+    }
+    
+    func save(_ data: WitlySessionData) throws {
+        self.data.withLock { $0 = data }
+    }
+    
+    func remove() throws {
+        data.withLock { $0 = nil }
+    }
+}
+
+private final nonisolated class ProgressURLProtocol: URLProtocol, @unchecked Sendable {
+    static let answer = OSAllocatedUnfairLock<Result<(Int, String), URLError>>(initialState: .success((200, "{}")))
+    static let lastRequest = OSAllocatedUnfairLock<URLRequest?>(initialState: nil)
+    
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        Self.lastRequest.withLock { $0 = request }
+        switch Self.answer.withLock({ $0 }) {
+        case .success((let status, let body)):
+            guard let url = request.url,
+                  let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(body.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        case .failure(let error):
+            client?.urlProtocol(self, didFailWithError: error)
+        }
+    }
+    
+    override func stopLoading() { }
+}
+
+/// What the screen showed each time it waited.
+@MainActor
+private final class StepLog {
+    weak var viewModel: WitlyAccountDeletionScreenViewModel?
+    private(set) var steps = [WitlyAccountDeletionStep]()
+    
+    func record() {
+        if let viewModel {
+            steps.append(viewModel.context.viewState.step)
+        }
     }
 }
 
@@ -451,7 +693,10 @@ private final class MockDeletionService: WitlyAccountDeletionServiceProtocol {
     var challengeError: Error?
     var reauthResult: Result<WitlyFreshCredential, WitlyAccountDeletionError>
     var deleteError: Error?
+    /// The answers in turn, then `done`.
+    var progress = [WitlyDeletionProgress]()
     
+    private(set) var progressCalls = 0
     private(set) var challengeCalls = 0
     private(set) var deleteCalls = 0
     private(set) var lastDeletedChallengeID: String?
@@ -477,6 +722,11 @@ private final class MockDeletionService: WitlyAccountDeletionServiceProtocol {
     
     func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws -> WitlyFreshCredential {
         try reauthResult.get()
+    }
+    
+    func deletionProgress() async -> WitlyDeletionProgress {
+        progressCalls += 1
+        return progress.isEmpty ? .done : progress.removeFirst()
     }
     
     func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws {

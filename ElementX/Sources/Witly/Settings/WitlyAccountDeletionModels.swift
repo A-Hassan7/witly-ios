@@ -97,6 +97,18 @@ nonisolated enum WitlyAccountDeletionError: Error, Equatable, Sendable {
     case challengeUnavailable
 }
 
+/// What the server says about a deletion it accepted.
+nonisolated enum WitlyDeletionProgress: Equatable, Sendable {
+    case running
+    /// A step failed. The server tries again by itself.
+    case failed
+    /// Complete, or the call was refused: the login goes last, and without it nobody can ask any more.
+    case done
+    case noAnswer
+    /// This phone is offline, or signing in can't be reached. It says nothing about the deletion.
+    case unknown
+}
+
 /// Pure parsing of the backend contract so it can be tested without networking.
 nonisolated enum WitlyAccountDeletionResponses {
     private struct ChallengeBody: Decodable {
@@ -194,6 +206,26 @@ nonisolated enum WitlyAccountDeletionResponses {
         case 408: return .outcomeUnknown
         case 400..<500: return .rejected
         default: return .outcomeUnknown
+        }
+    }
+    
+    private struct ProgressBody: Decodable {
+        let status: String?
+        let complete: Bool?
+    }
+    
+    /// Maps the answer to `GET /account/deletion`, asked only about a deletion the server has accepted.
+    static func progress(status: Int, data: Data) -> WitlyDeletionProgress {
+        switch status {
+        case 200:
+            let body = try? JSONDecoder().decode(ProgressBody.self, from: data)
+            if body?.complete == true {
+                return .done
+            }
+            return body?.status == "PARTIAL_FAILURE" ? .failed : .running
+        case 401, 403: return .done
+        case 500...: return .noAnswer
+        default: return .running
         }
     }
     
