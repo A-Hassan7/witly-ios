@@ -156,7 +156,12 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
         case "answer":
             self = try .answer(JSONDecoder().decode(WitlyAskAnswer.self, from: event.data))
         case "error":
-            throw WitlyAskError.failed
+            // The question was accepted, and then turned down for what is a 402 or 503 when asking.
+            throw switch (try? JSONDecoder().decode(ErrorPayload.self, from: event.data))?.code {
+            case "credit_exceeded": WitlyAskError.outOfCredits
+            case "not_ready": WitlyAskError.unavailable
+            default: WitlyAskError.failed
+            }
         default:
             return nil
         }
@@ -164,6 +169,10 @@ nonisolated enum WitlyAskEvent: Equatable, Sendable {
     
     private struct StepPayload: Decodable {
         let kind: WitlyAskStep
+    }
+    
+    private struct ErrorPayload: Decodable {
+        let code: String
     }
 }
 

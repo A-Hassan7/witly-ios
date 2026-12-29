@@ -42,7 +42,7 @@ final class WitlyCredits {
         update(response, isRefused: false)
     }
     
-    /// A request was turned down with 402.
+    /// A request was turned down for lack of credits.
     func requestWasRefused() async {
         isRefused = true
         if let response = try? await load() {
