@@ -14,6 +14,8 @@ protocol WitlyAccountDeletionServiceProtocol {
     func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws -> WitlyFreshCredential
     /// `DELETE /account`. Throws only `WitlyAccountDeletionError`; never retries.
     func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws
+    /// `GET /account/deletion`: how far a deletion is that the server has accepted.
+    func deletionProgress() async -> WitlyDeletionProgress
 }
 
 final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
@@ -30,7 +32,7 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
     /// session without installing it anywhere.
     init(session: WitlySession,
          authService: SupabaseAuthService = SupabaseAuthService(),
-         urlSession: URLSession = .shared,
+         urlSession: URLSession = .witly,
          oauthSignIn: @escaping OAuthSignIn,
          isEnabled: @escaping () -> Bool = { WitlyConfig.isAccountDeletionEnabled },
          now: @escaping () -> Date = Date.init) {
@@ -126,6 +128,29 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
         guard let http = response as? HTTPURLResponse else { throw WitlyAccountDeletionError.outcomeUnknown }
         if let failure = WitlyAccountDeletionResponses.deletionFailure(status: http.statusCode, data: data) {
             throw failure
+        }
+    }
+    
+    func deletionProgress() async -> WitlyDeletionProgress {
+        let token: String
+        do {
+            token = try await session.validToken()
+        } catch let error as SupabaseAuthError where error.status == 400 || error.status == 401 {
+            return .done
+        } catch {
+            return .unknown
+        }
+        
+        var request = makeRequest(path: "/account/deletion", method: "GET", bearer: token)
+        request.timeoutInterval = 10
+        do {
+            let (data, response) = try await urlSession.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return .unknown }
+            return WitlyAccountDeletionResponses.progress(status: http.statusCode, data: data)
+        } catch let error as URLError where !error.isWitlyOffline && error.code != .cancelled {
+            return .noAnswer
+        } catch {
+            return .unknown
         }
     }
     

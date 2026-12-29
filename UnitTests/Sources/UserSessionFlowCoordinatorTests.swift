@@ -242,6 +242,25 @@ struct UserSessionFlowCoordinatorTests {
         #expect(retractReachabilityIndicatorCallsCount == 3)
     }
     
+    /// WITLY SEAM (account-deletion)
+    @Test
+    func anAccountDeletionHidesThatTheServerIsGone() async throws {
+        userSessionFlowCoordinator.witlyIsDeletingAccountSubject.send(true)
+        homeserverReachabilitySubject.send(.unreachable)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!userIndicatorController.submitIndicatorDelayCalled)
+        
+        networkReachabilitySubject.send(.unreachable)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.commonOffline)
+        networkReachabilitySubject.send(.reachable)
+        
+        // The deletion screen was closed before the end.
+        userSessionFlowCoordinator.witlyIsDeletingAccountSubject.send(false)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title == L10n.commonServerUnreachable)
+    }
+    
     // MARK: - Helpers
     
     private func process(route: AppRoute,

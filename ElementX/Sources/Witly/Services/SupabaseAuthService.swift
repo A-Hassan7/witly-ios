@@ -97,7 +97,7 @@ nonisolated struct SupabaseAuthService: Sendable {
     /// Upper bound for the revocation call so an offline logout never hangs the UI.
     static let revocationTimeout: TimeInterval = 10
     
-    init(urlSession: URLSession = .shared, baseURL: String? = nil, apiKey: String? = nil) {
+    init(urlSession: URLSession = .witly, baseURL: String? = nil, apiKey: String? = nil) {
         self.urlSession = urlSession
         baseURLOverride = baseURL
         apiKeyOverride = apiKey

@@ -19,7 +19,6 @@ nonisolated struct ProvisionStatusResponse: Sendable, Codable {
     let serverName: String?
     let homeserverUrl: String?
     let matrixUserId: String?
-    let matrixAccessToken: String?
     
     enum CodingKeys: String, CodingKey {
         case homeserverId = "homeserver_id"
@@ -28,7 +27,6 @@ nonisolated struct ProvisionStatusResponse: Sendable, Codable {
         case serverName = "server_name"
         case homeserverUrl = "homeserver_url"
         case matrixUserId = "matrix_user_id"
-        case matrixAccessToken = "matrix_access_token"
     }
 }
 
@@ -357,7 +355,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         WitlyConfig.apiBase
     }
     
-    init(session: WitlySession, urlSession: URLSession = .shared, matrixDeviceID: String? = nil) {
+    init(session: WitlySession, urlSession: URLSession = .witly, matrixDeviceID: String? = nil) {
         self.session = session
         self.urlSession = urlSession
         self.matrixDeviceID = matrixDeviceID
