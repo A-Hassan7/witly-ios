@@ -40,9 +40,23 @@ final class WitlyChatSearch {
     /// Until the page is left. A chat that was opened from here only covers it.
     @ObservationIgnored private(set) var isShown = false
     
-    /// Whether the last touch on the screen was on the field. Then what the field does is the user's, and not the system's.
-    @ObservationIgnored var isFieldTouched = false
+    /// Whether the chats are those for the words in the field, or still those from before.
+    @ObservationIgnored let answer: WitlyChatSearchAnswer
     
+    /// Whether the last touch on the screen was on the field. Then what the field does is the user's, and not the system's.
+    @ObservationIgnored var isFieldTouched = false {
+        didSet { fieldTouchedAt = isFieldTouched ? .now : nil }
+    }
+    
+    /// What the page does once the system has closed the field.
+    enum ClosedField {
+        case leavesSearch
+        case staysOnPage
+        /// The x in the field was tapped: the words go, and the cursor stays.
+        case startsOver
+    }
+    
+    @ObservationIgnored private var fieldTouchedAt: ContinuousClock.Instant?
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hasGivenUpCursor = false
     
@@ -75,6 +89,7 @@ final class WitlyChatSearch {
         self.hidesInviteAvatars = hidesInviteAvatars
         self.requests = requests
         self.isChatOpen = isChatOpen
+        answer = .init(listUpdates: roomSummaryProvider.witlyListUpdates)
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.show($0) }
@@ -118,6 +133,23 @@ final class WitlyChatSearch {
         return true
     }
     
+    /// On an iPhone the x in the field only empties it, and the one beside it closes it, to leave the search. On an iPad there is only
+    /// the one in the field, which closes it too, and the tabs stay in view to leave the search with.
+    /// - Parameter hasTabsInView: whether the tabs are there while the field has the cursor.
+    func fieldClosed(hasTabsInView: Bool, now: ContinuousClock.Instant = .now) -> ClosedField {
+        // Right after a chat the field can still be closing by itself, whatever was tapped.
+        if isShown, !isBehindChat, let fieldTouchedAt, now - fieldTouchedAt < .seconds(1) {
+            query = ""
+            return .startsOver
+        }
+        return hasTabsInView ? .staysOnPage : .leavesSearch
+    }
+    
+    /// The keyboard's button was pressed. It can close the field too, but says nothing about the words.
+    func submitted() {
+        isFieldTouched = false
+    }
+    
     func forget() {
         isShown = false
         chatClosedAt = nil
@@ -147,6 +179,7 @@ final class WitlyChatSearch {
     }
     
     private func search() {
+        answer.ask(for: query)
         roomSummaryProvider.setFilter(!isShown ? .excludeAll : name.isEmpty ? .all(filters: []) : .search(query: name))
     }
     
@@ -169,20 +202,23 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     let search: WitlyChatSearch
     let onOpen: (_ roomID: String) -> Void
     let onCancel: () -> Void
+    let onAskWitly: (_ question: String) -> Void
     private let mediaProvider: MediaProviderProtocol?
     
     init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
          hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, isChatOpen: @escaping () -> Bool,
-         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void, onCancel: @escaping () -> Void) {
+         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void,
+         onAskWitly: @escaping (_ question: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
                                  hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen)
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
+        self.onAskWitly = onAskWitly
         self.onCancel = onCancel
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: onOpen, onCancel: onCancel))
+        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: onOpen, onAskWitly: onAskWitly, onCancel: onCancel))
     }
 }
 
@@ -191,9 +227,12 @@ struct WitlyChatSearchScreen: View {
     @Bindable var search: WitlyChatSearch
     let mediaProvider: MediaProviderProtocol?
     let onOpen: (_ roomID: String) -> Void
+    /// Opens Ask Witly with the words that no chat has in its name.
+    let onAskWitly: (_ question: String) -> Void
     let onCancel: () -> Void
     
     @FocusState private var isFocused: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     
     var body: some View {
         ScrollView {
@@ -206,26 +245,23 @@ struct WitlyChatSearchScreen: View {
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 8)
                 
-                ForEach(search.chats) { chat in
-                    WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { open(chat) }
-                        .onAppear {
-                            if chat.id == search.chats.last?.id {
-                                search.reachedEnd()
-                            }
-                        }
-                }
+                WitlyChatSearchResults(chats: search.chats, query: search.query, answer: search.answer, mediaProvider: mediaProvider,
+                                       onOpen: open, onReachedEnd: search.reachedEnd, onAskWitly: onAskWitly) { search.query = "" }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.immediately)
         .background(WitlyTokens.paper)
-        .background { WitlySearchFieldObserver(onClose: onCancel) }
+        .background { WitlySearchFieldObserver(onClose: fieldClosed) }
         .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }
         .searchable(text: $search.typed, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
         .searchFocused($isFocused)
         .autocorrectionDisabled()
         // The keyboard's button only puts the keyboard away.
-        .onSubmit(of: .search) { isFocused = false }
+        .onSubmit(of: .search) {
+            search.submitted()
+            isFocused = false
+        }
         // Also called when the tab is selected and left, and when a chat covers the page.
         .onAppear {
             // Back from a chat, the words and the chats are still there, without the keyboard.
@@ -247,9 +283,23 @@ struct WitlyChatSearchScreen: View {
         }
     }
     
-    private func open(_ chat: HomeScreenRoom) {
+    private func fieldClosed() {
+        // In a narrow window an iPad has the bar of an iPhone.
+        switch search.fieldClosed(hasTabsInView: !UIDevice.current.isPhone && horizontalSizeClass == .regular) {
+        case .leavesSearch:
+            onCancel()
+        case .staysOnPage:
+            break
+        case .startsOver:
+            // A moment later, as the system is still taking the cursor away.
+            isFocused = false
+            Task { isFocused = true }
+        }
+    }
+    
+    private func open(_ roomID: String) {
         search.isFieldTouched = false
-        onOpen(chat.id)
+        onOpen(roomID)
         // After that, as the search would end without a chat to open.
         isFocused = false
     }

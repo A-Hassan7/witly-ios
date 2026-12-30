@@ -440,6 +440,14 @@ extension WitlyCreationProblem {
         default: (title.withCurlyApostrophes, message.withCurlyApostrophes)
         }
     }
+    
+    /// Nil where it would only ask the user to try again, with no button for that.
+    func newMessage(canEdit: Bool) -> String? {
+        switch self {
+        case .failed, .modelError, .tookTooLong: canEdit ? newTexts.message : nil
+        default: newTexts.message
+        }
+    }
 }
 
 /// The mascot over a title and a line, with what can be done below.
@@ -447,22 +455,25 @@ struct WitlyCreationMessage<Actions: View>: View {
     let mascot: WitlyMascotState
     var isAnimated = false
     let title: String
-    let message: String
+    let message: String?
     @ViewBuilder var actions: () -> Actions
     
     var body: some View {
         VStack(spacing: 0) {
             WitlyMascotView(mascot, size: 98, isAnimated: isAnimated)
-            Text(title)
-                .font(WitlyTokens.Fonts.message)
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityAddTraits(.isHeader)
-                .padding(.top, 12)
-            Text(message)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-                .padding(.top, 6)
-                .padding(.bottom, 18)
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.message)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let message {
+                    Text(message)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+            }
+            .padding(.top, 12)
+            .padding(.bottom, 18)
             actions()
         }
         .multilineTextAlignment(.center)
@@ -483,7 +494,7 @@ struct WitlyCreationFailedView: View {
     }
     
     var body: some View {
-        WitlyCreationMessage(mascot: .none, title: problem.newTexts.title, message: problem.newTexts.message) {
+        WitlyCreationMessage(mascot: .none, title: problem.newTexts.title, message: problem.newMessage(canEdit: onEdit != nil)) {
             VStack(spacing: 14) {
                 if case .refusedByModel(let refusal) = problem {
                     // What may work instead, and the company's own words.

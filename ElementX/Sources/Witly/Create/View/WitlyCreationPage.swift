@@ -23,7 +23,8 @@ struct WitlyCreationPage: View {
     @State private var asksToCancel = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    private var iconWidth = WitlyBoardIconWidth()
+    /// Grows with the text, as the faces of Good and Not funny do.
+    @ScaledMetric(relativeTo: .body) private var quickIconSize: CGFloat = 21
     
     private var store: WitlyCreationStore {
         assistant.creations
@@ -144,9 +145,9 @@ struct WitlyCreationPage: View {
         Button(action: action) {
             VStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 21))
+                    .font(.system(size: quickIconSize))
                     .foregroundStyle(accent.text)
-                    .frame(height: 24)
+                    .frame(height: quickIconSize * 24 / 21)
                 Text(title)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.ink)
@@ -163,7 +164,7 @@ struct WitlyCreationPage: View {
     }
     
     private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        WitlyBoardGroup(hasIcons: !dynamicTypeSize.isAccessibilitySize) {
+        WitlyBoardGroup {
             if destination.offersAnotherChat {
                 row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.send(creation, to: nil) }
             }
@@ -172,7 +173,7 @@ struct WitlyCreationPage: View {
                     handler.makeVideo(of: creation, in: destination.scope, open: onOpenTool)
                 }
             }
-            row(L10n.actionDelete, icon: "trash", color: WitlyTokens.danger) { asksToDelete = true }
+            row(L10n.actionDelete, icon: "trash", isDanger: true) { asksToDelete = true }
                 // On the row, as the question points at the view it belongs to.
                 .confirmationDialog(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $asksToDelete, titleVisibility: .visible) {
                     Button(L10n.actionDelete, role: .destructive) { handler.delete(creation, onDeleted: onClose) }
@@ -182,33 +183,16 @@ struct WitlyCreationPage: View {
         }
     }
     
-    private func row(_ title: String, note: String? = nil, icon: String, color: Color = WitlyTokens.ink, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, note: String? = nil, icon: String, isDanger: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            // The icon goes above the text when large text needs the room.
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-                : AnyLayout(HStackLayout(spacing: WitlyBoardRow.iconSpacing))
-            layout {
+            WitlyBoardRowLayout {
+                WitlyBoardRowText(title: title, note: note, isDanger: isDanger)
+            } icon: {
                 Image(systemName: icon)
                     .font(WitlyTokens.Fonts.body)
-                    .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : iconWidth.value)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(WitlyTokens.Fonts.body)
-                    if let note {
-                        Text(note)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .foregroundStyle(color)
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .frame(minHeight: WitlyTokens.rowHeight)
-            .contentShape(.rect)
+                    .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
+                    .accessibilityHidden(true)
+            } end: { }
         }
         .buttonStyle(.plain)
     }

@@ -60,7 +60,12 @@ final class RoomDetailsEditScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(RoomDetailsEditScreen(context: viewModel.context))
+        // WITLY SEAM (groups)
+        if WitlyRedesign.showsGroups(in: parameters.roomProxy) {
+            let platform = parameters.userSession.clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
+            return AnyView(WitlyGroupDetailsScreen(context: viewModel.context, platform: platform))
+        }
+        return AnyView(RoomDetailsEditScreen(context: viewModel.context))
     }
     
     // MARK: Private

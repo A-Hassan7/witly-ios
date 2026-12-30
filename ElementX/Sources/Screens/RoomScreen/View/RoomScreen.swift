@@ -367,7 +367,7 @@ struct RoomScreen: View {
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
         if !ProcessInfo.processInfo.isiOSAppOnMac || context.viewState.isNativeCallingEnabled {
-            if context.viewState.shouldShowCallButton, witlySuggestionsViewModel.forChatTitle == nil { // WITLY SEAM (chat look)
+            if context.viewState.witlyShowsCallControls(isNewLook: witlySuggestionsViewModel.forChatTitle != nil) { // WITLY SEAM (open-app)
                 RoomCallControlsToolbar(viewState: context.viewState) { isVoiceCall in
                     context.send(viewAction: .displayCall(isVoiceCall: isVoiceCall))
                 }

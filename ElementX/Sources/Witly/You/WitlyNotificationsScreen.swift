@@ -85,9 +85,9 @@ struct WitlyNotificationsScreen: View {
     }
     
     private var chats: some View {
-        WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAlertsOwnRule) {
+        WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsAlertsOwnRule, hasPictures: true) {
             ForEach(rules.chats) { chat in
-                WitlyBoardRow(icon: .picture(AnyView(RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(28), mediaProvider: mediaProvider))),
+                WitlyBoardRow(icon: .picture(AnyView(WitlyRowPicture(avatar: chat.avatar, size: 28, grows: true, mediaProvider: mediaProvider))),
                               title: chat.name, value: chat.mode.witlyName) { onOpenChat(chat.id) }
             }
         }

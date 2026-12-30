@@ -88,6 +88,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
+                                                                       canReport: userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
         guard let self else { return }
         if case .share(let payload) = route, payload.roomID == nil {
@@ -291,7 +292,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     func clearRoute(animated: Bool) {
         guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        let witlyEndsSearch = witlyTabs?.isFoundChatInFront == true // WITLY SEAM (tabs)
         clearPresentedSheets(animated: animated)
+        if witlyEndsSearch { // WITLY SEAM (tabs): last, as what is open in the tab in front is closed too.
+            witlyTabs?.endSearch()
+        }
         chatsTabFlowCoordinator.clearRoute(animated: animated)
     }
     
@@ -326,7 +331,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard isTabCovered || navigationTabCoordinator.sheetCoordinator != nil || navigationTabCoordinator.fullScreenCoverCoordinator != nil else {
             return false
         }
-        clearPresentedSheets(animated: animated)
+        if witlyTabs?.isFoundChatInFront == true {
+            // The chat and the search go together once the picker opens, see `clearRoute`.
+            witlyAssistantNavigator.dismissSheet(animated: animated)
+            witlyCloseAccountDeletion()
+        } else {
+            clearPresentedSheets(animated: animated)
+        }
         // One that a chat leaves open, such as the page about the backup before a log-out.
         navigationTabCoordinator.setSheetCoordinator(nil, animated: animated)
         return true

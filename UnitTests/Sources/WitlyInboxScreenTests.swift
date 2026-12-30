@@ -385,6 +385,7 @@ struct WitlyInboxScreenTests {
         try await shown.fulfill()
         #expect(assistant.conversation(for: .inbox).text == "karoke")
         #expect(assistant.conversation(for: .inbox).entries.isEmpty)
+        #expect(assistant.conversation(for: .inbox).replacedDraft == "A draft")
     }
     
     /// Without Witly's own inbox, the search stays in the chosen app.

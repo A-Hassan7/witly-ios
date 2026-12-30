@@ -723,6 +723,47 @@ struct WitlyPlatformsTests {
         #expect(viewModel.state.detailPlatform == nil)
     }
     
+    @Test
+    func aDoubleTapOpensOneReport() throws {
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
+        flow.onReport = { stack.push(BlankFormCoordinator()) }
+        flow.start()
+        
+        // From the list.
+        let list = try #require(stack.stackCoordinators.last as? WitlyPlatformsCoordinator)
+        list.onReport?()
+        list.onReport?()
+        #expect(stack.stackCoordinators.count == 2)
+        stack.pop()
+        
+        // From the page of an app.
+        list.context.send(viewAction: .openPage(.slack))
+        let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
+        #expect(!page.reportsInSettings)
+        page.onReport?()
+        page.onReport?()
+        #expect(stack.stackCoordinators.count == 3)
+        #expect(stack.stackCoordinators.last is BlankFormCoordinator)
+    }
+    
+    /// It says where there is one, if there is.
+    @Test(arguments: [false, true])
+    func theSheetOverTheInboxHasNoReport(canReport: Bool) throws {
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
+        flow.reportsInSettings = canReport
+        flow.startAsRoot { }
+        let list = try #require(stack.rootCoordinator as? WitlyPlatformsCoordinator)
+        #expect(list.onReport == nil)
+        list.context.send(viewAction: .openPage(.slack))
+        let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
+        #expect(page.reportsInSettings == canReport)
+        #expect(page.onReport == nil)
+    }
+    
     /// Such as a report that the user is writing.
     @Test(arguments: [false, true])
     func aFinishedRemovalClosesOnlyThePageOfTheApp(isCovered: Bool) async throws {
@@ -757,6 +798,30 @@ struct WitlyPlatformsTests {
         } else {
             #expect(stack.stackCoordinators.count == 1)
         }
+    }
+    
+    @Test("A second quick tap on Connect starts no second sign-in, also for another app")
+    func connectTappedTwice() async throws {
+        let service = FakePlatformsService(loads: [.init(result: success())])
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: service)
+        flow.start()
+        let list = try #require(stack.stackCoordinators.first as? WitlyPlatformsCoordinator)
+        list.context.send(viewAction: .refresh)
+        try await waitUntil { list.context.viewState.rows.first?.status == .notConfigured }
+        #expect(stack.stackCoordinators.count == 1)
+        
+        list.context.send(viewAction: .connect(.whatsapp))
+        list.context.send(viewAction: .connect(.whatsapp))
+        list.context.send(viewAction: .connect(.instagram))
+        #expect(stack.stackCoordinators.count == 2)
+        #expect(stack.stackCoordinators.last is WitlyOnboardingConnectCoordinator)
+        
+        stack.pop(animated: false)
+        #expect(stack.stackCoordinators.count == 1)
+        list.context.send(viewAction: .connect(.instagram))
+        #expect(stack.stackCoordinators.count == 2, "It opens again once the page is gone")
     }
     
     @Test

@@ -23,6 +23,7 @@ enum RoomRolesAndPermissionsScreenCoordinatorAction {
 
 final class RoomRolesAndPermissionsScreenCoordinator: CoordinatorProtocol {
     private var viewModel: RoomRolesAndPermissionsScreenViewModelProtocol
+    private let witlyRoomProxy: JoinedRoomProxyProtocol // WITLY SEAM (groups)
     private var cancellables = Set<AnyCancellable>()
     
     private let actionsSubject: PassthroughSubject<RoomRolesAndPermissionsScreenCoordinatorAction, Never> = .init()
@@ -31,6 +32,7 @@ final class RoomRolesAndPermissionsScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: RoomRolesAndPermissionsScreenCoordinatorParameters) {
+        witlyRoomProxy = parameters.roomProxy // WITLY SEAM (groups)
         viewModel = RoomRolesAndPermissionsScreenViewModel(roomProxy: parameters.roomProxy,
                                                            userIndicatorController: parameters.userIndicatorController,
                                                            analytics: parameters.analytics)
@@ -54,6 +56,8 @@ final class RoomRolesAndPermissionsScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(RoomRolesAndPermissionsScreen(context: viewModel.context))
+        // WITLY SEAM (groups)
+        if WitlyRedesign.showsGroups(in: witlyRoomProxy) { return AnyView(WitlyGroupRolesScreen(context: viewModel.context, members: witlyRoomProxy.membersPublisher.value)) }
+        return AnyView(RoomRolesAndPermissionsScreen(context: viewModel.context))
     }
 }

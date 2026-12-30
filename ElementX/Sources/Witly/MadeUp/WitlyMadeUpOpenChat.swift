@@ -10,15 +10,17 @@ import SwiftUI
 final class WitlyMadeUpOpenChat {
     let composer = ComposerToolbarViewModel.mock()
     let suggestions: WitlyRoomSuggestionsViewModel
-    private let room: RoomScreenViewModel
+    let room: RoomScreenViewModel
     private let timeline: TimelineViewModel
     
     /// - Parameters:
     ///   - chat: Who it is with.
     ///   - items: In place of the chat's own messages.
     ///   - showsIdeaCard: The card and the new message field, whatever the switch says.
-    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard) {
+    ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
+    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard, hasCall: Bool = false) {
         let roomProxy = chat.roomProxy
+        (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
         let clientProxy = WitlyMadeUp.clientProxy
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
         let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items ?? chat.timelineItems,

@@ -1,0 +1,573 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+@testable import ElementX
+import Foundation
+import MatrixRustSDK
+import Testing
+
+/// The people of a group and the page of one of them. Every person and chat is invented.
+struct WitlyGroupTests {
+    private let priya = WitlyMadeUp.priya
+    private let priyasChat = WitlyMadeUp.chats[0]
+    private let group = WitlyMadeUp.chats[1]
+    
+    private var flow: RoomMembersFlowCoordinator!
+    private var stack: NavigationStackCoordinator!
+    private var stateMachineFactory: PublishedStateMachineFactory!
+    
+    // MARK: - Witly in the chat between the two
+    
+    @Test("Somebody from a group with a private chat leads to that chat, and not to the group")
+    func privateChat() {
+        let person = makePerson(priya.id, chats: [known(group), known(priyasChat)])
+        #expect(person.witly == .privateChat(roomID: priyasChat.id))
+        #expect(person.witly.privateRoomID == priyasChat.id)
+    }
+    
+    @Test("Somebody from a group without a private chat leads to Witly in the group, and to no other chat", arguments: [nil, "!flatnodrama:example.com", "!gone:example.com"])
+    func noPrivateChat(elementsRoomID: String?) {
+        // Priya's chat is somebody else's. Neither the group nor a chat that is gone counts, if Element names it.
+        #expect(group.id == "!flatnodrama:example.com")
+        let madeUp = WitlyMadeUpGroup()
+        madeUp.clientProxy.directRoomForUserIDReturnValue = .success(elementsRoomID)
+        let person = makePerson(WitlyMadeUp.jonah.id, in: madeUp, chats: [known(group), known(priyasChat)])
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        #expect(person.witly.privateRoomID == nil)
+    }
+    
+    @Test("In a group of WhatsApp or Instagram the page neither says that there is no private chat nor leads to Witly in the group; elsewhere it does both", arguments: [
+        (WitlyPlatformIdentity.whatsapp, "@whatsapp_447700900142:example.com", false), (.whatsapp, "@whatsapp_lid-1234:example.com", false),
+        (.whatsapp, "@jonah:example.com", false), (.instagram, "@instagram_1234:example.com", false), (.instagram, "@jonah:example.com", false), (.slack, "@slack_t01-u1234:example.com", true),
+        (.unknown, "@jonah:example.com", true)
+    ])
+    func noPrivateChatFound(platform: WitlyPlatformIdentity, userID: String, showsLineAndLink: Bool) {
+        let person = makePerson(userID, in: makeGroup(platform: platform), chats: [known(group), known(priyasChat)])
+        #expect(person.platform == platform)
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        #expect(person.canRuleOutPrivateChat == showsLineAndLink)
+    }
+    
+    @Test("While it isn't known that a group is from WhatsApp or Instagram, the ID of the person gives it away", arguments: [
+        "@whatsapp_447700900142:example.com", "@whatsapp_lid-1234:example.com", "@instagram_1234:example.com"
+    ])
+    func noPrivateChatFoundWithoutPlatform(userID: String) {
+        let person = makePerson(userID, in: makeGroup(platform: .unknown), chats: [known(group)])
+        #expect(person.platform == .unknown)
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        #expect(!person.canRuleOutPrivateChat)
+    }
+    
+    @Test("A private chat that is found in a group of WhatsApp counts, whichever ID the group lists", arguments: [
+        "@whatsapp_447700900142:example.com", "@whatsapp_lid-1234:example.com"
+    ])
+    func privateChatOnWhatsApp(userID: String) {
+        let chat = known("!found:example.com", contactID: userID)
+        let person = makePerson(userID, in: makeGroup(platform: .whatsapp), chats: [known(group), chat])
+        #expect(person.witly == .privateChat(roomID: chat.id))
+    }
+    
+    @Test("Of two private chats with the same person the most recent counts, and it stays the same while the page is open")
+    func twoPrivateChats() {
+        let older = known("!priya-old:example.com", contactID: priya.id)
+        let directory = ChangingDirectory(chats: [known(group), known(priyasChat), older])
+        let madeUp = WitlyMadeUpGroup()
+        madeUp.clientProxy.directRoomForUserIDReturnValue = .success(older.id)
+        let person = makePerson(priya.id, in: madeUp, directory: directory)
+        #expect(person.witly == .privateChat(roomID: priyasChat.id), "Element would open the older one")
+        
+        directory.chats = [older, known(group), known(priyasChat)]
+        person.appeared()
+        #expect(person.witly == .privateChat(roomID: priyasChat.id), "A new message in the other chat moves nothing")
+        #expect(makePerson(priya.id, in: madeUp, directory: directory).witly == .privateChat(roomID: older.id), "The page opened anew does")
+    }
+    
+    @Test("A private chat that was just started is found when the page is in front again")
+    func startedPrivateChat() {
+        let directory = ChangingDirectory(chats: [known(group)])
+        let person = makePerson(WitlyMadeUp.jonah.id, directory: directory)
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        
+        directory.chats.insert(known("!jonah:example.com", contactID: WitlyMadeUp.jonah.id), at: 0)
+        person.appeared()
+        #expect(person.witly == .privateChat(roomID: "!jonah:example.com"))
+    }
+    
+    @Test("A private chat that the directory doesn't know by its person is found through Element")
+    func privateChatFromElement() {
+        let unnamed = known("!priya-new:example.com", contactID: nil)
+        let madeUp = WitlyMadeUpGroup()
+        let person = makePerson(priya.id, in: madeUp, chats: [known(group), unnamed])
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        
+        madeUp.clientProxy.directRoomForUserIDReturnValue = .success(unnamed.id)
+        person.appeared()
+        #expect(person.witly == .privateChat(roomID: unnamed.id))
+    }
+    
+    @Test("Somebody opened from the chat between the two leads to that very chat, also if there is a more recent one")
+    func chatBetweenTheTwo() {
+        let newer = known("!priya-new:example.com", contactID: priya.id)
+        let person = makePerson(priya.id, in: .init(chat: priyasChat), chats: [newer, known(priyasChat)])
+        #expect(person.witly == .thisChat(roomID: priyasChat.id))
+        #expect(person.isBetweenTwo, "Message would lead back to the chat")
+        #expect(!makePerson(priya.id).isBetweenTwo)
+    }
+    
+    @Test("The app's own directory knows whose chat is whose")
+    func appsDirectory() {
+        #expect(makePerson(priya.id).witly == .privateChat(roomID: priyasChat.id))
+        #expect(makePerson(WitlyMadeUp.kofi.id).witly == .privateChat(roomID: WitlyMadeUp.chats[2].id))
+        #expect(makePerson(WitlyMadeUp.jonah.id).witly == .groupOnly(roomID: group.id))
+    }
+    
+    // MARK: - Removing and banning
+    
+    @Test("Removing asks today's question, removes only after the yes, and then closes the page")
+    func remove() async throws {
+        let group = WitlyMadeUpGroup(isAdmin: true)
+        let closed = PassthroughSubject<Void, Never>()
+        let person = makePerson(priya.id, in: group) { closed.send() }
+        #expect(person.manage == nil)
+        try await person.loadManage(details(priya.id, in: group))
+        let manage = try #require(person.manage)
+        #expect(manage.state.witlyCanRemove)
+        #expect(manage.state.witlyCanBan)
+        #expect(!manage.state.witlyCanUnban)
+        
+        manage.context.send(viewAction: .kick)
+        let question = try #require(manage.state.bindings.alertInfo)
+        #expect(question.title == "Are you sure you want to remove this member?")
+        #expect(question.message == "They will be able to join this chat again if invited.")
+        #expect(question.secondaryButton?.title == "Remove")
+        #expect(question.secondaryButton?.role == nil)
+        #expect(question.witlyRed.secondaryButton?.role == .destructive)
+        #expect(question.witlyRed.primaryButton.role == .cancel)
+        #expect(!group.roomProxy.kickUserReasonCalled)
+        
+        let deferred = deferFulfillment(closed) { true }
+        question.secondaryButton?.action?()
+        try await deferred.fulfill()
+        #expect(group.roomProxy.kickUserReasonReceivedArguments?.userID == priya.id)
+        #expect(!group.roomProxy.banUserReasonCalled)
+    }
+    
+    @Test("Banning asks today's question, and a ban that failed leaves the page open")
+    func banFailure() async throws {
+        let group = WitlyMadeUpGroup(isAdmin: true)
+        group.roomProxy.banUserReasonReturnValue = .failure(.eventNotFound)
+        let closed = PassthroughSubject<Void, Never>()
+        let person = makePerson(priya.id, in: group) { closed.send() }
+        try await person.loadManage(details(priya.id, in: group))
+        let manage = try #require(person.manage)
+        
+        manage.context.send(viewAction: .ban)
+        let question = try #require(manage.state.bindings.alertInfo)
+        #expect(question.title == "Are you sure you want to ban this member?")
+        #expect(question.message == "They won’t be able to join again if invited.")
+        #expect(question.secondaryButton?.title == "Ban")
+        #expect(!group.roomProxy.banUserReasonCalled)
+        
+        let deferred = deferFailure(closed, timeout: .milliseconds(500), message: "The page closed") { true }
+        question.secondaryButton?.action?()
+        try await deferred.fulfill()
+        #expect(group.roomProxy.banUserReasonReceivedArguments?.userID == priya.id)
+    }
+    
+    @Test("Somebody banned can only be unbanned")
+    func banned() async throws {
+        let group = WitlyMadeUpGroup(isAdmin: true)
+        let person = makePerson(WitlyMadeUpGroup.banned.id, in: group)
+        try await person.loadManage(details(WitlyMadeUpGroup.banned.id, in: group))
+        let state = try #require(person.manage).state
+        #expect(state.witlyCanUnban)
+        #expect(!state.witlyCanRemove)
+        #expect(!state.witlyCanBan)
+    }
+    
+    @Test("Neither removing nor banning is offered without the permission, for oneself, or between two")
+    func nothingToManage() async throws {
+        let member = WitlyMadeUpGroup()
+        let priyaForMember = makePerson(priya.id, in: member)
+        try await priyaForMember.loadManage(details(priya.id, in: member))
+        let state = try #require(priyaForMember.manage).state
+        #expect(!state.witlyCanRemove)
+        #expect(!state.witlyCanBan)
+        #expect(!state.witlyCanUnban)
+        
+        let admin = WitlyMadeUpGroup(isAdmin: true)
+        let myself = makePerson(WitlyMadeUp.me.id, in: admin)
+        try await myself.loadManage(details(WitlyMadeUp.me.id, in: admin))
+        #expect(myself.manage == nil)
+        
+        let betweenTwo = WitlyMadeUpGroup(chat: priyasChat, isAdmin: true)
+        let priyaBetweenTwo = makePerson(priya.id, in: betweenTwo)
+        try await priyaBetweenTwo.loadManage(details(priya.id, in: betweenTwo))
+        #expect(priyaBetweenTwo.manage == nil)
+    }
+    
+    // MARK: - The people of a group
+    
+    @Test("People go by their name, else by their number, and never by an ID")
+    func names() {
+        let people = makeList().joined
+        #expect(people.map(\.witlyName) == ["Sam", "Tess", "Jonah", "Kofi", "Leila", "Maya", "Priya", "+44 7700 900142", "Unknown person"])
+        // An ID can also be where the name should be.
+        #expect(UserProfile(userID: "@ines:example.com", displayName: "@ines:example.com").witlyName == "Unknown person")
+        #expect(UserProfile(userID: "@ines:example.com", displayName: " ").witlyName == "Unknown person")
+        #expect(KnockRequestProxyMock(.init(eventID: "$1", userID: "@ines:example.com")).witlyName == "Unknown person")
+    }
+    
+    @Test("Only a name gives a letter for the picture; a number and somebody unknown get the sign for a person", arguments: [
+        ("Priya", true), ("Unknown", true), ("+44 7700 900142", false), ("Unknown person", false)
+    ])
+    func pictureWithoutName(name: String, hasLetter: Bool) {
+        #expect(WitlyPersonPicture.hasLetter(name) == hasLetter)
+    }
+    
+    @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [
+        ("@whatsapp_447700900142:example.com", false), ("@instagram_1234:example.com", false), ("@slack_t01-u1234:example.com", false), ("@whatsappbot:example.com", false),
+        ("@jonah:example.com", true)
+    ])
+    func verify(userID: String, isOffered: Bool) {
+        let state = RoomMemberDetailsScreenViewState(userID: userID, verificationState: .notVerified, bindings: .init())
+        #expect(state.witlyShowsVerify == isOffered)
+    }
+    
+    @Test("A word in large text stays whole, as the text may get smaller, but never smaller than usual")
+    func wholeWords() {
+        #expect(WitlyWholeWords.words(in: "Unknown person") == ["Unknown", "person"])
+        #expect(WitlyWholeWords.words(in: "😭 Anne-Marie") == ["😭", "Anne-", "Marie"])
+        #expect(WitlyWholeWords.words(in: "").isEmpty)
+        #expect(WitlyWholeWords.sizes(from: .accessibility2) == [.accessibility2, .accessibility1, .xxxLarge, .xxLarge, .xLarge, .large])
+        #expect(WitlyWholeWords.sizes(from: .small) == [.small])
+    }
+    
+    @Test("The bridge's bot is not among the people")
+    func bot() {
+        let members = WitlyMadeUpGroup().roomProxy.membersPublisher.value
+        #expect(members.contains { $0.userID == WitlyMadeUpGroup.botID })
+        #expect(!makeList().joined.contains { $0.id == WitlyMadeUpGroup.botID })
+        #expect(members.withoutWitlyBots.count == members.count - 1)
+        #expect(members.witlyPlatform == .whatsapp)
+    }
+    
+    @Test("The search finds names and numbers, and nothing that only an ID has", arguments: [
+        ("ko", ["Kofi"]), (" KOFI ", ["Kofi"]), ("900142", ["+44 7700 900142"]), ("+447700", ["+44 7700 900142"]), ("7700 900", ["+44 7700 900142"]),
+        ("example", []), ("whatsapp", []), ("lid", []), ("@", [])
+    ] as [(String, [String])])
+    func search(query: String, found: [String]) {
+        let list = makeList(query: query)
+        #expect(list.joined.map(\.witlyName) == found)
+        #expect(list.isEmpty == found.isEmpty)
+    }
+    
+    @Test("Only somebody who may ban sees who is banned")
+    func bannedInTheList() {
+        #expect(makeList(isAdmin: true, canBan: false).banned.isEmpty)
+        let list = makeList(isAdmin: true, canBan: true)
+        #expect(list.banned.map(\.witlyName) == ["Theo"])
+        #expect(list.invited.map(\.witlyName) == ["Noor"])
+    }
+    
+    @Test("An admin of the other app is called Group admin, and a moderator only in a group of Witly's own")
+    func roles() throws {
+        let people = makeList().joined
+        let tess = try #require(people.first { $0.id == WitlyMadeUp.tess.id })
+        #expect(tess.witlyRole(isFromAnotherApp: true) == "Group admin")
+        #expect(tess.witlyRole(isFromAnotherApp: false) == "Moderator")
+        #expect(people.last?.witlyRole(isFromAnotherApp: true) == nil)
+        #expect(makeList().isFromAnotherApp)
+        #expect(!makeList(isFromAnotherApp: false).isFromAnotherApp)
+    }
+    
+    // MARK: - Roles, permissions and details
+    
+    @Test("The page of roles says that they count in Witly only, except for a group of Witly's own")
+    func rolesLine() {
+        #expect(WitlyGroupRolesScreen.onlyInWitly(platform: .whatsapp, isFromAnotherApp: true)
+            == "These permissions apply in Witly only. Manage WhatsApp permissions in WhatsApp.")
+        #expect(WitlyGroupRolesScreen.onlyInWitly(platform: .unknown, isFromAnotherApp: true) == "These permissions apply in Witly only.")
+        #expect(WitlyGroupRolesScreen.onlyInWitly(platform: .unknown, isFromAnotherApp: false) == nil)
+    }
+    
+    @Test("A permission says who has it", arguments: [(0, "Members"), (50, "Moderators"), (100, "Admins")] as [(Int64, String)])
+    func whoMay(level: Int64, words: String) {
+        #expect(WitlyGroupRolesScreen.whoMay(level: level) == words)
+    }
+    
+    @Test("A picture and a topic can be changed only where the app has them")
+    func detailsPerApp() {
+        #expect(WitlyPlatformIdentity.whatsapp.witlyHasGroupPictures && WitlyPlatformIdentity.whatsapp.witlyHasTopics)
+        #expect(WitlyPlatformIdentity.instagram.witlyHasGroupPictures && !WitlyPlatformIdentity.instagram.witlyHasTopics)
+        #expect(!WitlyPlatformIdentity.slack.witlyHasGroupPictures && WitlyPlatformIdentity.slack.witlyHasTopics)
+    }
+    
+    @Test("A name that takes several lines has no new line in it: Return changes nothing, and in a pasted text it becomes a space", arguments: [
+        ("Flat 4\n", "Flat 4", "Flat 4"), ("Fl\nat 4", "Flat 4", "Flat 4"), ("Flat 4\nno drama", "Flat 4", "Flat 4 no drama"), ("\n", "", ""),
+        // With some of it or all of it selected.
+        ("Flat \n", "Flat 4", "Flat 4"), ("\n", "Flat 4", "Flat 4"), ("Flat 5\n", "Flat 4", "Flat 5"),
+        // A name that already had a new line can still be changed.
+        ("Flat\n4", "Flat\n 4", "Flat 4"), ("Flat\n", "Flat\n4", "Flat")
+    ])
+    func nameOnSeveralLines(text: String, old: String, name: String) {
+        #expect(WitlyPageField.oneLine(text, replacing: old) == name)
+    }
+    
+    @Test("The bridge's bot, an admin in Element's eyes, is neither counted among the admins nor listed for a new role")
+    func rolesWithoutTheBot() {
+        let group = WitlyMadeUpGroup(isAdmin: true)
+        let counts = { (hidesBots: Bool) in
+            RoomRolesAndPermissionsScreenViewModel(roomProxy: group.roomProxy, userIndicatorController: UserIndicatorControllerMock(),
+                                                   analytics: AnalyticsServiceMock(.init()), witlyHidesBots: hidesBots).state.administratorCount
+        }
+        #expect(counts(false) == 2)
+        #expect(counts(true) == 1)
+        
+        let admins = { (hidesBots: Bool) in
+            RoomChangeRolesScreenViewModel(mode: .administrator, roomProxy: group.roomProxy, mediaProvider: MediaProviderMock(.init()),
+                                           userIndicatorController: UserIndicatorControllerMock(), analytics: AnalyticsServiceMock(.init()),
+                                           witlyHidesBots: hidesBots).state.administrators.map(\.id)
+        }
+        #expect(Set(admins(false)) == [WitlyMadeUp.me.id, WitlyMadeUpGroup.botID])
+        #expect(admins(true) == [WitlyMadeUp.me.id])
+    }
+    
+    // MARK: - Opening pages
+    
+    @Test("A second quick tap on a row opens nothing, until the page with the rows is back")
+    func rowTappedTwice() {
+        let oneTap = WitlyOneTap()
+        var opened = 0
+        oneTap.open { opened += 1 }
+        oneTap.open { opened += 1 }
+        #expect(opened == 1)
+        
+        oneTap.appeared()
+        oneTap.open { opened += 1 }
+        #expect(opened == 2)
+    }
+    
+    @Test("A person leads to What Witly knows, once also after two quick taps, and to Witly in a chat")
+    mutating func personsLinks() {
+        let assistant = WitlyAssistant.inert()
+        setupFlow(assistant: assistant)
+        let links = flow.makeWitlyLinks()
+        assistant.knows.lock.open()
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        links.openKnows(priyasChat.id)
+        links.openKnows(priyasChat.id)
+        #expect(stack.stackCoordinators.count == 1)
+        stack.pop(animated: false)
+        
+        #expect(stack.stackCoordinators.isEmpty)
+        links.openInChat(priyasChat.id)
+        #expect(stack.stackCoordinators.count == 1)
+    }
+    
+    @Test("Two quick taps on people of the list open the page of the first one only")
+    mutating func personTappedTwice() async throws {
+        setupFlow()
+        let list = try await openList()
+        #expect(stack.stackCoordinators.count == 1)
+        
+        try tap(priya, in: list)
+        try tap(WitlyMadeUp.jonah, in: list)
+        #expect(stack.stackCoordinators.count == 2)
+        let person = try #require(stack.stackCoordinators.last as? RoomMemberDetailsScreenCoordinator)
+        #expect(person.witlyPerson?.witly == .privateChat(roomID: priyasChat.id))
+        
+        stack.pop(animated: false)
+        try tap(WitlyMadeUp.jonah, in: list)
+        #expect(stack.stackCoordinators.count == 2, "The list works again once the page is gone")
+    }
+    
+    @Test("A person tapped while the sheet to invite people comes up isn't opened under it, and can be once it is gone")
+    mutating func personTappedAfterInvite() async throws {
+        setupFlow()
+        let list = try await openList()
+        list.viewModel.context.send(viewAction: .invite)
+        #expect(stack.sheetCoordinator != nil)
+        try tap(priya, in: list)
+        #expect(stack.stackCoordinators.count == 1)
+        
+        stack.setSheetCoordinator(nil, animated: false)
+        try tap(priya, in: list)
+        #expect(stack.stackCoordinators.count == 2)
+    }
+    
+    @Test("Two quick taps on Message open one chat")
+    mutating func messageTappedTwice() async throws {
+        setupFlow()
+        let list = try await openList()
+        try tap(priya, in: list)
+        let person = try #require((stack.stackCoordinators.last as? RoomMemberDetailsScreenCoordinator)?.witlyPerson)
+        var states = [RoomMembersFlowCoordinator.State]()
+        let cancellable = stateMachineFactory.membersFlowStatePublisher.sink { states.append($0) }
+        defer { cancellable.cancel() }
+        
+        person.openChat(priyasChat.id)
+        person.openChat(priyasChat.id)
+        #expect(states == [.roomFlow(roomID: priyasChat.id, previousState: .roomMemberDetails(userID: priya.id, previousState: .roomMembersList))])
+    }
+    
+    @Test("The page of a person goes once they are removed, but nothing that was opened on top of it does", arguments: [false, true])
+    mutating func removedPerson(isCovered: Bool) async throws {
+        setupFlow(isAdmin: true)
+        let list = try await openList()
+        try tap(priya, in: list)
+        let coordinator = try #require(stack.stackCoordinators.last as? RoomMemberDetailsScreenCoordinator)
+        let person = try #require(coordinator.witlyPerson)
+        try await person.loadManage(details(priya.id, in: .init(isAdmin: true)))
+        let manage = try #require(person.manage)
+        if isCovered {
+            person.links.openInChat(priyasChat.id)
+        }
+        #expect(stack.stackCoordinators.count == (isCovered ? 3 : 2))
+        
+        let deferred = deferFulfillment(coordinator.actions) { action in
+            switch action {
+            case .witlyClose: true
+            default: false
+            }
+        }
+        manage.context.send(viewAction: .kick)
+        manage.state.bindings.alertInfo?.secondaryButton?.action?()
+        try await deferred.fulfill()
+        #expect(stack.stackCoordinators.count == (isCovered ? 3 : 1))
+    }
+    
+    // MARK: - The switch
+    
+    @Test("The switch is off, so a group keeps today's pages")
+    func switchIsOff() {
+        #expect(!WitlyRedesign.showsGroups(in: WitlyMadeUpGroup().roomProxy))
+    }
+    
+    // MARK: - The made-up group
+    
+    @Test("The made-up app has the photos and pins that chat info asks the group for, as it stops without them")
+    func madeUpAppHasChatInfo() async throws {
+        let clientProxy = WitlyMadeUpGroupAppScreen().clientProxy
+        guard case .joined(let room) = await clientProxy.roomForIdentifier(group.id) else {
+            Issue.record("The group isn't there")
+            return
+        }
+        let roomProxy = try #require(room as? JoinedRoomProxyMock)
+        #expect(roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue != nil)
+        guard case .success = await roomProxy.pinnedEventsTimeline() else {
+            Issue.record("The number of pins would load forever")
+            return
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func makeGroup(platform: WitlyPlatformIdentity) -> WitlyMadeUpGroup {
+        let madeUp = WitlyMadeUpGroup()
+        var summary = madeUp.chat.summary
+        summary.platform = platform
+        madeUp.clientProxy.roomSummaryForIdentifierClosure = { [summary] _ in summary }
+        return madeUp
+    }
+    
+    /// - Parameters:
+    ///   - group: the chat that the person is opened from.
+    ///   - chats: the chats that the user has, the most recent first. Those of the made-up account if nil.
+    ///   - close: closes the page.
+    private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), chats: [WitlyKnowsChat]? = nil, close: @escaping () -> Void = { }) -> WitlyPersonModel {
+        makePerson(userID, in: group, directory: chats.map { WitlyPreviewKnowsDirectory(chats: $0) }, close: close)
+    }
+    
+    private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), directory: WitlyKnowsDirectoryProtocol?,
+                            close: @escaping () -> Void = { }) -> WitlyPersonModel {
+        .init(parameters: .init(userID: userID, roomProxy: group.roomProxy, userSession: UserSessionMock(.init(clientProxy: group.clientProxy)),
+                                analytics: AnalyticsServiceMock(.init()), userIndicatorController: UserIndicatorControllerMock()),
+              links: .init(hasNews: { _ in false }, openInChat: { _ in }, openKnows: { _ in }),
+              directory: directory, openChat: { _ in }, close: close)
+    }
+    
+    private func makeList(isAdmin: Bool = false, isFromAnotherApp: Bool = true, canBan: Bool = false, query: String = "") -> WitlyPeopleList {
+        let members = WitlyMadeUpGroup(isAdmin: isAdmin, isFromAnotherApp: isFromAnotherApp).roomProxy.membersPublisher.value
+        let entries = { (membership: MembershipState) in
+            members.filter { $0.membership == membership }.map { RoomMemberListScreenEntry(member: .init(withProxy: $0), verificationState: .notVerified) }
+        }
+        var state = RoomMembersListScreenViewState(joinedMembersCount: members.count, joinedMembers: entries(.join), invitedMembers: entries(.invite),
+                                                   bannedMembers: entries(.ban), bindings: .init())
+        state.canBanUsers = canBan
+        return .init(state: state, query: query)
+    }
+    
+    /// The flow of a group's people with our pages, as with the switch on.
+    private mutating func setupFlow(isAdmin: Bool = false, assistant: WitlyAssistant = .inert()) {
+        stack = NavigationStackCoordinator()
+        stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
+        stateMachineFactory = PublishedStateMachineFactory()
+        let group = WitlyMadeUpGroup(isAdmin: isAdmin)
+        let userSession = UserSessionMock(.init(clientProxy: group.clientProxy))
+        let parameters = CommonFlowParameters(userSession: userSession,
+                                              availableSessionsPublisher: .init([.init(userSession: userSession)]),
+                                              bugReportService: BugReportServiceMock(.init()),
+                                              timelineControllerFactory: WitlyMadeUp.timelineControllerFactory,
+                                              emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                              linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                              appMediator: AppMediatorMock(.init()),
+                                              analytics: AnalyticsServiceMock(.init()),
+                                              userIndicatorController: UserIndicatorControllerMock(),
+                                              stateMachineFactory: stateMachineFactory,
+                                              witlyAssistant: assistant)
+        flow = RoomMembersFlowCoordinator(entryPoint: .roomMembersList, roomProxy: group.roomProxy, navigationStackCoordinator: stack, flowParameters: parameters)
+        flow.witlyShowsGroups = true
+    }
+    
+    /// The list once its people are there.
+    private func openList() async throws -> RoomMembersListScreenCoordinator {
+        flow.start(animated: false)
+        let list = try #require(stack.stackCoordinators.last as? RoomMembersListScreenCoordinator)
+        try await deferFulfillment(list.viewModel.context.$viewState) { !$0.visibleJoinedMembers.isEmpty }.fulfill()
+        return list
+    }
+    
+    /// As a row of `WitlyPeopleScreen` does.
+    private func tap(_ person: WitlyMadeUp.Person, in list: RoomMembersListScreenCoordinator) throws {
+        let context = list.viewModel.context
+        let member = try #require(context.viewState.visibleJoinedMembers.first { $0.member.id == person.id }).member
+        context.send(viewAction: .selectMember(member))
+        context.manageMemeberViewModel?.context.send(viewAction: .displayDetails)
+    }
+    
+    private func details(_ userID: String, in group: WitlyMadeUpGroup) throws -> RoomMemberDetails {
+        try .init(withProxy: #require(group.roomProxy.membersPublisher.value.first { $0.userID == userID }))
+    }
+    
+    private func known(_ chat: WitlyMadeUp.Chat) -> WitlyKnowsChat {
+        known(chat.id, isGroup: chat.isGroup, contactID: chat.isGroup ? nil : chat.people.first?.id)
+    }
+    
+    private func known(_ id: String, isGroup: Bool = false, contactID: String?) -> WitlyKnowsChat {
+        .init(id: id, name: "Chat", avatar: .room(id: id, name: "Chat", avatarURL: nil), isGroup: isGroup, contactID: contactID)
+    }
+}
+
+/// Whose order changes, as when a message comes in.
+private final class ChangingDirectory: WitlyKnowsDirectoryProtocol {
+    var chats: [WitlyKnowsChat]
+    
+    init(chats: [WitlyKnowsChat]) {
+        self.chats = chats
+    }
+    
+    func chat(roomID: String) -> WitlyKnowsChat? {
+        chats.first { $0.id == roomID }
+    }
+    
+    func members(of roomID: String) async -> [WitlyKnowsMember] {
+        []
+    }
+}
+#endif

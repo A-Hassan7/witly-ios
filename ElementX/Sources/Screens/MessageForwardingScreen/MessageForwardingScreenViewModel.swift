@@ -18,6 +18,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
     private let clientProxy: ClientProxyProtocol
     private let roomSummaryProvider: RoomSummaryProviderProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let witlySendsOnce: Bool // WITLY SEAM (message-menu)
     
     private var actionsSubject: PassthroughSubject<MessageForwardingScreenViewModelAction, Never> = .init()
     
@@ -28,11 +29,13 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
     init(forwardingPayload: MessageForwardingPayload,
          userSession: UserSessionProtocol,
          roomSummaryProvider: RoomSummaryProviderProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlySendsOnce: Bool = WitlyRedesign.showsMessageMenu) { // WITLY SEAM (message-menu)
         self.forwardingPayload = forwardingPayload
         clientProxy = userSession.clientProxy
         self.roomSummaryProvider = roomSummaryProvider
         self.userIndicatorController = userIndicatorController
+        self.witlySendsOnce = witlySendsOnce
         
         super.init(initialViewState: MessageForwardingScreenViewState(), mediaProvider: userSession.mediaProvider)
         
@@ -65,6 +68,8 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         case .cancel:
             actionsSubject.send(.dismiss)
         case .send:
+            guard !state.witlyIsSending else { return } // WITLY SEAM (message-menu)
+            state.witlyIsSending = witlySendsOnce
             Task { await forward() }
         case .selectRoom(let roomID):
             if state.selectedRoomIDs.contains(roomID) == false, state.selectedRoomIDs.count < state.maxRoomSelectionCount {
@@ -157,6 +162,8 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         
         if !succeededRoomIdentifiers.isEmpty {
             actionsSubject.send(.sent(roomIDs: succeededRoomIdentifiers))
+        } else {
+            state.witlyIsSending = false // WITLY SEAM (message-menu)
         }
     }
 }

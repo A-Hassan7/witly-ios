@@ -143,7 +143,7 @@ final class WitlyAssistant {
     
     /// Opens Ask Witly about all chats with this in its field, not sent. It takes the place of a draft.
     func ask(_ question: String) {
-        conversation(for: .inbox).text = question
+        conversation(for: .inbox).replaceText(with: question)
         actions.send(.showConversation(.inbox))
     }
     

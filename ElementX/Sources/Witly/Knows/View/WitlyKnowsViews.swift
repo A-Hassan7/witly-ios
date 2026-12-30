@@ -337,6 +337,7 @@ struct WitlyKnowsLineRow<Details: View>: View {
     @ViewBuilder let details: Details
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         if look.isNew {
@@ -366,18 +367,46 @@ struct WitlyKnowsLineRow<Details: View>: View {
     }
     
     private var content: some View {
-        HStack(spacing: 11) {
-            if look.isNew {
-                WitlyKnowsRowIcon(systemImage: "ellipsis.bubble", color: look.accentText)
-            }
-            WitlyKnowsLineText(line: line, isNew: isNew)
-            if look.isNew, onTap != nil {
-                // Down, as it opens in place and leads to no other page.
-                WitlyKnowsChevron(systemImage: "chevron.down", color: look.accentText)
-                    .rotationEffect(.degrees(isOpen ? 180 : 0))
+        Group {
+            if look.isNew, dynamicTypeSize.isAccessibilitySize {
+                // As in `WitlyBoardRowLayout`.
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 11) {
+                        icon
+                        Spacer(minLength: 0)
+                        arrow
+                    }
+                    words
+                }
+            } else {
+                HStack(spacing: 11) {
+                    icon
+                    words
+                    arrow
+                }
             }
         }
         .contentShape(Rectangle().inset(by: -8))
+    }
+    
+    private var words: some View {
+        WitlyKnowsLineText(line: line, isNew: isNew)
+    }
+    
+    @ViewBuilder
+    private var icon: some View {
+        if look.isNew {
+            WitlyKnowsRowIcon(systemImage: "ellipsis.bubble", color: look.accentText)
+        }
+    }
+    
+    @ViewBuilder
+    private var arrow: some View {
+        if look.isNew, onTap != nil {
+            // Down, as it opens in place and leads to no other page.
+            WitlyKnowsChevron(systemImage: "chevron.down")
+                .rotationEffect(.degrees(isOpen ? 180 : 0))
+        }
     }
 }
 

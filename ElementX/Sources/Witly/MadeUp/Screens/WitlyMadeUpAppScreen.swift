@@ -35,6 +35,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         .zero
     }
     
+    /// Without a connection Element's messages over the app show too. The other screens leave them out.
+    var isOffline: Bool {
+        false
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }
     }
@@ -46,6 +51,9 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         
         let appMediator = AppMediatorMock(.init())
         appMediator.windowManager = context.windowManager
+        if isOffline {
+            appMediator.networkMonitor = NetworkMonitorMock(.init(reachabilityPublisher: .init(.unreachable)))
+        }
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration)
@@ -59,7 +67,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
                                                   linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: appMediator,
                                                   analytics: context.analytics,
-                                                  userIndicatorController: UserIndicatorControllerMock(),
+                                                  userIndicatorController: isOffline ? context.userIndicatorController : UserIndicatorControllerMock(),
                                                   stateMachineFactory: StateMachineFactory(),
                                                   witlyAssistant: assistant)
         // Without a PIN. The Board asks for it.
@@ -79,6 +87,16 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         case nil: break
         }
         return nil
+    }
+}
+
+final class WitlyMadeUpAppOfflineScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "app_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
     }
 }
 

@@ -37,7 +37,6 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     private let model: WitlyBoardModel
     private lazy var pages = WitlyYouPages(parameters: parameters, model: model) { [weak self] in self?.open($0) }
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
-    // periphery:ignore - retaining purpose
     private var inChatFlowCoordinator: WitlyInChatFlowCoordinator?
     
     private let actionsSubject: PassthroughSubject<SettingsScreenCoordinatorAction, Never> = .init()
@@ -143,6 +142,8 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     private func openFlirting() {
+        // A second quick tap. The page needs its coordinator to open a chat.
+        guard inChatFlowCoordinator?.hasScreens != true else { return }
         let assistant = parameters.assistant
         let findField: (String) async -> Bool = { [clientProxy = parameters.userSession.clientProxy] roomID in
             guard case .joined(let room) = await clientProxy.roomForIdentifier(roomID) else { return true }

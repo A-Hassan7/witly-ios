@@ -97,6 +97,7 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
             switch userSession.clientProxy.directRoomForUserID(userProfile.id) {
             case .success(let roomID):
                 state.dmRoomID = roomID
+                state.witlyOtherApp = state.witlyOtherApp ?? WitlyOtherAppLink.inPlaceOfCalls(inRoom: roomID, clientProxy: userSession.clientProxy) // WITLY SEAM (open-app)
             case .failure:
                 break
             }

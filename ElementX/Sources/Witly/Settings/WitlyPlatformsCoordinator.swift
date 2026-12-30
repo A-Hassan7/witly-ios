@@ -16,7 +16,7 @@ enum WitlyPlatformsCoordinatorAction {
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
     private let onClose: (() -> Void)?
-    private let canReport: Bool
+    let onReport: (() -> Void)?
     private let userIndicatorController: UserIndicatorControllerProtocol?
     
     var context: WitlyPlatformsViewModelType.Context {
@@ -31,12 +31,12 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     }
     
     /// - Parameters:
-    ///   - canReport: whether "Report a problem" can be opened from here.
+    ///   - onReport: opens "Report a problem", where the app has that.
     ///   - onClose: set where the page is a sheet of its own, which then has a close button.
-    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, canReport: Bool = false,
+    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, onReport: (() -> Void)? = nil,
          onClose: (() -> Void)? = nil) {
         self.onClose = onClose
-        self.canReport = canReport
+        self.onReport = onReport
         self.userIndicatorController = userIndicatorController
         viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
@@ -64,7 +64,7 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         let context = viewModel.context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, canReport: canReport,
+            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, onReport: onReport,
                                       onCheckAgain: { [weak self] in Task { await self?.checkAgain() } },
                                       onOpen: { context.send(viewAction: .openPage($0)) }))
             : AnyView(WitlyPlatformsScreen(context: context, onClose: onClose))
@@ -81,21 +81,23 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
 }
 
 /// One app's page. It shares the list's view model, so status and removal stay in step.
-private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
+final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
-    private let onReport: (() -> Void)?
+    let onReport: (() -> Void)?
+    let reportsInSettings: Bool
     
-    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?) {
+    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?, reportsInSettings: Bool) {
         self.platform = platform
         self.context = context
         self.onReport = onReport
+        self.reportsInSettings = reportsInSettings
     }
     
     func toPresentable() -> AnyView {
         let context = context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport))
+            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport, reportsInSettings: reportsInSettings))
             : AnyView(WitlyPlatformDetailScreen(platform: platform, context: context))
         return AnyView(page
             .task {
@@ -123,11 +125,17 @@ final class WitlyPlatformsFlowCoordinator {
     private let service: any WitlyPlatformsService
     /// Closes the whole sheet, where there is one.
     private var onClose: (() -> Void)?
-    /// Opens "Report a problem", where the app has that. Only the redesign's page of an app shows it.
+    /// Opens "Report a problem", where the app has that. Only the redesign shows it: on the page of an app, and in the list for an app
+    /// whose setup must not be started again.
     var onReport: (() -> Void)?
+    /// Set for the sheet over the inbox, which can't open a report, if Settings can.
+    var reportsInSettings = false
     /// Shows "Checked just now", which only the redesign has.
     var userIndicatorController: UserIndicatorControllerProtocol?
     private weak var detailCoordinator: WitlyPlatformDetailCoordinator?
+    /// Whether the list that `start()` opened is still on the stack. Then the flow has to be kept, as the list needs it for its rows.
+    private(set) var hasScreens = false
+    private var isConnectOpen = false
     private var cancellables = Set<AnyCancellable>()
     
     init(navigationStackCoordinator: NavigationStackCoordinator,
@@ -143,7 +151,10 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     func start() {
-        navigationStackCoordinator.push(makeListCoordinator())
+        hasScreens = true
+        navigationStackCoordinator.push(makeListCoordinator()) { [weak self] in
+            self?.hasScreens = false
+        }
     }
     
     /// Fills a navigation stack of its own, in a sheet that `onClose` closes.
@@ -160,7 +171,7 @@ final class WitlyPlatformsFlowCoordinator {
     // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, canReport: onReport != nil, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onReport: reportAction, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
@@ -170,7 +181,8 @@ final class WitlyPlatformsFlowCoordinator {
                     self?.presentConnect(platform, mode: .retrySetup)
                 case .showDetail(let platform):
                     guard let self, let context = coordinator?.context else { return }
-                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: onReport)
+                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: reportAction,
+                                                                           reportsInSettings: reportsInSettings)
                     self.detailCoordinator = detailCoordinator
                     navigationStackCoordinator.push(detailCoordinator) {
                         context.send(viewAction: .detailClosed)
@@ -185,12 +197,23 @@ final class WitlyPlatformsFlowCoordinator {
         return coordinator
     }
     
+    /// Opens the report once, also after a fast double tap: only while one of the pages here is on top.
+    private var reportAction: (() -> Void)? {
+        guard let onReport else { return nil }
+        return { [weak navigationStackCoordinator] in
+            guard let top = navigationStackCoordinator?.stackCoordinators.last,
+                  top is WitlyPlatformsCoordinator || top is WitlyPlatformDetailCoordinator else { return }
+            onReport()
+        }
+    }
+    
     private enum ConnectMode {
         case newBridge, existingBridge, retrySetup
     }
     
     private func presentConnect(_ platform: WitlyPlatform, mode: ConnectMode) {
-        guard WitlyPlatform.connectable(isSlackLoginEnabled: WitlyConfig.isSlackLoginEnabled).contains(platform) else { return }
+        // A second quick tap, also on another app. It would start a sign-in beside the first one.
+        guard !isConnectOpen, WitlyPlatform.connectable(isSlackLoginEnabled: WitlyConfig.isSlackLoginEnabled).contains(platform) else { return }
         var prepareBridge: (@Sendable () async throws -> Void)?
         var prepareInstagramBridge: (@Sendable () async throws -> Void)?
         var prepareSlackBridge: (@Sendable () async throws -> Void)?
@@ -219,7 +242,10 @@ final class WitlyPlatformsFlowCoordinator {
             .sink { [weak self] action in self?.connectEnded(action) }
             .store(in: &cancellables)
         
-        navigationStackCoordinator.push(connectCoordinator)
+        isConnectOpen = true
+        navigationStackCoordinator.push(connectCoordinator) { [weak self] in
+            self?.isConnectOpen = false
+        }
     }
     
     /// "Take me to my chats" leads to the inbox where this is a sheet over it, and back to the list in Settings.

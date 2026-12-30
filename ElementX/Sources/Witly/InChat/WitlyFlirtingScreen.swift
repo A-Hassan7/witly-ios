@@ -79,31 +79,24 @@ struct WitlyFlirtingScreen: View {
     
     private func row(_ chat: WitlyKnowsChat) -> some View {
         Button { onChoose(chat) } label: {
-            HStack(spacing: Self.pictureSpacing) {
-                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(Self.pictureSize), mediaProvider: mediaProvider)
-                    .overlay(alignment: .bottomTrailing) {
-                        if chat.platform != .unknown {
-                            WitlyAppLogo(platform: chat.platform, size: 14)
-                                .padding(2)
-                                .background(WitlyTokens.paper, in: .circle)
-                                .offset(x: 3, y: 2)
+            let isLarge = dynamicTypeSize.isAccessibilitySize
+            // With large text the picture is level with the name, as in Chats.
+            HStack(spacing: isLarge ? WitlyBoardRow.iconSpacing : Self.pictureSpacing) {
+                HStack(alignment: isLarge ? .top : .center, spacing: isLarge ? WitlyRowPicture.largeSpacing : Self.pictureSpacing) {
+                    WitlyRowPicture(avatar: chat.avatar, size: Self.pictureSize, platform: chat.platform, mediaProvider: mediaProvider)
+                    // With large text "On" goes below the name.
+                    let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 20))
+                    layout {
+                        WitlyRowText(title: chat.name.isEmpty ? L10n.commonNoRoomName : chat.name, subtitle: chat.platform.displayName)
+                            .foregroundStyle(WitlyTokens.ink)
+                        if let flirting, styleControls.isOn(flirting, inRoom: chat.id) {
+                            Text(UntranslatedL10n.screenWitlyChatFlirtingOn)
+                                .font(WitlyTokens.Fonts.preview)
+                                .foregroundStyle(accent.text)
                         }
                     }
-                    // Leaves the room to the names.
-                    .dynamicTypeSize(.large)
-                    .accessibilityHidden(true)
-                // With large text "On" goes below the name.
-                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 20))
-                layout {
-                    WitlyRowText(title: chat.name.isEmpty ? L10n.commonNoRoomName : chat.name, subtitle: chat.platform.displayName)
-                        .foregroundStyle(WitlyTokens.ink)
-                    if let flirting, styleControls.isOn(flirting, inRoom: chat.id) {
-                        Text(UntranslatedL10n.screenWitlyChatFlirtingOn)
-                            .font(WitlyTokens.Fonts.preview)
-                            .foregroundStyle(accent.text)
-                    }
                 }
-                WitlyRowChevron(color: WitlyTokens.muted)
+                WitlyBoardChevron()
             }
             .modifier(WitlyRowFrame())
         }

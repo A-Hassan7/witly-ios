@@ -241,7 +241,7 @@ struct WitlyMakeNotice: View {
         case .problem(.failed), .problem(.modelError): (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
         case .problem(.stillUploading): (UntranslatedL10n.screenWitlyCreateSheetBusyTitle, UntranslatedL10n.screenWitlyCreateSheetBusyMessage)
         case .problem(.unavailable): (WitlyCreationProblem.unavailable.title, UntranslatedL10n.screenWitlyCreateSheetUnavailableMessage)
-        case .problem(let problem): (problem.title, problem.message(for: kind))
+        case .problem(let problem): (problem.title.withCurlyApostrophes, problem.message(for: kind).withCurlyApostrophes)
         case .noSignal: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
         case .noAnswer: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, UntranslatedL10n.screenWitlyCreateSheetNoAnswerMessage)
         case .notCancelled: (UntranslatedL10n.screenWitlyCreateSheetNotCancelledTitle, UntranslatedL10n.screenWitlyCreateSheetNotCancelledMessage)

@@ -75,12 +75,22 @@ extension WitlyMadeUp.Chat {
                                                   ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite,
                                                   powerLevelsConfiguration: .init(canUserSendMessage: canWrite)))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
-        let pins = SignallingTimelineItemProviderMock(itemProxies: pinned.map { .mockOwnMessage($0.text) })
-        roomProxy.pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
+        // Element's mock has no answer for it, and stops the app once something is typed.
+        roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())
+        roomProxy.answerChatInfo(pins: Array(pinned), hasPhotos: hasPhotos)
+        return roomProxy
+    }
+}
+
+@MainActor
+extension JoinedRoomProxyMock {
+    /// The pins and photos that chat info asks a chat for. Without an answer to that the mock stops the app.
+    func answerChatInfo(pins: [WitlyMadeUp.Message] = [], hasPhotos: Bool = true) {
+        let pins = SignallingTimelineItemProviderMock(itemProxies: pins.map { .mockOwnMessage($0.text) })
+        pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
         let photos = SignallingTimelineItemProviderMock(itemProxies: hasPhotos ? WitlyMadeUp.photoMessages : [],
                                                         paginationState: .init(backward: .endReached, forward: .endReached))
-        roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: photos)))
-        return roomProxy
+        messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: photos)))
     }
 }
 

@@ -110,3 +110,48 @@
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
 "screen_witly_chat_not_sent" = "Not sent";
+
+/* The people of a group. */
+"screen_witly_people_search" = "Search people";
+"screen_witly_people_nobody_found" = "Nobody found.";
+"screen_witly_people_group_admin" = "Group admin";
+/* The page of a person. %1$@ is their name. */
+"screen_witly_person_private_chat" = "Witly in your chat with %1$@";
+"screen_witly_person_no_private_chat" = "You have no private chat with %1$@.";
+"screen_witly_person_witly_in_group" = "Witly in this group";
+"screen_witly_person_remove" = "Remove from group";
+"screen_witly_person_ban" = "Ban in Witly";
+/* %1$@ is the app that the group comes from, such as WhatsApp. So it is in the texts below. */
+"screen_witly_person_ban_note" = "Doesn’t change %1$@.";
+"screen_witly_roles_only_witly" = "These permissions apply in Witly only. Manage %1$@ permissions in %1$@.";
+"screen_witly_roles_only_witly_no_app" = "These permissions apply in Witly only.";
+"screen_witly_roles_edit_details" = "Edit group details";
+"screen_witly_details_change_picture" = "Change picture";
+"screen_witly_details_add_topic" = "Add topic";
+"screen_witly_details_foot" = "Changes may also appear in %1$@.";
+"screen_witly_join_requests_empty_title" = "No requests";
+"screen_witly_join_requests_empty_message" = "Requests to join this Witly group appear here.";
+"screen_witly_message_react_more" = "More reactions";
+"screen_witly_message_suggest" = "Suggest";
+"screen_witly_message_pin_note" = "Only you can see this in Witly.";
+"screen_witly_message_link" = "Copy private link";
+"screen_witly_message_link_note" = "Only opens for you.";
+"screen_witly_message_delete" = "Delete for everyone";
+"screen_witly_message_report" = "Report message";
+"screen_witly_message_photo" = "Photo";
+"screen_witly_message_edit_minutes" = "Edit · %1$d min left";
+"screen_witly_message_minutes" = "%1$d min left";
+"screen_witly_message_edit_count_one" = "1 edit left";
+"screen_witly_message_edit_count_many" = "%1$d edits left";
+"screen_witly_message_edit_rule" = "Edits are available for %1$d minutes.";
+"screen_witly_message_edit_rule_five" = "Five edits at most.";
+"screen_witly_message_edit_rule_slack" = "Editing and deleting depend on your Slack workspace.";
+"screen_witly_message_seen_read" = "Read";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_message_seen_foot" = "Only receipts received from %1$@ appear here.";
+"screen_witly_message_forward_choose" = "Choose chats";
+"screen_witly_message_forward_send" = "Send · %1$d";
+/* The name of an app, such as WhatsApp. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_open_app" = "Open %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_open_app_note" = "Opens %1$@, not this chat.";

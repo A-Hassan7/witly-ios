@@ -207,6 +207,7 @@ struct WitlyAskView: View {
     
     private var bottomBar: some View {
         VStack(alignment: .leading, spacing: 8) {
+            WitlyAskDraftNotice(conversation: conversation)
             // The card in the introduction says the same with more room.
             if assistant.creations.isAvailable, room != nil || !conversation.isEmpty {
                 WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateTitle, icon: \.image, action: openCreate)

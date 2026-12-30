@@ -33,6 +33,11 @@ struct WitlyChatInfoScreen: View {
         topicHeight > shortTopicHeight + 1
     }
     
+    /// Only while the app is installed.
+    private var otherApp: WitlyOtherAppLink? {
+        model.otherApp.flatMap { $0.isInstalled ? $0 : nil }
+    }
+    
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
     }
@@ -43,7 +48,9 @@ struct WitlyChatInfoScreen: View {
                 identity
                 topic
                 quickButtons
+                openAppNote
                 WitlyChatPageFoot(text: WitlyFavouriteWords.onlyWitly)
+                openAppRow
                 tiles
                 moreRows
                 peopleRows
@@ -148,7 +155,6 @@ struct WitlyChatInfoScreen: View {
     // MARK: - Quick buttons
     
     /// Three beside each other. With the largest text below each other, each as wide as the page.
-    /// In a chat between two there is room for one that opens the other app (step 24 of the redesign).
     private var quickButtons: some View {
         let layout = isLargeText
             ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
@@ -160,8 +166,34 @@ struct WitlyChatInfoScreen: View {
                 quickButton(L10n.actionInvite, icon: \.userAdd) { context.send(viewAction: .processTapInvite) }
                     .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.invite)
             }
+            if !state.witlyIsGroup, let otherApp {
+                quickButton(otherApp.title, icon: \.arrowUpRight) { Task { await otherApp.open() } }
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    /// Under the quick button of a chat between two.
+    @ViewBuilder
+    private var openAppNote: some View {
+        if !state.witlyIsGroup, let otherApp {
+            WitlyChatPageFoot(text: otherApp.note)
+        }
+    }
+    
+    /// A group has "Invite" beside its quick buttons, so there it is a row. It stands after the line about Mute and Favourite,
+    /// which isn't about it.
+    @ViewBuilder
+    private var openAppRow: some View {
+        if state.witlyIsGroup, let otherApp {
+            WitlyBoardGroup {
+                WitlyBoardRow(icon: .compound(\.arrowUpRight), title: otherApp.title, note: otherApp.note, leads: false) {
+                    Task { await otherApp.open() }
+                }
+                .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+            }
+        }
     }
     
     private var muteButton: some View {
@@ -371,16 +403,16 @@ struct WitlyChatInfoScreen: View {
         }
     }
     
-    /// Today's pages, each only where today's chat info offers it. They get their new look in step 23 of the redesign.
+    /// Each only where today's chat info offers it. Their pages are in `Witly/Groups/`.
     @ViewBuilder
     private var peopleRows: some View {
         if state.dmRecipientInfo != nil {
             WitlyBoardGroup {
-                row(\.userProfile, L10n.screenRoomDetailsProfileRowTitle, .processTapRecipientProfile)
+                pageRow(\.userProfile, L10n.screenRoomDetailsProfileRowTitle, .processTapRecipientProfile)
             }
         } else if state.witlyIsGroup {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyChatInfoGroup) {
-                row(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
+                pageRow(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
                     .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.people)
                 if state.canEditBaseInfo {
                     row(\.edit, UntranslatedL10n.screenWitlyChatInfoGroupDetails, .processTapEdit)
@@ -389,8 +421,8 @@ struct WitlyChatInfoScreen: View {
                     row(\.admin, UntranslatedL10n.screenWitlyChatInfoRoles, .processTapRolesAndPermissions)
                 }
                 if state.canSeeKnockingRequests {
-                    row(\.askToJoin, L10n.screenRoomDetailsRequestsToJoinTitle, value: state.knockRequestsCount > 0 ? "\(state.knockRequestsCount)" : nil,
-                        .processTapRequestsToJoin)
+                    pageRow(\.askToJoin, L10n.screenRoomDetailsRequestsToJoinTitle, value: state.knockRequestsCount > 0 ? "\(state.knockRequestsCount)" : nil,
+                            .processTapRequestsToJoin)
                 }
             }
         }
@@ -416,6 +448,11 @@ struct WitlyChatInfoScreen: View {
         WitlyBoardRow(icon: .compound(icon), title: title, value: value) { context.send(viewAction: action) }
     }
     
+    /// One whose page would open twice after two quick taps.
+    private func pageRow(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, value: String? = nil, _ action: RoomDetailsScreenViewAction) -> some View {
+        WitlyBoardRow(icon: .compound(icon), title: title, value: value) { model.open(action, context: context) }
+    }
+    
     /// One that does something here, so it has no arrow.
     private func actionRow(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, note: String? = nil, isDanger: Bool = true,
                            _ action: RoomDetailsScreenViewAction) -> some View {
@@ -424,9 +461,7 @@ struct WitlyChatInfoScreen: View {
 }
 
 private struct WitlyChatActionRow: View {
-    @Environment(\.witlyAccent) private var accent
     @Environment(\.isEnabled) private var isEnabled
-    @ScaledMetric(relativeTo: .body) private var iconWidth = 24.0
     
     let icon: KeyPath<CompoundIcons, Image>
     let title: String
@@ -436,32 +471,15 @@ private struct WitlyChatActionRow: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: WitlyBoardRow.iconSpacing) {
-                CompoundIcon(icon)
-                    .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
-                    // As wide as in the rows with an arrow.
-                    .frame(width: max(26, iconWidth))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
-                    if let note {
-                        Text(note)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            WitlyBoardRowLayout {
+                WitlyBoardRowText(title: title, note: note, isDanger: isDanger)
+            } icon: {
+                WitlyBoardIconView(icon: .compound(icon), isDanger: isDanger)
+            } end: {
                 if !isEnabled {
                     ProgressView()
                 }
             }
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .frame(minHeight: WitlyTokens.rowHeight)
-            .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
     }
