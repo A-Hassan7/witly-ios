@@ -53,6 +53,7 @@ final class WitlyTabs {
                                                      hidesInviteAvatars: { userSession.clientProxy.hideInviteAvatarsPublisher.value },
                                                      requests: { [weak self] in self?.requests() },
                                                      isChatOpen: { [weak self] in self?.isFoundChatOpen == true },
+                                                     isSelected: { [weak navigationTabCoordinator] in navigationTabCoordinator?.selectedTab == .search },
                                                      mediaProvider: userSession.mediaProvider,
                                                      onOpen: { [weak self] in self?.foundChat?.open(roomID: $0) },
                                                      onAskWitly: { [assistant] in assistant.ask($0) },
