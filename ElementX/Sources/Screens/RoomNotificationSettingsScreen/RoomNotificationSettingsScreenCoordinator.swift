@@ -14,6 +14,7 @@ struct RoomNotificationSettingsScreenCoordinatorParameters {
     let notificationSettingsProxy: NotificationSettingsProxyProtocol
     let roomProxy: JoinedRoomProxyProtocol
     let displayAsUserDefinedRoomSettings: Bool
+    var witlyMediaProvider: MediaProviderProtocol? // WITLY SEAM (chat-info)
 }
 
 enum RoomNotificationSettingsScreenCoordinatorAction {
@@ -53,6 +54,10 @@ final class RoomNotificationSettingsScreenCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         if parameters.displayAsUserDefinedRoomSettings {
             return AnyView(RoomNotificationSettingsUserDefinedScreen(context: viewModel.context))
+        } else if WitlyRedesign.showsChatInfo { // WITLY SEAM (chat-info)
+            return AnyView(WitlyChatAlertsScreen(context: viewModel.context,
+                                                 alerts: .init(roomProxy: parameters.roomProxy, settings: parameters.notificationSettingsProxy),
+                                                 room: parameters.roomProxy.details, mediaProvider: parameters.witlyMediaProvider))
         } else {
             return AnyView(RoomNotificationSettingsScreen(context: viewModel.context))
         }

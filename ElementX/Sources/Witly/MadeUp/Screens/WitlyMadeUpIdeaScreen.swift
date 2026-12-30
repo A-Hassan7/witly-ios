@@ -72,7 +72,10 @@ private struct WitlyMadeUpIdeaView: View {
     
     var body: some View {
         chat.screen
-            .task { await chat.start(shown) }
+            .task {
+                await chat.waitUntilOpen()
+                await chat.start(shown)
+            }
     }
 }
 

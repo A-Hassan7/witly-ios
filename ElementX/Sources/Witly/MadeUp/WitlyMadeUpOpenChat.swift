@@ -48,10 +48,43 @@ final class WitlyMadeUpOpenChat {
     
     var screen: some View {
         ElementNavigationStack {
-            RoomScreen(context: room.context,
-                       timelineContext: timeline.context,
-                       composerToolbar: ComposerToolbar(context: composer.context),
-                       witlySuggestionsViewModel: suggestions)
+            WitlyMadeUpOpened {
+                RoomScreen(context: self.room.context,
+                           timelineContext: self.timeline.context,
+                           composerToolbar: ComposerToolbar(context: self.composer.context),
+                           witlySuggestionsViewModel: self.suggestions)
+            }
+        }
+    }
+    
+    /// With the card, returns once the message field is there.
+    func waitUntilOpen() async {
+        while suggestions.ideaCard?.fieldHeight == 0, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+}
+
+/// Opens a page on top of an empty one, so that it has Back. Not on an iPad, where a chat stands beside the list and has none.
+private struct WitlyMadeUpOpened<Page: View>: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @State private var isOpen = false
+    @State private var wasOpened = false
+    @ViewBuilder let page: () -> Page
+    
+    var body: some View {
+        if horizontalSizeClass == .regular {
+            page()
+        } else {
+            Color.compound.bgCanvasDefault
+                .navigationTitle("Chats")
+                .navigationBarTitleDisplayMode(.inline)
+                .navigationDestination(isPresented: $isOpen, destination: page)
+                .onAppear {
+                    guard !wasOpened else { return }
+                    wasOpened = true
+                    isOpen = true
+                }
         }
     }
 }

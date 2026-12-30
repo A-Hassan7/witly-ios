@@ -96,6 +96,8 @@ struct WitlyIdeaNote: View {
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .padding(.top, 8)
         .padding(.bottom, note == .nothing ? 8 : 0)
+        // Part of the message field, and not of the chat as the card is.
+        .background(WitlyTokens.Chat.paper)
         .onAppear { AccessibilityNotification.Announcement(text).post() }
     }
 }

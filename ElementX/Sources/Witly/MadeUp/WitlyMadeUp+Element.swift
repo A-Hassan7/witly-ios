@@ -6,6 +6,7 @@
 #if DEBUG
 import Combine
 import Foundation
+import MatrixRustSDK
 import MatrixRustSDKMocks
 
 /// The invented chats as Element's own screens take them, on top of Element's mocks.
@@ -53,9 +54,29 @@ extension WitlyMadeUp.Chat {
     }
     
     var roomProxy: JoinedRoomProxyMock {
-        let members = ([WitlyMadeUp.me] + people).map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
-        return JoinedRoomProxyMock(.init(id: id, name: name, isDirect: !isGroup, hasOngoingCall: false, timelineStartReached: true,
-                                         members: members, heroes: isGroup ? [] : Array(members.dropFirst()), ownUserID: WitlyMadeUp.me.id))
+        infoRoomProxy()
+    }
+    
+    /// - Parameters:
+    ///   - isAdmin: whether the user may change the chat, which anyone can ask to join.
+    ///   - hasPins: whether the first messages are pinned.
+    ///   - hasPhotos: whether somebody sent some.
+    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true) -> JoinedRoomProxyMock {
+        let me = RoomMemberProxyMock(with: .init(userID: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name, membership: .join,
+                                                 powerLevel: .init(value: isAdmin ? 100 : 0)))
+        let members = [me] + people.map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
+        members.forEach { $0.isServiceMember = false }
+        let pinned = hasPins ? messages.prefix(3) : []
+        let roomProxy = JoinedRoomProxyMock(.init(id: id, name: name, topic: isGroup ? WitlyMadeUp.topic : nil, isDirect: !isGroup, hasOngoingCall: false, pinnedEventIDs: Set(pinned.map(\.id)),
+                                                  timelineStartReached: true, members: members, heroes: isGroup ? [] : Array(members.dropFirst()),
+                                                  ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite))
+        (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
+        let pins = SignallingTimelineItemProviderMock(itemProxies: pinned.map { .mockOwnMessage($0.text) })
+        roomProxy.pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
+        let photos = SignallingTimelineItemProviderMock(itemProxies: hasPhotos ? WitlyMadeUp.photoMessages : [],
+                                                        paginationState: .init(backward: .endReached, forward: .endReached))
+        roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: photos)))
+        return roomProxy
     }
 }
 
@@ -81,8 +102,17 @@ extension WitlyMadeUp {
     static var timelineControllerFactory: TimelineControllerFactoryMock {
         let factory = TimelineControllerFactoryMock(.init())
         factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _, _ in
-            TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: chats.first { $0.id == roomProxy.id }?.timelineItems ?? [],
-                                         paginationState: .init(backward: .endReached, forward: .endReached)))
+            let hasFiles = roomProxy.id == chats[0].id && ProcessInfo.witlySetting("WITLY_CHAT") == "files"
+            let items = hasFiles ? messagesWithFiles : chats.first { $0.id == roomProxy.id }?.timelineItems ?? []
+            return TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items,
+                                                paginationState: .init(backward: .endReached, forward: .endReached)))
+        }
+        factory.buildPinnedEventsTimelineControllerRoomProxyTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _ in
+            let items = chats.first { $0.id == roomProxy.id }.map(pinnedItems) ?? []
+            return .success(timelineController(kind: .pinned, items: items, roomProxy: roomProxy))
+        }
+        factory.buildMessageFilteredTimelineControllerFocusAllowedMessageTypesPresentationRoomProxyTimelineItemFactoryMediaProviderClosure = { _, types, _, roomProxy, _, _ in
+            .success(timelineController(kind: .media(.mediaFilesScreen), items: types.contains(.image) ? mediaItems : fileItems, roomProxy: roomProxy))
         }
         return factory
     }
