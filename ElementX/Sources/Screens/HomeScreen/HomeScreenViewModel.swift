@@ -251,8 +251,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
         case .resetEncryption:
-            guard WitlyIdentityReset.isOffered else { return } // WITLY SEAM (identity-reset)
-            actionsSubject.send(.presentEncryptionResetScreen)
+            if WitlyIdentityReset.isOffered { actionsSubject.send(.presentEncryptionResetScreen) } // WITLY SEAM (identity-reset)
         case .skipRecoveryKeyConfirmation:
             state.securityBannerMode = .dismissed
         case .dismissNewSoundBanner:
