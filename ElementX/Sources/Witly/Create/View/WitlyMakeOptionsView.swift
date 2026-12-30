@@ -106,6 +106,8 @@ struct WitlyMakeOptionsView: View {
             }
             .disabled(!form.canMake)
             footnote(UntranslatedL10n.screenWitlyCreateSheetShared)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
             WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateSheetWho) { showsPhotoUse = true }
         }
     }

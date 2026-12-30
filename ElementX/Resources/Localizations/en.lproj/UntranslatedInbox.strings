@@ -83,5 +83,7 @@
 "screen_witly_inbox_unfavourite" = "Unfavourite";
 "screen_witly_inbox_swipe_read" = "Read";
 "screen_witly_inbox_muted" = "Muted in Witly";
+/* New words, waiting for the owner's approval. */
+"screen_witly_inbox_action_failed" = "That didn’t work. Try again.";
 "screen_witly_inbox_only_witly" = "Mute and favourite only change Witly.";
 "screen_witly_inbox_report_note" = "Goes to your private server. No one may read it.";

@@ -206,6 +206,17 @@ enum WitlyEmptyInboxPage: Equatable {
         }
     }
     
+    /// The main one first.
+    /// - Parameter canReport: whether Witly can take reports. Without that a setup that can't be started again has only one way
+    ///   left, which is then the main button.
+    func buttons(canReport: Bool) -> [Button] {
+        if case .setupUnfinished(_, canRetry: false) = self, !canReport {
+            [.init(title: UntranslatedL10n.screenWitlyInboxOpenConnectedApps, action: .openConnectedApps)]
+        } else {
+            [button, secondButton].compactMap(\.self)
+        }
+    }
+    
     /// Below the button.
     var secondButton: Button? {
         switch self {

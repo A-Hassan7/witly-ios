@@ -77,6 +77,21 @@ struct WitlyAppsReportTests {
         #expect(WitlyEmptyInboxPage(notInThisBuild) == .setupUnfinished(.instagram, canRetry: false))
     }
     
+    /// The only way left is the main button.
+    @Test
+    func withoutReportsConnectedAppsIsTheMainButton() {
+        let stuck = WitlyEmptyInboxPage.setupUnfinished(.slack, canRetry: false)
+        #expect(stuck.buttons(canReport: false) == [.init(title: "Open Connected apps", action: .openConnectedApps, isQuiet: false)])
+        #expect(stuck.buttons(canReport: true).map(\.action) == [.reportProblem, .openConnectedApps])
+        #expect(stuck.buttons(canReport: true).map(\.isQuiet) == [false, true])
+        
+        // Nothing else depends on it.
+        let others: [WitlyEmptyInboxPage] = [.setupUnfinished(.instagram, canRetry: true), .noChatsYet(canConnectAnother: true), .unknown, .connectFirst, .bringingIn]
+        for page in others {
+            #expect(page.buttons(canReport: false) == page.buttons(canReport: true))
+        }
+    }
+    
     @Test
     func anotherAppIsOfferedOnlyWhileOneIsLeft() {
         #expect(WitlyEmptyInboxPage(report([.whatsapp: .connected, .instagram: .connected, .slack: .connected])).button == nil)

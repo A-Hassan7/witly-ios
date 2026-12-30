@@ -22,6 +22,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let navigationTabCoordinator: NavigationTabCoordinator<Tab>
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let diagnosticsURL: URL?
+    private let canReport: Bool
     private let openRoute: (AppRoute) -> Void
     private let showCredits: () -> Void
     private let forceLogout: () -> Void
@@ -31,11 +32,13 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private var platformsFlowCoordinator: WitlyPlatformsFlowCoordinator?
     private var cancellables = Set<AnyCancellable>()
     
+    /// - Parameter canReport: whether Witly can take reports.
     init(assistant: WitlyAssistant,
          userSession: UserSessionProtocol,
          navigationTabCoordinator: NavigationTabCoordinator<Tab>,
          userIndicatorController: UserIndicatorControllerProtocol,
          diagnosticsURL: URL?,
+         canReport: Bool,
          openRoute: @escaping (AppRoute) -> Void,
          showCredits: @escaping () -> Void,
          forceLogout: @escaping () -> Void) {
@@ -44,6 +47,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         self.navigationTabCoordinator = navigationTabCoordinator
         self.userIndicatorController = userIndicatorController
         self.diagnosticsURL = diagnosticsURL
+        self.canReport = canReport
         self.openRoute = openRoute
         self.showCredits = showCredits
         self.forceLogout = forceLogout
@@ -141,6 +145,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
                                                             matrixDeviceID: userSession.clientProxy.deviceID,
                                                             diagnostics: .live(dsn: diagnosticsURL?.absoluteString))
         flowCoordinator.userIndicatorController = userIndicatorController
+        flowCoordinator.reportsInSettings = canReport
         platformsFlowCoordinator = flowCoordinator
         sheetCoordinator = stackCoordinator
         flowCoordinator.startAsRoot(opening: step) { [weak self] in

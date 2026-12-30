@@ -6,9 +6,10 @@
 import SwiftUI
 
 /// Says for a moment what was done, with a way to take it back. For what silences or removes a chat, or replaces a draft.
+/// Without `onUndo` it has no button and only says something, such as that it didn't work.
 struct WitlyUndoNotice: View {
     let text: String
-    let onUndo: () -> Void
+    var onUndo: (() -> Void)?
     
     var body: some View {
         // Large words go below each other instead of off the screen.
@@ -30,13 +31,17 @@ struct WitlyUndoNotice: View {
         Text(text)
             .font(WitlyTokens.Fonts.heading)
             .multilineTextAlignment(.center)
-        Button(action: onUndo) {
-            Text(UntranslatedL10n.screenWitlySuggestionsUndo)
-                .font(WitlyTokens.Fonts.mood)
-                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
-                .contentShape(.rect)
+            // As high as with the button.
+            .frame(minHeight: onUndo == nil ? WitlyTokens.tapSize : nil)
+        if let onUndo {
+            Button(action: onUndo) {
+                Text(UntranslatedL10n.screenWitlySuggestionsUndo)
+                    .font(WitlyTokens.Fonts.mood)
+                    .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("witly-undo")
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("witly-undo")
     }
 }

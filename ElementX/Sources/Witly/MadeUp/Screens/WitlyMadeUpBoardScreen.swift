@@ -31,6 +31,7 @@ class WitlyMadeUpBoardScreen: WitlyMadeUpScreen {
         if let setting {
             board.open(setting)
         }
+        WitlyMadeUp.scrollIfAsked()
         return parameters.navigationStackCoordinator
     }
 }
