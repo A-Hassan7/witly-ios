@@ -1409,7 +1409,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionWarningApps: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_apps") }
     /// Your Witly chats and settings go.
     internal static var screenWitlyAccountDeletionWarningChats: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_chats") }
-    /// Images and videos you made go, except those you saved or sent.
+    /// Pictures and videos you made go, except those you saved or sent.
     internal static var screenWitlyAccountDeletionWarningCreations: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_creations") }
     /// Your AI credits go.
     internal static var screenWitlyAccountDeletionWarningCredits: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_credits") }
