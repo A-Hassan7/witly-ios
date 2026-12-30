@@ -27,7 +27,7 @@ struct WitlyDeleteAccountScreen: View {
                 firstStep
                 secondStep
                 failure
-                WitlyBoardQuietButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
+                WitlyBoardTextButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
             case .deleting:
                 WitlyPageHero(title: UntranslatedL10n.screenWitlyAccountDeletionDeleting, message: UntranslatedL10n.screenWitlyAccountDeletionDeletingMessage) {
                     ProgressView().controlSize(.large)
@@ -58,7 +58,7 @@ struct WitlyDeleteAccountScreen: View {
     }
     
     private var close: some View {
-        WitlyBoardQuietButton(title: L10n.actionClose) { context.send(viewAction: .close) }
+        WitlyQuietButton(title: L10n.actionClose) { context.send(viewAction: .close) }
     }
     
     @ViewBuilder

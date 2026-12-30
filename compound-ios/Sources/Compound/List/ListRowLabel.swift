@@ -70,12 +70,22 @@ public struct ListRowLabel<Icon: View>: View {
     
     var iconAlignment: VerticalAlignment = .top
     var hideIconBackground = false
+    /// Whether the row does something, instead of opening a page or showing a value.
+    var isAction = false
+    
+    /// With page colours of its own, a theme writes what a row does in its accent.
+    private var usesAccent: Bool {
+        isAction && role == nil && Color.compound._hasOwnPageColors
+    }
     
     enum Layout { case `default`, centered, avatar }
     var layout: Layout = .default
     
     var titleColor: Color {
         guard isEnabled else { return .compound.textDisabled }
+        if usesAccent {
+            return .compound.textActionAccent
+        }
         return role == .destructive ? .compound.textCriticalPrimary : .compound.textPrimary
     }
     
@@ -100,6 +110,9 @@ public struct ListRowLabel<Icon: View>: View {
         guard isEnabled else { return .compound.iconTertiaryAlpha }
         if role == .destructive {
             return .compound.iconCriticalPrimary
+        }
+        if usesAccent {
+            return .compound.iconAccentPrimary
         }
         if hideIconBackground {
             return .compound.iconTertiaryAlpha
@@ -259,7 +272,8 @@ public struct ListRowLabel<Icon: View>: View {
         ListRowLabel(title: title,
                      icon: icon,
                      role: role,
-                     hideIconBackground: true)
+                     hideIconBackground: true,
+                     isAction: true)
     }
     
     public static func action(title: String,
@@ -281,6 +295,7 @@ public struct ListRowLabel<Icon: View>: View {
                      icon: icon,
                      role: role,
                      hideIconBackground: true,
+                     isAction: true,
                      layout: .centered)
     }
     

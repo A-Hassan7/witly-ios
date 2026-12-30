@@ -176,6 +176,19 @@ struct WitlyRedesignShapesTests {
         }
     }
     
+    /// The button that stands alone, on a page and on a group of rows.
+    @MainActor
+    @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])
+    func aQuietButtonCanBeSeenAndRead(accent: WitlyAccent, style: UIUserInterfaceStyle) {
+        for (button, page) in [(WitlyQuietButtonStyle(), WitlyTokens.paper), (WitlyQuietButtonStyle(isOnSoft: true), WitlyTokens.soft)] {
+            for isEnabled in [true, false] {
+                let colors = button.colors(isEnabled: isEnabled, accent: accent)
+                #expect(contrast(colors.text, colors.fill, style) >= 4.5)
+                #expect(luminance(colors.fill, style) != luminance(page, style))
+            }
+        }
+    }
+    
     @Test
     func theBarIsOff() {
         #expect(!WitlyRedesign.showsBar)

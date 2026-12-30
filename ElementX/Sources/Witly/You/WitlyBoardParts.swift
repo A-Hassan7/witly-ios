@@ -225,8 +225,8 @@ struct WitlyBoardPressedStyle: ButtonStyle {
     }
 }
 
-/// Under the main button of a page, or alone. The main one is `WitlyMainButton`.
-struct WitlyBoardQuietButton: View {
+/// Only text, under or beside the main button of a page, which is `WitlyMainButton`. One that stands alone is `WitlyQuietButton`.
+struct WitlyBoardTextButton: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.isEnabled) private var isEnabled
     
@@ -255,6 +255,8 @@ struct WitlyBoardMessage: View {
     let title: String
     var message: String?
     let actionTitle: String
+    /// Whether the button is what the page is for, such as "Try again".
+    var isMainAction = true
     let action: () -> Void
     
     var body: some View {
@@ -273,7 +275,12 @@ struct WitlyBoardMessage: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
-            WitlyBoardQuietButton(title: actionTitle, action: action)
+            if isMainAction {
+                WitlyMainButton(title: actionTitle, action: action)
+                    .fixedSize(horizontal: true, vertical: false)
+            } else {
+                WitlyQuietButton(title: actionTitle, action: action)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 20)

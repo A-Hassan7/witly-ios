@@ -165,7 +165,9 @@ struct WitlyThemeContrastTests {
         defer { WitlyCompoundHook.apply(WitlyBrand.colorScheme, colors: compound, uiColors: UIColor.compound) }
         
         let texts = [compound.textPrimary, compound.textSecondary, compound.textDisabled, compound.textActionPrimary,
-                     compound.textActionAccent, compound.textLinkExternal, compound.textCriticalPrimary]
+                     compound.textActionAccent, compound.textLinkExternal, compound.textCriticalPrimary,
+                     // A chosen tick and a row that does something, and the clock beside a chat's name.
+                     compound.iconAccentPrimary, compound.iconSecondary]
         let pages = [compound.bgCanvasDefault, compound.bgCanvasDefaultLevel1, compound.bgSubtleSecondary,
                      compound.bgSubtleSecondaryLevel0, compound.bgSubtlePrimary, compound._bgBubbleIncoming, WitlyTokens.Chat.wall]
         var pairs = texts.flatMap { text in pages.map { (text, $0) } }
@@ -190,6 +192,10 @@ struct WitlyThemeContrastTests {
             // The lines between the rows of a group.
             #expect(rgb(ListRowColor.separatorTint, style) == rgb(WitlyTokens.edge, style))
             #expect(rgb(ListRowColor.separatorTint, style) != rgb(compound.bgCanvasDefaultLevel1, style))
+            // What is chosen, and what a row does, has the text shade of the colour. The clock beside a chat's name is grey.
+            #expect(rgb(compound.iconAccentPrimary, style) == rgb(accent.text, style))
+            #expect(rgb(compound.textActionAccent, style) == rgb(accent.text, style))
+            #expect(rgb(compound.iconSecondary, style) == rgb(WitlyTokens.muted, style))
             // UIKit has the same colours.
             #expect(rgb(Color(uiColor: UIColor.compound.bgCanvasDefault), style) == rgb(compound.bgCanvasDefault, style))
             #expect(rgb(Color(uiColor: UIColor.compound.textLinkExternal), style) == rgb(accent.text, style))
@@ -211,6 +217,8 @@ struct WitlyThemeContrastTests {
             #expect([compound.bgCanvasDefault, compound.textPrimary, compound.textActionAccent, compound.bgCriticalPrimary] == before)
             #expect(compound._onAccentFill == compound.iconOnSolidPrimary)
             #expect(compound._onCriticalFill == compound.iconOnSolidPrimary)
+            // A chosen tick is green, a row that does something is black and the clock beside a name blue, as Compound has them.
+            #expect(!compound._hasOwnPageColors)
         }
     }
     
