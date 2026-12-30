@@ -421,6 +421,7 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
   | Up to which message each chat had suggested replies (`WitlyAnsweredMessages`, §7) | Goes | Goes |
   | That the repair of a missing identity deleted this device's backup and has to finish (`WitlyBackupLetGo`, `docs/witly-recovery-code-p1.md`) | Goes, for the device that leaves | Goes, for the device that leaves |
+  | Which Witly AI device was accepted (`WitlyAIDeviceStore`, §13) | Goes | Goes |
   | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10). A recovery key that the user changed or typed replaces it once it has worked (`WitlyRecoveryCodeKeeper`), and Settings shows it on any confirmed device unless it is outdated (`WitlyRecoveryCodeReveal`) | Goes, on all the user's devices |
 
   "Deleted" has to be certain: the deletion screen reached its end, or Supabase says `user_not_found`. A sign-in that was only rejected (`WitlyAccountPresence.gone`) counts as a passing failure. The app lock's "forgot PIN" keeps the Witly sign-in too.
@@ -432,3 +433,39 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   - **Meanwhile the homeserver goes away**, so `UserSessionFlowCoordinator` shows no "Server unreachable" and keeps `WitlyDeletedAccountWatcher` still (`witlyIsDeletingAccountSubject`) from sending the request until the screen is closed or the request failed.
   - **The warning says only what the server does** (AGChat's `backend/app/services/deletion.py`, `STEP_ORDER`). Update it when that list changes.
 - **Account deleted elsewhere.** Deleting an account removes its homeserver too, so a still-signed-in device only sees "Server unreachable" and Matrix reports no auth error. `WitlyDeletedAccountWatcher` (seam #45) starts when the device is online but the homeserver is unreachable and asks Supabase whether the user still exists (after 3 s, then every 15 s, then every 60 s until the homeserver is back). Only `user_not_found`, or a session Supabase already rejected and the app removed, counts as gone; offline, 5xx and ambiguous 401/403 conclude nothing. It keeps still while this device deletes the account itself. When gone it clears the Witly session and sends `witlySignOut` with the reason, so the app returns to the start page through the same teardown as a confirmed deletion.
+
+## 13. The user's own unconfirmed devices (`Element/WitlyAIDevice.swift`)
+
+A device of the user that isn't confirmed, such as a second phone that stopped at "Confirm your digital identity", is left out of new
+messages, and sending goes on. Once it is confirmed it gets the keys of new messages, and older ones from the message backup. Devices of other people are treated as in
+Element. The SDK does this (`ClientFactory`, seam #90). It needs our build of it (`PATCHES.md`, "The Matrix Rust SDK").
+
+**Only a confirmed phone leaves devices out.** A phone that isn't confirmed itself can't tell which devices are, so it sends the keys to all of
+the user's devices, as in Element.
+
+**The Witly AI device is the exception.** Nobody confirms it, and without the keys Witly can't read what the phone sends. So
+`WitlyAIDeviceKeeper` keeps it accepted for as long as a session lives:
+
+- **Which one it is** comes from our server, as ID and key (`GET /devices/witly-ai`, "Which device is Witly's own" in AGChat's
+  `docs/mobile-integration.md`). Always pass both on to the SDK. `isWitlyAIDevice` only decides what is worth asking about, and what a
+  logout counts.
+- **It asks** at the start of a session, and whenever the user's list of devices has one that looks like Witly's and isn't exactly the saved one.
+  It looks at the homeserver's list when the SDK has read the user's devices again, when the app becomes active, and when the homeserver is reachable
+  again. The SDK reads them again whenever they change, and then sends its verification state once more, also an unchanged one. So never put
+  `removeDuplicates` on that.
+- **No answer keeps the one there is.** `null` means none, and the accepted one is taken back. When something is missing (no answer, a device
+  in the list that the server doesn't name yet, one that it names and the homeserver doesn't have, or one whose key doesn't fit) it asks again after
+  5 seconds, 30 seconds and 2 minutes, and then only after a new start or once the list is another one. Never ask again right away: accepting
+  a device can make the SDK read the user's devices again, which leads to the next look.
+- **Only an ID of the form `WITLYAI` plus 10 characters is accepted,** whatever our server names.
+- **The first start after the update** takes every earlier acceptance back before anything else, also without a network (nothing is saved yet,
+  `WitlyAIDeviceStore.record`). Until our server has answered, no unconfirmed device is accepted.
+- **Another device than the saved one:** first every earlier acceptance is taken back, then this one is accepted. A key that stops fitting is taken
+  back too.
+- **Waiting messages:** after each look, messages that waited only because of the user's own devices are sent again, in all chats, if they are at
+  most 1 hour old (`maxAgeToSendAgain`). An older one stays "not sent" with Retry, as the user may have written it in WhatsApp meanwhile. The SDK
+  sends a chat's messages in their order, so what was written after it waits until the user sends it again or deletes it. The device comes first,
+  so that it can read what goes out.
+
+"Send message anyway" (`ResolveVerifiedUserSendFailureScreen`) is only offered because of other people: never for a device of the user, and
+never when the user's own identity changed. Then the sheet has only its title and Retry, as Element's text under the title offers to send anyway.

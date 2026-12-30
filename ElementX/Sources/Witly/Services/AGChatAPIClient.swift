@@ -413,6 +413,12 @@ nonisolated struct AGChatAPIClient: Sendable {
         let _: EmptyResponse = try await request("/devices/sign-out-others", method: "POST", headers: deviceHeaders, timeout: 60)
     }
     
+    /// The device that Witly reads the user's chats with, or nil when there is none (yet).
+    func witlyAIDevice() async throws -> WitlyAIDevice? {
+        let response: WitlyAIDevice.Response = try await request("/devices/witly-ai", method: "GET", timeout: 10)
+        return response.device
+    }
+    
     /// Says which install is asking.
     private var deviceHeaders: [String: String] {
         matrixDeviceID.map { ["X-Matrix-Device-Id": $0] } ?? [:]
