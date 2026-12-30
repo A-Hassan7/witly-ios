@@ -362,6 +362,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                                                                            chips: state.bindings.filtersState.activeFilters.set,
                                                                            spaceRoomIDs: spaceFilterSubject.value?.descendants,
                                                                            platforms: state.bindings.selectedPlatforms,
+                                                                           searchesAllPlatforms: state.bindings.witlySearchesAllPlatforms, // WITLY SEAM (inbox-screen)
                                                                            index: userSession.clientProxy.platformIndex.snapshotPublisher.value))
         }
     }
