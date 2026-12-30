@@ -153,7 +153,8 @@ struct WitlyPlusGrid: Layout {
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         for (subview, frame) in zip(subviews, frames(subviews, width: bounds.width)) {
-            subview.place(at: .init(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+            let origin = CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY)
+            subview.place(at: origin, proposal: ProposedViewSize(frame.size))
         }
     }
     
@@ -175,10 +176,13 @@ struct WitlyPlusGrid: Layout {
     }
     
     static func widths(count: Int, columns: Int, spacing: CGFloat, width: CGFloat) -> [CGFloat] {
-        let column = max(0, (width - spacing * CGFloat(columns - 1)) / CGFloat(columns))
-        return (0..<count).map { index in
-            let free = index == count - 1 ? columns - index % columns : 1
-            return column * CGFloat(free) + spacing * CGFloat(free - 1)
+        let gaps: CGFloat = spacing * CGFloat(columns - 1)
+        let column: CGFloat = max(0, (width - gaps) / CGFloat(columns))
+        return (0..<count).map { (index: Int) -> CGFloat in
+            let isLast = index == count - 1
+            let free: Int = isLast ? columns - index % columns : 1
+            let inside: CGFloat = spacing * CGFloat(free - 1)
+            return column * CGFloat(free) + inside
         }
     }
 }

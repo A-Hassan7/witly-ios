@@ -48,8 +48,11 @@ nonisolated struct WitlyPlusChat: Equatable {
         platform = clientProxy.roomSummaryForIdentifier(roomProxy.id)?.platform ?? .unknown
         let server = WitlyPlatformIdentity.server(of: roomProxy.ownUserID)
         // The members may not be loaded yet, but a bridge's bot has made the chat.
-        hasBridgeBot = info.creators.contains { Self.isBridgeBot($0, server: server) }
-            || roomProxy.membersPublisher.value.contains { $0.membership == .join && ($0.isServiceMember || Self.isBridgeBot($0.userID, server: server)) }
+        let isMadeByBot: Bool = info.creators.contains { Self.isBridgeBot($0, server: server) }
+        hasBridgeBot = isMadeByBot || roomProxy.membersPublisher.value.contains { (member: RoomMemberProxyProtocol) -> Bool in
+            guard member.membership == .join else { return false }
+            return member.isServiceMember || Self.isBridgeBot(member.userID, server: server)
+        }
     }
     
     /// Also the bot of an app that this version of Witly doesn't know, by the shape of its name: `telegrambot-1a2b3c4d`. That counts

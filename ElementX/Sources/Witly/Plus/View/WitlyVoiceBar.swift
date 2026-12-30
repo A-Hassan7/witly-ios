@@ -203,9 +203,14 @@ private struct WitlyVoiceReviewTrack: View {
         player.playbackState == .playing
     }
     
+    /// The whole length until it plays.
+    private var seconds: TimeInterval {
+        let isStarted = player.progress > 0
+        return isStarted ? player.duration * player.progress : player.duration
+    }
+    
     var body: some View {
-        // The whole length until it plays.
-        WitlyVoiceTrack(seconds: player.duration * (player.progress > 0 ? player.progress : 1)) {
+        WitlyVoiceTrack(seconds: seconds) {
             WitlyVoiceButton(icon: isPlaying ? \.pauseSolid : \.playSolid,
                              title: isPlaying ? UntranslatedL10n.screenWitlyChatVoicePause : UntranslatedL10n.screenWitlyChatVoicePlay,
                              color: WitlyTokens.ink,
@@ -231,6 +236,11 @@ private struct WitlyVoiceTrack<Leading: View, Wave: View>: View {
     @ViewBuilder let button: Leading
     @ViewBuilder let wave: Wave
     
+    private var time: String {
+        let pattern = Duration.TimeFormatStyle.Pattern.minuteSecond(padMinuteToLength: 2, fractionalSecondsLength: 0, roundFractionalSeconds: .down)
+        return Duration.seconds(seconds).formatted(.time(pattern: pattern))
+    }
+    
     var body: some View {
         HStack(spacing: 4) {
             button
@@ -239,7 +249,7 @@ private struct WitlyVoiceTrack<Leading: View, Wave: View>: View {
                 .frame(maxWidth: .infinity)
                 .padding(.trailing, 6)
                 .accessibilityHidden(true)
-            Text(Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 2, fractionalSecondsLength: 0, roundFractionalSeconds: .down))))
+            Text(time)
                 .font(WitlyTokens.Fonts.note.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(WitlyTokens.ink)

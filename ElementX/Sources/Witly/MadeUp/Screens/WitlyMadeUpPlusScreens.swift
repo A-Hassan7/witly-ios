@@ -179,7 +179,10 @@ final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
     }
     
     func newest(_ count: Int) async -> [WitlyRecentPhoto] {
-        (0..<min(count, self.count)).map { .init(id: "\($0)", date: Date.now.addingTimeInterval(Double($0) * -3600)) }
+        (0..<min(count, self.count)).map { (index: Int) -> WitlyRecentPhoto in
+            let age: TimeInterval = Double(index) * 3600
+            return WitlyRecentPhoto(id: "\(index)", date: Date.now.addingTimeInterval(-age))
+        }
     }
     
     func pictures(of photo: WitlyRecentPhoto, size: CGSize) -> AsyncStream<UIImage> {
@@ -189,8 +192,11 @@ final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
         let picture = UIGraphicsImageRenderer(size: size, format: format).image { context in
             drawing.color.setFill()
             context.fill(CGRect(origin: .zero, size: size))
-            let side = min(size.width, size.height)
-            (drawing.symbol as NSString).draw(at: CGPoint(x: (size.width - side * 0.6) / 2, y: (size.height - side * 0.6) / 2),
+            let side: CGFloat = min(size.width, size.height)
+            let symbolSide: CGFloat = side * 0.6
+            let x: CGFloat = (size.width - symbolSide) / 2
+            let y: CGFloat = (size.height - symbolSide) / 2
+            (drawing.symbol as NSString).draw(at: CGPoint(x: x, y: y),
                                               withAttributes: [.font: UIFont.systemFont(ofSize: side * 0.48)])
         }
         return AsyncStream { continuation in
@@ -312,7 +318,11 @@ private final class WitlyMadeUpVoiceMessage {
     private let playerActions = PassthroughSubject<AudioPlayerAction, Never>()
     
     private static let seconds: TimeInterval = 12
-    private static let samples = (0..<400).map { Float(0.5 + 0.35 * sin(Double($0) * 0.7) * cos(Double($0) * 0.13)) }
+    private static let samples: [Float] = (0..<400).map { (index: Int) -> Float in
+        let x = Double(index)
+        let wave: Double = sin(x * 0.7) * cos(x * 0.13)
+        return Float(0.5 + 0.35 * wave)
+    }
     
     init(shown: Shown) {
         self.shown = shown

@@ -118,7 +118,7 @@ private struct WitlyRecentPhotoButton: View {
         }
         .buttonStyle(WitlyBoardPressedStyle())
         .accessibilityLabel(isSlow ? L10n.actionCancel : L10n.commonImage)
-        .accessibilityValue(isSlow ? L10n.commonLoading : photo.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
+        .accessibilityValue(spokenValue)
         .accessibilityIdentifier(WitlyPlusA11yIdentifiers.photo)
         .task(id: photo.id) {
             let pixels = CGSize(width: size.width * displayScale, height: size.height * displayScale)
@@ -126,6 +126,13 @@ private struct WitlyRecentPhotoButton: View {
                 picture = sharper
             }
         }
+    }
+    
+    private var spokenValue: String {
+        if isSlow {
+            return L10n.commonLoading
+        }
+        return photo.date?.formatted(date: .abbreviated, time: .shortened) ?? ""
     }
     
     private var cover: some View {
