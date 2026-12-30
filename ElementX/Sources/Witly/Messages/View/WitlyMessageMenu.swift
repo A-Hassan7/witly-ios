@@ -45,8 +45,8 @@ struct WitlyMessageMenu: View {
     
     var body: some View {
         ScrollView {
-            // The minutes go down while it is open.
-            SwiftUI.TimelineView(.periodic(from: item.timestamp, by: 60)) { time in
+            // The minutes go down while it is open. The clock of who sent it can be ahead.
+            SwiftUI.TimelineView(.periodic(from: min(item.timestamp, openedAt), by: 60)) { time in
                 content(at: max(time.date, openedAt))
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
