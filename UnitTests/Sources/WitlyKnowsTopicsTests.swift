@@ -132,7 +132,7 @@ struct WitlyKnowsTopicsTests {
         #expect(topics.first { $0.kind == .jokes }?.preview == "The great paper heist")
         #expect(topics.first { $0.kind == .happened }?.preview.hasPrefix("Sam borrowed your drill, ") == true)
         #expect(topics.map { $0.kind.title(for: WitlyPreviewKnowsDirectory.samples.chat(roomID: "!sam:example.com")) }
-            == ["You two", "How you talk", "In-jokes", "What's happened", "You with Sam"])
+            == ["You two", "How you talk", "In-jokes", "What’s happened", "You with Sam"])
     }
     
     // MARK: - Helpers
