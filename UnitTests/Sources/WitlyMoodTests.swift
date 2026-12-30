@@ -430,14 +430,17 @@ struct WitlyMoodTests {
         
         viewModel.fieldMascotTapped()
         #expect(!composer.context.composerFocused)
+        card.roomHeight = 300
         #expect(viewModel.isIdeaShowing)
         #expect(!viewModel.hasWaitingIdea)
         
         // The user goes back to the field with the card open.
         composer.context.composerFocused = true
+        card.roomHeight = 115
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.fieldMascot == .idea)
         composer.context.composerFocused = false
+        card.roomHeight = 300
         #expect(viewModel.isIdeaShowing)
         clock.now += 1
         viewModel.cardIsThere()
@@ -459,8 +462,128 @@ struct WitlyMoodTests {
         composer.context.plainComposerText = .init(string: "My own words")
         #expect(viewModel.hasWaitingIdea)
         viewModel.fieldMascotTapped()
+        viewModel.ideaCard?.roomHeight = 300
         #expect(viewModel.isIdeaShowing)
         #expect(composer.context.plainComposerText.string == "My own words")
+    }
+    
+    @Test("Where a note leaves no room for the card, the mascot has the idea, and a tap brings it in the note's place")
+    func noRoomBesideTheNote() async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.roomHeight = 300
+        card.fieldHeight = 100
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 170
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        viewModel.fieldMascotTapped()
+        #expect(card.note == nil)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isMascotMenuPresented)
+    }
+    
+    /// A phone as large as this one, with the keyboard open or not. The room is what the real chat screen measures.
+    nonisolated struct Phone: CustomTestStringConvertible {
+        let testDescription: String
+        let size: CGSize
+        /// Its height, with the bar at the end of the screen.
+        let keyboard: CGFloat
+        let isOnSide: Bool
+        let textSize: UIContentSizeCategory
+        /// Whether a card fits by itself, and beside the text about the credits.
+        let hasRoom: Bool
+        let hasRoomBesideNote: Bool
+        
+        static let side = CGSize(width: 874, height: 402)
+        static let smallest = CGSize(width: 375, height: 667)
+        static let all = [Phone(testDescription: "side, keyboard", size: side, keyboard: 230, isOnSide: true, textSize: .large, hasRoom: false, hasRoomBesideNote: false),
+                          Phone(testDescription: "side, keyboard, largest text", size: side, keyboard: 230, isOnSide: true,
+                                textSize: .accessibilityExtraExtraExtraLarge, hasRoom: false, hasRoomBesideNote: false),
+                          Phone(testDescription: "side, largest text", size: side, keyboard: 20, isOnSide: true,
+                                textSize: .accessibilityExtraExtraExtraLarge, hasRoom: true, hasRoomBesideNote: false),
+                          Phone(testDescription: "smallest, keyboard, largest text", size: smallest, keyboard: 260, isOnSide: false,
+                                textSize: .accessibilityExtraExtraExtraLarge, hasRoom: true, hasRoomBesideNote: false),
+                          Phone(testDescription: "smallest, keyboard", size: smallest, keyboard: 260, isOnSide: false,
+                                textSize: .large, hasRoom: true, hasRoomBesideNote: true)]
+    }
+    
+    @Test("In the real chat the message field stays whole above the keyboard, and the card gives way to it and to a note", arguments: Phone.all)
+    func realRoom(phone: Phone) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], composer: composer, suggestions: viewModel)
+        let controller = UIHostingController(rootView: chat.screen)
+        controller.additionalSafeAreaInsets.bottom = phone.keyboard
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: phone.size)
+        window.traitOverrides.verticalSizeClass = phone.isOnSide ? .compact : .regular
+        window.traitOverrides.horizontalSizeClass = .compact
+        window.traitOverrides.preferredContentSizeCategory = phone.textSize
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { card.roomHeight != nil && card.fieldHeight > 0 && textView(in: window) != nil }
+        try await Task.sleep(for: .seconds(1))
+        let room = try #require(card.roomHeight)
+        #expect(room < phone.size.height - phone.keyboard)
+        try checkField(in: window, phone)
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(card.roomHeight == room, "the room is the same with the card")
+        #expect(viewModel.isIdeaShowing == phone.hasRoom)
+        #expect(viewModel.fieldMascot == .idea)
+        try checkField(in: window, phone)
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(card.roomHeight == room, "the room is the same with a note")
+        #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote)
+        #expect(viewModel.fieldMascot == .idea)
+        let rows = card.rowHeights.values.reduce(0, +)
+        #expect(rows == 0 || rows + card.fieldHeight <= room + 1, "nothing is higher than the room")
+        try checkField(in: window, phone)
+    }
+    
+    private func checkField(in window: UIWindow, _ phone: Phone) throws {
+        let text = try #require(textView(in: window))
+        let frame = text.convert(text.bounds, to: window)
+        #expect(frame.maxY <= phone.size.height - phone.keyboard, "above the keyboard")
+        let line = try #require(text.font).lineHeight
+        #expect(frame.height >= line - 1, "a whole line")
+    }
+    
+    private func textView(in view: UIView) -> UITextView? {
+        // A message is one as well.
+        if let text = view as? UITextView, text.isEditable {
+            return text
+        }
+        return view.subviews.lazy.compactMap { textView(in: $0) }.first
+    }
+    
+    @Test("Where nothing can make room for the card, a tap on the mascot opens the menu")
+    func noRoomAtAll() async throws {
+        let viewModel = makeViewModel()
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isMascotMenuPresented)
     }
     
     @Test("When the keyboard goes, the card comes back by itself only to an empty field. With text in it the mascot has the idea",
@@ -528,6 +651,8 @@ struct WitlyMoodTests {
         #expect(viewModel.fieldMascotLabel == "Show reply ideas")
         
         viewModel.fieldMascotTapped()
+        viewModel.ideaCard?.roomHeight = 300
+        viewModel.cardIsThere()
         #expect(composer.context.plainComposerText == draft)
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.fieldMascotLabel == "Put away")

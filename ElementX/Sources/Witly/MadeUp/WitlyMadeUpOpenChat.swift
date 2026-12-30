@@ -8,7 +8,7 @@ import SwiftUI
 
 /// A made-up chat in Element's own screen for one, as `RoomScreenCoordinator` puts it together.
 final class WitlyMadeUpOpenChat {
-    let composer = ComposerToolbarViewModel.mock()
+    let composer: ComposerToolbarViewModel
     let suggestions: WitlyRoomSuggestionsViewModel
     private let room: RoomScreenViewModel
     private let timeline: TimelineViewModel
@@ -17,7 +17,10 @@ final class WitlyMadeUpOpenChat {
     ///   - chat: Who it is with.
     ///   - items: In place of the chat's own messages.
     ///   - showsIdeaCard: The card and the new message field, whatever the switch says.
-    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard) {
+    ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
+    init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
+         composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil) {
+        self.composer = composer
         let roomProxy = chat.roomProxy
         let clientProxy = WitlyMadeUp.clientProxy
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
@@ -34,17 +37,22 @@ final class WitlyMadeUpOpenChat {
                                      emojiProvider: EmojiProvider(userSettings: .mock()),
                                      linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                      timelineControllerFactory: TimelineControllerFactoryMock(.init()))
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
-        suggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
-                                                    timelineController: timelineController,
-                                                    apiClient: AGChatAPIClient(session: WitlySession()),
-                                                    styleControlsStore: assistant.styleControls,
-                                                    assistant: assistant)
-        suggestions.platform = chat.platform
-        if showsIdeaCard {
-            suggestions.ideaCard = .init(composer: composer.context, hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value, showsIdeaCard: true),
-                                         undoStay: .seconds(3600))
+        if let suggestions {
+            self.suggestions = suggestions
+            return
         }
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
+        let ownSuggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
+                                                           timelineController: timelineController,
+                                                           apiClient: AGChatAPIClient(session: WitlySession()),
+                                                           styleControlsStore: assistant.styleControls,
+                                                           assistant: assistant)
+        ownSuggestions.platform = chat.platform
+        if showsIdeaCard {
+            ownSuggestions.ideaCard = .init(composer: composer.context, hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value, showsIdeaCard: true),
+                                            undoStay: .seconds(3600))
+        }
+        self.suggestions = ownSuggestions
     }
     
     var screen: some View {

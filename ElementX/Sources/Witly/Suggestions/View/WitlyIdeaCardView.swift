@@ -24,8 +24,6 @@ struct WitlyIdeaCardView: View {
     @State private var dragged = CGSize.zero
     /// It comes out of the mascot in the mascot's colour.
     @State private var hasGrown = false
-    /// While it scrolls.
-    @State private var hasMoreBelow = true
     
     /// At the usual text size.
     static let emojiSize: CGFloat = 38
@@ -156,24 +154,9 @@ struct WitlyIdeaCardView: View {
         return UntranslatedL10n.screenWitlyIdeasPosition(place.number, place.count, text)
     }
     
-    /// Whole lines, which end in a short fade while there are more.
     private var scrollingWords: some View {
-        ScrollView {
+        WitlyWholeLinesScrollView(line: lineHeight) {
             words.frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .scrollTargetBehavior(WitlyWholeLinesBehavior(line: lineHeight))
-        .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: Bool.self) { [lineHeight] geometry in
-            geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - lineHeight / 2
-        } action: { _, isMoreBelow in
-            withElementAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreBelow = isMoreBelow }
-        }
-        .mask {
-            VStack(spacing: 0) {
-                Rectangle()
-                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                    .frame(height: hasMoreBelow ? lineHeight / 2 : 0)
-            }
         }
         .padding(.vertical, verticalPadding)
     }

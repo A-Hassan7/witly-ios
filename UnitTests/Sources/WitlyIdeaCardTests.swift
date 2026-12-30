@@ -523,35 +523,87 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.maxHeight(isOnSide: false) == 120)
     }
     
-    @Test("With the keyboard open the card needs room for a whole line and what is around it. Without the keyboard it is always there")
+    @Test("The card needs room for a whole line and what is around it, and only an open keyboard can still make some")
     func room() {
         let composer = ComposerToolbarViewModel.mock()
         let card = WitlyIdeaCard(composer: composer.context)
+        #expect(card.hasRoom)
         card.roomHeight = 115
         card.fieldHeight = 60
-        #expect(card.hasRoom)
+        #expect(!card.hasRoom)
+        #expect(!card.canGetRoom)
         composer.context.composerFocused = true
         #expect(!card.hasRoom)
-        card.roomHeight = 60 + 48 + 21
+        #expect(card.canGetRoom)
+        // 60, 48 and 21.
+        card.roomHeight = 129
         #expect(card.hasRoom)
         card.rowHeights[.notices] = 24
         #expect(!card.hasRoom)
-        composer.context.composerFocused = false
-        #expect(card.hasRoom)
     }
     
-    @Test("What there is to say takes its part of the room, and has a limit itself")
+    @Test("What there is to say comes before the card, and only the message field before that")
     func note() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
-        #expect(card.maxNoteHeight(hasCard: false) == nil)
+        #expect(card.maxNoteHeight == nil)
         card.roomHeight = 400
         card.fieldHeight = 100
         card.rowHeights = [.note: 100]
+        #expect(card.maxHeight(isOnSide: false) == 180, "without a note its last height doesn't count")
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
         #expect(card.maxHeight(isOnSide: false) == 120)
-        #expect(card.maxNoteHeight(hasCard: false) == 300)
-        #expect(card.maxNoteHeight(hasCard: true) == 231)
-        card.roomHeight = 150
-        #expect(card.maxNoteHeight(hasCard: true) == 72)
+        #expect(card.maxNoteHeight == 300)
+        #expect(card.hasRoom)
+        
+        card.rowHeights = [.note: 240]
+        #expect(card.maxNoteHeight == 300)
+        #expect(!card.hasRoom)
+        #expect(card.canGetRoom, "a tap takes the note away")
+        
+        // An iPhone on its side with the keyboard open.
+        card.roomHeight = 171
+        #expect(!card.hasRoomForNote)
+        card.roomHeight = 172
+        #expect(card.hasRoomForNote)
+    }
+    
+    @Test("The least height of a note has a line and its button, and on an iPhone on its side its text stops growing")
+    func leastNoteHeight() {
+        for note in [WitlyIdeaCard.Note.nothing, .failed, .outOfCredits, .moodGone] {
+            let upright = WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .accessibility5, isOnSide: false)
+            let onSide = WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .accessibility5, isOnSide: true)
+            #expect(onSide < upright)
+            #expect(onSide == WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .accessibility3, isOnSide: true))
+            let usual = WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .large, isOnSide: true)
+            #expect(usual > (note == .failed || note == .outOfCredits ? 60 : 30))
+        }
+    }
+    
+    @Test("The room doesn't grow with a chat that doesn't fit, and its lower end stays in sight",
+          arguments: [(50, 315), (400, 315), (50, 110), (300, 110)] as [(CGFloat, CGFloat)])
+    func roomOfAChatThatDoesNotFit(content: CGFloat, room: CGFloat) async throws {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        let field = OSAllocatedUnfairLock<CGRect?>(initialState: nil)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Color.red
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Color.green.frame(height: content)
+                    Color.blue.frame(height: 60)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in field.withLock { $0 = frame } }
+                }
+            }
+            .witlyRoomForCard(card)
+            .frame(width: 300, height: room)
+            .coordinateSpace(.named("room")))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { card.roomHeight != nil && field.withLock { $0 } != nil }
+        #expect(card.roomHeight == room)
+        #expect(field.withLock { $0?.maxY } == room)
     }
     
     @Test("The least height has room for one whole line, whatever the idea is made of", arguments: ["six minutes", "💀"])

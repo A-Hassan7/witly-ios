@@ -64,15 +64,101 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// With the keyboard open there is no room for the card on an iPhone on its side, so it waits, and the field is whole.
+    func testOnItsSideTheCardGivesWayToTheMessageField() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for hasLargeText in [false, true] {
+            let app = launch(moods: 5, hasLargeText: hasLargeText)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+            checkNothingIsCovered(in: app, "keyboard closed, large text \(hasLargeText)")
+            
+            openKeyboard(in: app)
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5), "large text \(hasLargeText)")
+            XCTAssertFalse(app.buttons["witly-mood-dry"].exists)
+            XCTAssertTrue(app.buttons["Show reply ideas"].exists)
+            checkNothingIsCovered(in: app, "keyboard open, large text \(hasLargeText)")
+            
+            field(in: app).typeText("ok")
+            XCTAssertTrue(app.buttons["Show reply ideas"].exists, "it still waits after typing")
+            app.buttons["Show reply ideas"].tap()
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 5), "a tap on the mascot brings it")
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+            checkNothingIsCovered(in: app, "after the tap, large text \(hasLargeText)")
+        }
+    }
+    
+    /// Run it on the smallest iPhone too, where this is the least room that there is upright.
+    func testANoteGivesWayToTheMessageField() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (mood, button) in [("credits", "See credits"), ("failed", "Try again")] {
+            for hasLargeText in [false, true] {
+                let app = launch(moods: 5, mood: mood, hasLargeText: hasLargeText, hasLongIdea: true)
+                XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 20))
+                for hasKeyboard in [false, true] {
+                    for orientation in [UIDeviceOrientation.landscapeLeft, .portrait] {
+                        XCUIDevice.shared.orientation = orientation
+                        // While the phone turns.
+                        Thread.sleep(forTimeInterval: 1.5)
+                        if hasKeyboard {
+                            openKeyboard(in: app)
+                        }
+                        let isOnSide = orientation == .landscapeLeft
+                        let place = "\(mood), large text \(hasLargeText), on its side \(isOnSide), keyboard \(hasKeyboard)"
+                        checkNothingIsCovered(in: app, place, note: button)
+                        // With the keyboard on its side the note waits until that is gone.
+                        if !isOnSide || !hasKeyboard {
+                            XCTAssertTrue(app.buttons[button].isHittable, place)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    
     // MARK: - Helpers
     
-    private func launch(moods: Int, mood: String = "first", hasLargeText: Bool = false) -> XCUIApplication {
+    /// A message is a text view as well.
+    private func field(in app: XCUIApplication) -> XCUIElement {
+        app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+    }
+    
+    private func openKeyboard(in app: XCUIApplication) {
+        if !app.keyboards.firstMatch.exists {
+            field(in: app).tap()
+        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        Thread.sleep(forTimeInterval: 1)
+    }
+    
+    /// The field is a whole line high and above the keyboard, and what stands over it is below the top bar.
+    private func checkNothingIsCovered(in app: XCUIApplication, _ place: String, note button: String? = nil) {
+        let field = field(in: app).frame
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertLessThanOrEqual(field.maxY, keyboard.exists ? keyboard.frame.minY : app.frame.maxY, "the field, \(place)")
+        XCTAssertGreaterThanOrEqual(field.height, 20, "the field, \(place)")
+        let top = app.navigationBars.firstMatch.frame.maxY
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Idea ")).firstMatch
+        if card.exists {
+            XCTAssertGreaterThanOrEqual(card.frame.minY, top - 1, "the card, \(place)")
+            XCTAssertLessThanOrEqual(card.frame.maxY, field.minY, "the card, \(place)")
+        }
+        if let button, app.buttons[button].exists {
+            XCTAssertGreaterThanOrEqual(app.buttons[button].frame.minY, top, "the button, \(place)")
+            XCTAssertLessThanOrEqual(app.buttons[button].frame.maxY, field.minY, "the button, \(place)")
+        }
+    }
+    
+    private func launch(moods: Int, mood: String = "first", hasLargeText: Bool = false, hasLongIdea: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-moods",
                                  "WITLY_MOODS": "\(moods)", "WITLY_MOOD": mood, "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"]
         if hasLargeText {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
+        if hasLongIdea {
+            app.launchEnvironment["WITLY_IDEA"] = "long"
         }
         app.launch()
         return app

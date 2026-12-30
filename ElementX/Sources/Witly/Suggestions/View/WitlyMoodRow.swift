@@ -23,6 +23,7 @@ struct WitlyMoodRow: View {
     
     /// Before the limit for this row, so whether holding a mood shows it large.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat?
     @State private var touch = WitlyMoodTouch()
     
@@ -53,6 +54,13 @@ struct WitlyMoodRow: View {
                 .background { shape.fill(WitlyTokens.Chat.paper).shadow(color: .black.opacity(0.13), radius: 2.5, y: 1) }
             }
             .onChange(of: chosen, initial: true) { reveal(with: scroller) }
+        }
+        // A tap on a button comes with an animation of the system, in which the chosen mood would grow.
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
         }
         // As the filters over the chats. Holding a mood shows it large.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
@@ -168,7 +176,8 @@ private struct WitlyMoodButton: View {
         .accessibilityLabel(asksForMore ? UntranslatedL10n.screenWitlyIdeasMoodMore(mood.name) : mood.name)
         .accessibilityValue(isInProgress ? UntranslatedL10n.screenWitlyAskStepThinking : "")
         .accessibilityAddTraits(isChosen ? .isSelected : [])
-        .accessibilityShowsLargeContentViewer { Text("\(mood.emoji) \(mood.name)") }
+        // Without the emoji, which iOS shows as a grey dot there.
+        .accessibilityShowsLargeContentViewer { Text(mood.name) }
         .accessibilityIdentifier("witly-mood-\(mood.id)")
     }
 }

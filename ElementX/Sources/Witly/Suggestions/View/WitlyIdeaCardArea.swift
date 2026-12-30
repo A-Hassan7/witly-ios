@@ -65,8 +65,8 @@ struct WitlyIdeaCardArea: View {
             
             // Also under the card, when one more idea was asked for and there is none.
             Group {
-                if let note = card.note, card.canTakeIdea, !viewModel.isOff {
-                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight(hasCard: viewModel.isIdeaShowing),
+                if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
+                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
                                   onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
                 }
             }
@@ -76,6 +76,7 @@ struct WitlyIdeaCardArea: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
+        .onChange(of: leastNoteHeight, initial: true) { card.leastNoteHeight = leastNoteHeight }
         .onChange(of: viewModel.isIdeaShowing, initial: true) {
             if viewModel.isIdeaShowing {
                 viewModel.cardIsThere()
@@ -93,6 +94,10 @@ struct WitlyIdeaCardArea: View {
             ?? WitlyIdeaCardView.leastHeight(for: "a", dynamicTypeSize: dynamicTypeSize, emojiSize: emojiSize)
     }
     
+    private var leastNoteHeight: CGFloat {
+        WitlyIdeaNote.leastHeight(for: card.note ?? .nothing, dynamicTypeSize: dynamicTypeSize, isOnSide: isOnSide)
+    }
+    
     /// Undo would change a field that is used for something else.
     private var hasNotice: Bool {
         card.hasReplacedDraft && card.canTakeIdea
@@ -106,6 +111,20 @@ struct WitlyIdeaCardArea: View {
 }
 
 extension View {
+    /// Measures the room that the idea card has together with the chat and the message field. In a chat without the card nothing changes.
+    ///
+    /// A chat that doesn't fit is higher than its room, and would tell its own height. It would also go under the keyboard. The frame has
+    /// exactly the height that it is offered, and its lower end is the one that stays in sight.
+    @ViewBuilder
+    func witlyRoomForCard(_ card: WitlyIdeaCard?) -> some View {
+        if let card {
+            frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.roomHeight = $0 }
+        } else {
+            self
+        }
+    }
+    
     /// Leaves the idea card less room by the height of this row, which may be empty. In a chat without the card nothing changes.
     @ViewBuilder
     func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
@@ -121,8 +140,11 @@ extension View {
 
 /// One quiet line for somebody who asked for an idea and gets none.
 struct WitlyIdeaNote: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    
     let note: WitlyIdeaCard.Note
-    /// It scrolls when it is higher. Nil for as high as it needs.
+    /// The text scrolls when it is higher, and the button stays under it. Nil for as high as it needs.
     var maxHeight: CGFloat?
     let onTryAgain: () -> Void
     let onOpenCredits: () -> Void
@@ -139,38 +161,85 @@ struct WitlyIdeaNote: View {
     var body: some View {
         WitlyAtMostHigh(maxHeight: maxHeight) {
             ViewThatFits(in: .vertical) {
-                content
-                ScrollView { content }
+                VStack(spacing: 0) {
+                    words
+                    button
+                }
+                VStack(spacing: 0) {
+                    WitlyWholeLinesHigh(line: Self.lineHeight(textSize)) {
+                        WitlyWholeLinesScrollView(line: Self.lineHeight(textSize)) { words }
+                    }
+                    button
+                }
             }
+            .padding(.top, Self.spaceAbove)
+            .padding(.bottom, Self.hasButton(note) ? 0 : Self.spaceBelow)
         }
+        .dynamicTypeSize(textSize)
         // Part of the message field, and not of the chat as the card is.
         .background(WitlyTokens.Chat.paper)
         .onAppear { AccessibilityNotification.Announcement(text).post() }
     }
     
-    private var content: some View {
+    private var words: some View {
         VStack(spacing: 0) {
             Text(text)
                 .foregroundStyle(note == .outOfCredits ? WitlyTokens.ink : WitlyTokens.muted)
                 .fixedSize(horizontal: false, vertical: true)
-            switch note {
-            case .nothing, .moodGone:
-                EmptyView()
-            case .failed:
-                WitlyTextButton(title: L10n.actionTryAgain, isSmall: true, action: onTryAgain)
-            case .outOfCredits:
+            if note == .outOfCredits {
                 Text(UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage)
                     .foregroundStyle(WitlyTokens.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
             }
         }
         .font(WitlyTokens.Fonts.note)
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
-        .padding(.top, 8)
-        .padding(.bottom, note == .nothing || note == .moodGone ? 8 : 0)
+    }
+    
+    private var button: some View {
+        Group {
+            switch note {
+            case .nothing, .moodGone:
+                EmptyView()
+            case .failed:
+                WitlyTextButton(title: L10n.actionTryAgain, isSmall: true, action: onTryAgain)
+            case .outOfCredits:
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+    }
+    
+    private var textSize: DynamicTypeSize {
+        Self.textSize(dynamicTypeSize, isOnSide: verticalSizeClass == .compact)
+    }
+    
+    // MARK: - Heights
+    
+    private static let spaceAbove: CGFloat = 8
+    private static let spaceBelow: CGFloat = 8
+    
+    /// With one whole line of the text, and the button.
+    static func leastHeight(for note: WitlyIdeaCard.Note, dynamicTypeSize: DynamicTypeSize, isOnSide: Bool) -> CGFloat {
+        let line = ceil(lineHeight(textSize(dynamicTypeSize, isOnSide: isOnSide)))
+        return spaceAbove + line + (hasButton(note) ? max(WitlyTokens.tapSize, line) : spaceBelow)
+    }
+    
+    /// On an iPhone on its side the text about the credits and its button have no room at the two largest sizes.
+    private static func textSize(_ size: DynamicTypeSize, isOnSide: Bool) -> DynamicTypeSize {
+        isOnSide ? min(size, .accessibility3) : size
+    }
+    
+    private static func hasButton(_ note: WitlyIdeaCard.Note) -> Bool {
+        note == .failed || note == .outOfCredits
+    }
+    
+    /// From one line of `WitlyTokens.Fonts.note` to the next.
+    private static func lineHeight(_ size: DynamicTypeSize) -> CGFloat {
+        UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: .init(preferredContentSizeCategory: .init(size))).witlyTextLine
     }
 }
 

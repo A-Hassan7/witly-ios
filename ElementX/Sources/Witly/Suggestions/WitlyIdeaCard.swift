@@ -63,7 +63,8 @@ final class WitlyIdeaCard {
         case note
     }
     
-    /// Of the chat with all that is below it. Set by `WitlyIdeaStickersContainer`. It doesn't change with the card.
+    /// Between the top bar and the keyboard or the end of the screen, for the chat and all that is below it. Set by
+    /// `witlyRoomForCard(_:)`. It doesn't change with what stands in it, even where that doesn't fit.
     var roomHeight: CGFloat? {
         willSet { waitWithoutRoom() }
     }
@@ -76,6 +77,8 @@ final class WitlyIdeaCard {
     var rowHeights: [Row: CGFloat] = [:]
     /// Of a card with one whole line of any idea of the round. Set by `WitlyIdeaCardArea`, as it depends on the text size.
     var leastHeight: CGFloat = 48
+    /// Of a note with one whole line and its button. Set by `WitlyIdeaCardArea` too.
+    var leastNoteHeight: CGFloat = 72
     
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight. On an iPhone on its
     /// side that is too little for a few words of large text, so there it may go up to the top bar.
@@ -94,25 +97,40 @@ final class WitlyIdeaCard {
         share(isOnSide: isOnSide).map { $0 >= leastHeight + Self.moodsHeight } ?? true
     }
     
-    /// Whether one whole line and the whole message field fit above the keyboard. On an iPhone on its side they don't, and then the card
-    /// stays away until the keyboard is gone. Without the keyboard there is no more room to be had, so the card is always there.
+    /// Whether one whole line, the note and the whole message field fit. With the keyboard open on an iPhone on its side they don't, or
+    /// with a note in large text. Then the card stays away until there is room.
     var hasRoom: Bool {
-        guard isFieldFocused, let roomWithoutNote else { return true }
-        return roomWithoutNote >= leastHeight + Self.spaceAbove + Self.spaceBelow + (note == nil ? 0 : Self.leastNoteHeight)
+        hasRoom(besideNote: noteHeight)
     }
     
-    /// The note scrolls when it is higher, so that it never pushes the message field away. It doesn't depend on how high the card is,
-    /// which goes by the height of the note.
-    func maxNoteHeight(hasCard: Bool) -> CGFloat? {
-        roomWithoutNote.map { max(Self.leastNoteHeight, hasCard ? $0 - leastHeight - Self.spaceAbove - Self.spaceBelow : $0) }
+    /// Whether a tap can bring that room, as it takes the note and the keyboard away.
+    var canGetRoom: Bool {
+        isFieldFocused || hasRoom(besideNote: 0)
+    }
+    
+    /// Not with the keyboard open on an iPhone on its side. The note is there once the keyboard is gone.
+    var hasRoomForNote: Bool {
+        roomWithoutNote.map { $0 >= leastNoteHeight } ?? true
+    }
+    
+    /// The text of a note scrolls when it is higher, so that it never pushes the message field away. The card doesn't count, as it gives
+    /// way to the note.
+    var maxNoteHeight: CGFloat? {
+        roomWithoutNote
     }
     
     /// Around the card.
     static let spaceAbove: CGFloat = 8
     static let spaceBelow: CGFloat = 13
     private static let moodsHeight = WitlyMoodRow.height + WitlyMoodRow.spaceBelow
-    /// Enough to see that it is there and scrolls.
-    private static let leastNoteHeight: CGFloat = 72
+    
+    private func hasRoom(besideNote noteHeight: CGFloat) -> Bool {
+        roomWithoutNote.map { $0 - noteHeight >= leastHeight + Self.spaceAbove + Self.spaceBelow } ?? true
+    }
+    
+    private var noteHeight: CGFloat {
+        note == nil || !hasRoomForNote ? 0 : rowHeights[.note, default: 0]
+    }
     
     private var roomWithoutNote: CGFloat? {
         roomHeight.map { $0 - fieldHeight - rowHeights.filter { $0.key != .note }.values.reduce(0, +) }
@@ -121,7 +139,7 @@ final class WitlyIdeaCard {
     /// Of the room, for the card and the moods.
     private func share(isOnSide: Bool) -> CGFloat? {
         roomWithoutNote.map { roomWithoutNote in
-            let room = roomWithoutNote - rowHeights[.note, default: 0]
+            let room = roomWithoutNote - noteHeight
             return isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6
         }
     }
@@ -197,7 +215,6 @@ final class WitlyIdeaCard {
                 field.isFree = state.composerMode.isComposingNewMessage && state.canSend
                 fieldChanged(to: field)
                 if isFieldFocused != state.bindings.composerFocused {
-                    waitWithoutRoom()
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
@@ -340,7 +357,7 @@ final class WitlyIdeaCard {
     /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes. What the user has typed stays.
     func openWithRoom() {
         note = nil
-        if !hasRoom {
+        if !hasRoom, isFieldFocused {
             keyboardPutAwayAt = .now
             composer.composerFocused = false
         }
@@ -464,9 +481,9 @@ final class WitlyIdeaCard {
     }
     
     /// Before the card could get room again. It comes back by itself only to an empty field. With text in it, it waits as it does upright
-    /// after the user has typed.
+    /// after the user has typed. Not after a tap on the mascot, which put the keyboard away for the card.
     private func waitWithoutRoom() {
-        if isOpen, !hasRoom, !field.isEmpty {
+        if isOpen, !hasRoom, !field.isEmpty, keyboardPutAwayAt == nil {
             waitForTap()
         }
     }
@@ -516,7 +533,7 @@ extension WitlyRoomSuggestionsViewModel {
         return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.hasRoom && idea != nil
     }
     
-    /// One that the user hasn't seen, or that has no room beside the keyboard.
+    /// One that the user hasn't seen, or that has no room.
     var hasWaitingIdea: Bool {
         guard let ideaCard, !isIdeaShowing, idea != nil else { return false }
         return ideaCard.isWaiting || (ideaCard.isOpen && !ideaCard.hasRoom)
@@ -540,7 +557,7 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// For VoiceOver: what a tap on the mascot does.
     var fieldMascotLabel: String {
-        if hasWaitingIdea {
+        if hasWaitingIdea, ideaCard?.canGetRoom == true {
             UntranslatedL10n.screenWitlyChatPageIdeas
         } else if isIdeaShowing {
             UntranslatedL10n.screenWitlyIdeasPutAway
@@ -549,12 +566,12 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
-    /// Shows the card or puts it away. Without an idea it opens the menu, and never spends credits.
+    /// Shows the card or puts it away. Without an idea, or where the card can't get room, it opens the menu. It never spends credits.
     func fieldMascotTapped() {
         guard let ideaCard else { return }
         if isIdeaShowing {
             ideaCard.putAway()
-        } else if idea != nil {
+        } else if idea != nil, ideaCard.canGetRoom {
             ideaCard.openWithRoom()
         } else {
             openMascotMenu()

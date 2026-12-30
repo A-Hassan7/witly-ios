@@ -142,18 +142,23 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
-                ZStack(alignment: .topLeading) {
-                    if card.needsHint {
-                        hintText
-                            .font(WitlyTokens.Fonts.body)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                ZStack(alignment: .leading) {
+                    // Not a frame with a least height, in which the field would get lower than its line where there is little room.
+                    Color.clear.frame(width: 0, height: WitlyTokens.tapSize)
+                    
+                    ZStack(alignment: .topLeading) {
+                        if card.needsHint {
+                            hintText
+                                .font(WitlyTokens.Fonts.body)
+                                .foregroundStyle(WitlyTokens.muted)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                        text.tint(accent.text)
                     }
-                    text.tint(accent.text)
+                    .padding(.vertical, 11)
                 }
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 
                 if hasMascot {
                     WitlyFieldMascotButton(viewModel: viewModel, card: card)
