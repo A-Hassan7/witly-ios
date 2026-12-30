@@ -6,6 +6,7 @@
 @testable import ElementX
 import Foundation
 import os
+import SwiftUI
 import Testing
 import UIKit
 
@@ -601,6 +602,35 @@ struct WitlyIdeasTests {
         viewModel.ideaToMake = nil
         viewModel.ideaSheetClosed()
         #expect(!viewModel.saysIdeaIsGone)
+    }
+    
+    @Test("The top of the chat has the notice, beside the way back to an answer and not above or below it")
+    func noticeAtTheTop() async throws {
+        let assistant = makeAssistant()
+        let viewModel = try await roundWithCard(assistant: assistant)
+        func height() -> CGFloat {
+            let top = WitlyBackToAnswerContainer(viewModel: viewModel).environment(\.dynamicTypeSize, .accessibility5)
+            return UIHostingController(rootView: top).sizeThatFits(in: .init(width: 390, height: 2000)).height
+        }
+        #expect(height() == 0)
+        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .inbox)
+        let button = height()
+        #expect(button > 0)
+        assistant.forgetOpenedSource(in: "!a:b")
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaInSheetHasGone("i1")
+        viewModel.ideaToMake = nil
+        #expect(height() == 0, "Not under the sheet")
+        viewModel.ideaSheetClosed()
+        let notice = height()
+        #expect(notice > 0)
+        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .inbox)
+        #expect(height() == max(button, notice))
+        assistant.forgetOpenedSource(in: "!a:b")
+        
+        try await waitUntil { !viewModel.saysIdeaIsGone }
+        #expect(height() == 0)
     }
     
     @Test("An idea that goes while no sheet is open leaves without a word")
