@@ -31,6 +31,8 @@ final class WitlyChatSwipe {
     @ObservationIgnored private var wasOpen = false
     @ObservationIgnored private var isEnough = false
     @ObservationIgnored private var touchedRoomID: String?
+    /// The chat under a finger that has moved since it came down.
+    @ObservationIgnored private var movedRoomID: String?
     @ObservationIgnored private(set) var isHolding = false
     /// The menu of a held chat is over the list, so no finger can mean a chat.
     @ObservationIgnored var isMenuShown = false {
@@ -117,10 +119,21 @@ final class WitlyChatSwipe {
         read = Self.readWidth
     }
     
-    /// - Returns: whether the menu opens. Not under a finger that swipes.
+    func fingerCameDown(_ roomID: String) {
+        if movedRoomID == roomID {
+            movedRoomID = nil
+        }
+    }
+    
+    /// In any direction, also where no swipe can start. The row stays pressed then, but the finger doesn't rest on it.
+    func fingerMoved(_ roomID: String) {
+        movedRoomID = roomID
+    }
+    
+    /// - Returns: whether the menu opens. Not under a finger that moved.
     @discardableResult
     func held(_ roomID: String) -> Bool {
-        guard touchedRoomID == nil, !isMenuShown else { return false }
+        guard movedRoomID != roomID, touchedRoomID == nil, !isMenuShown else { return false }
         close()
         touchedRoomID = roomID
         isHolding = true
@@ -233,7 +246,10 @@ struct WitlySwipeableChatRow: View {
                 }
             }
             .contentShape(.rect)
-            .gesture(WitlyChatPan(isRightToLeft: layoutDirection == .rightToLeft, onChange: panned))
+            .gesture(WitlyChatPan(isRightToLeft: layoutDirection == .rightToLeft,
+                                  onDown: { swipe.fingerCameDown(room.id) },
+                                  onMove: { swipe.fingerMoved(room.id) },
+                                  onChange: panned))
             .onDisappear {
                 hold?.cancel()
                 swipe.disappeared(room.id)
@@ -317,7 +333,7 @@ struct WitlySwipeableChatRow: View {
     }
     
     /// Not a gesture: the button of the row would keep a long press on it from ever being noticed. The press ends by itself
-    /// when the list scrolls or the finger goes elsewhere.
+    /// when the list scrolls. That the finger moved otherwise, `WitlyChatPan` notices.
     private func pressed(_ isPressed: Bool) {
         hold?.cancel()
         if isPressed {
@@ -352,6 +368,9 @@ private extension WitlyChatAction {
 /// A finger that goes sideways. One of UIKit's, as a `DragGesture` keeps a list from scrolling from iOS 18.
 private struct WitlyChatPan: UIGestureRecognizerRepresentable {
     let isRightToLeft: Bool
+    let onDown: () -> Void
+    /// The finger moved, whether that becomes a swipe or not.
+    let onMove: () -> Void
     let onChange: (UIPanGestureRecognizer) -> Void
     
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
@@ -363,11 +382,15 @@ private struct WitlyChatPan: UIGestureRecognizerRepresentable {
         recognizer.maximumNumberOfTouches = 1
         recognizer.delegate = context.coordinator
         context.coordinator.isRightToLeft = isRightToLeft
+        context.coordinator.onDown = onDown
+        context.coordinator.onMove = onMove
         return recognizer
     }
     
     func updateUIGestureRecognizer(_ recognizer: UIPanGestureRecognizer, context: Context) {
         context.coordinator.isRightToLeft = isRightToLeft
+        context.coordinator.onDown = onDown
+        context.coordinator.onMove = onMove
     }
     
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
@@ -376,15 +399,26 @@ private struct WitlyChatPan: UIGestureRecognizerRepresentable {
     
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var isRightToLeft = false
+        var onDown: () -> Void = { }
+        var onMove: () -> Void = { }
+        private var isForBack = false
         
+        /// Takes every finger, to notice that it moves.
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            guard let window = touch.window else { return true }
-            return !WitlyChatSwipe.isForBack(x: touch.location(in: window).x, width: window.bounds.width, isRightToLeft: isRightToLeft)
+            if gestureRecognizer.numberOfTouches == 0 {
+                onDown()
+                isForBack = touch.window.map { window in
+                    WitlyChatSwipe.isForBack(x: touch.location(in: window).x, width: window.bounds.width, isRightToLeft: isRightToLeft)
+                } ?? false
+            }
+            return true
         }
         
-        /// Once the list scrolls it is too late, and the other way round.
+        /// Asked once the finger has moved a little, in any direction. Once the list scrolls it is too late, and the other way
+        /// round.
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
-            guard let recognizer = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            onMove()
+            guard !isForBack, let recognizer = gestureRecognizer as? UIPanGestureRecognizer else { return false }
             return WitlyChatSwipe.isSideways(recognizer.velocity(in: recognizer.view))
         }
     }

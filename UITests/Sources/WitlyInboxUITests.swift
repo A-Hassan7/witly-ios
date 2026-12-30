@@ -161,6 +161,14 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Unread"].firstMatch.isHittable)
     }
     
+    /// No swipe starts at the edge of the screen, so the row stays pressed.
+    func testAFingerThatMovesSlowlyFromTheEdgeDoesNotOpenTheMenu() {
+        let app = launch("inbox", hasBar: false, hasLargeText: false)
+        let start = row("Kofi", in: app).coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 12, dy: 0))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 50, dy: 0)), withVelocity: 60, thenHoldForDuration: 1)
+        XCTAssertFalse(app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch.waitForExistence(timeout: 2))
+    }
+    
     // MARK: - Helpers
     
     private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {

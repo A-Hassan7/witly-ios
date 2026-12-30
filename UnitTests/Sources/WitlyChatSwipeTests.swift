@@ -222,6 +222,21 @@ struct WitlyChatSwipeTests {
         #expect(swipe.buttons == 20)
     }
     
+    /// Slowly from the edge of the screen, or up and down with a pointer: no swipe, but the row stays pressed.
+    @Test
+    func aFingerThatMovedDoesNotOpenTheMenu() {
+        let swipe = WitlyChatSwipe()
+        swipe.fingerCameDown("kofi")
+        swipe.fingerMoved("kofi")
+        #expect(!swipe.held("kofi"))
+        #expect(!swipe.isHolding)
+        #expect(swipe.tapped("kofi"))
+        
+        // The next finger counts again.
+        swipe.fingerCameDown("kofi")
+        #expect(swipe.held("kofi"))
+    }
+    
     @Test
     func scrollingAndTheWayBackComeFirst() {
         #expect(WitlyChatSwipe.isSideways(.init(x: -300, y: 40)))
