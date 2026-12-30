@@ -300,11 +300,11 @@ new version can't fail the lint by itself. Element X's 26.12.3 needs 0.64: 0.63 
 
 ## The Matrix Rust SDK
 
-The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with three commits on top (`33138260`, `644758f2`, `431e039d`), released as `26.12.17-witly.2`.
+The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with four commits on top (`33138260`, `644758f2`, `431e039d`, `ec2de296`), released as `26.12.17-witly.3`.
 
 | Repository | What it holds |
 |---|---|
-| [A-Hassan7/matrix-rust-sdk](https://github.com/A-Hassan7/matrix-rust-sdk/tree/own-unsigned-devices-26.12.17), branch `own-unsigned-devices-26.12.17` | The source: a sharing strategy that leaves out an unsigned device of our own user, and three calls on `Encryption` (accept an own device by ID and key, clear these acceptances, retry the messages up to a given age that own devices blocked). An optional limit for the age of what follows by itself once a failed message is retried, edited or removed (`set_send_queue_max_waiting_age` on `Client`). The time of a message that isn't sent is when it was queued |
+| [A-Hassan7/matrix-rust-sdk](https://github.com/A-Hassan7/matrix-rust-sdk/tree/own-unsigned-devices-26.12.17), branch `own-unsigned-devices-26.12.17` | The source: a sharing strategy that leaves out an unsigned device of our own user, and three calls on `Encryption` (accept an own device by ID and key, clear these acceptances, retry the messages up to a given age that own devices blocked). An optional limit for the age of what follows by itself once a failed message is retried, edited or removed (`set_send_queue_max_waiting_age` on `Client`); it holds for messages, not for edits, reactions, votes and the like. The time of a message that isn't sent is when it was queued |
 | [A-Hassan7/matrix-rust-components-swift](https://github.com/A-Hassan7/matrix-rust-components-swift), one release per build | The built library, as Element's repository of the same name does it. `project.yml` names the version |
 
 Keep it to what the SDK itself has to do. Nothing about Witly or this app belongs there.
@@ -322,7 +322,7 @@ version in `project.yml` instead of taking Element's line. `update-sdk.yml` is E
 
 ```bash
 # matrix-rust-sdk and matrix-rust-components-swift next to each other; needs rustup with the iOS targets
-cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260 644758f2 431e039d
+cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260 644758f2 431e039d ec2de296
 cargo test -p matrix-sdk-crypto --features testing && cargo test -p matrix-sdk --features testing --lib --test integration
 cargo test -p matrix-sdk-ui --lib --test integration
 cd ../matrix-rust-components-swift && git switch -c own-unsigned-devices-<version> <Element's tag>   # then pick our "Point the release tool …" commit

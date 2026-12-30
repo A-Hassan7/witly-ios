@@ -465,12 +465,14 @@ the user's devices, as in Element.
 - **Waiting messages:** after each look, messages that waited only because of the user's own devices are sent again, in all chats, if they are at
   most 1 hour old (`maxAgeToSendAgain`). An older one stays "not sent" with Retry, as the user may have written it in WhatsApp meanwhile. The SDK
   sends a chat's messages in their order, so what was written after it waits until the user sends it again or deletes it. The device comes first,
-  so that it can read what goes out.
+  so that it can read what goes out. Votes, reactions, edits and the like are sent again whatever their age, see the next point; an old message behind
+  one of them is then marked as "not sent".
 - **What waits behind a failed message has the same limit.** This holds for any failure that needs the user. When they send the failed message
   again, edit it or remove it, the SDK first marks everything behind it that is more than 1 hour old as "not sent" too, so each of these has its
   own Retry (`setSendQueueMaxWaitingAge` in `ClientProxy`). Newer ones follow by themselves, but still in order: they wait for an older one in
-  front of them. A message the user has already sent again isn't marked a second time until the app restarts. Removals of sent messages are never
-  marked. What only waited for the network goes out whatever its age, as in Element.
+  front of them. A message the user has already sent again isn't marked a second time until the app restarts. Only messages are marked: text, media,
+  stickers and new polls. Edits, reactions, votes, ended polls, declined calls and removals of sent messages always follow, whatever their age, as a
+  chat shows them nowhere, or only at another message, and nobody would find what holds it up. What only waited for the network goes out whatever its age, as in Element.
 - **While it waits,** a message shows "Waiting…" instead of the empty circle, and a tap says what for (`WitlyWaitingMessages`, seam #100). Not
   behind a failure that passes by itself, such as a missing network: then nothing is up to the user. It only knows the messages of its own
   timeline, so behind a failed message in a thread the main timeline keeps the circle.
