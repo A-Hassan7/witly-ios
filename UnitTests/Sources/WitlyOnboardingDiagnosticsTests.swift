@@ -163,6 +163,82 @@ struct WitlyOnboardingDiagnosticsTests {
         #expect(WitlyDiagnosticsFailureCode.classify(WitlyBridgeConnectError.timedOut) == .timeout)
     }
     
+    // MARK: - Alert
+    
+    /// SwiftUI has to see the first alert close, or it doesn't open the second.
+    @Test(arguments: [WitlyDiagnosticsPrompt.Phase.sent, .notSent])
+    func anAnswerThatComesAtOnceGetsAnAlertOfItsOwn(answer: WitlyDiagnosticsPrompt.Phase) async throws {
+        let alert = WitlyDiagnosticsAlertState(pause: .seconds(1))
+        var prompt = WitlyDiagnosticsPrompt(eventID: "one")
+        await alert.show(prompt)
+        #expect(alert.isPresented)
+        #expect(alert.prompt?.phase == .offer)
+        
+        // Nobody saw it being sent, and the first alert still counts as open.
+        prompt.phase = .sending
+        prompt.phase = answer
+        let closed = deferFulfillment(alert.observe(\.isPresented)) { !$0 }
+        let showing = Task { [prompt] in await alert.show(prompt) }
+        try await closed.fulfill()
+        #expect(alert.prompt?.phase == .offer, "The words stay while it closes.")
+        await showing.value
+        #expect(alert.isPresented)
+        #expect(alert.prompt?.phase == answer)
+    }
+    
+    @Test
+    func aSlowAnswerOpensItsAlertOnlyWhenItIsThere() async {
+        let alert = WitlyDiagnosticsAlertState(pause: .zero)
+        var prompt = WitlyDiagnosticsPrompt(eventID: "one")
+        await alert.show(prompt)
+        prompt.phase = .sending
+        await alert.show(prompt)
+        #expect(!alert.isPresented)
+        prompt.phase = .sent
+        await alert.show(prompt)
+        #expect(alert.isPresented)
+        #expect(alert.prompt?.phase == .sent)
+        
+        await alert.show(nil)
+        #expect(!alert.isPresented)
+    }
+    
+    /// The page was left, or the user tried again, before the answer had its alert.
+    @Test
+    func anAlertThatIsNoLongerWantedDoesNotOpen() async {
+        let alert = WitlyDiagnosticsAlertState(pause: .seconds(10))
+        var prompt = WitlyDiagnosticsPrompt(eventID: "one")
+        await alert.show(prompt)
+        prompt.phase = .sent
+        let showing = Task { [prompt] in await alert.show(prompt) }
+        await Task.yield()
+        showing.cancel()
+        await showing.value
+        #expect(!alert.isPresented)
+        #expect(alert.prompt?.phase == .offer)
+    }
+    
+    /// A view is only told about a value that is different.
+    @Test
+    func everyAnswerIsANewPrompt() async throws {
+        StubURLProtocol.reset(status: 500)
+        let viewModel = makeAuthViewModel(sender: RecordingSender(failures: 2))
+        let offered = deferFulfillment(viewModel.context.observe(\.viewState.diagnosticsPrompt)) { $0 != nil }
+        submitSignIn(viewModel)
+        try await offered.fulfill()
+        
+        var seen = try [#require(viewModel.state.diagnosticsPrompt)]
+        for answer in [WitlyDiagnosticsPrompt.Phase.notSent, .notSent, .sent] {
+            let last = seen.last
+            let answered = deferFulfillment(viewModel.context.observe(\.viewState.diagnosticsPrompt)) { $0?.phase == answer && $0 != last }
+            viewModel.context.send(viewAction: .shareDiagnostics)
+            try await answered.fulfill()
+            let prompt = try #require(viewModel.state.diagnosticsPrompt)
+            #expect(!seen.contains(prompt))
+            seen.append(prompt)
+        }
+    }
+    
     // MARK: - Auth view model
     
     @Test
