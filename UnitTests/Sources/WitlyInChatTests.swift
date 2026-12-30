@@ -181,6 +181,14 @@ struct WitlyInChatTests {
         #expect(WitlyFlirtingModel(chats: { [] }, apps: .inert()).empty == nil)
     }
     
+    @Test
+    func reconnectOpensTheSignInOfTheOneAppThatStopped() {
+        #expect(emptyFlirting([.whatsapp: .connected, .instagram: .disconnected]).empty?.step == .reconnect(.instagram))
+        // Each has its own button in Connected apps.
+        #expect(emptyFlirting([.instagram: .disconnected, .slack: .disconnected]).empty?.step == nil)
+        #expect(emptyFlirting([:]).empty?.step == nil)
+    }
+    
     @Test(.timeLimit(.minutes(1)))
     func theFirstChatsShowAsTheyArrive() async {
         var chats: [WitlyKnowsChat] = []

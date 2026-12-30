@@ -137,7 +137,9 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         case (.notProvisioned, .loggedOut), (.notProvisioned, .loggingIn),
              (.loggedOut, .loggedOut), (.loggedOut, .loggingIn):
             self = .readyToLink
-        case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected):
+        // Only an account that was linked can have bad credentials. While the user signs in to it again, or after leaving that
+        // sign-in, it is still stopped. A first sign-in is one of those above.
+        case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected), (.badCredentials, .loggingIn):
             self = .disconnected
         case (.connected, .connected):
             self = row.backfilling ? .connectedImportingHistory : .connected

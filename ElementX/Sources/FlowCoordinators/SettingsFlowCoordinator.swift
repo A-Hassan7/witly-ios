@@ -153,8 +153,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 case .developerOptions:
                     presentDeveloperOptions()
                     
-                case .witlyPlatforms:
-                    presentWitlyPlatforms()
+                case .witlyPlatforms(let step):
+                    presentWitlyPlatforms(opening: step)
                 case .witlyKnows:
                     presentWitlyKnows()
                 case .witlyPrivacySecurity:
@@ -216,7 +216,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // WITLY SEAM: Settings → Connected. All logic lives in Witly/Settings; see PATCHES.md.
-    func presentWitlyPlatforms() { // Not private, for the tests.
+    func presentWitlyPlatforms(opening step: WitlyConnectedAppsStep? = nil) { // Not private, for the tests.
         // A second quick tap. The list needs its coordinator for its rows.
         guard witlyPlatformsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
@@ -228,7 +228,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         }
         flowCoordinator.userIndicatorController = flowParameters.userIndicatorController // WITLY SEAM (you pages): "Checked just now".
         witlyPlatformsFlowCoordinator = flowCoordinator
-        flowCoordinator.start()
+        flowCoordinator.start(opening: step)
     }
     
     // WITLY SEAM (knows): Settings → What Witly knows. See PATCHES.md.

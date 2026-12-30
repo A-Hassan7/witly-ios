@@ -20,7 +20,16 @@ nonisolated struct WitlySuggestionsService: Sendable {
     struct Round: Sendable {
         /// Names the round when asking for ideas beside it.
         let requestID: String
+        /// For `events(streamKey:)`. Whoever has it can read the replies, so it is never logged.
+        let streamKey: String
         let events: AsyncThrowingStream<WitlyAIStreamEvent, Error>
+    }
+    
+    /// One more reply in a mood, in place of a round with one in each.
+    struct OneMore: Sendable {
+        let mood: WitlyMood.ID
+        /// The replies in it that the user has seen, the oldest first.
+        let shown: [String]
     }
     
     private static let feature = "suggestions/me_wittier"
@@ -46,8 +55,9 @@ nonisolated struct WitlySuggestionsService: Sendable {
     ///   - styleControls: `{control_id: option_id}` (e.g. `["boldness": "high"]`) for the room's
     ///     effective response-style selections (global default + per-room override already merged
     ///     by the caller). Omitted entirely when empty so the backend's own defaults apply.
+    ///   - oneMore: Nil for a round. It uses credits as a round does, and `AGChatAPIError.code` is `mood_gone` when the mood is off.
     func generate(context: [WitlyContextMessage], roomID: String, customIntent: String? = nil, replyTo: WitlyReplyTarget? = nil,
-                  styleControls: [String: String] = [:]) async throws -> Round {
+                  styleControls: [String: String] = [:], oneMore: OneMore? = nil) async throws -> Round {
         var variables: [String: Any] = ["messages": context.map(\.jsonObject)]
         if let customIntent, !customIntent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             variables["draft_text"] = customIntent
@@ -56,7 +66,13 @@ nonisolated struct WitlySuggestionsService: Sendable {
             variables["reply_to"] = replyTo.jsonObject
         }
         let response = try await apiClient.postSuggestions(feature: Self.feature, variables: variables, roomId: roomID,
-                                                           styleControls: styleControls.isEmpty ? nil : styleControls)
-        return .init(requestID: response.requestId, events: streamClient.stream(streamKey: response.streamKey))
+                                                           styleControls: styleControls.isEmpty ? nil : styleControls,
+                                                           oneMore: oneMore)
+        return .init(requestID: response.requestId, streamKey: response.streamKey, events: events(streamKey: response.streamKey))
+    }
+    
+    /// The replies of a round once more, from the first. The server keeps them for 5 minutes, and only making them costs credits.
+    func events(streamKey: String) -> AsyncThrowingStream<WitlyAIStreamEvent, Error> {
+        streamClient.stream(streamKey: streamKey)
     }
 }

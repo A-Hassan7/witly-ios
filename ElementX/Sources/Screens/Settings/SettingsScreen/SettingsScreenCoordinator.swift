@@ -44,7 +44,7 @@ enum SettingsScreenCoordinatorAction {
     
     case developerOptions
     
-    case witlyPlatforms // WITLY SEAM
+    case witlyPlatforms(opening: WitlyConnectedAppsStep? = nil) // WITLY SEAM
     case witlyKnows // WITLY SEAM (knows)
     case witlyPrivacySecurity // WITLY SEAM
     case witlyAppearance // WITLY SEAM (appearance)
@@ -124,7 +124,7 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.developerOptions)
                     
                 case .witlyPlatforms:
-                    actionsSubject.send(.witlyPlatforms)
+                    actionsSubject.send(.witlyPlatforms())
                 case .witlyKnows:
                     actionsSubject.send(.witlyKnows)
                 case .witlyPrivacySecurity:

@@ -66,6 +66,7 @@ final class WitlyBoardModel {
     @ObservationIgnored private let platformsService: WitlyPlatformsService
     @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
     @ObservationIgnored private let devicesService: WitlyDevicesService
+    @ObservationIgnored private let appsInterval: Duration
     @ObservationIgnored private let recoverySaveCheck: WitlyRecoverySaveCheck
     @ObservationIgnored private let checkSavedCopy: () async -> WitlySavedRecoveryCode.Copy
     @ObservationIgnored private let securityState: CurrentValuePublisher<SessionSecurityState, Never>
@@ -73,7 +74,7 @@ final class WitlyBoardModel {
     
     init(userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
-         accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService,
+         accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService, appsInterval: Duration = .seconds(10),
          recoverySaveCheck: WitlyRecoverySaveCheck, checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
@@ -84,6 +85,7 @@ final class WitlyBoardModel {
         self.platformsService = platformsService
         self.accountService = accountService
         self.devicesService = devicesService
+        self.appsInterval = appsInterval
         self.recoverySaveCheck = recoverySaveCheck
         self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
@@ -218,6 +220,18 @@ final class WitlyBoardModel {
     
     // MARK: - Loading
     
+    /// For as long as the Board shows. While an app's state isn't known, as without a connection, it asks for the apps again,
+    /// until the task is cancelled.
+    func keepCurrent() async {
+        await refresh()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: appsInterval)
+            if !Task.isCancelled, isAnAppUnknown {
+                await refreshApps()
+            }
+        }
+    }
+    
     /// Every time the Board appears, as the user may just have changed something. What it said before stays until the answer comes.
     func refresh() async {
         updateFromPhone()
@@ -282,6 +296,17 @@ final class WitlyBoardModel {
         case .notDetermined: .off
         default: .on
         }
+    }
+    
+    /// Without an answer the last one stays.
+    private func refreshApps() async {
+        guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
+        apps = .known(Self.statuses(in: list))
+    }
+    
+    private var isAnAppUnknown: Bool {
+        guard case .known(let statuses) = apps else { return true }
+        return statuses.values.contains(.unknown)
     }
     
     private func platforms(_ status: WitlyPlatformStatus) -> [WitlyPlatform] {
