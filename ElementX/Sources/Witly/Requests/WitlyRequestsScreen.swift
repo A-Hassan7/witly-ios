@@ -208,7 +208,7 @@ struct WitlyRequestsScreen: View {
     }
 }
 
-private extension HomeScreenRoom {
+extension HomeScreenRoom {
     /// As in Element's cell for an invitation: that of a direct chat has no picture of its own yet.
     func witlyInvitationAvatar(isHidden: Bool) -> RoomAvatar {
         let avatar = if isDirect, let inviter {
