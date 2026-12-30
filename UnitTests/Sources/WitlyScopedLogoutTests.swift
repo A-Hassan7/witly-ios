@@ -4,8 +4,8 @@
 //
 
 @testable import ElementX
-import Foundation
 import os
+import SwiftUI
 import Testing
 
 /// Every token here is generated at runtime and every request goes to a stubbed `URLProtocol`:
@@ -561,7 +561,7 @@ final class WitlySignOutCleanupTests {
         let directories = SessionDirectories()
         try FileManager.default.createDirectory(at: directories.dataDirectory, withIntermediateDirectories: true)
         try Data().write(to: directories.dataDirectory.appending(component: "matrix-sdk-crypto.sqlite3"))
-        defer { directories.delete() }
+        defer { try? directories.delete() }
         identities.save(.init(sessionDirectories: directories, passphrase: Data("test".utf8)), deviceID: deviceID)
         
         _ = await cleanup.finish(departure(.system))

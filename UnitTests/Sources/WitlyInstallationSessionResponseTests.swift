@@ -76,7 +76,7 @@ struct WitlyInstallationSessionProvisioningTests {
         let directories = try createCryptoStore(deviceID: first.deviceID)
         
         // Logging out deletes the files and leaves the Keychain items.
-        directories.delete()
+        try directories.delete()
         
         let second = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
         #expect(second.deviceID != first.deviceID)
@@ -85,7 +85,7 @@ struct WitlyInstallationSessionProvisioningTests {
         
         // The new device is then kept.
         let secondDirectories = try createCryptoStore(deviceID: second.deviceID)
-        defer { secondDirectories.delete() }
+        defer { try? secondDirectories.delete() }
         let third = try await provisioning.provisionInstallationSession(supabaseUserID: supabaseUserID)
         #expect(third.deviceID == second.deviceID)
         #expect(endedDeviceIDs == [first.deviceID])

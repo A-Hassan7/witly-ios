@@ -367,7 +367,10 @@ struct UserSessionManagerTests {
         
         // Simulate the SDK reporting an auth error while the server logout is in flight, which logs out from its own task.
         var duplicateLogout: Task<Void, Never>?
-        aliceClientProxy.logoutClosure = { duplicateLogout = Task { await manager.logout(userID: "@alice:matrix.org") } }
+        aliceClientProxy.logoutClosure = {
+            duplicateLogout = Task { await manager.logout(userID: "@alice:matrix.org") }
+            return true // WITLY SEAM (sign-out)
+        }
         
         await manager.logout(userID: "@alice:matrix.org")
         await duplicateLogout?.value

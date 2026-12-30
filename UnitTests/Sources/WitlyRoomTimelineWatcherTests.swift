@@ -188,7 +188,7 @@ final class WitlyRoomTimelineWatcherTests {
     private func message(_ body: String, at seconds: TimeInterval, isOwn: Bool = false) -> TimelineItemProxy {
         let content = TimelineItemContent.msgLike(content: .init(kind: .message(content: .init(msgType: .text(content: .init(body: body, formatted: nil)),
                                                                                                body: body, isEdited: false, mentions: nil)),
-                                                                 reactions: [], inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+                                                                 inReplyTo: nil, threadRoot: nil, threadSummary: nil))
         var item = EventTimelineItem(configuration: .init(sender: isOwn ? "@me:b" : "@sam:b", isOwn: isOwn, content: content))
         item.timestamp = UInt64(start.addingTimeInterval(seconds).timeIntervalSince1970 * 1000)
         return .event(EventTimelineItemProxy(item: item, uniqueID: .init(UUID().uuidString)))

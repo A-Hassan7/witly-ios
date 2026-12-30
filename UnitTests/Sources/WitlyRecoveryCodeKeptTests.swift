@@ -56,7 +56,7 @@ final class WitlyRecoveryCodeKeptTests {
     func aChangedKeyIsAlsoSavedWhenUploadingTheMessageKeysFailed() async throws {
         try codes.saveCode(.init(rawValue: "first-code"), for: account)
         let encryption = makeEncryption()
-        encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { [unowned self] _, _, listener in
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { [unowned self] _, _, listener in
             listener.onUpdate(status: .roomKeyUploadError)
             currentKey = "changed-code"
             return "changed-code"
@@ -69,7 +69,7 @@ final class WitlyRecoveryCodeKeptTests {
     func aChangeThatFailedKeepsTheSavedCode() async throws {
         try codes.saveCode(.init(rawValue: "first-code"), for: account)
         let encryption = makeEncryption()
-        encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { _, _, _ in throw TestError.refused }
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, _, _ in throw TestError.refused }
         guard case .failure = await makeController(encryption).generateRecoveryKey(withPassphrase: nil) else {
             Issue.record("it has to fail")
             return
@@ -242,7 +242,7 @@ final class WitlyRecoveryCodeKeptTests {
     /// Stands for the homeserver: a change makes "changed-code" the key, and only the present key is accepted.
     private func makeEncryption() -> EncryptionSDKMock {
         let encryption = EncryptionSDKMock(.init())
-        encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { [unowned self] _, _, _ in
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { [unowned self] _, _, _ in
             currentKey = "changed-code"
             return "changed-code"
         }

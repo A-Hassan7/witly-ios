@@ -25,7 +25,7 @@ final class WitlyFirstDeviceRecoveryTests {
     init() {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
         stores = .init(passphrases: .init(service: "tests.\(id).staged"), pending: .init(service: "tests.\(id).pending"),
-                       codes: codes, probe: server, ownKeys: .init(send: server.answer))
+                       codes: codes, probe: server, ownKeys: .init(send: server.answer), makeKey: { PassphraseKey($0) })
         session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@\(id.lowercased()):one.example.com", deviceId: "FIRST",
                           homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
         server.state.withLock { [userID = session.userId] in $0.userID = userID }
@@ -586,7 +586,8 @@ final class WitlyFirstDeviceRecoveryTests {
                     try? await Task.sleep(for: .milliseconds(5))
                 }
             }
-            encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { _, passphrase, _ in
+            encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, key, _ in
+                let passphrase = (key as? PassphraseKey)?.passphrase
                 try self.state.withLock {
                     $0.enableCalls += 1
                     $0.triedPassphrases.append(passphrase ?? "")
@@ -681,5 +682,19 @@ final class WitlyFirstDeviceRecoveryTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         Issue.record("It never happened")
+    }
+}
+
+/// Remembers its passphrase, which a real key doesn't tell.
+private final nonisolated class PassphraseKey: SecretStorageKey, @unchecked Sendable {
+    let passphrase: String
+    
+    init(_ passphrase: String) {
+        self.passphrase = passphrase
+        super.init(noHandle: .init())
+    }
+    
+    required init(unsafeFromHandle handle: UInt64) {
+        fatalError("Only made from a passphrase")
     }
 }
