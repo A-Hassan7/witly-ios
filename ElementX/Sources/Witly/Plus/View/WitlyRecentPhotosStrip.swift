@@ -157,26 +157,122 @@ struct WitlyPhotosOffPage: View {
     let onClose: () -> Void
     
     @Environment(\.openURL) private var openURL
+    @State private var height = WitlyPhotosOffHeight()
     
     var body: some View {
         VStack(spacing: 0) {
             WitlySheetHeader(title: UntranslatedL10n.screenWitlyChatPhotosTitle, onClose: onClose)
-            ScrollView {
-                WitlyQuietState(.none, title: UntranslatedL10n.screenWitlyChatPhotosOffTitle,
-                                message: UntranslatedL10n.screenWitlyChatPhotosOffMessage,
-                                actionTitle: UIDevice.current.userInterfaceIdiom == .pad
-                                    ? UntranslatedL10n.screenWitlySettingsAlertsOpenIpad
-                                    : UntranslatedL10n.screenWitlySettingsAlertsOpenIphone) {
-                    if let url = URL(string: UIApplication.openSettingsURLString) {
-                        openURL(url)
-                    }
-                }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.header = $0 }
+            ViewThatFits(in: .vertical) {
+                everything(isAnimated: true)
+                withoutMascot
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .presentationDetents([.medium, .large])
+        .background(alignment: .top) {
+            // Measured beside what shows, as that may be the one without the mascot.
+            everything(isAnimated: false)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.content = $0 }
+                .hidden()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.page = $0 }
+        .presentationDetents(height.detents)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.Chat.paper)
+    }
+    
+    private func everything(isAnimated: Bool) -> some View {
+        WitlyQuietState(.none, title: UntranslatedL10n.screenWitlyChatPhotosOffTitle,
+                        message: UntranslatedL10n.screenWitlyChatPhotosOffMessage,
+                        isAnimated: isAnimated,
+                        actionTitle: WitlyPhotosOffButton.title,
+                        action: openSettings)
+    }
+    
+    /// For the largest text, a small iPhone, or one on its side. The words scroll, and the button is always there.
+    private var withoutMascot: some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(spacing: 10) {
+                    Text(UntranslatedL10n.screenWitlyChatPhotosOffTitle)
+                        .font(WitlyTokens.Fonts.message)
+                        .foregroundStyle(WitlyTokens.ink)
+                        .accessibilityAddTraits(.isHeader)
+                    Text(UntranslatedL10n.screenWitlyChatPhotosOffMessage)
+                        .font(WitlyTokens.Fonts.preview)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            WitlyPhotosOffButton(action: openSettings)
+        }
+    }
+    
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            openURL(url)
+        }
+    }
+}
+
+/// How high the sheet about photos that are off is: half the screen if everything fits there, otherwise as high as all of it.
+struct WitlyPhotosOffHeight {
+    /// So that a rounding of iOS doesn't cost the mascot.
+    static let spare: CGFloat = 8
+    
+    var header: CGFloat = 0 { didSet { compare() } }
+    /// With the mascot and the button.
+    var content: CGFloat = 0 { didSet { compare() } }
+    /// What the sheet has now.
+    var page: CGFloat = 0 { didSet { compare() } }
+    
+    /// It stays so, as the sheet is higher from then on.
+    private var needsMoreThanHalf = false
+    
+    /// iOS makes a sheet as high as the screen allows if it asks for more.
+    var detents: Set<PresentationDetent> {
+        needsMoreThanHalf ? [.height((header + content).rounded(.up) + Self.spare), .large] : [.medium, .large]
+    }
+    
+    private mutating func compare() {
+        guard header > 0, content > 0, page > 0 else { return }
+        if header + content > page {
+            needsMoreThanHalf = true
+        }
+    }
+}
+
+/// Fixed at the bottom, and looks like the one in `WitlyQuietState`.
+struct WitlyPhotosOffButton: View {
+    static var title: String {
+        UIDevice.current.userInterfaceIdiom == .pad
+            ? UntranslatedL10n.screenWitlySettingsAlertsOpenIpad
+            : UntranslatedL10n.screenWitlySettingsAlertsOpenIphone
+    }
+    
+    let action: () -> Void
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        Button(action: action) {
+            Text(Self.title)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(accent.onFill)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 9)
+                .padding(.horizontal, 18)
+                .frame(minWidth: 155, minHeight: 48)
+                .background(accent.fill, in: .capsule)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
     }
 }

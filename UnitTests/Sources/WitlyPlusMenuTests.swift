@@ -256,6 +256,36 @@ struct WitlyPlusMenuTests {
         #expect(photos.state != .off)
     }
     
+    @Test
+    func theSheetAboutPhotosBeingOffIsAsHighAsItNeeds() {
+        var height = WitlyPhotosOffHeight()
+        height.page = 400
+        height.header = 60
+        height.content = 340
+        #expect(height.detents == [.medium, .large])
+        
+        // Larger text.
+        height.content = 500.4
+        #expect(height.detents == [.height(561 + WitlyPhotosOffHeight.spare), .large])
+        // The sheet has grown, and stays.
+        height.page = 569
+        #expect(height.detents == [.height(561 + WitlyPhotosOffHeight.spare), .large])
+    }
+    
+    /// Upright, and on its side, with what iOS keeps for itself already taken off.
+    @Test(arguments: [CGSize(width: 375, height: 620), CGSize(width: 667, height: 340)])
+    func theWayToSettingsLeavesRoomForTheWords(page: CGSize) {
+        func height(of view: some View) -> CGFloat {
+            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, .accessibility5))
+            host.safeAreaRegions = []
+            return host.sizeThatFits(in: .init(width: page.width, height: 2000)).height
+        }
+        let header = height(of: WitlySheetHeader(title: UntranslatedL10n.screenWitlyChatPhotosTitle) { })
+        let button = height(of: WitlyPhotosOffButton { })
+        #expect(button >= 48)
+        #expect(page.height - header - button >= 80)
+    }
+    
     // MARK: - Reading a photo
     
     private let photo = WitlyRecentPhoto(id: "1", date: nil)
