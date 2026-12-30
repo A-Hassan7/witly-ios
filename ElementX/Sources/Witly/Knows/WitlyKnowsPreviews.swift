@@ -26,6 +26,8 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var offCheckResult = WitlyForgetCheck(code: "1", things: 12, media: ["photo": 9], aboutYou: 2, askAnswers: 3)
     /// Never answers.
     var isStuck = false
+    /// The chats Witly is switched off in.
+    var off: [String] = []
     
     func notes() async throws -> [WitlyContextNote] {
         try await check()
@@ -74,7 +76,7 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func offChats() async throws -> [String] {
         try await check()
-        return []
+        return off
     }
     
     func offCheck(roomID: String) async throws -> WitlyForgetCheck {

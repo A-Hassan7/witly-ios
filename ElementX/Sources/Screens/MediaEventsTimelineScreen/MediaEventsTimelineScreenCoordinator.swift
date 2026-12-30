@@ -85,6 +85,7 @@ final class MediaEventsTimelineScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(MediaEventsTimelineScreen(context: viewModel.context))
+        if WitlyRedesign.showsChatInfo { return AnyView(WitlyChatMediaScreen(context: viewModel.context)) } // WITLY SEAM (chat-info)
+        return AnyView(MediaEventsTimelineScreen(context: viewModel.context))
     }
 }

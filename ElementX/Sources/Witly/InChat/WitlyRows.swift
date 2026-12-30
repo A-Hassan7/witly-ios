@@ -8,8 +8,6 @@ import SwiftUI
 
 /// The frame of a page: its title in the bar, and its groups below each other.
 struct WitlyInChatPage<Content: View>: View {
-    @Environment(\.witlyAccent) private var accent
-    
     let title: String
     @ViewBuilder let content: Content
     
@@ -21,20 +19,7 @@ struct WitlyInChatPage<Content: View>: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.bottom, WitlyTokens.Space.screenEdge)
         }
-        .background(WitlyTokens.paper)
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Text(title)
-                    .font(WitlyTokens.Fonts.barTitle)
-                    .foregroundStyle(WitlyTokens.ink)
-                    // The bar doesn't grow with the text.
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .accessibilityAddTraits(.isHeader)
-            }
-        }
-        .tint(accent.text)
+        .witlyChatPage(title: title)
     }
 }
 
@@ -163,7 +148,7 @@ struct WitlyRow: View {
                         .frame(width: 8, height: 8)
                 }
                 if leads {
-                    WitlyRowChevron(color: accent.text)
+                    WitlyRowChevron(color: WitlyTokens.muted)
                 }
             }
             .modifier(WitlyRowFrame())

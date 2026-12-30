@@ -599,6 +599,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             switch fromState {
             case .initial, .roomDetails(isRoot: true), .joinRoomScreen:
                 break
+            case .roomDetails where roomScreenCoordinator == nil: // WITLY SEAM (chat-info): still the first page, once a page on it was closed.
+                break
             default:
                 // The room is already on the stack, no need to present it again
                 
@@ -774,6 +776,24 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                              onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } })
             witlyInChatFlowCoordinator = flowCoordinator
             flowCoordinator.openChat(roomID: roomProxy.id)
+        }
+    }
+    
+    /// WITLY SEAM (chat-info): nil while an idea has nowhere to go in the chat.
+    private var witlyIdeasAction: (() -> Void)? {
+        if let roomScreenCoordinator, roomScreenCoordinator.witlySuggestionsViewModel.ideasAction == nil { return nil }
+        return { [weak self] in self?.showWitlyIdeas() }
+    }
+    
+    /// WITLY SEAM (chat-info): from "Witly in this chat", opened from chat info, back to the chat.
+    func showWitlyIdeas() {
+        if let roomScreenCoordinator {
+            navigationStackCoordinator.pop(to: roomScreenCoordinator)
+            roomScreenCoordinator.showWitlyIdeas()
+        } else { // Chat info was opened from the list, so the chat isn't there yet.
+            stateMachine.tryEvent(.presentRoom(presentationAction: nil))
+            // After the task in which the state machine presents it.
+            Task { roomScreenCoordinator?.showWitlyIdeas() }
         }
     }
     
@@ -980,6 +1000,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlyHasKnowsNews: { [knows = flowParameters.witlyAssistant.knows, roomID = roomProxy.id] in
                                                                 await knows.hasNews(in: roomID)
                                                             },
+                                                            // WITLY SEAM (chat-info): stays in the room details state, as `presentWitlyKnows` does.
+                                                            witlyPush: { [weak self] in self?.navigationStackCoordinator.push($0) },
+                                                            witlyOpenInChat: { [weak self] in self?.present(.witly, showIdeas: self?.witlyIdeasAction) },
                                                             witlyChatSwitch: .init(roomID: roomProxy.id, // WITLY SEAM (off)
                                                                                    loader: flowParameters.witlyAssistant.knows.loader))
         let coordinator = RoomDetailsScreenCoordinator(parameters: params)
@@ -1376,7 +1399,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func presentNotificationSettingsScreen() {
         let parameters = RoomNotificationSettingsScreenCoordinatorParameters(notificationSettingsProxy: userSession.clientProxy.notificationSettings,
                                                                              roomProxy: roomProxy,
-                                                                             displayAsUserDefinedRoomSettings: false)
+                                                                             displayAsUserDefinedRoomSettings: false,
+                                                                             witlyMediaProvider: userSession.mediaProvider) // WITLY SEAM (chat-info)
         
         let coordinator = RoomNotificationSettingsScreenCoordinator(parameters: parameters)
         coordinator.actions.sink { [weak self] actions in
