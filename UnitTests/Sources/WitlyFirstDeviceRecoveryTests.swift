@@ -617,6 +617,7 @@ final class WitlyFirstDeviceRecoveryTests {
             _ = await recovery().goOn()
         }
         #expect(!recovery().missingIdentity.isUnfinished)
+        #expect(!stores.letGo.isBackupUncertain(userID: session.userId, deviceID: session.deviceId))
         
         restart()
         server.state.withLock {
@@ -675,6 +676,7 @@ final class WitlyFirstDeviceRecoveryTests {
             #expect($0.areKeysBackedUp == isIdentityThere, "The gap that stays: see the docs.")
             #expect($0.isShown && $0.backupDevice == "SECOND")
         }
+        #expect(stores.letGo.isBackupUncertain(userID: session.userId, deviceID: session.deviceId) == isIdentityThere, "A log-out warns.")
     }
     
     /// Another phone deleted the one that the SDK still believes in.

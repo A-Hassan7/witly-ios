@@ -14,6 +14,7 @@ import Synchronization
 class SecureBackupController: SecureBackupControllerProtocol {
     private let encryption: Encryption
     private let witlyKeepCode: ((String) async -> Void)? // WITLY SEAM (kept-code)
+    private let witlyBackupIsCertain: (() -> Void)? // WITLY SEAM (own-devices)
     
     private let recoveryStateSubject = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
     private let keyBackupStateSubject = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.unknown)
@@ -34,9 +35,10 @@ class SecureBackupController: SecureBackupControllerProtocol {
         keyBackupStateSubject.asCurrentValuePublisher()
     }
     
-    init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil) {
+    init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil, witlyBackupIsCertain: (() -> Void)? = nil) {
         self.encryption = encryption
         self.witlyKeepCode = witlyKeepCode
+        self.witlyBackupIsCertain = witlyBackupIsCertain
         
         backupStateListenerTaskHandle = encryption.backupStateListener(listener: SDKListener.onMainActor { [weak self] state in
             guard let self else { return }
@@ -88,10 +90,18 @@ class SecureBackupController: SecureBackupControllerProtocol {
     func confirmDevice(withWitlyCode code: WitlyRecoveryCode) async -> Bool {
         do {
             try await encryption.recover(recoveryKey: code.rawValue)
+            witlyOpenedRecovery()
             return true
         } catch {
             // Do not expose the key or SDK error.
             return false
+        }
+    }
+    
+    /// WITLY SEAM (own-devices): opening recovery gives the SDK the key of the backup that the homeserver has.
+    private func witlyOpenedRecovery() {
+        if encryption.backupState() == .enabled {
+            witlyBackupIsCertain?()
         }
     }
     
@@ -179,6 +189,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             MXLog.info("Confirming recovery key")
             try await encryption.recoverAndFixBackup(recoveryKey: key)
             await witlyKeepCode?(key) // WITLY SEAM (kept-code)
+            witlyOpenedRecovery()
             return .success(())
         } catch {
             MXLog.info("Failed confirming recovery key with error: \(error)")
@@ -205,8 +216,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
             
             switch error {
             case .BackupDisabled:
-                MXLog.error("Key backup disabled, continuing logout.")
-                return .success(())
+                // WITLY SEAM (own-devices): the last upload showed that the backup is gone, so the keys are only on this phone.
+                MXLog.error("Key backup disabled.")
+                return .failure(.failedUploadingForBackup)
             case .Connection, .Lagged:
                 MXLog.error("Key backup upload failure: \(error)")
                 return .failure(.failedUploadingForBackup)

@@ -107,33 +107,131 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func aSecondDeviceOfTheUserOnlyAsksForConfirmation() async {
-        for recovery in [SecureBackupRecoveryState.disabled, .enabled] {
-            let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice, "instother"], backup: .init(recoveryState: recovery))
+        let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice, "instother"], backup: .init())
+        await flow.coordinator.runLogoutFlow()
+        #expect(flow.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(!flow.showsRecoveryKeyWarning)
+    }
+    
+    /// It may be stuck on "Confirm your digital identity", and then it can't read anything.
+    @Test
+    func aSecondDeviceDoesNotReplaceAWorkingBackup() async {
+        let cases: [(SecureBackupControllerMock.Configuration, String)] = [
+            (.init(recoveryState: .disabled), L10n.screenSignoutRecoveryDisabledTitle),
+            (.init(recoveryState: .incomplete), L10n.screenSignoutRecoveryDisabledTitle),
+            (.init(recoveryState: .unknown), L10n.screenSignoutRecoveryDisabledTitle),
+            (.init(keyBackupState: .unknown), L10n.screenSignoutKeyBackupDisabledTitle)
+        ]
+        for (backup, title) in cases {
+            let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup)
             await flow.coordinator.runLogoutFlow()
-            #expect(flow.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+            #expect(flow.root.alertInfo?.title == title, "\(backup)")
             #expect(!flow.showsRecoveryKeyWarning)
         }
+    }
+    
+    /// The SDK says that everything is in order, but the repair of the identity was cut off while it deleted that backup.
+    @Test
+    func aBackupThatMayBeGoneWarns() async {
+        let device = UUID().uuidString
+        let key = WitlyBackupLetGo.key(Self.session.userId, device)
+        UserDefaults.standard.set("7", forKey: key)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        
+        for deviceIDs in [[Self.ownDevice], [Self.ownDevice, "instother"]] {
+            let flow = Flow(deviceIDs: deviceIDs, backup: .init(), deviceID: device)
+            await flow.coordinator.runLogoutFlow()
+            #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
+            #expect(!flow.showsRecoveryKeyWarning)
+        }
+        
+        let client = ClientProxyMock(.init(userID: Self.session.userId, deviceID: device))
+        client.secureBackupController = SecureBackupControllerMock(.init())
+        let check = WitlyLogoutCheck()
+        check.clientProxy = client
+        #expect(await check.warning(id: 0) { }?.title == L10n.screenSignoutRecoveryDisabledTitle)
+        
+        // The SDK knows that it has none, so its own state counts.
+        UserDefaults.standard.set("", forKey: key)
+        #expect(await check.warning(id: 0) { } == nil)
     }
     
     // MARK: Forgot PIN
     
     @Test
     func forgotPINWarnsWhenTheMessagesWouldBeLost() async {
-        let cases: [(Result<Bool, ClientProxyError>, SecureBackupControllerMock.Configuration, Bool)] = [
-            (.success(true), .init(recoveryState: .disabled), true),
-            (.success(true), .init(recoveryState: .incomplete), true),
-            (.success(true), .init(keyBackupState: .unknown), true),
-            (.failure(.sdkError(URLError(.unknown))), .init(recoveryState: .disabled), true),
-            (.success(true), .init(), false),
-            (.success(false), .init(recoveryState: .disabled), false)
+        let cases: [(SecureBackupControllerMock.Configuration, Bool)] = [
+            (.init(recoveryState: .disabled), true),
+            (.init(recoveryState: .incomplete), true),
+            (.init(keyBackupState: .unknown), true),
+            (.init(), false)
         ]
-        for (isOnlyDevice, backup, isLost) in cases {
-            let client = ClientProxyMock(.init(userID: Self.session.userId))
-            client.isOnlyDeviceLeftReturnValue = isOnlyDevice
-            client.secureBackupController = SecureBackupControllerMock(backup)
-            let check = WitlyLogoutCheck()
-            check.clientProxy = client
-            #expect(await (check.warning(id: 0) { } != nil) == isLost, "\(isOnlyDevice) \(backup)")
+        // Another device of the user makes no difference.
+        for (backup, isLost) in cases {
+            for isOnlyDevice in [true, false] {
+                let client = ClientProxyMock(.init(userID: Self.session.userId))
+                client.isOnlyDeviceLeftReturnValue = .success(isOnlyDevice)
+                client.secureBackupController = SecureBackupControllerMock(backup)
+                let check = WitlyLogoutCheck()
+                check.clientProxy = client
+                let warning = await check.warning(id: 0) { }
+                #expect(warning?.title == (isLost ? L10n.screenSignoutRecoveryDisabledTitle : nil), "\(isOnlyDevice) \(backup)")
+            }
+        }
+    }
+    
+    @Test
+    func forgotPINWaitsForTheKeysOfTheNewestMessages() async {
+        let backup = SecureBackupControllerMock(.init())
+        let client = ClientProxyMock(.init(userID: Self.session.userId))
+        client.secureBackupController = backup
+        let check = WitlyLogoutCheck(backupTimeout: .milliseconds(100))
+        check.clientProxy = client
+        
+        backup.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        client.homeserverReachabilityPublisher = CurrentValueSubject<HomeserverReachability, Never>(.unreachable).asCurrentValuePublisher()
+        #expect(await check.warning(id: 0) { }?.message == L10n.screenSignoutKeyBackupOfflineSubtitle)
+        
+        // It takes too long.
+        client.homeserverReachabilityPublisher = CurrentValueSubject<HomeserverReachability, Never>(.reachable).asCurrentValuePublisher()
+        backup.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            try? await Task.sleep(for: .seconds(2))
+            return .success(())
+        }
+        #expect(await check.warning(id: 0) { }?.message == L10n.screenSignoutKeyBackupOngoingSubtitle)
+        
+        backup.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in .success(()) }
+        #expect(await check.warning(id: 0) { } == nil)
+    }
+    
+    /// The SDK only notices it while it uploads the last keys.
+    @Test
+    func forgotPINWarnsWhenTheLastUploadShowsThatTheBackupIsGone() async {
+        let backup = SecureBackupControllerMock(.init())
+        backup.waitForKeyBackupUploadUploadStateSubjectClosure = { [unowned backup] _ in
+            backup.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.unknown).asCurrentValuePublisher()
+            return .failure(.failedUploadingForBackup)
+        }
+        let client = ClientProxyMock(.init(userID: Self.session.userId))
+        client.secureBackupController = backup
+        let check = WitlyLogoutCheck()
+        check.clientProxy = client
+        #expect(await check.warning(id: 0) { }?.title == L10n.screenSignoutRecoveryDisabledTitle)
+    }
+    
+    @Test(arguments: [SteadyStateError.BackupDisabled(message: ""), .Connection(message: ""), .Lagged(message: ""), nil])
+    func aRefusedLastUploadIsNoSuccess(error: SteadyStateError?) async {
+        let encryption = EncryptionSDKMock(.init())
+        encryption.waitForBackupUploadSteadyStateProgressListenerClosure = { _ in
+            if let error {
+                throw error
+            }
+        }
+        let result = await SecureBackupController(encryption: encryption).waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+        if case .success = result {
+            #expect(error == nil)
+        } else {
+            #expect(error != nil)
         }
     }
     
@@ -204,8 +302,8 @@ struct WitlyOwnDevicesTests {
             return tabs?.sheetCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
         }
         
-        init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration) {
-            let clientProxy = ClientProxyMock(.init(userID: session.userId))
+        init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice) {
+            let clientProxy = ClientProxyMock(.init(userID: session.userId, deviceID: deviceID))
             clientProxy.secureBackupController = SecureBackupControllerMock(backup)
             clientProxy.isOnlyDeviceLeftClosure = { await .success(devices(deviceIDs).isOnlyDevice(session)) }
             let appSettings = AppSettings.volatile()

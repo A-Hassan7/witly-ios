@@ -630,7 +630,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
-        guard isLastDevice else {
+        // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
+        let isBackupWorking = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
+        guard isLastDevice || secureBackupController.recoveryState.value != .enabled || !isBackupWorking else {
             // WITLY SEAM: customer logout wording instead of "Remove this device".
             navigationRootCoordinator.alertInfo = .init(id: .init(),
                                                         title: UntranslatedL10n.screenWitlyLogoutConfirmTitle,
@@ -654,7 +656,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
-        guard secureBackupController.keyBackupState.value == .enabled else {
+        guard isBackupWorking else { // WITLY SEAM (own-devices)
             navigationRootCoordinator.alertInfo = .init(id: .init(),
                                                         title: L10n.screenSignoutKeyBackupDisabledTitle,
                                                         message: L10n.screenSignoutKeyBackupDisabledSubtitle,
