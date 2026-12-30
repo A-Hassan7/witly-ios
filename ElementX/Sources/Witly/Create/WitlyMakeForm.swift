@@ -87,6 +87,10 @@ final class WitlyMakeForm {
             guard content != oldValue else { return }
             isPriceNew = false
             refusal = nil
+            if shortage?.creditsLeft == nil {
+                // Without a balance nothing would tell that there are more.
+                shortage = nil
+            }
             if content.isAgreed, usedPhotos(of: content) != usedPhotos(of: oldValue) {
                 content.isAgreed = false
             }
@@ -102,8 +106,7 @@ final class WitlyMakeForm {
     private var cancelNotice: Notice?
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
-        // There may be enough again, such as when something else was cancelled.
-        refusal == .outOfCredits && creditsLeft != creditsWhenRefused ? nil : refusal
+        isShortOfCredits ? .outOfCredits : refusal
     }
     
     /// Prices that the server gave in place of those in its list.
@@ -113,7 +116,8 @@ final class WitlyMakeForm {
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
     private var refusal: WitlyCreationProblem?
-    private var creditsWhenRefused: Int?
+    /// What the server said there aren't enough credits for, though the balance looked fine.
+    private var shortage: (price: WitlyCreationPrice, creditsLeft: Int?)?
     private var lostOrder: LostOrder?
     /// It is being made, and the sheet closes.
     private var isDone = false
@@ -199,7 +203,7 @@ final class WitlyMakeForm {
     
     var balance: Balance {
         // The server just said that there aren't enough, so nothing here may say otherwise.
-        guard let price, let creditsLeft, problem != .outOfCredits else { return .unknown }
+        guard let price, let creditsLeft, !isShortOfCredits else { return .unknown }
         let left = creditsLeft - price.credits
         guard left >= 0 else { return .short(by: -left) }
         return Double(price.credits) >= Double(creditsLeft) * Self.largeShare ? .largeShare(left: left) : .plenty
@@ -212,8 +216,7 @@ final class WitlyMakeForm {
         if case .short = balance {
             return false
         }
-        // Without a balance there would be no way to tell that there are more.
-        guard problem != .outOfCredits || creditsLeft == nil else { return false }
+        guard !isShortOfCredits else { return false }
         guard kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
         return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
     }
@@ -278,6 +281,7 @@ final class WitlyMakeForm {
         lastKinds = offeredKinds
         isPriceNew = false
         refusal = nil
+        shortage = nil
         let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
         preparing = Task { [store, prompt = text(of: .prompt), lettering = kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil] in
             try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, orderID: UUID(), origin: origin)
@@ -320,6 +324,11 @@ final class WitlyMakeForm {
             return chosen
         }
         return usedPhotos.isEmpty ? offered(kind.defaultShape) ?? kind.defaultShape : nil
+    }
+    
+    /// Until the price or the balance is another one.
+    private var isShortOfCredits: Bool {
+        shortage.map { $0.price == price && $0.creditsLeft == creditsLeft } ?? false
     }
     
     private var creditsTiedUp: Int {
@@ -510,9 +519,8 @@ final class WitlyMakeForm {
             await credits.refresh()
             await store.refresh()
             // Then the price says it.
-            if case .short = balance { } else {
-                creditsWhenRefused = creditsLeft
-                refusal = problem
+            if case .short = balance { } else if let price {
+                shortage = (price, creditsLeft)
             }
         default:
             refusal = problem

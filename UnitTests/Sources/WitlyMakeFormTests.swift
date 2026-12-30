@@ -4,7 +4,7 @@
 //
 
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
 /// What the Make sheet says and sends.
@@ -727,36 +727,60 @@ struct WitlyMakeFormTests {
         #expect(WitlyMakeNotice.texts(of: .problem(.outOfCredits), kind: .image).message == "This costs more credits than you have left.")
     }
     
+    /// The card promises that it can't be made, so Make is off for as long as it shows.
     @Test
-    func makeIsOffAfterARefusalForCreditsUntilSomethingChanges() async {
+    func makeIsOffWhileTheCardSaysThatThereAreNotEnoughCredits() async {
         let service = FakeMakeService()
         await service.refuse(with: AGChatAPIError(status: 402, detail: "", code: "credit_exceeded"))
-        var left: Int? = 5000
+        var left: Int? = 50000
         let credits = WitlyCredits { .init(tokensRemaining: left, tokensAllocated: 2_000_000) }
         let store = WitlyCreationStore(service: service)
         await store.refresh()
         await credits.refresh()
-        let form = WitlyMakeForm(draft: .init(scope: .inbox, prompt: "Moon"), store: store, credits: credits, retryDelay: .zero)
+        let form = WitlyMakeForm(draft: .init(scope: .inbox, kind: .video, prompt: "Wave"), store: store, credits: credits, retryDelay: .zero)
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(.outOfCredits))
+        #expect(!form.canMake)
+        // Other words cost the same.
+        form.content.prompt = "Dance"
+        #expect(form.notice == .problem(.outOfCredits))
+        #expect(!form.canMake)
+        #expect(await form.make() == nil)
+        #expect(await service.orders.count == 1)
+        
+        form.content.seconds = 3
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+        form.content.seconds = 5
+        #expect(!form.canMake)
+        form.content.kind = .image
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+        
+        form.content.kind = .video
+        #expect(!form.canMake)
+        left = 90000
+        await credits.refresh()
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+    }
+    
+    @Test
+    func withoutABalanceAnyChangeEndsARefusalForCredits() async {
+        let service = FakeMakeService()
+        await service.refuse(with: AGChatAPIError(status: 402, detail: "", code: "credit_exceeded"))
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), credits: nil, service: service)
         #expect(await form.make() == nil)
         #expect(form.notice == .problem(.outOfCredits))
         #expect(!form.canMake)
         form.content.prompt = "Mars"
         #expect(form.notice == nil)
         #expect(form.canMake)
-        
-        #expect(await form.make() == nil)
-        #expect(!form.canMake)
-        left = 9000
-        await credits.refresh()
-        #expect(form.notice == nil)
-        #expect(form.canMake)
-        
-        // Then nobody could tell that there are more.
-        left = nil
-        await credits.refresh()
-        #expect(await form.make() == nil)
-        #expect(form.notice == .problem(.outOfCredits))
-        #expect(form.canMake)
+    }
+    
+    @Test(arguments: [(DynamicTypeSize.large, "5 sec · Options"), (.accessibility1, "5 sec\nOptions")])
+    func noLineOfLargeTextEndsInADot(size: DynamicTypeSize, text: String) {
+        #expect("5 sec · Options".witlyParts(at: size) == text)
     }
     
     @Test
