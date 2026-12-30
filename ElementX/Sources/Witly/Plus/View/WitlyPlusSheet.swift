@@ -45,6 +45,7 @@ struct WitlyPlusSheet: View {
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var height: CGFloat = 400
+    @ScaledMetric private var logoSize: CGFloat = 38
     
     /// The largest text needs the whole width for a word such as "Location".
     private var columns: Int {
@@ -87,12 +88,12 @@ struct WitlyPlusSheet: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(spacing: 14))
         return layout {
-            WitlyAppLogo(platform: chat.platform, size: 38)
+            WitlyAppLogo(platform: chat.platform, size: logoSize)
             VStack(alignment: .leading, spacing: 2) {
                 Text(UntranslatedL10n.screenWitlyChatPlusTitle(name))
                     .font(WitlyTokens.Fonts.bodyStrong)
                     .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 if let app = chat.platform.displayName {
                     Text(app)
                         .font(WitlyTokens.Fonts.note)
@@ -115,6 +116,7 @@ struct WitlyPlusTile: View {
     let action: () -> Void
     
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         Button(action: action) {
@@ -122,8 +124,6 @@ struct WitlyPlusTile: View {
                 CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
                     .foregroundStyle(isDark ? WitlyTokens.Chat.paper : accent.text)
                     .accessibilityHidden(true)
-                    // At the largest sizes the words need the room more.
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 Text(title)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
                     .foregroundStyle(isDark ? WitlyTokens.Chat.paper : WitlyTokens.ink)
@@ -131,7 +131,7 @@ struct WitlyPlusTile: View {
                     .minimumScaleFactor(0.7)
             }
             .padding(.vertical, 9)
-            .padding(.horizontal, 3)
+            .padding(.horizontal, dynamicTypeSize >= .accessibility4 ? 12 : 3)
             .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
             .background(isDark ? WitlyTokens.ink : WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
             .contentShape(.rect)

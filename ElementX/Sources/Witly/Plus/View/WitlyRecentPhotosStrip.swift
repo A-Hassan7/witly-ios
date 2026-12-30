@@ -135,16 +135,17 @@ private struct WitlyRecentPhotoButton: View {
         return photo.date?.formatted(date: .abbreviated, time: .shortened) ?? ""
     }
     
+    /// Dark in dark mode too, as it lies on a photo.
     private var cover: some View {
-        WitlyTokens.ink.opacity(0.65)
+        Color.black.opacity(0.55)
             .overlay {
                 ProgressView()
                     .controlSize(.large)
-                    .tint(WitlyTokens.Chat.paper)
+                    .tint(.white)
             }
             .overlay(alignment: .topTrailing) {
                 CompoundIcon(\.close, size: .small, relativeTo: WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.Chat.paper)
+                    .foregroundStyle(.white)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .padding(8)
             }

@@ -427,6 +427,54 @@ struct WitlyPlusMenuTests {
         #expect(nextRecording == nil)
     }
     
+    /// The largest text on an iPhone.
+    private let largeParts: [WitlyVoiceBarPart: CGSize] = [
+        .button: .init(width: 52, height: 52), .time: .init(width: 122, height: 53),
+        .bin: .init(width: 52, height: 52), .send: .init(width: 52, height: 52)
+    ]
+    
+    @Test
+    func theBarStacksOnceTheWaveWouldBeTooNarrow() throws {
+        let one = WitlyVoiceBarLayout.frames(width: 377, sizes: largeParts) { _ in 0 }
+        let wave = try #require(one[.wave])
+        let time = try #require(one[.time])
+        #expect(wave.width == 64)
+        #expect(wave.maxX < time.minX)
+        #expect(one[.bin]?.minX == 0)
+        #expect(one[.send]?.maxX == 377)
+        
+        let two = WitlyVoiceBarLayout.frames(width: 376, sizes: largeParts) { _ in 0 }
+        let field = try #require(two[.field])
+        let wideWave = try #require(two[.wave])
+        let bin = try #require(two[.bin])
+        let send = try #require(two[.send])
+        #expect(field.minX == 4)
+        #expect(field.maxX == 372)
+        #expect(bin.minX == 4)
+        #expect(send.maxX == 372)
+        #expect(two[.time]?.midX == 188)
+        #expect(bin.minY >= field.maxY)
+        #expect(send.minY >= field.maxY)
+        #expect(wideWave.width > 64)
+    }
+    
+    @Test(arguments: [300, 600] as [CGFloat])
+    func theQuotedMessageStandsAboveTheWaveInTheField(width: CGFloat) throws {
+        var askedWidth: CGFloat = 0
+        let frames = WitlyVoiceBarLayout.frames(width: width, sizes: largeParts) { fieldWidth in
+            askedWidth = fieldWidth
+            return 80
+        }
+        let field = try #require(frames[.field])
+        let reply = try #require(frames[.reply])
+        let wave = try #require(frames[.wave])
+        #expect(askedWidth == field.width)
+        #expect(reply.width == field.width)
+        #expect(reply.minY == field.minY)
+        #expect(wave.minY >= reply.maxY)
+        #expect(wave.maxY <= field.maxY)
+    }
+    
     private func isStop(_ action: ComposerToolbarViewAction?) -> Bool {
         if case .voiceMessage(.stopRecording) = action {
             true

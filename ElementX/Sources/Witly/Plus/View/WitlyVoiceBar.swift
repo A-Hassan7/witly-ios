@@ -23,7 +23,7 @@ private struct WitlyVoiceBarModifier: ViewModifier {
     func body(content: Content) -> some View {
         if isNew {
             let isShown = context.viewState.isVoiceMessageModeActivated
-            ZStack(alignment: .bottom) {
+            WitlyVoiceBarPlace {
                 content
                     .opacity(isShown ? 0 : 1)
                     .allowsHitTesting(!isShown)
@@ -34,6 +34,21 @@ private struct WitlyVoiceBarModifier: ViewModifier {
             }
         } else {
             content
+        }
+    }
+}
+
+/// As large as the bar while it shows, and both at the bottom. Element's isn't counted: with the largest text it is wider than the
+/// screen, and would take the bar along.
+private struct WitlyVoiceBarPlace: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.last?.sizeThatFits(proposal) ?? .zero
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let bottom = CGPoint(x: bounds.midX, y: bounds.maxY)
+        for subview in subviews {
+            subview.place(at: bottom, anchor: .bottom, proposal: proposal)
         }
     }
 }
@@ -112,7 +127,7 @@ final class WitlyVoiceSending {
     }
 }
 
-/// Bin, stop or play, wave, time, send.
+/// Bin, stop or play, wave, time, send. `WitlyVoiceBarLayout` places them.
 struct WitlyVoiceBar: View {
     @ObservedObject var context: ComposerToolbarViewModel.Context
     
@@ -124,24 +139,29 @@ struct WitlyVoiceBar: View {
     }
     
     var body: some View {
-        HStack(alignment: .bottom, spacing: 4) {
+        WitlyVoiceBarLayout {
+            RoundedRectangle(cornerRadius: 25)
+                .fill(WitlyTokens.Chat.field)
+                .accessibilityHidden(true)
+                .layoutValue(key: WitlyVoiceBarPart.self, value: .field)
+            
             WitlyVoiceButton(icon: \.delete, title: UntranslatedL10n.screenWitlyChatVoiceDiscard, color: WitlyTokens.danger) {
                 context.send(viewAction: sending.discard())
             }
             .accessibilityIdentifier(WitlyPlusA11yIdentifiers.discardVoice)
             .disabled(context.viewState.isUploading)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .bin)
             
-            VStack(alignment: .leading, spacing: 0) {
-                if let reply = context.viewState.voiceMessageReply {
-                    MessageComposerReplyHeader(replyDetails: reply.replyDetails) {
-                        context.send(viewAction: .cancelReply)
-                    }
-                    .padding(.horizontal, 16)
+            if let reply = context.viewState.voiceMessageReply {
+                MessageComposerReplyHeader(replyDetails: reply.replyDetails) {
+                    context.send(viewAction: .cancelReply)
                 }
-                track
+                .padding(.horizontal, 16)
+                .disabled(isBusy)
+                .layoutValue(key: WitlyVoiceBarPart.self, value: .reply)
             }
-            .background(WitlyTokens.Chat.field, in: .rect(cornerRadius: 25))
-            .disabled(isBusy)
+            
+            track
             
             WitlyVoiceButton(icon: \.sendSolid, title: UntranslatedL10n.screenWitlyChatVoiceSend, color: accent.onFill, fill: accent.fill, isBusy: isBusy) {
                 if let action = sending.send(in: context.viewState.composerMode) {
@@ -150,6 +170,7 @@ struct WitlyVoiceBar: View {
             }
             .accessibilityIdentifier(WitlyPlusA11yIdentifiers.sendVoice)
             .disabled(isBusy)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .send)
         }
         .onChange(of: context.viewState.composerMode) { _, mode in
             if let action = sending.modeChanged(to: mode) {
@@ -165,11 +186,11 @@ struct WitlyVoiceBar: View {
     private var track: some View {
         switch context.viewState.composerMode {
         case .recordVoiceMessage(let state):
-            WitlyVoiceRecordingTrack(recorder: state) {
+            WitlyVoiceRecordingTrack(recorder: state, isBusy: isBusy) {
                 context.send(viewAction: .voiceMessage(.stopRecording))
             }
         case .previewVoiceMessage(let state, let waveform, _):
-            WitlyVoiceReviewTrack(player: state, waveform: waveform) { action in
+            WitlyVoiceReviewTrack(player: state, waveform: waveform, isBusy: isBusy) { action in
                 context.send(viewAction: .voiceMessage(action))
             }
         default:
@@ -178,26 +199,36 @@ struct WitlyVoiceBar: View {
     }
 }
 
+// Each track is three parts of the bar, not one view: the bar places them on one line or on two.
+
 private struct WitlyVoiceRecordingTrack: View {
     @ObservedObject var recorder: AudioRecorderState
+    let isBusy: Bool
     let onStop: () -> Void
     
     var body: some View {
-        WitlyVoiceTrack(seconds: recorder.duration) {
-            WitlyVoiceButton(icon: \.stopSolid, title: UntranslatedL10n.screenWitlyChatVoiceStop, color: WitlyTokens.danger, action: onStop)
-                .accessibilityIdentifier(WitlyPlusA11yIdentifiers.stopVoice)
-        } wave: {
-            WitlyVoiceWave(source: .data(recorder.waveformSamples), progress: 1, showsSilence: false)
-        }
+        WitlyVoiceButton(icon: \.stopSolid, title: UntranslatedL10n.screenWitlyChatVoiceStop, color: WitlyTokens.danger, action: onStop)
+            .accessibilityIdentifier(WitlyPlusA11yIdentifiers.stopVoice)
+            .disabled(isBusy)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .button)
+        WitlyVoiceWave(source: .data(recorder.waveformSamples), progress: 1, showsSilence: false)
+            .accessibilityHidden(true)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .wave)
+        WitlyVoiceTime(seconds: recorder.duration)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .time)
     }
 }
 
 private struct WitlyVoiceReviewTrack: View {
     @ObservedObject var player: AudioPlayerState
     let waveform: WaveformSource
+    let isBusy: Bool
     let onAction: (ComposerToolbarVoiceMessageAction) -> Void
     
+    @Environment(\.witlyAccent) private var accent
     @GestureState private var isDragging = false
+    
+    private let lineWidth: CGFloat = 3
     
     private var isPlaying: Bool {
         player.playbackState == .playing
@@ -210,31 +241,60 @@ private struct WitlyVoiceReviewTrack: View {
     }
     
     var body: some View {
-        WitlyVoiceTrack(seconds: seconds) {
-            WitlyVoiceButton(icon: isPlaying ? \.pauseSolid : \.playSolid,
-                             title: isPlaying ? UntranslatedL10n.screenWitlyChatVoicePause : UntranslatedL10n.screenWitlyChatVoicePlay,
-                             color: WitlyTokens.ink,
-                             isBusy: player.playerButtonPlaybackState == .loading) {
-                onAction(isPlaying ? .pausePlayback : .startPlayback)
+        WitlyVoiceButton(icon: isPlaying ? \.pauseSolid : \.playSolid,
+                         title: isPlaying ? UntranslatedL10n.screenWitlyChatVoicePause : UntranslatedL10n.screenWitlyChatVoicePlay,
+                         color: WitlyTokens.ink,
+                         isBusy: player.playerButtonPlaybackState == .loading) {
+            onAction(isPlaying ? .pausePlayback : .startPlayback)
+        }
+        .accessibilityIdentifier(WitlyPlusA11yIdentifiers.playVoice)
+        .disabled(isBusy)
+        .layoutValue(key: WitlyVoiceBarPart.self, value: .button)
+        wave
+            .onChange(of: isDragging) { _, isDragging in
+                onAction(.scrubPlayback(scrubbing: isDragging))
             }
-            .accessibilityIdentifier(WitlyPlusA11yIdentifiers.playVoice)
-        } wave: {
+            .disabled(isBusy)
+            .accessibilityHidden(true)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .wave)
+        WitlyVoiceTime(seconds: seconds)
+            .layoutValue(key: WitlyVoiceBarPart.self, value: .time)
+    }
+    
+    /// Element's `waveformInteraction` has a line of its own colour, which grows out of the bar with the text.
+    private var wave: some View {
+        GeometryReader { geometry in
             WitlyVoiceWave(source: waveform, progress: player.progress, showsSilence: true)
-                .waveformInteraction(isDragging: $isDragging, progress: player.progress, showCursor: player.showProgressIndicator) { progress in
-                    onAction(.seekPlayback(progress: progress))
+                .overlay(alignment: .leading) {
+                    if player.showProgressIndicator {
+                        accent.text
+                            .frame(width: lineWidth)
+                            .offset(x: lineOffset(in: geometry.size.width))
+                    }
                 }
+                .contentShape(.rect)
+                .gesture(DragGesture()
+                    .updating($isDragging) { _, isDragging, _ in isDragging = true }
+                    .onChanged { seek(to: $0.location.x, width: geometry.size.width) })
+                .gesture(SpatialTapGesture()
+                    .onEnded { seek(to: $0.location.x, width: geometry.size.width) })
         }
-        .onChange(of: isDragging) { _, isDragging in
-            onAction(.scrubPlayback(scrubbing: isDragging))
-        }
+        .animation(nil, value: player.progress)
+    }
+    
+    private func lineOffset(in width: CGFloat) -> CGFloat {
+        let place: CGFloat = width * player.progress - lineWidth / 2
+        return max(0, min(place, width - lineWidth))
+    }
+    
+    private func seek(to x: CGFloat, width: CGFloat) {
+        guard width > 0 else { return }
+        onAction(.seekPlayback(progress: max(0, min(x / width, 1))))
     }
 }
 
-/// The wave gives way first when the text is large.
-private struct WitlyVoiceTrack<Leading: View, Wave: View>: View {
+private struct WitlyVoiceTime: View {
     let seconds: TimeInterval
-    @ViewBuilder let button: Leading
-    @ViewBuilder let wave: Wave
     
     private var time: String {
         let pattern = Duration.TimeFormatStyle.Pattern.minuteSecond(padMinuteToLength: 2, fractionalSecondsLength: 0, roundFractionalSeconds: .down)
@@ -242,21 +302,139 @@ private struct WitlyVoiceTrack<Leading: View, Wave: View>: View {
     }
     
     var body: some View {
-        HStack(spacing: 4) {
-            button
-            wave
-                .frame(height: 36)
-                .frame(maxWidth: .infinity)
-                .padding(.trailing, 6)
-                .accessibilityHidden(true)
-            Text(time)
-                .font(WitlyTokens.Fonts.note.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(WitlyTokens.ink)
-                .lineLimit(1)
-                .fixedSize()
+        Text(time)
+            .font(WitlyTokens.Fonts.note.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(WitlyTokens.ink)
+            .lineLimit(1)
+            .fixedSize()
+    }
+}
+
+/// What the bar is made of, for its layout.
+nonisolated enum WitlyVoiceBarPart: LayoutValueKey {
+    case field
+    case reply
+    case button
+    case wave
+    case time
+    case bin
+    case send
+    
+    static let defaultValue: WitlyVoiceBarPart? = nil
+}
+
+/// All on one line. If the wave would get too narrow there, the field takes the first line, and the bin, the time and send the second.
+struct WitlyVoiceBarLayout: Layout {
+    static let narrowestWave: CGFloat = 64
+    static let waveHeight: CGFloat = 36
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.replacingUnspecifiedDimensions(by: .init(width: 320, height: 0)).width
+        let bottoms: [CGFloat] = frames(of: subviews, width: width).values.map(\.maxY)
+        return .init(width: width, height: bottoms.max() ?? 0)
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = frames(of: subviews, width: bounds.width)
+        for subview in subviews {
+            guard let part = subview[WitlyVoiceBarPart.self], let frame = frames[part] else { continue }
+            let origin = CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY)
+            subview.place(at: origin, proposal: ProposedViewSize(frame.size))
         }
-        .padding(.trailing, 13)
+    }
+    
+    private func frames(of subviews: Subviews, width: CGFloat) -> [WitlyVoiceBarPart: CGRect] {
+        var sizes = [WitlyVoiceBarPart: CGSize]()
+        var reply: LayoutSubview?
+        for subview in subviews {
+            switch subview[WitlyVoiceBarPart.self] {
+            case .reply: reply = subview
+            case .button: sizes[.button] = subview.sizeThatFits(.unspecified)
+            case .time: sizes[.time] = subview.sizeThatFits(.unspecified)
+            case .bin: sizes[.bin] = subview.sizeThatFits(.unspecified)
+            case .send: sizes[.send] = subview.sizeThatFits(.unspecified)
+            case .field, .wave, nil: break
+            }
+        }
+        return Self.frames(width: width, sizes: sizes) { fieldWidth in
+            reply?.sizeThatFits(.init(width: fieldWidth, height: nil)).height ?? 0
+        }
+    }
+    
+    /// - Parameters:
+    ///   - sizes: of the button, the time, the bin and send. The others take what is left.
+    ///   - replyHeight: of the message that is answered, for the width of the field. 0 without one.
+    static func frames(width: CGFloat, sizes: [WitlyVoiceBarPart: CGSize], replyHeight: (CGFloat) -> CGFloat) -> [WitlyVoiceBarPart: CGRect] {
+        let button: CGSize = sizes[.button] ?? .zero
+        let time: CGSize = sizes[.time] ?? .zero
+        let buttons: CGFloat = (sizes[.bin] ?? .zero).width + (sizes[.send] ?? .zero).width
+        // 4 beside each button. Between the wave and the time it is 10, and after the time 13.
+        let field: CGFloat = width - buttons - 8
+        let taken: CGFloat = button.width + time.width + 27
+        let wave: CGFloat = field - taken
+        if wave >= narrowestWave {
+            return oneLine(width: width, field: field, wave: wave, sizes: sizes, reply: replyHeight(field))
+        }
+        // The message field has 12 at the sides, and two lines have 16.
+        let wideField: CGFloat = max(0, width - 8)
+        return twoLines(width: width, field: wideField, sizes: sizes, reply: replyHeight(wideField))
+    }
+    
+    /// Bin, the field with everything else, send.
+    private static func oneLine(width: CGFloat, field: CGFloat, wave: CGFloat, sizes: [WitlyVoiceBarPart: CGSize], reply: CGFloat) -> [WitlyVoiceBarPart: CGRect] {
+        let button: CGSize = sizes[.button] ?? .zero
+        let time: CGSize = sizes[.time] ?? .zero
+        let bin: CGSize = sizes[.bin] ?? .zero
+        let send: CGSize = sizes[.send] ?? .zero
+        let track: CGFloat = max(button.height, waveHeight, time.height)
+        let fieldHeight: CGFloat = reply + track
+        // The buttons stand at the bottom, beside the wave.
+        let line: CGFloat = max(bin.height, send.height)
+        let height: CGFloat = max(fieldHeight, line)
+        let fieldX: CGFloat = bin.width + 4
+        let fieldY: CGFloat = height - fieldHeight
+        let trackMiddle: CGFloat = height - track / 2
+        let lineMiddle: CGFloat = height - line / 2
+        let waveX: CGFloat = fieldX + button.width + 4
+        return [
+            .field: CGRect(x: fieldX, y: fieldY, width: field, height: fieldHeight),
+            .reply: CGRect(x: fieldX, y: fieldY, width: field, height: reply),
+            .button: frame(x: fieldX, middle: trackMiddle, size: button),
+            .wave: frame(x: waveX, middle: trackMiddle, size: CGSize(width: wave, height: waveHeight)),
+            .time: frame(x: waveX + wave + 10, middle: trackMiddle, size: time),
+            .bin: frame(x: 0, middle: lineMiddle, size: bin),
+            .send: frame(x: width - send.width, middle: lineMiddle, size: send)
+        ]
+    }
+    
+    /// The field over the whole width, and below it bin, time and send.
+    private static func twoLines(width: CGFloat, field: CGFloat, sizes: [WitlyVoiceBarPart: CGSize], reply: CGFloat) -> [WitlyVoiceBarPart: CGRect] {
+        let button: CGSize = sizes[.button] ?? .zero
+        let time: CGSize = sizes[.time] ?? .zero
+        let bin: CGSize = sizes[.bin] ?? .zero
+        let send: CGSize = sizes[.send] ?? .zero
+        let inset: CGFloat = 4
+        let track: CGFloat = max(button.height, waveHeight)
+        let fieldHeight: CGFloat = reply + track
+        let trackMiddle: CGFloat = reply + track / 2
+        let line: CGFloat = max(bin.height, send.height, time.height)
+        let lineMiddle: CGFloat = fieldHeight + 8 + line / 2
+        let wave: CGFloat = max(0, field - button.width - 20)
+        let timeX: CGFloat = (width - time.width) / 2
+        return [
+            .field: CGRect(x: inset, y: 0, width: field, height: fieldHeight),
+            .reply: CGRect(x: inset, y: 0, width: field, height: reply),
+            .button: frame(x: inset, middle: trackMiddle, size: button),
+            .wave: frame(x: inset + button.width + 4, middle: trackMiddle, size: CGSize(width: wave, height: waveHeight)),
+            .time: frame(x: timeX, middle: lineMiddle, size: time),
+            .bin: frame(x: inset, middle: lineMiddle, size: bin),
+            .send: frame(x: width - inset - send.width, middle: lineMiddle, size: send)
+        ]
+    }
+    
+    private static func frame(x: CGFloat, middle: CGFloat, size: CGSize) -> CGRect {
+        CGRect(x: x, y: middle - size.height / 2, width: size.width, height: size.height)
     }
 }
 
