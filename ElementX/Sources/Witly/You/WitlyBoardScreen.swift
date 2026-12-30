@@ -246,12 +246,7 @@ struct WitlyBoardScreen: View {
     
     private var appsTile: some View {
         tile(.connectedApps, text: model.appsText) {
-            HStack(spacing: -6) {
-                ForEach(model.shownApps, id: \.self) { app in
-                    WitlyAppLogo(platform: app.identity, size: 30)
-                        .background { Circle().fill(WitlyTokens.input).padding(-2) }
-                }
-            }
+            WitlyBoardAppLogos(apps: model.shownApps)
         }
     }
     
@@ -321,6 +316,26 @@ struct WitlyBoardScreen: View {
     private func row(_ setting: WitlySetting, note: String? = nil, value: String? = nil) -> some View {
         WitlyBoardRow(icon: setting.icon, title: setting.title, note: note, value: value) { onOpen(setting) }
             .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
+    }
+}
+
+/// The logos on the tile of the connected apps, each a little over the one before.
+private struct WitlyBoardAppLogos: View {
+    let apps: [WitlyPlatform]
+    var iconWidth = WitlyBoardIconWidth()
+    
+    /// With large text as large as the logo in a row, see `WitlyBoardIconView`.
+    private var size: CGFloat {
+        max(30, iconWidth.value + 1)
+    }
+    
+    var body: some View {
+        HStack(spacing: -size / 5) {
+            ForEach(apps, id: \.self) { app in
+                WitlyAppLogo(platform: app.identity, size: size)
+                    .background { Circle().fill(WitlyTokens.input).padding(-2) }
+            }
+        }
     }
 }
 
