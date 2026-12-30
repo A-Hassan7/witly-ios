@@ -120,7 +120,7 @@ extension RoomNotificationSettingsScreenViewState {
     
     /// Some servers can't tell a mention from another message in an encrypted chat. Element says so once the settings are there.
     private func witlyIsUseless(_ choice: WitlyChatAlertChoice, usualMode: RoomNotificationModeProxy? = nil) -> Bool {
-        let mode = switch choice {
+        let mode: RoomNotificationModeProxy? = switch choice {
         case .usual: usualMode
         case .own(let mode): mode
         }

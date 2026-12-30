@@ -279,6 +279,28 @@ struct WitlyInChatTests {
         #expect(!WitlyRedesign.showsWitlyInChat)
     }
     
+    // MARK: - What Witly knows
+    
+    @Test("A second quick tap on What Witly knows or Why these replies opens nothing more, also while the lock is open")
+    func knowsTappedTwice() {
+        let assistant = WitlyAssistant.inert()
+        let stack = NavigationStackCoordinator()
+        stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
+        let flow = WitlyInChatFlowCoordinator(navigationStackCoordinator: stack, assistant: assistant, mediaProvider: nil, apiClient: makeAPIClient()) { _ in }
+        assistant.knows.lock.open()
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        flow.openKnows(.card(.chat(roomID: priya)))
+        flow.openKnows(.card(.chat(roomID: priya)))
+        flow.openKnows(.trace(.replies(roomID: priya)))
+        #expect(stack.stackCoordinators.count == 1)
+        
+        stack.pop(animated: false)
+        #expect(stack.stackCoordinators.isEmpty)
+        flow.openKnows(.trace(.replies(roomID: priya)))
+        #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
     // MARK: - Private
     
     private var flirting: WitlyStyleControl {

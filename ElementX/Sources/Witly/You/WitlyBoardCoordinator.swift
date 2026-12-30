@@ -33,7 +33,6 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     private let parameters: WitlyBoardCoordinatorParameters
     private let model: WitlyBoardModel
     private lazy var pages = WitlyYouPages(parameters: parameters, model: model) { [weak self] in self?.open($0) }
-    // periphery:ignore - retaining purpose
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
     
     private let actionsSubject: PassthroughSubject<SettingsScreenCoordinatorAction, Never> = .init()
@@ -114,6 +113,8 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     private func openRules() {
+        // A second quick tap. The page needs its coordinator to go when the lock closes.
+        guard knowsFlowCoordinator?.hasScreens != true else { return }
         let knowsFlowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: parameters.navigationStackCoordinator,
                                                              knows: parameters.assistant.knows, mediaProvider: parameters.userSession.mediaProvider)
         self.knowsFlowCoordinator = knowsFlowCoordinator
