@@ -242,12 +242,24 @@ struct WitlyKnowsEditingTests {
     func theUsersPageShowsRulesThatWereSavedElsewhere() async {
         let you = await makeCard(.you)
         #expect(you.card.rules == "Keep it short")
+        // Another device added a rule in the meantime.
+        service.set("Never use emoji\nNo slang", .instructions, nil)
+        await you.rulesSaved("Never use emoji")
+        
+        #expect(you.card.rules == "Never use emoji\nNo slang")
+        #expect(you.message == .saved)
+        #expect(!you.canUndo)
+    }
+    
+    @Test
+    func savedRulesShowAlsoWhenLoadingAgainFails() async {
+        let you = await makeCard(.you)
         service.set("Never use emoji", .instructions, nil)
-        await you.rulesSaved()
+        service.isBroken = true
+        await you.rulesSaved("Never use emoji")
         
         #expect(you.card.rules == "Never use emoji")
         #expect(you.message == .saved)
-        #expect(!you.canUndo)
     }
     
     @Test

@@ -186,9 +186,9 @@ final class WitlyKnowsCardModel {
         show(after.isEmpty ? .removed : .saved, undo: .init(note: editor.note, before: before, after: after))
     }
     
-    /// The user saved their rules on the page for them.
-    func rulesSaved() async {
-        changeCount += 1
+    /// The user saved their rules on the page for them. They show at once, also when loading again fails.
+    func rulesSaved(_ rules: String) async {
+        replace(.init(kind: .instructions), with: rules)
         show(.saved)
         await load()
     }

@@ -139,7 +139,7 @@ final class WitlyKnowsFlowCoordinator {
             // The page says itself that they are saved.
             let onOpenRules = { [weak self] in
                 guard let self else { return }
-                navigationStackCoordinator.push(rulesCoordinator { Task { await model.rulesSaved() } })
+                navigationStackCoordinator.push(rulesCoordinator { rules in Task { await model.rulesSaved(rules) } })
             }
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                           onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic,
@@ -149,11 +149,11 @@ final class WitlyKnowsFlowCoordinator {
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                            onOpen: onOpen, onDescribe: { onDescribe(.chat(roomID: subject.roomID)) }, onClose: onClose))
         case .rules:
-            return rulesCoordinator(onSaved: onRulesSaved)
+            return rulesCoordinator { [onRulesSaved] _ in onRulesSaved() }
         }
     }
     
-    private func rulesCoordinator(onSaved: @escaping () -> Void) -> CoordinatorProtocol {
+    private func rulesCoordinator(onSaved: @escaping (String) -> Void) -> CoordinatorProtocol {
         WitlyKnowsScreenCoordinator(view: WitlyRulesScreen(model: .init(loader: knows.loader), lock: lock, onSaved: onSaved))
     }
     
