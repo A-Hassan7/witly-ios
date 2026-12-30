@@ -860,6 +860,32 @@ struct WitlyBarTests {
         try await waitUntil { search.isShown }
     }
     
+    /// SwiftUI doesn't call `onAppear` again when the page wasn't taken away yet. On a slow simulator that made the test above fail.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test("A search that is opened again at once has its chats", arguments: [0, 20, 50])
+    func searchOpenedAgainAtOnce(milliseconds: Int) async throws {
+        let app = App()
+        let window = try app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        try await app.openFoundChat("1")
+        
+        app.flow.clearRoute(animated: true)
+        #expect(!search.isShown)
+        if milliseconds > 0 {
+            try await Task.sleep(for: .milliseconds(milliseconds))
+        }
+        app.tabs.selectedTab = .search
+        
+        try await waitUntil { search.isShown }
+        // What is still to come from the first time doesn't end it.
+        try await Task.sleep(for: .seconds(1))
+        #expect(search.isShown)
+        #expect(app.tabs.selectedTab == .search)
+    }
+    
     /// Such as on an iPad, where the bar stays on every page.
     @available(iOS 26, *) // There is no such tab before.
     @Test

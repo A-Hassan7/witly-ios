@@ -40,6 +40,15 @@ final class WitlyChatSearch {
     /// Until the page is left. A chat that was opened from here only covers it.
     @ObservationIgnored private(set) var isShown = false
     
+    /// Whether a chat has covered the page since it was opened.
+    @ObservationIgnored private(set) var wasCovered = false
+    
+    /// Whether the search is in front and nobody noticed. SwiftUI doesn't call `onAppear` when the search is opened again before the page
+    /// was taken away, which can take a second on a slow iPhone. Without this it would stay empty then.
+    var isOpenUnnoticed: Bool {
+        !isShown && isSelected() && !isChatOpen()
+    }
+    
     /// Whether the chats are those for the words in the field, or still those from before.
     @ObservationIgnored let answer: WitlyChatSearchAnswer
     
@@ -69,6 +78,8 @@ final class WitlyChatSearch {
     @ObservationIgnored private let hidesInviteAvatars: () -> Bool
     @ObservationIgnored private let requests: () -> WitlyRequests?
     @ObservationIgnored private let isChatOpen: () -> Bool
+    /// Whether its tab is the one that is shown. A view that asks is told about changes.
+    @ObservationIgnored let isSelected: () -> Bool
     @ObservationIgnored private var cancellable: AnyCancellable?
     @ObservationIgnored private var requestsCancellable: AnyCancellable?
     @ObservationIgnored private var invitationsCancellable: AnyCancellable?
@@ -79,16 +90,19 @@ final class WitlyChatSearch {
     ///   - hidesInviteAvatars: what the user chose under Privacy.
     ///   - requests: the inbox's, asked for whenever the page is opened.
     ///   - isChatOpen: whether a chat covers the page.
+    ///   - isSelected: whether its tab is the one that is shown.
     init(roomSummaryProvider: RoomSummaryProviderProtocol,
          invitations: some Publisher<[RoomSummary], Never> = Empty(),
          hidesInviteAvatars: @escaping () -> Bool = { false },
          requests: @escaping () -> WitlyRequests? = { nil },
-         isChatOpen: @escaping () -> Bool = { false }) {
+         isChatOpen: @escaping () -> Bool = { false },
+         isSelected: @escaping () -> Bool = { false }) {
         self.roomSummaryProvider = roomSummaryProvider
         allChats = invitations.eraseToAnyPublisher()
         self.hidesInviteAvatars = hidesInviteAvatars
         self.requests = requests
         self.isChatOpen = isChatOpen
+        self.isSelected = isSelected
         answer = .init(listUpdates: roomSummaryProvider.witlyListUpdates)
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
@@ -98,6 +112,7 @@ final class WitlyChatSearch {
     /// All chats show until something is typed.
     func appeared() {
         isShown = true
+        wasCovered = false
         requestsCancellable = requests()?.$requestIDs.sink { [weak self] in self?.requestIDs = $0 }
         invitationsCancellable = allChats
             .receive(on: DispatchQueue.main)
@@ -110,7 +125,9 @@ final class WitlyChatSearch {
     func disappeared() {
         // A touch from before the chat, such as while it was loading, says nothing about the cursor after it.
         isFieldTouched = false
-        if !isChatOpen() {
+        if isChatOpen() {
+            wasCovered = true
+        } else {
             forget()
         }
     }
@@ -152,6 +169,7 @@ final class WitlyChatSearch {
     
     func forget() {
         isShown = false
+        wasCovered = false
         chatClosedAt = nil
         query = ""
         search()
@@ -207,10 +225,10 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     
     init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
          hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, isChatOpen: @escaping () -> Bool,
-         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void,
+         isSelected: @escaping () -> Bool, mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void,
          onAskWitly: @escaping (_ question: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
-                                 hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen)
+                                 hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen, isSelected: isSelected)
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onAskWitly = onAskWitly
@@ -265,21 +283,36 @@ struct WitlyChatSearchScreen: View {
         // Also called when the tab is selected and left, and when a chat covers the page.
         .onAppear {
             // Back from a chat, the words and the chats are still there, without the keyboard.
-            guard !search.isShown else {
+            if search.isShown, search.wasCovered {
                 if !search.isFieldTouched {
                     isFocused = false
                 }
-                return
+            } else {
+                start()
             }
-            search.appeared()
-            isFocused = true
         }
+        .onChange(of: search.isSelected()) { startIfUnnoticed() }
         .onDisappear(perform: search.disappeared)
         // The system puts the cursor back after a chat. The field stands at the top then, without its x, and the keyboard covers the bar.
         .onChange(of: isFocused) { _, isFocused in
-            if isFocused, search.shouldGiveUpCursor() {
+            guard isFocused else { return }
+            startIfUnnoticed()
+            if search.shouldGiveUpCursor() {
                 self.isFocused = false
             }
+        }
+    }
+    
+    private func start() {
+        if !search.isShown {
+            search.appeared()
+        }
+        isFocused = true
+    }
+    
+    private func startIfUnnoticed() {
+        if search.isOpenUnnoticed {
+            start()
         }
     }
     
