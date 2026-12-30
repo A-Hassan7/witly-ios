@@ -54,6 +54,17 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     }
 }
 
+nonisolated extension WitlyCreationOrder {
+    /// Whether this is what came of it. The backend makes one space of several, and of a line break.
+    func isFor(_ creation: WitlyCreation) -> Bool {
+        func words(_ text: String?) -> [Substring] {
+            (text ?? "").split(whereSeparator: \.isWhitespace)
+        }
+        return creation.kind == kind && words(creation.prompt) == words(prompt) && words(creation.lettering) == words(lettering)
+            && creation.photoIDs.map { $0 == photoIDs } ?? true
+    }
+}
+
 nonisolated struct WitlyCreationList: Sendable, Decodable {
     let creations: [WitlyCreation]
     /// What can be made now; empty while this is off. Older backends leave it out.

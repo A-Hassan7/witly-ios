@@ -449,10 +449,12 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 - **Kinds, limits, shapes, lengths and prices are the server's** (`makeKinds`), read again whenever the sheet opens. Of the shapes only Square, Tall and Wide are offered. With an older server, which sends no kinds, the sheet says that this isn't available.
 - **With a photo there is no Meme**, nor any other kind that takes none. If a video can take only one of several photos, the others stay for the picture. The tick that everyone agrees goes away whenever the photos that would be sent change.
 - **The price on the screen is the price that is agreed to.** If it changed, nothing is made or charged and the sheet stays as it was, with the new price and a quiet line that says so. The next tap on Make agrees to the new one.
+- **Cancel uploads and orders nothing more, and stops what was ordered.** The sheet closes at once, or stays for the moment that this takes. If it can't be stopped the sheet says so, and only then Cancel just closes it.
+- **An order without an answer** (`WitlyCreationStore.isAnswerLost`) is looked for in the list before the sheet says that nothing was made. Until that is known Make is off, and "Try again" looks once more. The server doesn't notice a repeated order.
+- **What is being made has its credits already,** as the server counts them too: `creditsLeft` is without them.
 - "Large share" starts at `WitlyMakeForm.largeShare`, a quarter of the credits left. While the credits are unknown there is only the price.
-- **Cancel while it is being started** deletes what was started. The sheet can't be swiped away in that moment.
 - `onPopular` opens the popular memes and GIFs (§7.9). Without it there is no link. `quote` is for a message it was opened from. `isInChat` changes only what it says about who sees the result.
-- Its made-up screens are `make`, `make-message`, `make-picture`, `make-photo`, `make-options`, `make-video`, `make-large`, `make-short`, `make-price`, `make-long`, `make-busy`, `make-credits` and `make-off`. `make-ask` opens it as Ask Witly does: today's tool, or the Make sheet with the switch. `WITLY_END=1` starts them scrolled to the end, for a picture of large text.
+- Its made-up screens are `make`, `make-message`, `make-picture`, `make-photo`, `make-options`, `make-video`, `make-large`, `make-short`, `make-price`, `make-long`, `make-busy`, `make-few`, `make-lost`, `make-cancel`, `make-credits`, `make-offline` and `make-off`. `make-ask` opens it as Ask Witly does: today's tool, or the Make sheet with the switch. `WITLY_END=1` starts them scrolled to the end, for a picture of large text.
 
 **Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change.
 

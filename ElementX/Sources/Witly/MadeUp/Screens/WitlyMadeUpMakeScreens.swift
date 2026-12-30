@@ -235,6 +235,59 @@ final class WitlyMadeUpMakeBusyScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// The server says that there aren't enough credits, though the balance looks fine.
+final class WitlyMadeUpMakeFewCreditsScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-few"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["POST /create": .init(#"{"detail": {"code": "credit_exceeded", "message": "m"}}"#, status: 402)]) { $1 }
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        _ = await form.make()
+    }
+}
+
+/// The connection was lost while it was ordered, so it isn't known whether it was.
+class WitlyMadeUpMakeLostScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-lost"
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        WitlyMadeUpServer.answers.withLock {
+            $0["POST /create"] = .init("{}", status: 504)
+            $0["GET /create"] = .init("{}", status: 504)
+        }
+        _ = await form.make()
+    }
+}
+
+/// Then Cancel was tapped, which couldn't be sent either.
+final class WitlyMadeUpMakeNotCancelledScreen: WitlyMadeUpMakeLostScreen {
+    override class var name: String {
+        "make-cancel"
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        await super.prepare(form)
+        _ = await form.cancel()
+    }
+}
+
+/// It was opened without a connection.
+final class WitlyMadeUpMakeOfflineScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-offline"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create": .init("{}", status: 504)]) { $1 }
+    }
+}
+
 final class WitlyMadeUpMakeNoCreditsScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-credits"

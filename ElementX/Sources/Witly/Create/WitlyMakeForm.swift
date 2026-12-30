@@ -46,6 +46,23 @@ final class WitlyMakeForm {
         case short(by: Int)
     }
     
+    /// What a card says.
+    enum Notice: Equatable {
+        case problem(WitlyCreationProblem)
+        /// It isn't known whether it was ordered, so it can't be ordered again.
+        case noSignal
+        /// It may still be made and charged.
+        case notCancelled
+    }
+    
+    /// An order without an answer.
+    private struct LostOrder {
+        let order: WitlyCreationOrder
+        let origin: WitlyCreationStore.Origin
+        /// What there was before it.
+        let known: Set<WitlyCreation.ID>
+    }
+    
     /// One that costs this part of the credits left, or more, is a large share. No server sends a limit of its own yet.
     static let largeShare = 0.25
     
@@ -69,6 +86,9 @@ final class WitlyMakeForm {
     /// How the price is made up is open, below it.
     var showsSum = false
     private(set) var isStarting = false
+    /// The user gave up, and what was ordered is being stopped.
+    private(set) var isCancelling = false
+    private(set) var isCancelFailed = false
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     private(set) var problem: WitlyCreationProblem?
     
@@ -78,12 +98,21 @@ final class WitlyMakeForm {
     private var isPriceNew = false
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
+    private var lostOrder: LostOrder?
+    /// It is being made, and the sheet closes.
+    private var isDone = false
     @ObservationIgnored private var isCancelled = false
+    /// From here on it can only be deleted.
+    @ObservationIgnored private var isOrdered = false
+    @ObservationIgnored private var preparing: Task<WitlyCreationOrder, Error>?
+    @ObservationIgnored private var starting: Task<WitlyCreation?, Never>?
     
     @ObservationIgnored private let store: WitlyCreationStore
     @ObservationIgnored private let credits: WitlyCredits
+    @ObservationIgnored private let retryDelay: Duration
     
-    init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits) {
+    /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
+    init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1)) {
         scope = draft.scope
         requestID = draft.requestID
         isFromPhoto = draft.needsPhoto
@@ -91,6 +120,7 @@ final class WitlyMakeForm {
                         aspectRatio: draft.aspectRatio, seconds: draft.seconds)
         self.store = store
         self.credits = credits
+        self.retryDelay = retryDelay
     }
     
     // MARK: - What can be made
@@ -143,13 +173,14 @@ final class WitlyMakeForm {
         return .init(credits: new.credits * seconds / pricedSeconds, seconds: seconds)
     }
     
-    /// Nil if they aren't loaded, or there is nothing to count.
+    /// Without those that something being made will take, as the server counts. Nil if they aren't loaded, or there is nothing to count.
     var creditsLeft: Int? {
-        credits.remaining
+        credits.remaining.map { max($0 - creditsTiedUp, 0) }
     }
     
     var balance: Balance {
-        guard let price, let creditsLeft else { return .unknown }
+        // The server just said that there aren't enough, so nothing here may say otherwise.
+        guard let price, let creditsLeft, problem != .outOfCredits else { return .unknown }
         let left = creditsLeft - price.credits
         guard left >= 0 else { return .short(by: -left) }
         return Double(price.credits) >= Double(creditsLeft) * Self.largeShare ? .largeShare(left: left) : .plenty
@@ -158,12 +189,25 @@ final class WitlyMakeForm {
     // MARK: - What is missing
     
     var canMake: Bool {
-        guard let kind, price != nil, !isStarting, !credits.isUsedUp else { return false }
+        guard let kind, price != nil, !isStarting, !isDone, lostOrder == nil, !isCancelFailed, !credits.isUsedUp else { return false }
         if case .short = balance {
             return false
         }
         guard kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
         return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
+    }
+    
+    /// The card. Nil while there is nothing to say.
+    var notice: Notice? {
+        if isCancelFailed {
+            return .notCancelled
+        }
+        return lostOrder != nil && !isStarting ? .noSignal : problem.map(Notice.problem)
+    }
+    
+    /// It isn't known yet whether it is being made, so the sheet can't just be swiped away.
+    var isUnsettled: Bool {
+        isStarting || lostOrder != nil && !isCancelFailed
     }
     
     /// The one quiet line: what is missing, or that the price changed.
@@ -208,36 +252,124 @@ final class WitlyMakeForm {
         lastKinds = offeredKinds
         isPriceNew = false
         problem = nil
-        isStarting = true
-        defer { isStarting = false }
-        do {
-            let creation = try await store.make(kind: kind.id, prompt: text(of: .prompt),
-                                                lettering: kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil,
-                                                agreedCredits: price.credits,
-                                                origin: .init(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID))
-            guard isCancelled else { return creation }
-            _ = await store.delete(id: creation.id)
-            return nil
-        } catch {
-            await fail(WitlyCreationProblem(error), making: kind)
-            return nil
+        let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
+        preparing = Task { [store, prompt = text(of: .prompt), lettering = kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil] in
+            try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, origin: origin)
         }
+        return await start { await self.order(kind, origin: origin) }
     }
     
-    /// The user gave up. What Make is starting just now is stopped, and then it costs nothing.
-    func cancel() {
+    /// Looks once more for an order without an answer. Its creation, if there is one.
+    func findLostOrder() async -> WitlyCreation? {
+        guard lostOrder != nil, !isStarting else { return nil }
+        return await start { await self.lookForLostOrder() }
+    }
+    
+    /// The user gave up. Nothing more is uploaded or ordered, and what was ordered is stopped, which takes a moment. False if the
+    /// sheet has to stay, to say that it couldn't be.
+    func cancel() async -> Bool {
+        guard !isCancelFailed, !isDone else { return true }
         isCancelled = true
+        preparing?.cancel()
+        guard isOrdered || lostOrder != nil else { return true }
+        isCancelling = true
+        defer { isCancelling = false }
+        if let starting {
+            _ = await starting.value
+        } else {
+            _ = await findLostOrder()
+        }
+        return !isCancelFailed
     }
     
     // MARK: - Private
     
-    /// The shape to ask for. Nil is like the photo.
+    /// The shape to ask for, which is the one on the screen. Nil is like the photo.
     private var aspectRatio: String? {
-        guard let kind else { return nil }
-        if let chosen = content.aspectRatio, kind.shapes.contains(chosen), usedPhotos.isEmpty || !kind.hasShapeOfPhoto {
+        guard let kind, usedPhotos.isEmpty || !kind.hasShapeOfPhoto else { return nil }
+        let offered = { (ratio: String) -> String? in
+            WitlyMakeShape(closestTo: ratio).map(\.rawValue).flatMap { kind.shapes.contains($0) ? $0 : nil }
+        }
+        if let chosen = content.aspectRatio.flatMap(offered) {
             return chosen
         }
-        return usedPhotos.isEmpty ? kind.defaultShape : nil
+        return usedPhotos.isEmpty ? offered(kind.defaultShape) ?? kind.defaultShape : nil
+    }
+    
+    private var creditsTiedUp: Int {
+        store.creations.filter(\.isInProgress).reduce(0) { sum, creation in
+            sum + (store.makeKinds?.first { $0.id == creation.kind }?.price(seconds: creation.seconds) ?? 0)
+        }
+    }
+    
+    private func start(_ work: @escaping () async -> WitlyCreation?) async -> WitlyCreation? {
+        isStarting = true
+        let task = Task { await work() }
+        starting = task
+        let creation = await task.value
+        starting = nil
+        isStarting = false
+        return creation
+    }
+    
+    private func order(_ kind: WitlyMakeKind, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
+        do {
+            guard let order = try await preparing?.value, !isCancelled else { return nil }
+            isOrdered = true
+            defer { isOrdered = false }
+            let known = Set(store.creations.map(\.id))
+            do {
+                return try await finish(store.place(order, origin: origin) { self.isCancelled })
+            } catch where WitlyCreationStore.isAnswerLost(error) {
+                lostOrder = .init(order: order, origin: origin, known: known)
+                return await lookForLostOrder()
+            }
+        } catch {
+            guard !isCancelled else { return nil }
+            await fail(store.problem(of: error, photos: origin.photos), making: kind)
+            return nil
+        }
+    }
+    
+    private func lookForLostOrder() async -> WitlyCreation? {
+        guard let lost = lostOrder else { return nil }
+        var isMissing = false
+        for attempt in 0..<3 {
+            try? await Task.sleep(for: retryDelay * attempt)
+            do {
+                if let found = try await store.find(lost.order, origin: lost.origin, besides: lost.known) {
+                    lostOrder = nil
+                    return await finish(found)
+                }
+            } catch {
+                continue
+            }
+            if isMissing {
+                lostOrder = nil
+                problem = isCancelled ? nil : .failed
+                return nil
+            }
+            // It may still be on its way, so it is looked for twice.
+            isMissing = true
+        }
+        isCancelFailed = isCancelled
+        return nil
+    }
+    
+    /// It is being made. If the user gave up meanwhile it is stopped, and then it costs nothing.
+    private func finish(_ creation: WitlyCreation) async -> WitlyCreation? {
+        guard isCancelled else {
+            isDone = true
+            return creation
+        }
+        for attempt in 0..<3 {
+            try? await Task.sleep(for: retryDelay * attempt)
+            if await store.delete(id: creation.id) {
+                return nil
+            }
+        }
+        isCancelFailed = true
+        return nil
     }
     
     private var missingLine: String? {
@@ -294,6 +426,7 @@ final class WitlyMakeForm {
             isPriceNew = true
         case .outOfCredits:
             await credits.refresh()
+            await store.refresh()
             // Then the price says it.
             if case .short = balance { } else {
                 self.problem = problem

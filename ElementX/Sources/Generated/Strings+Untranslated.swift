@@ -939,6 +939,12 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Out of AI credits
     internal static var screenWitlyCreateSheetNoCreditsTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_credits_title") }
+    /// No signal
+    internal static var screenWitlyCreateSheetNoSignal: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_signal") }
+    /// It may still be made and use AI credits. Look in Your creations.
+    internal static var screenWitlyCreateSheetNotCancelledMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_message") }
+    /// Couldn’t cancel
+    internal static var screenWitlyCreateSheetNotCancelledTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_title") }
     /// Only you see the result.
     internal static var screenWitlyCreateSheetOnlyYou: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_only_you") }
     /// Photos and shape
@@ -993,6 +999,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetTryIdea: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_try_idea") }
     /// Switches to video · See the price before making it
     internal static var screenWitlyCreateSheetTryVideo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_try_video") }
+    /// Pictures and videos can’t be made at the moment. Try again later.
+    internal static var screenWitlyCreateSheetUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_unavailable_message") }
     /// Who gets my photos?
     internal static var screenWitlyCreateSheetWho: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_who") }
     /// Your words go to the provider.
