@@ -31,20 +31,21 @@ final class WitlyFieldNamesUITests: XCTestCase {
     }
     
     func testDeleteAccount() {
-        assertFields(["Password"], on: "deleteAccountPassword")
+        assertFields(["Password"], on: "deleteAccountPassword", isSecure: true)
         assertFields(["Type DELETE"], on: "deleteAccountConfirm")
     }
     
     // MARK: - Helpers
     
-    private func assertFields(_ names: [String], on screen: String) {
+    private func assertFields(_ names: [String], on screen: String, isSecure: Bool = false) {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
         app.launch()
         
         for name in names {
-            // One that wraps can count as either kind.
-            let fields = [app.textFields, app.textViews, app.secureTextFields].map { $0[name].firstMatch }
+            // One that wraps can count as either kind. A secure one has to stay secure.
+            let kinds = isSecure ? [app.secureTextFields] : [app.textFields, app.textViews]
+            let fields = kinds.map { $0[name].firstMatch }
             XCTAssertTrue(fields.contains { $0.waitForExistence(timeout: 5) }, "No field called \(name) on \(screen).")
         }
     }
