@@ -11,12 +11,19 @@ struct WitlyAppearanceScreenCoordinatorParameters {
 
 final class WitlyAppearanceScreenCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyAppearanceScreenViewModel
+    /// The page that takes this one's place once it is switched on.
+    private let look: WitlyLookScreenCoordinator?
     
     init(parameters: WitlyAppearanceScreenCoordinatorParameters) {
         viewModel = WitlyAppearanceScreenViewModel(appSettings: parameters.appSettings)
+        look = WitlyRedesign.showsLook ? .init(parameters: .init(appSettings: parameters.appSettings)) : nil
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyAppearanceScreen(context: viewModel.context))
+        if let look {
+            look.toPresentable()
+        } else {
+            AnyView(WitlyAppearanceScreen(context: viewModel.context))
+        }
     }
 }
