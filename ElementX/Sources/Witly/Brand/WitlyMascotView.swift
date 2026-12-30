@@ -103,7 +103,7 @@ private struct WitlyMovingMascot: View {
     
     var body: some View {
         // The movements are slow and small, so half of the usual rate is smooth enough and saves power.
-        TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+        SwiftUI.TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
             Canvas { drawing(max(0, timeline.date.timeIntervalSince(start))).draw(in: $0, size: $1) }
         }
     }
