@@ -20,10 +20,13 @@ nonisolated enum WitlyIdentityReset {
     }
 }
 
-/// What `WitlyMissingIdentityRepair` found and did.
+/// What the page "Confirm your digital identity" found and did by itself.
 nonisolated enum WitlyMissingIdentity {
     /// The account has an identity, or that isn't clear, or making one failed.
     case notMissing
+    /// It has the one that this phone made, and now the device is signed (`WitlyFirstDeviceRecovery.finishSignUp()`).
+    /// The SDK reports it as confirmed soon after.
+    case signedDevice
     /// The SDK reports the device as confirmed soon after.
     case replaced
     /// There is none, but a message backup or recovery would go that this phone can't open. Only the user can decide that.
@@ -38,12 +41,17 @@ extension WitlyMissingIdentity {
     @MainActor
     static func replace(for clientProxy: ClientProxyProtocol) async -> WitlyMissingIdentity {
         guard let clientProxy = clientProxy as? ClientProxy, let recovery = clientProxy.witlyFirstDeviceRecovery,
-              let controller = clientProxy.secureBackupController as? SecureBackupController,
-              await recovery.missingIdentity.isIdentityMissing() else { return .notMissing }
+              let controller = clientProxy.secureBackupController as? SecureBackupController else { return .notMissing }
+        let isMissing = await recovery.missingIdentity.isIdentityMissing()
+        guard isMissing || recovery.isUnfinished else { return .notMissing }
         var outcome = WitlyMissingIdentity.notMissing
         _ = await controller.witlySetUpRecovery {
-            outcome = await recovery.missingIdentity.run()
-            return outcome == .replaced
+            if isMissing {
+                outcome = await recovery.missingIdentity.run()
+            } else if await recovery.finishSignUp() {
+                outcome = .signedDevice
+            }
+            return outcome != .notMissing
         }
         return outcome
     }

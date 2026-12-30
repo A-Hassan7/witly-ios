@@ -128,11 +128,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         state.availableActions = availableActions
     }
     
-    /// WITLY SEAM (identity-reset): when it made a new identity, the page goes on loading until the flow moves on by itself.
+    /// WITLY SEAM (identity-reset): when it repaired the sign-up, the page goes on loading until the flow moves on by itself.
     private func witlyLookForIdentity() async {
         let outcome = await witlyReplaceMissingIdentity()
         state.witlyOffersReset = WitlyIdentityReset.isOffered || outcome == .needsReset
-        if outcome == .replaced {
+        if outcome == .replaced || outcome == .signedDevice {
             try? await Task.sleep(for: witlyReplacedTimeout)
         }
     }

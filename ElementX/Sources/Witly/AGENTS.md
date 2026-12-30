@@ -344,6 +344,11 @@ when it opens and with every "Try again", and the first device's recovery set-up
 would go that this phone can't open, the page offers "Can't confirm?" after all. The homeserver is asked again when that
 is tapped, and once more right before the reset. With recovery set up the page offers the recovery key instead and doesn't look.
 
+**If the account has this phone's identity and only the signature of the device is missing**, the page finishes the sign-up
+at the same moments (`WitlyFirstDeviceRecovery.finishSignUp()`): it sets recovery up and opens it once with the same code,
+which signs the device. Nothing is reset or deleted. A phone that was already removed has lost the keys for that and still needs the
+real reset with the one-time pass.
+
 Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
 between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as
 long as a session lives: verified, but recovery incomplete.

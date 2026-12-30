@@ -1,6 +1,6 @@
 # Witly first-device recovery
 
-Witly attempts encrypted backup and recovery setup only on the device that owns the AGChat first-install claim and is genuinely verified by Matrix. Signing in does not grant trust. The backend never receives the recovery passphrase.
+Witly attempts encrypted backup and recovery setup only on the device that owns the AGChat first-install claim and is genuinely verified by Matrix. The one exception is a sign-up that was cut off before this device was signed ("An identity that hasn't signed this phone"). Signing in does not grant trust. The backend never receives the recovery passphrase.
 
 ## Initial setup and interruption
 
@@ -73,16 +73,40 @@ The homeserver only shows the newest version of the backup. An older one by anot
 | All of that | A new identity, and the set-up goes on |
 | No identity, and a backup that this phone can't open | No new identity by itself. The page offers "Can't confirm?", as only the user can decide that |
 | No identity, but a default key | Nothing by itself. The page offers to enter the recovery key and doesn't look for the identity, so it doesn't offer "Can't confirm?" either |
-| An identity, or no clear answer | Nothing, and the reset stays closed |
+| An identity that this phone made and that hasn't signed it | The next section |
+| Any other identity, or no clear answer | Nothing, and the reset stays closed |
 
 The page only looks if it has no other way to offer: no other device and no recovery to confirm with. When "Can't confirm?" is tapped it looks again, and the reset itself asks once more after "Yes, reset now", right before it starts. If the account has an identity by then, or the answer isn't clear, nothing is reset: Element's short message for an unknown error shows, and the user is back on the page.
 
 A few cases stay open:
 
-- If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that the phone may not be confirmed with. The same can happen at any sign-up.
+- If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that hasn't signed the phone. On the first device the next section finishes that.
 - Another phone can still upload an identity, or make a backup, in the moment between the last question and the reset. With an identity the homeserver wants a password, and the app leaves it at that, but the backup is gone by then.
 - **Another phone's backup shows up and this phone's own is deleted by then.** This phone has no backup until the user confirms it or taps "Can't confirm?". The SDK counts its keys as not backed up, so a log-out warns.
 - **The app was closed or offline in the very moment of the deletion, another phone's backup lies under it, and that phone has made an identity before the next start.** Only then the SDK goes on believing in the deleted backup, until it has a new key to upload or the phone is confirmed. The app doesn't correct that: the call would also empty the recovery that the other phone may have set up.
+
+### An identity that hasn't signed this phone
+
+The SDK uploads the identity first and this device's signature after the answer. If only that answer is lost, the account has an identity, and the SDK never sends the signature. The user is stuck on "Confirm your digital identity", with nothing to confirm with. A reset doesn't help: it deletes the message backup and then ends at a password that nobody has.
+
+But the phone still has the private keys of exactly this identity. The SDK has no call that only sends the signature. Opening recovery does it, though: `recover()` reads the identity's keys from there and signs the device with them. So `WitlyFirstDeviceRecovery.finishSignUp()` does the set-up of the first device early, and opens the new recovery once with the same code. The page calls it when it opens and with every "Try again". Nothing is reset or deleted. It only runs on the first device with an unfinished set-up, and if
+
+- the SDK says that the identity is confirmed. For the own one that is only so if the phone has the private master key that belongs to it;
+- the homeserver has an identity with the same master key;
+- it lists this device, and the identity's signature is not among the device's;
+- it has no default key.
+
+An error or an unclear answer to any of these means that nothing happens. The other rules of the set-up stay as they are, also the backup that has to be signed by this device and this identity. Only "the device is confirmed" doesn't count here. The four checks take its place, as it means the same: the identity is this phone's own. Everywhere else the set-up still waits for a confirmed device.
+
+If it stops half way:
+
+| Cut off | Then |
+|---|---|
+| Before the homeserver has a default key | The next "Try again" or start goes on with the same staged passphrase |
+| After that, before the signature | The account has recovery now. The page finds the staged passphrase by itself, as with any saved code, and that signs the device. The set-up then saves the code |
+| After the signature | The device is confirmed, and the set-up goes on as after any restart |
+
+**A phone that was already removed can't be helped this way.** After "Remove this device" the private keys are gone, and for the app the account looks like that of somebody who lost everything. It still needs the real reset with the one-time pass from Witly's server, which the app doesn't have yet.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 

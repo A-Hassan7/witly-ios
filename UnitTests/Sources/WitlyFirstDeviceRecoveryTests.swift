@@ -435,6 +435,149 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(server.resetCalls == (outcome == .replaced ? 1 : 0))
     }
     
+    // MARK: An identity whose signature of this device never reached the homeserver
+    
+    @Test(arguments: [BackupState.enabled, .unknown])
+    func aSignUpThatWasCutOffIsFinished(backup: BackupState) async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.backup = backup }
+        #expect(await recovery().finishSignUp())
+        server.state.withLock {
+            #expect($0.isDeviceSigned)
+            #expect($0.backup == .enabled)
+            #expect($0.letGoCalls == 0)
+        }
+        #expect(server.enableCalls == 1)
+        #expect(server.recoverCalls == 1)
+        #expect(server.resetCalls == 0)
+        #expect(server.deleteCalls == 0)
+        #expect(try savedCode() == server.passphrase)
+        #expect(!recovery().isUnfinished)
+        
+        #expect(await !recovery().finishSignUp(), "Nothing is left to do.")
+        #expect(server.enableCalls == 1)
+    }
+    
+    /// Only `finishSignUp()` may do it, after its checks.
+    @Test
+    func theUsualSetUpStillWaitsForAConfirmedDevice() async {
+        await signUpWithoutASignature()
+        let setup = openApp()
+        #expect(await !recovery().attempt())
+        #expect(await !recovery().attempt(isFirstDevice: true))
+        #expect(server.enableCalls == 0)
+        #expect(server.recoverCalls == 0)
+        #expect(recovery().isUnfinished)
+        withExtendedLifetime(setup) { }
+    }
+    
+    enum NoFinish: CaseIterable {
+        case laterDevice, keysNotOnThisPhone, identityOfAnotherPhone, noIdentity, identityUnclear, signatureThere, signaturesUnclear, deviceNotListed
+        case confirmed, defaultKeyThere, defaultKeyUnclear, recoveryUnclear, offline
+        case backupMadeElsewhere, backupUnclear, backupWithoutTheIdentity
+    }
+    
+    @Test(arguments: NoFinish.allCases)
+    func anUnclearOrOtherSignUpIsLeftAlone(why: NoFinish) async throws {
+        await signUpWithoutASignature(isFirstInstall: why != .laterDevice)
+        server.state.withLock {
+            $0.holdsIdentity = why != .keysNotOnThisPhone
+            $0.masterKey = why == .identityOfAnotherPhone ? "made-elsewhere" : "mine"
+            $0.isIdentityUnclear = why == .identityUnclear
+            $0.isDeviceSigned = why == .signatureThere
+            $0.areSignaturesUnclear = why == .signaturesUnclear
+            $0.isDeviceListed = why != .deviceNotListed
+            $0.isVerified = why == .confirmed
+            $0.remote = why == .defaultKeyThere ? .present : why == .defaultKeyUnclear ? .indeterminate : .absent
+            $0.recovery = why == .recoveryUnclear ? .unknown : .disabled
+            $0.isOffline = why == .offline
+            $0.backupDevice = why == .backupMadeElsewhere ? "SECOND" : "FIRST"
+            $0.isBackupUnclear = why == .backupUnclear
+            $0.isBackupSignedByIdentity = why != .backupWithoutTheIdentity
+            $0.hasIdentity = why != .noIdentity
+        }
+        #expect(await !recovery().finishSignUp())
+        #expect(server.enableCalls == 0)
+        #expect(server.recoverCalls == 0)
+        #expect(server.resetCalls == 0)
+        #expect(server.deleteCalls == 0)
+        #expect(try savedCode() == nil)
+    }
+    
+    /// The homeserver has no default key yet, so the next "Try again" goes on with the same code.
+    @Test
+    func aSignUpThatStopsBeforeRecoveryIsThereGoesOn() async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.isCutOff = true }
+        #expect(await !recovery().finishSignUp())
+        #expect(server.recoverCalls == 0)
+        #expect(try savedCode() == nil)
+        
+        server.state.withLock { $0.isCutOff = false }
+        #expect(await recovery().finishSignUp())
+        #expect(server.state.withLock { $0.isDeviceSigned })
+        #expect(Set(server.triedPassphrases).count == 1)
+        #expect(try savedCode() == server.passphrase)
+    }
+    
+    /// Recovery is there and the device isn't signed. The page then finds the staged code by itself, also after a restart.
+    @Test
+    func aSignUpThatStopsBeforeTheSignatureIsFinishedByTheSavedCode() async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.isRecoverCutOff = true }
+        #expect(await !recovery().finishSignUp())
+        #expect(try savedCode() == nil)
+        #expect(recovery().isUnfinished)
+        
+        server.state.withLock { $0.isRecoverCutOff = false }
+        #expect(await !recovery().finishSignUp(), "Recovery is there now, so another code never takes its place.")
+        #expect(server.enableCalls == 1)
+        
+        let encryption = server.encryption()
+        let savedCode = WitlySavedRecoveryCode(account: recovery().account, recoveryCodes: codes, stagedPassphrases: stores.passphrases) {
+            await (try? encryption.recover(recoveryKey: $0.rawValue)) != nil
+        }
+        #expect(await savedCode.confirmDevice() == .confirmed)
+        server.state.withLock {
+            #expect($0.isDeviceSigned)
+            $0.isVerified = true
+        }
+        #expect(await recovery().goOn())
+        #expect(try self.savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+        #expect(!recovery().isUnfinished)
+    }
+    
+    @Test
+    func aCodeForAnIdentityThatIsReplacedMeanwhileIsNotSaved() async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.isIdentityReplacedMeanwhile = true }
+        #expect(await !recovery().finishSignUp())
+        #expect(server.state.withLock { !$0.isDeviceSigned })
+        #expect(try savedCode() == nil)
+    }
+    
+    /// A backup whose key this phone never got stays, as it only goes on a confirmed device.
+    @Test
+    func aLockedBackupIsNotDeletedToFinishTheSignUp() async {
+        await signUpWithoutASignature()
+        server.state.withLock {
+            $0.backup = .unknown
+            $0.isBackupLocked = true
+        }
+        #expect(await !recovery().finishSignUp())
+        #expect(server.deleteCalls == 0)
+        #expect(server.passphrase == nil)
+    }
+    
+    private func signUpWithoutASignature(isFirstInstall: Bool = true) async {
+        await signUp(isFirstInstall: isFirstInstall)
+        server.state.withLock {
+            $0.isDeviceSigned = false
+            $0.backup = .enabled
+        }
+    }
+    
     // MARK: A repair that ends halfway
     
     /// After its own backup is deleted, or while it is.
@@ -778,6 +921,13 @@ final class WitlyFirstDeviceRecoveryTests {
             var masterKey = "mine"
             var hasIdentity = true
             var isIdentityUnclear = false
+            /// The phone has the private keys of the identity it made.
+            var holdsIdentity = true
+            var isDeviceSigned = true
+            var isDeviceListed = true
+            var areSignaturesUnclear = false
+            var isRecoverCutOff = false
+            var isIdentityReplacedMeanwhile = false
             /// Another phone makes one after the first look.
             var isIdentityThereByNow = false
             var isBackupUnclear = false
@@ -936,8 +1086,11 @@ final class WitlyFirstDeviceRecoveryTests {
                     return (502, "")
                 case "query":
                     let identity = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}"# : ""
+                    let signingKey = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:signing":"signing"}}"# : ""
+                    let signatures = #""ed25519:FIRST":"x""# + ($0.isDeviceSigned ? #","ed25519:signing":"x""# : "")
+                    let device = $0.areSignaturesUnclear ? "{}" : #"{"signatures":{"\#($0.userID)":{\#(signatures)}}}"#
                     $0.hasIdentity = $0.hasIdentity || $0.isIdentityThereByNow
-                    return (200, #"{"device_keys":{"\#($0.userID)":{"FIRST":{}}},"master_keys":{\#(identity)}}"#)
+                    return (200, #"{"device_keys":{"\#($0.userID)":{"\#($0.isDeviceListed ? "FIRST" : "SECOND")":\#(device)}},"master_keys":{\#(identity)},"self_signing_keys":{\#(signingKey)}}"#)
                 case "version" where $0.isShown:
                     return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
@@ -951,6 +1104,7 @@ final class WitlyFirstDeviceRecoveryTests {
             let encryption = EncryptionSDKMock(.init())
             let identity = UserIdentitySDKMock()
             identity.masterKeyReturnValue = "mine"
+            identity.isVerifiedClosure = { self.state.withLock { $0.holdsIdentity } }
             encryption.userIdentityUserIdFallbackToServerReturnValue = identity
             encryption.verificationStateClosure = { self.state.withLock { $0.isVerified ? .verified : .unverified } }
             encryption.recoveryStateClosure = { self.state.withLock { $0.recovery } }
@@ -969,6 +1123,9 @@ final class WitlyFirstDeviceRecoveryTests {
                     $0.passphrase = passphrase
                     $0.remote = .present
                     $0.recovery = .enabled
+                    if $0.isIdentityReplacedMeanwhile {
+                        ($0.masterKey, $0.holdsIdentity) = ("made-elsewhere", false)
+                    }
                 }
                 return "export-key"
             }
@@ -1003,6 +1160,8 @@ final class WitlyFirstDeviceRecoveryTests {
                 try self.state.withLock {
                     $0.recoverCalls += 1
                     guard key == $0.passphrase else { throw WitlyRecoveryCodeStoreError.conflict }
+                    guard !$0.isRecoverCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
+                    $0.isDeviceSigned = $0.isDeviceSigned || $0.holdsIdentity
                 }
             }
             return encryption
