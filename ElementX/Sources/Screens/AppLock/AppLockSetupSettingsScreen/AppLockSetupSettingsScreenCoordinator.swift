@@ -47,6 +47,10 @@ final class AppLockSetupSettingsScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(AppLockSetupSettingsScreen(context: viewModel.context))
+        // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
+        if WitlyRedesign.showsBoard {
+            return AnyView(WitlyLockScreen(context: viewModel.context))
+        }
+        return AnyView(AppLockSetupSettingsScreen(context: viewModel.context))
     }
 }

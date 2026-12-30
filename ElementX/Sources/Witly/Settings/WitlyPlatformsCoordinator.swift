@@ -16,6 +16,7 @@ enum WitlyPlatformsCoordinatorAction {
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
     private let onClose: (() -> Void)?
+    private let userIndicatorController: UserIndicatorControllerProtocol?
     
     var context: WitlyPlatformsViewModelType.Context {
         viewModel.context
@@ -29,8 +30,9 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     }
     
     /// - Parameter onClose: set where the page is a sheet of its own, which then has a close button.
-    init(service: any WitlyPlatformsService, onClose: (() -> Void)? = nil) {
+    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, onClose: (() -> Void)? = nil) {
         self.onClose = onClose
+        self.userIndicatorController = userIndicatorController
         viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
     
@@ -56,25 +58,40 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     
     func toPresentable() -> AnyView {
         let context = viewModel.context
+        let page = WitlyRedesign.showsBoard
+            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, onCheckAgain: { [weak self] in Task { await self?.checkAgain() } },
+                                      onOpen: { context.send(viewAction: .openPage($0)) }))
+            : AnyView(WitlyPlatformsScreen(context: context, onClose: onClose))
         // Reloads on every appearance, so returning from a connect login shows the new status.
-        return AnyView(WitlyPlatformsScreen(context: context, onClose: onClose)
-            .task { context.send(viewAction: .refresh) })
+        return AnyView(page.task { context.send(viewAction: .refresh) })
+    }
+    
+    /// Says that it has checked only if it has: without an answer the rows say so.
+    private func checkAgain() async {
+        await viewModel.refresh(isQuiet: false)
+        guard context.viewState.rows.allSatisfy({ $0.status != .unknown && $0.status != .checking }) else { return }
+        userIndicatorController?.submitIndicator(.init(title: UntranslatedL10n.screenWitlyPlatformsChecked))
     }
 }
 
-/// One connected app's page. It shares the list's view model, so status and removal stay in step.
+/// One app's page. It shares the list's view model, so status and removal stay in step.
 private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
+    private let onReport: (() -> Void)?
     
-    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context) {
+    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?) {
         self.platform = platform
         self.context = context
+        self.onReport = onReport
     }
     
     func toPresentable() -> AnyView {
         let context = context
-        return AnyView(WitlyPlatformDetailScreen(platform: platform, context: context)
+        let page = WitlyRedesign.showsBoard
+            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport))
+            : AnyView(WitlyPlatformDetailScreen(platform: platform, context: context))
+        return AnyView(page
             .task {
                 context.send(viewAction: .refresh)
                 context.send(viewAction: .loadAccounts)
@@ -93,6 +110,11 @@ final class WitlyPlatformsFlowCoordinator {
     private let service: any WitlyPlatformsService
     /// Closes the whole sheet, where there is one.
     private var onClose: (() -> Void)?
+    /// Opens "Report a problem", where the app has that. Only the redesign's page of an app shows it.
+    var onReport: (() -> Void)?
+    /// Shows "Checked just now", which only the redesign has.
+    var userIndicatorController: UserIndicatorControllerProtocol?
+    private weak var detailCoordinator: WitlyPlatformDetailCoordinator?
     private var cancellables = Set<AnyCancellable>()
     
     init(navigationStackCoordinator: NavigationStackCoordinator,
@@ -120,7 +142,7 @@ final class WitlyPlatformsFlowCoordinator {
     // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
@@ -129,12 +151,16 @@ final class WitlyPlatformsFlowCoordinator {
                 case .retrySetup(let platform):
                     self?.presentConnect(platform, mode: .retrySetup)
                 case .showDetail(let platform):
-                    guard let context = coordinator?.context else { return }
-                    self?.navigationStackCoordinator.push(WitlyPlatformDetailCoordinator(platform: platform, context: context)) {
+                    guard let self, let context = coordinator?.context else { return }
+                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: onReport)
+                    self.detailCoordinator = detailCoordinator
+                    navigationStackCoordinator.push(detailCoordinator) {
                         context.send(viewAction: .detailClosed)
                     }
                 case .closeDetail:
-                    self?.navigationStackCoordinator.pop()
+                    // Never what lies on top of it, such as a report that the user is writing.
+                    guard let self, let detailCoordinator, navigationStackCoordinator.stackCoordinators.last === detailCoordinator else { return }
+                    navigationStackCoordinator.pop()
                 }
             }
             .store(in: &cancellables)

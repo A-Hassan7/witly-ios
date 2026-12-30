@@ -108,13 +108,3 @@ extension RoomNotificationSettingsScreenViewState {
         return settings.isDefault ? .usual : .own(settings.mode)
     }
 }
-
-extension RoomNotificationModeProxy {
-    var witlyName: String {
-        switch self {
-        case .allMessages: UntranslatedL10n.screenWitlyChatAlertsAll
-        case .mentionsAndKeywordsOnly: UntranslatedL10n.screenWitlyChatAlertsMentions
-        case .mute: UntranslatedL10n.screenWitlyChatAlertsMuted
-        }
-    }
-}

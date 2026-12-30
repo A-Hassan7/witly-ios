@@ -69,9 +69,6 @@
 "screen_witly_chat_alerts_heading" = "Tell me about";
 "screen_witly_chat_alerts_usual" = "Use the usual rule";
 "screen_witly_chat_alerts_usual_mode" = "Use the usual rule · %1$@";
-"screen_witly_chat_alerts_all" = "All messages";
-"screen_witly_chat_alerts_mentions" = "Mentions and replies";
-"screen_witly_chat_alerts_muted" = "Muted";
 "screen_witly_chat_alerts_mute" = "Mute in Witly";
 "screen_witly_chat_alerts_settings" = "All notification settings";
 "screen_witly_chat_alerts_muted_notice" = "Muted in Witly";
