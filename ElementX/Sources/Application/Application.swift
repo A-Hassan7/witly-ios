@@ -35,6 +35,7 @@ struct Application: App {
     var body: some Scene {
         WindowGroup(id: SceneDelegate.mainSceneID) {
             appCoordinator.toPresentable()
+                .witlyLook() // WITLY SEAM (look)
                 .statusBarHidden(shouldHideStatusBar)
                 .overlay(alignment: .top) {
                     if #available(iOS 26, *), ProcessInfo.processInfo.isiOSAppOnMac {
@@ -90,6 +91,7 @@ struct Application: App {
         WindowGroup(for: SecondaryWindowType.self) { $type in
             if let type {
                 appCoordinator.windowManager.windowForType(type)
+                    .witlyLook() // WITLY SEAM (look)
                     .environment(\.openURL, openURLAction(appCoordinator: appCoordinator, windowType: type))
             }
         }
