@@ -475,7 +475,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 ```
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds, `look` the Look page, `mascots` every state of every mascot.
-- `board`, `boardNeeds` (two things need the user), `boardNeedsSheet`, `credits`, `find`, `findResults`, `findNothing`, `rules` and `rulesEmpty` are You.
+- `board`, `boardEnd` (scrolled down, for the largest text), `boardNeeds` (two things need the user), `boardNeedsSheet`, `credits`, `find`, `findResults`, `findNothing`, `rules` and `rulesEmpty` are You.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
 - Ask Witly, Make and What Witly knows are the app's own in `app`, `chat` and `settings`, on `WitlyMadeUp.assistantAnswers`. To open one of them at once, give a subclass of `WitlyMadeUpAppScreen` an `assistantAction`, such as `.showConversation(.inbox)` or `.showKnows(.list)`. Forgetting something and switching Witly off in a chat have no answers yet. Forget even looks as if it worked, because the app takes a 404 for "already gone", so don't take a picture of it before your screen has answers for it.
 - Leave `WitlyMadeUpAppScreen.swift` alone, as several steps build on it: put your screen and its answers, merged with `super.answers`, into a file of your own. **One exception:** if you change the `init` of `WitlyAssistant`, or `WitlyAssistantAction`, repair that file in the same pull request, or no debug build compiles.

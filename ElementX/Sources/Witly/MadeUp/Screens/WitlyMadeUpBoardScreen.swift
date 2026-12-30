@@ -74,6 +74,19 @@ final class WitlyMadeUpCreditsScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// The Board from its end, for pictures with the largest text.
+final class WitlyMadeUpBoardEndScreen: WitlyMadeUpScreen {
+    private let board = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters())
+    
+    override class var name: String {
+        "boardEnd"
+    }
+    
+    override var view: AnyView {
+        AnyView(board.toPresentable().defaultScrollAnchor(.bottom))
+    }
+}
+
 final class WitlyMadeUpFindScreen: WitlyMadeUpScreen {
     override class var name: String {
         "find"
