@@ -71,13 +71,20 @@ struct WitlyKnowsLookTests {
     
     @Test
     func theNewLookFollowsTheChosenColour() {
-        #expect(new.accentText == WitlyAccent.mint.text)
-        #expect(new.tint == WitlyAccent.mint.tint)
+        #expect(Self.resolved(new.accentText) == Self.resolved(WitlyAccent.mint.text))
+        #expect(Self.resolved(new.tint) == Self.resolved(WitlyAccent.mint.tint))
+        #expect(Self.resolved(new.accentText) != Self.resolved(WitlyAccent.coral.text))
+        #expect(Self.resolved(new.tint) != Self.resolved(WitlyAccent.coral.tint))
         #expect(new.fill == WitlyAccent.mint.fill)
         #expect(new.onFill == WitlyAccent.mint.onFill)
         // The topics keep theirs.
         #expect(new.style(of: .happened).color == WitlyTokens.Knows.jade)
         #expect(new.style(of: .happened).tint == WitlyTokens.Knows.jade.opacity(0.15))
+    }
+    
+    /// In light and in dark. Two colours that differ between those are never equal themselves, even with the same values.
+    private static func resolved(_ color: Color) -> [UIColor] {
+        [.light, .dark].map { UIColor(color).resolvedColor(with: UITraitCollection(userInterfaceStyle: $0)) }
     }
     
     #if DEBUG
