@@ -307,6 +307,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             }
         case .declineInvite(let roomIdentifier):
             Task { await showDeclineInviteConfirmationAlert(roomID: roomIdentifier) }
+        case .witlyDeclineInviteAtOnce(let roomIdentifier): // WITLY SEAM (requests): its sheet has asked already
+            Task { await declineInvite(roomID: roomIdentifier) }
         }
     }
     
@@ -544,8 +546,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     }
     
     private func showDeclineInviteConfirmationAlert(roomID: String) async {
-        guard let room = state.rooms.first(where: { $0.id == roomID })
-            ?? userSession.clientProxy.staticRoomSummaryProvider.witlyRoom(roomID) else { // WITLY SEAM (requests): a filter can keep it from the list
+        guard let room = state.rooms.first(where: { $0.id == roomID }) else {
             displayError()
             return
         }

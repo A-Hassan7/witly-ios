@@ -197,10 +197,29 @@ extension WitlyRequests {
     }
 }
 
-extension StaticRoomSummaryProviderProtocol {
-    /// For the provider with all chats, `staticRoomSummaryProvider`.
-    func witlyRoom(_ id: String) -> HomeScreenRoom? {
-        roomListPublisher.value.first { $0.id == id }.map { HomeScreenRoom(summary: $0) }
+/// The words for an invitation. One to a chat between two people is about the person, not about a group.
+struct WitlyInvitation {
+    let room: HomeScreenRoom
+    
+    var name: String {
+        room.isDirect ? room.inviter?.displayName ?? room.name : room.name
+    }
+    
+    /// Nil if the inviter has no name. Their ID isn't shown instead.
+    var message: String? {
+        room.isDirect ? UntranslatedL10n.screenWitlyRequestsInvitedYouToChat : room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsInvitedYou)
+    }
+    
+    var question: String {
+        room.isDirect ? UntranslatedL10n.screenWitlyRequestsChatTitle(name) : UntranslatedL10n.screenWitlyRequestsJoinTitle(name)
+    }
+    
+    var inviter: String? {
+        room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsJoinMessage)
+    }
+    
+    static func heading(count: Int) -> String {
+        count == 1 ? UntranslatedL10n.screenWitlyRequestsInvitation : UntranslatedL10n.screenWitlyRequestsInvitations
     }
 }
 

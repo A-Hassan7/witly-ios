@@ -1196,6 +1196,7 @@
 		9FC79DA30AE0E1502DAEBD51 /* StartChatFlowCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477A8C656B7B26E99C35927F /* StartChatFlowCoordinator.swift */; };
 		A009BDFB0A6816D4C392ADCB /* SettingsScreenViewModelProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AF715D4FD4710EBB637D661 /* SettingsScreenViewModelProtocol.swift */; };
 		A021827B528F1EDC9101CA58 /* AppCoordinatorProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = FBC776F301D374A3298C69DA /* AppCoordinatorProtocol.swift */; };
+		A032F0ED9C24481B9C88F117 /* UntranslatedInbox.stringsdict in Resources */ = {isa = PBXBuildFile; fileRef = 659E741311938FB23787CA8B /* UntranslatedInbox.stringsdict */; };
 		A0601810597769B81C2358AF /* EncryptionResetPasswordScreenViewModelProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2B5274C1D3D2999D643786 /* EncryptionResetPasswordScreenViewModelProtocol.swift */; };
 		A0646F23876D6326AD27FF52 /* LiveLocationSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA2FEFA393FC7D2870263012 /* LiveLocationSession.swift */; };
 		A07178337F3C0B208B5A77A8 /* NotificationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB6ED50FE104992419310EEB /* NotificationHandler.swift */; };
@@ -3211,6 +3212,7 @@
 		A54AAF72E821B4084B7E4298 /* PinnedEventsTimelineFlowCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedEventsTimelineFlowCoordinator.swift; sourceTree = "<group>"; };
 		A566F8F2C27B99E1FB80C69B /* JoinRule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JoinRule.swift; sourceTree = "<group>"; };
 		A5C45578F406698388B97C07 /* AuthenticationClassicAppAccountView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthenticationClassicAppAccountView.swift; sourceTree = "<group>"; };
+		A5D6F5BA32545127D4AF44C0 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.stringsdict; name = en; path = en.lproj/UntranslatedInbox.stringsdict; sourceTree = "<group>"; };
 		A5DA892E8643240C7BC41900 /* RoomListActivityVisibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomListActivityVisibility.swift; sourceTree = "<group>"; };
 		A6B19D10B102956066AF117B /* PollOptionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PollOptionView.swift; sourceTree = "<group>"; };
 		A6B891A6DA826E2461DBB40F /* PHGPostHogConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PHGPostHogConfiguration.swift; sourceTree = "<group>"; };
@@ -7119,6 +7121,7 @@
 				264927D6BC88405CB3B8E6A4 /* UntranslatedAsk.stringsdict */,
 				FA83C89D4A94062A136963BC /* UntranslatedChat.strings */,
 				B492316A83008843511890CC /* UntranslatedInbox.strings */,
+				659E741311938FB23787CA8B /* UntranslatedInbox.stringsdict */,
 				54466745CD7EDA2EA71D36CD /* UntranslatedKnows.strings */,
 				5B7B081A303ECC1094720F39 /* UntranslatedMake.strings */,
 				A14B9CF28BF106E06BCAF35B /* UntranslatedOnboarding.strings */,
@@ -9058,6 +9061,7 @@
 				090C4972F361ADDBA09DED91 /* UntranslatedAsk.stringsdict in Resources */,
 				5B73A88A5B705CE19EA31CB5 /* UntranslatedChat.strings in Resources */,
 				2BCAAC47084E86D33D9C0148 /* UntranslatedInbox.strings in Resources */,
+				A032F0ED9C24481B9C88F117 /* UntranslatedInbox.stringsdict in Resources */,
 				B0E0218EDF7B6CF9EAE424F5 /* UntranslatedKnows.strings in Resources */,
 				B4616BEC63D4A9F2C0DC1135 /* UntranslatedMake.strings in Resources */,
 				DD79F869E5CAD2E9AEC6E634 /* UntranslatedOnboarding.strings in Resources */,
@@ -11292,6 +11296,14 @@
 				660E1C08FA35470A0845B996 /* en */,
 			);
 			name = UntranslatedMake.strings;
+			sourceTree = "<group>";
+		};
+		659E741311938FB23787CA8B /* UntranslatedInbox.stringsdict */ = {
+			isa = PBXVariantGroup;
+			children = (
+				A5D6F5BA32545127D4AF44C0 /* en */,
+			);
+			name = UntranslatedInbox.stringsdict;
 			sourceTree = "<group>";
 		};
 		7109E709A7738E6BCC4553E6 /* Localizable.strings */ = {

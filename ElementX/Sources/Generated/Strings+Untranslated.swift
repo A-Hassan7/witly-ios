@@ -331,6 +331,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxNoMatchTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_title") }
     /// New messages are only in chats that don’t notify you.
     internal static var screenWitlyInboxOnlyQuietMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_quiet_message") }
+    /// Plural format key: "%#@COUNT@"
+    internal static func screenWitlyInboxOnlyRequestsMessage(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_message", p1)
+    }
+    /// No unread chats
+    internal static var screenWitlyInboxOnlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_title") }
     /// Open Connected apps
     internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_open_connected_apps") }
     /// %1$@ is reconnecting…
@@ -355,6 +361,10 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Answer this request?
     internal static var screenWitlyRequestsAnswerTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer_title") }
+    /// Chat with %1$@?
+    internal static func screenWitlyRequestsChatTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_chat_title", String(describing: p1))
+    }
     /// Decline and block in Witly
     internal static var screenWitlyRequestsDeclineAndBlock: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_decline_and_block") }
     /// New requests appear here.
@@ -367,10 +377,14 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Invitation
     internal static var screenWitlyRequestsInvitation: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invitation") }
+    /// Invitations
+    internal static var screenWitlyRequestsInvitations: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invitations") }
     /// %1$@ invited you
     internal static func screenWitlyRequestsInvitedYou(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invited_you", String(describing: p1))
     }
+    /// Invited you to chat
+    internal static var screenWitlyRequestsInvitedYouToChat: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invited_you_to_chat") }
     /// Invitation from %1$@.
     internal static func screenWitlyRequestsJoinMessage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_join_message", String(describing: p1))

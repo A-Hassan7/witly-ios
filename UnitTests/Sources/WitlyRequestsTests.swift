@@ -178,30 +178,59 @@ struct WitlyRequestsTests {
         
         let unread = WitlyInboxSelection(filters: [.unreads])
         for news in [WitlyInboxNews.none, .onlyQuiet] {
-            #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: news, hasRequests: true) == .nothingHere)
+            #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: news, requests: 3) == .onlyRequests(3))
         }
-        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .notifying, hasRequests: true) == nil)
-        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .unknown, hasRequests: true) == nil)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .notifying, requests: 3) == nil)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .unknown, requests: 3) == nil)
+        // They aren't what the other filters are about.
+        #expect(WitlyInboxNoMatch.reason(.init(filters: [.favourites]), isAnswered: true, indexStatus: .ready, news: .none, requests: 3) == .nothingHere)
+        
+        #expect(WitlyInboxNoMatch.onlyRequests(1).title == "No unread chats")
+        #expect(WitlyInboxNoMatch.onlyRequests(1).message == "1 request to answer")
+        #expect(WitlyInboxNoMatch.onlyRequests(3).message == "3 requests to answer")
     }
     
-    /// Element's question, with today's words, for an invitation that a filter keeps from the list.
+    // MARK: - Declining
+    
     @Test
-    func decliningAsksAlsoWhenAFilterHidesTheInvitation() async throws {
-        let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(WitlyMadeUp.chats.map(\.summary))
-        clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(WitlyMadeUp.waiting)
-        let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                            selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
-                                            appSettings: .volatile(),
-                                            analyticsService: AnalyticsServiceMock(.init()),
-                                            bugReportService: BugReportServiceMock(.init()),
-                                            notificationManager: NotificationManagerMock(),
-                                            userIndicatorController: UserIndicatorControllerMock())
-        let asked = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
-        viewModel.context.send(viewAction: .declineInvite(roomIdentifier: "!invitation-parkrun:example.com"))
-        try await asked.fulfill()
-        #expect(viewModel.context.alertInfo?.title == L10n.screenInvitesDeclineChatTitle)
-        #expect(viewModel.context.alertInfo?.secondaryButton?.title == L10n.actionDeclineAndBlock)
+    func thePageDeclinesAtOnceAlsoWhenAFilterHidesTheInvitation() async throws {
+        let (viewModel, clientProxy) = makeViewModel()
+        let id = "!invitation-parkrun:example.com"
+        let room = InvitedRoomProxyMock(.init())
+        room.rejectInvitationReturnValue = .success(())
+        clientProxy.roomForIdentifierClosure = { $0 == id ? .invited(room) : nil }
+        
+        viewModel.context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: id))
+        try await wait { room.rejectInvitationCalled }
+        #expect(room.rejectInvitationCallsCount == 1)
+        #expect(viewModel.context.alertInfo == nil)
+        // Nobody is blocked by it.
+        #expect(!clientProxy.ignoreUserCalled)
+    }
+    
+    @Test
+    func aFailedDeclineIsSaid() async throws {
+        let (viewModel, clientProxy) = makeViewModel()
+        let room = InvitedRoomProxyMock(.init())
+        room.rejectInvitationReturnValue = .failure(.sdkError(URLError(.timedOut)))
+        clientProxy.roomForIdentifierClosure = { _ in .invited(room) }
+        
+        viewModel.context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: "!invitation-parkrun:example.com"))
+        try await wait { viewModel.context.alertInfo != nil }
+    }
+    
+    // MARK: - Words
+    
+    @Test
+    func anInvitationToAChatIsAboutThePerson() {
+        let group = WitlyInvitation(room: .init(summary: WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.nina)))
+        #expect([group.name, group.message, group.question, group.inviter] == ["Park run", "Nina invited you", "Join Park run?", "Invitation from Nina."])
+        
+        let chat = WitlyInvitation(room: .init(summary: WitlyMadeUp.invitation(to: "Empty room", from: WitlyMadeUp.nina, isDirect: true)))
+        #expect([chat.name, chat.message, chat.question, chat.inviter] == ["Nina", "Invited you to chat", "Chat with Nina?", "Invitation from Nina."])
+        
+        #expect(WitlyInvitation.heading(count: 1) == "Invitation")
+        #expect(WitlyInvitation.heading(count: 2) == "Invitations")
     }
     
     @Test
@@ -209,19 +238,36 @@ struct WitlyRequestsTests {
         #expect(UntranslatedL10n.screenWitlyRequestsTitleCount(3) == "Requests · 3")
         #expect(UntranslatedL10n.screenWitlyRequestsFootnote("Instagram") == "Replying accepts the request on Instagram.")
         #expect(UntranslatedL10n.screenWitlyRequestsAnswerMessage("Instagram") == "A reply accepts the request on Instagram.")
-        #expect(UntranslatedL10n.screenWitlyRequestsJoinTitle("Park run") == "Join Park run?")
-        #expect(UntranslatedL10n.screenWitlyRequestsJoinMessage("Nina") == "Invitation from Nina.")
-        #expect(UntranslatedL10n.screenWitlyRequestsInvitedYou("Nina") == "Nina invited you")
     }
     
     // MARK: - Private
     
-    private func expect(_ requests: WitlyRequests, _ isRight: @escaping (WitlyRequests) -> Bool) async throws {
+    private func expect(_ requests: WitlyRequests, _ isRight: (WitlyRequests) -> Bool) async throws {
+        try await wait { isRight(requests) }
+    }
+    
+    private func wait(until isRight: () -> Bool) async throws {
         let deadline = ContinuousClock.now + .seconds(5)
-        while !isRight(requests), ContinuousClock.now < deadline {
+        while !isRight(), ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
-        try #require(isRight(requests))
+        try #require(isRight())
+    }
+    
+    /// With an inbox that doesn't have the invitation in its list.
+    private func makeViewModel() -> (HomeScreenViewModel, ClientProxyMock) {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(WitlyMadeUp.chats.map(\.summary))
+        let notificationManager = NotificationManagerMock()
+        notificationManager.removeDeliveredMessageNotificationsForClosure = { _ in }
+        let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                            selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
+                                            appSettings: .volatile(),
+                                            analyticsService: AnalyticsServiceMock(.init()),
+                                            bugReportService: BugReportServiceMock(.init()),
+                                            notificationManager: notificationManager,
+                                            userIndicatorController: UserIndicatorControllerMock())
+        return (viewModel, clientProxy)
     }
     
     /// Stands in for the homeserver and the bridge, with short delays.

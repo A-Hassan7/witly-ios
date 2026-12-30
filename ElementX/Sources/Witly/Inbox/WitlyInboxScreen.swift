@@ -261,7 +261,7 @@ struct WitlyInboxScreen: View {
                                                                 isAnswered: answeredRequest == request,
                                                                 indexStatus: context.viewState.platformIndexStatus,
                                                                 news: news,
-                                                                hasRequests: requests.count > 0) {
+                                                                requests: requests.count) {
                     WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
                 }
             }

@@ -159,6 +159,8 @@ enum WitlyInboxNoMatch: Equatable {
     case onlyQuiet
     /// No chat is unread that the other filters leave.
     case allReadHere
+    /// No unread chat fits, but requests or invitations wait for an answer.
+    case onlyRequests(Int)
     case nothingHere
     
     /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
@@ -166,14 +168,13 @@ enum WitlyInboxNoMatch: Equatable {
                        isAnswered: Bool,
                        indexStatus: WitlyPlatformIndexSnapshot.Status,
                        news: WitlyInboxNews,
-                       hasRequests: Bool = false) -> WitlyInboxNoMatch? {
+                       requests: Int = 0) -> WitlyInboxNoMatch? {
         guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
         guard selection.filters.contains(.unreads) else { return .nothingHere }
         return switch news {
         case .unknown: nil
         case .notifying where selection == .init(filters: [.unreads]): nil
-        // They wait for the user, so not all is done.
-        case _ where hasRequests: .nothingHere
+        case _ where requests > 0: .onlyRequests(requests)
         case _ where selection != .init(filters: [.unreads]): .allReadHere
         case .none: .allRead
         case .onlyQuiet: .onlyQuiet
@@ -188,17 +189,25 @@ enum WitlyInboxNoMatch: Equatable {
     }
     
     var mascot: WitlyMascotState {
-        self == .nothingHere ? .none : .read
+        switch self {
+        case .allRead, .onlyQuiet, .allReadHere: .read
+        case .onlyRequests, .nothingHere: .none
+        }
     }
     
     var title: String {
-        self == .nothingHere ? UntranslatedL10n.screenWitlyInboxNoMatchTitle : UntranslatedL10n.screenWitlyInboxAllReadTitle
+        switch self {
+        case .allRead, .onlyQuiet, .allReadHere: UntranslatedL10n.screenWitlyInboxAllReadTitle
+        case .onlyRequests: UntranslatedL10n.screenWitlyInboxOnlyRequestsTitle
+        case .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchTitle
+        }
     }
     
     var message: String {
         switch self {
         case .allRead: UntranslatedL10n.screenWitlyInboxAllReadMessage
         case .onlyQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
+        case .onlyRequests(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
         }
     }

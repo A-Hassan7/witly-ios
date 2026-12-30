@@ -37,7 +37,7 @@ final class WitlyRequestsCoordinator: CoordinatorProtocol {
     }
 }
 
-/// Message requests and invitations. What the buttons do is that of Element's `HomeScreenViewModel`, with its questions.
+/// Message requests and invitations. What the buttons do is that of Element's `HomeScreenViewModel`.
 struct WitlyRequestsScreen: View {
     /// What to ask before anything happens.
     enum Question: Identifiable {
@@ -109,8 +109,9 @@ struct WitlyRequestsScreen: View {
                 }
             }
             if !requests.invitations.isEmpty {
-                WitlyRequestsGroup(heading: UntranslatedL10n.screenWitlyRequestsInvitation, rooms: requests.invitations) { room in
-                    WitlyRequestRow(name: room.name, message: room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsInvitedYou),
+                WitlyRequestsGroup(heading: WitlyInvitation.heading(count: requests.invitations.count), rooms: requests.invitations) { room in
+                    let invitation = WitlyInvitation(room: room)
+                    WitlyRequestRow(name: invitation.name, message: invitation.message,
                                     avatar: room.witlyInvitationAvatar(isHidden: context.viewState.hideInviteAvatars),
                                     button: UntranslatedL10n.screenWitlyRequestsReview, mediaProvider: context.mediaProvider) { question = .join(room) }
                 }
@@ -150,14 +151,14 @@ struct WitlyRequestsScreen: View {
     }
     
     private func joinSheet(_ room: HomeScreenRoom) -> some View {
-        WitlyQuestionSheet(title: UntranslatedL10n.screenWitlyRequestsJoinTitle(room.name),
-                           message: room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsJoinMessage)) {
+        let invitation = WitlyInvitation(room: room)
+        return WitlyQuestionSheet(title: invitation.question, message: invitation.inviter) {
             WitlyMainButton(title: L10n.actionAccept) {
                 choose { context.send(viewAction: .acceptInvite(roomIdentifier: room.id)) }
             }
             .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.accept)
             WitlyTextButton(title: L10n.actionDecline) {
-                choose { context.send(viewAction: .declineInvite(roomIdentifier: room.id)) }
+                choose { context.send(viewAction: .witlyDeclineInviteAtOnce(roomIdentifier: room.id)) }
             }
             .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.decline)
             // As in Element's own question: only where the homeserver takes reports, as they are on that page too.

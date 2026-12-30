@@ -58,6 +58,28 @@ final class WitlyMadeUpRequestsJoinScreen: WitlyMadeUpRequestsScreen {
     }
 }
 
+/// Two invitations, one of them to a chat between two people.
+class WitlyMadeUpRequestsInvitationsScreen: WitlyMadeUpRequestsScreen {
+    override class var name: String {
+        "requests_invitations"
+    }
+    
+    override var waiting: [RoomSummary] {
+        super.waiting + [WitlyMadeUp.invitation(to: "Nina", from: WitlyMadeUp.nina, isDirect: true)]
+    }
+}
+
+/// "Chat with Nina?"
+final class WitlyMadeUpRequestsChatScreen: WitlyMadeUpRequestsInvitationsScreen {
+    override class var name: String {
+        "requests_chat"
+    }
+    
+    override var question: WitlyRequestsScreen.Question? {
+        .join(HomeScreenRoom(summary: waiting[3]))
+    }
+}
+
 private struct WitlyMadeUpRequestsView: View {
     @State private var viewModel: HomeScreenViewModel
     private let requests: WitlyRequests

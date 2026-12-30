@@ -87,7 +87,7 @@ final class WitlyMadeUpInboxFavouritesScreen: WitlyMadeUpInboxScreen {
     }
 }
 
-final class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
+class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_all_read"
     }
@@ -120,6 +120,17 @@ final class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
 final class WitlyMadeUpInboxRequestsScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_requests"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
+    }
+}
+
+/// Unread on, every chat read, and three that wait.
+final class WitlyMadeUpInboxOnlyRequestsScreen: WitlyMadeUpInboxAllReadScreen {
+    override class var name: String {
+        "inbox_only_requests"
     }
     
     override var waiting: [RoomSummary] {
