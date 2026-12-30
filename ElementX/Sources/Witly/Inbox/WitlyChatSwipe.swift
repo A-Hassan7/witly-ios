@@ -16,6 +16,8 @@ final class WitlyChatSwipe {
     /// A finger that went less far didn't mean it.
     static let enough: CGFloat = 38
     private static let readWidth: CGFloat = 77
+    /// How long a finger rests on a chat for its menu.
+    static let holdTime: Duration = .milliseconds(480)
     
     private(set) var roomID: String?
     /// How much of the row's end the buttons take.
@@ -29,6 +31,17 @@ final class WitlyChatSwipe {
     @ObservationIgnored private var wasOpen = false
     @ObservationIgnored private var isEnough = false
     @ObservationIgnored private var touchedRoomID: String?
+    @ObservationIgnored private(set) var isHolding = false
+    /// The menu of a held chat is over the list, so no finger can mean a chat.
+    @ObservationIgnored var isMenuShown = false {
+        didSet {
+            if !isMenuShown, isHolding {
+                // The row may never have been told that the finger lifted under the menu.
+                touchedRoomID = nil
+                isHolding = false
+            }
+        }
+    }
     
     func isOpen(_ roomID: String) -> Bool {
         self.roomID == roomID && buttons > 0
@@ -40,6 +53,8 @@ final class WitlyChatSwipe {
     }
     
     func began(_ roomID: String) {
+        // The finger that held a chat may still move.
+        guard !isHolding, !isMenuShown else { return }
         wasOpen = isOpen(roomID)
         if !wasOpen {
             close()
@@ -102,10 +117,15 @@ final class WitlyChatSwipe {
         read = Self.readWidth
     }
     
-    func held(_ roomID: String) {
+    /// - Returns: whether the menu opens. Not under a finger that swipes.
+    @discardableResult
+    func held(_ roomID: String) -> Bool {
+        guard touchedRoomID == nil, !isMenuShown else { return false }
         close()
         touchedRoomID = roomID
+        isHolding = true
         ticks += 1
+        return true
     }
     
     /// The finger lifted, which a button may still take for a tap.
@@ -113,6 +133,7 @@ final class WitlyChatSwipe {
         DispatchQueue.main.async { [self] in
             if touchedRoomID == roomID {
                 touchedRoomID = nil
+                isHolding = false
             }
         }
     }
@@ -121,7 +142,7 @@ final class WitlyChatSwipe {
     /// the finger, and opening a chat tells its sender that it was read.
     /// - Returns: whether the tap opens the chat.
     func tapped(_ roomID: String) -> Bool {
-        guard !isTouching(roomID) else { return false }
+        guard !isTouching(roomID), !isMenuShown else { return false }
         let hadButtons = buttons > 0
         close()
         return !hadButtons
@@ -134,6 +155,7 @@ final class WitlyChatSwipe {
         }
         if touchedRoomID == roomID {
             touchedRoomID = nil
+            isHolding = false
         }
     }
     
@@ -163,6 +185,7 @@ struct WitlySwipeableChatRow: View {
     let onHold: () -> Void
     
     @State private var height: CGFloat?
+    @State private var hold: Task<Void, Never>?
     
     private var isActive: Bool {
         swipe.roomID == room.id
@@ -182,33 +205,39 @@ struct WitlySwipeableChatRow: View {
     }
     
     var body: some View {
-        HStack(spacing: 0) {
-            if readWidth > 0 {
-                readHint
-            }
-            WitlyInboxListRow(room: room, context: context, isShort: buttonsWidth > WitlyChatSwipe.buttonsWidth / 2, onTap: tapped)
-                // With less room for the text the row would change its height, and with it the list.
-                .frame(height: isActive ? height : nil)
-                .accessibilityActions {
-                    ForEach(WitlyChatAction.all(for: room, canReport: context.viewState.reportRoomEnabled), id: \.self) { action in
-                        Button(action.title) { onAction(action) }
-                    }
+        WitlyInboxListRow(room: room, context: context, isShort: buttonsWidth > WitlyChatSwipe.buttonsWidth / 2, onPress: pressed, onTap: tapped)
+            // With less room for the text the row would change its height, and with it the list.
+            .frame(height: isActive ? height : nil)
+            .accessibilityActions {
+                ForEach(WitlyChatAction.all(for: room, canReport: context.viewState.reportRoomEnabled), id: \.self) { action in
+                    Button(action.title) { onAction(action) }
                 }
-                .padding(.trailing, -readWidth)
-            if buttonsWidth > 0 {
-                buttons
             }
-        }
-        .clipped()
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
-            if !isActive {
-                height = newHeight
+            .padding(.leading, readWidth)
+            .padding(.trailing, buttonsWidth - readWidth)
+            // Overlays, so that they are always as high as the row.
+            .overlay(alignment: .leading) {
+                if readWidth > 0 {
+                    readHint
+                }
             }
-        }
-        .contentShape(.rect)
-        .gesture(WitlyChatPan(isRightToLeft: layoutDirection == .rightToLeft, onChange: panned))
-        .gesture(WitlyChatHold(onChange: held))
-        .onDisappear { swipe.disappeared(room.id) }
+            .overlay(alignment: .trailing) {
+                if buttonsWidth > 0 {
+                    buttons
+                }
+            }
+            .clipped()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { newHeight in
+                if !isActive {
+                    height = newHeight
+                }
+            }
+            .contentShape(.rect)
+            .gesture(WitlyChatPan(isRightToLeft: layoutDirection == .rightToLeft, onChange: panned))
+            .onDisappear {
+                hold?.cancel()
+                swipe.disappeared(room.id)
+            }
     }
     
     /// What happens once the finger lifts. VoiceOver has it as an action.
@@ -217,7 +246,8 @@ struct WitlySwipeableChatRow: View {
         return CompoundIcon(WitlyChatAction.read(room) == .markAsRead ? \.markAsRead : \.markAsUnread, size: .medium, relativeTo: WitlyTokens.Fonts.body)
             .foregroundStyle(isEnough ? accent.onFill : accent.text)
             .fixedSize()
-            .frame(width: readWidth, height: height)
+            .frame(width: readWidth)
+            .frame(maxHeight: .infinity)
             .background(isEnough ? accent.fill : accent.tint)
             .clipped()
             .accessibilityHidden(true)
@@ -228,7 +258,7 @@ struct WitlySwipeableChatRow: View {
             button(.favourite(room), icon: room.isFavourite ? \.favouriteSolid : \.favourite, color: accent.text, background: accent.tint)
             button(.mute(room), icon: room.badges.isMuteShown ? \.notifications : \.notificationsOff, color: accent.onFill, background: accent.fill)
         }
-        .frame(width: buttonsWidth, height: height)
+        .frame(width: buttonsWidth)
         .clipped()
     }
     
@@ -286,17 +316,18 @@ struct WitlySwipeableChatRow: View {
         }
     }
     
-    private func held(_ recognizer: UILongPressGestureRecognizer) {
-        switch recognizer.state {
-        case .began:
-            swipe.held(room.id)
-            onHold()
-        case .ended, .cancelled, .failed:
+    /// Not a gesture: the button of the row would keep a long press on it from ever being noticed. The press ends by itself
+    /// when the list scrolls or the finger goes elsewhere.
+    private func pressed(_ isPressed: Bool) {
+        hold?.cancel()
+        if isPressed {
+            hold = Task {
+                try? await Task.sleep(for: WitlyChatSwipe.holdTime)
+                guard !Task.isCancelled, swipe.held(room.id) else { return }
+                onHold()
+            }
+        } else if swipe.isHolding {
             swipe.released(room.id)
-        case .possible, .changed:
-            break
-        @unknown default:
-            break
         }
     }
     
@@ -316,7 +347,7 @@ private extension WitlyChatAction {
     }
 }
 
-// MARK: - Recognisers
+// MARK: - Recogniser
 
 /// A finger that goes sideways. One of UIKit's, as a `DragGesture` keeps a list from scrolling from iOS 18.
 private struct WitlyChatPan: UIGestureRecognizerRepresentable {
@@ -368,19 +399,5 @@ extension WitlyChatSwipe {
     /// A thumb that scrolls goes a little sideways too, so when in doubt it scrolls.
     static func isSideways(_ velocity: CGPoint) -> Bool {
         abs(velocity.x) > abs(velocity.y) * 1.5
-    }
-}
-
-private struct WitlyChatHold: UIGestureRecognizerRepresentable {
-    let onChange: (UILongPressGestureRecognizer) -> Void
-    
-    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
-        let recognizer = UILongPressGestureRecognizer()
-        recognizer.minimumPressDuration = 0.48
-        return recognizer
-    }
-    
-    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
-        onChange(recognizer)
     }
 }

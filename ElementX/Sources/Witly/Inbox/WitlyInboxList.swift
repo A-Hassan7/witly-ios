@@ -122,13 +122,15 @@ struct WitlyInboxListRow: View {
     let context: HomeScreenViewModel.Context
     /// Its buttons take the end of the row.
     var isShort = false
+    var onPress: (Bool) -> Void = { _ in }
     /// Returns whether the tap opens the chat.
     var onTap: () -> Bool = { true }
     
     var body: some View {
         switch room.type {
         case .room:
-            WitlyInboxRow(room: room, mediaProvider: context.mediaProvider, isSelected: context.viewState.selectedRoomID == room.id, isShort: isShort) {
+            WitlyInboxRow(room: room, mediaProvider: context.mediaProvider, isSelected: context.viewState.selectedRoomID == room.id, isShort: isShort,
+                          onPress: onPress) {
                 guard onTap() else { return }
                 context.send(viewAction: .selectRoom(roomIdentifier: room.id))
             }
