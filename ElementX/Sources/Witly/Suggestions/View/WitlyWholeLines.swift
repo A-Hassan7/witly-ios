@@ -10,7 +10,8 @@ nonisolated enum WitlyWholeLines {
     /// Of the lines that fit, and of one if none does.
     static func height(in room: CGFloat, line: CGFloat) -> CGFloat {
         guard line > 0, room.isFinite else { return room }
-        return max(1, (room / line).rounded(.down)) * line
+        // SwiftUI rounds heights to pixels, and a line mustn't be lost for that.
+        return max(1, ((room + 0.5) / line).rounded(.down)) * line
     }
     
     /// The place nearest to this one that text can be scrolled to with a whole line at the top.

@@ -9,7 +9,7 @@ import Testing
 
 /// The message field and the idea card never show a line that is cut.
 struct WitlyWholeLinesTests {
-    @Test("As many whole lines as fit, and one if none does", arguments: [(178, 126), (126, 126), (125, 63), (73, 63), (20, 63), (0, 63)] as [(CGFloat, CGFloat)])
+    @Test("As many whole lines as fit, and one if none does", arguments: [(178, 126), (126, 126), (125.67, 126), (125, 63), (73, 63), (20, 63), (0, 63)] as [(CGFloat, CGFloat)])
     func height(room: CGFloat, shown: CGFloat) {
         #expect(WitlyWholeLines.height(in: room, line: 63) == shown)
     }

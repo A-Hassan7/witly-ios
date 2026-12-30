@@ -100,7 +100,8 @@ struct WitlyAddressTextTests {
         window.rootViewController = controller
         window.isHidden = false
         defer { window.isHidden = true }
-        try await waitUntil { textView(in: controller.view)?.frame.width == 235 }
+        // It is only as wide as its widest line.
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 100 } ?? false }
         
         let textView = try #require(textView(in: controller.view))
         let layoutManager = textView.layoutManager
