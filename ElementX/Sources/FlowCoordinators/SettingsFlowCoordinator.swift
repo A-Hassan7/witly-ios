@@ -183,6 +183,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         WitlyBoardCoordinator(parameters: .init(navigationStackCoordinator: navigationStackCoordinator,
                                                 userSession: flowParameters.userSession,
                                                 appLockService: appLockService,
+                                                analytics: flowParameters.analytics,
                                                 assistant: flowParameters.witlyAssistant,
                                                 isBugReportServiceEnabled: userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
                                                 userIndicatorController: flowParameters.userIndicatorController))
@@ -203,6 +204,10 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
                                                             diagnostics: .live(dsn: userSettings.app.bugReportSentryURL?.absoluteString))
+        if let witlyBoardCoordinator, userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled { // WITLY SEAM (you pages): see PATCHES.md.
+            flowCoordinator.onReport = { [weak witlyBoardCoordinator] in witlyBoardCoordinator?.open(.report) }
+        }
+        flowCoordinator.userIndicatorController = flowParameters.userIndicatorController // WITLY SEAM (you pages): "Checked just now".
         witlyPlatformsFlowCoordinator = flowCoordinator
         flowCoordinator.start()
     }
@@ -305,6 +310,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.witlyPage = witlyBoardCoordinator?.profilePage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
@@ -367,7 +373,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentBlockedUsersScreen() {
-        let coordinator = BlockedUsersScreenCoordinator(parameters: .init(hideProfiles: userSettings.app.hideIgnoredUserProfiles,
+        let coordinator = BlockedUsersScreenCoordinator(parameters: .init(hideProfiles: userSettings.app.hideIgnoredUserProfiles && witlyBoardCoordinator == nil, // WITLY SEAM (you pages): names.
                                                                           userSession: flowParameters.userSession,
                                                                           userIndicatorController: flowParameters.userIndicatorController))
         navigationStackCoordinator.push(coordinator)
@@ -456,6 +462,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.redesignedPage = witlyBoardCoordinator?.devicesPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
@@ -473,6 +480,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.redesignedPage = witlyBoardCoordinator?.accountPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
