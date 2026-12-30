@@ -5175,6 +5175,7 @@
             { "path": "SessionVerificationTests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "StartChatTests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "UserSessionScreenTests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyFieldUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyInboxUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyKnowsForgetUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyKnowsWordsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

@@ -108,12 +108,71 @@ struct WitlyButtonRowTests {
         #expect(textView(in: controller.view) === field)
     }
     
-    @Test("The x of a quoted message can be tapped on 44 by 44, from its corner inwards")
-    func closeArea() {
-        let sign = CGRect(x: 100, y: 10, width: 28, height: 28)
-        #expect(WitlyHeaderCloseShape().path(in: sign).boundingRect == CGRect(x: 84, y: 10, width: 44, height: 44))
-        let large = CGRect(x: 0, y: 0, width: 50, height: 60)
-        #expect(WitlyHeaderCloseShape().path(in: large).boundingRect == large)
+    @Test("The x of a reply or an edit is a button of 44, which only the line above the text shortens", arguments: [(true, 44), (false, 39)] as [(Bool, CGFloat)])
+    func closeArea(isInCorner: Bool, height: CGFloat) throws {
+        let sign = Color.blue.frame(width: 28, height: 28).witlyHeaderCloseArea(isInCorner: isInCorner)
+        let image = try #require(render(sign))
+        #expect(image.size == CGSize(width: 44, height: height))
+        // The sign stays where it was.
+        #expect(try color(image, x: 40, y: isInCorner ? 2 : 20) == .blue)
+        #expect(try color(image, x: 5, y: 20) == .nothing)
+        
+        let button = CGRect(x: 0, y: 0, width: 44, height: height)
+        #expect(WitlyHeaderCloseShape().path(in: button).boundingRect == CGRect(x: 0, y: 0, width: 44, height: 44))
+    }
+    
+    /// `WitlyFieldUITests` taps there.
+    @Test("While a message is edited its text starts below the area of the x", arguments: [UserInterfaceSizeClass.regular, .compact])
+    func textBelowCloseArea(height: UserInterfaceSizeClass) async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let phone = Phone()
+        phone.height = height
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context, size: .large))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func top(of field: UIView) -> CGFloat {
+            field.convert(field.bounds, to: controller.view).minY
+        }
+        
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
+        let field = try #require(textView(in: controller.view))
+        // Without a header the text starts 11 below the top of the field, and with it at least 44.
+        let topWithout = top(of: field)
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("testID"), type: .default)))
+        try await waitUntil { top(of: field) >= topWithout + 32.5 }
+    }
+    
+    /// On an iPhone on its side the keyboard leaves less room than a reply needs.
+    @Test("A quoted message keeps its height, however little room there is", arguments: [400, 60] as [CGFloat])
+    func replyKeepsItsHeight(room: CGFloat) async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let phone = Phone()
+        phone.height = .compact
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: room)
+        let field = TurningField(phone: phone, viewModel: viewModel, context: composer.context, size: .large)
+            .environmentObject(TimelineViewModel.mock.context)
+        let controller = UIHostingController(rootView: field)
+        controller.safeAreaRegions = []
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
+        let text = try #require(textView(in: controller.view))
+        func top() -> CGFloat {
+            text.convert(text.bounds, to: controller.view).minY
+        }
+        let topWithout = top()
+        let reply = TimelineItemReplyDetails.loaded(sender: .init(id: "@priya:example.com", displayName: "Priya"),
+                                                    eventID: "testID",
+                                                    eventContent: .message(.text(.init(body: "ok but who's telling him"))))
+        composer.process(timelineAction: .setMode(mode: .reply(eventID: "testID", replyDetails: reply, isThread: false)))
+        // The name and one line of the message, with the space around them. Squeezed it was 33.
+        try await waitUntil { top() >= topWithout + 45 }
     }
     
     @Test("After several empty lines the cursor is in the field, as a whole")
@@ -139,6 +198,12 @@ struct WitlyButtonRowTests {
             return field.contentOffset.y > 0 && cursor.minY >= field.bounds.minY && cursor.maxY <= field.bounds.maxY + 1
         }
         #expect(field.text == "one\ntwo\nthree\n\n\n")
+        
+        // As iOS leaves it after a new line, which it may not do here by itself.
+        let whole = field.contentOffset.y
+        field.contentOffset.y = whole - 8
+        field.delegate?.textViewDidChange?(field)
+        try await waitUntil { abs(field.contentOffset.y - whole) < 1 }
     }
     
     @Test("The field has the full width, and the button is under it at the left")
@@ -196,11 +261,14 @@ struct WitlyButtonRowTests {
         let phone: Phone
         let viewModel: WitlyRoomSuggestionsViewModel
         let context: ComposerToolbarViewModel.Context
+        var size = DynamicTypeSize.accessibility1
         
         var body: some View {
             ComposerToolbar(context: context)
+                // From the top, also when it is higher than the window. Without the 0 it is centred then.
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .environment(\.witlyMessageField, viewModel)
-                .environment(\.dynamicTypeSize, .accessibility1)
+                .environment(\.dynamicTypeSize, size)
                 .environment(\.verticalSizeClass, phone.height)
         }
     }
