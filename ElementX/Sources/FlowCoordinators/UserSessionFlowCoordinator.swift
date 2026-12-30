@@ -88,6 +88,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
+                                                                       canReport: userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
         guard let self else { return }
         if case .share(let payload) = route, payload.roomID == nil {

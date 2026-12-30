@@ -43,6 +43,11 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// Whether Witly can take reports.
+    var canReport: Bool {
+        true
+    }
+    
     /// What a finger has opened.
     var opened: WitlyInboxOpened? {
         nil
@@ -59,7 +64,7 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
-                                     search: search, isOffline: isOffline, opened: opened,
+                                     search: search, isOffline: isOffline, canReport: canReport, opened: opened,
                                      emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
     }
 }
@@ -337,13 +342,24 @@ final class WitlyMadeUpInboxEmptySetupScreen: WitlyMadeUpInboxFirstScreen {
 }
 
 /// Slack is never set up again from the app.
-final class WitlyMadeUpInboxEmptySetupStuckScreen: WitlyMadeUpInboxFirstScreen {
+class WitlyMadeUpInboxEmptySetupStuckScreen: WitlyMadeUpInboxFirstScreen {
     override class var name: String {
         "inbox_empty_setup_stuck"
     }
     
     override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
         [.slack: .unfinished]
+    }
+}
+
+/// The same where Witly can't take reports.
+final class WitlyMadeUpInboxEmptySetupStuckNoReportScreen: WitlyMadeUpInboxEmptySetupStuckScreen {
+    override class var name: String {
+        "inbox_empty_setup_stuck_no_report"
+    }
+    
+    override var canReport: Bool {
+        false
     }
 }
 
@@ -506,6 +522,7 @@ private struct WitlyMadeUpInboxView: View {
     private let opensAppsMenu: Bool
     private let userSession: UserSessionMock
     private let search: String
+    private let canReport: Bool
     private let opened: WitlyInboxOpened?
     @State private var chatActions: WitlyChatActions
     private let isOfflineUpdates: AnyPublisher<Bool, Never>
@@ -513,11 +530,13 @@ private struct WitlyMadeUpInboxView: View {
     @State private var bar: WitlyMadeUpInboxBar?
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
-         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, opened: WitlyInboxOpened? = nil, emptyInbox: WitlyEmptyInbox = .inert()) {
+         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, canReport: Bool = true, opened: WitlyInboxOpened? = nil,
+         emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         self.search = search
+        self.canReport = canReport
         self.opened = opened
         _chatActions = .init(initialValue: .init(clientProxy: WitlyMadeUp.clientProxy))
         isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
@@ -574,7 +593,8 @@ private struct WitlyMadeUpInboxView: View {
                              isOfflineUpdates: isOfflineUpdates,
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
                              opensAppsMenu: opensAppsMenu,
-                             opened: opened)
+                             opened: opened,
+                             onReportProblem: canReport ? { } : nil)
         }
     }
 }

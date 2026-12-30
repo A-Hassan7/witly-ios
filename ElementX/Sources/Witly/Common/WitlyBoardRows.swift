@@ -16,8 +16,15 @@ enum WitlyBoardIcon {
     /// Witly's own drawing.
     case asset(ImageAsset)
     case app(WitlyPlatformIdentity)
-    /// The picture of a chat or a person.
+    /// The picture of a chat or a person, see `WitlyRowPicture`.
     case picture(AnyView)
+    
+    var isPicture: Bool {
+        switch self {
+        case .picture: true
+        default: false
+        }
+    }
 }
 
 /// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place. At the accessibility
@@ -66,19 +73,26 @@ struct WitlyBoardGroup<Content: View>: View {
     private let title: String?
     private let foot: String?
     private let hasIcons: Bool
+    private let hasPictures: Bool
     private let content: Content
     
-    /// - Parameter hasIcons: whether the text of the rows begins after an icon.
-    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, @ViewBuilder content: () -> Content) {
+    /// - Parameters:
+    ///   - hasIcons: whether the text of the rows begins after an icon.
+    ///   - hasPictures: whether these are pictures of chats or people, which the text always stands beside.
+    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, hasPictures: Bool = false, @ViewBuilder content: () -> Content) {
         self.title = title
         self.foot = foot
         self.hasIcons = hasIcons
+        self.hasPictures = hasPictures
         self.content = content()
     }
     
     private var lineInset: CGFloat {
-        let isAfterIcon = hasIcons && !dynamicTypeSize.isAccessibilitySize
-        return WitlyTokens.Space.insideRowHorizontal + (isAfterIcon ? iconWidth.value + WitlyBoardRow.iconSpacing : 0)
+        let start = WitlyTokens.Space.insideRowHorizontal
+        if dynamicTypeSize.isAccessibilitySize {
+            return start + (hasPictures ? WitlyRowPicture.largeSize + WitlyRowPicture.largeSpacing : 0)
+        }
+        return start + (hasIcons ? iconWidth.value + WitlyBoardRow.iconSpacing : 0)
     }
     
     var body: some View {
@@ -137,16 +151,20 @@ struct WitlyBoardHeading: View {
 }
 
 /// Where the parts of a row stand. At the accessibility text sizes the icon is above the text, with the arrow, switch or check mark
-/// beside it, so that the text has the whole width and long words stay whole.
+/// beside it, so that the text has the whole width and long words stay whole. Only the picture of a chat or a person stays at the
+/// left, level with the name, as in Chats.
 struct WitlyBoardRowLayout<Icon: View, Label: View, End: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
     
+    private let isPicture: Bool
     private let icon: Icon
     private let label: Label
     private let end: End
     
-    init(@ViewBuilder label: () -> Label, @ViewBuilder icon: () -> Icon, @ViewBuilder end: () -> End) {
+    /// - Parameter isPicture: whether the icon is a `WitlyRowPicture`.
+    init(isPicture: Bool = false, @ViewBuilder label: () -> Label, @ViewBuilder icon: () -> Icon, @ViewBuilder end: () -> End) {
+        self.isPicture = isPicture
         self.label = label()
         self.icon = icon()
         self.end = end()
@@ -154,7 +172,15 @@ struct WitlyBoardRowLayout<Icon: View, Label: View, End: View>: View {
     
     var body: some View {
         Group {
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize, isPicture {
+                HStack(spacing: WitlyBoardRow.iconSpacing) {
+                    HStack(alignment: .top, spacing: WitlyRowPicture.largeSpacing) {
+                        icon
+                        label
+                    }
+                    end
+                }
+            } else if dynamicTypeSize.isAccessibilitySize {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: WitlyBoardRow.iconSpacing) {
                         icon
@@ -174,6 +200,39 @@ struct WitlyBoardRowLayout<Icon: View, Label: View, End: View>: View {
             }
         }
         .modifier(WitlyRowFrame())
+    }
+}
+
+/// The picture of a chat in a row. At the accessibility text sizes it is as large as in Chats, and has the logo of the app as there.
+struct WitlyRowPicture: View {
+    static let largeSize: CGFloat = 54
+    static let largeSpacing: CGFloat = 14
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let avatar: RoomAvatar
+    /// At the other text sizes.
+    let size: CGFloat
+    /// Whether it grows with the text at those, as an icon does.
+    var grows = false
+    /// Without one there is no logo.
+    var platform = WitlyPlatformIdentity.unknown
+    let mediaProvider: MediaProviderProtocol?
+    
+    var body: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        RoomAvatarImage(avatar: avatar, avatarSize: .custom(isLarge ? Self.largeSize : size), mediaProvider: mediaProvider)
+            .overlay(alignment: .bottomTrailing) {
+                if platform != .unknown {
+                    WitlyAppLogo(platform: platform, size: isLarge ? 20 : 14)
+                        .padding(2)
+                        .background(WitlyTokens.paper, in: .circle)
+                        .offset(x: 3, y: 2)
+                }
+            }
+            // Leaves the room to the names.
+            .dynamicTypeSize(grows && !isLarge ? dynamicTypeSize : .large)
+            .accessibilityHidden(true)
     }
 }
 
@@ -228,7 +287,7 @@ struct WitlyBoardRow: View {
     }
     
     private var content: some View {
-        WitlyBoardRowLayout {
+        WitlyBoardRowLayout(isPicture: icon.isPicture) {
             WitlyBoardRowText(title: title, note: note, value: value, isDanger: isDanger, needsYou: needsYou)
         } icon: {
             WitlyBoardIconView(icon: icon, isDanger: isDanger)
@@ -285,12 +344,11 @@ struct WitlyBoardRowText: View {
     }
 }
 
+/// The arrow of a row that opens another page. Grey everywhere.
 struct WitlyBoardChevron: View {
-    var color = WitlyTokens.muted
-    
     var body: some View {
         CompoundIcon(\.chevronRight, size: .small, relativeTo: WitlyTokens.Fonts.body)
-            .foregroundStyle(color)
+            .foregroundStyle(WitlyTokens.muted)
             .accessibilityHidden(true)
     }
 }

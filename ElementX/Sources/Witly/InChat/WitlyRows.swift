@@ -29,7 +29,7 @@ struct WitlyRowGroup<Content: View>: View {
     enum Lines {
         /// Where the titles do, after or below an icon, which grows with the text.
         case afterIcon
-        /// Where the names do, after a chat's picture, which keeps its size.
+        /// Where the names do, after a chat's picture, see `WitlyRowPicture`.
         case afterPicture
         case wholeRow
     }
@@ -47,6 +47,8 @@ struct WitlyRowGroup<Content: View>: View {
         // As in `WitlyBoardGroup`.
         case .afterIcon where dynamicTypeSize.isAccessibilitySize: WitlyTokens.Space.insideRowHorizontal
         case .afterIcon: WitlyTokens.Space.insideRowHorizontal + max(26, iconWidth) + WitlyBoardRow.iconSpacing
+        case .afterPicture where dynamicTypeSize.isAccessibilitySize:
+            WitlyTokens.Space.insideRowHorizontal + WitlyRowPicture.largeSize + WitlyRowPicture.largeSpacing
         case .afterPicture: WitlyTokens.Space.insideRowHorizontal + WitlyFlirtingScreen.pictureSize + WitlyFlirtingScreen.pictureSpacing
         case .wholeRow: WitlyTokens.Space.insideRowHorizontal
         }

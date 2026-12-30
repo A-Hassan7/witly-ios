@@ -121,6 +121,11 @@ struct WitlyKnowsLook: Equatable {
         return editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
     }
     
+    /// Why there is no draft, in the new look only. That Witly is off already stands under the box.
+    func problemToShow(in editor: WitlyKnowsEditor) -> WitlyKnowsEditor.DraftProblem? {
+        editor.draftProblem == .off ? nil : editor.draftProblem
+    }
+    
     // MARK: - Topics
     
     func style(of kind: WitlyKnowsTopic.Kind) -> WitlyKnowsTopicStyle {
@@ -188,6 +193,35 @@ extension View {
             .scrollContentBackground(.hidden)
             .background(surface.page.ignoresSafeArea())
             .preference(key: CompoundBackgroundPreferenceKey.self, value: .color(surface.page))
+    }
+    
+    /// For a page without a title in its bar. By itself iOS 27 blurs what scrolls under the bar only where there is one.
+    /// - Parameter topSpace: How much empty room the page has above its content. The bar is clear until that has scrolled away.
+    @ViewBuilder
+    func witlyKnowsBlursUnderBar(topSpace: CGFloat) -> some View {
+        if #available(iOS 26, *) {
+            modifier(WitlyKnowsBarBlurModifier(topSpace: topSpace))
+        } else {
+            self
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct WitlyKnowsBarBlurModifier: ViewModifier {
+    let topSpace: CGFloat
+    
+    @State private var isUnderBar = false
+    
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > topSpace
+            } action: { _, isUnder in
+                isUnderBar = isUnder
+            }
+            // The hard one is a light band with a line, also when nothing is under it.
+            .scrollEdgeEffectStyle(isUnderBar ? .hard : .automatic, for: .top)
     }
 }
 
@@ -352,6 +386,7 @@ struct WitlyKnowsHero<Action: View>: View {
     var size: CGFloat = 86
     let title: String
     var message: String?
+    var spaceBelow: CGFloat = 14
     @ViewBuilder let action: Action
     
     @Environment(\.witlyKnowsIsCovered) private var isCovered
@@ -378,7 +413,7 @@ struct WitlyKnowsHero<Action: View>: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
         .padding(.top, 20)
-        .padding(.bottom, 14)
+        .padding(.bottom, spaceBelow)
     }
 }
 

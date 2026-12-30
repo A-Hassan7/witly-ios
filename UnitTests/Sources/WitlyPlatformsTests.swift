@@ -741,24 +741,26 @@ struct WitlyPlatformsTests {
         // From the page of an app.
         list.context.send(viewAction: .openPage(.slack))
         let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
-        #expect(!page.isInSheet)
+        #expect(!page.reportsInSettings)
         page.onReport?()
         page.onReport?()
         #expect(stack.stackCoordinators.count == 3)
         #expect(stack.stackCoordinators.last is BlankFormCoordinator)
     }
     
-    @Test
-    func theSheetOverTheInboxHasNoReport() throws {
+    /// It says where there is one, if there is.
+    @Test(arguments: [false, true])
+    func theSheetOverTheInboxHasNoReport(canReport: Bool) throws {
         let stack = NavigationStackCoordinator()
         let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
                                                  diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
+        flow.reportsInSettings = canReport
         flow.startAsRoot { }
         let list = try #require(stack.rootCoordinator as? WitlyPlatformsCoordinator)
         #expect(list.onReport == nil)
         list.context.send(viewAction: .openPage(.slack))
         let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
-        #expect(page.isInSheet)
+        #expect(page.reportsInSettings == canReport)
         #expect(page.onReport == nil)
     }
     
