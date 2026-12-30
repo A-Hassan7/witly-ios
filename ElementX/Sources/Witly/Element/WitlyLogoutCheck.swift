@@ -5,7 +5,8 @@
 
 import Foundation
 
-/// The check of `UserSessionFlowCoordinator.runLogoutFlow()` for "Forgot PIN?", which logs out from a locked app.
+/// The check of `UserSessionFlowCoordinator.runLogoutFlow()` for the places that log out without it: "Forgot PIN?" on a locked
+/// app, and "Sign out" on "Confirm your digital identity".
 ///
 /// The app lock is there before any session is, so it carries this and the session is added later.
 @MainActor
@@ -13,7 +14,8 @@ final class WitlyLogoutCheck {
     weak var clientProxy: ClientProxyProtocol?
     private let backupTimeout: Duration
     
-    init(backupTimeout: Duration = .seconds(10)) {
+    init(clientProxy: ClientProxyProtocol? = nil, backupTimeout: Duration = .seconds(10)) {
+        self.clientProxy = clientProxy
         self.backupTimeout = backupTimeout
     }
     
@@ -40,8 +42,8 @@ final class WitlyLogoutCheck {
     }
     
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
-    /// It has no Settings button, as Settings can't be opened from a locked app.
-    func warning<ID: Hashable>(id: ID, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
+    /// It has no Settings button, as Settings can't be opened from there.
+    func warning<ID: Hashable>(id: ID, isAfterAlert: Bool = true, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
         let isUploaded = losesMessages ? false : await isBackedUp()
         let title, message: String
         if losesMessages { // Asked again, as the last upload can show that the backup is gone.
@@ -55,8 +57,9 @@ final class WitlyLogoutCheck {
             return nil
         }
         
-        // Otherwise SwiftUI dismisses it together with the alert that asked.
-        try? await Task.sleep(for: .milliseconds(500))
+        if isAfterAlert { // Otherwise SwiftUI dismisses it together with the alert that asked.
+            try? await Task.sleep(for: .milliseconds(500))
+        }
         return .init(id: id,
                      title: title,
                      message: message,

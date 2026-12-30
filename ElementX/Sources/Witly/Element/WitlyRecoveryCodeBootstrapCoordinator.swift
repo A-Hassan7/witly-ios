@@ -14,7 +14,8 @@ nonisolated enum WitlyRecoveryCodeBootstrapOutcome: Equatable, Sendable {
     /// SDK setup returned, but verification, backup health or task liveness isn't confirmed.
     /// The pending indicator and device-local passphrase are retained for safe reconciliation.
     case completedPendingVerification
-    /// This device/session is not currently a verified Matrix device. The mutating SDK API is
+    /// This device/session is not currently a verified Matrix device, nor one whose own identity only
+    /// lacks its signature (`WitlyFirstDeviceRecovery.finishSignUp()`). The mutating SDK API is
     /// never even attempted in this case — checked before any staging/marker write, immediately
     /// before the mutating call, and (alongside backup health) again after it returns.
     case deviceNotVerified
@@ -39,7 +40,8 @@ nonisolated enum WitlyRecoveryCodeBootstrapOutcome: Equatable, Sendable {
 /// Thrown by `enableRecovery` when the SDK refused before it wrote anything on the server.
 nonisolated struct WitlyRecoveryNotStartedError: Error { }
 
-/// Initial setup and nonrotating reconciliation on the verified, backend-claimed first device.
+/// Initial setup and nonrotating reconciliation on the backend-claimed first device, once it is verified. The one exception is
+/// `WitlyFirstDeviceRecovery.finishSignUp()`, which makes sure of the identity itself.
 struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
     // MainActor serialises in-process entry, including across instances. A durable, per-device Keychain
     // claim makes sure that only one passphrase is ever used, also when a restart repeats a cut-off setup.

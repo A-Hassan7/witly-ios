@@ -51,20 +51,23 @@ struct WitlyFirstDeviceRecovery {
         }
     }
     
-    /// - Parameter isFirstDevice: What the backend said just now. Later it is known from `remember()`.
+    /// - Parameters:
+    ///   - isFirstDevice: What the backend said just now. Later it is known from `remember()`.
+    ///   - isCutOffSignUp: The device isn't confirmed, but `finishSignUp()` made sure that the account's identity is this phone's.
     /// - Returns: Whether nothing is left to do.
-    func attempt(isFirstDevice: Bool = false) async -> Bool {
+    func attempt(isFirstDevice: Bool = false, isCutOffSignUp: Bool = false) async -> Bool {
         let mayStart = isFirstDevice || isToBeStarted
         let mayEnable = mayStart || isAttempted
         let (encryption, session, ownKeys, makeKey) = (encryption, session, stores.ownKeys, stores.makeKey)
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
-        if isUnfinished {
+        // A cut-off sign-up has its identity. Only a repair that was begun before still has a backup to make.
+        if isCutOffSignUp ? missingIdentity.isUnfinished : isUnfinished {
             _ = await missingIdentity.run()
         }
         await deleteLockedEmptyBackup()
-        await makeMissingBackup()
+        await makeMissingBackup(isCutOffSignUp: isCutOffSignUp)
         
         let coordinator = WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
             guard mayEnable else { throw WitlyRecoveryCodeStoreError.conflict }
@@ -80,6 +83,13 @@ struct WitlyFirstDeviceRecovery {
                 }
                 throw error
             }
+            guard isCutOffSignUp else { return }
+            do {
+                try await encryption.recover(recoveryKey: passphrase)
+            } catch {
+                WitlyLog.error("Recovery is set up, but signing the device with it failed: \(Self.kind(of: error))")
+                throw error
+            }
         }, recoverExisting: { passphrase in
             try await encryption.recover(recoveryKey: passphrase)
         }, areKeysCurrent: {
@@ -92,11 +102,13 @@ struct WitlyFirstDeviceRecovery {
                                                          isFirstInstallClaimed: mayStart,
                                                          resumeExistingOnly: !mayStart,
                                                          recoveryState: { Self.map(encryption.recoveryState()) },
-                                                         isVerifiedDevice: { encryption.verificationState() == .verified },
+                                                         isVerifiedDevice: { isCutOffSignUp || encryption.verificationState() == .verified },
                                                          isBackupHealthy: { encryption.backupState() == .enabled })
         WitlyLog.info("Recovery set-up on the first device: \(outcome)")
         
-        let isSettled = [.completed, .notEligible(.alreadyStored), .notEligible(.recoveryAlreadyConfigured)].contains(outcome)
+        // Where recovery or a code is there already, a confirmed device needs nothing more. One that isn't signed still does.
+        let isSettled = outcome == .completed
+            || (!isCutOffSignUp && [.notEligible(.alreadyStored), .notEligible(.recoveryAlreadyConfigured)].contains(outcome))
         if isSettled || (isAttempted && isPending) { // From the attempt on, its own marks say what is left.
             do {
                 try stores.passphrases.clearSetupNeeded(for: account, deviceID: deviceID)
@@ -114,6 +126,28 @@ struct WitlyFirstDeviceRecovery {
         }
         guard isUnfinished, encryption.verificationState() == .verified else { return !missingIdentity.isUnfinished }
         return await attempt()
+    }
+    
+    /// The homeserver took the identity at the sign-up, and its answer was lost. The SDK then never sends the signature that
+    /// confirms the device. But this phone has the identity's private keys, and opening recovery signs the device. So recovery
+    /// is set up as always and opened once with the same code. Nothing is reset or deleted.
+    /// - Returns: Whether the device is signed and the code is saved. The SDK reports the device as confirmed soon after.
+    func finishSignUp() async -> Bool {
+        guard isUnfinished else { return false }
+        await encryption.waitForE2eeInitializationTasks()
+        guard await isSignatureMissing() else { return false }
+        WitlyLog.info("The account has this phone's identity, but \(deviceID) isn't signed. Finishing the sign-up")
+        return await attempt(isCutOffSignUp: true)
+    }
+    
+    /// Anything unclear counts as no.
+    private func isSignatureMissing() async -> Bool {
+        guard encryption.verificationState() == .unverified, encryption.recoveryState() == .disabled,
+              let identity = try? await encryption.userIdentity(userId: session.userId, fallbackToServer: false),
+              identity.isVerified(), // For the own one that means that the phone has the private master key that belongs to it.
+              let masterKey = identity.masterKey(),
+              await stores.ownKeys.isSignatureMissing(for: session, masterKey: masterKey) else { return false }
+        return await stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken) == .absent
     }
     
     /// Not only for the first device.
@@ -138,8 +172,8 @@ struct WitlyFirstDeviceRecovery {
     }
     
     /// The SDK tries it only once per start, so a lost connection leaves the account without one.
-    private func makeMissingBackup() async {
-        guard isUnfinished, encryption.verificationState() == .verified, encryption.backupState() == .unknown,
+    private func makeMissingBackup(isCutOffSignUp: Bool) async {
+        guard isUnfinished, isCutOffSignUp || encryption.verificationState() == .verified, encryption.backupState() == .unknown,
               await stores.ownKeys.isBackupToBeMade(for: session, masterKey: Self.masterKey(encryption, session)) else { return }
         do {
             try await encryption.enableBackups()
