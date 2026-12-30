@@ -47,9 +47,9 @@ struct WitlyAppSummary: Equatable {
             message = action == nil ? presentation.note : UntranslatedL10n.screenWitlyPlatformsConnectMessage(name)
         case .needsAttention:
             value = action?.title
-            note = isBeyondRetry ? UntranslatedL10n.screenWitlyPlatformsFailed(name) : UntranslatedL10n.screenWitlyPlatformsUnfinished
+            note = UntranslatedL10n.screenWitlyPlatformsUnfinished
             title = UntranslatedL10n.screenWitlyPlatformsUnfinished
-            message = isBeyondRetry ? note : UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
+            message = isBeyondRetry ? UntranslatedL10n.screenWitlyPlatformsFailed(name) : UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
         default:
             // Something is under way, or isn't known.
             note = presentation.status
