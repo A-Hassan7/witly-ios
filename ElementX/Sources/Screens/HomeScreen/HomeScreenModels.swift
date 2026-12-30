@@ -50,6 +50,7 @@ enum HomeScreenViewAction {
     
     case acceptInvite(roomIdentifier: String)
     case declineInvite(roomIdentifier: String)
+    case witlyDeclineInviteAtOnce(roomIdentifier: String) // WITLY SEAM (requests)
 }
 
 enum HomeScreenRoomListMode: CustomStringConvertible {
