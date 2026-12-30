@@ -165,6 +165,8 @@ final class WitlyIdeaCard {
     @ObservationIgnored private var hasUsedIdea = false
     @ObservationIgnored private var field = Field()
     @ObservationIgnored private var isInserting = false
+    /// When the card put the keyboard away. Nil once the user is in the field again.
+    @ObservationIgnored private var keyboardPutAwayAt: ContinuousClock.Instant?
     @ObservationIgnored private let composer: ComposerToolbarViewModelType.Context
     @ObservationIgnored private let undoStay: Duration
     @ObservationIgnored private let creditsStay: Duration
@@ -193,6 +195,9 @@ final class WitlyIdeaCard {
                 fieldChanged(to: field)
                 if isFieldFocused != state.bindings.composerFocused {
                     isFieldFocused = state.bindings.composerFocused
+                    if isFieldFocused {
+                        keyboardPutAwayAt = nil
+                    }
                 }
             }
             .store(in: &cancellables)
@@ -328,10 +333,11 @@ final class WitlyIdeaCard {
         withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.25)) { isOpen = true }
     }
     
-    /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes.
+    /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes. What the user has typed stays.
     func openWithRoom() {
         note = nil
         if !hasRoom {
+            keyboardPutAwayAt = .now
             composer.composerFocused = false
         }
         open()
@@ -439,13 +445,21 @@ final class WitlyIdeaCard {
         
         guard !isInserting else { return }
         if new.text != old.text || new.isFormatted != old.isFormatted {
-            close()
+            if !isLastCorrection(new) {
+                close()
+            }
             // After an edit, or once it was sent, there is nothing left to undo.
             insertedText = nil
             offerUndo(nil)
         } else if new.isFree != old.isFree {
             close()
         }
+    }
+    
+    /// The keyboard may still correct the last word as it goes, which isn't the user typing. A message that was sent leaves nothing.
+    private func isLastCorrection(_ new: Field) -> Bool {
+        guard let keyboardPutAwayAt, !new.isEmpty else { return false }
+        return keyboardPutAwayAt.duration(to: .now) < .seconds(1)
     }
     
     private func offerUndo(_ draft: Draft?) {
@@ -500,6 +514,17 @@ extension WitlyRoomSuggestionsViewModel {
             .idea
         } else {
             state.phase == .generating ? .think : .rest
+        }
+    }
+    
+    /// For VoiceOver: what a tap on the mascot does.
+    var fieldMascotLabel: String {
+        if hasWaitingIdea {
+            UntranslatedL10n.screenWitlyChatPageIdeas
+        } else if isIdeaShowing {
+            UntranslatedL10n.screenWitlyIdeasPutAway
+        } else {
+            UntranslatedL10n.screenWitlyIdeasMascot
         }
     }
     

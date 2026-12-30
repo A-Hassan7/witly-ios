@@ -161,11 +161,6 @@ struct WitlyFieldMascotButton: View {
         viewModel.fieldMascot
     }
     
-    /// A tap puts something away. The card can also be up while one more idea is made.
-    private var isUp: Bool {
-        viewModel.isIdeaShowing || (state == .idea && !viewModel.hasWaitingIdea)
-    }
-    
     var body: some View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
@@ -176,7 +171,7 @@ struct WitlyFieldMascotButton: View {
                 .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(isUp ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
+            .accessibilityLabel(viewModel.fieldMascotLabel)
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)

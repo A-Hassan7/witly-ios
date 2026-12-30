@@ -436,6 +436,36 @@ struct WitlyMoodTests {
         #expect(composer.context.plainComposerText.string == "My own words")
     }
     
+    @Test("What was typed stays when the mascot puts the keyboard away, and VoiceOver says that it shows the idea")
+    func draftBesideTheKeyboard() async throws {
+        let viewModel = makeViewModel()
+        composer.context.composerFocused = true
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        let draft = NSAttributedString(string: "Give me teh", attributes: [.link: URL(filePath: "/a")])
+        composer.context.plainComposerText = draft
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        viewModel.fieldMascotTapped()
+        #expect(composer.context.plainComposerText == draft)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascotLabel == "Put away")
+        
+        // The keyboard corrects the last word as it goes.
+        composer.context.plainComposerText = .init(string: "Give me the")
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.plainComposerText.string == "Give me the")
+        
+        // The user types again, with the keyboard of an iPhone held upright.
+        viewModel.ideaCard?.roomHeight = 500
+        composer.context.composerFocused = true
+        composer.context.plainComposerText = .init(string: "Give me the cape")
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+    }
+    
     @Test("A tap that costs credits says so at once, for a moment")
     func saysUsesCredits() async throws {
         let viewModel = try await finishedRound(creditsStay: .milliseconds(200))
