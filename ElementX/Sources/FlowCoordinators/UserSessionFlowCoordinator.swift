@@ -26,6 +26,8 @@ enum UserSessionFlowCoordinatorAction {
     case witlySignOut(WitlyLogoutIntent)
     /// WITLY SEAM (assistant): the root flow has the chat picker. Element's own shares start there.
     case witlyShareWithoutRoom(ShareExtensionPayload)
+    /// WITLY SEAM (onboarding): what `witlyIsCovered` is about has closed.
+    case witlyCoverClosed
 }
 
 class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
@@ -89,6 +91,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self?.settingsFlowCoordinator?.presentWitlyAccountManagement()
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
+    }
+    
+    /// WITLY SEAM (onboarding): the first pages after a sign-in, or a deletion the app goes on with, are over the chats.
+    var witlyIsCovered: Bool {
+        navigationTabCoordinator.fullScreenCoverCoordinator != nil
     }
     
     enum State: StateType {
@@ -377,6 +384,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     navigationTabCoordinator.setFullScreenCoverCoordinator(onboardingStackCoordinator, animated: animated)
                 case .dismiss:
                     navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+                    actionsSubject.send(.witlyCoverClosed) // WITLY SEAM (onboarding)
                 case .logoutWithoutConfirmation:
                     actionsSubject.send(.logout)
                 }
@@ -464,6 +472,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     self?.witlyResumedDeletionCoordinator = nil
                     self?.witlyIsDeletingAccountSubject.send(false)
                     self?.attemptStartingOnboarding()
+                    self?.actionsSubject.send(.witlyCoverClosed) // WITLY SEAM (onboarding)
                 case .accountDeleted:
                     Task { [weak self] in
                         await session.clear()

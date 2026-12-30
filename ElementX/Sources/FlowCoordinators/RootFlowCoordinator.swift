@@ -765,6 +765,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.forceLogout)
                 case .witlyShareWithoutRoom(let payload): // WITLY SEAM (assistant)
                     handleUserSessionRoute(.share(payload), userID: nil, awaitsRoom: false, animated: true)
+                case .witlyCoverClosed: // WITLY SEAM (onboarding)
+                    openRouteHeldByWitly()
                 }
             }
             .store(in: &cancellables)
@@ -800,6 +802,13 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
+        // WITLY SEAM (onboarding): the share sheet would open over the first pages after a sign-in, and send from there.
+        if witly != nil, appRoute != .roomList, userSessionFlowCoordinator?.witlyIsCovered == true {
+            MXLog.info("Holding an app route until the screens over the chats are done.")
+            pendingAppRouteService.store(appRoute, userID: userID, awaitsRoom: awaitsRoom)
+            return
+        }
+        
         for presentedState in stateMachine.state.presentedStates {
             switch presentedState {
             case .sessionVerification:
@@ -830,6 +839,21 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         userSessionFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+    }
+    
+    /// WITLY SEAM (onboarding): opens the route that waited for the first pages, if there is one. It goes on waiting
+    /// if they are back by then, or if a verification is on screen, which would drop it.
+    private func openRouteHeldByWitly() {
+        guard witly != nil else { return }
+        
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600)) // The share sheet can't be shown before the last screen is gone.
+            guard let self,
+                  case .userSessionFlow = stateMachine.state,
+                  !stateMachine.state.isPresenting(.sessionVerification),
+                  let route = pendingAppRouteService.takeRoute() else { return }
+            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true)
+        }
     }
     
     /// Stores a route for another signed in account, then selects that account, once restored if needed.
@@ -978,6 +1002,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         
         navigationRootCoordinator.setSheetCoordinator(stackCoordinator, animated: animated) { [weak self] in
             self?.stateMachine.tryEvent(.dismissedSessionVerification)
+            self?.openRouteHeldByWitly() // WITLY SEAM (onboarding)
         }
     }
     
