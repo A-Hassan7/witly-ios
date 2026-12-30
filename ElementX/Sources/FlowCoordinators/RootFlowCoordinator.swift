@@ -258,6 +258,9 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
                     return
                 }
                 pendingAppRouteService.store(appRoute, userID: userID, awaitsRoom: awaitsRoom)
+            // WITLY SEAM (onboarding): Element drops these. A photo shared to Witly while signed out waits for the sign-in.
+            case .authenticationFlow where witly != nil, .clearingCache where witly != nil, .loggingOut where witly != nil:
+                pendingAppRouteService.store(appRoute, userID: userID, awaitsRoom: awaitsRoom)
             case .authenticationFlow:
                 MXLog.info("Ignoring app route, an authentication flow is in progress.")
             case .userSessionFlow:
@@ -678,7 +681,9 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (onboarding)
     private func startWitlyOnboarding(_ witly: WitlyRootFlow) {
-        _ = pendingAppRouteService.takeRoute() // Neither a login link nor a route into a session means anything here.
+        if pendingAppRouteService.route?.appRoute.isAuthenticationRoute == true {
+            _ = pendingAppRouteService.takeRoute() // A login link means nothing here. Any other route waits for the sign-in.
+        }
         
         witly.startOnboarding(parameters: .init(navigationRootCoordinator: navigationRootCoordinator,
                                                 presentationAnchor: appMediator.windowManager.mainWindow,

@@ -795,6 +795,31 @@ struct WitlySignOutFlowTests {
         #expect(sheet.rootCoordinator is RoomSelectionScreenCoordinator)
     }
     
+    /// Such as a photo shared to Witly from another app. Element's own sign-in drops it.
+    @Test(arguments: [true, false])
+    func aShareWhileSignedOutOpensTheChatPickerAfterTheSignIn(isStillLeaving: Bool) async throws {
+        let share = AppRoute.share(.text(roomID: nil, text: "Hello"))
+        if isStillLeaving {
+            clientProxy.logoutClosure = { [rootFlowCoordinator] in
+                rootFlowCoordinator.handleAppRoute(share, animated: false)
+                return true
+            }
+        }
+        let isGone = deferFulfillment(manager.callbacksPublisher) { $0.isRemoval }
+        userSession.callbacks.send(.didReceiveAuthError)
+        try await isGone.fulfill()
+        if !isStillLeaving {
+            rootFlowCoordinator.handleAppRoute(share, animated: false)
+        }
+        #expect(isOnboardingShown)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        witly.witlyOnboardingFlowCoordinator(didLoginWithSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@returning:example.com")))))
+        #expect(!isOnboardingShown)
+        let sheet = try #require(navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)
+        #expect(sheet.rootCoordinator is RoomSelectionScreenCoordinator)
+    }
+    
     @Test
     func aLogoutThatTheUserAskedForEndsTheWitlySignInToo() async {
         harness.stub.respond(path: Harness.logoutPath, status: 204)
