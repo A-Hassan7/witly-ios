@@ -193,6 +193,7 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
   - `error == .offline` means that the question never left the phone. The page then puts it back into the field (`takeBackUnsentQuestion()`). Losing the connection later is `.failed`, as asking again costs credits again. Today's screens show both the same way. "No signal" goes once the field is empty, as there is nothing left to try again.
   - The Make sheet is opened in one place, `sheetView(_:)`, with `WitlyCreateScreen`: today's tool, or the Make sheet of §13 where that is switched on. When Witly suggests something to make, it opens by itself, filled in, if the page is on the screen and the message field has no focus (`toolToOpen(isTyping:)`). "Edit idea" under the answer opens it in every case. **Hidden text in a chat can make it appear,** with a description the user didn't ask for. The owner accepted that on 30 December 2026, as nothing is made, sent or charged without a tap on Make. Keep it so.
   - Photos can't be added to a question here.
+- **Words from elsewhere:** "Ask Witly instead" (§8.3) puts them into the field with `replaceText(with:)`. If the user had written something, "Draft replaced" with "Undo" shows above the field for five seconds, on today's screens and on the new page. Typing ends it, as "Undo" would throw that away.
 
 ### 7.7 Images and videos (`Create/`)
 
@@ -346,7 +347,7 @@ Off in every build until the bottom bar is on. A debug build can be started with
   - The gestures are UIKit's, as in Element's `SwipeRightAction`: a `DragGesture` keeps a list from scrolling. A swipe starts only if the finger goes clearly sideways, and never within 24 points of the edge where the system's Back starts. While a finger swipes or holds, its row ignores the tap that a button may still see.
   - While the buttons show, the row gets narrower instead of moving off, so the picture and the name stay, and it keeps its height. One chat is open at a time; scrolling, a filter or a tap closes it. With Reduce Motion the row doesn't follow the finger.
   - **They only change Witly** (`WitlyChatActions`). So "Mark as read" sends a private receipt: the bridge hands a normal one on, and the sender would see it in the other app. Opening a chat still sends the normal one.
-  - After muting, "Muted in Witly" with "Undo" shows for five seconds (`Common/WitlyUndoNotice`, for whatever silences or removes a chat). "Undo" brings back the notifications the chat had, not just the usual ones. Nothing else here needs it.
+  - After muting, "Muted in Witly" with "Undo" shows for five seconds (`Common/WitlyUndoNotice`). "Undo" brings back the notifications the chat had, not just the usual ones. Nothing else here needs it.
 - **Not in it yet:** leaving, hiding and blocking a chat.
 
 ### 8.4 Requests (`Requests/`, `Element/WitlyBridgeNotes.swift`)
@@ -515,7 +516,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | A quiet page or state: the mascot, a few words, one button | `WitlyQuietState(.think, title: …)`, in `Ask/View/WitlyAskPageEntries.swift`. |
 | Inbox | `Inbox/WitlyInboxScreen.swift`, §8.3. Start a debug build with `WITLY_INBOX=1`, alone or with the bar. |
 | A page or list with nothing in it, in the inbox | `WitlyInboxMessage`: the mascot or another picture, a title, a line, and buttons that take the full width with large text. |
-| "Undo" after silencing or removing a chat | `WitlyUndoNotice` in `Common/`, for `WitlyTokens.Stay.messageWithUndo`. |
+| "Undo" after silencing or removing a chat, or replacing a draft | `WitlyUndoNotice` in `Common/`, for `WitlyTokens.Stay.messageWithUndo`. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
 | You | `You/WitlyBoardScreen.swift`, with seam #72. Start a debug build with `WITLY_BOARD=1` to see it in place of the settings. Its rows, groups and wide buttons are in `WitlyBoardParts.swift`. |
 | A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |
@@ -567,7 +568,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 ```
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds, `look` the Look page, `mascots` every state of every mascot.
-- `ask` is Ask Witly before the first question, and `ask-answer`, `ask-sources`, `ask-past`, `ask-busy` and others in `WitlyMadeUpAskScreens.swift` are its other states. Those that end in `-end` are scrolled to the end, for the largest text.
+- `ask` is Ask Witly before the first question, and `ask-answer`, `ask-sources`, `ask-past`, `ask-busy`, `ask-draft-replaced` and others in `WitlyMadeUpAskScreens.swift` are its other states. Those that end in `-end` are scrolled to the end, for the largest text.
 - `board`, `boardEnd` (scrolled down, for the largest text), `boardNeeds` and `boardNeedsMore` (two and three things need the user), `boardNeedsSheet` and `boardNeedsMoreSheet`, `boardNotConfirmed` (the recovery code may not be saved), `credits`, `find`, `findResults`, `findNothing`, `rules` and `rulesEmpty` are You.
 - `notifications`, `notificationsOff`, `notificationsBlocked`, `notificationsDifferent` (the rules don't match), `allChats`, `sound`, `privacy`, `privacyNotConfirmed` (the recovery code may not be saved), `profile`, `status`, `statusOwn`, `help`, `testingNote`, `report` and `reportFilled` are the pages behind it.
 - `apps`, `appsBusy`, `oneApp`, `oneAppStopped`, `oneAppNew`, `oneAppUnfinished`, `lock`, `recovery`, `recoveryMissing`, `recoveryEnter`, `recoveryNotHere`, `recoveryNoAnswer` (offline), `recoveryNotConfirmed`, `recoveryNotConfirmedEnter`, `recoveryShown` (a made-up code on screen), `blocked`, `blockedNobody`, `account`, `devices`, `devicesOnlyThis`, `devicesSignOut` (the question), `deleteAccount`, `deleteAccountConfirm` and `deleteAccountDone` are those that remove, block, lock, sign out and delete.

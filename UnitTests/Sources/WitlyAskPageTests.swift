@@ -49,6 +49,50 @@ struct WitlyAskPageTests {
         #expect(conversation.entries.count == 2)
     }
     
+    // MARK: - Words from a search
+    
+    @Test
+    func aReplacedDraftCanBeBroughtBack() {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.replaceText(with: "karoke")
+        // The field was empty, so nothing was lost.
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        #expect(conversation.text == "karoke")
+        #expect(conversation.replacedDraft == "What did Jonah")
+        // Other words right after it: the draft is still the user's own.
+        conversation.replaceText(with: "kofi")
+        #expect(conversation.replacedDraft == "What did Jonah")
+        
+        conversation.bringBackDraft()
+        #expect(conversation.text == "What did Jonah")
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.replaceText(with: "What did Jonah")
+        #expect(conversation.replacedDraft == nil)
+    }
+    
+    @Test
+    func typingOrSendingEndsTheWayBackToTheDraft() {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        // The field sets the same text again when it is tapped.
+        conversation.text = "karoke"
+        #expect(conversation.replacedDraft != nil)
+        conversation.text = "karoke?"
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.replaceText(with: "kofi")
+        conversation.send()
+        #expect(conversation.replacedDraft == nil)
+        #expect(conversation.text.isEmpty)
+    }
+    
+    // MARK: - Offline, with something typed meanwhile
+    
     @Test
     func whatWasTypedMeanwhileIsNotReplaced() async throws {
         let conversation = makeAssistant(SwitchableAskService(error: .offline)).conversation(for: .inbox)

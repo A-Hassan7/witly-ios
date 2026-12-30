@@ -49,6 +49,20 @@ final class WitlyInboxUITests: XCTestCase {
         let isThere = question.waitForExistence(timeout: 10) || app.textFields.matching(isTyped).firstMatch.exists
         attach(app, "Search-Ask")
         XCTAssertTrue(isThere)
+        XCTAssertFalse(app.staticTexts["Draft replaced"].exists)
+        
+        // Once more, with the first words still in Ask Witly's field.
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("x")
+        XCTAssertTrue(app.staticTexts["No “karokex”"].waitForExistence(timeout: 10))
+        app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Draft replaced"].waitForExistence(timeout: 10))
+        attach(app, "Search-DraftReplaced")
+        app.buttons["witly-undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Draft replaced"].waitForNonExistence(timeout: 3))
+        XCTAssertTrue(app.textViews.matching(isTyped).firstMatch.exists || app.textFields.matching(isTyped).firstMatch.exists)
     }
     
     /// It stands at the top, where the chats go behind it.
