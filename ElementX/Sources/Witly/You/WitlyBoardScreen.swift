@@ -321,7 +321,7 @@ struct WitlyBoardNeedsSheet: View {
                         WitlyBoardRow(icon: need.setting.icon, title: need.title, note: need.note) { onChoose(need) }
                     }
                 }
-                WitlyBoardButton(title: L10n.actionCancel, isQuiet: true) { dismiss() }
+                WitlyBoardQuietButton(title: L10n.actionCancel) { dismiss() }
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 28)

@@ -102,10 +102,10 @@ private struct WitlyRulesForm: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 VStack(spacing: 4) {
-                    WitlyBoardButton(title: L10n.actionSave, action: save)
+                    WitlyMainButton(title: L10n.actionSave, action: save)
                         .disabled(!editor.canSave)
                         .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
-                    WitlyBoardButton(title: L10n.actionCancel, isQuiet: true) { dismiss() }
+                    WitlyBoardQuietButton(title: L10n.actionCancel) { dismiss() }
                         .disabled(editor.isSaving)
                 }
             }
