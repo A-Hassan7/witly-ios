@@ -65,5 +65,6 @@ struct WitlyChatSecurityScreen: View {
         }
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoSecurity)
         .onAppear { model.pageAppeared() }
+        .task { await model.confirmSwitch() }
     }
 }

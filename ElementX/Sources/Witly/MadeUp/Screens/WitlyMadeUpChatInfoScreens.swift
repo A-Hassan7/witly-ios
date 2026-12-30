@@ -222,7 +222,9 @@ struct WitlyMadeUpChatInfo {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
-        let loader = WitlyKnows.preview().loader
+        var service = WitlyPreviewContextService.samples
+        service.off = isWitlyOff ? [chat.id] : []
+        let loader = WitlyKnows.preview(service: service).loader
         loader.chatsOff.changed(chat.id, isOff: isWitlyOff)
         let parameters = RoomDetailsScreenCoordinatorParameters(roomProxy: roomProxy,
                                                                 userSession: userSession,

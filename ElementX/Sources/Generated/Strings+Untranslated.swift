@@ -304,14 +304,18 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
-    /// Witly also sends messages, photos and voice notes from it to outside companies that run its AI.
+    /// Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops.
     internal static var screenWitlyChatSecurityAi: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_ai") }
     /// Share private link
     internal static var screenWitlyChatSecurityLink: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link") }
     /// This link works only for you.
     internal static var screenWitlyChatSecurityLinkNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link_note") }
-    /// Everyone in it, and Witly’s servers, which bring your messages here. The people who run those servers could read it too.
-    internal static var screenWitlyChatSecurityServers: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_servers") }
+    /// You and the people in it. Witly connects to %1$@ for you, so messages pass through Witly’s servers on the way here.
+    internal static func screenWitlyChatSecurityServers(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_servers", String(describing: p1))
+    }
+    /// You and the people in it. Messages pass through Witly’s servers on the way here.
+    internal static var screenWitlyChatSecurityServersNoApp: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_servers_no_app") }
     /// Who can read this chat?
     internal static var screenWitlyChatSecurityTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_title") }
     /// Unsupported call. Ask the caller to try again using the latest version of the app.

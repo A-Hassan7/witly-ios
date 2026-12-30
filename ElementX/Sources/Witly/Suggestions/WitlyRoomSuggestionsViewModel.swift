@@ -205,7 +205,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
-        if [.idle, .failed].contains(state.phase) {
+        watcher.onceThereAreMessages { [weak self] in
+            guard let self, [.idle, .failed].contains(state.phase) else { return }
             generate()
         }
     }

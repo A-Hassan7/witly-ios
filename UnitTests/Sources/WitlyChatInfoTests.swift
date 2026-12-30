@@ -187,15 +187,42 @@ struct WitlyChatInfoTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func whoCanReadItIsNeverLeftOut() {
-        let servers = "Everyone in it, and Witly’s servers, which bring your messages here. The people who run those servers could read it too."
-        let companies = "Witly also sends messages, photos and voice notes from it to outside companies that run its AI."
-        #expect(WitlyMadeUpChatInfo(chat: priya).model.readers == [servers, companies])
-        // Nothing is sent of a chat that is off.
-        #expect(WitlyMadeUpChatInfo(chat: priya, isWitlyOff: true).model.readers == [servers])
-        // The app doesn't know whether it is.
-        #expect(makeModel(roomProxy: priya.roomProxy).readers == [servers, companies])
+    @Test("Who can read a chat names its app, and Witly's AI while Witly may be on")
+    func readers() async {
+        let ai = "Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops."
+        let servers = "You and the people in it. Witly connects to WhatsApp for you, so messages pass through Witly’s servers on the way here."
+        let info = WitlyMadeUpChatInfo(chat: priya)
+        await info.model.confirmSwitch()
+        #expect(info.model.readers == [servers, ai])
+        
+        // Without a known app, and without a word on whether Witly is on.
+        #expect(makeModel(roomProxy: priya.roomProxy).readers
+            == ["You and the people in it. Messages pass through Witly’s servers on the way here.", ai])
+    }
+    
+    @Test("The part about Witly's AI goes only while the server says that Witly is off")
+    func readersWhileOff() async {
+        let service = ForgetService()
+        service.off = [priya.id]
+        let loader = WitlyKnowsLoader(service: service, directory: WitlyPreviewKnowsDirectory.samples)
+        loader.chatsOff.changed(priya.id, isOff: true)
+        let model = makeModel(roomProxy: priya.roomProxy, chatSwitch: .init(roomID: priya.id, loader: loader))
+        #expect(model.readers.count == 2, "The server hasn't answered yet")
+        await model.confirmSwitch()
+        #expect(model.readers.count == 1)
+        
+        // Without an answer it may be on again.
+        service.isBroken = true
+        await model.confirmSwitch()
+        #expect(model.chatSwitch?.isOn == false)
+        #expect(model.readers.count == 2)
+        
+        // Another device switched it on.
+        service.isBroken = false
+        service.off = []
+        await model.confirmSwitch()
+        #expect(model.chatSwitch?.isOn == true)
+        #expect(model.readers.count == 2)
     }
     
     @Test
@@ -263,7 +290,8 @@ struct WitlyChatInfoTests {
     }
     
     private func makeModel(roomProxy: JoinedRoomProxyMock, visibility: TimelineMediaVisibility = .always,
-                           platform: WitlyPlatformIdentity = .unknown, openInChat: (() -> Void)? = nil) -> WitlyChatInfoModel {
+                           platform: WitlyPlatformIdentity = .unknown, chatSwitch: WitlyChatSwitch? = nil,
+                           openInChat: (() -> Void)? = nil) -> WitlyChatInfoModel {
         let clientProxy = ClientProxyMock(.init(timelineMediaVisibility: visibility))
         clientProxy.roomSummaryForIdentifierClosure = { [flat] _ in
             var summary = flat.summary
@@ -276,7 +304,8 @@ struct WitlyChatInfoTests {
                                        userIndicatorController: UserIndicatorControllerMock(),
                                        notificationSettings: NotificationSettingsProxyMock(with: .init()),
                                        attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), permalinkBuilder: .mock),
-                                       witlyOpenInChat: openInChat))
+                                       witlyOpenInChat: openInChat,
+                                       witlyChatSwitch: chatSwitch))
     }
 }
 #endif

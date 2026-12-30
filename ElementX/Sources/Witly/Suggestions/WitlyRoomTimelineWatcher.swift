@@ -41,6 +41,7 @@ final class WitlyRoomTimelineWatcher {
     /// The date of the newest message from someone else so far. An older one never counts as new: it can be from history that
     /// was just loaded.
     private var latestInboundDate: Date
+    private var waitingForMessages: (() -> Void)?
     
     /// Fires once the debounce window elapses after new inbound activity — time to generate.
     var onShouldGenerate: (() -> Void)?
@@ -60,12 +61,21 @@ final class WitlyRoomTimelineWatcher {
         cancellable = timelineController.callbacks.sink { [weak self] callback in
             guard case .updatedTimelineItems(let items, _) = callback else { return }
             self?.processUpdate(items: items)
+            self?.stopWaitingIfThereAreMessages()
         }
     }
     
     func stop() {
         cancellable?.cancel()
         debounceTask?.cancel()
+        waitingForMessages = nil
+    }
+    
+    /// Does it now, or in a chat that was only just opened once its first messages are there. The server refuses a request
+    /// without any.
+    func onceThereAreMessages(_ action: @escaping () -> Void) {
+        waitingForMessages = action
+        stopWaitingIfThereAreMessages()
     }
     
     /// Suggestions about the chat as it is now are being made, so the messages in it need no others.
@@ -113,6 +123,12 @@ final class WitlyRoomTimelineWatcher {
     }
     
     // MARK: - Private
+    
+    private func stopWaitingIfThereAreMessages() {
+        guard let action = waitingForMessages, !recentContext(limit: 1).isEmpty else { return }
+        waitingForMessages = nil
+        action()
+    }
     
     private func processUpdate(items: [RoomTimelineItemProtocol]) {
         // An older part of the chat has no news. What came in meanwhile is there when the user is back.

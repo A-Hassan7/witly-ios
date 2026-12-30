@@ -599,6 +599,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             switch fromState {
             case .initial, .roomDetails(isRoot: true), .joinRoomScreen:
                 break
+            case .roomDetails where roomScreenCoordinator == nil: // WITLY SEAM (chat-info): still the first page, once a page on it was closed.
+                break
             default:
                 // The room is already on the stack, no need to present it again
                 
@@ -777,7 +779,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     /// WITLY SEAM (chat-info): from "Witly in this chat", opened from chat info, back to the chat.
-    private func showWitlyIdeas() {
+    func showWitlyIdeas() {
         if let roomScreenCoordinator {
             navigationStackCoordinator.pop(to: roomScreenCoordinator)
             roomScreenCoordinator.showWitlyIdeas()

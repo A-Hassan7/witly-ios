@@ -55,6 +55,8 @@ final class WitlyChatInfoModel {
     /// The bridge's own accounts in the chat, which are nobody.
     private(set) var botCount = 0
     private(set) var photos = [WitlyChatPhoto]()
+    /// Whether the server said, when "Security and privacy" last opened, if Witly is on.
+    private var isSwitchConfirmed = false
     
     @ObservationIgnored private let roomProxy: JoinedRoomProxyProtocol
     @ObservationIgnored private let userSession: UserSessionProtocol
@@ -86,15 +88,14 @@ final class WitlyChatInfoModel {
         platform == .whatsapp || !isFromAnotherApp
     }
     
-    /// Who can read the chat, for "Security and privacy". Never says less than Witly's help does.
+    /// Who can read the chat, for "Security and privacy".
     var readers: [String] {
-        // WAITING FOR THE OWNER'S APPROVAL: both texts. Don't switch chat info on before.
-        var readers = [UntranslatedL10n.screenWitlyChatSecurityServers]
-        // The server reads nothing of a chat that Witly is off in. While the app doesn't know whether it is, this shows.
-        if chatSwitch?.isOn != false {
-            readers.append(UntranslatedL10n.screenWitlyChatSecurityAi)
-        }
-        return readers
+        // PLACEHOLDERS, NOT APPROVED: all of these texts wait for the owner's review of what Witly tells its users. They say
+        // less than Witly's help does. Don't switch chat info on before.
+        let servers = platform.displayName.map { UntranslatedL10n.screenWitlyChatSecurityServers($0) } ?? UntranslatedL10n.screenWitlyChatSecurityServersNoApp
+        // Left out only when the server has said that Witly is off: another device may have switched it on since.
+        let isOff = isSwitchConfirmed && chatSwitch?.isOn == false
+        return isOff ? [servers] : [servers, UntranslatedL10n.screenWitlyChatSecurityAi]
     }
     
     init(parameters: RoomDetailsScreenCoordinatorParameters) {
@@ -118,6 +119,11 @@ final class WitlyChatInfoModel {
     /// "Security and privacy", which Element doesn't have.
     func openSecurity(context: RoomDetailsScreenViewModel.Context) {
         openPage { push(WitlyChatSecurityCoordinator(context: context, model: self)) }
+    }
+    
+    /// For `readers`, each time "Security and privacy" shows.
+    func confirmSwitch() async {
+        isSwitchConfirmed = await chatSwitch?.refresh() ?? false
     }
     
     /// "Witly in this chat".

@@ -47,6 +47,28 @@ final class RoomFlowCoordinatorTests {
         try await waitForStackToClear()
     }
     
+    /// WITLY SEAM (chat-info)
+    @Test("Reply ideas asked for in chat info open the chat when chat info came first, also after one of its pages was closed",
+          arguments: [false, true])
+    func replyIdeasFromRoomDetails(afterNotifications: Bool) async throws {
+        setupRoomFlowCoordinator()
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        
+        if afterNotifications {
+            detailsCoordinator.viewModel.context.send(viewAction: .processTapNotifications)
+            #expect(navigationStackCoordinator.stackCoordinators.last is RoomNotificationSettingsScreenCoordinator)
+            navigationStackCoordinator.pop(animated: false)
+            #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        }
+        
+        roomFlowCoordinator.showWitlyIdeas()
+        try await waitUntil { navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator }
+        let roomCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomScreenCoordinator)
+        try await waitUntil { roomCoordinator.witlySuggestionsViewModel.state.phase != .idle }
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+    }
+    
     @Test
     func noOp() async throws {
         setupRoomFlowCoordinator()

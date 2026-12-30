@@ -43,7 +43,7 @@ enum RoomDetailsScreenCoordinatorAction {
 }
 
 final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
-    private var viewModel: RoomDetailsScreenViewModelProtocol
+    private(set) var viewModel: RoomDetailsScreenViewModelProtocol // WITLY SEAM (chat-info): read by a test.
     private let isSpace: Bool
     private let witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
     private let witlyChatSwitch: WitlyChatSwitch? // WITLY SEAM (off)

@@ -18,9 +18,17 @@ struct WitlyChatInfoScreen: View {
     
     @State private var hasNews = false
     @State private var isTopicExpanded = false
+    /// The height of the topic with all its lines, and of what shows before a tap.
+    @State private var topicHeight = CGFloat.zero
+    @State private var shortTopicHeight = CGFloat.zero
     
     private var state: RoomDetailsScreenViewState {
         context.viewState
+    }
+    
+    /// Only then does a tap show more.
+    private var isTopicCut: Bool {
+        topicHeight > shortTopicHeight + 1
     }
     
     private var isLargeText: Bool {
@@ -97,18 +105,42 @@ struct WitlyChatInfoScreen: View {
     @ViewBuilder
     private var topic: some View {
         if let topic = state.witlyTopic {
-            Text(isTopicExpanded ? topic : state.topicSummary ?? topic)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-                .lineLimit(isTopicExpanded ? nil : 3)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 6)
-                .contentShape(.rect)
-                .onTapGesture { isTopicExpanded.toggle() }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.topic)
+            let short = topicText(state.topicSummary ?? topic).lineLimit(3)
+            Group {
+                if isTopicExpanded {
+                    topicText(topic)
+                } else {
+                    short
+                }
+            }
+            // Both are measured at the width that the topic has.
+            .background(alignment: .top) {
+                topicText(topic)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topicHeight = $0 }
+                    .hidden()
+                short
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shortTopicHeight = $0 }
+                    .hidden()
+            }
+            .padding(.horizontal, 6)
+            .contentShape(.rect)
+            .onTapGesture {
+                guard isTopicCut else { return }
+                isTopicExpanded.toggle()
+            }
+            .accessibilityAddTraits(isTopicCut ? .isButton : [])
+            .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.topic)
         }
+    }
+    
+    private func topicText(_ text: AttributedString) -> some View {
+        Text(text)
+            .font(WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.muted)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
     
     // MARK: - Quick buttons

@@ -60,8 +60,9 @@
 "screen_witly_chat_info_report_note" = "Goes to your private server. No one may read it.";
 "screen_witly_chat_info_security" = "Security and privacy";
 "screen_witly_chat_security_title" = "Who can read this chat?";
-"screen_witly_chat_security_servers" = "Everyone in it, and Witly’s servers, which bring your messages here. The people who run those servers could read it too.";
-"screen_witly_chat_security_ai" = "Witly also sends messages, photos and voice notes from it to outside companies that run its AI.";
+"screen_witly_chat_security_servers" = "You and the people in it. Witly connects to %1$@ for you, so messages pass through Witly’s servers on the way here.";
+"screen_witly_chat_security_servers_no_app" = "You and the people in it. Messages pass through Witly’s servers on the way here.";
+"screen_witly_chat_security_ai" = "Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops.";
 "screen_witly_chat_security_link" = "Share private link";
 "screen_witly_chat_security_link_note" = "This link works only for you.";
 "screen_witly_chat_alerts_message" = "Changes only affect alerts in Witly.";

@@ -58,7 +58,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     private var composerViewModel: ComposerToolbarViewModelProtocol
     private let userSettings: UserSettings
     // WITLY SEAM: per-room suggestion state/orchestration, mounted above the composer in RoomScreen.
-    private let witlySuggestionsViewModel: WitlyRoomSuggestionsViewModel
+    let witlySuggestionsViewModel: WitlyRoomSuggestionsViewModel
     
     private var cancellables = Set<AnyCancellable>()
     
