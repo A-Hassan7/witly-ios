@@ -268,6 +268,18 @@ struct WitlyBarTests {
         try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
     }
     
+    @Test
+    func settingsClosesADeletionThatIsNotSent() {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.flow.witlyShowAccountDeletion()
+        
+        app.flow.handleAppRoute(.settings, animated: false)
+        
+        #expect(app.deletion == nil)
+        #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
     // MARK: Ways to You
     
     @Test
@@ -293,6 +305,22 @@ struct WitlyBarTests {
         
         #expect(app.ask.visit.id != visit)
         #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
+    @Test(.enabled(if: WitlyRedesign.barHasSearch))
+    func searchClosesWhatIsOpen() {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.you.setSheetCoordinator(BlankCoordinator())
+        app.flow.handleAppRoute(.search, animated: false)
+        #expect(app.you.sheetCoordinator == nil)
+        #expect(app.tabs.selectedTab == .search)
+        
+        app.tabs.selectedTab = .witlyAsk
+        let visit = app.ask.visit.id
+        app.flow.handleAppRoute(.search, animated: false)
+        #expect(app.ask.visit.id != visit)
+        #expect(app.tabs.selectedTab == .search)
     }
     
     /// The page is made when the app starts, maybe without a network.
@@ -441,7 +469,7 @@ struct WitlyBarTests {
         }
         try await waitUntil { requests.requestIDs == [waiting] }
         
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(chats)))) { requests }
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(chats))), requests: { requests })
         search.appeared()
         try await waitUntil { !search.chats.isEmpty }
         #expect(!search.chats.map(\.id).contains(waiting))

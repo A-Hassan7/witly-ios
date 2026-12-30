@@ -223,6 +223,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         case .settings, .chatBackupSettings:
             witlyAssistantNavigator.dismissSheet(animated: false) // WITLY SEAM (assistant)
             if let witlyTabs { // WITLY SEAM (tabs)
+                witlyCloseAccountDeletion()
                 witlyTabs.showYou()
                 if appRoute != .settings {
                     settingsFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
