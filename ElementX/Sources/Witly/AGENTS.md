@@ -374,6 +374,7 @@ Holding a message opens a menu at the bottom: reactions, the message, up to five
 - **Names, never IDs:** "Seen by" and the line about a message that couldn't be sent have the name, else the number in WhatsApp's ID, else "Unknown person", as Blocked people. VoiceOver also says who wrote the message and when.
 - **With large text** the mascot in Suggest grows with the icons, and the pictures in Forward and "Seen by" are as large as in Chats (`WitlyMessagePicture`). In Forward only the name shares its line with the tick, so that the app's name keeps its size, and no word breaks (`WitlyWholeWords`).
 - **An iPad's sheet can be lower than the menu** with large text, and end right between two buttons. So the menu fades at its end while there is more below (`witlyFadesWhereCut`). While it is scrolled, nothing gets under its grabber (`witlyScrollsBelowGrabber`).
+- **A slow scroll that starts on a button must not press it.** In a sheet SwiftUI does that since iOS 18 (Apple's FB18927179), so there is a tap gesture around the content of the menu. It is a workaround: run `WitlyMessageMenuUITests` on an iPhone after a new iOS and after changing the menu. It isn't among the tests CI runs on a pull request.
 - **Without a photo and a name** the picture in both is the sign for a person (`WitlyPersonPicture`, §8.6), not "+" or "U".
 - **Forward** keeps Element's view model, with its search and at most five chats.
 - **Not here:** "Make something" on the page of an opened photo. Hold the photo in the chat for it.
