@@ -16,7 +16,7 @@ struct WitlyGroupDetailsScreen: View {
     }
     
     var body: some View {
-        WitlyInChatPage(title: UntranslatedL10n.screenWitlyChatInfoGroupDetails) {
+        WitlyInChatPage(title: UntranslatedL10n.screenWitlyChatInfoGroupDetails, isForm: true) {
             picture
             if state.canEditName {
                 field(L10n.commonName, hint: L10n.commonName, text: $context.name)
@@ -28,7 +28,6 @@ struct WitlyGroupDetailsScreen: View {
                 WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyDetailsFoot(app))
             }
         }
-        .scrollDismissesKeyboard(.immediately)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.actionCancel) { context.send(viewAction: .cancel) }
