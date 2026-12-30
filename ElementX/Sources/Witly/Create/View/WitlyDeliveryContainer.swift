@@ -178,7 +178,7 @@ struct WitlyFinishedSheet: View {
             WitlyCreationErrorText(message: handler.errorMessage)
                 .padding(.top, 6)
             if assistant.offersAnotherChat(for: creation, shownIn: place) {
-                WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }
             }
             // Below each other when large text needs the room.
             let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
@@ -190,10 +190,10 @@ struct WitlyFinishedSheet: View {
     @ViewBuilder
     private func quietButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
         let isSaved = handler.savedID == creation.id
-        WitlyMakeTextButton(title: isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave) { handler.save(creation) }
+        WitlyTextButton(title: isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave) { handler.save(creation) }
             .disabled(isSaved)
         if assistant.creations.canMake(creation.kind) {
-            WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateChange) {
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateChange) {
                 handler.change(creation, in: destination.scope, open: onOpenTool)
             }
         }

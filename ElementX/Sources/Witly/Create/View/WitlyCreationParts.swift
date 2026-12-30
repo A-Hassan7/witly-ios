@@ -187,6 +187,7 @@ struct WitlyCreationPriceView: View {
     
     @State private var showsSum = false
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         if let credits = creation.credits, credits > 0 {
@@ -214,7 +215,7 @@ struct WitlyCreationPriceView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("witly-creation-price")
                 if showsSum {
-                    Text(sum(credits))
+                    Text(sum(credits).witlyParts(at: dynamicTypeSize))
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }

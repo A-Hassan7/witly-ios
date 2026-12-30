@@ -83,7 +83,7 @@ struct WitlyCreationPage: View {
         let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
         return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onClose)
-            WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
                 .padding(.top, 4)
                 .confirmationDialog(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel, titleVisibility: .visible) {
                     Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.cancel(creation, onStopped: onClose) }

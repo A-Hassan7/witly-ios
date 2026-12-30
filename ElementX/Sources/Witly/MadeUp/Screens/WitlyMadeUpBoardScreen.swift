@@ -173,7 +173,7 @@ final class WitlyMadeUpRulesScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let knows = WitlyKnows.preview(service: WitlyMadeUp.rules)
-        return AnyView(ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { } })
+        return AnyView(ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { _ in } })
     }
 }
 
@@ -185,7 +185,7 @@ final class WitlyMadeUpRulesEmptyScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let knows = WitlyKnows.preview(service: .init())
-        return AnyView(ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { } })
+        return AnyView(ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { _ in } })
     }
 }
 #endif
