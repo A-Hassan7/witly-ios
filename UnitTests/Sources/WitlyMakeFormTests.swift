@@ -216,8 +216,9 @@ struct WitlyMakeFormTests {
         let draft = WitlyCreationDraft(scope: .room(id: "!sam:example.com"), kind: .meme, prompt: " Jonah on stage ", lettering: "JUST ONE SONG…\n", requestID: "r1")
         let form = await form(draft, service: service)
         #expect(await form.make() != nil)
+        let orderID = try #require(await service.orders.first?.orderID)
         #expect(await service.orders == [.init(kind: .meme, prompt: "Jonah on stage", lettering: "JUST ONE SONG…", photoIDs: [], aspectRatio: "1:1",
-                                               roomID: "!sam:example.com", requestID: "r1", agreedCredits: 1000)])
+                                               roomID: "!sam:example.com", requestID: "r1", agreedCredits: 1000, orderID: orderID)])
         
         // It closes now, so nothing more can be ordered.
         #expect(!form.canMake)
