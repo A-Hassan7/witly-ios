@@ -137,6 +137,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: userSession.clientProxy.deviceID,
                                                             diagnostics: .live(dsn: diagnosticsURL?.absoluteString))
+        flowCoordinator.userIndicatorController = userIndicatorController
         platformsFlowCoordinator = flowCoordinator
         sheetCoordinator = stackCoordinator
         flowCoordinator.startAsRoot(opening: step) { [weak self] in

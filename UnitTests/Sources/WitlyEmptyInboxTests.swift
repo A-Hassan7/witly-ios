@@ -150,7 +150,7 @@ struct WitlyEmptyInboxTests {
         updates.cancel()
         await updates.value
         
-        #expect(emptyInbox.report?.stoppedApps == nil)
+        #expect(emptyInbox.report?.stoppedApps() == nil)
         #expect(emptyInbox.report?.connectedApps == [.whatsapp])
     }
     
@@ -186,6 +186,53 @@ struct WitlyEmptyInboxTests {
         
         #expect(emptyInbox.state == nil)
         #expect(emptyInbox.report == nil)
+    }
+    
+    /// Two checks can be on their way at once, for example when the app opens again.
+    @Test
+    func anEarlierCheckThatAnswersLateStillCounts() async {
+        let service = StandInService([.success(list(.whatsapp)), .failure(URLError(.timedOut))])
+        await service.hold()
+        let emptyInbox = makeInbox(service)
+        let first = Task { await emptyInbox.load() }
+        await service.waitUntilAsked()
+        await service.answerAtOnce(1)
+        await emptyInbox.load()
+        // It failed, and the first may still bring something.
+        #expect(emptyInbox.state?.kind == .unknown)
+        
+        await service.release()
+        await first.value
+        #expect(emptyInbox.state?.kind == .connected)
+    }
+    
+    @Test
+    func anOldAnswerDoesNotReplaceANewerOne() async {
+        let service = StandInService([.success(stopped(.whatsapp)), .success(list(.whatsapp))])
+        await service.hold()
+        let emptyInbox = makeInbox(service)
+        let first = Task { await emptyInbox.load() }
+        await service.waitUntilAsked()
+        await service.answerAtOnce(1)
+        await emptyInbox.load()
+        #expect(emptyInbox.state?.kind == .connected)
+        
+        await service.release()
+        await first.value
+        #expect(emptyInbox.state?.kind == .connected)
+    }
+    
+    /// VoiceOver says what stands on the page, which has other words in the redesign.
+    @Test
+    func bringingInIsAnnouncedInTheWordsOfThePage() async {
+        let emptyInbox = makeInbox(StandInService([.success(list(.whatsapp, isBackfilling: true)), .success(list(.whatsapp))]))
+        #expect(emptyInbox.bringingInTitle(isRedesign: true) == nil)
+        await emptyInbox.load()
+        #expect(emptyInbox.bringingInTitle(isRedesign: true) == "Bringing in your chats")
+        #expect(emptyInbox.bringingInTitle(isRedesign: false) == emptyInbox.state?.title)
+        await emptyInbox.load()
+        #expect(emptyInbox.bringingInTitle(isRedesign: true) == nil)
+        #expect(emptyInbox.bringingInTitle(isRedesign: false) == nil)
     }
     
     // MARK: - Connected apps
@@ -296,8 +343,10 @@ private final class BlankCoordinator: CoordinatorProtocol { }
 
 /// Answers in order, and then with the last one again.
 private actor StandInService: WitlyPlatformsService {
-    private var answers: [Result<WitlyBridgeList, Error>]
+    private let answers: [Result<WitlyBridgeList, Error>]
     private var isHeld = false
+    /// Which question is answered at once although the others are held.
+    private var answeredAtOnce: Int?
     private(set) var askCount = 0
     
     init(_ answers: [Result<WitlyBridgeList, Error>]) {
@@ -312,6 +361,10 @@ private actor StandInService: WitlyPlatformsService {
         isHeld = false
     }
     
+    func answerAtOnce(_ index: Int) {
+        answeredAtOnce = index
+    }
+    
     func waitUntilAsked() async {
         while askCount == 0 {
             await Task.yield()
@@ -319,11 +372,12 @@ private actor StandInService: WitlyPlatformsService {
     }
     
     func bridgeList() async throws -> WitlyBridgeList {
+        let index = askCount
         askCount += 1
-        while isHeld {
+        while isHeld, index != answeredAtOnce {
             await Task.yield()
         }
-        return try (answers.count > 1 ? answers.removeFirst() : answers[0]).get()
+        return try answers[min(index, answers.count - 1)].get()
     }
     
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {

@@ -35,8 +35,8 @@ struct WitlyChatSearchResults: View {
     }
 }
 
-/// Tells "nothing found" from "no answer yet". A room list answers a moment after its filter was set, and until then it has
-/// the chats from before.
+/// Tells "nothing found" from "no answer yet". A room list answers a moment after its filter was set. Until then it has the
+/// chats from before, and what it still says about them looks like an answer. So an answer only counts after a short pause.
 @Observable
 final class WitlyChatSearchAnswer {
     /// The name that the chats in the list were found by. Nil while the answer is on its way.
@@ -44,15 +44,20 @@ final class WitlyChatSearchAnswer {
     
     @ObservationIgnored private var askedName: String?
     @ObservationIgnored private var cancellable: AnyCancellable?
-    @ObservationIgnored private var fallback: Task<Void, Never>?
+    @ObservationIgnored private var wait: Task<Void, Never>?
+    private let pause: Duration
     private let patience: Duration
     
     /// - Parameters:
-    ///   - listUpdates: `witlyListUpdates` of the room list that searches.
+    ///   - listUpdates: `witlyListUpdates` of the room list that searches. Without it, call `listUpdated()`.
+    ///   - pause: how long the list has to be quiet after an answer.
     ///   - patience: the list doesn't answer when a name makes no difference to it, so after this its chats count as the answer.
-    init(listUpdates: AnyPublisher<Void, Never>, patience: Duration = .seconds(2)) {
+    init(listUpdates: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+         pause: Duration = .milliseconds(300),
+         patience: Duration = .seconds(2)) {
+        self.pause = pause
         self.patience = patience
-        cancellable = listUpdates.sink { [weak self] in self?.arrived() }
+        cancellable = listUpdates.sink { [weak self] in self?.listUpdated() }
     }
     
     /// Call it right before the filter is set.
@@ -61,12 +66,12 @@ final class WitlyChatSearchAnswer {
         guard name != askedName else { return }
         askedName = name
         self.name = nil
-        fallback?.cancel()
-        fallback = Task { [weak self, patience] in
-            try? await Task.sleep(for: patience)
-            if !Task.isCancelled {
-                self?.arrived()
-            }
+        answer(after: patience)
+    }
+    
+    func listUpdated() {
+        if name != askedName {
+            answer(after: pause)
         }
     }
     
@@ -76,8 +81,11 @@ final class WitlyChatSearchAnswer {
         return chats.isEmpty && !name.isEmpty && name == self.name
     }
     
-    private func arrived() {
-        if name != askedName {
+    private func answer(after delay: Duration) {
+        wait?.cancel()
+        wait = Task { [weak self] in
+            try? await Task.sleep(for: delay)
+            guard let self, !Task.isCancelled else { return }
             name = askedName
         }
     }

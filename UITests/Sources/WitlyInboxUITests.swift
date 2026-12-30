@@ -6,7 +6,7 @@
 import XCTest
 
 /// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, a search without
-/// a match, and swiping and holding a chat.
+/// a match, "No signal", and swiping and holding a chat.
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
     func testShowAllChatsCanBeReachedAboveTheBar() {
@@ -49,6 +49,23 @@ final class WitlyInboxUITests: XCTestCase {
         let isThere = question.waitForExistence(timeout: 10) || app.textFields.matching(isTyped).firstMatch.exists
         attach(app, "Search-Ask")
         XCTAssertTrue(isThere)
+    }
+    
+    /// It stands at the top, where the chats go behind it.
+    func testNoSignalStaysInViewWhileScrolling() {
+        for hasLargeText in [false, true] {
+            let app = launch("inbox_offline_many_chats", hasBar: true, hasLargeText: hasLargeText)
+            let label = app.descendants(matching: .any)["witly-inbox-no_signal"].firstMatch
+            XCTAssertTrue(label.waitForExistence(timeout: 20))
+            let frame = label.frame
+            for _ in 0..<3 {
+                app.swipeUp()
+            }
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "NoSignal-Scrolled\(hasLargeText ? "-Large" : "")")
+            XCTAssertTrue(label.isHittable)
+            XCTAssertEqual(label.frame.minY, frame.minY, accuracy: 1)
+        }
     }
     
     // MARK: - Swipe and hold

@@ -25,11 +25,10 @@ struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
             Text(message)
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.muted)
-            VStack(spacing: 4) {
+            // Large words need all the room there is, and more than one line.
+            WitlyInboxMessageButtons(isWide: dynamicTypeSize.isAccessibilitySize) {
                 buttons
             }
-            // As wide as their words. Large ones need all the room there is, and more than one line.
-            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
             .padding(.top, 12)
         }
         .multilineTextAlignment(.center)
@@ -39,6 +38,37 @@ struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
         .padding(.horizontal, 30)
         .padding(.top, 20)
         .padding(.bottom, 14)
+    }
+}
+
+/// Buttons below each other, all as wide as the words of the widest, but not too small.
+private struct WitlyInboxMessageButtons: Layout {
+    let isWide: Bool
+    
+    private let spacing: CGFloat = 4
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = width(proposal, subviews)
+        return .init(width: width, height: heights(subviews, width: width).reduce(0, +) + spacing * CGFloat(subviews.count - 1))
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width)) {
+            subview.place(at: .init(x: bounds.midX, y: y), anchor: .top, proposal: .init(width: bounds.width, height: height))
+            y += height + spacing
+        }
+    }
+    
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let words = max(155, subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0)
+        guard let available = proposal.width, available.isFinite else { return words }
+        return isWide ? available : min(words, available)
+    }
+    
+    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
     }
 }
 
@@ -135,37 +165,59 @@ struct WitlyEmptyInboxPageView: View {
 
 /// Above the chats, for as long as an app doesn't bring in messages. All of it is one button.
 struct WitlyStoppedAppsNotice: View {
-    @Environment(\.witlyAccent) private var accent
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    
     let stopped: WitlyStoppedApps
     let onAction: (WitlyAppsAction) -> Void
     
     var body: some View {
-        // With large text the word goes below the lines.
-        let isLarge = dynamicTypeSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return Button { onAction(stopped.action) } label: {
-            layout {
-                HStack(spacing: 10) {
-                    logos
-                    lines
-                }
-                reconnect
-            }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 11)
-            .frame(minHeight: 54)
-            .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
-            .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
+        Button { onAction(stopped.action) } label: {
+            WitlyAppsNotice(apps: stopped.apps, title: stopped.title, message: stopped.message, buttonTitle: stopped.buttonTitle)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.stopped)
     }
+}
+
+/// Above the chats, for as long as an app fails on the server. It goes by itself.
+struct WitlyAppsNotWorkingNotice: View {
+    let notWorking: WitlyAppsNotWorking
+    
+    var body: some View {
+        WitlyAppsNotice(apps: notWorking.apps, title: notWorking.title, message: notWorking.message)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.notWorking)
+    }
+}
+
+private struct WitlyAppsNotice: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let apps: [WitlyPlatform]
+    let title: String
+    let message: String
+    var buttonTitle: String?
+    
+    var body: some View {
+        // With large text everything goes below each other, so that no word is split.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
+            logos
+            lines
+            if let buttonTitle {
+                button(buttonTitle)
+            }
+        }
+        .padding(.vertical, 12)
+        .padding(.horizontal, 11)
+        .frame(minHeight: 54)
+        .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+        .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
+    }
     
     private var logos: some View {
         HStack(spacing: -8) {
-            ForEach(stopped.apps) { app in
+            ForEach(apps) { app in
                 WitlyAppLogo(platform: app.identity, size: 34)
                     .background { Circle().fill(accent.tint).padding(-2) }
             }
@@ -174,9 +226,9 @@ struct WitlyStoppedAppsNotice: View {
     
     private var lines: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(stopped.title)
+            Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
-            Text(stopped.message)
+            Text(message)
                 .font(WitlyTokens.Fonts.note)
         }
         .foregroundStyle(WitlyTokens.ink)
@@ -185,8 +237,8 @@ struct WitlyStoppedAppsNotice: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     
-    private var reconnect: some View {
-        Text(stopped.buttonTitle)
+    private func button(_ title: String) -> some View {
+        Text(title)
             .font(WitlyTokens.Fonts.heading)
             .foregroundStyle(accent.onFill)
             .lineLimit(1)
@@ -197,7 +249,7 @@ struct WitlyStoppedAppsNotice: View {
     }
 }
 
-/// At the top of Chats while the iPhone has no connection, in place of Requests.
+/// At the top of Chats while the iPhone has no connection, in place of Requests. It stays there when the list scrolls.
 struct WitlyNoSignalLabel: View {
     @Environment(\.witlyAccent) private var accent
     
@@ -221,6 +273,15 @@ struct WitlyNoSignalLabel: View {
 }
 
 enum WitlyNoSignal {
-    /// While Chats is on the screen it says so itself, and Element's message over the app would say it twice.
+    /// While nothing covers Chats it says so itself, and Element's message over the app would say it twice.
     static let isShownByInbox = CurrentValueSubject<Bool, Never>(false)
+    /// Whether a sheet or a page lies over Chats, which then can't say it. SwiftUI sees a change if this is read in a `body`.
+    private(set) static var areChatsCovered: () -> Bool = { false }
+    
+    static func watchPages<Tag>(over tabs: NavigationTabCoordinator<Tag>, and chats: NavigationSplitCoordinator?) {
+        areChatsCovered = { [weak tabs, weak chats] in
+            tabs?.sheetCoordinator != nil || tabs?.fullScreenCoverCoordinator != nil
+                || chats?.sheetCoordinator != nil || chats?.fullScreenCoverCoordinator != nil
+        }
+    }
 }

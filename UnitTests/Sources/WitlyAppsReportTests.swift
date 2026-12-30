@@ -97,7 +97,7 @@ struct WitlyAppsReportTests {
     @Test
     func withoutAnAnswerNothingIsClaimed() {
         #expect(WitlyEmptyInboxPage(.init()) == .unknown)
-        #expect(WitlyAppsReport().stoppedApps == nil)
+        #expect(WitlyAppsReport().stoppedApps() == nil)
         #expect(WitlyAppsReport().connectedApps.isEmpty)
         #expect(WitlyAppsReport().isAboutToChange)
     }
@@ -106,12 +106,12 @@ struct WitlyAppsReportTests {
     
     @Test
     func severalStoppedAppsAreOneNotice() throws {
-        let one = try #require(report([.slack: .disconnected, .whatsapp: .connected]).stoppedApps)
+        let one = try #require(report([.slack: .disconnected, .whatsapp: .connected]).stoppedApps())
         #expect(one.title == "Slack stopped")
         #expect(one.message == "New messages aren’t arriving.")
         #expect(one.action == .reconnect(.slack))
         
-        let two = try #require(report([.slack: .disconnected, .whatsapp: .disconnected]).stoppedApps)
+        let two = try #require(report([.slack: .disconnected, .whatsapp: .disconnected]).stoppedApps())
         #expect(two.apps == [.whatsapp, .slack])
         #expect(two.title == "2 apps stopped")
         #expect(two.message == "WhatsApp and Slack")
@@ -119,7 +119,7 @@ struct WitlyAppsReportTests {
         // Each has its own way back there.
         #expect(two.action == .openConnectedApps)
         
-        let three = try #require(report([.slack: .disconnected, .whatsapp: .disconnected, .instagram: .disconnected]).stoppedApps)
+        let three = try #require(report([.slack: .disconnected, .whatsapp: .disconnected, .instagram: .disconnected]).stoppedApps())
         #expect(three.title == "3 apps stopped")
         #expect(three.message == "WhatsApp, Instagram and Slack")
     }
@@ -127,7 +127,86 @@ struct WitlyAppsReportTests {
     /// Nothing else is certain enough, or lasts long enough, to stand above the chats.
     @Test(arguments: [WitlyPlatformStatus.unknown, .interrupted, .needsAttention, .settingUp, .removing, .readyToLink, .connectedImportingHistory])
     func onlyAStoppedAppIsANotice(status: WitlyPlatformStatus) {
-        #expect(report([.whatsapp: status]).stoppedApps == nil)
+        #expect(report([.whatsapp: status]).stoppedApps() == nil)
+    }
+    
+    /// Once an account is gone completely, the server says the same as before a first sign-in.
+    @Test
+    func anAppWithChatsThatIsNoLongerLinkedStopped() {
+        let report = report([.whatsapp: .readyToLink, .instagram: .readyToLink])
+        #expect(report.stoppedApps(appsWithChats: [.whatsapp, .slack])?.apps == [.whatsapp])
+        #expect(report.stoppedApps(appsWithChats: [])?.apps == nil)
+        #expect(WitlyEmptyInboxPage(report) == .connectFirst)
+    }
+    
+    @Test(arguments: [WitlyPlatformStatus.disconnected, .interrupted, .connectedImportingHistory, .unknown, .settingUp, .removing])
+    func whatChangesSoonIsAskedAboutMoreOften(status: WitlyPlatformStatus) {
+        #expect(report([.whatsapp: status, .slack: .connected]).isAboutToChange)
+        #expect(!report([.whatsapp: .connected]).isAboutToChange)
+    }
+    
+    // MARK: - Not working
+    
+    /// The words are those of the design, letter for letter.
+    @Test
+    func anAppThatFailedOnTheServerIsNotStopped() throws {
+        var report = report([.whatsapp: .needsAttention, .slack: .needsAttention])
+        report.failed = [.whatsapp]
+        let one = try #require(report.appsNotWorking)
+        #expect(one.title == "WhatsApp isn’t working right now")
+        #expect(one.message == "The problem is on our side. New messages may be missing.")
+        #expect(report.stoppedApps() == nil)
+        #expect(report.isAboutToChange)
+        
+        let page = WitlyEmptyInboxPage(report)
+        #expect(page == .notWorking(one))
+        #expect(page.mascot == .off)
+        #expect(page.button == nil)
+        #expect(page.secondButton == nil)
+        
+        report.failed = [.slack, .whatsapp]
+        #expect(report.appsNotWorking?.title == "2 apps aren’t working right now")
+        #expect(report.appsNotWorking?.message == one.message)
+        #expect(report.appsNotWorking?.apps == [.whatsapp, .slack])
+        
+        report.statuses[.instagram] = .disconnected
+        #expect(WitlyEmptyInboxPage(report).title == "Instagram stopped")
+    }
+    
+    /// "Setup didn’t finish" is only for an app that never worked.
+    @Test
+    func onlyAnAppThatWasLinkedStopsWorking() {
+        let list = WitlyBridgeList(entries: [
+            .platform(.whatsapp, .init(deploy: .error, registration: .registered, login: .connected, remote: .connected, statusStale: true)),
+            .platform(.instagram, .init(deploy: .error, registration: .pending, login: .loggedOut, remote: .notProvisioned, statusStale: nil)),
+            .platform(.slack, .init(deploy: .ready, registration: .registered, login: .connected, remote: .connected, statusStale: false))
+        ])
+        #expect(list.failedLinkedPlatforms() == [.whatsapp])
+        #expect(list.retryableSetupPlatforms() == [.instagram])
+    }
+    
+    // MARK: - No signal
+    
+    /// Element's message shows then, as Chats can't be seen.
+    @Test
+    func noSignalIsLeftToElementWhileSomethingCoversChats() {
+        let tabs = NavigationTabCoordinator<Int>()
+        let chats = NavigationSplitCoordinator(placeholderCoordinator: EmptyCoordinator())
+        WitlyNoSignal.watchPages(over: tabs, and: chats)
+        #expect(!WitlyNoSignal.areChatsCovered())
+        
+        tabs.setSheetCoordinator(EmptyCoordinator())
+        #expect(WitlyNoSignal.areChatsCovered())
+        tabs.setSheetCoordinator(nil)
+        #expect(!WitlyNoSignal.areChatsCovered())
+        
+        chats.setSheetCoordinator(EmptyCoordinator())
+        #expect(WitlyNoSignal.areChatsCovered())
+        chats.setSheetCoordinator(nil)
+        chats.setFullScreenCoverCoordinator(EmptyCoordinator())
+        #expect(WitlyNoSignal.areChatsCovered())
+        chats.setFullScreenCoverCoordinator(nil)
+        #expect(!WitlyNoSignal.areChatsCovered())
     }
     
     /// For the menu of the apps, which also has those without a chat.
@@ -147,3 +226,5 @@ struct WitlyAppsReportTests {
         return .init(statuses: statuses.merging(others) { status, _ in status }, retryable: retryable)
     }
 }
+
+private final class EmptyCoordinator: CoordinatorProtocol { }

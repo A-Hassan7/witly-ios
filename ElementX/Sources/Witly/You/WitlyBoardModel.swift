@@ -49,8 +49,12 @@ final class WitlyBoardModel {
     private(set) var apps = Apps.checking
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
+    /// Nil until the server has said who is blocked.
+    private(set) var blockedCount: Int?
     private(set) var lockName = ""
     private var recoveryCode = RecoveryCode.unknown
+    /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
+    private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
     private(set) var credits = WitlyCreditsState.loading
     private(set) var deviceCount: Int?
     
@@ -63,13 +67,14 @@ final class WitlyBoardModel {
     @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
     @ObservationIgnored private let devicesService: WitlyDevicesService
     @ObservationIgnored private let recoverySaveCheck: WitlyRecoverySaveCheck
+    @ObservationIgnored private let checkSavedCopy: () async -> WitlySavedRecoveryCode.Copy
     @ObservationIgnored private let securityState: CurrentValuePublisher<SessionSecurityState, Never>
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     init(userSession: UserSessionProtocol, appSettings: AppSettings, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
          accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService,
-         recoverySaveCheck: WitlyRecoverySaveCheck) {
+         recoverySaveCheck: WitlyRecoverySaveCheck, checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
         profile = userSession.clientProxy.userProfilePublisher.value
@@ -80,6 +85,7 @@ final class WitlyBoardModel {
         self.accountService = accountService
         self.devicesService = devicesService
         self.recoverySaveCheck = recoverySaveCheck
+        self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
         updateFromPhone()
         
@@ -90,6 +96,10 @@ final class WitlyBoardModel {
         securityState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateRecoveryCode($0) }
+            .store(in: &cancellables)
+        clientProxy.ignoredUsersPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.blockedCount = $0?.count }
             .store(in: &cancellables)
     }
     
@@ -150,7 +160,7 @@ final class WitlyBoardModel {
     
     var privacyText: String {
         let code: String? = switch recoveryCode {
-        case .saved: UntranslatedL10n.screenWitlySettingsCodeSaved
+        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
         case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .notConfirmed: UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
         case .unknown: nil
@@ -185,6 +195,27 @@ final class WitlyBoardModel {
         deviceCount.map { $0 == 1 ? UntranslatedL10n.screenWitlySettingsOneDevice : UntranslatedL10n.screenWitlySettingsDeviceCount($0) }
     }
     
+    // MARK: - Privacy and lock
+    
+    var recoveryCodeText: String? {
+        switch recoveryCode {
+        case .saved:
+            switch savedCopy {
+            case .works: UntranslatedL10n.screenWitlySettingsCodeSaved
+            case .missing: UntranslatedL10n.screenWitlySettingsRecoveryNotHere
+            case .unknown: nil
+            }
+        case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
+        case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
+        case .notConfirmed: UntranslatedL10n.screenWitlySettingsRecoveryNotConfirmed
+        case .unknown: nil
+        }
+    }
+    
+    var blockedText: String? {
+        blockedCount.map { $0 == 0 ? UntranslatedL10n.screenWitlySettingsNone : String($0) }
+    }
+    
     // MARK: - Loading
     
     /// Every time the Board appears, as the user may just have changed something. What it said before stays until the answer comes.
@@ -195,11 +226,19 @@ final class WitlyBoardModel {
         async let bridges = try? platformsService.bridgeList()
         async let devices = try? devicesService.devices()
         async let creditsLoaded: Void = refreshCredits()
+        async let copyChecked: Void = refreshSavedCopy()
         let (list, count, _) = await (bridges, devices?.count, creditsLoaded)
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
         guard !Task.isCancelled else { return }
         apps = list.map { .known(Self.statuses(in: $0)) } ?? .unavailable
         deviceCount = count
+        await copyChecked
+    }
+    
+    func refreshSavedCopy() async {
+        let copy = await checkSavedCopy()
+        guard !Task.isCancelled else { return }
+        savedCopy = copy
     }
     
     func refreshCredits() async {
@@ -208,16 +247,20 @@ final class WitlyBoardModel {
         credits = loaded ?? .unavailable
     }
     
+    /// After one was signed out.
+    func refreshDevices() async {
+        guard let devices = try? await devicesService.devices(), !Task.isCancelled else { return }
+        deviceCount = devices.count
+    }
+    
     /// Shows that it is asking again.
     func retryCredits() async {
         credits = .loading
         await refreshCredits()
     }
     
-    // MARK: - Private
-    
     /// What needs no answer from anywhere.
-    private func updateFromPhone() {
+    func updateFromPhone() {
         lockName = if !appLockService.isEnabled {
             UntranslatedL10n.screenWitlySettingsOff
         } else if appLockService.biometricUnlockEnabled, appLockService.biometryType != .none {
@@ -229,6 +272,8 @@ final class WitlyBoardModel {
         // Witly's technical chats are muted by Witly itself.
         mutedCount = clientProxy.staticRoomSummaryProvider.roomListPublisher.value.count { $0.isMuted && $0.isWitlyCustomerVisible }
     }
+    
+    // MARK: - Private
     
     private func notificationState() async -> Notifications {
         guard appSettings.enableNotifications else { return .off }

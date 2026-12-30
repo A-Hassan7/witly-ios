@@ -262,6 +262,8 @@ enum WitlyPlatformsViewAction {
     case connect(WitlyPlatform)
     case retrySetup(WitlyPlatform)
     case openDetail(WitlyPlatform)
+    /// In the redesign an app that isn't connected has a page too, with the button to connect it.
+    case openPage(WitlyPlatform)
     case loadAccounts
     case detailClosed
     case requestRemoval(WitlyPlatform)
