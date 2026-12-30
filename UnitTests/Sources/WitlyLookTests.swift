@@ -66,9 +66,9 @@ final class WitlyLookTests {
     #if DEBUG
     @Test
     func aMadeUpScreenStartsInWhatItIsAskedFor() {
-        let look = WitlyLook.madeUp(environment: ["WITLY_MASCOT": "mochi1", "WITLY_COLOUR": "blue"])
+        let look = WitlyLook.madeUp(mascot: "mochi1", colour: "blue")
         #expect(look.mascot == .mochi && look.accent == .blue)
-        let usual = WitlyLook.madeUp(environment: [:])
+        let usual = WitlyLook.madeUp(mascot: nil, colour: "brand_new")
         #expect(usual.mascot == .dub && usual.accent == .coral)
     }
     #endif

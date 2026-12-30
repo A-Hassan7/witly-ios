@@ -13,7 +13,7 @@ final class WitlyLook {
     static let shared: WitlyLook = {
         #if DEBUG
         if ProcessInfo.isRunningUITests {
-            return madeUp(environment: ProcessInfo.processInfo.environment)
+            return madeUp(mascot: ProcessInfo.witlySetting("WITLY_MASCOT"), colour: ProcessInfo.witlySetting("WITLY_COLOUR"))
         }
         #endif
         return WitlyLook(defaults: .standard)
@@ -47,10 +47,10 @@ final class WitlyLook {
     
     #if DEBUG
     /// For made-up screens: always the same, unless it is started with `WITLY_MASCOT=mochi1` or `WITLY_COLOUR=blue`.
-    static func madeUp(environment: [String: String]) -> WitlyLook {
+    static func madeUp(mascot: String?, colour: String?) -> WitlyLook {
         let look = WitlyLook(defaults: nil)
-        look.select(environment["WITLY_MASCOT"].flatMap(WitlyMascot.init) ?? .dub)
-        look.select(environment["WITLY_COLOUR"].flatMap(WitlyAccent.init) ?? .coral)
+        look.select(mascot.flatMap(WitlyMascot.init) ?? .dub)
+        look.select(colour.flatMap(WitlyAccent.init) ?? .coral)
         return look
     }
     #endif
