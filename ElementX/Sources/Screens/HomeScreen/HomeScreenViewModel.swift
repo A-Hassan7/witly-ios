@@ -174,6 +174,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .first()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
+                guard bugReportService.isEnabled else { return } // WITLY SEAM (crash question): sending would crash the app again
                 self?.presentCrashedLastRunAlert()
             }
             .store(in: &cancellables)
