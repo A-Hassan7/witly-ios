@@ -137,11 +137,17 @@ final class WitlyChatSearch {
     /// the one in the field, which closes it too, and the tabs stay in view to leave the search with.
     /// - Parameter hasTabsInView: whether the tabs are there while the field has the cursor.
     func fieldClosed(hasTabsInView: Bool, now: ContinuousClock.Instant = .now) -> ClosedField {
-        if isShown, !isChatOpen(), let fieldTouchedAt, now - fieldTouchedAt < .seconds(1) {
+        // Right after a chat the field can still be closing by itself, whatever was tapped.
+        if isShown, !isBehindChat, let fieldTouchedAt, now - fieldTouchedAt < .seconds(1) {
             query = ""
             return .startsOver
         }
         return hasTabsInView ? .staysOnPage : .leavesSearch
+    }
+    
+    /// The keyboard's button was pressed. It can close the field too, but says nothing about the words.
+    func submitted() {
+        isFieldTouched = false
     }
     
     func forget() {
@@ -252,7 +258,10 @@ struct WitlyChatSearchScreen: View {
         .searchFocused($isFocused)
         .autocorrectionDisabled()
         // The keyboard's button only puts the keyboard away.
-        .onSubmit(of: .search) { isFocused = false }
+        .onSubmit(of: .search) {
+            search.submitted()
+            isFocused = false
+        }
         // Also called when the tab is selected and left, and when a chat covers the page.
         .onAppear {
             // Back from a chat, the words and the chats are still there, without the keyboard.

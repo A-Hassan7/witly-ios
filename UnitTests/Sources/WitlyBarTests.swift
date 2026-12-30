@@ -702,6 +702,30 @@ struct WitlyBarTests {
         #expect(search.query == "Room")
     }
     
+    /// The page has just taken the system's cursor away, which can close the field a moment later.
+    @Test(arguments: [true, false])
+    func aTouchOnTheFieldRightAfterAChatKeepsTheWords(hasTabsInView: Bool) {
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))))
+        search.appeared()
+        search.typed = "Room"
+        search.chatClosed()
+        #expect(search.shouldGiveUpCursor())
+        search.isFieldTouched = true
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) != .startsOver)
+        #expect(search.query == "Room")
+    }
+    
+    @Test(arguments: [true, false])
+    func theKeyboardsButtonKeepsTheWords(hasTabsInView: Bool) {
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))))
+        search.appeared()
+        search.typed = "Room"
+        search.isFieldTouched = true
+        search.submitted()
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) != .startsOver)
+        #expect(search.query == "Room")
+    }
+    
     #if DEBUG
     @Test
     func whatIsTypedInAMadeUpChatIsSaved() async throws {
