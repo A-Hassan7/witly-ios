@@ -199,8 +199,7 @@ struct WitlyCreationPriceView: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("witly-creation-price")
                 if showsSum {
-                    Text([sum(credits), assistant.credits.remaining.map { UntranslatedL10n.screenWitlyCreationsLeftNow($0.formatted()) }]
-                        .compactMap(\.self).joined(separator: "\n"))
+                    Text(sum(credits))
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }
@@ -211,6 +210,12 @@ struct WitlyCreationPriceView: View {
     }
     
     private func sum(_ credits: Int) -> String {
+        let cost = cost(credits)
+        guard let left = assistant.credits.remaining else { return cost }
+        return cost + "\n" + UntranslatedL10n.screenWitlyCreationsLeftNow(left.formatted())
+    }
+    
+    private func cost(_ credits: Int) -> String {
         if creation.kind == .video, let seconds = creation.seconds, seconds > 0, credits.isMultiple(of: seconds) {
             UntranslatedL10n.screenWitlyCreateSheetSumSeconds(seconds.formatted(), (credits / seconds).formatted())
         } else {

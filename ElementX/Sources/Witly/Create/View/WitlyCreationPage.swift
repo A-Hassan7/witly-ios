@@ -79,9 +79,9 @@ struct WitlyCreationPage: View {
     }
     
     private func making(_ creation: WitlyCreation) -> some View {
-        WitlyCreationMessage(mascot: .think, isAnimated: true,
-                             title: UntranslatedL10n.screenWitlyCreationsMakingTitle(store.name(of: creation.kind).lowercased()),
-                             message: creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint) {
+        let title = UntranslatedL10n.screenWitlyCreationsMakingTitle(store.name(of: creation.kind).lowercased())
+        let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
+        return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onClose)
             WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
                 .padding(.top, 4)
