@@ -148,7 +148,8 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                 .decryptionSettings(decryptionSettings: .init(senderDeviceTrustRequirement: .crossSignedOrLegacy))
         } else {
             builder = builder
-                .roomKeyRecipientStrategy(strategy: .errorOnVerifiedUserProblem)
+                // WITLY SEAM (left-out-devices): the user's own unconfirmed devices don't stop a message.
+                .roomKeyRecipientStrategy(strategy: .errorOnVerifiedUserProblemExcludeOwnUnsigned)
                 .decryptionSettings(decryptionSettings: .init(senderDeviceTrustRequirement: .untrusted))
         }
         

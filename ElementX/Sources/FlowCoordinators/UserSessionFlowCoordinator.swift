@@ -68,6 +68,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let witlyUnfinishedRecovery: WitlyUnfinishedRecovery?
     // WITLY SEAM (first-device): sets recovery up once the account's first device is verified.
     private let witlyRecoverySetup: WitlyRecoverySetup?
+    // WITLY SEAM (left-out-devices): accepts the Witly AI device and sends messages that waited because of the user's own devices.
+    private let witlyAIDeviceKeeper: WitlyAIDeviceKeeper?
     
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
@@ -136,6 +138,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self.witlyAcceptedDeletion = witlyAcceptedDeletion ?? .init(userID: flowParameters.userSession.clientProxy.userID)
         witlyRecoverySetup = WitlyRecoverySetup(userSession: flowParameters.userSession) // WITLY SEAM (first-device)
         witlyUnfinishedRecovery = WitlyUnfinishedRecovery(userSession: flowParameters.userSession, setup: witlyRecoverySetup) // WITLY SEAM (saved-code)
+        witlyAIDeviceKeeper = WitlyAIDeviceKeeper(userSession: flowParameters.userSession) // WITLY SEAM (left-out-devices)
         presenceService = PresenceService(clientProxy: flowParameters.userSession.clientProxy,
                                           userSettings: flowParameters.userSession.userSettings)
         

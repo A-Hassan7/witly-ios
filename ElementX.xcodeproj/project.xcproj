@@ -162,9 +162,9 @@
       },
     }, {
       "kind": "remote",
-      "repository": "https://github.com/element-hq/matrix-rust-components-swift",
+      "repository": "https://github.com/A-Hassan7/matrix-rust-components-swift",
       "version": {
-        "version": "26.12.17",
+        "version": "26.12.17-witly.1",
       },
     }, {
       "kind": "remote",
@@ -3662,6 +3662,7 @@
                   "kind": "group",
                   "path": "Element",
                   "children": [
+                    { "path": "WitlyAIDevice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAppHooks.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBridgeIdentity.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyCanonicalAccount.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4589,6 +4590,7 @@
             { "path": "VoiceMessageRecorderTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAccountDeletionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAccountManagementTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAIDeviceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppearanceScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskWebTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

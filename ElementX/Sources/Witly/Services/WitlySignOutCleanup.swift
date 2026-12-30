@@ -78,6 +78,7 @@ final class WitlySignOutCleanup {
         files.removeAll()
         WitlyAcceptedDeletion(userID: departure.account.userID, defaults: defaults).forget()
         WitlyAnsweredMessages.forget(userID: departure.account.userID, defaults: defaults)
+        WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         
         let currentUserID = await session.userID
         let userID = witlyUserID ?? currentUserID
