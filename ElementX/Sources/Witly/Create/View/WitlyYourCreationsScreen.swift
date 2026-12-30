@@ -13,7 +13,6 @@ struct WitlyYourCreationsScreen: View {
     
     @State private var openedID: WitlyCreation.ID?
     @State private var draft: WitlyCreationDraft?
-    @Environment(\.witlyAccent) private var accent
     
     private var store: WitlyCreationStore {
         assistant.creations
@@ -75,7 +74,7 @@ struct WitlyYourCreationsScreen: View {
                         .foregroundStyle(WitlyTokens.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                    WitlyMakeButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, action: makeOne)
+                    WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, action: makeOne)
                 } else {
                     nothing
                 }
@@ -100,7 +99,7 @@ struct WitlyYourCreationsScreen: View {
         case .loaded:
             WitlyCreationMessage(mascot: .rest, isAnimated: true, title: UntranslatedL10n.screenWitlyCreationsNoneTitle,
                                  message: UntranslatedL10n.screenWitlyCreationsNoneMessage) {
-                WitlyMakeButton(title: UntranslatedL10n.screenWitlyCreationsEmptyAction, action: makeOne)
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsEmptyAction, action: makeOne)
             }
             .padding(.top, 48)
         }

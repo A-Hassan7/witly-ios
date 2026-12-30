@@ -30,7 +30,10 @@ extension WitlyCreationStore {
     
     /// "Meme", "Picture" or "Video", as the server names it.
     func name(of kind: WitlyCreationKind) -> String {
-        makeKinds?.first { $0.id == kind }?.name ?? switch kind {
+        if let name = makeKinds?.first(where: { $0.id == kind })?.name {
+            return name
+        }
+        return switch kind {
         case .meme: UntranslatedL10n.screenWitlyCreationsKindMeme
         case .image: UntranslatedL10n.screenWitlyCreationsKindPicture
         case .video: L10n.commonVideo
@@ -71,7 +74,7 @@ extension WitlyCreationStore {
 
 /// Part of "Your creations", by when they go.
 nonisolated struct WitlyCreationShelf: Identifiable, Equatable {
-    enum Place: CaseIterable {
+    nonisolated enum Place: CaseIterable {
         case justMade
         case goesToday
         case goesTomorrow

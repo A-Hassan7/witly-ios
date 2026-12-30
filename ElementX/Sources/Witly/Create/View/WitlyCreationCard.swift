@@ -122,13 +122,13 @@ struct WitlyCreationCard: View {
     @ViewBuilder
     private var closeButton: some View {
         if creation.isInProgress {
-            closeButton(UntranslatedL10n.screenWitlyCreationsCancel, action: onCancel)
+            cross(UntranslatedL10n.screenWitlyCreationsCancel, action: onCancel)
         } else if let onPutAway {
-            closeButton(UntranslatedL10n.screenWitlyCreationsCardDismiss, action: onPutAway)
+            cross(UntranslatedL10n.screenWitlyCreationsCardDismiss, action: onPutAway)
         }
     }
     
-    private func closeButton(_ label: String, action: @escaping () -> Void) -> some View {
+    private func cross(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 14, weight: .semibold))

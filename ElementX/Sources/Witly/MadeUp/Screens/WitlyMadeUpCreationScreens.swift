@@ -47,8 +47,10 @@ extension WitlyMadeUp {
     
     /// What the server says when these are all there are.
     static func answers(with creations: [WitlyCreation]) -> [String: WitlyMadeUpAnswer] {
-        var answers = ["GET /create": WitlyMadeUpAnswer(createAnswer.replacing(#"{"creations": []"#, with: #"{"creations": \#(json(creations.map(object)))"#)),
-                       "POST /idea-counts": #"{"counted": true}"#]
+        var answers: [String: WitlyMadeUpAnswer] = [
+            "GET /create": .init(createAnswer.replacing(#"{"creations": []"#, with: #"{"creations": \#(json(creations.map(object)))"#)),
+            "POST /idea-counts": #"{"counted": true}"#
+        ]
         for (index, creation) in creations.enumerated() {
             answers["GET /create/\(creation.id)"] = .init(json(object(creation)))
             if let result = creation.result {

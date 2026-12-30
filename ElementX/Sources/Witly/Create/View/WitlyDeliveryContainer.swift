@@ -169,7 +169,7 @@ struct WitlyFinishedSheet: View {
                 WitlyCreationFoot(expiresAt: result.expiresAt)
                     .padding(.top, 10)
             }
-            WitlyMakeButton(title: destination.name.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? UntranslatedL10n.screenWitlyCreationsSendToAChat,
+            WitlyMainButton(title: destination.name.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? UntranslatedL10n.screenWitlyCreationsSendToAChat,
                             isBusy: handler.isBusy) {
                 handler.send(creation, to: destination.roomID)
             }

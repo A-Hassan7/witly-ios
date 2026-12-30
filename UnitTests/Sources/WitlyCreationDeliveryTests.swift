@@ -261,7 +261,7 @@ struct WitlyCreationDeliveryTests {
         #expect(WitlyCreationShelf.shelves(of: [], at: now, calendar: calendar).isEmpty)
     }
     
-    @Test(arguments: [(11.0, "Gone today"), (13, "Gone tomorrow"), (35, "Gone tomorrow"), (37, "Gone in 2 days"), (168, "Gone in 7 days"), (-1, "Gone today")])
+    @Test(arguments: [(11.0, "Gone today"), (13, "Gone tomorrow"), (35, "Gone tomorrow"), (37, "Gone in 2 days"), (168, "Gone in 7 days"), (-1, "Gone today")] as [(Double, String)])
     func theDaysAreCountedDown(hours: Double, text: String) throws {
         let now = try #require(utc.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 12)))
         #expect(WitlyCreationFoot.gone(now.addingTimeInterval(hours * 3600), now: now, calendar: utc) == text)

@@ -38,6 +38,8 @@ final class WitlyCreationStore {
     private(set) var hasLoaded = false
     /// The last load failed, or is being tried again.
     private(set) var loadState = LoadState.loading
+    /// The last load didn't reach the backend.
+    private(set) var isOffline = false
     
     @ObservationIgnored private var origins: [WitlyCreation.ID: Origin] = [:]
     @ObservationIgnored private var pollingTasks: [WitlyCreation.ID: Task<Void, Never>] = [:]
@@ -109,6 +111,7 @@ final class WitlyCreationStore {
             creations = list.creations
             hasLoaded = true
             loadState = .loaded
+            isOffline = false
             countMade()
             for creation in creations where creation.isInProgress {
                 poll(creation)
@@ -118,6 +121,7 @@ final class WitlyCreationStore {
             guard !Task.isCancelled else { return }
             WitlyLog.warning("create: couldn't load the list: \(type(of: error))")
             loadState = .failed
+            isOffline = error is URLError || [-1, 502, 504].contains((error as? AGChatAPIError)?.status)
             if (error as? AGChatAPIError)?.status == 503 {
                 kinds = []
                 makeKinds = []
@@ -131,36 +135,67 @@ final class WitlyCreationStore {
     ///   - agreedCredits: the price the user was shown.
     func make(kind: WitlyCreationKind, prompt: String, lettering: String? = nil, agreedCredits: Int? = nil,
               origin: Origin) async throws -> WitlyCreation {
+        do {
+            let order = try await prepare(kind: kind, prompt: prompt, lettering: lettering, agreedCredits: agreedCredits, orderID: nil, origin: origin)
+            return try await place(order, origin: origin)
+        } catch {
+            throw problem(of: error, photos: origin.photos)
+        }
+    }
+    
+    // The steps of `make`, for the Make sheet, which can be cancelled between them. They throw what the service does.
+    
+    /// Uploads what isn't uploaded yet. Nothing more is once its task is cancelled.
+    func prepare(kind: WitlyCreationKind, prompt: String, lettering: String?, agreedCredits: Int?, orderID: UUID?,
+                 origin: Origin) async throws -> WitlyCreationOrder {
         // Uploading takes a while, in which more messages may come.
         let afterEventID = origin.scope.roomID.flatMap(newestEventID)
-        do {
-            var photoIDs: [String] = []
-            for photo in origin.photos {
-                try await photoIDs.append(uploadedID(of: photo))
-            }
-            let creation = try await start(.init(kind: kind, prompt: prompt, lettering: lettering, photoIDs: photoIDs,
-                                                 aspectRatio: origin.aspectRatio, seconds: origin.seconds,
-                                                 roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID,
-                                                 agreedCredits: agreedCredits))
-            WitlyLog.info("create: started a new \(kind.rawValue)")
-            origins[creation.id] = origin
-            memory.asked(for: creation.id)
-            creations.insert(creation, at: 0)
-            poll(creation)
-            return creation
-        } catch {
-            let problem = WitlyCreationProblem(error)
-            WitlyLog.warning("create: couldn't start: \(problem)")
-            if problem == .photoGone {
-                // Uploaded again on the next try.
-                origin.photos.forEach { $0.upload = nil }
-            }
-            if problem == .unavailable {
-                kinds = []
-                makeKinds = []
-            }
-            throw problem
+        var photoIDs: [String] = []
+        for photo in origin.photos {
+            try Task.checkCancellation()
+            try await photoIDs.append(uploadedID(of: photo))
         }
+        return .init(kind: kind, prompt: prompt, lettering: lettering, photoIDs: photoIDs, aspectRatio: origin.aspectRatio, seconds: origin.seconds,
+                     roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID, agreedCredits: agreedCredits, orderID: orderID)
+    }
+    
+    /// Starts making it.
+    /// - Parameter isCancelled: asked before it is ordered once more without its request.
+    func place(_ order: WitlyCreationOrder, origin: Origin, isCancelled: () -> Bool = { false }) async throws -> WitlyCreation {
+        let creation = try await start(order, isCancelled: isCancelled)
+        WitlyLog.info("create: started a new \(order.kind.rawValue)")
+        add(creation, origin: origin)
+        return creation
+    }
+    
+    /// What came of an order without an answer. Nil if there is nothing, and throws if that can't be known now.
+    /// - Parameter known: what there was before it.
+    func find(_ order: WitlyCreationOrder, origin: Origin, besides known: Set<WitlyCreation.ID>) async throws -> WitlyCreation? {
+        guard let creation = try await service.creations().creations.first(where: { !known.contains($0.id) && order.isFor($0) }) else { return nil }
+        WitlyLog.info("create: found the \(order.kind.rawValue) whose answer was lost")
+        add(creation, origin: origin)
+        return creation
+    }
+    
+    /// Why it couldn't be made. What was wrong is put right for the next try.
+    func problem(of error: Error, photos: [WitlyCreationPhoto]) -> WitlyCreationProblem {
+        let problem = WitlyCreationProblem(error)
+        WitlyLog.warning("create: couldn't start: \(problem)")
+        if problem == .photoGone {
+            // Uploaded again on the next try.
+            photos.forEach { $0.upload = nil }
+        }
+        if problem == .unavailable {
+            kinds = []
+            makeKinds = []
+        }
+        return problem
+    }
+    
+    /// The backend may have done what was asked, but its answer didn't arrive or came from something in between.
+    nonisolated static func isAnswerLost(_ error: Error) -> Bool {
+        guard let error = error as? AGChatAPIError else { return !(error is CancellationError) }
+        return error.status < 0 || error.status >= 500 && error.status != 503
     }
     
     /// Deletes something, or cancels it while it is being made.
@@ -269,15 +304,27 @@ final class WitlyCreationStore {
     
     /// Without the request it is still what the user asked for. Without its chat it could be offered in any other, so
     /// `unknown_chat` is a failure.
-    private func start(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
+    private func start(_ order: WitlyCreationOrder, isCancelled: () -> Bool) async throws -> WitlyCreation {
         do {
             return try await service.make(order)
         } catch let error as AGChatAPIError where error.code == "unknown_request" {
+            guard !isCancelled() else { throw error }
             WitlyLog.warning("create: the backend doesn't know the request, starting without it")
             var order = order
             order.requestID = nil
             return try await service.make(order)
         }
+    }
+    
+    private func add(_ creation: WitlyCreation, origin: Origin) {
+        origins[creation.id] = origin
+        memory.asked(for: creation.id)
+        // A reload can have been faster.
+        if self.creation(id: creation.id) == nil {
+            creations.insert(creation, at: 0)
+        }
+        countMade()
+        poll(creation)
     }
     
     private func uploadedID(of photo: WitlyCreationPhoto) async throws -> String {

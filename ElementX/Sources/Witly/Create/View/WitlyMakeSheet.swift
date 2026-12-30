@@ -27,6 +27,7 @@ struct WitlyMakeSheet: View {
     
     @State private var form: WitlyMakeForm
     @State private var showsOptions: Bool
+    @State private var showsCreations = false
     @State private var height: CGFloat = 420
     @Environment(\.dismiss) private var dismiss
     
@@ -51,7 +52,7 @@ struct WitlyMakeSheet: View {
     var body: some View {
         Group {
             if showsOptions, form.kind != nil, !assistant.credits.isUsedUp {
-                WitlyMakeOptionsView(form: form, assistant: assistant, onBack: { showsOptions = false }, onMake: make)
+                WitlyMakeOptionsView(form: form, assistant: assistant, quote: quote, onBack: { showsOptions = false }, onMake: make, onFindOut: findOut)
             } else {
                 WitlyFormScrollView {
                     compact
@@ -71,12 +72,21 @@ struct WitlyMakeSheet: View {
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
         // Swiping it away wouldn't say whether it is still made. Cancel does.
-        .interactiveDismissDisabled(form.isStarting)
+        .interactiveDismissDisabled(form.isUnsettled)
+        .sheet(isPresented: $showsCreations) {
+            WitlyCreationsScreen(assistant: assistant, roomID: form.scope.roomID) { showsCreations = false }
+        }
         // Prices and limits can have changed since the last time.
         .task { await assistant.refresh() }
         .onChange(of: form.changedPriceLine) { _, line in
             if let line {
                 AccessibilityNotification.Announcement(line).post()
+            }
+        }
+        .onChange(of: form.notice) { _, notice in
+            if let notice {
+                let texts = WitlyMakeNotice.texts(of: notice, kind: form.kind?.id ?? .image)
+                AccessibilityNotification.Announcement([texts.title, texts.message].compactMap(\.self).joined(separator: ". ")).post()
             }
         }
     }
@@ -89,19 +99,25 @@ struct WitlyMakeSheet: View {
                 outOfCredits
             } else if let kind = form.kind {
                 WitlyMakeCompactView(form: form, kind: kind, isInChat: isInChat, quote: quote, onOptions: { showsOptions = true },
-                                     onPopular: onPopular, onMake: make)
+                                     onPopular: onPopular, onMake: make, onFindOut: findOut, onCredits: showCredits,
+                                     onCreations: { showsCreations = true })
             } else if assistant.creations.makeKinds == nil, assistant.creations.loadState == .loading {
                 ProgressView()
                     .accessibilityLabel(L10n.commonLoading)
                     .frame(maxWidth: .infinity, minHeight: 160)
             } else {
                 // Also with an older server, which says no prices.
-                WitlyMakeNotice(problem: .unavailable)
+                WitlyMakeNotice(notice: assistant.creations.isOffline ? .noSignal : .problem(.unavailable),
+                                action: assistant.creations.loadState == .failed ? (title: L10n.actionTryAgain, isOn: true, perform: reload) : nil)
             }
             WitlyMakeTextButton(title: L10n.actionCancel) {
-                form.cancel()
-                dismiss()
+                Task {
+                    if await form.cancel() {
+                        dismiss()
+                    }
+                }
             }
+            .disabled(form.isCancelling)
             .padding(.top, 4)
         }
     }
@@ -119,22 +135,37 @@ struct WitlyMakeSheet: View {
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.muted)
                 .padding(.top, 6)
-            WitlyMakeButton(title: UntranslatedL10n.screenWitlyCreditsAction) {
-                assistant.actions.send(.showCredits)
-            }
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(.top, 18)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, action: showCredits)
+                .fixedSize(horizontal: true, vertical: false)
+                .padding(.top, 18)
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
     }
     
     private func make() {
+        close { await form.make() }
+    }
+    
+    private func findOut() {
+        close { await form.findLostOrder() }
+    }
+    
+    /// Once there is something.
+    private func close(with creation: @escaping () async -> WitlyCreation?) {
         Task {
-            guard let creation = await form.make() else { return }
+            guard let creation = await creation() else { return }
             onMade(creation)
             dismiss()
         }
+    }
+    
+    private func reload() {
+        Task { await assistant.refresh() }
+    }
+    
+    private func showCredits() {
+        assistant.actions.send(.showCredits)
     }
 }
 
@@ -147,6 +178,9 @@ private struct WitlyMakeCompactView: View {
     let onOptions: () -> Void
     let onPopular: (() -> Void)?
     let onMake: () -> Void
+    let onFindOut: () -> Void
+    let onCredits: () -> Void
+    let onCreations: () -> Void
     
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @Environment(\.witlyAccent) private var accent
@@ -156,28 +190,29 @@ private struct WitlyMakeCompactView: View {
         VStack(alignment: .leading, spacing: 0) {
             title
             if let quote {
-                quoteView(quote)
+                WitlyMakeQuote(text: quote)
                     .padding(.top, 4)
                     .padding(.bottom, 2)
             }
-            ForEach(kind.boxes) { box in
-                switch box.id {
-                case .prompt: promptBox(box)
-                case .lettering: letteringBox(box)
+            Group {
+                ForEach(kind.boxes) { box in
+                    switch box.id {
+                    case .prompt: promptBox(box)
+                    case .lettering: letteringBox(box)
+                    }
+                }
+                WitlyMakeQuietLine(form: form)
+                    .padding(.top, 6)
+                kinds
+                    .padding(.top, 12)
+                if !form.usedPhotos.isEmpty {
+                    WitlyMakePhotoTick(form: form)
+                        .padding(.top, 5)
                 }
             }
-            WitlyMakeQuietLine(form: form)
-                .padding(.top, 6)
-            kinds
-                .padding(.top, 12)
-            if !form.usedPhotos.isEmpty {
-                WitlyMakePhotoTick(form: form)
-                    .padding(.top, 5)
-            }
-            if let problem = form.problem {
-                WitlyMakeNotice(problem: problem)
-                    .padding(.top, 12)
-            }
+            .disabled(form.isUnsettled)
+            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: onCredits, onCreations: onCreations)
+                .padding(.top, form.notice == nil ? 0 : 12)
             priceAndMake
                 .padding(.top, 14)
             shared
@@ -240,25 +275,13 @@ private struct WitlyMakeCompactView: View {
         }
     }
     
-    private func quoteView(_ quote: String) -> some View {
-        Text(quote)
-            .font(WitlyTokens.Fonts.body)
-            .foregroundStyle(WitlyTokens.ink)
-            .lineLimit(5)
-            .padding(.vertical, 9)
-            .padding(.horizontal, 12)
-            .overlay(alignment: .leading) {
-                Rectangle().fill(accent.fill).frame(width: 3)
-            }
-    }
-    
     private func promptBox(_ box: WitlyMakeKind.Box) -> some View {
         VStack(alignment: .trailing, spacing: 5) {
             HStack(alignment: .top, spacing: 10) {
                 // It repeats the chosen kind, so large text gets its room.
                 if !dynamicTypeSize.isAccessibilitySize {
                     VStack(spacing: 6) {
-                        kind.image.font(.system(size: 24))
+                        WitlyMakeSymbol(image: kind.image).font(.system(size: 24))
                         Text(kind.name)
                             .font(WitlyTokens.Fonts.note)
                             .lineLimit(1)
@@ -271,7 +294,7 @@ private struct WitlyMakeCompactView: View {
                     .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.smallPicture))
                     .accessibilityHidden(true)
                 }
-                TextField(UntranslatedL10n.screenWitlyCreateSheetPlaceholder, text: $form.content.prompt, axis: .vertical)
+                TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.ink)
                     // More lines of large text don't fit above the keyboard.
@@ -297,7 +320,7 @@ private struct WitlyMakeCompactView: View {
                 if form.content.lettering.isEmpty {
                     // The field's own placeholder stays on one line, where large text has no room.
                     Text(UntranslatedL10n.screenWitlyCreateSheetLettering)
-                        .foregroundStyle(Color(.placeholderText))
+                        .foregroundStyle(WitlyTokens.muted)
                         .accessibilityHidden(true)
                 }
                 TextField("", text: $form.content.lettering, axis: .vertical)
@@ -360,7 +383,7 @@ private struct WitlyMakeCompactView: View {
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
         return Button { form.content.kind = offered.id } label: {
             layout {
-                offered.image.font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note : .system(size: 18))
+                WitlyMakeSymbol(image: offered.image).font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note : .system(size: 18))
                 Text(offered.name)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
                     .lineLimit(1)
@@ -386,7 +409,7 @@ private struct WitlyMakeCompactView: View {
         return layout {
             WitlyMakePrice(form: form, kind: kind)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            WitlyMakeButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBusy: form.isStarting) {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBusy: form.isStarting) {
                 focus = nil
                 onMake()
             }
@@ -408,7 +431,7 @@ private struct WitlyMakeCompactView: View {
     private func popularLink(_ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: "face.smiling")
+                WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
                 Text(UntranslatedL10n.screenWitlyCreateSheetPopular)
                 Image(systemName: "chevron.right").imageScale(.small)
             }

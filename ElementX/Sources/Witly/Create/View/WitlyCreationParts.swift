@@ -383,7 +383,7 @@ struct WitlyCreationFailedView: View {
     private func message(_ title: String, _ message: String) -> some View {
         WitlyCreationMessage(mascot: .none, title: title, message: message) {
             if problem != .expired {
-                WitlyMakeButton(title: UntranslatedL10n.screenWitlyCreationsEdit) { onEdit(nil) }
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsEdit) { onEdit(nil) }
             }
         }
     }

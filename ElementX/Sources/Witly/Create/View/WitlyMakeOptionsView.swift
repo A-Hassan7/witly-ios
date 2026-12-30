@@ -17,8 +17,10 @@ struct WitlyMakeOptionsView: View {
     
     @Bindable var form: WitlyMakeForm
     let assistant: WitlyAssistant
+    let quote: String?
     let onBack: () -> Void
     let onMake: () -> Void
+    let onFindOut: () -> Void
     
     @State private var isPickerPresented = false
     @State private var showsPhotoUse = false
@@ -64,24 +66,29 @@ struct WitlyMakeOptionsView: View {
     
     private func fields(_ kind: WitlyMakeKind) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if kinds.count > 1 {
-                WitlyMakeChoices(choices: kinds.map { (value: $0.id, title: $0.name) }, selection: kind.id) { form.content.kind = $0 }
+            Group {
+                if kinds.count > 1 {
+                    WitlyMakeChoices(choices: kinds.map { (value: $0.id, title: $0.name) }, selection: kind.id) { form.content.kind = $0 }
+                }
+                if let quote {
+                    WitlyMakeQuote(text: quote)
+                }
+                description(kind)
+                WitlyMakeQuietLine(form: form)
+                    .padding(.horizontal, 12)
+                photos(kind)
+                shape(kind)
+                if let length = kind.seconds, let seconds = form.seconds {
+                    lengthRow(length, seconds: seconds)
+                }
             }
-            description(kind)
-            photos(kind)
-            shape(kind)
-            if let length = kind.seconds, let seconds = form.seconds {
-                lengthRow(length, seconds: seconds)
-            }
-            WitlyMakeQuietLine(form: form)
-                .padding(.top, 6)
-            if let problem = form.problem {
-                WitlyMakeNotice(problem: problem)
-            }
+            .disabled(form.isUnsettled)
+            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: { assistant.actions.send(.showCredits) },
+                                onCreations: { showsCreations = true })
             WitlyMakePrice(form: form, kind: kind, alignment: .center)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)
-            WitlyMakeButton(title: UntranslatedL10n.screenWitlyCreateSheetMakeKind(kind.name.lowercased()), isBusy: form.isStarting) {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreateSheetMakeKind(kind.name.lowercased()), isBusy: form.isStarting) {
                 isPromptFocused = false
                 onMake()
             }
@@ -95,7 +102,7 @@ struct WitlyMakeOptionsView: View {
     private func description(_ kind: WitlyMakeKind) -> some View {
         if let box = kind.boxes.first(where: { $0.id == .prompt }) {
             heading(UntranslatedL10n.screenWitlyCreateDescription)
-            TextField(UntranslatedL10n.screenWitlyCreateIdeaPlaceholder, text: $form.content.prompt, axis: .vertical)
+            TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateIdeaPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.ink)
                 .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? 3 : 8))

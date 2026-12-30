@@ -7,39 +7,14 @@ import SwiftUI
 
 // What both pages of the Make sheet show.
 
-/// The filled button.
-struct WitlyMakeButton: View {
-    let title: String
-    var isBusy = false
-    let action: () -> Void
-    
-    @Environment(\.witlyAccent) private var accent
-    @Environment(\.isEnabled) private var isEnabled
+/// A symbol of a kind. In dark mode the system would fill `face.smiling`, which is an outline in the drawing.
+struct WitlyMakeSymbol: View {
+    let image: Image
     
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if isBusy {
-                    ProgressView().tint(accent.onFill)
-                }
-                Text(title).font(WitlyTokens.Fonts.bodyStrong)
-            }
-            .foregroundStyle(accent.onFill)
-            .padding(.vertical, 9)
-            .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(accent.fill, in: .capsule)
-            .opacity(isEnabled ? 1 : 0.46)
-            .contentShape(.capsule)
+        image.hidden().overlay {
+            Rectangle().fill(.foreground).mask { image.environment(\.colorScheme, .light) }
         }
-        .buttonStyle(WitlyMakeButtonStyle())
-    }
-}
-
-/// `.plain` would dim a button that is off once more, and its title could hardly be read then.
-private struct WitlyMakeButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -68,14 +43,39 @@ struct WitlyMakeQuietLine: View {
     let form: WitlyMakeForm
     
     var body: some View {
-        if let line = form.quietLine {
-            Text(line)
-                .font(WitlyTokens.Fonts.note)
-                .foregroundStyle(WitlyTokens.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("witly-make-quiet_line")
+        if let line = form.changedPriceLine, line == form.quietLine {
+            text(line).modifier(WitlyMakeComesIntoView(value: line))
+        } else if let line = form.quietLine {
+            text(line)
         }
+    }
+    
+    private func text(_ line: String) -> some View {
+        Text(line)
+            .font(WitlyTokens.Fonts.note)
+            .foregroundStyle(WitlyTokens.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("witly-make-quiet_line")
+    }
+}
+
+/// The message it is made from.
+struct WitlyMakeQuote: View {
+    let text: String
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        Text(text)
+            .font(WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.ink)
+            .lineLimit(5)
+            .padding(.vertical, 9)
+            .padding(.horizontal, 12)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(accent.fill).frame(width: 3)
+            }
     }
 }
 
@@ -218,33 +218,124 @@ private struct WitlyMakeTickStyle: ToggleStyle {
     }
 }
 
-/// Why it wasn't made. What is filled in stays, and Make tries again.
+/// Why it isn't being made, or what isn't known about it. What is filled in stays.
 struct WitlyMakeNotice: View {
-    let problem: WitlyCreationProblem
+    let notice: WitlyMakeForm.Notice
+    var kind = WitlyCreationKind.image
+    /// What helps, if something does.
+    var action: (title: String, isOn: Bool, perform: () -> Void)?
+    /// Opens "Your creations", which the text names.
+    var onCreations: (() -> Void)?
     
-    private var texts: (title: String, message: String) {
-        switch problem {
-        case .failed, .modelError: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
-        case .stillUploading: (UntranslatedL10n.screenWitlyCreateSheetBusyTitle, UntranslatedL10n.screenWitlyCreateSheetBusyMessage)
-        default: (problem.title, problem.message)
+    @Environment(\.witlyAccent) private var accent
+    
+    static func texts(of notice: WitlyMakeForm.Notice, kind: WitlyCreationKind = .image) -> (title: String, message: String?) {
+        switch notice {
+        case .problem(.failed), .problem(.modelError): (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
+        case .problem(.stillUploading): (UntranslatedL10n.screenWitlyCreateSheetBusyTitle, UntranslatedL10n.screenWitlyCreateSheetBusyMessage)
+        case .problem(.unavailable): (WitlyCreationProblem.unavailable.title, UntranslatedL10n.screenWitlyCreateSheetUnavailableMessage)
+        case .problem(let problem): (problem.title, problem.message(for: kind))
+        case .noSignal: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
+        case .noAnswer: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, UntranslatedL10n.screenWitlyCreateSheetNoAnswerMessage)
+        case .notCancelled: (UntranslatedL10n.screenWitlyCreateSheetNotCancelledTitle, UntranslatedL10n.screenWitlyCreateSheetNotCancelledMessage)
         }
     }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(texts.title)
-                .font(WitlyTokens.Fonts.heading)
-                .foregroundStyle(WitlyTokens.ink)
-            Text(texts.message)
-                .font(WitlyTokens.Fonts.note)
-                .foregroundStyle(WitlyTokens.muted)
+            if let onCreations {
+                // All of the text, as two words are too small to tap.
+                Button(action: onCreations) {
+                    texts.frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading).contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            } else {
+                texts
+            }
+            if let action {
+                Button(action: action.perform) {
+                    Text(action.title)
+                        .font(WitlyTokens.Fonts.heading)
+                        .foregroundStyle(accent.text)
+                        .frame(minHeight: WitlyTokens.tapSize)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .disabled(!action.isOn)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
         .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+    }
+    
+    // MARK: - Private
+    
+    private var texts: some View {
+        let texts = Self.texts(of: notice, kind: kind)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(texts.title)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.ink)
+            if let message = texts.message {
+                Text(styled(message))
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .multilineTextAlignment(.leading)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("witly-make-problem")
+    }
+    
+    private func styled(_ message: String) -> AttributedString {
+        var text = AttributedString(message)
+        if onCreations != nil, let range = text.range(of: UntranslatedL10n.screenWitlyCreationsTitle) {
+            text[range].foregroundColor = accent.text
+            text[range].font = WitlyTokens.Fonts.note.weight(.semibold)
+        }
+        return text
+    }
+}
+
+/// The card of the form, with what helps. It comes into view by itself, as large text can push it out.
+struct WitlyMakeFormNotice: View {
+    let form: WitlyMakeForm
+    let kind: WitlyMakeKind
+    let onFindOut: () -> Void
+    let onCredits: () -> Void
+    let onCreations: () -> Void
+    
+    var body: some View {
+        if let notice = form.notice {
+            WitlyMakeNotice(notice: notice, kind: kind.id, action: action(for: notice), onCreations: notice == .notCancelled ? onCreations : nil)
+                .modifier(WitlyMakeComesIntoView(value: notice))
+        }
+    }
+    
+    private func action(for notice: WitlyMakeForm.Notice) -> (title: String, isOn: Bool, perform: () -> Void)? {
+        switch notice {
+        case .noAnswer: (title: L10n.actionTryAgain, isOn: !form.isStarting, perform: onFindOut)
+        case .problem(.outOfCredits): (title: UntranslatedL10n.screenWitlyCreditsAction, isOn: true, perform: onCredits)
+        default: nil
+        }
+    }
+}
+
+/// Scrolls to something once it is there, and whenever it says something else.
+struct WitlyMakeComesIntoView<Value: Equatable>: ViewModifier {
+    let value: Value
+    
+    @State private var id = UUID()
+    @Environment(\.witlyScrollTo) private var scrollTo
+    
+    func body(content: Content) -> some View {
+        content
+            .id(id)
+            .task(id: value) {
+                withAnimation(.easeOut(duration: 0.2)) { scrollTo(id) }
+            }
     }
 }
 
