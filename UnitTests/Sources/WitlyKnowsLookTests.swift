@@ -62,6 +62,35 @@ struct WitlyKnowsLookTests {
         #expect(new.describeTitle(for: nil) == "Describe yourself")
     }
     
+    @Test
+    func largeTextIsNotCut() {
+        #expect(new.lineLimit(2, at: .xxxLarge) == 2)
+        #expect(new.lineLimit(2, at: .accessibility1) == nil)
+        #expect(today.lineLimit(2, at: .accessibility5) == 2)
+        #expect(new.subtitle("Close friend · WhatsApp", at: .large) == "Close friend · WhatsApp")
+        #expect(new.subtitle("Close friend · WhatsApp", at: .accessibility5) == "Close friend\nWhatsApp")
+        #expect(today.subtitle("Close friend · WhatsApp", at: .accessibility5) == "Close friend · WhatsApp")
+    }
+    
+    @Test
+    func nobodyIsOnThePageOfAGroupTwice() {
+        func line(_ title: String?) -> WitlyKnowsLine {
+            .init(id: title ?? "none", title: title, text: "Books the pitch")
+        }
+        let people = WitlyKnowsPeople(talkMost: [.init(chat: priya, firstLine: "")], others: ["Jonah", "Tess Hall", "Tom Reed", "Tom West", "Zoë"])
+        
+        #expect(people.leavingOut(peopleIn: []) == people)
+        #expect(people.leavingOut(peopleIn: [line("Tess"), line("zoe"), line(nil)]).others == ["Jonah", "Tom Reed", "Tom West"])
+        // It could be either.
+        #expect(people.leavingOut(peopleIn: [line("Tom")]) == people)
+        #expect(people.leavingOut(peopleIn: [line("Tom West")]).others == ["Jonah", "Tess Hall", "Tom Reed", "Zoë"])
+        // They stay where they lead to their own page.
+        #expect(people.leavingOut(peopleIn: [line("Priya")]) == people)
+        
+        let jo = WitlyKnowsChat(id: "!jo:example.com", name: "Jo", avatar: .room(id: "!jo:example.com", name: "Jo", avatarURL: nil))
+        #expect(WitlyKnowsPeople(alsoHere: [.init(chat: jo, firstLine: "")]).leavingOut(peopleIn: [line("Jo")]).alsoHere.isEmpty)
+    }
+    
     /// A chat that isn't in the inbox has none, and "Describe " alone says nothing.
     @Test
     func aChatWithoutANameIsNotNamed() {

@@ -182,9 +182,13 @@ class WitlyMadeUpKnowsForgetScreen: WitlyMadeUpKnowsScreen {
         return .init(roomID: WitlyMadeUp.chats[0].id, chatName: "Priya", line: line, service: service)
     }
     
+    /// A sheet, as in the app.
     override var view: AnyView {
         let knows = knows
-        return newLook(WitlyKnowsForgetScreen(model: check(in: knows), lock: knows.lock))
+        let model = check(in: knows)
+        return newLook(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) {
+            WitlyKnowsForgetScreen(model: model, lock: knows.lock)
+        })
     }
 }
 
@@ -198,13 +202,16 @@ final class WitlyMadeUpKnowsForgetChatScreen: WitlyMadeUpKnowsForgetScreen {
     }
 }
 
-final class WitlyMadeUpKnowsTurnOffScreen: WitlyMadeUpKnowsForgetScreen {
+/// Opened as a screen outside What Witly knows does it.
+final class WitlyMadeUpKnowsTurnOffScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsTurnOff"
     }
     
-    override func check(in knows: WitlyKnows) -> WitlyKnowsForgetModel {
-        knows.loader.turnOffModel(roomID: WitlyMadeUp.chats[0].id)
+    override var view: AnyView {
+        let chatSwitch = WitlyChatSwitch(roomID: WitlyMadeUp.chats[0].id, loader: knows.loader)
+        chatSwitch.set(false)
+        return newLook(WitlyTokens.paper.ignoresSafeArea().witlyChatSwitch(chatSwitch))
     }
 }
 #endif

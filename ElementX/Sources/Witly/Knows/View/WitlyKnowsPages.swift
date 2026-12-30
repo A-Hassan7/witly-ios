@@ -185,7 +185,7 @@ struct WitlyKnowsCardPage: View {
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
                 if !model.subtitle.isEmpty {
-                    Text(model.subtitle)
+                    Text(look.subtitle(model.subtitle, at: dynamicTypeSize))
                         .font(WitlyTokens.Fonts.preview)
                         .foregroundStyle(WitlyTokens.muted)
                 }
@@ -314,7 +314,7 @@ private struct WitlyKnowsPageTopicRow: View {
                 Text(topic.preview)
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
         }
         .multilineTextAlignment(.leading)

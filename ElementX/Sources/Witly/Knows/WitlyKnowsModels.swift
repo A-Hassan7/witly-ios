@@ -124,6 +124,28 @@ struct WitlyKnowsPeople: Equatable {
     var alsoHere: [WitlyKnowsEntry] = []
     /// People that Witly has nothing about.
     var others: [String] = []
+    
+    /// "Also here" without those that a line above it is about, for a page that shows both.
+    /// A line has a name as its title, often only the first one. It counts when just one person can be meant.
+    func leavingOut(peopleIn lines: [WitlyKnowsLine]) -> Self {
+        let names = talkMost.map(\.chat.name) + alsoHere.map(\.chat.name) + others
+        let titles = lines.compactMap(\.title)
+        func isIn(_ name: String) -> Bool {
+            titles.contains { title in
+                let exact = names.filter { Self.isSame($0, title) }
+                let meant = exact.isEmpty ? names.filter { Self.isSame(String($0.prefix { !$0.isWhitespace }), title) } : exact
+                return meant == [name]
+            }
+        }
+        var people = self
+        people.alsoHere.removeAll { isIn($0.chat.name) }
+        people.others.removeAll(where: isIn)
+        return people
+    }
+    
+    private static func isSame(_ first: String, _ second: String) -> Bool {
+        first.compare(second, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    }
 }
 
 enum WitlyKnowsState<Value> {

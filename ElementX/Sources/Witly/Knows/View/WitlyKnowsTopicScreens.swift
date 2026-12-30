@@ -71,7 +71,7 @@ struct WitlyKnowsTopicScreen: View {
         Group {
             if look.isNew {
                 WitlyKnowsTopicPage(lines: lines, canAskWhy: canAskWhy,
-                                    people: kind == .people ? model.people : nil, mediaProvider: mediaProvider, onOpen: onOpen, row: row)
+                                    people: kind == .people ? model.people?.leavingOut(peopleIn: lines) : nil, mediaProvider: mediaProvider, onOpen: onOpen, row: row)
             } else {
                 form
             }

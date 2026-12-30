@@ -33,6 +33,10 @@ struct WitlyKnowsForgetScreen: View {
     @ScaledMetric(relativeTo: .body) private var fadeHeight = 32.0
     @Environment(\.dismiss) private var dismiss
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    /// The small bar of a sheet is in it.
+    private static let barHeight: CGFloat = 20
     
     private var isWholeChat: Bool {
         model.line == nil
@@ -80,6 +84,16 @@ struct WitlyKnowsForgetScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { textEnd = $0 }
             .padding(24)
+            .padding(.top, look.isNew ? -Self.barHeight : 0)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if look.isNew {
+                // Text that is scrolled away ends below the bar.
+                WitlyTokens.paper
+                    .frame(height: Self.barHeight)
+                    .background(WitlyTokens.paper)
+                    .accessibilityHidden(true)
+            }
         }
         .safeAreaInset(edge: .bottom) {
             buttons
@@ -117,7 +131,7 @@ struct WitlyKnowsForgetScreen: View {
         title(model.isTurningOff ? UntranslatedL10n.screenWitlyOffTitle
             : isWholeChat ? wholeChatTitle : UntranslatedL10n.screenWitlyKnowsForgetTitle)
         if let subtitle = model.subtitle {
-            Text(subtitle)
+            Text(look.subtitle(subtitle, at: dynamicTypeSize))
                 .font(.compound.bodyMD)
                 .foregroundStyle(look.muted)
         }
