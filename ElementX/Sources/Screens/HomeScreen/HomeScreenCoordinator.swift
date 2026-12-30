@@ -53,6 +53,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     private let witlyCanReport: Bool // WITLY SEAM (inbox-screen)
     private let witlyRequests: WitlyRequests // WITLY SEAM (requests)
     private let witlyIsOffline: AnyPublisher<Bool, Never> // WITLY SEAM (no-signal)
+    private let witlyChatActions: WitlyChatActions // WITLY SEAM (inbox-screen)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -68,6 +69,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
         witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
         witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
         witlyIsOffline = parameters.witlyNetwork.map { $0 == .unreachable }.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher() // WITLY SEAM (no-signal)
+        witlyChatActions = WitlyChatActions(clientProxy: parameters.userSession.clientProxy) // WITLY SEAM (inbox-screen)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,
                                         selectedRoomPublisher: parameters.selectedRoomPublisher,
                                         appSettings: parameters.appSettings,
@@ -127,6 +129,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                             newsUpdates: witlyNewsUpdates,
                                             requests: witlyRequests,
                                             emptyInbox: witlyEmptyInbox,
+                                            chatActions: witlyChatActions,
                                             isOfflineUpdates: witlyIsOffline,
                                             onShowRequests: { [weak self] in self?.showWitlyRequests() },
                                             onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps(opening: $0)) },

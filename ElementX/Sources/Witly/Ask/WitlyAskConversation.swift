@@ -61,12 +61,19 @@ final class WitlyAskConversation {
     private(set) var areaPrompt: Entry.ID?
     var text = "" {
         didSet {
+            // "Undo" would throw away what was typed since.
+            if text != oldValue {
+                replacedDraft = nil
+            }
             // "Try again" would have nothing to send.
             if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 isOffline = false
             }
         }
     }
+    
+    /// What stood in the field before `replaceText(with:)`, for as long as it can be brought back.
+    private(set) var replacedDraft: String?
     
     var photo: WitlyCreationPhoto?
     private(set) var photoProblem: WitlyCreationProblem?
@@ -117,6 +124,30 @@ final class WitlyAskConversation {
             ask(question)
         }
         text = ""
+    }
+    
+    /// Puts words from elsewhere into the field. The user's own draft can be brought back.
+    func replaceText(with words: String) {
+        // Words that were put there before, and not touched since, are no draft.
+        let draft = replacedDraft ?? text
+        text = words
+        let isLost = draft != words && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        replacedDraft = isLost ? draft : nil
+    }
+    
+    func bringBackDraft() {
+        guard let replacedDraft else { return }
+        text = replacedDraft
+    }
+    
+    /// Also when Ask Witly is closed meanwhile, which cancels the wait: the notice shouldn't be back hours later. But words
+    /// that came from elsewhere during the wait have a notice of their own.
+    func forgetReplacedDraft(after delay: Duration) async {
+        let words = text
+        try? await Task.sleep(for: delay)
+        if text == words {
+            replacedDraft = nil
+        }
     }
     
     func ask(_ question: String) {
