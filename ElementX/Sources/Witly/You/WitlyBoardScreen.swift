@@ -229,7 +229,7 @@ struct WitlyBoardScreen: View {
     }
     
     private var lookTile: some View {
-        tile(.look, text: WitlyBoardModel.joined(accent.boardName, mascot.boardName)) {
+        tile(.look, text: WitlyBoardModel.joined(accent.name, mascot.name)) {
             ForEach(WitlyAccent.allCases) { accent in
                 Circle()
                     .fill(accent.fill)
@@ -371,29 +371,6 @@ private extension WitlyPlatform {
         case .whatsapp: .whatsapp
         case .instagram: .instagram
         case .slack: .slack
-        }
-    }
-}
-
-private extension WitlyAccent {
-    var boardName: String {
-        switch self {
-        case .coral: UntranslatedL10n.screenWitlySettingsColourCoral
-        case .violet: UntranslatedL10n.screenWitlySettingsColourViolet
-        case .blue: UntranslatedL10n.screenWitlySettingsColourBlue
-        case .mint: UntranslatedL10n.screenWitlySettingsColourMint
-        }
-    }
-}
-
-private extension WitlyMascot {
-    /// Names, which aren't translated.
-    var boardName: String {
-        switch self {
-        case .dub: "Dub"
-        case .bloom: "Bloom"
-        case .kit: "Kit"
-        case .mochi: "Mochi"
         }
     }
 }

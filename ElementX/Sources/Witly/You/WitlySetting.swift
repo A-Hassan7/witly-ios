@@ -37,7 +37,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .slack: WitlyPlatform.slack.name
         case .whatsapp: WitlyPlatform.whatsapp.name
         case .instagram: WitlyPlatform.instagram.name
-        case .look: UntranslatedL10n.screenWitlySettingsLook
+        case .look: UntranslatedL10n.screenWitlyLookTitle
         case .privacy: UntranslatedL10n.screenWitlySettingsPrivacy
         case .blocked: UntranslatedL10n.screenWitlySettingsBlockedPeople
         case .lock: UntranslatedL10n.screenWitlySettingsLock

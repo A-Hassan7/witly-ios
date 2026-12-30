@@ -149,6 +149,18 @@
 "screen_witly_devices_this_unknown" = "Witly couldn't tell which device you're using, so nothing was signed out. Try again.";
 "screen_witly_devices_unconfirmed" = "We couldn't confirm the sign-out, so it may not have worked.";
 "screen_witly_devices_sign_out_failed" = "Couldn't sign out. Please try again.";
+"screen_witly_look_title" = "Look";
+"screen_witly_look_sample" = "i’m in 🎤";
+"screen_witly_look_mascot" = "Mascot";
+"screen_witly_look_colour" = "Colour";
+"screen_witly_look_colour_coral" = "Coral";
+"screen_witly_look_colour_violet" = "Violet";
+"screen_witly_look_colour_blue" = "Blue";
+"screen_witly_look_colour_mint" = "Mint";
+"screen_witly_look_on_this_iphone" = "On this iPhone";
+"screen_witly_look_same_as_iphone" = "Same as iPhone";
+"screen_witly_look_on_this_ipad" = "On this iPad";
+"screen_witly_look_same_as_ipad" = "Same as iPad";
 "screen_witly_settings_find" = "Find a setting";
 "screen_witly_settings_rules_title" = "Your rules";
 "screen_witly_settings_rules_subtitle" = "When replying for you";
@@ -156,7 +168,6 @@
 "screen_witly_settings_rules_footer" = "Up to 2,000 characters. Applies in every chat.";
 "screen_witly_settings_saved" = "Saved";
 "screen_witly_settings_notifications" = "Notifications";
-"screen_witly_settings_look" = "Look";
 "screen_witly_settings_privacy" = "Privacy and lock";
 "screen_witly_settings_help" = "Help and about";
 "screen_witly_settings_apps_connected" = "%1$d connected";
@@ -173,10 +184,6 @@
 "screen_witly_settings_locked" = "Locked";
 "screen_witly_settings_one_device" = "1 device";
 "screen_witly_settings_device_count" = "%1$d devices";
-"screen_witly_settings_colour_coral" = "Coral";
-"screen_witly_settings_colour_violet" = "Violet";
-"screen_witly_settings_colour_blue" = "Blue";
-"screen_witly_settings_colour_mint" = "Mint";
 "screen_witly_settings_needs_two" = "2 things need you";
 "screen_witly_settings_needs_two_title" = "Two things need you";
 /* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s. Two apps, or an app and "your recovery code". */
