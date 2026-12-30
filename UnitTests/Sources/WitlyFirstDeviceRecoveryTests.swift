@@ -278,9 +278,20 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(server.resetCalls == 1)
     }
     
+    /// Also what a repair leaves that was cut off while it deleted the backup.
+    @Test
+    func anEmptyBackupOfThisPhoneCanGoWithoutItsKey() async {
+        server.state.withLock {
+            $0.hasIdentity = false
+            $0.isBackupKeyLost = true
+            $0.keysInBackup = 0
+        }
+        #expect(await recovery().replaceMissingIdentity() == .replaced)
+    }
+    
     enum NoRepair: CaseIterable {
         case identityThere, identityUnclear, identityThereByNow, firstUploadStillRunning, defaultKeyUnclear, backupUnclear
-        case defaultKeyThere, backupMadeElsewhere, ownBackupWithoutItsKey
+        case defaultKeyThere, backupMadeElsewhere, ownBackupWithKeysThatIsLocked
     }
     
     @Test(arguments: NoRepair.allCases)
@@ -294,9 +305,9 @@ final class WitlyFirstDeviceRecoveryTests {
             $0.isBackupUnclear = why == .backupUnclear
             $0.backup = why == .backupMadeElsewhere ? .enabled : .unknown
             $0.backupDevice = why == .backupMadeElsewhere ? "SECOND" : "FIRST"
-            $0.isBackupKeyLost = why == .ownBackupWithoutItsKey
+            $0.isBackupKeyLost = why == .ownBackupWithKeysThatIsLocked
         }
-        let needsReset = [.defaultKeyThere, .backupMadeElsewhere, .ownBackupWithoutItsKey].contains(why)
+        let needsReset = [.defaultKeyThere, .backupMadeElsewhere, .ownBackupWithKeysThatIsLocked].contains(why)
         #expect(await recovery().replaceMissingIdentity() == (needsReset ? .needsReset : .notMissing))
         #expect(server.resetCalls == 0)
     }
@@ -467,6 +478,7 @@ final class WitlyFirstDeviceRecoveryTests {
             var isBackupUnclear = false
             /// The homeserver has the backup, and the SDK doesn't have its key.
             var isBackupKeyLost = false
+            var keysInBackup = 1
             var isResetCutOff = false
             var isResetWantingPassword = false
             var resetCalls = 0
@@ -534,7 +546,7 @@ final class WitlyFirstDeviceRecoveryTests {
                     $0.hasIdentity = $0.hasIdentity || $0.isIdentityThereByNow
                     return (200, #"{"device_keys":{"\#($0.userID)":{"FIRST":{}}},"master_keys":{\#(identity)}}"#)
                 case "version" where ($0.backup != .unknown || $0.isBackupKeyLost) && $0.backupDevice != nil:
-                    return (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                    return (200, #"{"count":\#($0.keysInBackup),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
                     return (404, #"{"errcode":"M_NOT_FOUND"}"#)
                 }

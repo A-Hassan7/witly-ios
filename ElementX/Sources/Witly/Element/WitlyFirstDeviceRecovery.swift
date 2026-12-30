@@ -103,6 +103,10 @@ struct WitlyFirstDeviceRecovery {
         return isSettled
     }
     
+    func isIdentityMissing() async -> Bool {
+        await stores.ownKeys.isIdentityMissing(for: session)
+    }
+    
     /// Makes a new identity if the account has none.
     ///
     /// The SDK uploads the identity only when it makes it, at the sign-up. If the connection is lost then, the phone keeps one
@@ -110,22 +114,28 @@ struct WitlyFirstDeviceRecovery {
     /// no identity it takes a new one without a password. The SDK's reset is the only call that uploads one.
     ///
     /// The reset also deletes the message backup and empties the default key. So it only runs without a default key, and if the
-    /// backup is this phone's own, as the phone then puts its keys into the new one. An unclear answer changes nothing.
+    /// backup is this phone's own and either empty or open to it, as the phone then puts its keys into the new one. An unclear answer changes nothing.
     func replaceMissingIdentity() async -> WitlyMissingIdentity {
         await encryption.waitForE2eeInitializationTasks()
         // Until then the SDK's own first upload may still be on its way.
-        guard encryption.recoveryState() != .unknown, await stores.ownKeys.isIdentityMissing(for: session) else { return .notMissing }
+        guard encryption.recoveryState() != .unknown, await isIdentityMissing() else { return .notMissing }
         
         async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
         async let backup = stores.ownKeys.backupOrigin(for: session)
         guard await defaultKey != .indeterminate, let backup = await backup else { return .notMissing }
-        guard await defaultKey == .absent, backup == .noBackup || (backup == .thisDevice && encryption.backupState() == .enabled) else {
+        // After a reset that was cut off, the SDK forgets until the next start that it has the key.
+        let losesNothing = switch backup {
+        case .noBackup, .thisDevice(isEmpty: true): true
+        case .thisDevice(isEmpty: false): encryption.backupState() == .enabled
+        case .elsewhere: false
+        }
+        guard await defaultKey == .absent, losesNothing else {
             WitlyLog.warning("The account has no identity, but there is a message backup or recovery that this phone can't open")
             return .needsReset
         }
         
         // Another phone can have made one meanwhile.
-        guard await stores.ownKeys.isIdentityMissing(for: session) else { return .notMissing }
+        guard await isIdentityMissing() else { return .notMissing }
         do {
             if let handle = try await encryption.resetIdentity() {
                 await handle.cancel()

@@ -41,7 +41,7 @@ The SDK uploads the identity right after it made it, at the sign-up, tries three
 - the SDK is done with its own uploads (its recovery state is known);
 - the homeserver lists this device and no identity, asked twice, the second time right before;
 - it has no default key;
-- it has no backup, or one that this device made and whose key the SDK has. The SDK then puts the phone's keys into the new backup.
+- it has no backup, or one that this device made and that is empty or whose key the SDK has. The SDK then puts the phone's keys into the new backup.
 
 | The homeserver says | Then |
 |---|---|
@@ -49,7 +49,7 @@ The SDK uploads the identity right after it made it, at the sign-up, tries three
 | No identity, but a default key, or a backup that this phone can't open | Nothing by itself. The page offers "Can't confirm?", as only the user can decide that |
 | An identity, or no clear answer | Nothing, and the reset stays closed |
 
-A few cases stay open. If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that the phone may not be confirmed with. The same can happen at any sign-up. And another phone can still upload an identity between the last look and the reset: the homeserver then wants a password, and the app leaves it at that, but the backup is gone by then, until the SDK makes a new one.
+A few cases stay open. A repair that was cut off can go on at once only if the backup is empty: otherwise the page offers "Can't confirm?" until the app is opened again, as the SDK forgets the key until then. If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that the phone may not be confirmed with. The same can happen at any sign-up. And another phone can still upload an identity between the last look and the reset: the homeserver then wants a password, and the app leaves it at that, but the backup is gone by then, until the SDK makes a new one.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 

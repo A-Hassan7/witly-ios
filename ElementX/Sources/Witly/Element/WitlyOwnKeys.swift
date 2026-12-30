@@ -43,8 +43,9 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return keys.deviceKeys[session.userId]?[session.deviceId] != nil && keys.masterKeys?[session.userId] == nil
     }
     
-    enum BackupOrigin {
-        case thisDevice, elsewhere, noBackup
+    enum BackupOrigin: Equatable {
+        case thisDevice(isEmpty: Bool)
+        case elsewhere, noBackup
     }
     
     /// Who made the account's message backup. Nil when the homeserver doesn't say.
@@ -52,7 +53,8 @@ nonisolated struct WitlyOwnKeys: Sendable {
         switch await answer(session, "room_keys/version") {
         case .content(let data):
             guard let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return nil }
-            return backup.authData.signatures[session.userId]?["ed25519:\(session.deviceId)"] == nil ? .elsewhere : .thisDevice
+            guard backup.authData.signatures[session.userId]?["ed25519:\(session.deviceId)"] != nil else { return .elsewhere }
+            return .thisDevice(isEmpty: backup.count == 0)
         case .notFound: return .noBackup
         case nil: return nil
         }
@@ -125,6 +127,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
     }
     
     private struct Backup: Decodable {
+        let count: Int?
         let authData: AuthData
         
         struct AuthData: Decodable {
@@ -133,6 +136,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
         }
         
         enum CodingKeys: String, CodingKey {
+            case count
             case authData = "auth_data"
         }
     }

@@ -73,7 +73,11 @@ nonisolated struct WitlyOwnKeysTests {
     
     @Test
     func theOriginOfTheBackupIsTold() async {
-        #expect(await ownKeys(backup: Self.mine).backupOrigin(for: Self.session) == .thisDevice)
+        // Without a number it may hold some.
+        for (count, isEmpty) in [(#""count":0,"#, true), (#""count":1,"#, false), ("", false)] {
+            let backup = (200, #"{\#(count)"auth_data":{"signatures":{"\#(Self.user)":{"ed25519:FIRST":"x"}}}}"#)
+            #expect(await ownKeys(backup: backup).backupOrigin(for: Self.session) == .thisDevice(isEmpty: isEmpty))
+        }
         #expect(await ownKeys(backup: Self.backup(signedBy: ["SECOND"])).backupOrigin(for: Self.session) == .elsewhere)
         #expect(await ownKeys(backup: Self.notFound).backupOrigin(for: Self.session) == .noBackup)
         #expect(await ownKeys(backup: (200, "{}")).backupOrigin(for: Self.session) == nil)

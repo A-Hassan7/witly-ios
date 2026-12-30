@@ -22,11 +22,13 @@ nonisolated enum WitlyMissingIdentity {
 }
 
 extension WitlyMissingIdentity {
-    /// Never at the same time as the recovery set-up, which starts as soon as the device is confirmed.
+    /// Never at the same time as the recovery set-up, which starts as soon as the device is confirmed. It would wait 10 seconds
+    /// if it found this running, so this looks first, as an identity is only rarely missing.
     @MainActor
     static func replace(for clientProxy: ClientProxyProtocol) async -> WitlyMissingIdentity {
         guard let clientProxy = clientProxy as? ClientProxy, let recovery = clientProxy.witlyFirstDeviceRecovery,
-              let controller = clientProxy.secureBackupController as? SecureBackupController else { return .notMissing }
+              let controller = clientProxy.secureBackupController as? SecureBackupController,
+              await recovery.isIdentityMissing() else { return .notMissing }
         var outcome = WitlyMissingIdentity.notMissing
         _ = await controller.witlySetUpRecovery {
             outcome = await recovery.replaceMissingIdentity()
