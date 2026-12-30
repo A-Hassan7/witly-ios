@@ -12,8 +12,10 @@ nonisolated extension WitlyMadeUp {
     
     /// What the stickers show.
     static let ideas = [
-        WitlyIdea(id: "idea-meme", format: .meme, emoji: "🎤", words: "JUST ONE SONG…"),
-        WitlyIdea(id: "idea-video", format: .video, emoji: "🦸", words: "Jonah's red cape flies up in the spotlight")
+        WitlyIdea(id: "idea-meme", format: .meme, emoji: "🎤", words: "JUST ONE SONG…",
+                  scene: "Jonah taking the stage. “Just one song.” Six minutes later…"),
+        WitlyIdea(id: "idea-video", format: .video, emoji: "🦸", words: "Jonah's red cape flies up in the spotlight",
+                  scene: "The spotlight swings onto Jonah as his red cape flies up.")
     ]
     
     /// One that is being made, one that is done, and one that wasn't made. The newest first.

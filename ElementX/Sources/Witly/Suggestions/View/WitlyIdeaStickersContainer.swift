@@ -22,7 +22,6 @@ struct WitlyIdeaStickersContainer: View {
     
     private var isHidden: Bool {
         hasWarning
-            || viewModel.isIdeaShowing // The card is in their place.
             || composerContext.composerFocused
             || !composerContext.viewState.composerMode.isTextEditingEnabled // Recording.
             || !timelineContext.viewState.isAtBottomAndLive
@@ -30,7 +29,8 @@ struct WitlyIdeaStickersContainer: View {
     }
     
     var body: some View {
-        let ideas = viewModel.isOff ? [] : viewModel.state.ideas
+        // With the idea card they are beside it, see `WitlyIdeaPeek`.
+        let ideas = viewModel.isOff || viewModel.ideaCard != nil ? [] : viewModel.state.ideas
         GeometryReader { geometry in
             if let edge {
                 let freeWidth = freeWidth(in: geometry.frame(in: .global))
@@ -56,6 +56,7 @@ struct WitlyIdeaStickersContainer: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
             viewModel.ideaCard?.roomHeight = height
         }
+        .onChange(of: hasWarning, initial: true) { viewModel.ideaCard?.hasWarning = hasWarning }
         .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
             viewModel.ideaCard?.isChatAtBottom = isAtBottom
         }

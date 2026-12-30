@@ -32,6 +32,8 @@ private struct WitlyMadeUpColoursView: View {
                 ListRow(label: .default(title: "Switched on", icon: \.lock), kind: .toggle($isOn))
                 ListRow(label: .default(title: "Switched off", icon: \.visibilityOn), kind: .toggle($isOff))
                 ListRow(label: .plain(title: "Chosen"), kind: .selection(isSelected: true) { })
+                ListRow(label: .plain(title: "One of several, chosen"), kind: .multiSelection(isSelected: true) { })
+                ListRow(label: .plain(title: "One of several, not chosen"), kind: .multiSelection(isSelected: false) { })
                 ListRow(label: .action(title: "An action", icon: \.plus), kind: .button { })
                 ListRow(label: .action(title: "Delete", icon: \.delete, role: .destructive), kind: .button { })
             } header: {
@@ -47,6 +49,11 @@ private struct WitlyMadeUpColoursView: View {
                         Button("Outlined") { }.buttonStyle(.compound(.secondary))
                         Button("Only text") { }.buttonStyle(.compound(.tertiary))
                     }
+                    WitlyQuietButton(title: "Quiet button") { }
+                    WitlyQuietButton(title: "Quiet button, inactive") { }.disabled(true)
+                    WitlyQuietButton(title: "Quiet button on a group", isOnSoft: true) { }
+                        .padding(WitlyTokens.Space.insideTile)
+                        .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
                     HStack(spacing: 14) {
                         SendButton { }
                         StopButton { }

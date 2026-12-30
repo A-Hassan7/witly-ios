@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Pour partager votre position en direct, l'application a besoin d'accéder à votre position même lorsqu'elle est en arrière-plan.";
 "NSLocationWhenInUseUsageDescription" = "Cela vous permet d'envoyer votre position actuelle ou des lieux à proximité dans les salons.";
 "NSMicrophoneUsageDescription" = "Afin d’enregistrer et d’envoyer des messages vocaux, Element X a besoin d’utiliser le microphone.";
-"NSPhotoLibraryUsageDescription" = "Cela vous permet d'enregistrer des images et des vidéos dans les photos de votre appareil.";

@@ -165,6 +165,38 @@ struct WitlyMadeUpTests {
         #expect(isDone)
     }
     
+    @Test("The app can read the made-up stickers, and what Make starts from each")
+    func theStickersAreReadAsTheAppReadsThem() throws {
+        let answers = WitlyMadeUpStickersScreen().answers
+        let stream = try #require(answers["GET /ai/stream/made-up-stickers"])
+        let ideas = stream.json.components(separatedBy: "\n\n").compactMap { event -> WitlyIdea? in
+            let lines = event.components(separatedBy: "\n")
+            guard lines.count == 2 else { return nil }
+            return WitlyIdea(.init(name: String(lines[0].dropFirst("event: ".count)), data: Data(lines[1].dropFirst("data: ".count).utf8)))
+        }
+        #expect(ideas.map(\.words) == WitlyMadeUp.ideas.map(\.words))
+        #expect(ideas.map(\.prompt) == WitlyMadeUp.ideas.map(\.prompt))
+        for idea in ideas {
+            #expect(idea.expiresAt != nil)
+            let answer = try #require(answers["POST /create/ideas/\(idea.id)"])
+            let creation = try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: Data(answer.json.utf8))
+            #expect(creation.ideaID == idea.id)
+            #expect(creation.isInProgress)
+            #expect(answers["GET /create/\(creation.id)"] != nil)
+        }
+    }
+    
+    @Test("Make starts the kind that was ordered", arguments: WitlyCreationKind.allCases)
+    func theOrderedKindIsMade(kind: WitlyCreationKind) throws {
+        let answers = WitlyMadeUpStickersScreen().answers
+        let order = Data(#"{"kind": "\#(kind.rawValue)", "prompt": "A cat"}"#.utf8)
+        let started = try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: #require(answers["POST /create"]).data(for: order))
+        #expect(started.kind == kind)
+        
+        let later = try #require(answers["GET /create/\(started.id)"])
+        #expect(try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: later.data(for: nil)).kind == kind)
+    }
+    
     @Test
     func theScreensAreFoundAndHaveNamesOfTheirOwn() {
         let names = WitlyMadeUpScreen.all.map(\.name)

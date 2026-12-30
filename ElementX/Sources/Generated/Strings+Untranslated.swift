@@ -342,12 +342,34 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatPageOnlyHereNamed(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here_named", String(describing: p1))
     }
+    /// Allow photo access in iPhone Settings, then try again.
+    internal static var screenWitlyChatPhotosOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_photos_off_message") }
+    /// Photos are off
+    internal static var screenWitlyChatPhotosOffTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_photos_off_title") }
+    /// Photos
+    internal static var screenWitlyChatPhotosTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_photos_title") }
     /// No pins yet
     internal static var screenWitlyChatPinsEmpty: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_pins_empty") }
     /// Hold a message and choose Pin. Only you can see it.
     internal static var screenWitlyChatPinsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_pins_empty_message") }
     /// Only you can see these
     internal static var screenWitlyChatPinsMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_pins_message") }
+    /// Add attachment
+    internal static var screenWitlyChatPlusAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_action") }
+    /// Camera
+    internal static var screenWitlyChatPlusCamera: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_camera") }
+    /// File
+    internal static var screenWitlyChatPlusFile: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_file") }
+    /// Text formatting
+    internal static var screenWitlyChatPlusFormatting: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_formatting") }
+    /// Location
+    internal static var screenWitlyChatPlusLocation: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_location") }
+    /// Poll
+    internal static var screenWitlyChatPlusPoll: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_poll") }
+    /// Send to %1$@
+    internal static func screenWitlyChatPlusTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_plus_title", String(describing: p1))
+    }
     /// This chat has been replaced
     internal static var screenWitlyChatReplacedA11y: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_replaced_a11y") }
     /// Jump to new chat
@@ -380,6 +402,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatSecurityTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_title") }
     /// Unsupported call. Ask the caller to try again using the latest version of the app.
     internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_unsupported_call") }
+    /// Discard recording
+    internal static var screenWitlyChatVoiceDiscard: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_discard") }
+    /// Pause playback
+    internal static var screenWitlyChatVoicePause: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_pause") }
+    /// Listen before sending
+    internal static var screenWitlyChatVoicePlay: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_play") }
+    /// Send voice message
+    internal static var screenWitlyChatVoiceSend: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_send") }
+    /// Stop and review recording
+    internal static var screenWitlyChatVoiceStop: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_stop") }
     /// Add topic
     internal static var screenWitlyDetailsAddTopic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_add_topic") }
     /// Change picture
@@ -1372,6 +1404,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetFailedMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_failed_message") }
     /// Nothing was made
     internal static var screenWitlyCreateSheetFailedTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_failed_title") }
+    /// That idea is gone.
+    internal static var screenWitlyCreateSheetIdeaGone: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_idea_gone") }
     /// Large share · %1$@ left after
     internal static func screenWitlyCreateSheetLargeShare(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_large_share", String(describing: p1))

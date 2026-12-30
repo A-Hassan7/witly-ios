@@ -107,7 +107,7 @@ private struct WitlyRulesForm: View {
                     WitlyMainButton(title: L10n.actionSave, action: save)
                         .disabled(!editor.canSave)
                         .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
-                    WitlyBoardQuietButton(title: L10n.actionCancel) { dismiss() }
+                    WitlyBoardTextButton(title: L10n.actionCancel) { dismiss() }
                         .disabled(editor.isSaving)
                 }
             }

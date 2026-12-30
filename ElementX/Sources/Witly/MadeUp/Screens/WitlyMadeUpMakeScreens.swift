@@ -35,6 +35,11 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// The link to popular memes and GIFs, which a sticker's sheet doesn't have yet.
+    var hasPopularLink: Bool {
+        true
+    }
+    
     /// Through `WitlyCreateScreen`, as Ask Witly opens it.
     var opensAsInApp: Bool {
         false
@@ -220,6 +225,45 @@ final class WitlyMadeUpMakeTooLongScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// A description that is longer than the room above the keyboard, and more is typed: at its end, or in its middle with `WITLY_MIDDLE=1`.
+final class WitlyMadeUpMakeTypingScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-typing"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .inbox, prompt: """
+        Jonah on stage at karaoke, tiny crowd, huge red cape. Behind him a curtain with gold stars, and one spotlight that is a little too bright. \
+        Priya is in the front row and covers her eyes, laughing. Everyone else holds up a phone.
+        """)
+    }
+    
+    override var showsOptions: Bool {
+        true
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        Task {
+            // Once the sheet is up.
+            try? await Task.sleep(for: .seconds(2))
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            guard let field = windows.flatMap(textViews).first else { return }
+            field.becomeFirstResponder()
+            try? await Task.sleep(for: .seconds(2))
+            let middle = WitlyRedesign.isOn("WITLY_MIDDLE") ? (field.text as NSString).range(of: " Priya").location : NSNotFound
+            field.selectedRange = .init(location: middle == NSNotFound ? (field.text as NSString).length : middle, length: 0)
+            for word in "He sings the last line twice and points at the door.".split(separator: " ") {
+                field.insertText(" " + word)
+                try? await Task.sleep(for: .seconds(0.3))
+            }
+        }
+    }
+    
+    private func textViews(in view: UIView) -> [UITextView] {
+        [view as? UITextView].compactMap(\.self) + view.subviews.flatMap(textViews)
+    }
+}
+
 /// A card with a text of today's app.
 final class WitlyMadeUpMakeLimitScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
@@ -380,7 +424,7 @@ private struct WitlyMadeUpMakeView: View {
                     WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
                 } else {
                     WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
-                                   onPopular: { }, onMade: { _ in })
+                                   onPopular: screen.hasPopularLink ? { } : nil, onMade: { _ in })
                 }
             }
             // Its end, for a picture of large text.

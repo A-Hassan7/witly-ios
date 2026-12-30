@@ -176,6 +176,19 @@ struct WitlyRedesignShapesTests {
         }
     }
     
+    /// The button that stands alone, on a page and on a group of rows. Its fill is faint, as in the design: the label carries it.
+    @MainActor
+    @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])
+    func aQuietButtonCanBeReadAndHasAFillOfItsOwn(accent: WitlyAccent, style: UIUserInterfaceStyle) {
+        for (button, page) in [(WitlyQuietButtonStyle(), WitlyTokens.paper), (WitlyQuietButtonStyle(isOnSoft: true), WitlyTokens.soft)] {
+            for isEnabled in [true, false] {
+                let colors = button.colors(isEnabled: isEnabled, accent: accent)
+                #expect(contrast(colors.text, colors.fill, style) >= 4.5)
+                #expect(luminance(colors.fill, style) != luminance(page, style))
+            }
+        }
+    }
+    
     @Test
     func theBarIsOff() {
         #expect(!WitlyRedesign.showsBar)
