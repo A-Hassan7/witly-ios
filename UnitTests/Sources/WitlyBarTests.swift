@@ -673,6 +673,69 @@ struct WitlyBarTests {
         #expect(search.query == "Room")
     }
     
+    /// On an iPad the system closes the field with it, which must not lead out of the search.
+    @Test(arguments: [true, false])
+    func theButtonInTheFieldOnlyClearsTheWords(hasTabsInView: Bool) {
+        var isChatOpen = false
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        search.appeared()
+        search.typed = "Room"
+        search.isFieldTouched = true
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) == .startsOver)
+        #expect(search.query.isEmpty)
+        #expect(search.isShown)
+        
+        // Long after the touch, such as with a key, it wasn't that button.
+        let closed: WitlyChatSearch.ClosedField = hasTabsInView ? .staysOnPage : .leavesSearch
+        search.typed = "Room"
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView, now: .now + .seconds(2)) == closed)
+        
+        // The button beside the field, on an iPhone.
+        search.isFieldTouched = true
+        search.isFieldTouched = false
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) == closed)
+        
+        // Behind a chat the words stay.
+        search.isFieldTouched = true
+        isChatOpen = true
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) == closed)
+        #expect(search.query == "Room")
+    }
+    
+    /// The page has just taken the system's cursor away, which can close the field a moment later.
+    @Test(arguments: [true, false])
+    func aTouchOnTheFieldRightAfterAChatKeepsTheWords(hasTabsInView: Bool) {
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))))
+        search.appeared()
+        search.typed = "Room"
+        search.chatClosed()
+        #expect(search.shouldGiveUpCursor())
+        search.isFieldTouched = true
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) != .startsOver)
+        #expect(search.query == "Room")
+    }
+    
+    @Test(arguments: [true, false])
+    func theKeyboardsButtonKeepsTheWords(hasTabsInView: Bool) {
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))))
+        search.appeared()
+        search.typed = "Room"
+        search.isFieldTouched = true
+        search.submitted()
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) != .startsOver)
+        #expect(search.query == "Room")
+    }
+    
+    #if DEBUG
+    @Test
+    func whatIsTypedInAMadeUpChatIsSaved() async throws {
+        let roomProxy = try #require(WitlyMadeUp.chats.first).roomProxy
+        let draft = ComposerDraftProxy(plainText: "Hello", htmlText: nil, draftType: .newMessage)
+        let result = await roomProxy.saveDraft(draft.toRust, threadRootEventID: nil)
+        #expect(throws: Never.self) { try result.get() }
+    }
+    #endif
+    
     @Test
     func aTouchOnTheFieldWhileAChatLoadsDoesNotCountAfterIt() {
         var isChatOpen = false
@@ -1038,6 +1101,49 @@ struct WitlyBarTests {
         
         search.disappeared()
         #expect(search.chats.isEmpty)
+    }
+    
+    @Test
+    func theSearchSaysWhenNoChatHasTheName() async throws {
+        let invites = [RoomSummary].mockInvites
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
+                                     invitations: CurrentValueSubject(invites))
+        search.appeared()
+        #expect(!search.answer.isNothing(search.chats, for: search.query))
+        
+        search.query = "karoke"
+        // Those from before say nothing about this word.
+        #expect(!search.answer.isNothing([], for: search.query))
+        try await waitUntil { search.answer.isNothing([], for: search.query) }
+        try await waitUntil { search.answer.isNothing(search.chats, for: search.query) }
+        
+        // Only an invitation has this one.
+        search.query = "charlie"
+        try await waitUntil { search.answer.name == "charlie" }
+        #expect(search.chats.first?.id == invites[1].id)
+        #expect(!search.answer.isNothing(search.chats, for: search.query))
+        
+        search.query = ""
+        #expect(!search.answer.isNothing([], for: search.query))
+    }
+    
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func askWitlyInsteadLeadsFromTheSearchToItsTab() throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        search.appeared()
+        search.typed = "karoke"
+        
+        try app.searchCoordinator().onAskWitly("karoke")
+        search.disappeared() // As the page does when the tab is left.
+        try app.searchCoordinator().onCancel()
+        
+        #expect(app.tabs.selectedTab == .witlyAsk)
+        #expect(app.assistant.conversation(for: .inbox).text == "karoke")
+        #expect(app.assistant.conversation(for: .inbox).entries.isEmpty)
+        #expect(search.typed.isEmpty)
     }
     
     /// The inbox and the search know the same requests.

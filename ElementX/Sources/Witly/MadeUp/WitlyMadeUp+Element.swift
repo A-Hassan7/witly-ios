@@ -72,6 +72,8 @@ extension WitlyMadeUp.Chat {
                                                   timelineStartReached: true, members: members, heroes: isGroup ? [] : Array(members.dropFirst()),
                                                   ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
+        // Element's mock has no answer for it, and stops the app once something is typed.
+        roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())
         roomProxy.answerChatInfo(pins: Array(pinned), hasPhotos: hasPhotos)
         return roomProxy
     }
