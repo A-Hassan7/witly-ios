@@ -48,6 +48,8 @@ final class WitlyCreationStore {
     @ObservationIgnored private let service: WitlyCreationServiceProtocol
     @ObservationIgnored private let files: WitlyCreationFiles
     @ObservationIgnored private let pollingInterval: (WitlyCreationKind) -> Duration
+    @ObservationIgnored let memory: WitlyCreationMemory
+    @ObservationIgnored let counts: WitlyIdeaCounts
     
     /// The newest message of a chat, as far as it is open.
     @ObservationIgnored var newestEventID: (_ roomID: String) -> String? = { _ in nil }
@@ -61,9 +63,13 @@ final class WitlyCreationStore {
     
     init(service: WitlyCreationServiceProtocol,
          files: WitlyCreationFiles = .shared,
+         memory: WitlyCreationMemory = .init(),
+         counts: WitlyIdeaCounts = .init(),
          pollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval) {
         self.service = service
         self.files = files
+        self.memory = memory
+        self.counts = counts
         self.pollingInterval = pollingInterval
     }
     
@@ -99,13 +105,17 @@ final class WitlyCreationStore {
             loadState = .loading
         }
         do {
+            let known = Set(creations.map(\.id))
             let list = try await service.creations()
             kinds = list.availableKinds
             makeKinds = list.makeKinds
-            creations = list.creations
+            // One that was ordered meanwhile may not be in the list yet.
+            let listed = Set(list.creations.map(\.id))
+            creations = creations.filter { !known.contains($0.id) && !listed.contains($0.id) } + list.creations
             hasLoaded = true
             loadState = .loaded
             isOffline = false
+            countMade()
             for creation in creations where creation.isInProgress {
                 poll(creation)
             }
@@ -226,6 +236,7 @@ final class WitlyCreationStore {
         }
         images[id] = nil
         origins[id] = nil
+        memory.forget(id)
         creations.removeAll { $0.id == id }
         return true
     }
@@ -329,10 +340,12 @@ final class WitlyCreationStore {
     
     private func add(_ creation: WitlyCreation, origin: Origin) {
         origins[creation.id] = origin
+        memory.asked(for: creation.id)
         // A reload can have been faster.
         if self.creation(id: creation.id) == nil {
             creations.insert(creation, at: 0)
         }
+        countMade()
         poll(creation)
     }
     
@@ -380,6 +393,7 @@ final class WitlyCreationStore {
         pollingTasks[creation.id] = nil
         WitlyLog.info("create: a \(creation.kind.rawValue) ended as \(creation.status.rawValue)")
         if creation.status == .done {
+            countMade()
             readyPublisher.send(creation)
         }
     }
