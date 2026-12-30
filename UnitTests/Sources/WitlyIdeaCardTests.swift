@@ -5,6 +5,7 @@
 
 import Combine
 @testable import ElementX
+import struct MatrixRustSDK.SuccessorRoom
 import os
 import SwiftUI
 import Testing
@@ -185,6 +186,9 @@ struct WitlyIdeaCardTests {
     
     @Test("An idea waits while the message field isn't there")
     func ideaWithoutField() {
+        card.hasField = false
+        #expect(!card.canTakeIdea)
+        card.hasField = true
         card.isFieldShown = false
         #expect(!card.canTakeIdea)
         card.roundStarted(isAsked: true, isForNews: true)
@@ -559,6 +563,20 @@ struct WitlyIdeaCardRoundTests {
         #expect(viewModel.ideaCard?.note == .outOfCredits)
     }
     
+    @Test("The row is off as well when the chat isn't open yet and is only for reading, or was replaced")
+    func askWithoutChat() {
+        func canTakeIdea(canSend: Bool = true, isReplaced: Bool = false, showsIdeaCard: Bool = true) -> Bool {
+            var configuration = JoinedRoomProxyMockConfiguration()
+            configuration.powerLevelsConfiguration = .init(canUserSendMessage: canSend)
+            configuration.successor = isReplaced ? SuccessorRoom(roomId: "!new:example.com", reason: nil) : nil
+            return WitlyIdeaCard.canTakeIdea(in: RoomInfoProxyMock(configuration), showsIdeaCard: showsIdeaCard)
+        }
+        #expect(canTakeIdea())
+        #expect(!canTakeIdea(canSend: false))
+        #expect(!canTakeIdea(isReplaced: true))
+        #expect(canTakeIdea(canSend: false, showsIdeaCard: false))
+    }
+    
     /// "Show reply ideas" on the Flirting page opens the chat, and its round starts while the view model is made.
     @Test("A chat that was opened for its reply ideas shows them on the card, or says why there are none")
     func openForIdeas() {
@@ -573,6 +591,21 @@ struct WitlyIdeaCardRoundTests {
                                                    assistant: assistant,
                                                    ideaCard: .init(composer: composer.context))
         #expect(opened.ideaCard?.note == .outOfCredits)
+    }
+    
+    /// Its messages can be there before its screen, which else says that there is no message field.
+    @Test("A chat only for reading that was opened for its reply ideas starts no round", arguments: [true, false])
+    func openForIdeasWithoutField(hasField: Bool) {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let opened = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                   timelineController: TimelineControllerMock(.init()),
+                                                   apiClient: AGChatAPIClient(session: WitlySession()),
+                                                   styleControlsStore: assistant.styleControls,
+                                                   assistant: assistant,
+                                                   ideaCard: .init(composer: composer.context, hasField: hasField))
+        #expect(opened.state.phase == (hasField ? .generating : .idle))
+        opened.stop()
     }
     
     @Test("Nothing is asked for where an idea can't go, and the row on the chat's page is off")

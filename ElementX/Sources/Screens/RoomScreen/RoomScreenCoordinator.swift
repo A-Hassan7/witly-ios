@@ -109,6 +109,10 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                          imagePackProvider: parameters.userSession.clientProxy.imagePackProvider(roomID: parameters.roomProxy.id))
         self.composerViewModel = composerViewModel
         
+        // WITLY SEAM (message field): a chat that is only for reading can be opened for its reply ideas too.
+        let ideaCard: WitlyIdeaCard? = WitlyRedesign.showsIdeaCard ? .init(composer: composerViewModel.context,
+                                                                           hasField: WitlyIdeaCard.canTakeIdea(in: parameters.roomProxy.infoPublisher.value)) : nil
+        
         // WITLY SEAM: independent of the composer/timeline view models above — see
         // ElementX/Sources/Witly/AGENTS.md and PATCHES.md for why this reuses `timelineController`
         // and `shareText(_:)` rather than adding further core seams.
@@ -118,7 +122,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                                   styleControlsStore: parameters.witlyAssistant.styleControls, // WITLY SEAM (in-chat)
                                                                   assistant: parameters.witlyAssistant,
                                                                   mediaProvider: parameters.userSession.mediaProvider,
-                                                                  ideaCard: WitlyRedesign.showsIdeaCard ? .init(composer: composerViewModel.context) : nil) { [roomProxy = parameters.roomProxy] in
+                                                                  ideaCard: ideaCard) { [roomProxy = parameters.roomProxy] in
             let info = roomProxy.infoPublisher.value
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }

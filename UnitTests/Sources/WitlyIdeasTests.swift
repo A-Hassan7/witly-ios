@@ -14,6 +14,7 @@ import UIKit
 struct WitlyIdeasTests {
     private let end = Date(timeIntervalSince1970: 1_798_632_000) // 2026-12-30T12:00:00Z
     private let start = Date.now
+    private let composer = ComposerToolbarViewModel.mock()
     
     init() {
         IdeasURLProtocol.server = .init()
@@ -159,6 +160,47 @@ struct WitlyIdeasTests {
         try await waitForTheRoundOfAnotherChat()
         #expect(IdeasURLProtocol.server.rounds == 2)
         #expect(viewModel.state.phase == .ready)
+    }
+    
+    @Test("A message starts a round by itself only where the user can write", .timeLimit(.minutes(1)), arguments: [true, false])
+    func aMessageInAChatOnlyForReading(hasField: Bool) async throws {
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timeline, ideaCard: .init(composer: composer.context, hasField: hasField), debounce: .milliseconds(50))
+        // The chat's own messages after opening it, and then a new one.
+        update(timeline, [message("first", at: 50)], isSwitchingTimelines: true)
+        update(timeline, [message("first", at: 50), message("new", at: 100)])
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == (hasField ? 2 : 1))
+        #expect(viewModel.state.phase == (hasField ? .ready : .idle))
+    }
+    
+    @Test("Nothing that the user does starts a round in a chat only for reading", .timeLimit(.minutes(1)))
+    func askingInAChatOnlyForReading() async throws {
+        let assistant = WitlyAssistant.inert()
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("old", at: 50)]))
+        let card = WitlyIdeaCard(composer: composer.context, hasField: false)
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, ideaCard: card)
+        viewModel.regenerate()
+        viewModel.generate(customIntent: "Say yes")
+        viewModel.clearRequest()
+        viewModel.suggestReply(toEventID: "old")
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.fieldMascotTapped()
+        viewModel.fieldMascotHeld()
+        viewModel.showIdeas()
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .idle)
+        #expect(viewModel.ideasAction == nil)
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 1)
+        
+        // The user may write again.
+        card.hasField = true
+        viewModel.regenerate()
+        #expect(viewModel.state.phase == .generating)
+        viewModel.stop()
     }
     
     @Test
@@ -414,6 +456,7 @@ struct WitlyIdeasTests {
     
     private func makeViewModel(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
                                timelineController: TimelineControllerMock = .init(.init()),
+                               ideaCard: WitlyIdeaCard? = nil,
                                debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) -> WitlyRoomSuggestionsViewModel {
         let clock = clock ?? Clock(now: end.addingTimeInterval(-3600))
         let configuration = URLSessionConfiguration.ephemeral
@@ -426,6 +469,7 @@ struct WitlyIdeasTests {
                                              streamClient: .init(urlSession: urlSession),
                                              styleControlsStore: WitlyStyleControlsStore(),
                                              assistant: assistant,
+                                             ideaCard: ideaCard,
                                              now: { clock.now },
                                              debounce: debounce)
     }

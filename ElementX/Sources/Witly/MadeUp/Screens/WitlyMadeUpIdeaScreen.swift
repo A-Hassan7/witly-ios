@@ -26,6 +26,10 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         /// The idea has taken the place of the user's words, with Undo. It stays for the picture.
         case replaced
         case typing
+        /// More than the field shows at once with large text.
+        case typingLong
+        /// With the formatting bar.
+        case formatting
         case reply
         case edit
         case voice
@@ -100,6 +104,12 @@ private extension WitlyMadeUpOpenChat {
         case .typing:
             composer.context.plainComposerText = .init(string: "not me, i like my knees")
             composer.process(timelineAction: .setFocus)
+        case .typingLong:
+            composer.context.plainComposerText = .init(string: "not me, i like my knees. ask the neighbours, they have been through this twice and "
+                + "they still talk to him, which is more than i can say for the people from the karaoke bar")
+            composer.process(timelineAction: .setFocus)
+        case .formatting:
+            composer.context.composerFormattingEnabled = true
         case .reply:
             composer.process(timelineAction: .setMode(mode: .reply(eventID: answered.id,
                                                                    replyDetails: .loaded(sender: .init(id: WitlyMadeUp.priya.id, displayName: WitlyMadeUp.priya.name),

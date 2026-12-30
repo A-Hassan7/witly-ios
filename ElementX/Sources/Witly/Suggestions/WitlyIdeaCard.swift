@@ -46,10 +46,13 @@ final class WitlyIdeaCard {
     private(set) var note: Note?
     private(set) var isFieldFree = true
     private(set) var isFieldFocused = false
-    /// Not in a chat that is only for reading, and not while messages are selected. Set by `witlyMessageField(_:isShown:)`.
+    /// Not in a chat that is only for reading or was replaced. No round starts there, as it costs credits and an idea has nowhere
+    /// to go. Set by `witlyMessageField(_:hasField:isShown:)` too, as it can change.
+    var hasField = true
+    /// Not while messages are selected. Set by `witlyMessageField(_:hasField:isShown:)`.
     var isFieldShown = true
     /// The heights of the chat with all that is below it, and of the message field. Set by `WitlyIdeaStickersContainer` and
-    /// `witlyMessageField(_:isShown:)`, and neither changes with the card.
+    /// `witlyMessageField(_:hasField:isShown:)`, and neither changes with the card.
     var roomHeight: CGFloat?
     var fieldHeight: CGFloat = 0
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight.
@@ -59,7 +62,7 @@ final class WitlyIdeaCard {
     
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
     var canTakeIdea: Bool {
-        isFieldFree && isFieldShown
+        isFieldFree && isFieldShown && hasField
     }
     
     /// Whether to show the hint. Element's formatting editor has one of its own.
@@ -96,8 +99,13 @@ final class WitlyIdeaCard {
     @ObservationIgnored private let undoStay: Duration
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
-    init(composer: ComposerToolbarViewModelType.Context, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
+    /// - Parameters:
+    ///   - composer: Of the chat.
+    ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
+    ///   - undoStay: How long Undo is offered.
+    init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
         self.composer = composer
+        self.hasField = hasField
         self.undoStay = undoStay
         
         composer.$viewState
@@ -121,6 +129,13 @@ final class WitlyIdeaCard {
                 fieldChanged(to: field)
             }
             .store(in: &cancellables)
+    }
+    
+    /// Whether a chat that isn't open has a message field for an idea, as `RoomScreen` decides it. Always true without the
+    /// new look, whose bar shows ideas in every chat.
+    static func canTakeIdea(in room: RoomInfoProxyProtocol, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard) -> Bool {
+        guard showsIdeaCard else { return true }
+        return room.successor == nil && room.powerLevels?.canOwnUserSendMessage(isEncrypted: room.isEncrypted) != false
     }
     
     // MARK: - The round
@@ -313,6 +328,11 @@ extension WitlyRoomSuggestionsViewModel {
     
     var hasWaitingIdea: Bool {
         ideaCard?.isWaiting == true && !isIdeaShowing && idea != nil
+    }
+    
+    /// Not while a sent message is changed, where an idea would take its place, or while nothing can be sent.
+    var hasFieldMascot: Bool {
+        !isOff && ideaCard?.isFieldFree == true
     }
     
     /// The mascot in the message field. It has three states there.

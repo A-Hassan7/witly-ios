@@ -107,12 +107,14 @@ struct WitlyIdeaCardLayout: Layout {
 /// Grows out of the mascot in the message field and shrinks back into it.
 struct WitlyIdeaCardTransition: Transition {
     let isRightToLeft: Bool
+    /// Of all that is under the card, when the mascot is in the row of buttons at the end of that.
+    var fieldHeight: CGFloat?
     
     func body(content: Content, phase: TransitionPhase) -> some View {
-        // The middle of the mascot, from the trailing edge of the screen and from the bottom of the card's area.
-        let fromSide: CGFloat = 96
-        let below: CGFloat = 30
-        let isRightToLeft = isRightToLeft
+        // The middle of the mascot, from the side of the screen that it is at and from the bottom of the card's area.
+        let fromSide: CGFloat = fieldHeight == nil ? 96 : 102
+        let below: CGFloat = fieldHeight.map { max(0, $0 - 38) } ?? 30
+        let isAtLeft = isRightToLeft == (fieldHeight == nil)
         let scale: CGFloat = switch phase {
         case .willAppear: 0.08
         case .identity: 1
@@ -124,7 +126,7 @@ struct WitlyIdeaCardTransition: Transition {
                 let side = geometry.size.width > 0 ? fromSide / geometry.size.width : 0
                 let bottom = geometry.size.height > 0 ? below / geometry.size.height : 0
                 return view
-                    .scaleEffect(scale, anchor: .init(x: isRightToLeft ? side : 1 - side, y: 1 + bottom))
+                    .scaleEffect(scale, anchor: .init(x: isAtLeft ? side : 1 - side, y: 1 + bottom))
                     .opacity(opacity)
             }
             .animation(phase == .didDisappear ? WitlyTokens.Motion.putAway : WitlyTokens.Motion.cardGrows, value: phase)

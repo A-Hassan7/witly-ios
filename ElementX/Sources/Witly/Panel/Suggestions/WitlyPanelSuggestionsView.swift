@@ -38,6 +38,7 @@ struct WitlyPanelSuggestionsView: View {
                         requestRow(request)
                     }
                     suggestionsSection
+                        .disabled(!viewModel.canStartRound)
                 }
                 .padding(16)
             }
@@ -46,6 +47,7 @@ struct WitlyPanelSuggestionsView: View {
             WitlyMessageField(text: $intentText, placeholder: UntranslatedL10n.screenWitlySuggestionsPlaceholder,
                               disabledReason: fieldDisabledReason, sendLabel: UntranslatedL10n.screenWitlySuggestionsAction,
                               isFocused: $isIntentFieldFocused, onSend: submitIntent)
+                .disabled(!viewModel.canStartRound)
                 .padding(.top, 8)
                 .padding(.leading, 16)
                 .padding(.trailing, 12)

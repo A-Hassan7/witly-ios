@@ -14,12 +14,14 @@ extension View {
     /// Gives the composer inside the new look, if this chat has the idea card.
     /// - Parameters:
     ///   - viewModel: Of the chat.
-    ///   - isShown: Whether the user can write here now.
+    ///   - hasField: Whether the user can write in this chat at all.
+    ///   - isShown: Whether the field is there now.
     @ViewBuilder
-    func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, isShown: Bool) -> some View {
+    func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, hasField: Bool, isShown: Bool) -> some View {
         if let ideaCard = viewModel.ideaCard {
             background(WitlyTokens.Chat.paper.ignoresSafeArea())
                 .environment(\.witlyMessageField, viewModel)
+                .onChange(of: hasField, initial: true) { ideaCard.hasField = hasField }
                 .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { ideaCard.fieldHeight = $0 }
         } else {
@@ -55,6 +57,7 @@ private struct WitlyMessageFieldStyle<Header: View>: ViewModifier {
 private struct WitlyChatField<Header: View, Content: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyHasButtonRow) private var hasButtonRow
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     let hint: String
@@ -63,9 +66,9 @@ private struct WitlyChatField<Header: View, Content: View>: View {
     
     private let shape = RoundedRectangle(cornerRadius: WitlyTokens.tapSize / 2)
     
-    /// Not while a sent message is changed, where an idea would take its place, or while nothing can be sent.
+    /// With large text it is in the row under the field.
     private var hasMascot: Bool {
-        !viewModel.isOff && card.isFieldFree
+        viewModel.hasFieldMascot && !hasButtonRow
     }
     
     var body: some View {
@@ -90,9 +93,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
                 
                 if hasMascot {
-                    WitlyFieldMascotButton(state: viewModel.fieldMascot, isWaiting: viewModel.hasWaitingIdea,
-                                           isAnimated: viewModel.fieldMascot != .idea || card.movesForIdea,
-                                           onTap: viewModel.fieldMascotTapped, onHold: viewModel.fieldMascotHeld)
+                    WitlyFieldMascotButton(viewModel: viewModel, card: card)
                 }
             }
             .padding(.leading, 15)
@@ -123,26 +124,37 @@ private struct WitlyChatField<Header: View, Content: View>: View {
 
 /// The mascot that shows the idea card and puts it away.
 struct WitlyFieldMascotButton: View {
-    let state: WitlyMascotState
+    /// As large as the round buttons there.
+    static let sizeInRow: CGFloat = 52
+    
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
+    let card: WitlyIdeaCard
+    /// Among the buttons under the field, and not in it.
+    var isInRow = false
+    
+    private var state: WitlyMascotState {
+        viewModel.fieldMascot
+    }
+    
     /// There is an idea, but not on a card yet.
-    let isWaiting: Bool
-    let isAnimated: Bool
-    let onTap: () -> Void
-    let onHold: () -> Void
+    private var isWaiting: Bool {
+        viewModel.hasWaitingIdea
+    }
     
     var body: some View {
+        let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
-        WitlyMascotView(state, size: 28, isAnimated: isAnimated)
-            .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
+        WitlyMascotView(state, size: isInRow ? 34 : 28, isAnimated: state != .idea || card.movesForIdea)
+            .frame(width: size, height: size)
             .contentShape(.rect)
-            .gesture(LongPressGesture().onEnded { _ in onHold() }
-                .exclusively(before: TapGesture().onEnded(onTap)))
+            .gesture(LongPressGesture().onEnded { _ in viewModel.fieldMascotHeld() }
+                .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
             .accessibilityValue(value)
-            .accessibilityAction(.default, onTap)
-            .accessibilityAction(named: "Witly", onHold)
+            .accessibilityAction(.default, viewModel.fieldMascotTapped)
+            .accessibilityAction(named: "Witly", viewModel.fieldMascotHeld)
     }
     
     private var value: String {
