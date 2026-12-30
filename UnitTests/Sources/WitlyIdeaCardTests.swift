@@ -432,13 +432,14 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.maxHeight(isOnSide: true) == nil)
         card.roomHeight = 304
         card.fieldHeight = 105
-        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 8 - 13)
+        // 8 above the card and 13 below it. A sum in the expectation would be compared as an integer, and never be equal.
+        #expect(card.maxHeight(isOnSide: true) == 178)
         
         // A warning and "Not encrypted" take their part of the room.
         card.rowHeights = [.warning: 40, .notices: 24]
-        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 40 - 24 - 8 - 13)
+        #expect(card.maxHeight(isOnSide: true) == 114)
         card.rowHeights[.warning] = 0
-        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 24 - 8 - 13)
+        #expect(card.maxHeight(isOnSide: true) == 154)
         
         card.roomHeight = 101
         #expect(card.maxHeight(isOnSide: true) == 48)
