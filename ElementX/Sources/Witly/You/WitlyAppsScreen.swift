@@ -96,7 +96,7 @@ struct WitlyAppsScreen: View {
             WitlyBoardGroup {
                 ForEach(context.viewState.rows) { appRow($0) }
             }
-            WitlyBoardQuietButton(title: UntranslatedL10n.screenWitlyPlatformsCheckAgain, action: onCheckAgain)
+            WitlyQuietButton(title: UntranslatedL10n.screenWitlyPlatformsCheckAgain, action: onCheckAgain)
         }
         .toolbar {
             if let onClose {

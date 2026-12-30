@@ -118,7 +118,7 @@ struct WitlyFindSettingScreen: View {
         let found = WitlySetting.matching(query, hidden: hidden)
         if found.isEmpty {
             WitlyBoardMessage(mascot: .none, title: UntranslatedL10n.screenWitlySettingsFindNone, message: UntranslatedL10n.screenWitlySettingsFindNoneMessage,
-                              actionTitle: UntranslatedL10n.screenWitlySettingsFindClear) { query = "" }
+                              actionTitle: UntranslatedL10n.screenWitlySettingsFindClear, isMainAction: false) { query = "" }
         } else {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlySettingsFindResults) {
                 ForEach(found) { row($0, note: $0.place) }

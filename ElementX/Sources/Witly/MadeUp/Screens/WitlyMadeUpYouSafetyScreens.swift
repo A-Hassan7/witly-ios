@@ -332,9 +332,13 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
         nil
     }
     
+    var list: WitlyDevicesViewState.List {
+        .loaded(WitlyMadeUp.devices)
+    }
+    
     override var view: AnyView {
         let viewModel = WitlyDevicesViewModel(service: AGChatAPIClient(session: WitlySession()),
-                                              initialState: .init(list: .loaded(WitlyMadeUp.devices), bindings: .init(pendingSignOut: pendingSignOut)))
+                                              initialState: .init(list: list, bindings: .init(pendingSignOut: pendingSignOut)))
         return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }, keeping: viewModel)
     }
 }
@@ -346,6 +350,21 @@ final class WitlyMadeUpDevicesOnlyThisScreen: WitlyMadeUpDevicesScreen {
     
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(["GET /devices": #"{"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true}]}"#]) { $1 }
+    }
+}
+
+/// The server doesn't answer.
+final class WitlyMadeUpDevicesFailedScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesFailed"
+    }
+    
+    override var list: WitlyDevicesViewState.List {
+        .failed(.other)
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /devices": .init("{}", status: 503)]) { $1 }
     }
 }
 
