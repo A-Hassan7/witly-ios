@@ -12,8 +12,6 @@ struct WitlyMessageMenu: View {
     /// Those of the drawing. The key of the thumb and of the heart is the one that Element sends.
     static let reactions = ["😂", "❤️", "😭", "👍️", "🔥"]
     
-    private static let grabberHeight: CGFloat = 16
-    
     let item: EventBasedTimelineItemProtocol
     let actions: TimelineItemMenuActions
     
@@ -60,13 +58,12 @@ struct WitlyMessageMenu: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
         // An iPad's sheet is lower than the menu with large text, and can end right between two buttons.
         .witlyFadesWhereCut(height: fadeHeight)
-        // Nothing scrolls under the grabber.
-        .padding(.top, Self.grabberHeight)
+        .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
         .presentationDetents([.height(height)])
