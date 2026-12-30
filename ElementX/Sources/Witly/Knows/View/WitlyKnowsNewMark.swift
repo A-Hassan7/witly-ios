@@ -55,7 +55,7 @@ private struct WitlyKnowsNewTint: ViewModifier {
             content.background {
                 look.tint
                     .overlay(alignment: .leading) {
-                        look.fill.frame(width: 3)
+                        (look.isNew ? look.accentText : look.fill).frame(width: 3)
                     }
             }
         } else {
