@@ -469,9 +469,18 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
+- Ask Witly, Make and What Witly knows are the app's own in `app`, `chat` and `settings`, on `WitlyMadeUp.assistantAnswers`. To open one of them at once, give a subclass of `WitlyMadeUpAppScreen` an `assistantAction`, such as `.showConversation(.inbox)` or `.showKnows(.list)`. Forgetting something and switching Witly off in a chat have no answers yet. Forget even looks as if it worked, because the app takes a 404 for "already gone", so don't take a picture of it before your screen has answers for it.
+- Leave `WitlyMadeUpAppScreen.swift` alone, as several steps build on it: put your screen and its answers, merged with `super.answers`, into a file of your own. **One exception:** if you change the `init` of `WitlyAssistant`, or `WitlyAssistantAction`, repair that file in the same pull request, or no debug build compiles.
 - **It never uses the account that the simulator is signed in with,** as the pictures are public. `WitlySession()` holds `WitlyMadeUp.account`, and `WitlyMadeUpServer` answers every request through `URLSession.witly`. Keep both: use no other `URLSession` for Witly's services, and make a `KeychainWitlySessionPersistence` nowhere else. What has no answer is a 404. Add one in `answers` of your screen, such as `"POST /create": .init(json, status: 409)`.
 - Movements work, except `Animation.elementDefault`, which Element turns off in its UI test mode.
 - Light or dark: `xcrun simctl ui <simulator> appearance dark`.
+- In a simulator the same names also work as launch arguments (`UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=chat`), for one that takes no environment. They count only when `UI_TESTS_SCREEN=witlyMadeUp` is among them, so they can't change the app of somebody who is signed in. To read a switch, use `WitlyRedesign.isOn` or, inside `#if DEBUG`, `ProcessInfo.witlySetting`. The second doesn't exist in a release build, so a use of it outside breaks that build.
 - A preview that uses this data must not be a `TestablePreview`: the generated list of those is in release builds too, and this data isn't.
+
+**Pictures without a Mac.** A cloud simulator can take them, in light and dark:
+
+1. Give the screen a file in `MadeUp/Screens/`, and push your branch. Only pushed code of this public repository is built there.
+2. In a checkout of the private repo, run `scripts/cloud-pictures.py <your branch> <screen>=<a text on it> …`, for example `parts=ink chat=Message`. `app+bar=…` shows the bottom bar. A picture is taken once the text is there, so choose one that only this screen has.
+3. Look at every picture before you put it in a pull request. The guide `docs/qa/cloud-pictures.md` there says what it costs and what it can't do, such as a signed-in app, Face ID or a push.
 
 **Tests:** Xcode Cloud runs "Witly Unit Tests" by itself after every push to `redesign`, so don't start it by hand for that branch. Before that, run the tests on your Mac (§11).

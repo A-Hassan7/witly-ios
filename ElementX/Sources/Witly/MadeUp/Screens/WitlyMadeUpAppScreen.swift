@@ -7,6 +7,8 @@
 import SwiftUI
 
 /// The whole app on the invented chats, in the bottom bar with `WITLY_BAR=1`. A subclass opens it on one of its screens.
+///
+/// Ask Witly, Make and What Witly knows are the real ones. `WitlyMadeUpServer` answers them, with `WitlyMadeUp.assistantAnswers`.
 class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     private static var session: UserSessionFlowCoordinator?
     
@@ -19,6 +21,15 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         nil
     }
     
+    /// What of Witly's own to open over that, such as `.showConversation(.inbox)` or `.showKnows(.list)`.
+    var assistantAction: WitlyAssistantAction? {
+        nil
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }
+    }
+    
     override func start(in context: Context) -> CoordinatorProtocol? {
         let appSettings = context.appSettings
         appSettings.hasRunIdentityConfirmationOnboarding = true
@@ -27,7 +38,10 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         
         let appMediator = AppMediatorMock(.init())
         appMediator.windowManager = context.windowManager
-        let flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: WitlyMadeUp.clientProxy)),
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
+        let flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                   bugReportService: BugReportServiceMock(.init()),
                                                   elementCallService: ElementCallServiceMock(.init()),
                                                   timelineControllerFactory: WitlyMadeUp.timelineControllerFactory,
@@ -39,7 +53,8 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
                                                   analytics: context.analytics,
                                                   userIndicatorController: UserIndicatorControllerMock(),
                                                   notificationManager: NotificationManagerMock(),
-                                                  stateMachineFactory: StateMachineFactory())
+                                                  stateMachineFactory: StateMachineFactory(),
+                                                  witlyAssistant: assistant)
         let session = UserSessionFlowCoordinator(isNewLogin: false, navigationRootCoordinator: context.navigationRootCoordinator,
                                                  appLockService: AppLockService(keychainController: KeychainControllerMock(), appSettings: appSettings),
                                                  flowParameters: flowParameters)
@@ -48,7 +63,170 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         if let route {
             session.handleAppRoute(route, animated: false)
         }
+        switch assistantAction {
+        case .showKnows(let destination): assistant.openKnows(destination)
+        case .some(let action): assistant.actions.send(action)
+        case nil: break
+        }
         return nil
+    }
+}
+
+// MARK: - Ask Witly, Make and What Witly knows
+
+extension WitlyMadeUp {
+    /// The app's own, signed in with the made-up account. Only what would leave the app is replaced: the check that it's the
+    /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
+    static func assistant(clientProxy: ClientProxyProtocol) -> WitlyAssistant {
+        let apiClient = AGChatAPIClient(session: WitlySession())
+        let appLockService = AppLockServiceMock.mock(pinCode: nil)
+        appLockService.verifyDeviceOwnerReasonReturnValue = .verified
+        let sources = WitlyMadeUpSourceLoader()
+        let knows = WitlyKnows(lock: WitlyKnowsLock(appLockService: appLockService),
+                               loader: WitlyKnowsLoader(service: WitlyContextService(apiClient: apiClient), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
+                               sources: sources)
+        return WitlyAssistant(askService: WitlyAskService(apiClient: apiClient),
+                              creationService: WitlyCreationService(apiClient: apiClient),
+                              historyService: WitlyAskHistoryService(apiClient: apiClient),
+                              loadCredits: { try await apiClient.getCredits() },
+                              sources: sources,
+                              knows: knows,
+                              thumbnails: WitlyPreviewThumbnailLoader())
+    }
+    
+    /// What `WitlyMadeUpServer` answers in the whole app, besides `answers`.
+    static var assistantAnswers: [String: WitlyMadeUpAnswer] {
+        var all: [String: WitlyMadeUpAnswer] = [
+            "GET /create": .init(createAnswer.replacing(#"{"creations": []"#, with: #"{"creations": \#(json(creations.map(object)))"#)),
+            "GET /create/files/file-done": .init(file: picture),
+            "POST /create/photos": .init(json(["photo_id": "photo-new", "expires_at": Date.now.addingTimeInterval(86400).formatted(.iso8601)])),
+            "POST /create": .init(json(object(newCreation))),
+            
+            "POST /ask": #"{"stream_key": "made-up", "request_id": "ask-new"}"#,
+            "GET /ai/stream/made-up": .init("event: answer\ndata: \(askAnswer)\n\n"),
+            "GET /ask/conversations": .init(json(["conversations": [
+                ["id": "ask-karaoke", "title": "What did Priya say about karaoke?", "updated_at": Date.now.addingTimeInterval(-1800).formatted(.iso8601)],
+                ["id": "ask-mum", "title": "When does Mum expect me?", "room_id": "!mum:example.com",
+                 "updated_at": Date.now.addingTimeInterval(-86400).formatted(.iso8601)]
+            ]])),
+            "GET /ask/conversations/ask-karaoke": .init("""
+            {"entries": [{"type": "question", "text": "What did Priya say about karaoke?"},
+                         {"type": "answer", "text": "It's on Friday [1], and Jonah has told everyone he's doing Bohemian Rhapsody [2].", "found": true,
+                          "sources": [{"number": 1, "room_id": "!priya:example.com", "event_id": "$priya-0"},
+                                      {"number": 2, "room_id": "!priya:example.com", "event_id": "$priya-2"}]}]}
+            """),
+            "GET /ask/conversations/ask-mum": .init("""
+            {"entries": [{"type": "question", "text": "When does Mum expect me?"},
+                         {"type": "answer", "text": "Tonight. You told her you'd be home by 8 [1].", "found": true,
+                          "sources": [{"number": 1, "room_id": "!mum:example.com", "event_id": "$mum-1"}]}]}
+            """),
+            
+            "GET /context/off": #"{"chats": []}"#,
+            "GET /context/notes": .init(notesAnswer),
+            "PUT /context/notes": "{}",
+            "GET /context/summary": .init(summaryAnswer),
+            "POST /context/describe": #"{"text": "A close friend. You tease each other a lot, mostly about Jonah."}"#
+        ]
+        for creation in creations + [newCreation] {
+            all["GET /create/\(creation.id)"] = .init(json(object(creation)))
+        }
+        for (roomID, sections) in briefs {
+            all["GET /context/brief?room_id=\(roomID)"] = .init(#"{"brief": {"sections": \#(sections)}}"#)
+        }
+        return all
+    }
+    
+    private static let askAnswer = #"""
+    {"text": "Karaoke is on Friday [1]. Nobody has told Jonah yet, and Priya wants to know who will [2].", "found": true, "sources": [{"number": 1, "room_id": "!priya:example.com", "event_id": "$priya-0"}, {"number": 2, "room_id": "!priya:example.com", "event_id": "$priya-4"}]}
+    """#
+    
+    // MARK: Make
+    
+    /// What Make starts, whatever was asked for.
+    private static let newCreation = WitlyCreation(id: "creation-new", kind: .image, status: .queued, prompt: "Jonah on stage at karaoke, tiny crowd, huge red cape.",
+                                                   aspectRatio: "1:1", createdAt: .now)
+    
+    /// As the server sends it.
+    private static func object(_ creation: WitlyCreation) -> [String: Any] {
+        var object: [String: Any] = ["id": creation.id, "kind": creation.kind.rawValue, "status": creation.status.rawValue,
+                                     "created_at": creation.createdAt.formatted(.iso8601)]
+        object["prompt"] = creation.prompt
+        object["lettering"] = creation.lettering
+        object["reason"] = creation.reason
+        object["seconds"] = creation.seconds
+        object["credits"] = creation.credits
+        object["aspect_ratio"] = creation.aspectRatio
+        if let result = creation.result {
+            var output: [String: Any] = ["file_id": result.fileID, "media_type": result.mediaType, "expires_at": result.expiresAt.formatted(.iso8601)]
+            output["width"] = result.width
+            output["height"] = result.height
+            object["result"] = output
+        }
+        return object
+    }
+    
+    private static func json(_ object: Any) -> String {
+        (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    }
+    
+    /// A drawn one stands in for what a model would make.
+    private static let picture: Data = {
+        let size = CGSize(width: 1024, height: 1024)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor.systemIndigo.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            ("🎤" as NSString).draw(at: CGPoint(x: 230, y: 200), withAttributes: [.font: UIFont.systemFont(ofSize: 480)])
+        }
+    }()
+    
+    // MARK: What Witly knows
+    
+    private static let notesAnswer = """
+    {"notes": [{"kind": "about_me", "room_id": null, "text": "I sing badly and I know it"},
+               {"kind": "instructions", "room_id": null, "text": "Never agree to plans before asking me\\nKeep it short"},
+               {"kind": "chat", "room_id": "!priya:example.com", "text": "My oldest friend, we met at school"}]}
+    """
+    
+    private static let summaryAnswer = """
+    {"summary": {"sections": {
+      "about": [{"title": "Lives in Flat 4", "text": "With Tess, and a lot of oat milk", "basis": "stated", "sources": [["!flatnodrama:example.com", "$flatnodrama-2"]]}],
+      "people": [{"title": "Priya", "text": "The friend you write to most", "basis": "stated", "sources": [["!priya:example.com", "$priya-4"]]}],
+      "style": [{"title": "Short, dry, kind", "text": "Hardly ever with a full stop", "basis": "inferred", "sources": [["!flatnodrama:example.com", "$flatnodrama-1"]]}]
+    }}}
+    """
+    
+    /// The sections of a chat's page. Witly knows nothing yet about a chat that isn't here.
+    private static let briefs = [
+        "!priya:example.com": """
+        {"relationship": [{"id": "p1", "title": "Your oldest friend", "text": "You met at school", "basis": "stated", "sources": ["$priya-0"]}],
+         "tone": [{"id": "p2", "title": null, "text": "Quick, teasing, all lower case", "basis": "inferred", "sources": ["$priya-3"]}],
+         "in_jokes": [{"id": "p3", "title": "The WHOLE thing", "text": "Jonah never sings half a song", "basis": "stated", "sources": ["$priya-3"]}],
+         "open": [{"id": "p4", "title": "Who tells Jonah?", "text": "Priya asked, with no answer yet", "basis": "stated", "sources": ["$priya-4"]}]}
+        """,
+        "!mum:example.com": """
+        {"relationship": [{"id": "m1", "title": "Your mum", "text": "She likes to know if you've eaten", "basis": "stated", "sources": ["$mum-0"]}],
+         "now": [{"id": "m2", "title": "Dinner tonight", "text": "You said you'd be home by 8", "basis": "stated", "sources": ["$mum-1"]}]}
+        """,
+        "!sundayfiveaside:example.com": """
+        {"group": [{"id": "s1", "title": "Five-a-side", "text": "You play on Sundays", "basis": "stated", "sources": ["$sundayfiveaside-0"]}],
+         "members": [{"id": "s2", "title": "Jonah", "text": "Finds the players", "basis": "stated", "sources": ["$sundayfiveaside-1"]}]}
+        """
+    ]
+}
+
+/// Finds the messages behind an answer in the invented chats.
+private struct WitlyMadeUpSourceLoader: WitlyAskSourceLoaderProtocol {
+    func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
+        guard let chat = WitlyMadeUp.chats.first(where: { $0.id == source.roomID }),
+              let message = chat.messages.first(where: { $0.id == source.eventID }) else { return nil }
+        return .init(name: WitlyAskSourceLoader.name(sender: message.sender?.name ?? L10n.commonYou, room: chat.name, isDirect: !chat.isGroup, isOwn: message.sender == nil),
+                     avatar: .room(id: chat.id, name: chat.name, avatarURL: nil), platform: chat.platform, date: message.date, text: message.text)
+    }
+    
+    func roomName(for roomID: String) -> String? {
+        WitlyMadeUp.chats.first { $0.id == roomID }?.name
     }
 }
 #endif

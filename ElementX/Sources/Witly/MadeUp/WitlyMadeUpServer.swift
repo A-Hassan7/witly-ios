@@ -7,10 +7,11 @@
 import Foundation
 import os
 
-/// What a request gets: some JSON, with a status if it isn't 200.
+/// What a request gets: some JSON, with a status if it isn't 200, or a file.
 nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var status = 200
     let json: String
+    var file: Data?
     
     init(_ json: String, status: Int = 200) {
         self.json = json
@@ -20,11 +21,17 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     init(stringLiteral value: String) {
         self.init(value)
     }
+    
+    init(file: Data) {
+        json = ""
+        self.file = file
+    }
 }
 
 /// Answers every request to Witly's services in the made-up app, so none leaves the simulator. What has no answer is a 404.
 final nonisolated class WitlyMadeUpServer: URLProtocol {
-    /// By method and path, such as `GET /ai/credits`. The screen that is shown sets them.
+    /// By method and path, such as `GET /ai/credits`. One with the query as well, such as `GET /context/brief?room_id=!mum:example.com`,
+    /// goes first. The screen that is shown sets them.
     static let answers = OSAllocatedUnfairLock(initialState: WitlyMadeUp.answers)
     
     override class func canInit(with request: URLRequest) -> Bool {
@@ -38,12 +45,13 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
     override func startLoading() {
         guard let url = request.url else { return }
         let name = "\(request.httpMethod ?? "GET") \(url.path())"
-        let answer = Self.answers.withLock { $0[name] }
+        let query = url.query(percentEncoded: false) ?? ""
+        let answer = Self.answers.withLock { $0["\(name)?\(query)"] ?? $0[name] }
             ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
         guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
                                              headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(answer.json.utf8))
+        client?.urlProtocol(self, didLoad: answer.file ?? Data(answer.json.utf8))
         client?.urlProtocolDidFinishLoading(self)
     }
     

@@ -65,7 +65,7 @@ struct WitlyBarView<Chats: View>: View {
     }
     
     private func emptyTab(_ title: String) -> some View {
-        NavigationStack {
+        ElementNavigationStack {
             WitlyTokens.paper
                 .ignoresSafeArea()
                 .navigationTitle(title)
