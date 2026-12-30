@@ -344,7 +344,10 @@ final class WitlyMakeForm {
             end.yield(false)
         }
         defer { timer.cancel() }
-        return await ends.first { _ in true } ?? false
+        for await isOver in ends {
+            return isOver
+        }
+        return false
     }
     
     private func order(_ kind: WitlyCreationKind, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
