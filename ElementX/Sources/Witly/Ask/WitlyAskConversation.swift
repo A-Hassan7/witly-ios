@@ -164,6 +164,12 @@ final class WitlyAskConversation {
         save()
     }
     
+    /// The Make sheet that Witly suggested in its latest answer, until something was made with it.
+    var latestTool: (id: Entry.ID, draft: WitlyCreationDraft)? {
+        guard let entry = entries.last, case let .tool(draft) = entry.content else { return nil }
+        return (entry.id, draft)
+    }
+    
     /// The Make sheet that belongs to this answer, until something was made with it.
     func tool(after id: Entry.ID) -> (id: Entry.ID, draft: WitlyCreationDraft)? {
         guard let index = entries.firstIndex(where: { $0.id == id }), entries.indices.contains(index + 1),

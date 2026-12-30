@@ -81,7 +81,7 @@ final class WitlyMadeUpAskAreaScreen: WitlyMadeUpAskScreen {
     }
 }
 
-/// Witly suggests something to make: "Edit idea" under the answer opens the Make sheet.
+/// Witly suggests something to make, which opens today's Make sheet by itself.
 final class WitlyMadeUpAskMakeScreen: WitlyMadeUpAskScreen {
     override class var name: String {
         "ask-make"
@@ -89,6 +89,17 @@ final class WitlyMadeUpAskMakeScreen: WitlyMadeUpAskScreen {
     
     override fileprivate class var state: WitlyMadeUpAskView.State {
         .make
+    }
+}
+
+/// The same while the user types: it stays closed, with "Edit idea" under the answer.
+final class WitlyMadeUpAskMakeTypingScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-make-typing"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .makeTyping
     }
 }
 
@@ -217,13 +228,15 @@ final class WitlyMadeUpAskFailedEndScreen: WitlyMadeUpAskScreen {
 
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, chat, thinking, answer, sources, general, area, make, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits
+        case empty, chat, thinking, answer, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits
         case answerEnd, areaEnd, pastEnd, failedEnd
         
         var showsEnd: Bool {
             [.answerEnd, .areaEnd, .pastEnd, .failedEnd].contains(self)
         }
     }
+    
+    private static let makeQuestion = "Make me a picture of Jonah in a cape at karaoke"
     
     let state: State
     let assistant: WitlyAssistant
@@ -246,7 +259,7 @@ private struct WitlyMadeUpAskView: View {
         case .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
         case .general: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.generalAnswer)])
         case .area, .areaEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
-        case .make: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
+        case .make, .makeTyping: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
         case .past, .pastEnd: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
         case .busy: WitlyMadeUp.askAssistant(error: .busy)
         case .failed, .failedEnd: WitlyMadeUp.askAssistant(error: .failed)
@@ -256,11 +269,11 @@ private struct WitlyMadeUpAskView: View {
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
         }
         let question: String? = switch state {
-        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits: nil
+        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping: nil
         case .general: "Help me say no politely"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
-        case .make: "Make me a picture of Jonah in a cape at karaoke"
+        case .make: Self.makeQuestion
         default: WitlyMadeUp.question
         }
         if let question {
@@ -285,6 +298,13 @@ private struct WitlyMadeUpAskView: View {
                 try? await Task.sleep(for: .seconds(1))
                 conversation.ask("Who could book the room?")
             }
+            if state == .makeTyping {
+                try? await Task.sleep(for: .seconds(0.5))
+                allViews.first { $0 is UITextView || $0 is UITextField }?.becomeFirstResponder()
+                conversation.text = "And give him"
+                try? await Task.sleep(for: .seconds(0.5))
+                conversation.ask(Self.makeQuestion)
+            }
             guard state.showsEnd else { return }
             // Once the answer is there and the page has scrolled to its start.
             try? await Task.sleep(for: .seconds(1.5))
@@ -294,8 +314,7 @@ private struct WitlyMadeUpAskView: View {
     
     /// As a finger would, since a picture is taken without one.
     private func scrollToEnd() {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        for scrollView in windows.flatMap(scrollViews) {
+        for scrollView in allViews.compactMap({ $0 as? UIScrollView }) {
             let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
             if end > scrollView.contentOffset.y {
                 scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: end), animated: false)
@@ -303,8 +322,12 @@ private struct WitlyMadeUpAskView: View {
         }
     }
     
-    private func scrollViews(in view: UIView) -> [UIScrollView] {
-        ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
+    private var allViews: [UIView] {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap(withSubviews)
+    }
+    
+    private func withSubviews(_ view: UIView) -> [UIView] {
+        [view] + view.subviews.flatMap(withSubviews)
     }
 }
 

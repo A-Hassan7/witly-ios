@@ -61,6 +61,13 @@ struct WitlyAskPage: View {
         }
     }
     
+    /// The Make sheet that opens by itself after an answer. Not while the user types or is elsewhere: "Edit idea" under the
+    /// answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
+    func toolToOpen(isTyping: Bool) -> (id: WitlyAskConversation.Entry.ID, draft: WitlyCreationDraft)? {
+        guard !isTyping, assistant.shownScopes.contains(conversation.scope) else { return nil }
+        return conversation.latestTool
+    }
+    
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -83,6 +90,9 @@ struct WitlyAskPage: View {
         .onChange(of: conversation.isAnswering) { _, isAnswering in
             guard !isAnswering else { return }
             conversation.takeBackUnsentQuestion()
+            if sheet == nil, let tool = toolToOpen(isTyping: isFocused) {
+                sheet = .make(tool.draft, entryID: tool.id)
+            }
         }
         .onChange(of: conversation.isOffline) { _, isOffline in
             // The question left the conversation, which nothing else tells VoiceOver.
@@ -264,7 +274,6 @@ struct WitlyAskPage: View {
         }
     }
     
-    /// What Witly suggests to make only opens on a tap: a message in a chat could have led it there.
     private func reply(_ answer: WitlyAskAnswer, in id: WitlyAskConversation.Entry.ID) -> some View {
         WitlyAskReply(answer: answer, thumbnails: assistant.thumbnails, area: area(under: id),
                       onEditIdea: conversation.tool(after: id).map { tool in { sheet = .make(tool.draft, entryID: tool.id) } },

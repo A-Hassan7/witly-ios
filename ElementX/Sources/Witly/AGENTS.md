@@ -182,9 +182,10 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **The new page, not shown yet:** `WitlyAskPage` (`View/WitlyAskPage*.swift`, `WitlyAskSourcesSheet`, `WitlyPastQuestionsPage`) is the page of the Ask Witly tab and of "Ask about this chat", on the same conversation, history and sources as today's screens. All the rules above hold for it. What to know before you mount it or change it:
   - It needs a navigation stack around it, as it pushes the past questions, and it hides the navigation bar on itself. `room` and `onBack` are only for a chat.
   - After `openMessage`, "Back to answer" still sends `showConversation`, which shows today's sheet. Send it to this page once the tab is there.
+  - In Sources a message's row starts with its number only if the text has numbers (`hasSourceNumbers`), as otherwise there is nothing to match it with.
   - A question chip only fills the field in, so a tap costs nothing. The chips are today's.
   - `error == .offline` means that the question never left the phone. The page then puts it back into the field (`takeBackUnsentQuestion()`). Losing the connection later is `.failed`, as asking again costs credits again. Today's screens show both the same way. "No signal" goes once the field is empty, as there is nothing left to try again.
-  - The Make sheet is opened in one place, `sheetView(_:)`, which still shows today's `WitlyCreateScreen`. When Witly suggests something to make, it only opens on a tap on "Edit idea" under the answer. **This differs from the drawing on purpose,** which opens it by itself: text in a chat can lead the model to suggest something the user didn't ask for. The owner decides whether that may change.
+  - The Make sheet is opened in one place, `sheetView(_:)`, which still shows today's `WitlyCreateScreen`. When Witly suggests something to make, it opens by itself, filled in, if the page is on the screen and the message field has no focus (`toolToOpen(isTyping:)`). "Edit idea" under the answer opens it in every case. **Hidden text in a chat can make it appear,** with a description the user didn't ask for. The owner accepted that on 30 December 2026, as nothing is made, sent or charged without a tap on Make. Keep it so.
   - Photos can't be added to a question here.
 
 ### 7.7 Images and videos (`Create/`)

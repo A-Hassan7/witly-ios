@@ -8,7 +8,6 @@ import SwiftUI
 
 /// What an answer is based on: messages from the user's chats, then websites. As high as what is in it.
 struct WitlyAskSourcesSheet: View {
-    @Environment(\.witlyAccent) private var accent
     @Environment(\.dismiss) private var dismiss
     
     let answer: WitlyAskAnswer
@@ -34,7 +33,7 @@ struct WitlyAskSourcesSheet: View {
                 if !messages.isEmpty {
                     section(UntranslatedL10n.screenWitlyAskSourcesMessages) {
                         ForEach(messages) { source in
-                            WitlyAskSourceRow(source: source, loader: loader, mediaProvider: mediaProvider) {
+                            WitlyAskSourceRow(source: source, showsNumber: answer.hasSourceNumbers, loader: loader, mediaProvider: mediaProvider) {
                                 dismiss()
                                 onOpen(source)
                             }
@@ -78,9 +77,12 @@ private struct WitlyAskSourceRow: View {
         case unavailable
     }
     
+    @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let source: WitlyAskSource
+    /// Only when the text has numbers to match it with.
+    let showsNumber: Bool
     let loader: WitlyAskSourceLoaderProtocol
     let mediaProvider: MediaProviderProtocol?
     let onOpen: () -> Void
@@ -90,8 +92,15 @@ private struct WitlyAskSourceRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 14) {
-                label
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                layout {
+                    if showsNumber {
+                        Text(WitlyAskAnswerView.circled(source.number))
+                            .font(WitlyTokens.Fonts.body)
+                            .foregroundStyle(accent.text)
+                    }
+                    label
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 CompoundIcon(\.chevronRight, size: .xSmall, relativeTo: WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.muted)
             }
@@ -107,6 +116,11 @@ private struct WitlyAskSourceRow: View {
         .task(id: source.eventID) {
             content = await loader.preview(for: source).map { .message($0) } ?? .unavailable
         }
+    }
+    
+    /// Beside a large number there is no room for the message.
+    private var layout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
     }
     
     @ViewBuilder
@@ -125,9 +139,8 @@ private struct WitlyAskSourceRow: View {
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(preview.name)
+                    Text(title(of: preview))
                         .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(WitlyTokens.ink)
                     Text(preview.text)
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
@@ -142,6 +155,15 @@ private struct WitlyAskSourceRow: View {
                 .foregroundStyle(WitlyTokens.muted)
                 .multilineTextAlignment(.leading)
         }
+    }
+    
+    /// "Priya · 28 Dec"
+    private func title(of preview: WitlyAskSourcePreview) -> AttributedString {
+        var name = AttributedString(preview.name)
+        name.foregroundColor = WitlyTokens.ink
+        var date = AttributedString(" · \(WitlyAskDate.day(of: preview.date))")
+        date.foregroundColor = WitlyTokens.muted
+        return name + date
     }
     
     private var accessibilityLabel: String {

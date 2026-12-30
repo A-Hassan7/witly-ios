@@ -248,7 +248,8 @@ struct WitlyAskAnswerView: View {
         return answer.sources.first { $0.number == number }
     }
     
-    private static func circled(_ number: Int) -> String {
+    /// Also starts the source's row in the sheet of the redesign.
+    static func circled(_ number: Int) -> String {
         guard (1...20).contains(number), let scalar = Unicode.Scalar(0x2460 + number - 1) else { return "[\(number)]" }
         return String(Character(scalar))
     }

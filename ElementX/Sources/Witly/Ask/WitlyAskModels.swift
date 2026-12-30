@@ -97,6 +97,13 @@ nonisolated struct WitlyAskAnswer: Equatable, Sendable, Decodable {
         sources.isEmpty && !isFromWeb && found && create == nil
     }
     
+    /// Whether the text has numbers that point to its sources.
+    var hasSourceNumbers: Bool {
+        text.matches(of: #/\[(\d+)\]/#).contains { match in
+            sources.contains { $0.number == Int(match.1) }
+        }
+    }
+    
     /// The text without its source numbers, as it is copied.
     var textWithoutNumbers: String {
         text.replacing(#/ ?\[\d+\]/#, with: "")

@@ -133,6 +133,35 @@ struct WitlyAskPageTests {
     }
     
     @Test
+    func theMakeSheetOpensByItselfButNotWhileTyping() async throws {
+        let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .image, prompt: "A boat"))
+        let assistant = makeAssistant(SwitchableAskService(answer: answer))
+        let conversation = assistant.conversation(for: .inbox)
+        assistant.shownScopes.insert(.inbox)
+        conversation.ask("Make a picture of a boat")
+        try await waitUntil { !conversation.isAnswering }
+        
+        #expect(page(assistant).toolToOpen(isTyping: false)?.draft.prompt == "A boat")
+        #expect(page(assistant).toolToOpen(isTyping: true) == nil)
+        // "Edit idea" is there in both cases.
+        #expect(conversation.tool(after: conversation.entries[1].id) != nil)
+        
+        // Nor over another page.
+        assistant.shownScopes.remove(.inbox)
+        #expect(page(assistant).toolToOpen(isTyping: false) == nil)
+    }
+    
+    @Test
+    func anAnswerWithoutAnIdeaOpensNothing() async throws {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        assistant.shownScopes.insert(.inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(page(assistant).toolToOpen(isTyping: false) == nil)
+    }
+    
+    @Test
     func aToolWithoutAnAnswerShowsOnItsOwn() throws {
         let conversation = makeAssistant(SwitchableAskService()).conversation(for: .inbox)
         conversation.photo = .preview(.systemTeal)
@@ -178,6 +207,15 @@ struct WitlyAskPageTests {
     }
     
     // MARK: - Sources
+    
+    @Test
+    func sourcesAreNumberedOnlyWhenTheTextHasTheirNumbers() {
+        let source = WitlyAskSource(number: 1, roomID: "!priya:example.com", eventID: "$1")
+        #expect(WitlyAskAnswer(text: "Karaoke on Friday [1].", sources: [source]).hasSourceNumbers)
+        #expect(!WitlyAskAnswer(text: "Karaoke on Friday.", sources: [source]).hasSourceNumbers)
+        // It isn't shown as a number in the text either.
+        #expect(!WitlyAskAnswer(text: "Karaoke on Friday [2].", sources: [source]).hasSourceNumbers)
+    }
     
     @Test
     func aSourceOpensItsOwnMessage() throws {

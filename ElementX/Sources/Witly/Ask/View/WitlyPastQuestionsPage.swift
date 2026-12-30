@@ -20,7 +20,6 @@ struct WitlyPastQuestionsPage: View {
         }
     }
     
-    @Environment(\.witlyAccent) private var accent
     @Environment(\.dismiss) private var dismiss
     
     @State var list: WitlyAskHistoryList
@@ -63,7 +62,7 @@ struct WitlyPastQuestionsPage: View {
             questions
             // It would also delete those of other chats, which don't show here.
             if list.roomID == nil {
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyAskPastDeleteAll) { confirm(.all) }
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyAskPastDeleteAll, isDestructive: true) { confirm(.all) }
             }
         } else if list.isLoading {
             ProgressView()
@@ -139,7 +138,7 @@ struct WitlyPastQuestionsPage: View {
                 Button { confirm(.one(conversation)) } label: {
                     CompoundIcon(\.delete)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(accent.text)
+                        .foregroundStyle(WitlyTokens.danger)
                         .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                         .contentShape(Rectangle())
                 }
