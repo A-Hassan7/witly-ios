@@ -418,15 +418,22 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    /// WITLY SEAM (unsent-messages)
+    var witlyUnsentMessagesTimeout = Duration.seconds(3)
+    
     /// WITLY SEAM (unsent-messages): before the SDK returns the subscription, it reports everything that is in the queues as new.
+    /// It waits for a queue that is busy, for over a minute on a bad connection. The question before a log-out can't.
     func witlyUnsentMessageCount() async -> Int {
         let unsent = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
-        do {
+        let count = ExpiringTaskRunner { [client] in
             let subscription = try await client.subscribeToSendQueueUpdates(listener: SDKListener { roomID, update in
                 guard case .newLocalEvent(let transactionID) = update else { return }
                 unsent.withLock { _ = $0[roomID, default: []].insert(transactionID) }
             })
             subscription.cancel()
+        }
+        do {
+            try await count.run(timeout: witlyUnsentMessagesTimeout)
         } catch {
             MXLog.error("Failed looking for unsent messages with error: \(error)")
         }

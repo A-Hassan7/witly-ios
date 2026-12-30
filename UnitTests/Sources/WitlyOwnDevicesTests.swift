@@ -314,6 +314,22 @@ struct WitlyOwnDevicesTests {
         #expect(await proxy.witlyUnsentMessageCount() == 0)
     }
     
+    /// The SDK waits for a queue that is busy, and reports nothing until it has looked at all of them.
+    @Test
+    func aBusySendQueueDoesNotHoldUpTheLogOut() async throws {
+        let client = ClientSDKMock(.init(userID: Self.session.userId, session: Self.session))
+        let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
+        proxy.witlyUnsentMessagesTimeout = .milliseconds(100)
+        client.subscribeToSendQueueUpdatesListenerClosure = { _ in
+            try await Task.sleep(for: .seconds(10))
+            return TaskHandleSDKMock()
+        }
+        let start = ContinuousClock.now
+        #expect(await proxy.witlyUnsentMessageCount() == 0)
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+    
     @Test
     func theSentenceSaysHowMany() async {
         let client = ClientProxyMock(.init(userID: Self.session.userId))
