@@ -22,7 +22,8 @@ struct WitlyAppSummary: Equatable {
     /// Not while it is being removed: the page closes when that is done, and a report that was opened from it would be in the way.
     let canReport: Bool
     
-    init(row: WitlyPlatformRow, isConnectable: Bool) {
+    /// - Parameter reportsInSettings: Settings is where a problem can be reported, and this isn't in Settings.
+    init(row: WitlyPlatformRow, isConnectable: Bool, reportsInSettings: Bool = false) {
         let name = row.platform.name
         let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
@@ -49,7 +50,14 @@ struct WitlyAppSummary: Equatable {
             value = action?.title
             note = UntranslatedL10n.screenWitlyPlatformsUnfinished
             title = UntranslatedL10n.screenWitlyPlatformsUnfinished
-            message = isBeyondRetry ? UntranslatedL10n.screenWitlyPlatformsFailed(name) : UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
+            message = if !isBeyondRetry {
+                UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
+            } else if reportsInSettings {
+                // Also says where to report it.
+                presentation.note
+            } else {
+                UntranslatedL10n.screenWitlyPlatformsFailed(name)
+            }
         default:
             // Something is under way, or isn't known.
             note = presentation.status
@@ -67,8 +75,8 @@ struct WitlyAppSummary: Equatable {
 struct WitlyAppsScreen: View {
     let context: WitlyPlatformsViewModelType.Context
     var onClose: (() -> Void)?
-    /// Whether the page of an app offers "Report a problem".
-    var canReport = false
+    /// Nil where problems can't be reported.
+    var onReport: (() -> Void)?
     let onCheckAgain: () -> Void
     let onOpen: (WitlyPlatform) -> Void
     
@@ -95,9 +103,12 @@ struct WitlyAppsScreen: View {
     private func appRow(_ row: WitlyPlatformRow) -> some View {
         let platform = row.platform
         let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
-        let value = summary.isBeyondRetry && canReport ? WitlySetting.report.title : summary.value
+        // All that its page has then is the report.
+        let report = summary.isBeyondRetry ? onReport : nil
+        let value = report == nil ? summary.value : WitlySetting.report.title
+        let open: (() -> Void)? = summary.opens ? { onOpen(platform) } : nil
         return WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: summary.note, value: value,
-                             needsYou: !row.status.isConnected, action: summary.opens ? { onOpen(platform) } : nil)
+                             needsYou: !row.status.isConnected, action: report ?? open)
             .accessibilityIdentifier("witlyPlatformOpen.\(platform.name)")
     }
 }
@@ -108,13 +119,15 @@ struct WitlyAppScreen: View {
     let context: WitlyPlatformsViewModelType.Context
     /// Nil where problems can't be reported.
     var onReport: (() -> Void)?
+    /// Over the inbox, not in Settings.
+    var isInSheet = false
     
     private var row: WitlyPlatformRow {
         context.viewState.rows.first { $0.platform == platform } ?? WitlyPlatformRow(platform: platform)
     }
     
     var body: some View {
-        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
+        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform), reportsInSettings: isInSheet)
         WitlyPage(title: platform.name) {
             WitlyPageHero(title: summary.title, message: summary.message) {
                 WitlyAppLogo(platform: platform.identity, size: 72)

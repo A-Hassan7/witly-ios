@@ -41,6 +41,9 @@ struct WitlyYouSafetyPagesTests {
         #expect(failed.note == "Setup didn’t finish")
         #expect(failed.title == "Setup didn’t finish")
         #expect(failed.message == "Slack couldn’t be set up.")
+        // Where the page itself can't lead to the report, it says where that is.
+        let inSheet = WitlyAppSummary(row: .init(platform: .slack, status: .needsAttention), isConnectable: true, reportsInSettings: true)
+        #expect(inSheet.message == "Slack couldn’t be set up. You can report this in Settings.")
         #expect(!summary(.needsAttention, canRetry: true).isBeyondRetry)
         #expect(!summary(.needsAttention, removal: .queued, platform: .slack).isBeyondRetry)
         

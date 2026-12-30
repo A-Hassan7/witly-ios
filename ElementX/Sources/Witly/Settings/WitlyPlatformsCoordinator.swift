@@ -16,7 +16,7 @@ enum WitlyPlatformsCoordinatorAction {
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
     private let onClose: (() -> Void)?
-    private let canReport: Bool
+    private let onReport: (() -> Void)?
     private let userIndicatorController: UserIndicatorControllerProtocol?
     
     var context: WitlyPlatformsViewModelType.Context {
@@ -31,12 +31,12 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     }
     
     /// - Parameters:
-    ///   - canReport: whether "Report a problem" can be opened from here.
+    ///   - onReport: opens "Report a problem", where the app has that.
     ///   - onClose: set where the page is a sheet of its own, which then has a close button.
-    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, canReport: Bool = false,
+    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, onReport: (() -> Void)? = nil,
          onClose: (() -> Void)? = nil) {
         self.onClose = onClose
-        self.canReport = canReport
+        self.onReport = onReport
         self.userIndicatorController = userIndicatorController
         viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
@@ -64,7 +64,7 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         let context = viewModel.context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, canReport: canReport,
+            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, onReport: onReport,
                                       onCheckAgain: { [weak self] in Task { await self?.checkAgain() } },
                                       onOpen: { context.send(viewAction: .openPage($0)) }))
             : AnyView(WitlyPlatformsScreen(context: context, onClose: onClose))
@@ -85,17 +85,19 @@ private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
     private let onReport: (() -> Void)?
+    private let isInSheet: Bool
     
-    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?) {
+    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?, isInSheet: Bool) {
         self.platform = platform
         self.context = context
         self.onReport = onReport
+        self.isInSheet = isInSheet
     }
     
     func toPresentable() -> AnyView {
         let context = context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport))
+            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport, isInSheet: isInSheet))
             : AnyView(WitlyPlatformDetailScreen(platform: platform, context: context))
         return AnyView(page
             .task {
@@ -148,7 +150,7 @@ final class WitlyPlatformsFlowCoordinator {
     // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, canReport: onReport != nil, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onReport: onReport, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
@@ -158,7 +160,8 @@ final class WitlyPlatformsFlowCoordinator {
                     self?.presentConnect(platform, mode: .retrySetup)
                 case .showDetail(let platform):
                     guard let self, let context = coordinator?.context else { return }
-                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: onReport)
+                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: onReport,
+                                                                           isInSheet: onClose != nil)
                     self.detailCoordinator = detailCoordinator
                     navigationStackCoordinator.push(detailCoordinator) {
                         context.send(viewAction: .detailClosed)
