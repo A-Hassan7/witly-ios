@@ -304,7 +304,9 @@ target's `sources` already includes the whole `Sources` folder recursively).
   `xcodegen` run. Set it in `app.yml` once the fork commits to a team.
 
 - `witly-dev.yml` and `Components/Variants/WitlyDev/`: a second app, "Witly Dev", for the dev server, following upstream's
-  Nightly variant. `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
+  Nightly variant. It alone sets the compile condition `WITLY_DEV`, with which testers can switch the redesign (`Witly/Redesign/WitlyDevSwitches.swift`,
+  `ElementX/Sources/Witly/AGENTS.md` §11). They find that in Element's developer options, through its own `developerOptionsScreenHook`, so no file of Element changes for it.
+  `target.yml`/`Info.plist` gained `WitlyAPIBase`, `WitlySupabaseURL` and `WitlySupabaseKey`, which are empty in
   every other build. It has an icon of its own, `Resources/WitlyDevAppIcon.icon`. Xcode Cloud builds it for TestFlight from the `witly-dev` branch, every night and by hand, not after
   each merge: `ci_post_clone.sh` picks the variant by `CI_BUNDLE_ID` and calls `configure_witly_dev` in `ci_common.sh`. In a test action, `ci_post_clone.sh` and `ci_post_xcodebuild.sh`
   stop early: tests use the committed project and have no archive.

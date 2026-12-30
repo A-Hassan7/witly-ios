@@ -672,7 +672,7 @@ extension WitlyRoomSuggestionsViewModel {
 }
 
 extension WitlyRedesign {
-    /// The idea card and the message field with the mascot, in place of the bar with suggestions. Off in every build. A debug
+    /// The idea card and the message field with the mascot, in place of the bar with suggestions. Off in the normal app. A debug
     /// build can be started with `WITLY_IDEA_CARD=1`.
     nonisolated static let showsIdeaCard = isOn("WITLY_IDEA_CARD")
 }

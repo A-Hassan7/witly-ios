@@ -7,7 +7,7 @@ import Compound
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The new Ask Witly in its tab, which needs the bottom bar too. Off in every build. A debug build can be started with `WITLY_ASK=1`.
+    /// The new Ask Witly in its tab, which needs the bottom bar too. Off in the normal app. A debug build can be started with `WITLY_ASK=1`.
     static let showsAskPage = isOn("WITLY_ASK")
 }
 

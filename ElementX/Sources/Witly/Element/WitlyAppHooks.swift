@@ -15,6 +15,10 @@
 enum WitlyAppHooks {
     static func install(into appHooks: AppHooks) {
         appHooks.registerAppCoordinatorHook(WitlyCompoundHook())
+        #if WITLY_DEV
+        _ = WitlyDevSwitches.atStart // Read now, so that a change counts only after the next start.
+        appHooks.registerDeveloperOptionsScreenHook(WitlyDevOptionsHook())
+        #endif
         // appSettingsHook / clientFactoryHook land in iP1 (session handoff + rebrand config).
     }
 }

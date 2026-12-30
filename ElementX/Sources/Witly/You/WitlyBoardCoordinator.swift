@@ -7,7 +7,7 @@ import Combine
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The Board in place of Element's settings list. Off in every build. A debug build can be started with `WITLY_BOARD=1`.
+    /// The Board in place of Element's settings list. Off in the normal app. A debug build can be started with `WITLY_BOARD=1`.
     static let showsBoard = isOn("WITLY_BOARD")
 }
 
