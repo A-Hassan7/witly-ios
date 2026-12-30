@@ -101,6 +101,32 @@ struct WitlyInboxScreenTests {
     }
     
     @Test
+    func aListWithNothingButRequestsSaysSo() {
+        func reason(_ news: WitlyInboxNews, requests: Int = 3, isAnswered: Bool = true) -> WitlyInboxNoMatch? {
+            .reason(.init(), isAnswered: isAnswered, indexStatus: .ready, news: news, requests: requests)
+        }
+        #expect(reason(.none) == .noChatsButRequests(3))
+        #expect(reason(.none, requests: 0) == nil)
+        #expect(reason(.none, isAnswered: false) == nil)
+        // There is a chat, and the list is about to show it.
+        #expect(reason(.notifying) == nil)
+        #expect(reason(.onlyQuiet) == nil)
+        // Not all chats are there yet.
+        #expect(reason(.unknown) == nil)
+        #expect(WitlyInboxNoMatch.isLoading(.init(), news: .unknown, requests: 3))
+        #expect(!WitlyInboxNoMatch.isLoading(.init(), news: .unknown))
+        #expect(!WitlyInboxNoMatch.isLoading(.init(), news: .none, requests: 3))
+        // With a filter or an app it stays as it is.
+        #expect(WitlyInboxNoMatch.reason(.init(filters: [.rooms]), isAnswered: true, indexStatus: .ready, news: .none, requests: 3) == .nothingHere)
+        #expect(WitlyInboxNoMatch.reason(.init(filters: [.unreads]), isAnswered: true, indexStatus: .ready, news: .none, requests: 3) == .onlyRequests(3))
+        
+        #expect(WitlyInboxNoMatch.noChatsButRequests(1).title == "No chats yet")
+        #expect(WitlyInboxNoMatch.noChatsButRequests(1).message == "1 request to answer")
+        #expect(WitlyInboxNoMatch.noChatsButRequests(3).message == "3 requests to answer")
+        #expect(WitlyInboxNoMatch.noChatsButRequests(3).mascot == .rest)
+    }
+    
+    @Test
     func nothingIsSaidBeforeTheListHasAnswered() {
         let unread = WitlyInboxSelection(filters: [.unreads])
         #expect(WitlyInboxNoMatch.reason(unread, isAnswered: false, indexStatus: .ready, news: .none) == nil)

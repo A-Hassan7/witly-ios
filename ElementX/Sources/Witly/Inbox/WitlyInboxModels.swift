@@ -166,20 +166,27 @@ enum WitlyInboxNoMatch: Equatable {
     case onlyRequests(Int)
     /// The same, and chats that don't notify have new messages.
     case onlyRequestsAndQuiet(Int)
+    /// Without any filter: the user has no chats, only requests or invitations.
+    case noChatsButRequests(Int)
     case nothingHere
     /// The chosen app is connected, and none of its chats is on the phone yet.
     case noChatsOfAppYet
     /// The same, while its chats are being brought in.
     case bringingInChatsOfApp
     
-    /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
+    /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way, unless
+    /// what waits is all there is.
     static func reason(_ selection: WitlyInboxSelection,
                        isAnswered: Bool,
                        indexStatus: WitlyPlatformIndexSnapshot.Status,
                        news: WitlyInboxNews,
                        requests: Int = 0,
                        appStatus: WitlyPlatformStatus? = nil) -> WitlyInboxNoMatch? {
-        guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
+        if selection.isAll {
+            // With news in a chat, the list is about to show it.
+            return isAnswered && requests > 0 && news == .none ? .noChatsButRequests(requests) : nil
+        }
+        guard isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
         if selection.filters.isEmpty, indexStatus == .ready {
             switch appStatus {
             case .connectedImportingHistory: return .bringingInChatsOfApp
@@ -203,16 +210,17 @@ enum WitlyInboxNoMatch: Equatable {
         }
     }
     
-    /// "All read" can't be said before all chats are there, so the list looks as it does while it loads.
-    static func isLoading(_ selection: WitlyInboxSelection, news: WitlyInboxNews) -> Bool {
-        selection.filters.contains(.unreads) && news == .unknown
+    /// Neither "All read" nor, while something waits, "No chats yet" can be said before all chats are there, so the list looks as it
+    /// does while it loads.
+    static func isLoading(_ selection: WitlyInboxSelection, news: WitlyInboxNews, requests: Int = 0) -> Bool {
+        (selection.filters.contains(.unreads) || (selection.isAll && requests > 0)) && news == .unknown
     }
     
     var mascot: WitlyMascotState {
         switch self {
         case .allRead, .onlyQuiet, .allReadHere: .read
         case .onlyRequests, .onlyRequestsAndQuiet, .nothingHere: .none
-        case .noChatsOfAppYet: .rest
+        case .noChatsOfAppYet, .noChatsButRequests: .rest
         case .bringingInChatsOfApp: .think
         }
     }
@@ -223,7 +231,7 @@ enum WitlyInboxNoMatch: Equatable {
         case .onlyRequests: UntranslatedL10n.screenWitlyInboxOnlyRequestsTitle
         case .onlyRequestsAndQuiet(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchTitle
-        case .noChatsOfAppYet: UntranslatedL10n.screenWitlyInboxEmptyNoneTitle
+        case .noChatsOfAppYet, .noChatsButRequests: UntranslatedL10n.screenWitlyInboxEmptyNoneTitle
         case .bringingInChatsOfApp: UntranslatedL10n.screenWitlyInboxEmptyBringingInTitle
         }
     }
@@ -232,7 +240,7 @@ enum WitlyInboxNoMatch: Equatable {
         switch self {
         case .allRead: UntranslatedL10n.screenWitlyInboxAllReadMessage
         case .onlyQuiet, .onlyRequestsAndQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
-        case .onlyRequests(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
+        case .onlyRequests(let count), .noChatsButRequests(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
         case .noChatsOfAppYet: UntranslatedL10n.screenWitlyInboxEmptyNoneMessage
         case .bringingInChatsOfApp: UntranslatedL10n.screenWitlyInboxEmptyBringingInMessage

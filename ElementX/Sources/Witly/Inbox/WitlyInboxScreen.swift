@@ -24,6 +24,7 @@ enum WitlyInboxA11yIdentifiers {
     static let showAll = "witly-inbox-show_all"
     static let requests = "witly-inbox-requests"
     static let requestsWaiting = "witly-inbox-requests_waiting"
+    static let requestsOnly = "witly-inbox-requests_only"
     static let noSignal = "witly-inbox-no_signal"
     static let stopped = "witly-inbox-stopped"
     static let notWorking = "witly-inbox-not_working"
@@ -345,9 +346,9 @@ struct WitlyInboxScreen: View {
                 if searchAnswer.isNothing(rows, for: context.witlySearch) {
                     WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
                 }
-            } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {
+            } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty && requests.count == 0) {
                 footnote
-            } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
+            } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news, requests: requests.count) {
                 WitlyInboxPlaceholders()
             } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
                                                             isAnswered: answeredRequest == request,
@@ -355,7 +356,7 @@ struct WitlyInboxScreen: View {
                                                             news: news,
                                                             requests: requests.count,
                                                             appStatus: context.witlySelection.app.flatMap { emptyInbox.report?.status(of: $0) }) {
-                WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
+                WitlyInboxNoMatchView(reason: reason, onShowAll: { context.witlySelection = .init() }, onShowRequests: onShowRequests)
             }
         }
     }

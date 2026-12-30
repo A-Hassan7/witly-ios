@@ -465,6 +465,20 @@ final class WitlyMadeUpInboxRequestsAloneScreen: WitlyMadeUpInboxTwoRequestsScre
     }
 }
 
+final class WitlyMadeUpInboxOneRequestAloneScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_requests_alone_one"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.instagram: .connected]
+    }
+    
+    override var waiting: [RoomSummary] {
+        Array(WitlyMadeUp.waiting.prefix(1))
+    }
+}
+
 final class WitlyMadeUpInboxEmptyTwoStoppedScreen: WitlyMadeUpInboxFirstScreen {
     override class var name: String {
         "inbox_empty_stopped_two"

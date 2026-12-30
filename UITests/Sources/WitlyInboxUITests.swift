@@ -172,6 +172,34 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-inbox-requests"].exists)
     }
     
+    /// The row of filters and the button beside the title stay.
+    func testAListWithNothingButRequestsLeadsToThem() {
+        for (screen, words) in [("inbox_requests_alone_one", "1 request to answer"), ("inbox_requests_alone", "2 requests to answer")] {
+            for hasLargeText in [false, true] {
+                let app = launch(screen, hasBar: false, hasLargeText: hasLargeText)
+                XCTAssertTrue(app.staticTexts["No chats yet"].firstMatch.waitForExistence(timeout: 20))
+                XCTAssertTrue(app.staticTexts[words].firstMatch.exists)
+                XCTAssertTrue(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists)
+                XCTAssertTrue(app.buttons["witly-inbox-requests"].firstMatch.exists)
+                attach(app, "\(screen)\(hasLargeText ? "-Large" : "")")
+                let button = app.buttons["witly-inbox-requests_only"].firstMatch
+                XCTAssertEqual(button.label, "Requests")
+                for _ in 0..<3 where !button.isHittable {
+                    app.swipeUp()
+                }
+                XCTAssertTrue(button.isHittable)
+            }
+        }
+        
+        // With a filter it is the filter's page again.
+        let app = launch("inbox_requests_alone", hasBar: false, hasLargeText: false)
+        let unread = app.buttons["Unread"].firstMatch
+        XCTAssertTrue(unread.waitForExistence(timeout: 20))
+        unread.tap()
+        XCTAssertTrue(app.staticTexts["No unread chats"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["witly-inbox-requests_only"].exists)
+    }
+    
     func testWhatWaitsStandsBesideTheTitleAndMovesNothing() {
         let app = launch("inbox_requests_come", hasBar: false, hasLargeText: false, later: 12)
         let (title, filter, waiting) = (app.staticTexts["Chats"].firstMatch, app.buttons["Unread"].firstMatch, app.buttons["witly-inbox-requests_waiting"].firstMatch)
