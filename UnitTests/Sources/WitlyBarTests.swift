@@ -307,8 +307,9 @@ struct WitlyBarTests {
         #expect(app.tabs.selectedTab == .witlyYou)
     }
     
-    @Test(.enabled(if: WitlyRedesign.barHasSearch))
+    @Test
     func searchClosesWhatIsOpen() {
+        guard WitlyRedesign.barHasSearch else { return } // There is no such tab then.
         let app = App()
         app.tabs.selectedTab = .witlyYou
         app.you.setSheetCoordinator(BlankCoordinator())
