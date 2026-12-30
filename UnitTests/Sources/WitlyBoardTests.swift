@@ -208,7 +208,8 @@ struct WitlyBoardTests {
     /// The page of today that each setting opens, by the name of its action. The others open one of `WitlyYouPages`.
     private static let actions: [WitlySetting: String] = [
         .knows: "witlyKnows",
-        .connectedApps: "witlyPlatforms", .slack: "witlyPlatforms", .whatsapp: "witlyPlatforms", .instagram: "witlyPlatforms",
+        .connectedApps: "witlyPlatforms(opening: nil)", .slack: "witlyPlatforms(opening: nil)",
+        .whatsapp: "witlyPlatforms(opening: nil)", .instagram: "witlyPlatforms(opening: nil)",
         .look: "witlyAppearance",
         .blocked: "blockedUsers", .lock: "appLock", .recovery: "secureBackup",
         .account: "witlyAccountManagement", .deleteAccount: "witlyAccountManagement", .devices: "witlyDevices",
@@ -248,6 +249,29 @@ struct WitlyBoardTests {
             }
             cancellable.cancel()
         }
+    }
+    
+    /// Each row names one app, so it leads there also when several stopped.
+    @Test
+    func reconnectOpensTheSignInOfTheAppItNames() async {
+        let model = makeModel(platforms: .init([.whatsapp: .stopped, .instagram: .unfinished, .slack: .stopped]))
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.whatsapp), .reconnect(.slack), .finishSetup(.instagram)])
+        
+        let board = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters())
+        var steps = [WitlyConnectedAppsStep?]()
+        let cancellable = board.actions.sink { action in
+            if case .witlyPlatforms(let step) = action {
+                steps.append(step)
+            }
+        }
+        for need in model.needs {
+            board.openNeed(need)
+        }
+        
+        // Setup is finished from the list.
+        #expect(steps == [.reconnect(.whatsapp), .reconnect(.slack), nil])
+        cancellable.cancel()
     }
     
     @Test

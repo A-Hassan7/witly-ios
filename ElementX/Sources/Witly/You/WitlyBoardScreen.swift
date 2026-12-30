@@ -27,6 +27,7 @@ struct WitlyBoardScreen: View {
     
     let model: WitlyBoardModel
     let onOpen: (WitlySetting) -> Void
+    let onOpenNeed: (WitlyBoardModel.Need) -> Void
     let onFind: () -> Void
     
     @State private var areNeedsPresented = false
@@ -50,7 +51,7 @@ struct WitlyBoardScreen: View {
         .sheet(isPresented: $areNeedsPresented) {
             WitlyBoardNeedsSheet(needs: model.needs) { need in
                 areNeedsPresented = false
-                onOpen(need.setting)
+                onOpenNeed(need)
             }
         }
         // One was done on another device meanwhile, so there is nothing left to choose from.
@@ -141,7 +142,7 @@ struct WitlyBoardScreen: View {
             if isList {
                 areNeedsPresented = true
             } else {
-                onOpen(needs[0].setting)
+                onOpenNeed(needs[0])
             }
         } label: {
             HStack(spacing: 11) {
@@ -381,6 +382,12 @@ extension WitlyBoardModel.Need {
         case .reconnect(let app), .finishSetup(let app): app.setting
         case .saveCode, .enterCode, .checkCode: .recovery
         }
+    }
+    
+    /// What opens on top of Connected apps. Also when several apps stopped, as each has a row here that names it.
+    var step: WitlyConnectedAppsStep? {
+        guard case .reconnect(let app) = self else { return nil }
+        return .reconnect(app)
     }
     
     var title: String {

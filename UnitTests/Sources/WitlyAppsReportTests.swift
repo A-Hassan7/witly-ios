@@ -125,6 +125,7 @@ struct WitlyAppsReportTests {
         #expect(one.title == "Slack stopped")
         #expect(one.message == "New messages aren’t arriving.")
         #expect(one.action == .reconnect(.slack))
+        #expect(one.step == .reconnect(.slack))
         
         let two = try #require(report([.slack: .disconnected, .whatsapp: .disconnected]).stoppedApps())
         #expect(two.apps == [.whatsapp, .slack])
@@ -133,6 +134,7 @@ struct WitlyAppsReportTests {
         #expect(two.buttonTitle == "Reconnect")
         // Each has its own way back there.
         #expect(two.action == .openConnectedApps)
+        #expect(two.step == nil)
         
         let three = try #require(report([.slack: .disconnected, .whatsapp: .disconnected, .instagram: .disconnected]).stoppedApps())
         #expect(three.title == "3 apps stopped")
