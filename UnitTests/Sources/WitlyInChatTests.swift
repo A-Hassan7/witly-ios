@@ -67,6 +67,16 @@ struct WitlyInChatTests {
     }
     
     @Test
+    func whatCannotBeUnderstoodIsNotReplaced() async {
+        account.saved = #"{"global": {}, "rooms": ["a later shape"]}"#
+        let store = makeStore()
+        
+        #expect(await !store.load())
+        #expect(await !store.setRoomOverride(roomID: priya, controlID: "flirt", optionID: "on"))
+        #expect(account.written.isEmpty)
+    }
+    
+    @Test
     func aSwitchThatCouldNotBeSavedGoesBack() async {
         account.canWrite = false
         let model = makeModel(makeStore())
@@ -75,6 +85,11 @@ struct WitlyInChatTests {
         
         #expect(model.saveFailed)
         #expect(!model.styleControls.isOn(flirting, inRoom: priya))
+        
+        // The alert stays, also when another switch then works.
+        account.canWrite = true
+        await model.set(flirting, isOn: true)
+        #expect(model.saveFailed)
     }
     
     @Test
@@ -100,6 +115,20 @@ struct WitlyInChatTests {
         await store.load()
         
         account.saved = #"{"global": {}, "rooms": {"!priya:example.com": {"flirt": "off"}}}"#
+        await store.load()
+        
+        #expect(store.switchValues(inRoom: priya) == ["flirt": "off"])
+    }
+    
+    @Test
+    func aChangeBackOnAnotherDeviceIsTaken() async {
+        let store = makeStore()
+        await store.setRoomOverride(roomID: priya, controlID: "flirt", optionID: "off")
+        let other = makeStore()
+        await store.setRoomOverride(roomID: priya, controlID: "flirt", optionID: "on")
+        
+        // The same values as before this device's last change, which it hasn't read again since.
+        await other.setRoomOverride(roomID: priya, controlID: "flirt", optionID: "off")
         await store.load()
         
         #expect(store.switchValues(inRoom: priya) == ["flirt": "off"])
@@ -132,6 +161,20 @@ struct WitlyInChatTests {
         InChatURLProtocol.catalog = nil
         await model.load()
         #expect(model.styleControls.switches.count == 1)
+    }
+    
+    // MARK: - The dot
+    
+    @Test
+    func theDotGoesWhenWitlyIsTurnedOff() async {
+        let assistant = WitlyMadeUp.assistant()
+        let model = WitlyInChatModel(roomID: priya, assistant: assistant, apiClient: makeAPIClient())
+        #expect(!model.showsNews)
+        await model.load()
+        #expect(model.showsNews)
+        
+        assistant.knows.loader.chatsOff.changed(priya, isOff: true)
+        #expect(!model.showsNews)
     }
     
     // MARK: - Requests
@@ -170,12 +213,34 @@ struct WitlyInChatTests {
         #expect(InChatURLProtocol.requested.withLock { $0 } == [:])
     }
     
+    @Test
+    func nothingIsAskedForOnceWitlyIsOff() async throws {
+        InChatURLProtocol.requested.withLock { $0 = nil }
+        let assistant = WitlyMadeUp.assistant()
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: priya, timelineController: TimelineControllerMock(.init()), apiClient: makeAPIClient(),
+                                                      styleControlsStore: makeStore(), assistant: assistant, sendsOnlySwitches: true)
+        
+        // It is switched off while the style is being read.
+        viewModel.generate()
+        assistant.knows.loader.chatsOff.changed(priya, isOff: true)
+        try await Task.sleep(for: .milliseconds(300))
+        
+        #expect(InChatURLProtocol.requested.withLock { $0 } == nil)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
     // MARK: - ⋯ and the switch
     
     @Test
     func nobodyAsksAboutAChatThatWitlyDoesNotRead() {
         #expect(WitlyChatMenuItem.items(isOff: false) == [.info, .witly, .media, .ask])
         #expect(WitlyChatMenuItem.items(isOff: true) == [.info, .witly, .media])
+    }
+    
+    @Test
+    func thePageReplacesTheSettingsOfThePanel() {
+        #expect(WitlyPanelTab.shown(withInChatPage: true) == [.suggestions, .askWitly, .wits])
+        #expect(WitlyPanelTab.shown(withInChatPage: false) == WitlyPanelTab.allCases)
     }
     
     @Test

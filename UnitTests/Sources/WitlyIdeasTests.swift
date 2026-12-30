@@ -83,6 +83,17 @@ struct WitlyIdeasTests {
     }
     
     @Test
+    func showingReplyIdeasKeepsThoseThatAreThere() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .ready)
+        
+        let untouched = makeViewModel()
+        untouched.showIdeas()
+        #expect(untouched.state.phase == .generating)
+    }
+    
+    @Test
     func anAutomaticRoundIsNoRefresh() async throws {
         let viewModel = makeViewModel()
         viewModel.generate(isAutomatic: true)

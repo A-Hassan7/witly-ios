@@ -19,14 +19,18 @@ final class WitlyInChatModel {
     /// Empty when the chat has none.
     let chatName: String
     let chatSwitch: WitlyChatSwitch
-    /// Whether What Witly knows has something new. It doesn't say what.
-    private(set) var hasNews = false
+    private var hasNews = false
     /// A switch couldn't be saved and is back where it was.
     var saveFailed = false
     
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
     @ObservationIgnored private let assistant: WitlyAssistant
     @ObservationIgnored private let apiClient: AGChatAPIClient
+    
+    /// Whether What Witly knows has something new. It doesn't say what. Turning Witly off deletes that too.
+    var showsNews: Bool {
+        hasNews && chatSwitch.isOn
+    }
     
     init(roomID: String, assistant: WitlyAssistant, apiClient: AGChatAPIClient) {
         self.roomID = roomID
@@ -39,15 +43,18 @@ final class WitlyInChatModel {
     
     /// Every time the page appears, so that the dot goes once the user has looked.
     func load() async {
-        async let news = assistant.knows.hasNews(in: roomID)
         async let switches: Void = styleControls.loadSwitches(from: apiClient)
         async let values = styleControls.load()
+        // The dot doesn't wait for the other two.
+        hasNews = await assistant.knows.hasNews(in: roomID)
         _ = await (switches, values)
-        hasNews = await news
     }
     
     func set(_ control: WitlyStyleControl, isOn: Bool) async {
-        saveFailed = await !styleControls.setRoomOverride(roomID: roomID, controlID: control.id, optionID: isOn ? "on" : "off")
+        // One that worked must not take away the alert about one that didn't.
+        if await !styleControls.setRoomOverride(roomID: roomID, controlID: control.id, optionID: isOn ? "on" : "off") {
+            saveFailed = true
+        }
     }
     
     func ask() {

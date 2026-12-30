@@ -83,30 +83,19 @@ final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatScreen {
     }
 }
 
-/// The question before Witly is turned off, and the same when that failed.
-class WitlyMadeUpTurnOffScreen: WitlyMadeUpScreen {
+/// The page with the check before Witly is turned off.
+final class WitlyMadeUpInChatTurnOffScreen: WitlyMadeUpScreen {
     override class var name: String {
-        "turn-off"
-    }
-    
-    fileprivate var service: WitlyPreviewContextService {
-        .init()
+        "in-chat-turn-off"
     }
     
     override var view: AnyView {
         WitlyMadeUp.scrollIfAsked()
-        let loader = WitlyMadeUp.assistant(service: service).knows.loader
-        return AnyView(WitlyTurnOffDialog(model: loader.turnOffModel(roomID: WitlyMadeUp.chats[0].id)) { })
-    }
-}
-
-final class WitlyMadeUpTurnOffFailedScreen: WitlyMadeUpTurnOffScreen {
-    override class var name: String {
-        "turn-off-failed"
-    }
-    
-    override fileprivate var service: WitlyPreviewContextService {
-        .init(error: AGChatAPIError(status: 500, detail: ""))
+        let model = WitlyInChatModel(roomID: WitlyMadeUp.chats[0].id, assistant: WitlyMadeUp.assistant(), apiClient: .init(session: WitlySession()))
+        return AnyView(ElementNavigationStack {
+            WitlyInChatScreen(model: model)
+                .task { model.chatSwitch.set(false) }
+        })
     }
 }
 

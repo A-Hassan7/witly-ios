@@ -38,35 +38,29 @@ struct WitlyInChatScreen: View {
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)
                 }
             } else {
-                WitlyBigButton(title: UntranslatedL10n.screenWitlyOffTurnOn, isBusy: chatSwitch.isTurningOn) { chatSwitch.set(true) }
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyOffTurnOn, isBusy: chatSwitch.isTurningOn) { chatSwitch.set(true) }
+                    .disabled(chatSwitch.isTurningOn)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.turnOn)
             }
             WitlyRowGroup {
                 WitlyRow(icon: CompoundIcon(\.lock), title: UntranslatedL10n.screenWitlyKnowsTitle, value: UntranslatedL10n.screenWitlyChatPageLocked,
-                         isNew: model.hasNews, leads: true, action: onOpenKnows)
+                         isNew: model.showsNews, leads: true, action: onOpenKnows)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.knows)
                 WitlyRow(icon: CompoundIcon(\.info), title: UntranslatedL10n.screenWitlyKnowsWhyTheseReplies, action: onOpenWhy)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.why)
             }
             if chatSwitch.isOn {
                 WitlyRowGroup {
-                    WitlyRow(icon: CompoundIcon(\.block), title: UntranslatedL10n.screenWitlyOffRow, isDanger: true, action: askToTurnOff)
+                    WitlyRow(icon: CompoundIcon(\.block), title: UntranslatedL10n.screenWitlyOffRow, isDanger: true) { chatSwitch.set(false) }
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.turnOff)
                 }
             }
         }
         .task { await model.load() }
-        .modifier(WitlyTurnOffPresenter(chatSwitch: chatSwitch))
+        .witlyChatSwitch(chatSwitch)
         .alert(L10n.errorUnknown, isPresented: .init { model.saveFailed } set: { model.saveFailed = $0 }) {
             Button(L10n.actionOk) { }
         }
-    }
-    
-    /// The dialog stands still, instead of sliding in like a page.
-    private func askToTurnOff() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { chatSwitch.set(false) }
     }
     
     private var header: some View {
@@ -94,7 +88,7 @@ struct WitlyInChatScreen: View {
     @ViewBuilder
     private var switches: some View {
         if !styleControls.switches.isEmpty {
-            WitlyRowGroup(heading: switchesHeading, lineInset: WitlyTokens.Space.insideRowHorizontal) {
+            WitlyRowGroup(heading: switchesHeading, lines: .wholeRow) {
                 ForEach(styleControls.switches) { control in
                     Toggle(isOn: .init { styleControls.isOn(control, inRoom: model.roomID) } set: { isOn in
                         Task { await model.set(control, isOn: isOn) }

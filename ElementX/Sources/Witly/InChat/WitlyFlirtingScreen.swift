@@ -23,7 +23,8 @@ struct WitlyFlirtingScreen: View {
     var body: some View {
         WitlyInChatPage(title: UntranslatedL10n.screenWitlyChatFlirting) {
             if !chats.isEmpty {
-                WitlyRowGroup(heading: UntranslatedL10n.screenWitlyChatFlirtingChoose, footer: UntranslatedL10n.screenWitlyChatFlirtingFooter) {
+                WitlyRowGroup(heading: UntranslatedL10n.screenWitlyChatFlirtingChoose, footer: UntranslatedL10n.screenWitlyChatFlirtingFooter,
+                              lines: .afterPicture) {
                     ForEach(chats) { chat in
                         row(chat)
                     }
@@ -39,8 +40,12 @@ struct WitlyFlirtingScreen: View {
             HStack(spacing: 20) {
                 RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(34), mediaProvider: mediaProvider)
                     .overlay(alignment: .bottomTrailing) {
-                        WitlyPlatformBadge(platform: chat.platform)
-                            .offset(x: 6, y: 5)
+                        if chat.platform != .unknown {
+                            WitlyAppLogo(platform: chat.platform, size: 14)
+                                .padding(2)
+                                .background(WitlyTokens.paper, in: .circle)
+                                .offset(x: 3, y: 2)
+                        }
                     }
                     // Leaves the room to the names.
                     .dynamicTypeSize(.large)

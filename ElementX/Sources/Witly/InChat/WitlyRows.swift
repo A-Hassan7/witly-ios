@@ -24,17 +24,45 @@ struct WitlyInChatPage<Content: View>: View {
         .background(WitlyTokens.paper)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .principal) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.barTitle)
+                    .foregroundStyle(WitlyTokens.ink)
+                    // The bar doesn't grow with the text.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
         .tint(accent.text)
     }
 }
 
 /// Rows in one box, with lines between them.
 struct WitlyRowGroup<Content: View>: View {
+    /// Where the line between two rows starts.
+    enum Lines {
+        /// Where the titles do, after an icon that grows with the text.
+        case afterIcon
+        /// After a picture, which stays as it is.
+        case afterPicture
+        case wholeRow
+    }
+    
     var heading: String?
     var footer: String?
-    /// Where the line between two rows starts. With an icon, where the title does.
-    var lineInset: CGFloat = 50
+    var lines = Lines.afterIcon
     @ViewBuilder let content: Content
+    
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
+    
+    private var lineInset: CGFloat {
+        switch lines {
+        case .afterIcon: 26 + iconWidth
+        case .afterPicture: 50
+        case .wholeRow: WitlyTokens.Space.insideRowHorizontal
+        }
+    }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -127,7 +155,6 @@ struct WitlyRow: View {
                     Circle()
                         .fill(WitlyTokens.ink)
                         .frame(width: 8, height: 8)
-                        .accessibilityLabel(UntranslatedL10n.screenWitlyKnowsNew)
                 }
                 if leads {
                     WitlyRowChevron(color: accent.text)
@@ -136,6 +163,9 @@ struct WitlyRow: View {
             .modifier(WitlyRowFrame())
         }
         .buttonStyle(.plain)
+        // VoiceOver says what is new before the value.
+        .accessibilityLabel(isNew ? "\(title), \(UntranslatedL10n.screenWitlyKnowsNew)" : title)
+        .accessibilityValue(value ?? "")
     }
 }
 
@@ -184,55 +214,5 @@ struct WitlySwitchStyle: ToggleStyle {
         .accessibilityRepresentation {
             Toggle(isOn: configuration.$isOn) { configuration.label }
         }
-    }
-}
-
-/// The one button that a page or a dialog is for.
-struct WitlyBigButton: View {
-    @Environment(\.witlyAccent) private var accent
-    
-    let title: String
-    /// It deletes something.
-    var isDestructive = false
-    var isBusy = false
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .opacity(isBusy ? 0 : 1)
-                .overlay {
-                    if isBusy {
-                        ProgressView().tint(isDestructive ? .white : accent.onFill)
-                    }
-                }
-                .foregroundStyle(isDestructive ? .white : accent.onFill)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(isDestructive ? WitlyTokens.destroy : accent.fill, in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .disabled(isBusy)
-    }
-}
-
-/// The quiet button under it.
-struct WitlyTextButton: View {
-    @Environment(\.witlyAccent) private var accent
-    
-    let title: String
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(accent.text)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
     }
 }

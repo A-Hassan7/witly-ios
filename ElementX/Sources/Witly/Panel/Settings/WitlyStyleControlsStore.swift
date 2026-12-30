@@ -10,7 +10,7 @@ import Foundation
 ///
 /// Content shape (`witly.style_controls` global account data event):
 /// ```json
-/// { "global": { "boldness": "high" }, "rooms": { "!roomid:server": { "flirt": "on" } } }
+/// { "global": { "boldness": "high" }, "rooms": { "!roomid:server": { "flirt": "on" } }, "revision": "<UUID>" }
 /// ```
 ///
 /// The redesign has switches only, such as Flirting. They belong to one chat, so there `global` doesn't count. In the panel of
@@ -23,6 +23,8 @@ final class WitlyStyleControlsStore: ObservableObject {
     private struct Content: Codable, Equatable {
         var global: [String: String] = [:]
         var rooms: [String: [String: String]] = [:]
+        /// New with every save, so that a change back on another device isn't taken for what was here before.
+        var revision: String?
         
         init() { }
         
@@ -30,6 +32,7 @@ final class WitlyStyleControlsStore: ObservableObject {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             global = try container.decodeIfPresent([String: String].self, forKey: .global) ?? [:]
             rooms = try container.decodeIfPresent([String: [String: String]].self, forKey: .rooms) ?? [:]
+            revision = try container.decodeIfPresent(String.self, forKey: .revision)
         }
     }
     
@@ -66,7 +69,10 @@ final class WitlyStyleControlsStore: ObservableObject {
         guard let clientProxy else { return true }
         switch await clientProxy.witlyAccountDataEvent(eventType: Self.accountDataEventType) {
         case .success(let json):
-            let read = json.flatMap { try? JSONDecoder().decode(Content.self, from: Data($0.utf8)) } ?? .init()
+            guard let read = Self.content(from: json) else {
+                WitlyLog.warning("style controls: the account data is in another shape")
+                return false
+            }
             if read == saved {
                 outdated = []
             } else if !outdated.contains(read) {
@@ -79,6 +85,12 @@ final class WitlyStyleControlsStore: ObservableObject {
             WitlyLog.warning("style controls: failed reading account data: \(error)")
             return false
         }
+    }
+    
+    /// Nil when there is something that this build can't read. Then it must not be replaced either.
+    private static func content(from json: String?) -> Content? {
+        guard let json else { return .init() }
+        return try? JSONDecoder().decode(Content.self, from: Data(json.utf8))
     }
     
     /// The same for something that must not be held up: after this long it goes on with what was read before.
@@ -180,6 +192,7 @@ final class WitlyStyleControlsStore: ObservableObject {
         var new = saved
         change(&new)
         guard new != saved else { return true }
+        new.revision = UUID().uuidString
         
         if let clientProxy {
             guard let data = try? JSONEncoder().encode(new) else { return false }

@@ -267,10 +267,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
-    /// Witly will stop reading here and delete what it learned, saved answers and media notes. Some past answers may still refer to it.
-    internal static var screenWitlyChatTurnOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_turn_off_message") }
-    /// Turn off Witly in this chat?
-    internal static var screenWitlyChatTurnOffTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_turn_off_title") }
     /// Unsupported call. Ask the caller to try again using the latest version of the app.
     internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_unsupported_call") }
     /// Image idea

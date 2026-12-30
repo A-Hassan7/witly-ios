@@ -59,8 +59,6 @@
 "screen_witly_chat_page_ideas" = "Show reply ideas";
 "screen_witly_chat_page_locked" = "Locked";
 "screen_witly_chat_ask_about" = "Ask about this chat";
-"screen_witly_chat_turn_off_title" = "Turn off Witly in this chat?";
-"screen_witly_chat_turn_off_message" = "Witly will stop reading here and delete what it learned, saved answers and media notes. Some past answers may still refer to it.";
 "screen_witly_chat_flirting" = "Flirting";
 "screen_witly_chat_flirting_choose" = "Choose a chat";
 "screen_witly_chat_flirting_footer" = "Flirting is off by default. You can turn it on for one chat at a time.";

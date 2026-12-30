@@ -236,6 +236,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // it takes no time, and a round doesn't depend on it.
             await self?.styleControlsStore.load(within: .seconds(1))
             guard let self, !Task.isCancelled else { return }
+            // It may have been switched off meanwhile.
+            guard !isOff else {
+                turnedOff()
+                return
+            }
             do {
                 let round = try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo,
                                                        styleControls: styleValues)
