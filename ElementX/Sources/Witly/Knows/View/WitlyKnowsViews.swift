@@ -361,8 +361,9 @@ struct WitlyKnowsLineRow<Details: View>: View {
             }
             WitlyKnowsLineText(line: line, isNew: isNew)
             if look.isNew, onTap != nil {
-                WitlyKnowsChevron(color: look.accentText)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                // Down, as it opens in place and leads to no other page.
+                WitlyKnowsChevron(systemImage: "chevron.down", color: look.accentText)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
             }
         }
         .contentShape(Rectangle().inset(by: -8))

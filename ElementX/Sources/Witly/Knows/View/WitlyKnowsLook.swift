@@ -311,10 +311,11 @@ struct WitlyKnowsRowIcon: View {
 }
 
 struct WitlyKnowsChevron: View {
+    var systemImage = "chevron.right"
     var color = WitlyTokens.muted
     
     var body: some View {
-        Image(systemName: "chevron.right")
+        Image(systemName: systemImage)
             .font(WitlyTokens.Fonts.heading)
             .foregroundStyle(color)
             .accessibilityHidden(true)

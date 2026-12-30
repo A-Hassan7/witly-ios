@@ -70,7 +70,7 @@ struct WitlyKnowsTopicScreen: View {
     var body: some View {
         Group {
             if look.isNew {
-                WitlyKnowsTopicPage(title: look.title(of: kind, for: model.chat), lines: lines, canAskWhy: canAskWhy,
+                WitlyKnowsTopicPage(lines: lines, canAskWhy: canAskWhy,
                                     people: kind == .people ? model.people : nil, mediaProvider: mediaProvider, onOpen: onOpen, row: row)
             } else {
                 form

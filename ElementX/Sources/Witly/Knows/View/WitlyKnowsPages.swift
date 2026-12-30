@@ -326,7 +326,6 @@ private struct WitlyKnowsPageTopicRow: View {
 ///
 /// A list, and not a `WitlyKnowsPage`, for the swipe on a line.
 struct WitlyKnowsTopicPage: View {
-    let title: String
     let lines: [WitlyKnowsLine]
     /// Whether a line can say where it comes from.
     let canAskWhy: Bool
@@ -338,7 +337,10 @@ struct WitlyKnowsTopicPage: View {
     var body: some View {
         List {
             if !lines.isEmpty {
-                WitlyKnowsGroupHeading(text: title)
+                // No heading: it would only say the title of the page again.
+                Color.clear
+                    .frame(height: WitlyTokens.Space.betweenGroups)
+                    .accessibilityHidden(true)
                     .witlyKnowsPlainRow()
                 ForEach(lines) { line in
                     row(line)
@@ -407,7 +409,7 @@ private extension View {
 
 // MARK: - Editor
 
-/// The box for the user's own words, or for their rules.
+/// The box for the user's own words. Their rules have a page of their own.
 struct WitlyKnowsEditorPage: View {
     @Bindable var editor: WitlyKnowsEditor
     let isFocused: FocusState<Bool>.Binding
@@ -420,24 +422,13 @@ struct WitlyKnowsEditorPage: View {
     /// As wide as the icons of the other rows.
     @ScaledMetric private var iconWidth = 24.0
     
-    private var isRules: Bool {
-        editor.note.kind == .instructions
-    }
-    
     /// How much fits, and what it is for.
     private var footer: String {
-        switch editor.note.kind {
-        case .instructions: UntranslatedL10n.screenWitlyKnowsPageFooterRules
-        case .aboutMe: UntranslatedL10n.screenWitlyKnowsPageFooterYou
-        default: UntranslatedL10n.screenWitlyKnowsPageFooterChat
-        }
+        editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
     }
     
     var body: some View {
         WitlyKnowsPage(surface: .paper) {
-            if isRules {
-                WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyKnowsRulesYou)
-            }
             box
             WitlyKnowsGroupFooter(text: footer)
             WitlyKnowsLengthLabel(length: editor.length)
@@ -455,23 +446,22 @@ struct WitlyKnowsEditorPage: View {
                 .padding(.top, 4)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(isRules ? UntranslatedL10n.screenWitlyKnowsPageRules : UntranslatedL10n.screenWitlyKnowsYourWords)
+        .navigationTitle(UntranslatedL10n.screenWitlyKnowsYourWords)
         .navigationBarTitleDisplayMode(.inline)
     }
     
     private var box: some View {
-        let placeholder = isRules ? UntranslatedL10n.screenWitlyKnowsPagePlaceholderRules : UntranslatedL10n.screenWitlyKnowsPagePlaceholder
-        return ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
             if editor.text.isEmpty {
                 // The placeholder of a text field has one line only, too little when the text is large.
-                Text(placeholder)
+                Text(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
                     .foregroundStyle(WitlyTokens.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             TextField(text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical) {
-                Text(placeholder)
+                Text(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
             }
         }
         .font(WitlyTokens.Fonts.body)
