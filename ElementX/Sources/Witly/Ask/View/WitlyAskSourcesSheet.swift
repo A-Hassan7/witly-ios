@@ -79,6 +79,8 @@ private struct WitlyAskSourceRow: View {
         case unavailable
     }
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     let source: WitlyAskSource
     let loader: WitlyAskSourceLoaderProtocol
     let mediaProvider: MediaProviderProtocol?
@@ -120,6 +122,8 @@ private struct WitlyAskSourceRow: View {
                         WitlyPlatformBadge(platform: preview.platform)
                             .offset(x: 4, y: 4)
                     }
+                    // A larger one leaves no room for the message.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(preview.name)
@@ -128,7 +132,7 @@ private struct WitlyAskSourceRow: View {
                     Text(preview.text)
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
-                        .lineLimit(4)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

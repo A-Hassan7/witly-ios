@@ -64,6 +64,7 @@ struct WitlyPastQuestionsPage: View {
             // It would also delete those of other chats, which don't show here.
             if list.roomID == nil {
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyAskPastDeleteAll) { confirm(.all) }
+                    .multilineTextAlignment(.center)
             }
         } else if list.isLoading {
             ProgressView()
