@@ -297,6 +297,38 @@ fail an otherwise passing run.
 **CI SwiftFormat version:** `ci_scripts/ci_common.sh` and `ci_scripts/lint_linux.sh` install SwiftFormat 0.64.8 instead of Homebrew's latest, so that a
 new version can't fail the lint by itself. Element X's 26.12.3 needs 0.64: 0.63 fails on one of its files. Try a newer version at the next full merge.
 
+## The Matrix Rust SDK
+
+The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with one commit on top (`33138260`), released as `26.12.17-witly.1`.
+
+| Repository | What it holds |
+|---|---|
+| [A-Hassan7/matrix-rust-sdk](https://github.com/A-Hassan7/matrix-rust-sdk/tree/own-unsigned-devices-26.12.17), branch `own-unsigned-devices-26.12.17` | The source: a sharing strategy that leaves out an unsigned device of our own user, and three calls on `Encryption` (accept an own device by ID and key, clear these acceptances, retry the messages up to a given age that own devices blocked) |
+| [A-Hassan7/matrix-rust-components-swift](https://github.com/A-Hassan7/matrix-rust-components-swift), one release per build | The built library, as Element's repository of the same name does it. `project.yml` names the version |
+
+Keep it to what the SDK itself has to do. Nothing about Witly or this app belongs there.
+
+**Security advisories:** a fix in the SDK reaches the app only once we build it ourselves. Somebody has to follow
+[the SDK's advisories](https://github.com/matrix-org/matrix-rust-sdk/security/advisories) for our build; the Matrix Officer is asked to. After one, build
+from the fixed SDK commit without waiting for the next upstream merge.
+
+**The branches of both repositories aren't protected.** `Package.resolved` pins the package's commit, which holds the library's checksum, so a
+changed branch can't change the app. Check a branch against the commits named here before building from it.
+
+**With every upstream merge that changes the SDK's version:** put the commit on top of the SDK commit that Element's new version names, on a new branch
+named after that version. Read what changed upstream around it instead of only resolving lines. Run the SDK's tests, build and release it, then set the
+version in `project.yml` instead of taking Element's line. `update-sdk.yml` is Element's and looks at their releases, so it is no help here.
+
+```bash
+# matrix-rust-sdk and matrix-rust-components-swift next to each other; needs rustup with the iOS targets
+cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260
+cargo test -p matrix-sdk-crypto --features testing && cargo test -p matrix-sdk --features testing --lib --test integration
+cd ../matrix-rust-components-swift && git switch -c own-unsigned-devices-<version> <Element's tag>   # then pick our "Point the release tool …" commit
+cd Tools/Release && GITHUB_TOKEN=none swift run release --custom-version <Element's version>-witly.1 --local-only
+# then push both branches and publish MatrixSDKFFI.xcframework.zip as the release of that version
+swift run tools generate-sdk-mocks <version>   # in this repository
+```
+
 ## Module API dependency notes
 
 Witly attaches primarily via `AppHooks` (Element's own fork-extension API, used internally for their

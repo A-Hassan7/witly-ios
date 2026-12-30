@@ -27,7 +27,7 @@ struct GenerateSDKMocks: AsyncParsableCommand {
     func downloadSDK(version: String) throws -> String {
         let path = NSTemporaryDirectory().appending("matrix-rust-components-swift")
         try? FileManager.default.removeItem(atPath: path)
-        try Zsh.run(command: "git clone --quiet --depth 1 --branch \(version) https://github.com/element-hq/matrix-rust-components-swift \(path)")
+        try Zsh.run(command: "git clone --quiet --depth 1 --branch \(version) https://github.com/A-Hassan7/matrix-rust-components-swift \(path)")
         return path
     }
 }
