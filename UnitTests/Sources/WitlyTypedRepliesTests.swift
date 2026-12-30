@@ -222,7 +222,7 @@ struct WitlyTypedRepliesTests {
                                                       timelineController: TimelineControllerMock(.init()),
                                                       apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                                       streamClient: .init(urlSession: urlSession),
-                                                      styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                                      styleControlsStore: WitlyStyleControlsStore(),
                                                       now: { clock.now })
         viewModel.ideaCard = composer.map { WitlyIdeaCard(composer: $0.context) }
         viewModel.generate(isAutomatic: isAutomatic)

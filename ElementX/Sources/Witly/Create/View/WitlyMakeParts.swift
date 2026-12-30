@@ -357,6 +357,8 @@ struct WitlyMakeComesIntoView<Value: Equatable>: ViewModifier {
         content
             .id(id)
             .task(id: value) {
+                // A made-up screen that shows the end stays there.
+                guard !WitlyRedesign.isOn("WITLY_END") else { return }
                 withAnimation(.easeOut(duration: 0.2)) { scrollTo(id) }
             }
     }

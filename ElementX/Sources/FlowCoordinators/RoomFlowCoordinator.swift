@@ -89,6 +89,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private var mediaEventsTimelineFlowCoordinator: MediaEventsTimelineFlowCoordinator?
     // periphery:ignore - used to avoid deallocation
     private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
+    // periphery:ignore - used to avoid deallocation
+    private var witlyInChatFlowCoordinator: WitlyInChatFlowCoordinator? // WITLY SEAM (in-chat)
     private var childRoomFlowCoordinator: RoomFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var spaceFlowCoordinator: SpaceFlowCoordinator?
@@ -486,7 +488,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             case (.rolesAndPermissions, .dismissRolesAndPermissionsScreen, .roomDetails):
                 rolesAndPermissionsFlowCoordinator = nil
                 
-            case (.roomDetails, .presentMediaEventsTimeline, .mediaEventsTimeline):
+            case (.room, .presentMediaEventsTimeline, .mediaEventsTimeline), // WITLY SEAM (in-chat)
+                 (.roomDetails, .presentMediaEventsTimeline, .mediaEventsTimeline):
                 Task { await self.startMediaEventsTimelineFlow() }
                 
             case (.roomDetails, .presentSecurityAndPrivacyScreen, .securityAndPrivacy):
@@ -746,11 +749,31 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                     stateMachine.tryEvent(.startChildFlow(roomID: roomID,
                                                           via: via,
                                                           entryPoint: .room))
+                case .presentWitlyMenuItem(let item, let showIdeas): // WITLY SEAM (in-chat)
+                    present(item, showIdeas: showIdeas)
                 }
             }
             .store(in: &cancellables)
         
         return coordinator
+    }
+    
+    /// WITLY SEAM (in-chat): the pages stay in the room state, as nothing else can start from there. See PATCHES.md.
+    private func present(_ item: WitlyChatMenuItem, showIdeas: @escaping () -> Void) {
+        switch item {
+        case .info:
+            stateMachine.tryEvent(.presentRoomDetails)
+        case .media:
+            stateMachine.tryEvent(.presentMediaEventsTimeline)
+        case .ask:
+            flowParameters.witlyAssistant.actions.send(.showConversation(.room(id: roomProxy.id)))
+        case .witly:
+            let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
+                                                             assistant: flowParameters.witlyAssistant,
+                                                             mediaProvider: userSession.mediaProvider) { _ in showIdeas() }
+            witlyInChatFlowCoordinator = flowCoordinator
+            flowCoordinator.openChat(roomID: roomProxy.id)
+        }
     }
     
     private func presentThreadList(animated: Bool) async {
