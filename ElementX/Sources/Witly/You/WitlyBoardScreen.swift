@@ -133,7 +133,7 @@ struct WitlyBoardScreen: View {
     private var needsButton: some View {
         let needs = model.needs
         let isList = needs.count > 1
-        // With the largest text sizes the words go under the icons.
+        // With the largest text sizes the words go under the icons, and the arrow beside those, as in the rows.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 11))
@@ -150,6 +150,10 @@ struct WitlyBoardScreen: View {
                         ForEach(needs.prefix(2)) { need in
                             WitlyBoardIconView(icon: need.setting.icon)
                         }
+                        if dynamicTypeSize.isAccessibilitySize {
+                            Spacer(minLength: 0)
+                            WitlyBoardChevron(color: accent.text)
+                        }
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(isList ? UntranslatedL10n.screenWitlySettingsNeedsCount(needs.count) : needs[0].title)
@@ -164,7 +168,9 @@ struct WitlyBoardScreen: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                WitlyBoardChevron(color: accent.text)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    WitlyBoardChevron(color: accent.text)
+                }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 14)
@@ -389,14 +395,6 @@ extension WitlyBoardModel.Need {
 
 extension WitlyPlatform {
     var setting: WitlySetting {
-        switch self {
-        case .whatsapp: .whatsapp
-        case .instagram: .instagram
-        case .slack: .slack
-        }
-    }
-    
-    var identity: WitlyPlatformIdentity {
         switch self {
         case .whatsapp: .whatsapp
         case .instagram: .instagram

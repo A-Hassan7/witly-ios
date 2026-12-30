@@ -318,16 +318,21 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
-                           witlyIsDeletingAccountSubject.removeDuplicates()) // WITLY SEAM (account-deletion)
+                           witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)
+                           WitlyNoSignal.isShownByInbox.removeDuplicates()) // WITLY SEAM (no-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount in
+            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlyInboxSaysSo in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
                 
                 guard let self else { return }
                 switch (networkReachability, homeserverReachability) {
+                case (.unreachable, _) where witlyInboxSaysSo: // WITLY SEAM (no-signal)
+                    witlyDeletedAccountWatcher.homeserverRecovered()
+                    flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.unreachable, _):
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,

@@ -40,7 +40,7 @@ struct WitlyYourDevicesScreen: View {
     private func list(this: [WitlyDevice], others: [WitlyDevice]) -> some View {
         if !this.isEmpty {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyDevicesThisDevice) {
-                ForEach(this) { WitlyBoardRow(icon: WitlySetting.devices.icon, title: $0.shownName, value: activity(of: $0)) }
+                ForEach(this) { WitlyBoardRow(icon: $0.icon, title: $0.shownName, value: activity(of: $0)) }
             }
         }
         if others.isEmpty {
@@ -48,7 +48,7 @@ struct WitlyYourDevicesScreen: View {
         } else {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyDevicesOtherDevices) {
                 ForEach(others) { device in
-                    WitlyBoardRow(icon: WitlySetting.devices.icon, title: device.shownName, note: activity(of: device),
+                    WitlyBoardRow(icon: device.icon, title: device.shownName, note: activity(of: device),
                                   value: UntranslatedL10n.screenWitlyDevicesSignOut, needsYou: true, leads: false) {
                         context.send(viewAction: .requestSignOut(.one(device)))
                     }
@@ -71,6 +71,10 @@ struct WitlyYourDevicesScreen: View {
 }
 
 private extension WitlyDevice {
+    var icon: WitlyBoardIcon {
+        isTablet ? .system(.ipad) : WitlySetting.devices.icon
+    }
+    
     var shownName: String {
         name ?? UntranslatedL10n.screenWitlyDevicesUnnamed
     }

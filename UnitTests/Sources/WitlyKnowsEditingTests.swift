@@ -356,6 +356,7 @@ struct WitlyKnowsEditingTests {
         service.draft = "A draft."
         await editor.generate()
         #expect(editor.offersDraft == offersDraft)
+        #expect(WitlyKnowsLook(isNew: true).problemToShow(in: editor) == editor.draftProblem)
         #expect(editor.offersStartBlank == (status == nil))
         
         let another = try await edit(makeCard())

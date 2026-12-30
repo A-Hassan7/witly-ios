@@ -49,6 +49,88 @@ struct WitlyAskPageTests {
         #expect(conversation.entries.count == 2)
     }
     
+    // MARK: - Words from a search
+    
+    @Test
+    func aReplacedDraftCanBeBroughtBack() {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.replaceText(with: "karoke")
+        // The field was empty, so nothing was lost.
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        #expect(conversation.text == "karoke")
+        #expect(conversation.replacedDraft == "What did Jonah")
+        // Other words right after it: the draft is still the user's own.
+        conversation.replaceText(with: "kofi")
+        #expect(conversation.replacedDraft == "What did Jonah")
+        
+        conversation.bringBackDraft()
+        #expect(conversation.text == "What did Jonah")
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.replaceText(with: "What did Jonah")
+        #expect(conversation.replacedDraft == nil)
+    }
+    
+    @Test
+    func typingOrSendingEndsTheWayBackToTheDraft() {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        // The field sets the same text again when it is tapped.
+        conversation.text = "karoke"
+        #expect(conversation.replacedDraft != nil)
+        conversation.text = "karoke?"
+        #expect(conversation.replacedDraft == nil)
+        
+        conversation.replaceText(with: "kofi")
+        conversation.send()
+        #expect(conversation.replacedDraft == nil)
+        #expect(conversation.text.isEmpty)
+    }
+    
+    @Test
+    func theWayBackToTheDraftEndsAfterAWhile() async {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        await conversation.forgetReplacedDraft(after: .milliseconds(10))
+        #expect(conversation.replacedDraft == nil)
+        #expect(conversation.text == "karoke")
+    }
+    
+    /// Closing Ask Witly cancels the wait. The conversation stays, and would show the notice again.
+    @Test(.timeLimit(.minutes(1)))
+    func closingAskWitlyEndsTheWayBackToTheDraft() async {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        let wait = Task { await conversation.forgetReplacedDraft(after: .seconds(600)) }
+        await Task.yield()
+        wait.cancel()
+        await wait.value
+        #expect(conversation.replacedDraft == nil)
+    }
+    
+    /// Other words from a search end the wait for the first ones too, and have a notice of their own.
+    @Test(.timeLimit(.minutes(1)))
+    func newWordsKeepTheirNotice() async {
+        let conversation = makeAssistant(SwitchableAskService(error: nil)).conversation(for: .inbox)
+        conversation.text = "What did Jonah"
+        conversation.replaceText(with: "karoke")
+        let wait = Task { await conversation.forgetReplacedDraft(after: .seconds(600)) }
+        // It has to know the first words.
+        await Task.yield()
+        conversation.replaceText(with: "kofi")
+        wait.cancel()
+        await wait.value
+        #expect(conversation.replacedDraft == "What did Jonah")
+    }
+    
+    // MARK: - Offline, with something typed meanwhile
+    
     @Test
     func whatWasTypedMeanwhileIsNotReplaced() async throws {
         let conversation = makeAssistant(SwitchableAskService(error: .offline)).conversation(for: .inbox)
@@ -204,6 +286,60 @@ struct WitlyAskPageTests {
         await assistant.credits.refresh()
         #expect(page(assistant).chips.isEmpty)
         #expect(page(assistant).fieldDisabledReason == nil)
+    }
+    
+    // MARK: - Scrolling to "No signal"
+    
+    @Test
+    func scrollsUntilTheNoticeIsInView() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        // Without its height the end only seems to be in view, and a scroll that is still going on isn't disturbed.
+        let withoutHeight = scroll.shouldScroll(hasNoticeHeight: false, isEndHidden: false, isIdle: true)
+        #expect(!withoutHeight)
+        let whileScrolling = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: false)
+        #expect(!whileScrolling)
+        // It stopped too early.
+        let stoppedEarly = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(stoppedEarly)
+        let stoppedEarlyAgain = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(stoppedEarlyAgain)
+    }
+    
+    @Test
+    func onceTheNoticeWasInViewTheUserScrolls() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        let whenInView = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: false, isIdle: true)
+        #expect(!whenInView)
+        // VoiceOver, or a tap on the top of the screen, moved away from it.
+        let afterMovingAway = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(!afterMovingAway)
+        
+        // The next time it comes the page scrolls again.
+        scroll.start()
+        let theNextTime = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(theNextTime)
+    }
+    
+    @Test
+    func aTouchEndsTheScrolling() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        scroll.stop()
+        let afterTouch = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(!afterTouch)
+    }
+    
+    @Test
+    func scrollingToTheNoticeHasALimit() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        var tries = 0
+        for _ in 0..<20 where scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true) {
+            tries += 1
+        }
+        #expect(tries == WitlyAskNoticeScroll.maxTries)
     }
     
     // MARK: - Sources
