@@ -4,6 +4,7 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 /// Our own inbox on the invented chats. It is shown here also with `WITLY_INBOX` off.
