@@ -4,7 +4,7 @@
 //
 
 #if DEBUG
-import Foundation
+import SwiftUI
 
 // The tabs of the bottom bar, with `WITLY_BAR=1`. Chats is `app`, and You is `settings`.
 
@@ -40,6 +40,22 @@ final class WitlyMadeUpSearchTabScreen: WitlyMadeUpAppScreen {
     
     override var route: AppRoute? {
         .search
+    }
+}
+
+/// Find a chat by itself, when no chat has the name.
+final class WitlyMadeUpSearchNoHitsScreen: WitlyMadeUpScreen {
+    private let search = WitlyChatSearch(roomSummaryProvider: WitlyMadeUp.roomList(WitlyMadeUp.chats.map(\.summary)))
+    
+    override class var name: String {
+        "searchTabNoHits"
+    }
+    
+    override var view: AnyView {
+        search.query = "karoke"
+        return AnyView(ElementNavigationStack {
+            WitlyChatSearchScreen(search: search, mediaProvider: nil) { _ in } onAskWitly: { _ in } onCancel: { }
+        })
     }
 }
 

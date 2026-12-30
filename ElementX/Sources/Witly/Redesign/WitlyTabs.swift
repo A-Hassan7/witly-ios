@@ -55,6 +55,7 @@ final class WitlyTabs {
                                                      isChatOpen: { [weak self] in self?.isFoundChatOpen == true },
                                                      mediaProvider: userSession.mediaProvider,
                                                      onOpen: { [weak self] in self?.foundChat?.open(roomID: $0) },
+                                                     onAskWitly: { [assistant] in assistant.ask($0) },
                                                      onCancel: { [weak self] in self?.leaveSearch() })
         search = coordinator.search
         searchStack.setRootCoordinator(coordinator)

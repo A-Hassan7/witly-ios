@@ -40,6 +40,9 @@ final class WitlyChatSearch {
     /// Until the page is left. A chat that was opened from here only covers it.
     @ObservationIgnored private(set) var isShown = false
     
+    /// Whether the chats are those for the words in the field, or still those from before.
+    @ObservationIgnored let answer: WitlyChatSearchAnswer
+    
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hasGivenUpCursor = false
     
@@ -72,6 +75,7 @@ final class WitlyChatSearch {
         self.hidesInviteAvatars = hidesInviteAvatars
         self.requests = requests
         self.isChatOpen = isChatOpen
+        answer = .init(listUpdates: roomSummaryProvider.witlyListUpdates)
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.show($0) }
@@ -141,6 +145,7 @@ final class WitlyChatSearch {
     }
     
     private func search() {
+        answer.ask(for: query)
         roomSummaryProvider.setFilter(!isShown ? .excludeAll : name.isEmpty ? .all(filters: []) : .search(query: name))
     }
     
@@ -163,20 +168,23 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     let search: WitlyChatSearch
     let onOpen: (_ roomID: String) -> Void
     let onCancel: () -> Void
+    let onAskWitly: (_ question: String) -> Void
     private let mediaProvider: MediaProviderProtocol?
     
     init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
          hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, isChatOpen: @escaping () -> Bool,
-         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void, onCancel: @escaping () -> Void) {
+         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void,
+         onAskWitly: @escaping (_ question: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
                                  hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen)
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
+        self.onAskWitly = onAskWitly
         self.onCancel = onCancel
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: onOpen, onCancel: onCancel))
+        AnyView(WitlyChatSearchScreen(search: search, mediaProvider: mediaProvider, onOpen: onOpen, onAskWitly: onAskWitly, onCancel: onCancel))
     }
 }
 
@@ -185,6 +193,8 @@ struct WitlyChatSearchScreen: View {
     @Bindable var search: WitlyChatSearch
     let mediaProvider: MediaProviderProtocol?
     let onOpen: (_ roomID: String) -> Void
+    /// Opens Ask Witly with the words that no chat has in its name.
+    let onAskWitly: (_ question: String) -> Void
     let onCancel: () -> Void
     
     @FocusState private var isFocused: Bool
@@ -200,14 +210,8 @@ struct WitlyChatSearchScreen: View {
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 8)
                 
-                ForEach(search.chats) { chat in
-                    WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { open(chat) }
-                        .onAppear {
-                            if chat.id == search.chats.last?.id {
-                                search.reachedEnd()
-                            }
-                        }
-                }
+                WitlyChatSearchResults(chats: search.chats, query: search.query, answer: search.answer, mediaProvider: mediaProvider,
+                                       onOpen: open, onReachedEnd: search.reachedEnd, onAskWitly: onAskWitly) { search.query = "" }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -238,8 +242,8 @@ struct WitlyChatSearchScreen: View {
         }
     }
     
-    private func open(_ chat: HomeScreenRoom) {
-        onOpen(chat.id)
+    private func open(_ roomID: String) {
+        onOpen(roomID)
         // After that, as the search would end without a chat to open.
         isFocused = false
     }

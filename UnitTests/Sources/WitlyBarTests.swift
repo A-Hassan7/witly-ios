@@ -795,6 +795,49 @@ struct WitlyBarTests {
         #expect(search.chats.isEmpty)
     }
     
+    @Test
+    func theSearchSaysWhenNoChatHasTheName() async throws {
+        let invites = [RoomSummary].mockInvites
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
+                                     invitations: CurrentValueSubject(invites))
+        search.appeared()
+        #expect(!search.answer.isNothing(search.chats, for: search.query))
+        
+        search.query = "karoke"
+        // Those from before say nothing about this word.
+        #expect(!search.answer.isNothing([], for: search.query))
+        try await waitUntil { search.answer.isNothing([], for: search.query) }
+        try await waitUntil { search.answer.isNothing(search.chats, for: search.query) }
+        
+        // Only an invitation has this one.
+        search.query = "charlie"
+        try await waitUntil { search.answer.name == "charlie" }
+        #expect(search.chats.first?.id == invites[1].id)
+        #expect(!search.answer.isNothing(search.chats, for: search.query))
+        
+        search.query = ""
+        #expect(!search.answer.isNothing([], for: search.query))
+    }
+    
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func askWitlyInsteadLeadsFromTheSearchToItsTab() throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        search.appeared()
+        search.typed = "karoke"
+        
+        try app.searchCoordinator().onAskWitly("karoke")
+        search.disappeared() // As the page does when the tab is left.
+        try app.searchCoordinator().onCancel()
+        
+        #expect(app.tabs.selectedTab == .witlyAsk)
+        #expect(app.assistant.conversation(for: .inbox).text == "karoke")
+        #expect(app.assistant.conversation(for: .inbox).entries.isEmpty)
+        #expect(search.typed.isEmpty)
+    }
+    
     /// The inbox and the search know the same requests.
     @Test
     func theInboxIsFoundForItsRequests() {
