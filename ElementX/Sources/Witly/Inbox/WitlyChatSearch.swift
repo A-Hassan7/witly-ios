@@ -97,6 +97,8 @@ final class WitlyChatSearch {
     
     /// Behind a chat everything stays as it is.
     func disappeared() {
+        // A touch from before the chat, such as while it was loading, says nothing about the cursor after it.
+        isFieldTouched = false
         if !isChatOpen() {
             forget()
         }

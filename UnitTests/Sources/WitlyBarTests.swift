@@ -612,10 +612,29 @@ struct WitlyBarTests {
     }
     
     @Test
+    func aTouchOnTheFieldWhileAChatLoadsDoesNotCountAfterIt() {
+        var isChatOpen = false
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        search.appeared()
+        search.typed = "Room"
+        
+        isChatOpen = true
+        search.isFieldTouched = true
+        search.disappeared() // Now the chat is there.
+        isChatOpen = false
+        search.chatClosed()
+        
+        #expect(search.shouldGiveUpCursor())
+        search.typed = ""
+        #expect(search.query == "Room")
+    }
+    
+    @Test
     func aTouchOnTheSearchFieldIsFoundByItsPlace() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = .init(x: 0, y: 0, width: 400, height: 800)
+        window.isHidden = false
         let bar = UIView(frame: .init(x: 0, y: 50, width: 400, height: 60))
         let field = UISearchTextField(frame: .init(x: 20, y: 10, width: 300, height: 40))
         bar.addSubview(field)
