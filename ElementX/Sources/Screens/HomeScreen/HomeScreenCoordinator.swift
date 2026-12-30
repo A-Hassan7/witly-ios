@@ -128,6 +128,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                             isOfflineUpdates: witlyIsOffline,
                                             onShowRequests: { [weak self] in self?.showWitlyRequests() },
                                             onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps(opening: $0)) },
+                                            onReportProblem: { [weak self] in self?.actionsSubject.send(.presentFeedbackScreen) },
                                             onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly(question: $0)) }))
         }
         

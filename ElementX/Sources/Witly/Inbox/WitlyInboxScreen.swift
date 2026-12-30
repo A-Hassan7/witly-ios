@@ -56,6 +56,7 @@ struct WitlyInboxScreen: View {
     var onShowRequests: () -> Void = { }
     /// Opens Connected apps, or one step of it at once.
     var onConnectApp: (WitlyConnectedAppsStep?) -> Void = { _ in }
+    var onReportProblem: () -> Void = { }
     /// Opens Ask Witly with this in its field.
     var onAskWitly: (String) -> Void = { _ in }
     
@@ -323,6 +324,7 @@ struct WitlyInboxScreen: View {
         case .connect, .openConnectedApps: onConnectApp(nil)
         case .reconnect(let app): onConnectApp(.reconnect(app))
         case .retrySetup(let app): onConnectApp(.retrySetup(app))
+        case .reportProblem: onReportProblem()
         case .tryAgain: Task { await emptyInbox.retry() }
         }
     }

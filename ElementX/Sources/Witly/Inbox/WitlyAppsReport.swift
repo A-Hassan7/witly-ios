@@ -44,6 +44,7 @@ enum WitlyAppsAction: Equatable {
     case reconnect(WitlyPlatform)
     case retrySetup(WitlyPlatform)
     case openConnectedApps
+    case reportProblem
     /// Asks again how the apps are doing.
     case tryAgain
 }
@@ -161,11 +162,19 @@ enum WitlyEmptyInboxPage: Equatable {
         switch self {
         case .stopped(let stopped): .init(title: stopped.buttonTitle, action: stopped.action)
         case .setupUnfinished(let app, canRetry: true): .init(title: L10n.actionTryAgain, action: .retrySetup(app))
-        case .setupUnfinished: .init(title: UntranslatedL10n.screenWitlyInboxOpenConnectedApps, action: .openConnectedApps)
+        case .setupUnfinished: .init(title: L10n.commonReportAProblem, action: .reportProblem)
         case .noChatsYet(canConnectAnother: true): .init(title: UntranslatedL10n.screenWitlyInboxConnectAnother, action: .connect, isQuiet: true)
         case .unknown: .init(title: L10n.actionTryAgain, action: .tryAgain)
         case .connectFirst: .init(title: UntranslatedL10n.screenWitlyInboxConnectApp, action: .connect)
         case .reconnecting, .bringingIn, .noChatsYet: nil
+        }
+    }
+    
+    /// Below the button.
+    var secondButton: Button? {
+        switch self {
+        case .setupUnfinished(_, canRetry: false): .init(title: UntranslatedL10n.screenWitlyInboxOpenConnectedApps, action: .openConnectedApps, isQuiet: true)
+        default: nil
         }
     }
 }

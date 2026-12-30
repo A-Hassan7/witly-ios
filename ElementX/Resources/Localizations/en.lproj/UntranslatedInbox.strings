@@ -42,7 +42,7 @@
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_inbox_empty_setup_message" = "Try setting up %1$@ again.";
 /* Localazy: change %1$@ -> %1$s */
-"screen_witly_inbox_empty_setup_stuck_message" = "%1$@ couldn’t be set up. You can report this in Settings.";
+"screen_witly_inbox_empty_setup_stuck_message" = "%1$@ couldn’t be set up.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_inbox_empty_reconnecting_title" = "%1$@ is reconnecting…";
 "screen_witly_inbox_empty_reconnecting_message" = "New messages will arrive once it’s back.";

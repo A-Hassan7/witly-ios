@@ -64,11 +64,13 @@ struct WitlyAppsReportTests {
     
     /// Starting it again deletes what is there, so it is only offered when nothing can be lost.
     @Test
-    func aSetupThatMayNotStartAgainLeadsToConnectedApps() {
+    func aSetupThatMayNotStartAgainCanBeReported() {
         let page = WitlyEmptyInboxPage(report([.slack: .needsAttention]))
         #expect(page.title == "Setup didn’t finish")
-        #expect(page.message == "Slack couldn’t be set up. You can report this in Settings.")
-        #expect(page.button == .init(title: "Open Connected apps", action: .openConnectedApps))
+        #expect(page.message == "Slack couldn’t be set up.")
+        #expect(page.button == .init(title: "Report a problem", action: .reportProblem))
+        #expect(page.secondButton == .init(title: "Open Connected apps", action: .openConnectedApps, isQuiet: true))
+        #expect(WitlyEmptyInboxPage.setupUnfinished(.instagram, canRetry: true).secondButton == nil)
         
         var notInThisBuild = report([.instagram: .needsAttention], retryable: [.instagram])
         notInThisBuild.connectable = [.whatsapp]

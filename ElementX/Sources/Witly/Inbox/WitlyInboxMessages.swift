@@ -106,6 +106,9 @@ struct WitlyEmptyInboxPageView: View {
                         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.appsAction)
                 }
             }
+            if let button = page.secondButton {
+                WitlyTextButton(title: button.title) { onAction(button.action) }
+            }
         }
     }
     

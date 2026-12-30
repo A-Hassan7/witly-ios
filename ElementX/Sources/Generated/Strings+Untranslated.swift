@@ -381,7 +381,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxEmptySetupMessage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_setup_message", String(describing: p1))
     }
-    /// %1$@ couldn’t be set up. You can report this in Settings.
+    /// %1$@ couldn’t be set up.
     internal static func screenWitlyInboxEmptySetupStuckMessage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_setup_stuck_message", String(describing: p1))
     }
