@@ -218,6 +218,17 @@ struct WitlyOnboardingDiagnosticsTests {
         #expect(alert.prompt?.phase == .offer)
     }
     
+    /// The first alert has no pause in which it could be called off.
+    @Test
+    func aPageThatWasLeftOpensNoFirstAlert() async {
+        let alert = WitlyDiagnosticsAlertState(pause: .zero)
+        let showing = Task { await alert.show(.init(eventID: "one")) }
+        showing.cancel()
+        await showing.value
+        #expect(!alert.isPresented)
+        #expect(alert.prompt == nil)
+    }
+    
     /// A view is only told about a value that is different.
     @Test
     func everyAnswerIsANewPrompt() async throws {

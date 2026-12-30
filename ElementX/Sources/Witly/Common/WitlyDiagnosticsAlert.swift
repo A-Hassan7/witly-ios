@@ -35,8 +35,8 @@ final class WitlyDiagnosticsAlertState {
         
         if self.prompt != nil { // UIKit opens no alert while the last one closes.
             try? await Task.sleep(for: pause)
-            guard !Task.isCancelled else { return }
         }
+        guard !Task.isCancelled else { return }
         self.prompt = prompt
         isPresented = true
     }
@@ -65,6 +65,8 @@ private struct WitlyDiagnosticsAlert: ViewModifier {
             Text(message)
         }
         .task(id: prompt) { await alert.show(prompt) }
+        // The task doesn't run on a page that was left, so an alert that opened during a back swipe would stay.
+        .onDisappear { alert.isPresented = false }
     }
     
     private var title: String {

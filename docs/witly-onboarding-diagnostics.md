@@ -15,6 +15,7 @@ sent unless the user taps **Share diagnostics** on a native alert for that speci
 - Every answer has one alert of its own, also when it comes at once and when a second try fails like the first.
   SwiftUI opens an alert only when it has seen the last one close, so `WitlyDiagnosticsAlertState` closes it and
   waits half a second before it opens the next. A new answer always counts as a new prompt (`step`).
+  Leaving the page closes the alert.
 - No alert for: invalid credentials/codes (4xx), form validation, user cancellation, or interim pairing
   responses (a refreshed `display_and_wait` code just updates the screen).
 - Instrumented: email/password sign-up and sign-in, email/phone OTP send and verify, OAuth provider
