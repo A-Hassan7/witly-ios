@@ -107,7 +107,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
     }
     
     func updateUIView(_ textView: UITextView, context: UIViewRepresentableContext<UITextViewWrapper>) {
-        (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyHasLargeText // WITLY SEAM (large text)
+        (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyShowsWholeLines // WITLY SEAM (large text)
         
         // Prevent the textView from inheriting attributes from mention pills, keeping the current paragraph's direction.
         textView.typingAttributes = [.font: font,
@@ -253,6 +253,13 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
     }
     
     private var witlyHeight: CGFloat = 0
+    
+    /// The cursor starts a little above its line. Below the last whole line that showed as a dot.
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        let cursor = super.caretRect(for: position)
+        guard witlyShowsWholeLines else { return cursor }
+        return CGRect(x: cursor.minX, y: cursor.minY + 2, width: cursor.width, height: max(0, cursor.height - 2))
+    }
     
     override func layoutSubviews() {
         super.layoutSubviews()

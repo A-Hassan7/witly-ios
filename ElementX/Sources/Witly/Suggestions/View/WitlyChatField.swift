@@ -94,12 +94,25 @@ private struct WitlyChatField<Header: View, Content: View>: View {
         viewModel.hasFieldMascot && !hasButtonRow
     }
     
+    /// On an iPhone on its side the keyboard leaves no room for the header above a line of large text, but there is some beside it.
+    private var hasHeaderBeside: Bool {
+        hasLargeText && !hasButtonRow
+    }
+    
+    /// One layout or the other around the same views, so that the text and the keyboard stay when the phone is turned.
+    private var layout: AnyLayout {
+        hasHeaderBeside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(alignment: .leading, spacing: -6))
+    }
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: -6) {
+        layout {
             // The field is narrow, so with larger text the x would touch the name, and little of the message would be left.
             header
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.horizontal, 15)
+                // Beside the text the field's own edge is space enough.
+                .padding(.vertical, hasHeaderBeside ? -6 : 0)
+                .frame(maxWidth: hasHeaderBeside ? 230 : nil)
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {

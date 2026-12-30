@@ -4,8 +4,8 @@
 //
 
 @testable import ElementX
+import SwiftUI
 import Testing
-import UIKit
 
 struct WitlyAddressTextTests {
     // MARK: - Messages
@@ -40,12 +40,23 @@ struct WitlyAddressTextTests {
         #expect(WitlyLineEnds.allowsHyphen(in: "", at: 0))
     }
     
-    @Test("Without the chat's new look only code has no hyphen, as in Element")
-    func todaysLook() throws {
-        let textView = MessageTextView(usingTextLayoutManager: false)
-        textView.text = "https://example.com/table"
-        try #require(!textView.witlyKeepsAddresses)
-        #expect(textView.layoutManager(textView.layoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt: 16))
+    /// In a bubble with the largest text, so that every line that ends inside an address might get a hyphen.
+    @Test("In the message as it is drawn, no line that ends inside a link or an address gets a hyphen", arguments: [
+        "booked it: https://example.com/table", "please send it to karaoke.friday@example.com"
+    ])
+    func drawnMessage(text: String) async throws {
+        let address = (text as NSString).range(of: text.components(separatedBy: " ").last ?? "")
+        let newLook = try await lines(of: text, keepsAddresses: true)
+        #expect(newLook.hyphens.filter { NSLocationInRange($0, address) }.isEmpty)
+        // Today's look has them, so this test sees hyphens where there are some. Without them the lines end elsewhere.
+        let todaysLook = try await lines(of: text, keepsAddresses: false)
+        #expect(!todaysLook.hyphens.filter { NSLocationInRange($0, address) }.isEmpty)
+        #expect(newLook.starts != todaysLook.starts)
+    }
+    
+    @Test("Without the switches a message is Element's")
+    func todaysLook() {
+        #expect(!MessageText(attributedString: "https://example.com/table").witlyKeepsAddresses)
     }
     
     // MARK: - File names, quotes and ideas
@@ -76,6 +87,37 @@ struct WitlyAddressTextTests {
     }
     
     // MARK: - Helpers
+    
+    /// Shows the message as the chat does. Gives the first character of each line that it drew, and those before which its text
+    /// view lets iOS add a hyphen.
+    private func lines(of text: String, keepsAddresses: Bool) async throws -> (starts: [Int], hyphens: [Int]) {
+        var attributedText = AttributedString(text)
+        attributedText.uiKit.font = .systemFont(ofSize: 53)
+        let message = MessageText(attributedString: attributedText, witlyKeepsAddresses: keepsAddresses).frame(width: 235)
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let controller = UIHostingController(rootView: message)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await waitUntil { textView(in: controller.view)?.frame.width == 235 }
+        
+        let textView = try #require(textView(in: controller.view))
+        let layoutManager = textView.layoutManager
+        try #require(textView.text == text)
+        try #require(layoutManager.delegate === textView)
+        layoutManager.ensureLayout(for: textView.textContainer)
+        var starts = [Int]()
+        layoutManager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layoutManager.numberOfGlyphs)) { _, _, _, glyphs, _ in
+            starts.append(layoutManager.characterIndexForGlyph(at: glyphs.location))
+        }
+        try #require(starts.count > 2)
+        return (starts, starts.filter { $0 > 0 && textView.layoutManager(layoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt: $0) })
+    }
+    
+    private func textView(in view: UIView) -> MessageTextView? {
+        view as? MessageTextView ?? view.subviews.lazy.compactMap { textView(in: $0) }.first
+    }
     
     private func expectBreakable(_ text: String, isFileName: Bool, shown: String) {
         let breakable = WitlyLineEnds.breakable(text, isFileName: isFileName, longestWhole: 8)
