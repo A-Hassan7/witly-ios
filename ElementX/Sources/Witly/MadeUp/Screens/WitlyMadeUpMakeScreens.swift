@@ -51,7 +51,7 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        let assistant = WitlyAssistant(clientProxy: WitlyMadeUp.clientProxy, appLockService: AppLockServiceMock())
+        let assistant = WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)
         let form = WitlyMakeForm(draft: draft, store: assistant.creations, credits: assistant.credits)
         return AnyView(WitlyMadeUpMakeView(screen: self, assistant: assistant, form: form))
     }
