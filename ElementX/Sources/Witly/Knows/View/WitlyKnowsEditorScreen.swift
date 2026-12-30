@@ -13,41 +13,18 @@ struct WitlyKnowsEditorScreen: View {
     let lock: WitlyKnowsLock
     
     @FocusState private var isFocused: Bool
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
     
     var body: some View {
         ElementNavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    TextField(model.placeholder(for: editor.note), text: $editor.text, axis: .vertical)
-                        .font(.compound.bodyLG)
-                        .foregroundStyle(.compound.textPrimary)
-                        .lineLimit(6...)
-                        .focused($isFocused)
-                        .disabled(editor.isSaving)
-                        .padding(16)
-                        .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: 20))
-                    WitlyKnowsLengthLabel(length: editor.length)
-                        .frame(maxWidth: .infinity, alignment: .trailing)
-                    saveNotice
-                    if editor.canGenerate || editor.draftProblem == .off {
-                        draftControls
-                    }
-                }
-                .padding(16)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            // Also behind the keyboard, which has see-through corners.
-            .background { Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea() }
-            .navigationTitle(model.editorTitle(for: editor.note))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(L10n.actionCancel) { model.editor = nil }
-                        .disabled(editor.isSaving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(L10n.actionSave) { Task { await model.save() } }
-                        .disabled(!editor.canSave)
+            Group {
+                // The rules get no new page here: theirs comes with the Board.
+                if isNewLook, editor.note.kind != .instructions {
+                    WitlyKnowsEditorPage(editor: editor, isFocused: $isFocused, onCancel: { model.editor = nil },
+                                         onSave: { Task { await model.save() } }, onGenerate: generate,
+                                         draftNote: UntranslatedL10n.screenWitlyKnowsGenerateFooter(model.nameInSentence), problemText: text(for:))
+                } else {
+                    form
                 }
             }
             .witlyKnowsPrivacy(lock)
@@ -57,6 +34,43 @@ struct WitlyKnowsEditorScreen: View {
         .onChange(of: lock.isCovered) { _, isCovered in
             // The keyboard's suggestions would show words of it in the app switcher.
             isFocused = !isCovered
+        }
+    }
+    
+    private var form: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                TextField(model.placeholder(for: editor.note), text: $editor.text, axis: .vertical)
+                    .font(.compound.bodyLG)
+                    .foregroundStyle(.compound.textPrimary)
+                    .lineLimit(6...)
+                    .focused($isFocused)
+                    .disabled(editor.isSaving)
+                    .padding(16)
+                    .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: 20))
+                WitlyKnowsLengthLabel(length: editor.length)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                saveNotice
+                if editor.canGenerate || editor.draftProblem == .off {
+                    draftControls
+                }
+            }
+            .padding(16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        // Also behind the keyboard, which has see-through corners.
+        .background { Color.compound.bgSubtleSecondaryLevel0.ignoresSafeArea() }
+        .navigationTitle(model.editorTitle(for: editor.note))
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                Button(L10n.actionCancel) { model.editor = nil }
+                    .disabled(editor.isSaving)
+            }
+            ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.actionSave) { Task { await model.save() } }
+                    .disabled(!editor.canSave)
+            }
         }
     }
     

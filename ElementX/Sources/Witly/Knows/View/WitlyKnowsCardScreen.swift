@@ -32,11 +32,19 @@ final class WitlyKnowsCardModel {
     let subject: WitlyKnowsSubject
     /// Who it is about. Nil on the user's own page.
     let chat: WitlyKnowsChat?
-    private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading
+    private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading {
+        didSet { updatePeopleBesideLines() }
+    }
+    
     /// The pictures of the people in a group.
     private(set) var members: [WitlyKnowsMember] = []
     /// The people in a group, with those who have a page of their own. Loaded only for the screen that lists them.
-    private(set) var people: WitlyKnowsPeople?
+    private(set) var people: WitlyKnowsPeople? {
+        didSet { updatePeopleBesideLines() }
+    }
+    
+    /// The same without the names that the lines above them have already. Kept, as working it out takes a while in a large group.
+    private(set) var peopleBesideLines: WitlyKnowsPeople?
     
     /// The text that is open for editing.
     var editor: WitlyKnowsEditor?
@@ -140,6 +148,11 @@ final class WitlyKnowsCardModel {
     func loadPeople() async {
         guard let chat, isGroup else { return }
         people = await (try? loader.people(in: chat.id)) ?? people
+    }
+    
+    private func updatePeopleBesideLines() {
+        guard people != nil || peopleBesideLines != nil else { return }
+        peopleBesideLines = people?.leavingOut(peopleIn: card.topic(.people)?.lines ?? [])
     }
     
     // MARK: - What is on it
@@ -310,8 +323,45 @@ struct WitlyKnowsCardScreen: View {
     
     /// The check before the whole chat is forgotten.
     @State private var forgetting: WitlyKnowsForgetModel?
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
     
     var body: some View {
+        Group {
+            if isNewLook {
+                WitlyKnowsCardPage(model: model, mediaProvider: mediaProvider, onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic,
+                                   onForget: { forgetting = model.forgetModel() })
+            } else {
+                form
+            }
+        }
+        .navigationTitle(model.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The name is right below. The title is for the back button of the next screen.
+            ToolbarItem(placement: .principal) {
+                Text(verbatim: "")
+                    .accessibilityHidden(true)
+            }
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close, action: onClose)
+                }
+            }
+        }
+        .sheet(item: $model.editor) { editor in
+            WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
+        }
+        .witlyKnowsForget($forgetting, model: model, lock: lock)
+        .witlyChatSwitch(model.chatSwitch, lock: lock)
+        .onChange(of: model.isOff) { Task { await model.offChanged() } }
+        .witlyKnowsPrivacy(lock)
+        .task(id: lock.isOpen) {
+            guard lock.isOpen else { return }
+            await model.load()
+        }
+    }
+    
+    private var form: some View {
         Form {
             Section {
                 VStack(spacing: 10) {
@@ -360,31 +410,6 @@ struct WitlyKnowsCardScreen: View {
         .compoundList()
         // The name is the title, so it goes where that would be.
         .contentMargins(.top, 4, for: .scrollContent)
-        .navigationTitle(model.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // The name is right below. The title is for the back button of the next screen.
-            ToolbarItem(placement: .principal) {
-                Text(verbatim: "")
-                    .accessibilityHidden(true)
-            }
-            if let onClose {
-                ToolbarItem(placement: .cancellationAction) {
-                    ToolbarButton(role: .close, action: onClose)
-                }
-            }
-        }
-        .sheet(item: $model.editor) { editor in
-            WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
-        }
-        .witlyKnowsForget($forgetting, model: model, lock: lock)
-        .witlyChatSwitch(model.chatSwitch, lock: lock)
-        .onChange(of: model.isOff) { Task { await model.offChanged() } }
-        .witlyKnowsPrivacy(lock)
-        .task(id: lock.isOpen) {
-            guard lock.isOpen else { return }
-            await model.load()
-        }
     }
     
     private var header: some View {

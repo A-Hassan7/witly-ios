@@ -80,7 +80,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self?.handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
-        self?.settingsFlowCoordinator?.presentWitlyAccountManagement()
+        self?.settingsFlowCoordinator?.presentWitlyCredits() // WITLY SEAM (board)
     } forceLogout: { [weak self] in
         self?.actionsSubject.send(.forceLogout) // WITLY SEAM (knows)
     }

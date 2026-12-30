@@ -47,6 +47,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var witlyPlatformsFlowCoordinator: WitlyPlatformsFlowCoordinator? // WITLY SEAM
     // periphery:ignore - retaining purpose
     private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
+    private weak var witlyBoardCoordinator: WitlyBoardCoordinator? // WITLY SEAM (board)
     private var witlyAccountDeletionCoordinator: WitlyAccountDeletionScreenCoordinator? // WITLY SEAM (account-deletion)
     
     private var cancellables = Set<AnyCancellable>()
@@ -95,7 +96,11 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                                                     isInSecondaryWindow: isInSecondaryWindow,
                                                                                     userIndicatorController: flowParameters.userIndicatorController))
         
-        settingsScreenCoordinator.actions
+        // WITLY SEAM (board): the Board takes the list's place and sends the same actions. See PATCHES.md.
+        let witlyBoardCoordinator = WitlyRedesign.showsBoard ? makeWitlyBoardCoordinator() : nil
+        self.witlyBoardCoordinator = witlyBoardCoordinator
+        
+        (witlyBoardCoordinator?.actions ?? settingsScreenCoordinator.actions)
             .sink { [weak self] action in
                 guard let self else { return }
                 
@@ -170,7 +175,26 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
-        navigationStackCoordinator.setRootCoordinator(settingsScreenCoordinator, animated: animated)
+        navigationStackCoordinator.setRootCoordinator(witlyBoardCoordinator ?? settingsScreenCoordinator, animated: animated)
+    }
+    
+    // WITLY SEAM (board): see PATCHES.md.
+    private func makeWitlyBoardCoordinator() -> WitlyBoardCoordinator {
+        WitlyBoardCoordinator(parameters: .init(navigationStackCoordinator: navigationStackCoordinator,
+                                                userSession: flowParameters.userSession,
+                                                appLockService: appLockService,
+                                                assistant: flowParameters.witlyAssistant,
+                                                isBugReportServiceEnabled: userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
+                                                userIndicatorController: flowParameters.userIndicatorController))
+    }
+    
+    // WITLY SEAM (board): "See credits". The Board has a page for them, the list has them under Account.
+    func presentWitlyCredits() {
+        if let witlyBoardCoordinator {
+            witlyBoardCoordinator.open(.credits)
+        } else {
+            presentWitlyAccountManagement()
+        }
     }
     
     // WITLY SEAM: Settings → Connected. All logic lives in Witly/Settings; see PATCHES.md.

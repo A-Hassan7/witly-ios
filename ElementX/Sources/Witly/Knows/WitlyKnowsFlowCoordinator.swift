@@ -51,6 +51,8 @@ final class WitlyKnowsFlowCoordinator {
     private let knows: WitlyKnows
     private let mediaProvider: MediaProviderProtocol?
     
+    var onRulesSaved: () -> Void = { }
+    
     /// Takes everything this opened off the screen.
     private var close: (() -> Void)?
     private var isOpening = false
@@ -141,6 +143,8 @@ final class WitlyKnowsFlowCoordinator {
             let model = WitlyKnowsTraceModel(subject: subject, loader: knows.loader)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                            onOpen: onOpen, onDescribe: { onDescribe(.chat(roomID: subject.roomID)) }, onClose: onClose))
+        case .rules:
+            return WitlyKnowsScreenCoordinator(view: WitlyRulesScreen(model: .init(loader: knows.loader), lock: lock, onSaved: onRulesSaved))
         }
     }
     

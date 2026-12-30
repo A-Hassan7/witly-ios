@@ -54,6 +54,9 @@ struct WitlyChatSwitchRow: View {
 extension View {
     /// What a `WitlyChatSwitch` shows over the screen: the check, and why switching on didn't work. On a page of What
     /// Witly knows the check is behind its lock.
+    ///
+    /// The one way to turn Witly off, for every screen that offers it. The check follows `witlyShowsNewKnows`: a new screen
+    /// with a switch of its own sets that to true outside this modifier.
     func witlyChatSwitch(_ chatSwitch: WitlyChatSwitch?, lock: WitlyKnowsLock? = nil, onCheckDismissed: @escaping () -> Void = { }) -> some View {
         modifier(WitlyChatSwitchModifier(chatSwitch: chatSwitch, lock: lock, onCheckDismissed: onCheckDismissed))
     }

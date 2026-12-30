@@ -14,9 +14,9 @@
 "screen_witly_knows_empty_title" = "Witly doesn't know you yet.";
 "screen_witly_knows_empty_message" = "Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.";
 "screen_witly_knows_empty_people" = "People show up here as you chat.";
-"screen_witly_knows_offline_title" = "You're offline.";
+"screen_witly_knows_offline_title" = "You’re offline.";
 "screen_witly_knows_offline_message" = "This needs a connection.";
-"screen_witly_knows_failed_title" = "Couldn't load this.";
+"screen_witly_knows_failed_title" = "Couldn’t load this.";
 "screen_witly_knows_rules_you" = "When replying for you";
 "screen_witly_knows_rules_you_footer" = "These apply in every chat.";
 /* On a line that Witly worked out by itself. */
@@ -29,7 +29,7 @@
 "screen_witly_knows_got_this_from" = "Witly got this from";
 "screen_witly_knows_saved" = "Saved.";
 "screen_witly_knows_removed" = "Removed.";
-"screen_witly_knows_save_failed" = "Couldn't save. Try again.";
+"screen_witly_knows_save_failed" = "Couldn’t save. Try again.";
 /* A person's name. Localazy: change %x$@ -> %x$s */
 "screen_witly_knows_describe_person" = "Describe %1$@";
 "screen_witly_knows_describe_yourself" = "Describe yourself";
@@ -84,7 +84,7 @@
 "screen_witly_knows_draft_nothing_to_add" = "Witly has nothing to add to what you wrote yet.";
 "screen_witly_knows_draft_unavailable" = "Witly can't write this for you yet. A few words from you are a good start.";
 "screen_witly_knows_draft_failed" = "Witly couldn't write a draft.";
-"screen_witly_knows_added_elsewhere" = "You added something on another device. It's in the text now. Check it, then save.";
+"screen_witly_knows_added_elsewhere" = "You added something on another device. It’s in the text now. Check it, then save.";
 "screen_witly_knows_forget_this" = "Forget this";
 "screen_witly_knows_forget_chat" = "Forget everything from this chat";
 "screen_witly_knows_forget_title" = "Forget this?";
@@ -181,3 +181,27 @@
 "screen_witly_off_turn_on_failed" = "Couldn't turn Witly on";
 "screen_witly_off_still_off" = "It's still off in this chat.";
 "screen_witly_off_maybe_on" = "Witly may or may not be on in this chat. Try again to make sure.";
+/* The words of the redesign where they differ from today's. They take the place of those above once it is in. */
+"screen_witly_knows_page_search" = "Search by name";
+"screen_witly_knows_page_see_all" = "See all";
+"screen_witly_knows_page_nobody_found" = "Nobody found";
+"screen_witly_knows_page_empty_title" = "Witly doesn’t know you yet";
+"screen_witly_knows_page_empty_message" = "Describe yourself or let Witly pick things up as you chat.";
+/* On a line that Witly worked out by itself. */
+"screen_witly_knows_page_guess" = "Guess";
+"screen_witly_knows_page_topic_people" = "Who’s in it";
+"screen_witly_knows_page_topic_happened" = "What’s happened";
+"screen_witly_knows_page_topic_now" = "What’s going on";
+"screen_witly_knows_page_lines_footer" = "Tap a line to see why Witly remembers it.";
+"screen_witly_knows_page_saved" = "Saved";
+"screen_witly_knows_page_rules" = "Your rules";
+"screen_witly_knows_page_placeholder" = "Write in your own words";
+"screen_witly_knows_page_placeholder_rules" = "What should Witly always do or never do?";
+/* Under the box for the user's own words about a person or a group. */
+"screen_witly_knows_page_footer_chat" = "Up to 2,000 characters. Your words take priority.";
+/* Under the box for what the user wrote about themselves. */
+"screen_witly_knows_page_footer_you" = "Up to 2,000 characters. Used by Ask Witly only.";
+"screen_witly_knows_page_generate" = "Generate a draft";
+"screen_witly_knows_page_generate_credits" = "Uses AI credits";
+"screen_witly_off_page_list_row" = "Witly doesn’t read this chat";
+"screen_witly_off_page_forgets" = "It doesn’t read this chat or remember anything from it.";
