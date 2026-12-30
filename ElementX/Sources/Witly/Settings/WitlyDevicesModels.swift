@@ -13,6 +13,11 @@ nonisolated struct WitlyDevice: Decodable, Equatable, Identifiable, Sendable {
     let lastActiveAt: Date?
     let isThisDevice: Bool
     
+    /// The name is the model, see `WitlyDeviceName`.
+    var isTablet: Bool {
+        name?.hasPrefix("iPad") == true
+    }
+    
     enum CodingKeys: String, CodingKey {
         case id = "device_id"
         case name
