@@ -180,10 +180,10 @@ struct WitlyIdeaDeckTests {
         #expect(measured.withLock { $0 }?.width == shown)
     }
     
-    @Test("A long name wraps where the row ends, and a short one stays as it is", arguments: [(80, 80), (500, 274)] as [(CGFloat, CGFloat)])
+    @Test("A long name wraps where the row ends, and a short one stays as it is", arguments: [(80, 80), (500, 268)] as [(CGFloat, CGFloat)])
     func longName(needed: CGFloat, shown: CGFloat) {
         let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
-        render(WitlyAtMostWide(maxWidth: 274) {
+        render(WitlyAtMostWide(maxWidth: 268) {
             Stretchy(needed: needed, measured: measured) { Color.red }
         }
         .fixedSize())
@@ -1534,14 +1534,7 @@ extension WitlyMoodTests {
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.state.moods.count == names.count)
         
-        let controller = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card))
-        controller.additionalSafeAreaInsets = .init(top: 0, left: safeArea, bottom: 0, right: safeArea)
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: width, height: 402)
-        window.traitOverrides.preferredContentSizeCategory = textSize
-        window.rootViewController = controller
-        window.isHidden = false
+        let window = try window(of: viewModel, card, size: .init(width: width, height: 402), safeArea: safeArea, textSize: textSize)
         defer { window.isHidden = true }
         
         try await waitUntil { sideScroller(in: window) != nil }
@@ -1551,12 +1544,149 @@ extension WitlyMoodTests {
         return row.convert(row.bounds, to: window)
     }
     
+    /// The card with the moods and the line, without a chat.
+    private func window(of viewModel: WitlyRoomSuggestionsViewModel, _ card: WitlyIdeaCard, size: CGSize, safeArea: CGFloat = 0,
+                        textSize: UIContentSizeCategory) throws -> UIWindow {
+        let controller = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card))
+        controller.additionalSafeAreaInsets = .init(top: 0, left: safeArea, bottom: 0, right: safeArea)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.traitOverrides.preferredContentSizeCategory = textSize
+        window.rootViewController = controller
+        window.isHidden = false
+        return window
+    }
+    
     /// Of what scrolls to the side here there is only the row.
     private func sideScroller(in view: UIView) -> UIScrollView? {
         if let scroller = view as? UIScrollView, scroller.contentSize.width > scroller.bounds.width + 1, scroller.bounds.width > 0 {
             return scroller
         }
         return view.subviews.lazy.compactMap { sideScroller(in: $0) }.first
+    }
+}
+
+// MARK: - The card beside a quiet line
+
+extension WitlyMoodTests {
+    @Test("Beside a quiet line the card needs room for two lines of the idea, and by itself for one", arguments: WitlyIdeaCard.Note.allCases)
+    func twoLinesBesideNote(note: WitlyIdeaCard.Note) async throws {
+        let (viewModel, card) = try await cardWithRoom(for: 100)
+        #expect(viewModel.isIdeaShowing, "one line fits")
+        #expect(card.maxHeight(isOnSide: true) == 100)
+        
+        card.expectIdea()
+        card.roundEnded(with: note)
+        card.rowHeights[.note] = 120
+        card.roomHeight = 60 + 21 + 120 + 145
+        #expect(!viewModel.isIdeaShowing, "one line of the two would fit")
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        card.roomHeight = 60 + 21 + 120 + 146
+        #expect(viewModel.isIdeaShowing)
+        #expect(card.maxHeight(isOnSide: true) == 146)
+        #expect(card.maxHeight(isOnSide: false) == 146, "also where that is more than its share of the room")
+        #expect(!card.hasRoomForMoods(isOnSide: true), "the two lines come before the moods")
+    }
+    
+    @Test("An idea of one line shows beside a quiet line where that line fits")
+    func oneLineBesideNote() async throws {
+        let (viewModel, card) = try await cardWithRoom(for: 100)
+        card.leastHeightBesideNote = 83
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 120
+        card.roomHeight = 60 + 21 + 120 + 83
+        #expect(viewModel.isIdeaShowing)
+        #expect(card.maxHeight(isOnSide: true) == 83)
+    }
+    
+    @Test("The card comes when the quiet line goes, by itself or for a tap on the mascot", arguments: [true, false])
+    func cardAfterNote(isTap: Bool) async throws {
+        let (viewModel, card) = try await cardWithRoom(for: 100)
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 1
+        #expect(!viewModel.isIdeaShowing, "99 are left for the card")
+        
+        if isTap {
+            viewModel.fieldMascotTapped()
+        } else {
+            card.clearNote()
+        }
+        #expect(card.note == nil)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isMascotMenuPresented)
+        #expect(card.maxHeight(isOnSide: true) == 100, "one line is enough again")
+    }
+    
+    @Test("On the smallest iPhone with the largest text a short idea is whole beside the line about credits, and a longer one shows two lines or nothing",
+          arguments: [("deal", 1), ("six minutes. someone warn the neighbours", 2)] as [(String, Int)])
+    func realCardBesideNote(idea: String, lines: Int) async throws {
+        MoodURLProtocol.server.replies = [#"{"index":0,"id":"r1:0","format":"text","text":"\#(idea)","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#]
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        // Higher than the phone, so that all of it is there whatever the room is said to be.
+        let window = try window(of: viewModel, card, size: .init(width: 375, height: 1200), textSize: .accessibilityExtraExtraExtraLarge)
+        defer { window.isHidden = true }
+        try await waitUntil { card.leastHeightBesideNote != nil && card.leastHeight > 48 }
+        #expect(card.note == nil, "it is measured before a line comes")
+        
+        let least = try #require(card.leastHeightBesideNote)
+        let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let line = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).witlyTextLine
+        // 10 above the text and 10 below it.
+        let expected = CGFloat(lines) * line + 20
+        #expect(abs(least - expected) < 4)
+        
+        card.fieldHeight = 60
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        try await waitUntil { card.rowHeights[.note, default: 0] > 0 }
+        try await Task.sleep(for: .seconds(0.5))
+        let noteHeight = try #require(card.rowHeights[.note])
+        let room = 60 + noteHeight + WitlyIdeaCard.spaceAbove + WitlyIdeaCard.spaceBelow + least
+        card.roomHeight = room - 1
+        #expect(!viewModel.isIdeaShowing)
+        
+        card.roomHeight = room + 0.1
+        #expect(viewModel.isIdeaShowing)
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(viewModel.isIdeaShowing)
+        let scroller = scroller(in: window)
+        // Only what scrolls has the fade.
+        #expect((scroller != nil) == (lines > 1))
+        if let scroller {
+            let height = 2 * line
+            #expect(abs(scroller.bounds.height - height) < 4)
+        }
+    }
+    
+    /// On an iPhone on its side, where the card gets all the room there is. One line of the idea makes a card of 83, and two one of 146.
+    private func cardWithRoom(for height: CGFloat) async throws -> (WitlyRoomSuggestionsViewModel, WitlyIdeaCard) {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        card.leastHeight = 83
+        card.leastHeightBesideNote = 146
+        card.leastNoteHeights = [:]
+        card.roomHeight = 60 + 21 + height
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        return (viewModel, card)
+    }
+    
+    /// The line about credits fits here, so only the card can scroll.
+    private func scroller(in view: UIView) -> UIScrollView? {
+        if let scroller = view as? UIScrollView, scroller.bounds.height > 0 {
+            return scroller
+        }
+        return view.subviews.lazy.compactMap { scroller(in: $0) }.first
     }
 }
 
