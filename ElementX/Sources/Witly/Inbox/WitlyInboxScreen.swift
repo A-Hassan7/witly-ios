@@ -303,10 +303,8 @@ struct WitlyInboxScreen: View {
         case .rooms:
             ForEach(rows) { WitlyInboxListRow(room: $0, context: context) }
             if isSearching {
-                if rows.isEmpty, news == .unknown {
-                    // Not all chats are there yet, so it can't be said that none has this name.
-                    WitlyInboxPlaceholders()
-                } else if searchAnswer.isNothing(rows, for: context.witlySearch) {
+                // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.
+                if searchAnswer.isNothing(rows, for: context.witlySearch) {
                     WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
                 }
             } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {

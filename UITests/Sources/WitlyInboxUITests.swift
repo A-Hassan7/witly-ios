@@ -50,6 +50,17 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(isThere)
     }
     
+    /// On this screen the app never learns that all chats are there.
+    func testASearchEndsWhileChatsAreStillComing() {
+        let app = launch("inbox_unread_loading", hasBar: false, hasLargeText: false)
+        let field = app.textFields["witly-inbox-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText("karoke")
+        XCTAssertTrue(app.staticTexts["No “karoke”"].waitForExistence(timeout: 10))
+        attach(app, "Search-Nothing-Yet")
+    }
+    
     /// It stands at the top, where the chats go behind it.
     func testNoSignalStaysInViewWhileScrolling() {
         for hasLargeText in [false, true] {

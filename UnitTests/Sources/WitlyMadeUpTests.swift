@@ -152,7 +152,7 @@ struct WitlyMadeUpTests {
         }
     }
     
-    /// Else a search without a match looks as if it loads forever.
+    /// Else Unread without a chat looks as if it loads forever.
     @Test
     func theAppKnowsThatAllChatsAreThere() async throws {
         let clientProxy = WitlyMadeUp.clientProxy
