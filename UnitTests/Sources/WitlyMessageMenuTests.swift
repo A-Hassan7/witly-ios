@@ -313,6 +313,35 @@ struct WitlyMessageMenuTests {
         #expect(fades ? difference > 100 : difference < 5)
     }
     
+    @Test("Nothing gets under the grabber, and the list fades below it only while it is scrolled, also with the fade at its end", arguments: [false, true])
+    func fadesBelowGrabber(isScrolled: Bool) async throws {
+        let list = ScrollView {
+            Color.black.frame(height: 600)
+        }
+        .defaultScrollAnchor(isScrolled ? .bottom : .top)
+        .witlyFadesWhereCut(height: 44)
+        .witlyScrollsBelowGrabber(on: .white)
+        .background(.white)
+        let controller = UIHostingController(rootView: list)
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.overrideUserInterfaceStyle = .light
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        
+        try await waitUntil { contrast(in: window, rows: 0..<window.bounds.height) > 200 }
+        // A fade that comes, or doesn't go, is there by then.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let top = controller.view.safeAreaInsets.top
+        let start = top + WitlyGrabberStrip.height
+        #expect(contrast(in: window, rows: top..<(start - 1)) < 5)
+        let difference = contrast(in: window, rows: (start + 1)..<(start + 30))
+        #expect(isScrolled ? difference > 100 : difference < 5)
+    }
+    
     // MARK: - What an action does
     
     @Test("The menu sends what Element's own menu sends",
