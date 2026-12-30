@@ -15,13 +15,16 @@ struct WitlyYouPagesTests {
     
     @Test
     func fourEqualRulesAreOne() async {
-        let rules = WitlyNotificationRules(clientProxy: Server(.mentionsAndKeywordsOnly).clientProxy)
+        let server = Server(.mentionsAndKeywordsOnly)
+        let rules = WitlyNotificationRules(clientProxy: server.clientProxy)
         #expect(rules.usual == .loading)
         #expect(rules.chosen == nil)
         
         await rules.load()
         #expect(rules.usual == .same(.mentionsAndKeywordsOnly))
         #expect(rules.chosen == .mentionsAndKeywordsOnly)
+        // It also has to live until here, as the closures don't hold it.
+        #expect(server.changes == 0)
     }
     
     /// Groups and pairs could be set apart in Element and in Witly until now, encrypted and other chats by older apps.
