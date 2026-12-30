@@ -232,8 +232,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         let draftText = customIntent ?? composerDraftTextProvider?()
         WitlyLog.info("suggestions: generating for room \(roomID) (context: \(context.count) messages)")
         generationTask = Task { [weak self] in
-            // First, so that the first round of a chat already follows what the user set for it.
-            await self?.styleControlsStore.load()
+            // First, so that the first round of a chat already follows what the user set for it. This is on the device, so
+            // it takes no time, and a round doesn't depend on it.
+            await self?.styleControlsStore.load(within: .seconds(1))
             guard let self, !Task.isCancelled else { return }
             do {
                 let round = try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo,

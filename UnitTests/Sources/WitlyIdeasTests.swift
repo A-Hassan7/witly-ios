@@ -255,7 +255,7 @@ struct WitlyIdeasTests {
                                              timelineController: TimelineControllerMock(.init()),
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
-                                             styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                                             styleControlsStore: WitlyStyleControlsStore(),
                                              now: { clock.now })
     }
 }

@@ -81,6 +81,21 @@ final class WitlyStyleControlsStore: ObservableObject {
         }
     }
     
+    /// The same for something that must not be held up: after this long it goes on with what was read before.
+    func load(within limit: Duration) async {
+        let (ended, end) = AsyncStream<Void>.makeStream()
+        Task {
+            await load()
+            end.finish()
+        }
+        let timer = Task {
+            try? await Task.sleep(for: limit)
+            end.finish()
+        }
+        for await _ in ended { }
+        timer.cancel()
+    }
+    
     // MARK: - Switches
     
     /// Asks the server which switches there are. Without an answer the last ones stay.

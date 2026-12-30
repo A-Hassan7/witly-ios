@@ -153,6 +153,23 @@ struct WitlyInChatTests {
         #expect(sent == (sendsOnlySwitches ? ["flirt": "on"] : ["flirt": "on", "boldness": "high"]))
     }
     
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func aRoundDoesNotDependOnWhatIsSaved(neverAnswers: Bool) async throws {
+        account.canRead = false
+        account.neverAnswers = neverAnswers
+        InChatURLProtocol.requested.withLock { $0 = nil }
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: priya, timelineController: TimelineControllerMock(.init()), apiClient: makeAPIClient(),
+                                                      styleControlsStore: makeStore(), sendsOnlySwitches: true)
+        
+        viewModel.generate(isAutomatic: true)
+        while InChatURLProtocol.requested.withLock({ $0 }) == nil {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        
+        // The server then uses its defaults, and that of Flirting is off.
+        #expect(InChatURLProtocol.requested.withLock { $0 } == [:])
+    }
+    
     // MARK: - ⋯ and the switch
     
     @Test
@@ -174,7 +191,7 @@ struct WitlyInChatTests {
     
     private func makeStore() -> WitlyStyleControlsStore {
         let clientProxy = ClientProxyMock(.init())
-        clientProxy.witlyAccountDataEventEventTypeClosure = { [account] _ in account.read() }
+        clientProxy.witlyAccountDataEventEventTypeClosure = { [account] _ in await account.read() }
         clientProxy.setWitlyAccountDataEventEventTypeContentClosure = { [account] _, content in account.write(content) }
         return WitlyStyleControlsStore(clientProxy: clientProxy)
     }
@@ -197,12 +214,16 @@ struct WitlyInChatTests {
 private final class Account {
     var saved: String?
     var canRead = true
+    var neverAnswers = false
     var canWrite = true
     var syncsAtOnce = true
     var written: [[String: Any]] = []
     
-    func read() -> Result<String?, ClientProxyError> {
-        canRead ? .success(saved) : .failure(.sdkError(CancellationError()))
+    func read() async -> Result<String?, ClientProxyError> {
+        while neverAnswers {
+            try? await Task.sleep(for: .seconds(3600))
+        }
+        return canRead ? .success(saved) : .failure(.sdkError(CancellationError()))
     }
     
     func write(_ content: String) -> Result<Void, ClientProxyError> {

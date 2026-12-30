@@ -163,7 +163,7 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
   - It is read again before every use. That doesn't go to the server, and it is how another device's change arrives, as `Client.observeAccountDataEvent` doesn't know `witly.*` events.
   - Reading returns the old content until the next sync, so what was there before a save counts as outdated.
   - Saves go one after the other, each on what is saved by then. If reading fails, nothing is written: that would delete the settings of every other chat.
-- **What goes with a request:** the room's values over the global ones, as `style_controls: {control_id: option_id}` on `POST /suggestions`, never prompt text. `generate` reads them first, so the first replies of a chat follow them too. With `WITLY_IN_CHAT` only the room's own `on` and `off` go (§13.1).
+- **What goes with a request:** the room's values over the global ones, as `style_controls: {control_id: option_id}` on `POST /suggestions`, never prompt text. `generate` reads them first, so the first replies of a chat follow them too. It waits a second at most: if reading fails or hangs, the replies are asked for with what was read before, or with the server's defaults. With `WITLY_IN_CHAT` only the room's own `on` and `off` go (§13.1).
 
 ### 7.6 Ask Witly (`Ask/`)
 
