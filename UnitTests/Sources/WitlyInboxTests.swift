@@ -4,6 +4,9 @@
 //
 
 @testable import ElementX
+import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 struct WitlyInboxTests {
@@ -52,6 +55,24 @@ struct WitlyInboxTests {
         let settings = AppSettings.volatile()
         #expect(settings.fuzzyRoomListSearchEnabled)
         #expect(!settings.globalSearchEnabled, "It would add a Search tab")
+    }
+    
+    /// It would ask the user's homeserver for more, and nobody has measured how much.
+    @Test
+    func olderMessagesAreNotLoadedByThemselves() async throws {
+        let builder = ClientBuilderSDKMock(.init())
+        let builderFactory = ClientBuilderFactoryMock()
+        builderFactory.makeBuilderReturnValue = builder
+        let factory = ClientFactory(clientBuilderFactory: builderFactory)
+        
+        _ = try await factory.makeAuthenticationClient(serverNameOrBaseURL: "https://one.example.com", sessionDirectories: .init(), passphrase: Data("test".utf8),
+                                                       clientSessionDelegate: KeychainControllerMock(), appSettings: .volatile(), appHooks: AppHooks())
+        let session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@one:one.example.com", deviceId: "FIRST",
+                              homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
+        let token = RestorationToken(session: session, sessionDirectories: .init(), passphrase: Data("test".utf8), pusherNotificationClientIdentifier: nil)
+        _ = try await factory.makeAppClient(credentials: .init(userID: session.userId, restorationToken: token),
+                                            clientSessionDelegate: KeychainControllerMock(), appSettings: .volatile(), appHooks: AppHooks())
+        #expect(builder.enableAutomaticBackPaginationEnableAutomaticBackPaginationReceivedInvocations == [false, false])
     }
     
     @Test

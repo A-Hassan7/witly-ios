@@ -31,7 +31,7 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                                       sessionDelegate: clientSessionDelegate,
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
-            .enableAutomaticBackPagination(enableAutomaticBackPagination: true)
+            .enableAutomaticBackPagination(enableAutomaticBackPagination: false) // WITLY SEAM (older messages)
             .sqliteStore(config: .init(dataPath: sessionDirectories.dataPath, cachePath: sessionDirectories.cachePath)
                 .highEntropyPassphrase(passphrase: passphrase, base64Variant: .padded))
             .withSearchIndexStore(path: sessionDirectories.dataPath,
@@ -69,7 +69,7 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                                       sessionDelegate: clientSessionDelegate,
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
-            .enableAutomaticBackPagination(enableAutomaticBackPagination: true)
+            .enableAutomaticBackPagination(enableAutomaticBackPagination: false) // WITLY SEAM (older messages)
             .sqliteStore(config: .init(dataPath: credentials.restorationToken.sessionDirectories.dataPath,
                                        cachePath: credentials.restorationToken.sessionDirectories.cachePath)
                     .highEntropyPassphrase(passphrase: credentials.restorationToken.passphrase, base64Variant: .padded))
