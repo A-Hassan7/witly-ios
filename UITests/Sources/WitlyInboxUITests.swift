@@ -6,7 +6,7 @@
 import XCTest
 
 /// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, a search without
-/// a match, "No signal", and swiping and holding a chat.
+/// a match, "No signal", what waits beside the title, and swiping and holding a chat.
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
     func testShowAllChatsCanBeReachedAboveTheBar() {
@@ -121,6 +121,126 @@ final class WitlyInboxUITests: XCTestCase {
         for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "Side"), (.portrait, "Upright"), (.landscapeLeft, "Side-Again"), (.portrait, "Upright-Again")] {
             XCUIDevice.shared.orientation = orientation
             checkSaysOffline(app, "Offline-\(name)")
+        }
+    }
+    
+    // MARK: - Requests
+    
+    /// It opens a page, so a tap doesn't choose it.
+    func testRequestsIsTheLastPillAndNoFilter() {
+        for hasLargeText in [false, true] {
+            let app = launch("inbox_requests_pill", hasBar: false, hasLargeText: hasLargeText)
+            let pill = app.buttons["witly-inbox-requests"].firstMatch
+            XCTAssertTrue(pill.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Requests-Pill\(hasLargeText ? "-Large" : "")")
+            XCTAssertEqual(pill.label, "Requests")
+            XCTAssertLessThanOrEqual(pill.frame.maxX, app.frame.maxX)
+            XCTAssertGreaterThanOrEqual(pill.frame.height, 44)
+            pill.tap()
+            XCTAssertFalse(pill.isSelected)
+            // Nothing waits.
+            XCTAssertFalse(app.buttons["witly-inbox-requests_waiting"].exists)
+        }
+    }
+    
+    func testBothWaysOpenThePage() {
+        let app = launch("app_requests", hasBar: true, hasLargeText: false)
+        let page = app.navigationBars.staticTexts["Requests"].firstMatch
+        for identifier in ["witly-inbox-requests_waiting", "witly-inbox-requests"] {
+            let button = app.buttons[identifier].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            if !button.isHittable {
+                app.buttons["witly-inbox-apps"].firstMatch.swipeLeft()
+            }
+            button.tap()
+            XCTAssertTrue(page.waitForExistence(timeout: 5), identifier)
+            attach(app, "Requests-Page")
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(page.waitForNonExistence(timeout: 5))
+        }
+    }
+    
+    /// There is no row of filters, so it is the only way to them.
+    func testWhatWaitsShowsOnAPageWithoutChatsToo() {
+        let app = launch("inbox_empty_requests", hasBar: false, hasLargeText: false)
+        let waiting = app.buttons["witly-inbox-requests_waiting"].firstMatch
+        XCTAssertTrue(waiting.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["WhatsApp stopped"].firstMatch.waitForExistence(timeout: 10))
+        attach(app, "Requests-Without-Chats")
+        XCTAssertTrue(waiting.isHittable)
+        XCTAssertFalse(app.buttons["witly-inbox-requests"].exists)
+    }
+    
+    func testWhatWaitsStandsBesideTheTitleAndMovesNothing() {
+        let app = launch("inbox_requests_come", hasBar: false, hasLargeText: false, later: 12)
+        let (title, filter, waiting) = (app.staticTexts["Chats"].firstMatch, app.buttons["Unread"].firstMatch, app.buttons["witly-inbox-requests_waiting"].firstMatch)
+        XCTAssertTrue(filter.waitForExistence(timeout: 10))
+        XCTAssertFalse(waiting.exists, "They came too early for this test. Give them more time.")
+        let before = (title.frame, filter.frame)
+        
+        XCTAssertTrue(waiting.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Requests-Beside")
+        XCTAssertEqual(waiting.label, "2 requests, from Ines and Theo")
+        XCTAssertEqual(title.frame, before.0)
+        XCTAssertEqual(filter.frame, before.1)
+        XCTAssertEqual(waiting.frame.minX, title.frame.maxX + 10, accuracy: 1)
+        XCTAssertEqual(waiting.frame.midY, title.frame.midY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(waiting.frame.height, 44)
+    }
+    
+    /// At the top of the list.
+    func testWithLargeTextTheListMovesDownForTheLineAndUpAgain() {
+        for (screen, comes) in [("inbox_requests_come", true), ("inbox_requests_go", false)] {
+            let app = launch(screen, hasBar: false, later: 15)
+            let (filter, waiting) = (app.buttons["Unread"].firstMatch, app.buttons["witly-inbox-requests_waiting"].firstMatch)
+            XCTAssertTrue(filter.waitForExistence(timeout: 12))
+            if !comes {
+                XCTAssertTrue(waiting.waitForExistence(timeout: 5))
+            }
+            XCTAssertEqual(waiting.exists, !comes, "Too late for this test. Give it more time.")
+            Thread.sleep(forTimeInterval: 1)
+            let before = filter.frame.minY
+            
+            XCTAssertTrue(comes ? waiting.waitForExistence(timeout: 25) : waiting.waitForNonExistence(timeout: 25))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "\(screen)-Top-Large")
+            let moved = filter.frame.minY - before
+            XCTAssertGreaterThanOrEqual(comes ? moved : -moved, 44)
+        }
+    }
+    
+    /// Scrolled down, the chats stay under the finger that is about to tap one.
+    func testWithLargeTextTheChatsInViewStayWhenTheLineComesAndGoes() {
+        for (screen, comes) in [("inbox_requests_come", true), ("inbox_requests_go", false)] {
+            let later: TimeInterval = 25
+            let start = Date.now
+            let app = launch(screen, hasBar: false, later: later)
+            let launched = Date.now
+            XCTAssertTrue(app.buttons["Unread"].firstMatch.waitForExistence(timeout: 12))
+            app.swipeUp()
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 2)
+            let screenFrame = app.frame
+            guard let label = app.buttons.allElementsBoundByIndex.first(where: {
+                $0.frame.height > 60 && $0.frame.minY > screenFrame.height * 0.2 && $0.frame.maxY < screenFrame.height
+            })?.label else { return XCTFail("No chat in view") }
+            let chat = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+            let before = chat.frame
+            attach(app, "\(screen)-Scrolled-Before")
+            XCTAssertLessThan(Date.now.timeIntervalSince(start), later, "Too late for this test. Give it more time.")
+            
+            Thread.sleep(forTimeInterval: max(0, later + 3 - Date.now.timeIntervalSince(launched)))
+            attach(app, "\(screen)-Scrolled-After")
+            XCTAssertEqual(chat.frame.minY, before.minY, accuracy: 1)
+            
+            for _ in 0..<4 {
+                app.swipeDown()
+            }
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "\(screen)-Scrolled-Back")
+            XCTAssertEqual(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists, comes)
         }
     }
     
@@ -321,11 +441,14 @@ final class WitlyInboxUITests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: element.coordinate(withNormalizedOffset: .init(dx: to, dy: 0.5)))
     }
     
-    private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true) -> XCUIApplication {
+    private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true, later: TimeInterval? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_INBOX": "1", "WITLY_BAR": hasBar ? "1" : "0"]
+        if let later {
+            app.launchEnvironment["WITLY_LATER"] = "\(later)"
+        }
         if hasLargeText {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }

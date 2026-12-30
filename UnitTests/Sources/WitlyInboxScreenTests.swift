@@ -194,6 +194,8 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxChip.toShow(.init(filters: [.unreads, .favourites]), after: .init(filters: [.unreads])) == .filter(.favourites))
         #expect(WitlyInboxChip.toShow(.init(filters: [.rooms], app: .slack), after: .init(filters: [.rooms])) == .apps)
         #expect(WitlyInboxChip.toShow(.init(app: .slack), after: .init(filters: [.rooms], app: .slack)) == .apps)
+        // Requests is no filter.
+        #expect(!WitlyInboxChip.chosen(.init(filters: [.unreads, .rooms, .favourites], app: .slack)).contains(.requests))
     }
     
     // MARK: - Apps

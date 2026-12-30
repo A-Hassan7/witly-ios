@@ -788,12 +788,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyRequestsReview: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_review") }
     /// Requests
     internal static var screenWitlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title") }
-    /// Requests · %1$d
-    internal static func screenWitlyRequestsTitleCount(_ p1: Int) -> String {
-      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title_count", p1)
-    }
     /// Couldn’t check for requests
     internal static var screenWitlyRequestsUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_unknown_title") }
+    /// Plural format key: "%#@COUNT@"
+    internal static func screenWitlyRequestsWaiting(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_waiting", p1)
+    }
+    /// %1$@, from %2$@
+    internal static func screenWitlyRequestsWaitingFrom(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_waiting_from", String(describing: p1), String(describing: p2))
+    }
     /// This takes a few minutes. You can carry on while it finishes.
     internal static var screenWitlySyncingConnectedMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_syncing_connected_message") }
     /// This takes a few minutes

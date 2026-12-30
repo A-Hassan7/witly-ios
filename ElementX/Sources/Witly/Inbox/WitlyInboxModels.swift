@@ -26,6 +26,8 @@ enum WitlyInboxChip: Hashable {
     case all
     case filter(RoomListFilter)
     case apps
+    /// Not a filter, so never on: it opens a page.
+    case requests
     
     /// Those that are on, from left to right.
     static func chosen(_ selection: WitlyInboxSelection) -> [WitlyInboxChip] {
@@ -33,7 +35,7 @@ enum WitlyInboxChip: Hashable {
         let row: [WitlyInboxChip] = [.filter(.unreads), .filter(.rooms), .apps, .filter(.favourites)]
         return row.filter { chip in
             switch chip {
-            case .all: false
+            case .all, .requests: false
             case .filter(let filter): selection.filters.contains(filter)
             case .apps: selection.app != nil
             }

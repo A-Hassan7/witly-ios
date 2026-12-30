@@ -259,7 +259,7 @@ private struct WitlyAppsNotice: View {
     }
 }
 
-/// At the top of Chats while the iPhone has no connection, in place of Requests. It stays there when the list scrolls.
+/// At the top of Chats while the iPhone has no connection. It stays there when the list scrolls.
 struct WitlyNoSignalLabel: View {
     @Environment(\.witlyAccent) private var accent
     

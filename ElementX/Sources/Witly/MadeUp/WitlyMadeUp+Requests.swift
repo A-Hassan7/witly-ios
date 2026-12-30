@@ -17,9 +17,18 @@ extension WitlyMadeUp {
          invitation(to: "Park run", from: nina)]
     }
     
+    /// Somebody whom Witly knows only by a number, and somebody without a name.
+    static var waitingWithoutNames: [RoomSummary] {
+        [invitation(to: "+44 7700 900123", from: .init(name: "+44 7700 900123"), isDirect: true),
+         invitation(to: "Empty room", from: .init(name: ""), isDirect: true)]
+    }
+    
     /// The app's own, with a bridge that takes the two for requests, or without an answer.
-    static func requests(in chats: [RoomSummary], isAnswered: Bool = true) -> WitlyRequests {
-        WitlyRequests(chats: CurrentValueSubject(chats)) { ids in
+    /// - Parameter later: all chats after some time, to see how requests come and go. `WITLY_LATER` says after how many seconds.
+    static func requests(in chats: [RoomSummary], later: [RoomSummary]? = nil, isAnswered: Bool = true) -> WitlyRequests {
+        let delay = ProcessInfo.witlySetting("WITLY_LATER").flatMap(Double.init) ?? 6
+        let changes = Just(chats).append(Just(later).compactMap(\.self).delay(for: .seconds(delay), scheduler: DispatchQueue.main))
+        return WitlyRequests(chats: changes) { ids in
             !isAnswered ? [:] : Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote(isRequest: $0.hasPrefix("!request-"))) })
         }
     }
