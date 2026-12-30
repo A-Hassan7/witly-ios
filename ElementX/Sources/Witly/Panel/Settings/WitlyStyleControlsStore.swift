@@ -5,63 +5,109 @@
 
 import Foundation
 
-/// Persists the user's response-style control selections (Boldness/Flirt/Bluntness/Dryness) to
-/// Matrix account data, so they survive reopening a conversation and sync across devices via the
-/// user's own homeserver — mirroring the web client's `witStore.ts` `witly.room_settings` pattern
-/// (global default + optional per-room override, one combined event rather than per-room account
-/// data, see `PATCHES.md`).
+/// How Witly's replies sound: what the user set for all chats, and for single ones. Kept in Matrix account data, so it follows
+/// them to their other devices and goes with the account.
 ///
 /// Content shape (`witly.style_controls` global account data event):
 /// ```json
-/// { "global": { "boldness": "high" }, "rooms": { "!roomid:server": { "boldness": "low" } } }
+/// { "global": { "boldness": "high" }, "rooms": { "!roomid:server": { "flirt": "on" } } }
 /// ```
 ///
-/// A room with no entry in `rooms` inherits `global` entirely — "Me + Wittier by default, tuned for
-/// this person when the user wants it."
+/// The redesign has switches only, such as Flirting. They belong to one chat, so there `global` doesn't count. In the panel of
+/// today a room with no entry in `rooms` inherits `global`.
 @MainActor
 final class WitlyStyleControlsStore: ObservableObject {
     static let accountDataEventType = "witly.style_controls"
+    static let flirtID = "flirt"
     
-    private struct Content: Codable {
-        var global: [String: String]
-        var rooms: [String: [String: String]]
+    private struct Content: Codable, Equatable {
+        var global: [String: String] = [:]
+        var rooms: [String: [String: String]] = [:]
+        
+        init() { }
+        
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            global = try container.decodeIfPresent([String: String].self, forKey: .global) ?? [:]
+            rooms = try container.decodeIfPresent([String: [String: String]].self, forKey: .rooms) ?? [:]
+        }
     }
     
-    private let clientProxy: ClientProxyProtocol
-    @Published private(set) var global: [String: String] = [:]
-    @Published private(set) var rooms: [String: [String: String]] = [:]
-    private var isLoaded = false
+    /// Nil keeps it in memory only.
+    private let clientProxy: ClientProxyProtocol?
+    /// What shows, with the changes that are still being saved.
+    @Published private var content = Content()
+    /// The switches that the server listed last, in its order. Kept while the app runs, so a page has them right away.
+    @Published private(set) var switches: [WitlyStyleControl] = []
     
-    init(clientProxy: ClientProxyProtocol) {
+    /// What was read or saved last.
+    private var saved = Content()
+    /// What was there before something was saved here. Account data still returns these until the next sync.
+    private var outdated: [Content] = []
+    private var lastSave: Task<Bool, Never>?
+    private var savesUnderWay = 0
+    
+    var global: [String: String] {
+        content.global
+    }
+    
+    var rooms: [String: [String: String]] {
+        content.rooms
+    }
+    
+    init(clientProxy: ClientProxyProtocol? = nil) {
         self.clientProxy = clientProxy
     }
     
-    /// Reads the current account data once. Safe to call repeatedly — only the first call actually
-    /// hits the client; later calls are a no-op so opening the panel multiple times doesn't re-fetch.
-    func loadIfNeeded() async {
-        guard !isLoaded else { return }
-        isLoaded = true
-        
+    /// Reads what is saved, also what another device changed. This doesn't go to the server, so do it before every use.
+    /// False when it couldn't be read, which keeps what was read before.
+    @discardableResult
+    func load() async -> Bool {
+        guard let clientProxy else { return true }
         switch await clientProxy.witlyAccountDataEvent(eventType: Self.accountDataEventType) {
         case .success(let json):
-            guard let json, let data = json.data(using: .utf8),
-                  let content = try? JSONDecoder().decode(Content.self, from: data)
-            else { return }
-            global = content.global
-            rooms = content.rooms
+            let read = json.flatMap { try? JSONDecoder().decode(Content.self, from: Data($0.utf8)) } ?? .init()
+            if read == saved {
+                outdated = []
+            } else if !outdated.contains(read) {
+                outdated = []
+                saved = read
+                showSaved()
+            }
+            return true
         case .failure(let error):
             WitlyLog.warning("style controls: failed reading account data: \(error)")
+            return false
         }
     }
+    
+    // MARK: - Switches
+    
+    /// Asks the server which switches there are. Without an answer the last ones stay.
+    func loadSwitches(from apiClient: AGChatAPIClient) async {
+        do {
+            let controls = try await apiClient.getCatalog().replies?.styleControls ?? []
+            switches = controls.filter(\.isSwitch)
+        } catch {
+            WitlyLog.warning("style controls: failed loading the switches: \(type(of: error))")
+        }
+    }
+    
+    func isOn(_ control: WitlyStyleControl, inRoom roomID: String) -> Bool {
+        control.value(saved: rooms[roomID]?[control.id]) == "on"
+    }
+    
+    /// What to send for a chat when there are only switches. The server uses its default for one that isn't set.
+    func switchValues(inRoom roomID: String) -> [String: String] {
+        (rooms[roomID] ?? [:]).filter { ["on", "off"].contains($0.value) }
+    }
+    
+    // MARK: - The panel of today
     
     /// The effective selections for `roomID`: the per-room override merged on top of the global
     /// default (a room with no override inherits the global value for every control).
     func effectiveValues(forRoom roomID: String) -> [String: String] {
-        var values = global
-        if let override = rooms[roomID] {
-            values.merge(override) { _, roomValue in roomValue }
-        }
-        return values
+        global.merging(rooms[roomID] ?? [:]) { _, roomValue in roomValue }
     }
     
     func hasOverride(forRoom roomID: String) -> Bool {
@@ -73,63 +119,69 @@ final class WitlyStyleControlsStore: ObservableObject {
     /// control. A no-op if the room already has an override.
     func enableOverride(forRoom roomID: String) async {
         guard rooms[roomID] == nil else { return }
-        rooms[roomID] = [:]
-        let succeeded = await persist()
-        if !succeeded {
-            rooms[roomID] = nil
-        }
+        await save { $0.rooms[roomID] = $0.rooms[roomID] ?? [:] }
     }
     
     /// Sets one control's global default value.
     func setGlobal(controlID: String, optionID: String) async {
-        let previous = global[controlID]
-        global[controlID] = optionID
-        let succeeded = await persist()
-        if !succeeded {
-            global[controlID] = previous
-        }
-    }
-    
-    /// Sets one control's value for `roomID` only, without touching the global default or other rooms.
-    func setRoomOverride(roomID: String, controlID: String, optionID: String) async {
-        let previous = rooms[roomID]?[controlID]
-        var override = rooms[roomID] ?? [:]
-        override[controlID] = optionID
-        rooms[roomID] = override
-        let succeeded = await persist()
-        if !succeeded {
-            rooms[roomID]?[controlID] = previous
-        }
+        await save { $0.global[controlID] = optionID }
     }
     
     /// Clears every per-room override for `roomID`, so it goes back to inheriting the global default.
     func resetRoom(_ roomID: String) async {
-        guard let previous = rooms[roomID] else { return }
-        rooms[roomID] = nil
-        let succeeded = await persist()
-        if !succeeded {
-            rooms[roomID] = previous
-        }
+        guard rooms[roomID] != nil else { return }
+        await save { $0.rooms[roomID] = nil }
     }
     
-    /// Writes the current `global`/`rooms` state to account data. Returns whether it succeeded, so
-    /// callers can roll their optimistic in-memory update back on failure rather than leaving the
-    /// UI (and any subsequent generation request) reflecting a value that was never actually saved.
+    // MARK: - Saving
+    
+    /// Sets one control's value for `roomID` only, without touching the global default or other rooms.
+    /// False when it couldn't be saved, and then it shows as it was.
     @discardableResult
-    private func persist() async -> Bool {
-        let content = Content(global: global, rooms: rooms)
-        guard let data = try? JSONEncoder().encode(content),
-              let json = String(data: data, encoding: .utf8)
-        else {
-            WitlyLog.warning("style controls: failed encoding account data")
-            return false
+    func setRoomOverride(roomID: String, controlID: String, optionID: String) async -> Bool {
+        await save { $0.rooms[roomID, default: [:]][controlID] = optionID }
+    }
+    
+    /// Shows a change at once and saves it, one after the other so that the last one wins.
+    @discardableResult
+    private func save(_ change: @escaping (inout Content) -> Void) async -> Bool {
+        change(&content)
+        savesUnderWay += 1
+        let earlier = lastSave
+        let task = Task {
+            _ = await earlier?.value
+            let isSaved = await write(change)
+            savesUnderWay -= 1
+            showSaved()
+            return isSaved
         }
-        switch await clientProxy.setWitlyAccountDataEvent(eventType: Self.accountDataEventType, content: json) {
-        case .success:
-            return true
-        case .failure(let error):
-            WitlyLog.warning("style controls: failed writing account data: \(error)")
-            return false
+        lastSave = task
+        return await task.value
+    }
+    
+    private func write(_ change: (inout Content) -> Void) async -> Bool {
+        // One event holds every chat, so what couldn't be read must not be replaced.
+        guard await load() else { return false }
+        var new = saved
+        change(&new)
+        guard new != saved else { return true }
+        
+        if let clientProxy {
+            guard let data = try? JSONEncoder().encode(new) else { return false }
+            let result = await clientProxy.setWitlyAccountDataEvent(eventType: Self.accountDataEventType, content: String(decoding: data, as: UTF8.self))
+            if case .failure(let error) = result {
+                WitlyLog.warning("style controls: failed writing account data: \(error)")
+                return false
+            }
+            outdated.append(saved)
+        }
+        saved = new
+        return true
+    }
+    
+    private func showSaved() {
+        if savesUnderWay == 0, content != saved {
+            content = saved
         }
     }
 }

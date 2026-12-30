@@ -1,0 +1,56 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+import Observation
+
+extension WitlyRedesign {
+    /// ⋯ in a chat, with the page "Witly in this chat", which replaces the panel's Settings. Then only switches such as Flirting
+    /// go with a request, as nothing else can be set any more. A debug build can be started with `WITLY_IN_CHAT=1`.
+    static let showsWitlyInChat = isOn("WITLY_IN_CHAT")
+}
+
+/// "Witly in this chat": whether it is on, the switches that the server lists, and the ways to what belongs to the chat.
+@Observable
+final class WitlyInChatModel {
+    let roomID: String
+    /// Empty when the chat has none.
+    let chatName: String
+    let chatSwitch: WitlyChatSwitch
+    /// Whether What Witly knows has something new. It doesn't say what.
+    private(set) var hasNews = false
+    /// A switch couldn't be saved and is back where it was.
+    var saveFailed = false
+    
+    @ObservationIgnored let styleControls: WitlyStyleControlsStore
+    @ObservationIgnored private let assistant: WitlyAssistant
+    @ObservationIgnored private let apiClient: AGChatAPIClient
+    
+    init(roomID: String, assistant: WitlyAssistant, apiClient: AGChatAPIClient) {
+        self.roomID = roomID
+        self.assistant = assistant
+        self.apiClient = apiClient
+        styleControls = assistant.styleControls
+        chatName = assistant.knows.loader.chat(roomID: roomID)?.name ?? ""
+        chatSwitch = .init(roomID: roomID, loader: assistant.knows.loader)
+    }
+    
+    /// Every time the page appears, so that the dot goes once the user has looked.
+    func load() async {
+        async let news = assistant.knows.hasNews(in: roomID)
+        async let switches: Void = styleControls.loadSwitches(from: apiClient)
+        async let values = styleControls.load()
+        _ = await (switches, values)
+        hasNews = await news
+    }
+    
+    func set(_ control: WitlyStyleControl, isOn: Bool) async {
+        saveFailed = await !styleControls.setRoomOverride(roomID: roomID, controlID: control.id, optionID: isOn ? "on" : "off")
+    }
+    
+    func ask() {
+        assistant.actions.send(.showConversation(.room(id: roomID)))
+    }
+}

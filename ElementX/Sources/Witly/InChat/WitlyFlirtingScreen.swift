@@ -1,0 +1,59 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// "Flirting" under You: every chat, to choose the one to turn it on for. The switch itself is on the chat's own page.
+struct WitlyFlirtingScreen: View {
+    @Environment(\.witlyAccent) private var accent
+    
+    let chats: [WitlyKnowsChat]
+    @ObservedObject var styleControls: WitlyStyleControlsStore
+    let mediaProvider: MediaProviderProtocol?
+    let onChoose: (WitlyKnowsChat) -> Void
+    
+    private var flirting: WitlyStyleControl? {
+        styleControls.switches.first { $0.id == WitlyStyleControlsStore.flirtID }
+    }
+    
+    var body: some View {
+        WitlyInChatPage(title: UntranslatedL10n.screenWitlyChatFlirting) {
+            if !chats.isEmpty {
+                WitlyRowGroup(heading: UntranslatedL10n.screenWitlyChatFlirtingChoose, footer: UntranslatedL10n.screenWitlyChatFlirtingFooter) {
+                    ForEach(chats) { chat in
+                        row(chat)
+                    }
+                }
+                .padding(.top, WitlyTokens.Space.betweenGroups)
+            }
+        }
+        .task { await styleControls.load() }
+    }
+    
+    private func row(_ chat: WitlyKnowsChat) -> some View {
+        Button { onChoose(chat) } label: {
+            HStack(spacing: 20) {
+                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(34), mediaProvider: mediaProvider)
+                    .overlay(alignment: .bottomTrailing) {
+                        WitlyPlatformBadge(platform: chat.platform)
+                            .dynamicTypeSize(.large)
+                            .offset(x: 6, y: 5)
+                    }
+                    .accessibilityHidden(true)
+                WitlyRowText(title: chat.name.isEmpty ? L10n.commonNoRoomName : chat.name, subtitle: chat.platform.displayName)
+                    .foregroundStyle(WitlyTokens.ink)
+                if let flirting, styleControls.isOn(flirting, inRoom: chat.id) {
+                    Text(UntranslatedL10n.screenWitlyChatFlirtingOn)
+                        .font(WitlyTokens.Fonts.preview)
+                        .foregroundStyle(accent.text)
+                }
+                WitlyRowChevron(color: WitlyTokens.muted)
+            }
+            .modifier(WitlyRowFrame())
+        }
+        .buttonStyle(.plain)
+    }
+}

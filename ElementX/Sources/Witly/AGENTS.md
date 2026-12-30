@@ -35,6 +35,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Klipy/` | Popular memes and GIFs (§7.9): `WitlyKlipyClient` (search, trending, "shared", "report"), `WitlyKlipyModels`. |
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
 | `Redesign/` | What the redesign has ready but doesn't show yet (§13): `WitlyRedesign` (the switches), `WitlyBarView` (the bottom bar). |
+| `InChat/` | "Witly in this chat", "Flirting" and ⋯ in a chat (§13.1): `WitlyInChatModel`, `WitlyInChatFlowCoordinator` (the way in), `WitlyInChatScreen`, `WitlyFlirtingScreen`, `WitlyChatMenu`, `WitlyTurnOffDialog`, `WitlyRows` (groups, rows, switch and buttons of these pages). Off so far. |
 | `MadeUp/` | Invented chats, people, ideas and creations, to show a screen without a server (§13). Debug builds only. |
 | `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
@@ -158,8 +159,11 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **Ask Witly** — the chat's own conversation (§7.6).
 - **Wits** — a `WitlyPanelPlaceholderView` shell (icon + "coming soon" copy).
 - **Settings** (`WitlyStyleControlsView`) — renders **response-style controls** (Boldness/Flirt/Bluntness/Dryness) entirely from backend metadata (`GET /ai/catalog`'s active `suggestions/me_wittier` prompt's `style_controls` — id/name/description/default/options only; the prompt-injection text behind each option is never sent to the client, see `backend/app/ai/style_controls.py`). A single "Custom for this chat" toggle switches every control between editing the **global default** and a **per-room override**; turning it off calls `resetRoomStyleOverrides()`, restoring "Me + Wittier by default, tuned for this person when the user wants it."
-- **Persistence** (`WitlyStyleControlsStore`) — one combined Matrix account data event, `witly.style_controls` (`{global: {...}, rooms: {roomId: {...}}}`), mirroring the web client's `witly.room_settings` shape (global default + per-room override in one event, not per-room account data) so it's consistent with the established Witly account-data convention even though this is iOS's first use of it. Reads/writes go through `ClientProxyProtocol`'s new `witlyAccountDataEvent`/`setWitlyAccountDataEvent` (`PATCHES.md` seam #14) — no live cross-device observation yet (`Client.observeAccountDataEvent` only supports well-known Matrix event types, not custom `witly.*` ones), just read-once-per-panel-open + write-on-change.
-- **Generation wiring** — every `suggestions/me_wittier` request (both the automatic carousel and the panel) now includes the room's *effective* style-control selections (`WitlyRoomSuggestionsViewModel`'s `generate(customIntent:)` merges `styleControlsStore.effectiveValues(forRoom:)` into the request) as a top-level `style_controls: {control_id: option_id}` field on `POST /suggestions` — stable identifiers only, never prompt text; the backend resolves them against the loaded prompt's own schema.
+- **Persistence** (`WitlyStyleControlsStore`): one global account data event for all chats, `witly.style_controls` (`{global: {...}, rooms: {roomId: {...}}}`), through `witlyAccountDataEvent`/`setWitlyAccountDataEvent` of `ClientProxyProtocol` (`PATCHES.md` #14). There is one store per session, `WitlyAssistant.styleControls`.
+  - It is read again before every use. That doesn't go to the server, and it is how another device's change arrives, as `Client.observeAccountDataEvent` doesn't know `witly.*` events.
+  - Reading returns the old content until the next sync, so what was there before a save counts as outdated.
+  - Saves go one after the other, each on what is saved by then. If reading fails, nothing is written: that would delete the settings of every other chat.
+- **What goes with a request:** the room's values over the global ones, as `style_controls: {control_id: option_id}` on `POST /suggestions`, never prompt text. `generate` reads them first, so the first replies of a chat follow them too. With `WITLY_IN_CHAT` only the room's own `on` and `off` go (§13.1).
 
 ### 7.6 Ask Witly (`Ask/`)
 
@@ -364,6 +368,8 @@ Sign in with an email and password: Google and Apple sign-in are not set up in t
 | A page | `witly-knows-forget_chat`, `witly-knows-turn_off`, `witly-knows-turn_on` |
 | Off | `witly-panel-witly_switch`, `witly-chat_info-witly_switch`, `witly-chat-off_note`, `witly-turn_on-try_again`, `witly-turn_on-close` |
 | Inbox without chats (`WitlyEmptyInboxA11yIdentifiers`) | `witly-inbox-connect_app`, `witly-inbox-open_connected_apps`, `witly-inbox-connect_another_app`, `witly-inbox-try_again`; `witly-connected_apps-close` on the page it opens |
+| ⋯ in a chat (`WitlyInChatA11yIdentifiers`) | `witly-chat-menu` |
+| Witly in this chat | `witly-in_chat-ideas`, `-ask`, `-knows`, `-why`, `-turn_on`, `-turn_off`, and `witly-in_chat-control-<id>` for a switch, such as `…-flirt` |
 | The check | `witly-off-confirm`, `-keep`, `-try_again`, `-show_all`, and the same with `witly-forget-` |
 
 Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (bridge logins, platforms and platform index, inbox, account management and deletion, scoped logout and deleted-account detection, onboarding diagnostics). They use synthetic transports only: nothing talks to a real Supabase project or bridge, so they prove the app's handling, not live behaviour. View-level coverage uses the Element X pattern: `PreviewProvider` + `TestablePreview` previews are picked up by the Sourcery build phases into `PreviewTests/Sources/GeneratedPreviewTests.swift` and `AccessibilityTests/Sources/GeneratedAccessibilityTests.swift`.
@@ -478,3 +484,15 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 3. Look at every picture before you put it in a pull request. The guide `docs/qa/cloud-pictures.md` there says what it costs and what it can't do, such as a signed-in app, Face ID or a push.
 
 **Tests:** Xcode Cloud runs "Witly Unit Tests" by itself after every push to `redesign`, so don't start it by hand for that branch. Before that, run the tests on your Mac (§11).
+
+### 13.1 Witly in this chat (`InChat/`)
+
+One page per chat, which replaces the Settings tab of the panel, and "Flirting", which lists the chats and leads to it. Seam #74, off until `WitlyRedesign.showsWitlyInChat` is on (`WITLY_IN_CHAT=1`). Then ⋯ in a chat's top bar offers Chat info, Witly in this chat, Photos and files, and Ask about this chat.
+
+- **Open it** with `WitlyInChatFlowCoordinator`: `openChat(roomID:)` or `openFlirting(chats:)`, on any navigation stack. Keep the coordinator while they are open. What Witly knows and "Why these replies?" open through `WitlyKnowsFlowCoordinator`, so behind the lock.
+- **The switches are those that the server lists** (`WitlyStyleControl.isSwitch`), with its names. With none, or from an older server, the page has no group for them and no spinner. The last list stays while the app runs.
+- **A switch belongs to one chat.** Only `on` and `off` in the room's own values count. `global`, and `low`, `medium` or `high` from before, show as the default and aren't sent. They stay saved, for older versions of the app.
+- **A switch that couldn't be saved goes back** and the page says so.
+- **Off and on** are `WitlyChatSwitch` and `WitlyKnowsForgetModel` (§7.8) with a new look, `WitlyTurnOffDialog`. The confirm button works once the server has answered what would go, and sends the code of that answer. While Witly is off, the switches, "Show reply ideas" and "Ask about this chat" are gone.
+- **"Show reply ideas"** goes back to the chat and only asks for replies if there are none, as they cost credits.
+- **Pictures:** `in-chat`, `in-chat-flirting`, `in-chat-off`, `in-chat-no-switches`, `flirting`, `turn-off`, `turn-off-failed`, `chat-menu`, and `chat` with `SIMCTL_CHILD_WITLY_IN_CHAT=1` for ⋯.
