@@ -97,7 +97,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
                                                              knows: parameters.assistant.knows, mediaProvider: parameters.userSession.mediaProvider)
         self.knowsFlowCoordinator = knowsFlowCoordinator
         knowsFlowCoordinator.onRulesSaved = { [userIndicatorController = parameters.userIndicatorController] in
-            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlySettingsSaved, iconName: "checkmark"))
+            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlySettingsSaved, icon: \.check))
         }
         knowsFlowCoordinator.open(.rules)
     }
