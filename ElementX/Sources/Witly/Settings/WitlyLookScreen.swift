@@ -34,7 +34,7 @@ struct WitlyLookScreen: View {
                     context.send(viewAction: .selectAccent(accent))
                 }
                 
-                heading(UntranslatedL10n.screenWitlyLookOnThisIphone)
+                heading(UIDevice.current.isPhone ? UntranslatedL10n.screenWitlyLookOnThisIphone : UntranslatedL10n.screenWitlyLookOnThisIpad)
                 appearances
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
@@ -122,6 +122,8 @@ struct WitlyLookScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if isSelected {
                             CompoundIcon(\.check)
+                                // The row says itself that it is selected.
+                                .accessibilityHidden(true)
                         }
                     }
                     .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
@@ -141,6 +143,7 @@ struct WitlyLookScreen: View {
     private func heading(_ title: String) -> some View {
         Text(title)
             .font(WitlyTokens.Fonts.heading)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2) // Twice the normal size.
             .foregroundStyle(WitlyTokens.muted)
             .accessibilityAddTraits(.isHeader)
             .padding(.horizontal, 12)
@@ -163,7 +166,7 @@ private extension WitlyAccent {
 private extension AppAppearance {
     var lookName: String {
         switch self {
-        case .system: UntranslatedL10n.screenWitlyLookSameAsIphone
+        case .system: UIDevice.current.isPhone ? UntranslatedL10n.screenWitlyLookSameAsIphone : UntranslatedL10n.screenWitlyLookSameAsIpad
         case .light: L10n.themeLight
         case .dark: L10n.themeDark
         }

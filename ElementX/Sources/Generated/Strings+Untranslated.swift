@@ -1241,8 +1241,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLookColourViolet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour_violet") }
     /// Mascot
     internal static var screenWitlyLookMascot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_mascot") }
+    /// On this iPad
+    internal static var screenWitlyLookOnThisIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_on_this_ipad") }
     /// On this iPhone
     internal static var screenWitlyLookOnThisIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_on_this_iphone") }
+    /// Same as iPad
+    internal static var screenWitlyLookSameAsIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_same_as_ipad") }
     /// Same as iPhone
     internal static var screenWitlyLookSameAsIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_same_as_iphone") }
     /// i’m in 🎤
