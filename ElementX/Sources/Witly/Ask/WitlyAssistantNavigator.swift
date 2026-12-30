@@ -88,6 +88,9 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingPanel { $0.present(.creation(id)) }
         case .openMessage(let roomID, let eventID):
             afterDismissingSheets { $0.openRoute(.event(eventID: eventID, roomID: roomID, via: [])) }
+        case .showIdeas(let roomID):
+            // Closes Settings as well.
+            openRoute(.room(roomID: roomID, via: []))
         case .send(let file, let roomID):
             afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
         case .showCredits:

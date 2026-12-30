@@ -56,8 +56,4 @@ final class WitlyInChatModel {
             saveFailed = true
         }
     }
-    
-    func ask() {
-        assistant.actions.send(.showConversation(.room(id: roomID)))
-    }
 }

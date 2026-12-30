@@ -32,6 +32,7 @@ final class WitlyRoomTimelineWatcher {
     private let timelineController: TimelineControllerProtocol
     
     private var cancellable: AnyCancellable?
+    private var loadedCancellable: AnyCancellable?
     private var debounceTask: Task<Void, Never>?
     private var lastFireDate: Date?
     private var seenItemIDs: Set<TimelineItemIdentifier>
@@ -65,8 +66,21 @@ final class WitlyRoomTimelineWatcher {
         }
     }
     
+    /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet.
+    func whenLoaded(_ action: @escaping () -> Void) {
+        guard recentContext(limit: 1).isEmpty else { return action() }
+        loadedCancellable = timelineController.callbacks.sink { [weak self] callback in
+            guard let self, case .updatedTimelineItems = callback, !recentContext(limit: 1).isEmpty else { return }
+            loadedCancellable = nil
+            // These messages can look new, and one round is enough.
+            cancelPendingGeneration()
+            action()
+        }
+    }
+    
     func stop() {
         cancellable?.cancel()
+        loadedCancellable?.cancel()
         debounceTask?.cancel()
     }
     

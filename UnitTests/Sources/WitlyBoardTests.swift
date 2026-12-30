@@ -222,8 +222,8 @@ struct WitlyBoardTests {
                 #expect(actions.isEmpty, "\(setting)")
                 #expect(pages.count == 1, "\(setting)")
                 #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .credits, "\(setting)")
-            case .rules:
-                // From What Witly knows, so that it is behind the lock.
+            case .rules, .flirting:
+                // Your rules is from What Witly knows, so that it is behind the lock.
                 #expect(actions.isEmpty)
                 #expect(pages.count == 1)
                 #expect(!(pages.first is WitlyBoardPageCoordinator))
@@ -240,9 +240,10 @@ struct WitlyBoardTests {
     func settingsThatTheBuildDoesNotHaveAreHidden() {
         let parameters = WitlyMadeUp.boardParameters()
         parameters.appSettings.developerOptionsEnabled = false
-        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.developerOptions])
+        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.developerOptions, .flirting])
         parameters.appSettings.developerOptionsEnabled = true
-        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings.isEmpty)
+        // Until "Witly in this chat" is switched on.
+        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.flirting])
     }
     
     @Test

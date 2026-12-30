@@ -161,8 +161,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
+                if case .showIdeas(roomID) = action, assistant.takeIdeasRequest(for: roomID) {
+                    showIdeas()
+                }
             }
             .store(in: &cancellables)
+        
+        if assistant.takeIdeasRequest(for: roomID) {
+            watcher.whenLoaded { [weak self] in self?.showIdeas() }
+        }
     }
     
     func stop() {

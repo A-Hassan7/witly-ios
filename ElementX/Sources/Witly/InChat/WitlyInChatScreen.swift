@@ -11,13 +11,16 @@ struct WitlyInChatScreen: View {
     let model: WitlyInChatModel
     @ObservedObject var styleControls: WitlyStyleControlsStore
     let onShowIdeas: () -> Void
+    let onAsk: () -> Void
     let onOpenKnows: () -> Void
     let onOpenWhy: () -> Void
     
-    init(model: WitlyInChatModel, onShowIdeas: @escaping () -> Void = { }, onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
+    init(model: WitlyInChatModel, onShowIdeas: @escaping () -> Void = { }, onAsk: @escaping () -> Void = { },
+         onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
         self.model = model
         styleControls = model.styleControls
         self.onShowIdeas = onShowIdeas
+        self.onAsk = onAsk
         self.onOpenKnows = onOpenKnows
         self.onOpenWhy = onOpenWhy
     }
@@ -34,7 +37,7 @@ struct WitlyInChatScreen: View {
                 WitlyRowGroup {
                     WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
-                    WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: model.ask)
+                    WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: onAsk)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)
                 }
             } else {

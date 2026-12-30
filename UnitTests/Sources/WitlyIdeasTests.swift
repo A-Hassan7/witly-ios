@@ -94,6 +94,42 @@ struct WitlyIdeasTests {
     }
     
     @Test
+    func aChatOpenedForItsReplyIdeasAsksOnceItHasMessages() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timelineController = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timelineController)
+        #expect(viewModel.state.phase == .idle)
+        
+        timelineController.timelineItems = TimelineFixtures.default
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
+        #expect(viewModel.state.phase == .generating)
+        
+        // Only the first time: replies cost credits.
+        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+    }
+    
+    @Test
+    func aChatThatIsOpenAlreadyShowsItsReplyIdeas() {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = makeViewModel(assistant: assistant)
+        assistant.showIdeas(in: "!other:b")
+        #expect(viewModel.state.phase == .idle)
+        
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .generating)
+        #expect(!assistant.takeIdeasRequest(for: "!a:b"))
+    }
+    
+    @Test
+    func anotherChatEndsTheRequestForReplyIdeas() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!other:b")
+        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+        #expect(!assistant.takeIdeasRequest(for: "!other:b"))
+    }
+    
+    @Test
     func anAutomaticRoundIsNoRefresh() async throws {
         let viewModel = makeViewModel()
         viewModel.generate(isAutomatic: true)
@@ -256,17 +292,19 @@ struct WitlyIdeasTests {
         return viewModel
     }
     
-    private func makeViewModel(clock: Clock? = nil) -> WitlyRoomSuggestionsViewModel {
+    private func makeViewModel(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
+                               timelineController: TimelineControllerMock = .init(.init())) -> WitlyRoomSuggestionsViewModel {
         let clock = clock ?? Clock(now: end.addingTimeInterval(-3600))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [IdeasURLProtocol.self]
         let urlSession = URLSession(configuration: configuration)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                             timelineController: TimelineControllerMock(.init()),
+                                             timelineController: timelineController,
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
                                              styleControlsStore: WitlyStyleControlsStore(),
+                                             assistant: assistant,
                                              now: { clock.now })
     }
 }
