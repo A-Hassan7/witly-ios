@@ -377,7 +377,7 @@ struct WitlyInboxScreen: View {
     
     private var notice: some View {
         ZStack {
-            // Its time starts once the user can see it.
+            // `WitlyChatActions` takes it away again.
             if isOnScreen, let notice = chatActions.notice {
                 Group {
                     switch notice {
@@ -390,12 +390,6 @@ struct WitlyInboxScreen: View {
                 .padding(.bottom, 16)
                 .id(notice.id)
                 .transition(.opacity)
-                .task {
-                    try? await Task.sleep(for: notice.stay)
-                    if !Task.isCancelled {
-                        chatActions.closeNotice(notice.id)
-                    }
-                }
             }
         }
         .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.notice)
@@ -475,15 +469,6 @@ struct WitlyInboxScreen: View {
         if isAddingApp {
             isAddingApp = false
             onConnectApp(nil)
-        }
-    }
-}
-
-private extension WitlyChatActions.Notice {
-    var stay: Duration {
-        switch self {
-        case .muted: WitlyTokens.Stay.messageWithUndo
-        case .failed: WitlyTokens.Stay.shortMessage
         }
     }
 }

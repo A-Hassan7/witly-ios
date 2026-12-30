@@ -90,9 +90,27 @@ final class WitlyChatActions {
             case .failed(let failure): failure.muted
             }
         }
+        
+        var stay: Duration {
+            switch self {
+            case .muted: WitlyTokens.Stay.messageWithUndo
+            case .failed: WitlyTokens.Stay.shortMessage
+            }
+        }
     }
     
-    private(set) var notice: Notice?
+    private(set) var notice: Notice? {
+        didSet {
+            if notice?.id != oldValue?.id {
+                startTime()
+            }
+        }
+    }
+    
+    /// Until the notice goes. Not a `.task` of its view: SwiftUI may keep that view for the next notice, whose time would
+    /// then never start.
+    @ObservationIgnored private var time: Task<Void, Never>?
+    @ObservationIgnored private let stay: (Notice) -> Duration
     /// A request can take a while to fail, and the user may have left the inbox by then.
     @ObservationIgnored private var isInboxShown = true
     
@@ -100,8 +118,10 @@ final class WitlyChatActions {
     /// Chats whose notifications are being changed. A second tap meanwhile would take that for what the user had before.
     @ObservationIgnored private var changing: Set<String> = []
     
-    init(clientProxy: ClientProxyProtocol) {
+    /// - Parameter stay: how long a notice shows. Shorter in tests.
+    init(clientProxy: ClientProxyProtocol, stay: @escaping (Notice) -> Duration = { $0.stay }) {
         self.clientProxy = clientProxy
+        self.stay = stay
     }
     
     /// Those that open a page aren't done here.
@@ -140,7 +160,9 @@ final class WitlyChatActions {
     }
     
     func inboxAppeared() {
+        guard !isInboxShown else { return }
         isInboxShown = true
+        startTime()
     }
     
     /// "Undo" shouldn't be back later.
@@ -150,6 +172,18 @@ final class WitlyChatActions {
     }
     
     // MARK: - Private
+    
+    /// Only while the user can see the notice.
+    private func startTime() {
+        time?.cancel()
+        guard isInboxShown, let notice else { return }
+        time = Task { [weak self, stay] in
+            try? await Task.sleep(for: stay(notice))
+            if !Task.isCancelled {
+                self?.closeNotice(notice.id)
+            }
+        }
+    }
     
     /// The swipe was felt, so it can't fail without a word. The row shows only what is saved, so it is as before.
     private func fail(undoing muted: Muted? = nil) {

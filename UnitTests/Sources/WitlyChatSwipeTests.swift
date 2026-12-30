@@ -459,7 +459,59 @@ struct WitlyChatSwipeTests {
         #expect(actions.muted == nil)
     }
     
+    // MARK: - How long a notice stays
+    
+    /// "Undo" can fail at once, so that no moment without a notice lies between the two.
+    @Test
+    func afterAFailedUndoTheMessageGoesAndUndoIsBack() async {
+        let (actions, _, settings) = setUp { notice in
+            if case .failed = notice {
+                .milliseconds(50)
+            } else {
+                .seconds(1)
+            }
+        }
+        await actions.perform(.mute(true), roomID: "a")
+        settings.restoreDefaultNotificationModeRoomIdThrowableError = RoomProxyError.eventNotFound
+        await actions.undoMute()
+        #expect(hasFailed(actions))
+        
+        await wait { !hasFailed(actions) }
+        #expect(actions.muted?.roomID == "a")
+        await wait { actions.notice == nil }
+    }
+    
+    @Test
+    func theNoticeOfASecondChatGoesToo() async {
+        let (actions, _, _) = setUp { _ in .milliseconds(300) }
+        await actions.perform(.mute(true), roomID: "a")
+        await actions.perform(.mute(true), roomID: "b")
+        #expect(actions.muted?.roomID == "b")
+        await wait { actions.notice == nil }
+    }
+    
+    @Test
+    func aMessageWaitsUntilTheUserIsBack() async throws {
+        let (actions, room, _) = setUp { _ in .milliseconds(50) }
+        actions.inboxDisappeared()
+        room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
+        await actions.perform(.favourite(true), roomID: "a")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(hasFailed(actions))
+        
+        actions.inboxAppeared()
+        await wait { actions.notice == nil }
+    }
+    
     // MARK: - Helpers
+    
+    private func wait(until isDone: () -> Bool) async {
+        let end = ContinuousClock.now + .seconds(10)
+        while !isDone(), ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(isDone())
+    }
     
     private func hasFailed(_ actions: WitlyChatActions) -> Bool {
         if case .failed = actions.notice {
@@ -476,14 +528,15 @@ struct WitlyChatSwipeTests {
         #expect(actions.notice == nil)
     }
     
-    private func setUp(mode: RoomNotificationModeProxy? = nil) -> (WitlyChatActions, JoinedRoomProxyMock, NotificationSettingsProxyMock) {
+    private func setUp(mode: RoomNotificationModeProxy? = nil,
+                       stay: @escaping (WitlyChatActions.Notice) -> Duration = { $0.stay }) -> (WitlyChatActions, JoinedRoomProxyMock, NotificationSettingsProxyMock) {
         let room = JoinedRoomProxyMock(.init(id: "a"))
         let settings = NotificationSettingsProxyMock(with: .init())
         settings.getUserDefinedRoomNotificationModeRoomIdReturnValue = mode
         let clientProxy = ClientProxyMock(.init())
         clientProxy.notificationSettings = settings
         clientProxy.roomForIdentifierClosure = { _ in .joined(room) }
-        return (WitlyChatActions(clientProxy: clientProxy), room, settings)
+        return (WitlyChatActions(clientProxy: clientProxy, stay: stay), room, settings)
     }
 }
 

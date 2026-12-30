@@ -53,9 +53,7 @@ final class WitlyInboxUITests: XCTestCase {
         
         // Once more, with the first words still in Ask Witly's field.
         app.buttons["Close"].firstMatch.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("x")
+        typeOn("x", in: field, of: app)
         XCTAssertTrue(app.staticTexts["No “karokex”"].waitForExistence(timeout: 10))
         app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForExistence(timeout: 10))
@@ -64,7 +62,8 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.textViews.matching(isTyped).firstMatch.exists || app.textFields.matching(isTyped).firstMatch.exists)
         
-        // And with something that the user typed there.
+        // And with something that the user typed there. The tap may select what stands there, so this
+        // only makes sure that there is another draft.
         let isField = NSPredicate(format: "(elementType == %d OR elementType == %d) AND identifier != %@",
                                   XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue, "witly-inbox-search")
         let askField = app.descendants(matching: .any).matching(isField).firstMatch
@@ -73,9 +72,7 @@ final class WitlyInboxUITests: XCTestCase {
         let draft = askField.value as? String
         XCTAssertNotEqual(draft, "karoke")
         app.buttons["Close"].firstMatch.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        field.tap()
-        field.typeText("y")
+        typeOn("y", in: field, of: app)
         XCTAssertTrue(app.staticTexts["No “karokexy”"].waitForExistence(timeout: 10))
         app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForExistence(timeout: 10))
@@ -245,6 +242,22 @@ final class WitlyInboxUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// Goes on typing after coming back from Ask Witly, where the field has the cursor again without a tap. What was typed
+    /// before must stay. A tap here could select it, and then hide or cause what this looks for.
+    private func typeOn(_ text: String, in field: XCUIElement, of app: XCUIApplication) {
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let before = field.value as? String ?? ""
+        let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: field)
+        if XCTWaiter.wait(for: [hasCursor], timeout: 5) != .completed {
+            field.tap()
+        }
+        // Until the keyboard stands. A selected text would show in the picture.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Search-Back-\(before)")
+        field.typeText(text)
+        XCTAssertEqual(field.value as? String, before + text)
+    }
     
     private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
