@@ -6,6 +6,7 @@
 import Combine
 @testable import ElementX
 import Foundation
+import MatrixRustSDKMocks
 import Testing
 
 struct WitlyInboxScreenTests {
@@ -67,28 +68,96 @@ struct WitlyInboxScreenTests {
     
     @Test
     func itSaysAllReadOnlyWhenEveryChatWasLookedAt() {
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads])) == .allRead)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads], app: .slack)) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads, .favourites])) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.favourites])) == .nothingHere)
-        #expect(WitlyInboxNoMatch(.init(app: .slack)) == .nothingHere)
+        func reason(_ selection: WitlyInboxSelection, _ news: WitlyInboxNews) -> WitlyInboxNoMatch? {
+            .reason(selection, isAnswered: true, indexStatus: .ready, news: news)
+        }
+        #expect(reason(.init(filters: [.unreads]), .none) == .allRead)
+        #expect(reason(.init(filters: [.unreads]), .onlyQuiet) == .onlyQuiet)
+        // The list is about to show that chat.
+        #expect(reason(.init(filters: [.unreads]), .notifying) == nil)
+        #expect(reason(.init(filters: [.unreads], app: .slack), .none) == .allReadHere)
+        #expect(reason(.init(filters: [.unreads, .favourites]), .onlyQuiet) == .allReadHere)
+        #expect(reason(.init(filters: [.unreads, .favourites]), .notifying) == .allReadHere)
+        #expect(reason(.init(filters: [.favourites]), .none) == .nothingHere)
+        #expect(reason(.init(app: .slack), .onlyQuiet) == .nothingHere)
         
         #expect(WitlyInboxNoMatch.allRead.message == "Go outside 🌤️")
+        #expect(WitlyInboxNoMatch.onlyQuiet.title == "All read")
+        #expect(WitlyInboxNoMatch.onlyQuiet.message == "New messages are only in chats that don’t notify you.")
         #expect(WitlyInboxNoMatch.allReadHere.title == "All read")
         #expect(WitlyInboxNoMatch.allReadHere.message == "Try another filter.")
         #expect(WitlyInboxNoMatch.nothingHere.title == "No chats here")
     }
     
     @Test
+    func unreadLooksLikeLoadingUntilAllChatsAreThere() {
+        for selection in [WitlyInboxSelection(filters: [.unreads]), .init(filters: [.unreads, .rooms])] {
+            #expect(WitlyInboxNoMatch.isLoading(selection, news: .unknown))
+            #expect(WitlyInboxNoMatch.reason(selection, isAnswered: true, indexStatus: .ready, news: .unknown) == nil)
+            #expect(!WitlyInboxNoMatch.isLoading(selection, news: .none))
+            #expect(!WitlyInboxNoMatch.isLoading(selection, news: .notifying))
+        }
+        #expect(!WitlyInboxNoMatch.isLoading(.init(filters: [.favourites]), news: .unknown))
+    }
+    
+    @Test
     func nothingIsSaidBeforeTheListHasAnswered() {
         let unread = WitlyInboxSelection(filters: [.unreads])
-        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: false, indexStatus: .ready) == nil)
-        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .indexing) == .allRead)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: false, indexStatus: .ready, news: .none) == nil)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .indexing, news: .none) == .allRead)
         // Back to all chats, which are on their way.
-        #expect(WitlyInboxNoMatch.reason(.init(), isAnswered: true, indexStatus: .ready) == nil)
+        #expect(WitlyInboxNoMatch.reason(.init(), isAnswered: true, indexStatus: .ready, news: .none) == nil)
         // Until the index is done, an app may have chats that it doesn't know.
-        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .indexing) == nil)
-        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready) == .nothingHere)
+        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .indexing, news: .none) == nil)
+        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready, news: .none) == .nothingHere)
+    }
+    
+    /// An app that is chosen while the index still looks for its chats: the list is asked again once there are some.
+    @Test
+    func anAnswerFromBeforeTheIndexKnewTheAppIsNone() {
+        let slack = WitlyInboxSelection(app: .slack)
+        let early = WitlyInboxRequest(selection: slack, index: .init(status: .indexing))
+        #expect(early != .init(selection: slack, index: .init(status: .ready, roomIDs: [.slack: ["!a:example.com"]])))
+        // Nothing found, so the list isn't asked again.
+        #expect(early == .init(selection: slack, index: .init(status: .ready, roomIDs: [.whatsapp: ["!b:example.com"]])))
+        #expect(WitlyInboxRequest(index: .init(status: .ready, roomIDs: [.slack: ["!a:example.com"]])) == .init())
+    }
+    
+    @Test
+    func newMessagesAreLookedForInAllChats() {
+        #expect(WitlyInboxNews([]) == .unknown)
+        #expect(WitlyInboxNews([chat(.allMessages), chat(.mute)]) == .none)
+        #expect(WitlyInboxNews([chat(.allMessages), chat(.mute, messages: true)]) == .onlyQuiet)
+        #expect(WitlyInboxNews([chat(.mute, messages: true), chat(.mentionsAndKeywordsOnly, messages: true)]) == .onlyQuiet)
+        // It was mentioned there, so the Unread filter shows it.
+        #expect(WitlyInboxNews([chat(.mentionsAndKeywordsOnly, messages: true, notifications: true)]) == .notifying)
+        #expect(WitlyInboxNews([chat(.allMessages, messages: true, notifications: true), chat(.mute, messages: true)]) == .notifying)
+    }
+    
+    @Test
+    func newMessagesAreUnknownUntilAllChatsAreThere() async throws {
+        let provider = RoomSummaryProviderMock(.init(state: .loaded([chat(.allMessages)])))
+        let chats = CurrentValueSubject<[RoomSummary], Never>([chat(.allMessages)])
+        provider.roomListPublisher = chats.asCurrentValuePublisher()
+        let index = CurrentValueSubject<WitlyPlatformIndexSnapshot, Never>(.init(status: .indexing))
+        let news = CurrentValueSubject<WitlyInboxNews?, Never>(nil)
+        let cancellable = provider.witlyNews(index: index).sink { news.send($0) }
+        defer { cancellable.cancel() }
+        
+        let unknown = deferFulfillment(news) { $0 == .unknown }
+        try await unknown.fulfill()
+        
+        let known = deferFulfillment(news) { $0 == WitlyInboxNews.none }
+        index.send(.init(status: .ready))
+        try await known.fulfill()
+        
+        // The index starts again with a new chat, and what is known stays.
+        let quiet = deferFulfillment(news) { $0 == .onlyQuiet }
+        let neverUnknown = deferFailure(news, timeout: .seconds(1)) { $0 == .unknown }
+        index.send(.init(status: .indexing))
+        chats.send([chat(.allMessages), chat(.mute, messages: true)])
+        try await quiet.fulfill()
+        try await neverUnknown.fulfill()
     }
     
     @Test
@@ -165,6 +234,11 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxVisibleRows.range(offset: 0, viewport: 0, content: 0, header: 120, count: 5).isEmpty)
     }
     
+    private func chat(_ mode: RoomNotificationModeProxy, messages: Bool = false, notifications: Bool = false) -> RoomSummary {
+        .init(room: RoomSDKMock(), id: "!\(mode)\(messages):example.com", settingsMode: mode,
+              hasUnreadMessages: messages, hasUnreadMentions: false, hasUnreadNotifications: notifications)
+    }
+    
     #if DEBUG
     
     // MARK: - With Element's view model
@@ -189,6 +263,29 @@ struct WitlyInboxScreenTests {
         let viewModel = try await makeViewModel()
         try await expect(["Sunday five-a-side"], in: viewModel) { $0.witlySearch = "five" }
         try await expect(WitlyMadeUp.chats.map(\.name), in: viewModel) { $0.witlySearch = "" }
+    }
+    
+    @Test
+    func aSearchLeavesTheAppAndTheFiltersAsideAndKeepsThem() async throws {
+        let viewModel = try await makeViewModel()
+        let selection = WitlyInboxSelection(filters: [.rooms], app: .whatsapp)
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySelection = selection }
+        // On Instagram, and not a group.
+        try await expect(["Kofi"], in: viewModel) { $0.witlySearch = "kofi" }
+        #expect(viewModel.context.witlySelection == selection)
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySearch = "" }
+        #expect(viewModel.context.witlySelection == selection)
+    }
+    
+    /// Without Witly's own inbox, the search stays in the chosen app.
+    @Test
+    func todaysInboxSearchesInTheChosenApp() async throws {
+        let viewModel = try await makeViewModel()
+        try await expect(["Kofi", "Leila"], in: viewModel) { $0.selectedPlatforms = [.instagram] }
+        try await expect(["Leila"], in: viewModel) {
+            $0.searchQuery = "l"
+            $0.isSearchFieldFocused = true
+        }
     }
     
     @Test
