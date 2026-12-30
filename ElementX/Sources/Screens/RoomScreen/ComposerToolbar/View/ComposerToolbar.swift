@@ -355,7 +355,7 @@ struct ComposerToolbarButtonStyle: ButtonStyle {
         
         func body(content: Content) -> some View {
             content
-                .foregroundStyle(.compound.iconOnSolidPrimary)
+                .foregroundStyle(isEnabled ? .compound._onAccentFill : .compound._onDisabledFill) // WITLY SEAM (on-accent text)
                 .scaledPadding(5, relativeTo: .compound.headingLG)
                 .background(backgroundColor(isPressed: isPressed), in: .circle)
         }

@@ -46,7 +46,7 @@ struct VoiceMessageTrashButton: View {
         
         private func label(content: Content) -> some View {
             content
-                .foregroundStyle(isEnabled ? .compound.iconOnSolidPrimary : .compound.iconDisabled)
+                .foregroundStyle(isEnabled ? .compound._onCriticalFill : .compound.iconDisabled) // WITLY SEAM (on-accent text)
                 .scaledPadding(10, relativeTo: .compound.headingLG)
         }
     }

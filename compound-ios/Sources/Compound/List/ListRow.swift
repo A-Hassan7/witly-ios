@@ -10,7 +10,9 @@ import SwiftUI
 
 public enum ListRowColor {
     public static var separatorTint: Color {
-        if #available(iOS 26, *) {
+        if Color.compound._hasOwnPageColors {
+            .compound.separatorPrimary
+        } else if #available(iOS 26, *) {
             .compound.bgSubtleSecondary
         } else {
             .compound._borderInteractiveSecondaryAlpha
