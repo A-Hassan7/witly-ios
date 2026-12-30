@@ -1783,6 +1783,13 @@ extension PreviewTests {
     }
 
     @Test
+    func witlyIdeaCardArea() async throws {
+        for (index, preview) in WitlyIdeaCardArea_Previews._allPreviews.enumerated() {
+            try await assertSnapshots(matching: preview, step: index)
+        }
+    }
+
+    @Test
     func witlyIdeaStickersView() async throws {
         for (index, preview) in WitlyIdeaStickersView_Previews._allPreviews.enumerated() {
             try await assertSnapshots(matching: preview, step: index)
