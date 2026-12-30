@@ -89,6 +89,7 @@ struct WitlyInboxScreen: View {
     @State private var isOnScreen = false
     /// Tells this inbox from the one that takes its place when the phone turns.
     @State private var inboxID = UUID()
+    @State private var place = WitlyInboxPlace()
     @State private var searchAnswer = WitlyChatSearchAnswer()
     @State private var swipe = WitlyChatSwipe()
     @State private var heldChat: HomeScreenRoom?
@@ -145,6 +146,7 @@ struct WitlyInboxScreen: View {
                 }
                 .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
+            .background { WitlyInboxPlaceView(place: place) }
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
             // For the way back from a chat.
@@ -172,7 +174,7 @@ struct WitlyInboxScreen: View {
             .onAppear {
                 isOnScreen = true
                 chatActions.inboxAppeared(inboxID)
-                WitlyNoSignal.isShownByInbox.send(!isCovered)
+                updateNoSignal()
                 listAnswered()
                 if opensAppsMenu {
                     isAppsMenuShown = true
@@ -181,14 +183,11 @@ struct WitlyInboxScreen: View {
             .onDisappear {
                 isOnScreen = false
                 chatActions.inboxDisappeared(inboxID)
-                // The one that takes its place may be there already.
-                if !chatActions.isInboxShown {
-                    WitlyNoSignal.isShownByInbox.send(false)
-                }
+                WitlyNoSignal.inboxes.remove(inboxID)
             }
-            .onChange(of: isCovered) {
+            .onChange(of: [isCovered, isOffline]) {
                 if isOnScreen {
-                    WitlyNoSignal.isShownByInbox.send(!isCovered)
+                    updateNoSignal()
                 }
             }
     }
@@ -439,6 +438,14 @@ struct WitlyInboxScreen: View {
     }
     
     // MARK: - Updates
+    
+    private func updateNoSignal() {
+        if isCovered {
+            WitlyNoSignal.inboxes.remove(inboxID)
+        } else {
+            WitlyNoSignal.inboxes.update(inboxID, at: place, isOffline: isOffline)
+        }
+    }
     
     private func listAnswered() {
         answeredRequest = request

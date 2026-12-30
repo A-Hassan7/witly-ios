@@ -109,6 +109,21 @@ final class WitlyInboxUITests: XCTestCase {
         }
     }
     
+    /// On its side the largest phones may hide the list, and "No signal" with it. "Offline" has to show then. Run it on an
+    /// iPhone Pro Max too.
+    func testWithoutASignalTheAppAlwaysSaysSo() {
+        let app = launch("app_offline", hasBar: true, hasLargeText: false)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let priya = row("Priya", in: app)
+        checkSaysOffline(app, "Offline-Chats")
+        priya.tap()
+        checkSaysOffline(app, "Offline-Chat")
+        for (orientation, name) in [(UIDeviceOrientation.landscapeLeft, "Side"), (.portrait, "Upright"), (.landscapeLeft, "Side-Again"), (.portrait, "Upright-Again")] {
+            XCUIDevice.shared.orientation = orientation
+            checkSaysOffline(app, "Offline-\(name)")
+        }
+    }
+    
     // MARK: - Swipe and hold
     
     func testASwipeToTheLeftOffersMuteWithUndo() {
@@ -284,6 +299,15 @@ final class WitlyInboxUITests: XCTestCase {
         attach(app, "Search-Back-\(before)")
         field.typeText(text)
         XCTAssertEqual(field.value as? String, before + text)
+    }
+    
+    /// Either Chats or Element's message over the app. Looks once all has settled, as the wrong one may show for a moment.
+    private func checkSaysOffline(_ app: XCUIApplication, _ name: String) {
+        Thread.sleep(forTimeInterval: 3)
+        attach(app, name)
+        let noSignal = app.descendants(matching: .any)["witly-inbox-no_signal"].firstMatch
+        let isSaidByChats = noSignal.exists && app.frame.contains(noSignal.frame)
+        XCTAssertTrue(isSaidByChats || app.staticTexts["Offline"].firstMatch.exists, name)
     }
     
     private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {

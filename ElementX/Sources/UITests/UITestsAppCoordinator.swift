@@ -300,7 +300,8 @@ class MockScreen: Identifiable {
             return WitlyOnboardingDiagnosticsFixture.makeCoordinator(for: id)
         case .witlyMadeUp:
             return WitlyMadeUpScreen.startRequested(in: .init(navigationRootCoordinator: navigationRootCoordinator, windowManager: windowManager,
-                                                              appSettings: appSettings, analytics: analytics))
+                                                              appSettings: appSettings, analytics: analytics,
+                                                              userIndicatorController: userIndicatorController))
         #endif
         case .roomPlainNoAvatar:
             let navigationStackCoordinator = NavigationStackCoordinator()

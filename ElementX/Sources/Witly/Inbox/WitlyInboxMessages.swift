@@ -283,8 +283,9 @@ struct WitlyNoSignalLabel: View {
 }
 
 enum WitlyNoSignal {
-    /// While nothing covers Chats it says so itself, and Element's message over the app would say it twice.
-    static let isShownByInbox = CurrentValueSubject<Bool, Never>(false)
+    static let inboxes = WitlyInboxesOnScreen()
+    /// While Chats can be seen it says so itself, and Element's message over the app would say it twice.
+    static let isShownByInbox = inboxes.isShown
     /// Whether a sheet or a page lies over Chats, which then can't say it. SwiftUI sees a change if this is read in a `body`.
     private(set) static var areChatsCovered: () -> Bool = { false }
     
