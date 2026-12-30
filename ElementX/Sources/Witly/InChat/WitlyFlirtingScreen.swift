@@ -83,7 +83,8 @@ struct WitlyFlirtingScreen: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 18)
-        .padding(.top, 60)
+        // With the largest text the button needs this room.
+        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 0 : 60)
     }
     
     /// "WhatsApp, Instagram and Slack", in British spelling as everywhere.

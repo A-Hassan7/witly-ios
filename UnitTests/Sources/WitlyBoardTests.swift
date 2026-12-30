@@ -205,16 +205,14 @@ struct WitlyBoardTests {
     
     // MARK: - Where it leads
     
-    /// The page of today that each setting opens, by the name of its action.
+    /// The page of today that each setting opens, by the name of its action. The others open one of `WitlyYouPages`.
     private static let actions: [WitlySetting: String] = [
-        .notifications: "notifications", .sound: "notifications", .allChats: "notifications",
         .knows: "witlyKnows",
         .connectedApps: "witlyPlatforms", .slack: "witlyPlatforms", .whatsapp: "witlyPlatforms", .instagram: "witlyPlatforms",
         .look: "witlyAppearance",
-        .privacy: "witlyPrivacySecurity", .blocked: "blockedUsers", .lock: "appLock", .recovery: "secureBackup",
+        .blocked: "blockedUsers", .lock: "appLock", .recovery: "secureBackup",
         .account: "witlyAccountManagement", .deleteAccount: "witlyAccountManagement", .devices: "witlyDevices",
-        .profile: "userDetails", .status: "userDetails",
-        .help: "about", .report: "bugReport", .developerOptions: "developerOptions"
+        .profile: "userDetails", .report: "bugReport", .developerOptions: "developerOptions"
     ]
     
     @Test
@@ -239,6 +237,10 @@ struct WitlyBoardTests {
                 #expect(actions.isEmpty)
                 #expect(pages.count == 1)
                 #expect(!(pages.first is WitlyBoardPageCoordinator))
+            case .notifications, .sound, .allChats, .privacy, .status, .help:
+                #expect(actions.isEmpty, "\(setting)")
+                #expect(pages.count == 1, "\(setting)")
+                #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .setting(setting), "\(setting)")
             default:
                 #expect(actions.count == 1, "\(setting)")
                 #expect(actions.first == Self.actions[setting], "\(setting)")
@@ -358,7 +360,7 @@ struct WitlyBoardTests {
         return .init(userSession: userSession, appSettings: appSettings, appLockService: appLock, notificationCenter: notificationCenter,
                      platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
                      recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
-                                              isOnFirstTry: { isOnFirstTry }))
+                                              isOnFirstTry: { isOnFirstTry })) { .works }
     }
 }
 

@@ -25,6 +25,8 @@ final class UserDetailsEditScreenCoordinator: CoordinatorProtocol {
     private let parameters: UserDetailsEditScreenCoordinatorParameters
     private var viewModel: UserDetailsEditScreenViewModelProtocol
     private var cancellables = Set<AnyCancellable>()
+    /// WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
+    var witlyPage: ((UserDetailsEditScreenViewModel.Context) -> AnyView)?
     
     private let actionsSubject: PassthroughSubject<UserDetailsEditScreenCoordinatorAction, Never> = .init()
     var actions: AnyPublisher<UserDetailsEditScreenCoordinatorAction, Never> {
@@ -59,7 +61,7 @@ final class UserDetailsEditScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(UserDetailsEditScreen(context: viewModel.context))
+        witlyPage?(viewModel.context) ?? AnyView(UserDetailsEditScreen(context: viewModel.context))
     }
     
     // MARK: Private
