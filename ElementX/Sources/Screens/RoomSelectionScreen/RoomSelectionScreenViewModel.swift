@@ -22,6 +22,11 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
     private var userSession: UserSessionProtocol?
     private var roomSummaryProviderCancellables = Set<AnyCancellable>()
     private var isSharing = false
+    /// WITLY SEAM (onboarding): only text is sent from here, media from its preview.
+    var witlyIsSendingText: Bool {
+        guard case .text = payload else { return false }
+        return isSharing
+    }
     
     private var actionsSubject: PassthroughSubject<RoomSelectionScreenViewModelAction, Never> = .init()
     
