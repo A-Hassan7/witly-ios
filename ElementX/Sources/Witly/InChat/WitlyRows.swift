@@ -42,9 +42,9 @@ struct WitlyInChatPage<Content: View>: View {
 struct WitlyRowGroup<Content: View>: View {
     /// Where the line between two rows starts.
     enum Lines {
-        /// Where the titles do, after an icon that grows with the text.
+        /// Where the titles do, after an icon, which grows with the text.
         case afterIcon
-        /// After a picture, which stays as it is.
+        /// Where the names do, after a chat's picture, which keeps its size.
         case afterPicture
         case wholeRow
     }
@@ -59,7 +59,7 @@ struct WitlyRowGroup<Content: View>: View {
     private var lineInset: CGFloat {
         switch lines {
         case .afterIcon: 26 + iconWidth
-        case .afterPicture: 50
+        case .afterPicture: WitlyTokens.Space.insideRowHorizontal + WitlyFlirtingScreen.pictureSize + WitlyFlirtingScreen.pictureSpacing
         case .wholeRow: WitlyTokens.Space.insideRowHorizontal
         }
     }

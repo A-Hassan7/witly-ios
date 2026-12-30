@@ -8,6 +8,9 @@ import SwiftUI
 
 /// "Flirting" under You: every chat, to choose the one to turn it on for. The switch itself is on the chat's own page.
 struct WitlyFlirtingScreen: View {
+    static let pictureSize: CGFloat = 34
+    static let pictureSpacing: CGFloat = 20
+    
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -37,8 +40,8 @@ struct WitlyFlirtingScreen: View {
     
     private func row(_ chat: WitlyKnowsChat) -> some View {
         Button { onChoose(chat) } label: {
-            HStack(spacing: 20) {
-                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(34), mediaProvider: mediaProvider)
+            HStack(spacing: Self.pictureSpacing) {
+                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(Self.pictureSize), mediaProvider: mediaProvider)
                     .overlay(alignment: .bottomTrailing) {
                         if chat.platform != .unknown {
                             WitlyAppLogo(platform: chat.platform, size: 14)
