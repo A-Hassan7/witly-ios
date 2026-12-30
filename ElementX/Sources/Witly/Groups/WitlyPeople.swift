@@ -31,6 +31,13 @@ extension UserProfile {
     }
 }
 
+extension RoomMemberDetailsScreenViewState {
+    /// Element's rule, which leaves out the people from other apps, and not for a bridge's bot either.
+    var witlyShowsVerify: Bool {
+        showVerifyIdentitySection && !WitlyBridgeIdentity.isBridgeBot(userID: userID)
+    }
+}
+
 extension KnockRequestProxyProtocol {
     var witlyName: String {
         UserProfile(userID: userID, displayName: displayName).witlyName

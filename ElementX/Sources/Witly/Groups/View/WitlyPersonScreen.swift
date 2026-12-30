@@ -189,7 +189,7 @@ struct WitlyPersonScreen: View {
     /// Verifying and blocking, as on Element's page.
     private func lastRows(_ person: RoomMemberDetails) -> some View {
         WitlyBoardGroup {
-            if state.showVerifyIdentitySection {
+            if state.witlyShowsVerify {
                 WitlyBoardRow(icon: .compound(\.lock), title: L10n.commonVerifyUser) { context.send(viewAction: .verifyUser) }
             }
             WitlyBoardRow(icon: .compound(\.block), title: person.isIgnored ? L10n.screenRoomMemberDetailsUnblockUser : L10n.screenRoomMemberDetailsBlockUser,

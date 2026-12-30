@@ -56,14 +56,16 @@ private struct WitlyJoinRequestCard: View {
                     .foregroundStyle(WitlyTokens.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // With the largest text a word needs all of the width.
-            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                if state.canAccept {
-                    WitlyMainButton(title: L10n.actionAccept) { onAnswer(.acceptRequest(eventID: request.eventID)) }
+            // "Accept" doesn't ask, so it stays on the right, where Element has it. With the largest text a word needs all of the width.
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 4) {
+                    accept
+                    decline
                 }
-                if state.canDecline {
-                    WitlyTextButton(title: L10n.actionDecline) { onAnswer(.declineRequest(eventID: request.eventID)) }
+            } else {
+                HStack(spacing: 8) {
+                    decline
+                    accept
                 }
             }
             if state.canBan {
@@ -73,5 +75,19 @@ private struct WitlyJoinRequestCard: View {
         .padding(WitlyTokens.Space.insideTile)
         .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
         .accessibilityElement(children: .contain)
+    }
+    
+    @ViewBuilder
+    private var accept: some View {
+        if state.canAccept {
+            WitlyMainButton(title: L10n.actionAccept) { onAnswer(.acceptRequest(eventID: request.eventID)) }
+        }
+    }
+    
+    @ViewBuilder
+    private var decline: some View {
+        if state.canDecline {
+            WitlyTextButton(title: L10n.actionDecline) { onAnswer(.declineRequest(eventID: request.eventID)) }
+        }
     }
 }

@@ -230,11 +230,12 @@ struct WitlyGroupTests {
     }
     
     @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [
-        ("@whatsapp_447700900142:example.com", false), ("@instagram_1234:example.com", false), ("@slack_t01-u1234:example.com", false), ("@jonah:example.com", true)
+        ("@whatsapp_447700900142:example.com", false), ("@instagram_1234:example.com", false), ("@slack_t01-u1234:example.com", false), ("@whatsappbot:example.com", false),
+        ("@jonah:example.com", true)
     ])
     func verify(userID: String, isOffered: Bool) {
         let state = RoomMemberDetailsScreenViewState(userID: userID, verificationState: .notVerified, bindings: .init())
-        #expect(state.showVerifyIdentitySection == isOffered)
+        #expect(state.witlyShowsVerify == isOffered)
     }
     
     @Test("A word in large text stays whole, as the text may get smaller, but never smaller than usual")
@@ -307,7 +308,11 @@ struct WitlyGroupTests {
     }
     
     @Test("A name that takes several lines has no new line in it: Return changes nothing, and in a pasted text it becomes a space", arguments: [
-        ("Flat 4\n", "Flat 4", "Flat 4"), ("Fl\nat 4", "Flat 4", "Flat 4"), ("Flat 4\nno drama", "Flat 4", "Flat 4 no drama"), ("\n", "", "")
+        ("Flat 4\n", "Flat 4", "Flat 4"), ("Fl\nat 4", "Flat 4", "Flat 4"), ("Flat 4\nno drama", "Flat 4", "Flat 4 no drama"), ("\n", "", ""),
+        // With some of it or all of it selected.
+        ("Flat \n", "Flat 4", "Flat 4"), ("\n", "Flat 4", "Flat 4"), ("Flat 5\n", "Flat 4", "Flat 5"),
+        // A name that already had a new line can still be changed.
+        ("Flat\n4", "Flat\n 4", "Flat 4"), ("Flat\n", "Flat\n4", "Flat")
     ])
     func nameOnSeveralLines(text: String, old: String, name: String) {
         #expect(WitlyPageField.oneLine(text, replacing: old) == name)

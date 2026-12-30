@@ -252,8 +252,11 @@ struct WitlyPageField: View {
         .onTapGesture { isFocused = true }
     }
     
-    /// What was there if only Return was tapped. New lines in a pasted text become spaces.
+    /// What was there if only Return was tapped, also with some of it selected. New lines in a pasted text become spaces.
     static func oneLine(_ text: String, replacing old: String) -> String {
-        text.filter { !$0.isNewline } == old ? old : text.split(whereSeparator: \.isNewline).joined(separator: " ")
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let isReturn = lines.count == 2 && !old.contains(where: \.isNewline)
+            && old.hasPrefix(lines[0]) && old.hasSuffix(lines[1]) && lines[0].count + lines[1].count <= old.count
+        return isReturn ? old : lines.filter { !$0.isEmpty }.joined(separator: " ")
     }
 }
