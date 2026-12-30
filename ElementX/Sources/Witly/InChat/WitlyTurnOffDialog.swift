@@ -45,13 +45,18 @@ struct WitlyTurnOffDialog: View {
             WitlyTokens.scrim
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
-            // Scrolls only with text that is too large for the screen.
-            ViewThatFits(in: .vertical) {
-                dialog
-                ScrollView { dialog }
+            VStack(spacing: 12) {
+                // Only text that is too large for the screen scrolls. The buttons always show.
+                ViewThatFits(in: .vertical) {
+                    question
+                    ScrollView { question }
+                        .scrollIndicatorsFlash(onAppear: true)
+                }
+                buttons
             }
+            .multilineTextAlignment(.center)
+            .padding(EdgeInsets(top: 22, leading: 16, bottom: 12, trailing: 16))
             .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.dialog))
-            .clipShape(.rect(cornerRadius: WitlyTokens.Radius.dialog))
             .frame(maxWidth: 354)
             .padding(WitlyTokens.Space.screenEdge)
         }
@@ -64,7 +69,7 @@ struct WitlyTurnOffDialog: View {
         }
     }
     
-    private var dialog: some View {
+    private var question: some View {
         VStack(spacing: 12) {
             Text(failure?.turnOffTitle ?? UntranslatedL10n.screenWitlyChatTurnOffTitle)
                 .font(WitlyTokens.Fonts.dialogTitle)
@@ -73,25 +78,26 @@ struct WitlyTurnOffDialog: View {
             Text(failure?.turnOffMessage ?? UntranslatedL10n.screenWitlyChatTurnOffMessage)
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.muted)
-            VStack(spacing: 4) {
-                if failure != nil {
-                    WitlyBigButton(title: L10n.actionTryAgain) { Task { await model.tryAgain() } }
-                        .accessibilityIdentifier("witly-off-try_again")
-                } else {
-                    WitlyBigButton(title: UntranslatedL10n.screenWitlyOffConfirmNothing, isDestructive: true, isBusy: !isReady) {
-                        Task { await model.forget() }
-                    }
-                    .accessibilityIdentifier("witly-off-confirm")
-                }
-                // "Cancel" would promise that nothing has happened.
-                WitlyTextButton(title: failure == .unconfirmed ? L10n.actionClose : L10n.actionCancel, action: onClose)
-                    .disabled(model.isForgetting)
-                    .accessibilityIdentifier("witly-off-keep")
-            }
         }
-        .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
-        .padding(EdgeInsets(top: 22, leading: 16, bottom: 12, trailing: 16))
+    }
+    
+    private var buttons: some View {
+        VStack(spacing: 4) {
+            if failure != nil {
+                WitlyBigButton(title: L10n.actionTryAgain) { Task { await model.tryAgain() } }
+                    .accessibilityIdentifier("witly-off-try_again")
+            } else {
+                WitlyBigButton(title: UntranslatedL10n.screenWitlyOffConfirmNothing, isDestructive: true, isBusy: !isReady) {
+                    Task { await model.forget() }
+                }
+                .accessibilityIdentifier("witly-off-confirm")
+            }
+            // "Cancel" would promise that nothing has happened.
+            WitlyTextButton(title: failure == .unconfirmed ? L10n.actionClose : L10n.actionCancel, action: onClose)
+                .disabled(model.isForgetting)
+                .accessibilityIdentifier("witly-off-keep")
+        }
     }
     
     private var isReady: Bool {

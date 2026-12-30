@@ -25,15 +25,15 @@ extension WitlyMadeUp {
         return .inert(knows: knows)
     }
     
-    /// With `WITLY_END=1` the screen shows its end, for pictures with the largest text.
-    static func showEndIfAsked() {
-        guard WitlyRedesign.isOn("WITLY_END") else { return }
+    /// With `WITLY_END=1` the screen shows its end, and with `WITLY_MIDDLE=1` its middle, for pictures with the largest text.
+    static func scrollIfAsked() {
+        guard let part: CGFloat = WitlyRedesign.isOn("WITLY_END") ? 1 : WitlyRedesign.isOn("WITLY_MIDDLE") ? 0.5 : nil else { return }
         Task {
             try? await Task.sleep(for: .seconds(2))
             let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
             for scrollView in windows.flatMap(scrollViews) {
                 let end = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
-                scrollView.setContentOffset(.init(x: 0, y: max(end, -scrollView.adjustedContentInset.top)), animated: false)
+                scrollView.setContentOffset(.init(x: 0, y: max(end * part, -scrollView.adjustedContentInset.top)), animated: false)
             }
         }
     }

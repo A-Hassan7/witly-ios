@@ -32,7 +32,7 @@ class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
         self.flow = flow
         coordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
         open(flow, assistant)
-        WitlyMadeUp.showEndIfAsked()
+        WitlyMadeUp.scrollIfAsked()
         return coordinator
     }
 }
@@ -94,7 +94,7 @@ class WitlyMadeUpTurnOffScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        WitlyMadeUp.showEndIfAsked()
+        WitlyMadeUp.scrollIfAsked()
         let loader = WitlyMadeUp.assistant(service: service).knows.loader
         return AnyView(WitlyTurnOffDialog(model: loader.turnOffModel(roomID: WitlyMadeUp.chats[0].id)) { })
     }

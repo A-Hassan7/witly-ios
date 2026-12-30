@@ -229,6 +229,7 @@ struct WitlyTextButton: View {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(accent.text)
+                .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
                 .contentShape(.rect)
         }
