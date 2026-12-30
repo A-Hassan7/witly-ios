@@ -1,0 +1,88 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+import Foundation
+import MatrixRustSDKMocks
+
+/// The invented chats as Element's own screens take them, on top of Element's mocks.
+extension WitlyMadeUp.Chat {
+    var summary: RoomSummary {
+        let last = messages.last
+        let sender = last?.sender.map { isGroup ? $0.name : nil } ?? "You"
+        return RoomSummary(room: RoomSDKMock(),
+                           id: id,
+                           joinRequestType: nil,
+                           name: name,
+                           isDirect: !isGroup,
+                           isSpace: false,
+                           avatarURL: nil,
+                           heroes: isGroup ? [] : people.map { UserProfile(userID: $0.id, displayName: $0.name) },
+                           activeMembersCount: UInt(people.count + 1),
+                           lastMessage: last.map { AttributedString([sender, $0.text].compactMap(\.self).joined(separator: ": ")) },
+                           lastMessageDate: last?.date,
+                           lastMessageState: nil,
+                           unreadMessagesCount: UInt(unread),
+                           unreadMentionsCount: 0,
+                           unreadNotificationsCount: isMuted ? 0 : UInt(unread),
+                           notificationMode: isMuted ? .mute : .allMessages,
+                           canonicalAlias: nil,
+                           alternativeAliases: [],
+                           hasOngoingCall: false,
+                           activeCallIntent: nil,
+                           isMarkedUnread: false,
+                           isFavourite: isFavourite,
+                           isTombstoned: false,
+                           platform: platform)
+    }
+    
+    var timelineItems: [RoomTimelineItemProtocol] {
+        [SeparatorRoomTimelineItem(id: .virtual(uniqueID: .init("\(id)-today")), timestamp: messages.first?.date ?? .now)] + messages.map { message in
+            TextRoomTimelineItem(id: .event(uniqueID: .init(message.id), eventOrTransactionID: .eventID(message.id)),
+                                 timestamp: message.date,
+                                 isOutgoing: message.sender == nil,
+                                 isEditable: message.sender == nil,
+                                 canBeRepliedTo: true,
+                                 sender: .init(id: (message.sender ?? WitlyMadeUp.me).id, displayName: (message.sender ?? WitlyMadeUp.me).name),
+                                 content: .init(body: message.text))
+        }
+    }
+    
+    var roomProxy: JoinedRoomProxyMock {
+        let members = ([WitlyMadeUp.me] + people).map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
+        return JoinedRoomProxyMock(.init(id: id, name: name, isDirect: !isGroup, hasOngoingCall: false, timelineStartReached: true,
+                                         members: members, heroes: isGroup ? [] : Array(members.dropFirst()), ownUserID: WitlyMadeUp.me.id))
+    }
+}
+
+extension WitlyMadeUp.Message {
+    var date: Date {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        return Calendar.current.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: .now) ?? .now
+    }
+}
+
+extension WitlyMadeUp {
+    static var clientProxy: ClientProxyMock {
+        let provider = { RoomSummaryProviderMock(.init(state: .loaded(chats.map(\.summary)))) }
+        let clientProxy = ClientProxyMock(.init(userID: me.id, deviceID: "MADEUP", displayName: me.name, roomSummaryProvider: provider()))
+        clientProxy.alternateRoomSummaryProvider = provider()
+        clientProxy.staticRoomSummaryProvider = provider()
+        clientProxy.roomForIdentifierClosure = { id in chats.first { $0.id == id }.map { .joined($0.roomProxy) } }
+        return clientProxy
+    }
+    
+    /// Opens each chat on its own messages.
+    static var timelineControllerFactory: TimelineControllerFactoryMock {
+        let factory = TimelineControllerFactoryMock(.init())
+        factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _, _ in
+            TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: chats.first { $0.id == roomProxy.id }?.timelineItems ?? [],
+                                         paginationState: .init(backward: .endReached, forward: .endReached)))
+        }
+        return factory
+    }
+}
+#endif

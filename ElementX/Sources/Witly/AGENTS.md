@@ -34,6 +34,8 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Knows/` | What Witly knows (§7.8): `WitlyKnowsLock`, `WitlyKnowsFlowCoordinator` (the way in, with `WitlyKnows`), `WitlyKnowsLoader`, `WitlyKnowsTopics` (topics, and which widgets a page shows), `WitlyKnowsEditor` (the user's own texts and drafts), `WitlyContextService` (`/context`), `WitlyKnowsDirectory` (names, pictures and people), `WitlyKnowsTrace` ("Why these replies?"), `WitlyKnowsSeen` (what is new), `WitlyKnowsForgetModel` (Forget, and the check before Off), `WitlyChatsOff` and `WitlyChatSwitch` (Off per chat), `View/`. |
 | `Klipy/` | Popular memes and GIFs (§7.9): `WitlyKlipyClient` (search, trending, "shared", "report"), `WitlyKlipyModels`. |
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
+| `Redesign/` | What the redesign has ready but doesn't show yet (§13): `WitlyRedesign` (the switches), `WitlyBarView` (the bottom bar). |
+| `MadeUp/` | Invented chats, people, ideas and creations, to show a screen without a server (§13). Debug builds only. |
 | `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
 
@@ -109,7 +111,7 @@ Seams #9/#10 in `PATCHES.md` mount a compact suggestion bar between the timeline
 - **Replies to one message** — while the composer replies to someone else's message, the bar and the panel are about that message only (`WitlyRoomSuggestionsState.replyTo`, sent as `variables.reply_to`). "Suggest a reply" in the message's menu starts the reply and makes suggestions. After a plain Reply or swipe, the bar only offers a button, so no credits are used without a tap. Inserting a suggestion keeps the reply, so it is sent quoting the message.
 - **Slack chats get suggestions like any other chat.** Slack rooms were blocked from AI during the pilot (`WitlyAIPolicy`, room availability gating); the owner decided on 2026-12-18 that there is no issue with enabling them, and the gate was removed. Suggestion content from Slack chats therefore goes to the AI backend and its model provider like WhatsApp and Instagram content does.
 - **Telling the server a chat was opened:** `presentRoom` in `RoomFlowCoordinator` (seam #57) calls `WitlyAssistant.chatOpened(roomID:)`, which sends `POST /context/opened` with the room ID only (`WitlyContextService`, contract in AGChat's `docs/mobile-integration.md`). That is once per opening: not again while the chat is already on the screen, or for a thread or a sheet over it. Nothing waits for it or shows it, it is not retried (not even after a 401), and nothing is sent without a Witly backend sign-in.
-- **Layout:** Element's "not encrypted" composer notice is anchored to `ComposerToolbar`'s own top safe-area inset, so it always renders directly above the composer — which put it *between* the carousel and the composer once the carousel was mounted above it. Moved to `RoomScreen.swift` (seam #11 in `PATCHES.md`), rendered above the carousel instead, so the carousel stays adjacent to the composer either way.
+- **Layout:** Element's "not encrypted" composer notice is anchored to `ComposerToolbar`'s own top safe-area inset, so it always renders directly above the composer — which put it *between* the carousel and the composer once the carousel was mounted above it. Moved to `Suggestions/View/WitlyMessageFieldArea.swift` (seam #11 in `PATCHES.md`), rendered above the carousel instead, so the carousel stays adjacent to the composer either way.
 - **Deliberately v1-scoped:** single suggestion source (no wit-mix/Wildcard fan-out — iOS has no wit-mix storage yet, see §5), no background/multi-room generation. The ✨ button opens the Witly panel (§7.5).
 
 ### 7.4 Ideas as stickers (`Suggestions/`)
@@ -128,7 +130,7 @@ people before ideas can be made**. The contract is "Ideas for memes, images and 
   and when something was forgotten in this chat (`WitlyKnowsLoader.forgottenRooms`), as the server doesn't say which ideas that took.
 - **Never logged:** the words. Only the format and the number of characters are.
 - **Where** (`WitlyIdeaStickersContainer`, seam #67): one overlay over the whole screen of the chat. It draws nothing below the edge the stickers come
-  up from, which is the first view with `witlyIdeasEdge()`: the "not encrypted" line, or else the bar.
+  up from, which is the first view with `witlyIdeasEdge()` in `WitlyMessageFieldArea`: the "not encrypted" line, or else the bar.
 - **How they peek** (`WitlyIdeaStickersView.Peek`): the words of the newest message are never covered. Each bubble that is the newest one reports how
   far it reaches (`witlyNewestBubble`).
 
@@ -368,7 +370,7 @@ Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (brid
 
 **Picture tests (`PreviewTests`) are not checked on pull requests yet.** They compare each preview with a saved picture, and here most of them fail: Element's saved pictures predate Witly's colours, Witly's own previews have no saved pictures, and many of those previews are captured while still loading. The tests stay in the repo and run on their own with the command above. To check them on pull requests again, make the previews settle, record and review the pictures, then add them to the Xcode Cloud workflow below, and remove `--skip-previews` from `.github/workflows/unit-tests.yml`.
 
-**Unit tests run in Xcode Cloud**, in its workflow "Witly Unit Tests": every night at 02:00 London time on `witly-dev`, an hour before the TestFlight build. Nothing starts it at a push or a pull request; only "Code style" runs by itself there.
+**Unit tests run in Xcode Cloud**, in its workflow "Witly Unit Tests": every night at 02:00 London time on `witly-dev`, an hour before the TestFlight build. It also starts by itself after every push to `redesign` (§13). Nothing else starts it at a push or a pull request; only "Code style" runs by itself there.
 
 - **Risky pull request into `witly-dev`** (sign-in and sign-out, recovery and encryption, sending messages, deleting anything, credits, or a large change): start it by hand when the pull request is ready to merge. In App Store Connect, open the Xcode Cloud workflow "Witly Unit Tests", press Start Build and choose the pull request, or ask the QA Officer or the Captain to start it. A new commit after the run is not covered by it.
 - **Small change:** it can be merged after the tests that touch it have passed on a Mac. The nightly run catches the rest.
@@ -408,3 +410,43 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   - **Meanwhile the homeserver goes away**, so `UserSessionFlowCoordinator` shows no "Server unreachable" and keeps `WitlyDeletedAccountWatcher` still (`witlyIsDeletingAccountSubject`) from sending the request until the screen is closed or the request failed.
   - **The warning says only what the server does** (AGChat's `backend/app/services/deletion.py`, `STEP_ORDER`). Update it when that list changes.
 - **Account deleted elsewhere.** Deleting an account removes its homeserver too, so a still-signed-in device only sees "Server unreachable" and Matrix reports no auth error. `WitlyDeletedAccountWatcher` (seam #45) starts when the device is online but the homeserver is unreachable and asks Supabase whether the user still exists (after 3 s, then every 15 s, then every 60 s until the homeserver is back). Only `user_not_found`, or a session Supabase already rejected and the app removed, counts as gone; offline, 5xx and ambiguous 401/403 conclude nothing. It keeps still while this device deletes the account itself. When gone it clears the Witly session and sends `witlySignOut` with the reason, so the app returns to the start page through the same teardown as a confirmed deletion.
+
+## 13. The redesign
+
+The new look is built step by step on the branch `redesign`; pull requests go into it. Until a screen is ready, everything new is unused or behind a switch in `Redesign/WitlyRedesign.swift` that is off. Colours, sizes and words come from the design reference in the private repo: use its words letter for letter, and don't copy its notes here.
+
+**Where a new screen goes**
+- In `ElementX/Sources/Witly/`, in the folder of its area. In Element's file goes one small hook, tagged `// WITLY SEAM (<name>)`, with a row in `PATCHES.md`.
+- **Colours and sizes:** `Brand/WitlyTokens.swift`. Take the chosen colour from `@Environment(\.witlyAccent)`. `fill` is for fills only; text, icons and lines take `text`, and what stands on a fill takes `onFill`. A chat has a few darker values of its own, `WitlyTokens.Chat`. Fonts are Compound's.
+- **Mascot:** `WitlyMascotView(.idea, size: 68)`. It is a placeholder: every state looks the same so far.
+- **Message field:** Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`.
+- **Bottom bar:** `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it.
+- **What the server is about to send:** moods in `Suggestions/WitlyMood.swift`, kinds to make in `Create/WitlyMakeKind.swift`. The app doesn't ask for either yet.
+
+**Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change, and never merge its output by hand.
+
+| File in `en.lproj/` | Keys after `screen_witly_` |
+|---|---|
+| `UntranslatedInbox` | `inbox`, `syncing` |
+| `UntranslatedChat` | `chat`, `suggestions`, `ideas` |
+| `UntranslatedMake` | `create`, `creations` |
+| `UntranslatedAsk` | `ask` |
+| `UntranslatedKnows` | `knows`, `off` |
+| `UntranslatedYou` | All of settings: `account`, `credits`, `devices`, `logout`, `platforms`, `preferences`, `privacy`, `profile`, `saved`, `security`, `settings`, `signed` |
+| `UntranslatedOnboarding` | `diagnostics`, `slack` |
+| `Untranslated` | Element's own, and the keys without `screen_witly_` |
+
+Plurals go into a `.stringsdict` of the same name.
+
+**Made-up data** is `WitlyMadeUp` (`chats`, `moods`, `replies`, `ideas`, `kinds`, `creations`, and `clientProxy` for Element's screens). It is invented, and stays so: never put anything of a real person there. To show a screen with it, start a debug build in the simulator:
+
+```sh
+SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CHILD_WITLY_BAR=1 \
+  xcrun simctl launch --terminate-running-process <simulator> <bundle ID>
+```
+
+- `app` is the whole app on the made-up chats, `chat` the same with one of them open, `parts` the colours, mascot, moods and kinds. For a new screen, add a case and a line to `WitlyMadeUpScreen`.
+- Light or dark: `xcrun simctl ui <simulator> appearance dark`.
+- A preview that uses this data must not be a `TestablePreview`: the generated list of those is in release builds too, and this data isn't.
+
+**Tests:** Xcode Cloud runs "Witly Unit Tests" by itself after every push to `redesign`, so don't start it by hand for that branch. Before that, run the tests on your Mac (§11).

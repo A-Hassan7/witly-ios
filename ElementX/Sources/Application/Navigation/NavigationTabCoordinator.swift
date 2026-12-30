@@ -395,6 +395,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         if let module = navigationTabCoordinator.witlySingleTabModule {
             module.coordinator?.toPresentable()
                 .id(module.id)
+                .witlyBar(visibility: module.details.barVisibility(in: horizontalSizeClass)) // WITLY SEAM (bar)
         } else if horizontalSizeClass == .regular, #available(iOS 26, *) {
             tabRailLayout
         } else {
