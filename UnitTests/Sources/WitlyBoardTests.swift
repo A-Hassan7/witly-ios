@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+#if DEBUG
 import Combine
 @testable import ElementX
 import os
@@ -28,7 +29,7 @@ struct WitlyBoardTests {
     
     @Test
     func theRecoveryCodeComesBeforeStoppedApps() async {
-        let model = makeModel(platforms: .init(["whatsapp": "FAILED", "slack": "DISCONNECTED"]), recoveryState: .disabled)
+        let model = makeModel(platforms: .init([.whatsapp: .unfinished, .slack: .stopped]), recoveryState: .disabled)
         await model.refresh()
         
         #expect(model.needs == [.saveCode, .reconnect(.slack), .finishSetup(.whatsapp)])
@@ -40,7 +41,7 @@ struct WitlyBoardTests {
     
     @Test
     func anAppThatDidNotFinishNeedsSetup() async {
-        let model = makeModel(platforms: .init(["whatsapp": "FAILED"]))
+        let model = makeModel(platforms: .init([.whatsapp: .unfinished]))
         await model.refresh()
         
         #expect(model.needs == [.finishSetup(.whatsapp)])
@@ -94,7 +95,7 @@ struct WitlyBoardTests {
     
     @Test
     func anAppInAnUnknownStateIsNotCounted() async {
-        let model = makeModel(platforms: .init(["whatsapp": "CONNECTED", "slack": "SOMETHING_NEW"]))
+        let model = makeModel(platforms: .init([.whatsapp: .connected, .slack: .unheardOf]))
         await model.refresh()
         
         #expect(model.appsText == UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown)
@@ -227,7 +228,7 @@ struct WitlyBoardTests {
     
     // MARK: - Helpers
     
-    private func makeModel(platforms: FakePlatforms = .init(["whatsapp": "CONNECTED", "instagram": "CONNECTED", "slack": "CONNECTED"]),
+    private func makeModel(platforms: FakePlatforms = .init([.whatsapp: .connected, .instagram: .connected, .slack: .connected]),
                            credits: Result<WitlyCreditsState, Error> = .success(.available(remaining: 1_981_816, allocated: 2_000_000, resetDate: nil)),
                            devices: Result<[WitlyDevice], Error> = .success([.init(id: "1", name: "iPhone", lastActiveAt: nil, isThisDevice: true),
                                                                              .init(id: "2", name: "iPad", lastActiveAt: nil, isThisDevice: false)]),
@@ -247,24 +248,18 @@ struct WitlyBoardTests {
     }
 }
 
-/// By app, the login status that the backend answers. `FAILED` is a setup that didn't finish. Nil when it can't be asked.
+/// Without an answer it can't be reached.
 private nonisolated struct FakePlatforms: WitlyPlatformsService {
-    let logins: [String: String]?
+    let answer: String?
     
-    init(_ logins: [String: String]?) {
-        self.logins = logins
+    @MainActor
+    init(_ bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?) {
+        answer = bridges.map(WitlyMadeUp.bridgesAnswer)
     }
     
     func bridgeList() async throws -> WitlyBridgeList {
-        guard let logins else { throw URLError(.timedOut) }
-        let rows = logins.map { service, login in
-            let deploy = login == "FAILED" ? "ERROR" : "READY"
-            return """
-            {"service": "\(service)", "deploy_status": "\(deploy)", "registration_status": "REGISTERED", "login_status": "\(login)",
-             "remote_state": "\(login)", "status_stale": false}
-            """
-        }
-        return try JSONDecoder().decode(WitlyBridgeList.self, from: Data("[\(rows.joined(separator: ","))]".utf8))
+        guard let answer else { throw URLError(.timedOut) }
+        return try JSONDecoder().decode(WitlyBridgeList.self, from: Data(answer.utf8))
     }
     
     func removeBridge(service: BridgeService) async throws -> BridgeRemovalOutcome {
@@ -359,3 +354,4 @@ private final nonisolated class RulesService: WitlyContextServiceProtocol {
     
     func turnOn(roomID: String) async throws { }
 }
+#endif

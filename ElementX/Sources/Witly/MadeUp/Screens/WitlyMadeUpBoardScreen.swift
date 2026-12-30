@@ -46,9 +46,8 @@ final class WitlyMadeUpBoardNeedsScreen: WitlyMadeUpBoardScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /bridges": .init("[" + [("whatsapp", "CONNECTED"), ("instagram", "CONNECTED"), ("slack", "DISCONNECTED")].map {
-            #"{"service": "\#($0)", "deploy_status": "READY", "registration_status": "REGISTERED", "login_status": "\#($1)", "remote_state": "\#($1)", "status_stale": false}"#
-        }.joined(separator: ", ") + "]")]) { $1 }
+        let bridges = WitlyMadeUp.bridgesAnswer([.whatsapp: .connected, .instagram: .connected, .slack: .stopped])
+        return super.answers.merging(["GET /bridges": .init(bridges)]) { $1 }
     }
 }
 
