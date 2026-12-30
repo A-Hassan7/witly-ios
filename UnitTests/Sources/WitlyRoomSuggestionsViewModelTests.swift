@@ -56,10 +56,28 @@ struct WitlyRoomSuggestionsViewModelTests {
     @Test
     func theWayBackOpensThePanelOfThisChat() {
         assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .room(id: "!a:b"))
-        viewModel.backToAnswer()
+        viewModel.backToAnswer(isOnAskPage: false)
         
         #expect(viewModel.isPanelPresented)
         #expect(viewModel.panelTab == .askWitly)
+        #expect(assistant.openedSource == nil)
+    }
+    
+    @Test("With the new page, the way back opens this chat's conversation and not the panel")
+    func theWayBackOpensTheNewPage() {
+        var shown = [WitlyAskScope]()
+        let subscription = assistant.actions.sink { action in
+            if case .showConversation(let scope) = action {
+                shown.append(scope)
+            }
+        }
+        defer { subscription.cancel() }
+        
+        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .room(id: "!a:b"))
+        viewModel.backToAnswer(isOnAskPage: true)
+        
+        #expect(shown == [.room(id: "!a:b")])
+        #expect(!viewModel.isPanelPresented)
         #expect(assistant.openedSource == nil)
     }
     

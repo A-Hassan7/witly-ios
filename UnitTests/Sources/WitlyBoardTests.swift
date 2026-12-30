@@ -390,6 +390,39 @@ struct WitlyBoardTests {
         assistant.cancel()
     }
     
+    @Test("A past question chosen under AI credits shows in Ask Witly, and You is back on the credits")
+    func aPastQuestionOpensInAskWitly() {
+        let parameters = WitlyMadeUp.boardParameters()
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        var shown = [WitlyAskScope]()
+        let cancellable = parameters.assistant.actions.sink { action in
+            if case .showConversation(let scope) = action {
+                shown.append(scope)
+            }
+        }
+        defer { cancellable.cancel() }
+        func pages() -> [WitlyBoardPageCoordinator.Page] {
+            stack.stackCoordinators.compactMap { ($0 as? WitlyBoardPageCoordinator)?.page }
+        }
+        
+        board.open(.credits)
+        board.openPastQuestions()
+        // A second quick tap.
+        board.openPastQuestions()
+        #expect(pages() == [.credits, .pastQuestions])
+        
+        board.showPastQuestion()
+        #expect(pages() == [.credits])
+        #expect(shown == [.inbox])
+        
+        // The user went back before the question was loaded.
+        board.showPastQuestion()
+        #expect(pages() == [.credits])
+        #expect(shown == [.inbox])
+    }
+    
     @Test
     func settingsThatTheBuildDoesNotHaveAreHidden() {
         let parameters = WitlyMadeUp.boardParameters()

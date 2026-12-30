@@ -7,11 +7,12 @@ import Compound
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The new Ask Witly in its tab, which needs the bottom bar too. Off in every build. A debug build can be started with `WITLY_ASK=1`.
-    static let showsAskPage = isOn("WITLY_ASK")
+    /// The new Ask Witly, in its tab and for one chat. It needs the bottom bar too. Off in every build. A debug build can be started
+    /// with `WITLY_ASK=1` and `WITLY_BAR=1`.
+    static let showsAskPage = showsBar && isOn("WITLY_ASK")
 }
 
-/// Ask Witly as a chat, in the look of the redesign: the page of its tab, and "Ask about this chat", where it isn't shown yet.
+/// Ask Witly as a chat, in the look of the redesign: the page of its tab, and "Ask about this chat" as a sheet.
 ///
 /// It needs a navigation stack around it, as it pushes the past questions.
 struct WitlyAskPage: View {

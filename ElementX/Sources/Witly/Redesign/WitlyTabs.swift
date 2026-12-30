@@ -166,7 +166,12 @@ final class WitlyTabs {
         } isFree: { [weak self] in
             self?.canLeave ?? false
         } show: { [weak self] in
-            self?.navigationTabCoordinator.selectedTab = .witlyAsk
+            guard let self else { return }
+            // The past questions would be in front of the conversation. On an iPad they can be left open, as the bar stays there.
+            if ask.visit.hasPushedPage {
+                ask.renew()
+            }
+            navigationTabCoordinator.selectedTab = .witlyAsk
         } closeSheets: { [weak self] in
             guard let self, navigationTabCoordinator.selectedTab == .witlyAsk, navigationTabCoordinator.sheetCoordinator == nil,
                   isPageCovered() else { return false }

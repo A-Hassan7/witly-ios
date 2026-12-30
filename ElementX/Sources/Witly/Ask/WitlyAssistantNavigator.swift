@@ -132,11 +132,18 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     
     private func present(_ content: WitlyAssistantSheet.Content) {
         guard canPresent else { return }
-        let coordinator = WitlyAssistantSheetCoordinator(content: content, assistant: assistant, mediaProvider: userSession.mediaProvider) { [weak self] in
+        let coordinator = WitlyAssistantSheetCoordinator(content: content, assistant: assistant, room: room(of: content),
+                                                         mediaProvider: userSession.mediaProvider) { [weak self] in
             self?.dismissSheet(animated: true)
         }
         sheetCoordinator = coordinator
         navigationTabCoordinator.setSheetCoordinator(coordinator)
+    }
+    
+    /// The chat that a conversation is about.
+    private func room(of content: WitlyAssistantSheet.Content) -> WitlyAskRoom? {
+        guard case .conversation(.room(let id)) = content, let summary = userSession.clientProxy.roomSummaryForIdentifier(id) else { return nil }
+        return .init(id: id, name: summary.name, isDirect: summary.isDirect)
     }
     
     private func present(_ destination: WitlyKnowsDestination) {
@@ -220,10 +227,11 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
 }
 
 final class WitlyAssistantSheetCoordinator: CoordinatorProtocol {
-    private let sheet: WitlyAssistantSheet
+    let sheet: WitlyAssistantSheet
     
-    init(content: WitlyAssistantSheet.Content, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?, onClose: @escaping () -> Void) {
-        sheet = WitlyAssistantSheet(content: content, assistant: assistant, mediaProvider: mediaProvider, onClose: onClose)
+    init(content: WitlyAssistantSheet.Content, assistant: WitlyAssistant, room: WitlyAskRoom?, mediaProvider: MediaProviderProtocol?,
+         onClose: @escaping () -> Void) {
+        sheet = WitlyAssistantSheet(content: content, assistant: assistant, room: room, mediaProvider: mediaProvider, onClose: onClose)
     }
     
     func toPresentable() -> AnyView {
@@ -240,11 +248,21 @@ struct WitlyAssistantSheet: View {
     
     let content: Content
     let assistant: WitlyAssistant
+    /// The chat that the conversation is about, for the new page.
+    var room: WitlyAskRoom?
     let mediaProvider: MediaProviderProtocol?
+    var showsAskPage = WitlyRedesign.showsAskPage
     let onClose: () -> Void
     
     var body: some View {
         switch content {
+        // The one about all chats is a tab where the new page is on.
+        case .conversation(.room(let id)) where showsAskPage:
+            ElementNavigationStack {
+                WitlyAskPage(conversation: assistant.conversation(for: .room(id: id)), assistant: assistant, room: room,
+                             mediaProvider: mediaProvider, onBack: onClose)
+            }
+            .presentationDragIndicator(.visible)
         case .conversation(let scope):
             WitlyAskScreen(conversation: assistant.conversation(for: scope), assistant: assistant,
                            mediaProvider: mediaProvider, onClose: onClose)
