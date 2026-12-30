@@ -408,6 +408,56 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyJoinRequestsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_message") }
     /// No requests
     internal static var screenWitlyJoinRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_title") }
+    /// Delete for everyone
+    internal static var screenWitlyMessageDelete: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete") }
+    /// %1$d edits left
+    internal static func screenWitlyMessageEditCountMany(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_count_many", p1)
+    }
+    /// 1 edit left
+    internal static var screenWitlyMessageEditCountOne: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_count_one") }
+    /// Edit · %1$d min left
+    internal static func screenWitlyMessageEditMinutes(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_minutes", p1)
+    }
+    /// Edits are available for %1$d minutes.
+    internal static func screenWitlyMessageEditRule(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule", p1)
+    }
+    /// Five edits at most.
+    internal static var screenWitlyMessageEditRuleFive: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule_five") }
+    /// Editing and deleting depend on your Slack workspace.
+    internal static var screenWitlyMessageEditRuleSlack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule_slack") }
+    /// Choose chats
+    internal static var screenWitlyMessageForwardChoose: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_forward_choose") }
+    /// Send · %1$d
+    internal static func screenWitlyMessageForwardSend(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_forward_send", p1)
+    }
+    /// Copy private link
+    internal static var screenWitlyMessageLink: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_link") }
+    /// Only opens for you.
+    internal static var screenWitlyMessageLinkNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_link_note") }
+    /// %1$d min left
+    internal static func screenWitlyMessageMinutes(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_minutes", p1)
+    }
+    /// Photo
+    internal static var screenWitlyMessagePhoto: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_photo") }
+    /// Only you can see this in Witly.
+    internal static var screenWitlyMessagePinNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_pin_note") }
+    /// More reactions
+    internal static var screenWitlyMessageReactMore: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_react_more") }
+    /// Report message
+    internal static var screenWitlyMessageReport: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_report") }
+    /// Only receipts received from %1$@ appear here.
+    internal static func screenWitlyMessageSeenFoot(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_seen_foot", String(describing: p1))
+    }
+    /// Read
+    internal static var screenWitlyMessageSeenRead: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_seen_read") }
+    /// Suggest
+    internal static var screenWitlyMessageSuggest: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_suggest") }
     /// Group admin
     internal static var screenWitlyPeopleGroupAdmin: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_people_group_admin") }
     /// Nobody found.
@@ -1204,7 +1254,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateOutOfCreditsTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_out_of_credits_title") }
     /// Photos are kept for 24 hours. Add it again.
     internal static var screenWitlyCreatePhotoGone: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_photo_gone") }
-    /// This photo can't be used
+    /// This photo can’t be used
     internal static var screenWitlyCreatePhotoProblemTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_photo_problem_title") }
     /// That photo is over 20 MB. Choose a smaller one.
     internal static var screenWitlyCreatePhotoTooLarge: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_photo_too_large") }

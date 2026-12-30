@@ -30,7 +30,7 @@ enum TimelineInteractionHandlerAction {
     case displayThread(itemID: TimelineItemIdentifier)
     case showTranslation(text: String)
     // WITLY SEAM (create)
-    case makeSomething(from: ImageRoomTimelineItem)
+    case makeSomething(from: any EventBasedTimelineItemProtocol)
     // WITLY SEAM (suggestions)
     case suggestReply(eventID: String)
 }
@@ -235,8 +235,7 @@ class TimelineInteractionHandler {
         case .downloadMedia:
             break // Handled inline in the media preview screen.
         case .makeSomething: // WITLY SEAM (create)
-            guard let imageItem = timelineItem as? ImageRoomTimelineItem else { return }
-            actionsSubject.send(.makeSomething(from: imageItem))
+            actionsSubject.send(.makeSomething(from: eventTimelineItem))
         case .translate:
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))

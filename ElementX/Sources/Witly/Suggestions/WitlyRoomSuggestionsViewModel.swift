@@ -592,8 +592,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
 }
 
-/// A photo in the timeline, loaded only once the user asks to make something from it.
+/// A photo in the timeline, loaded only once the user asks to make something from it. With the redesign's menu any message.
 struct WitlyPhotoInChat: Identifiable {
     let id: String
     let load: () async -> Data?
+    /// What stands above the empty description in the Make sheet. Nil opens today's page.
+    var quote: String?
+    /// Whether there is a photo to load, not only words.
+    var isPhoto = true
 }
