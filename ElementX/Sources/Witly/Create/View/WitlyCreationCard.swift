@@ -190,7 +190,7 @@ struct WitlyInlineCreation: View {
             WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy, sendTitle: destination.sendTitle,
                               onOpen: { isOpen = true },
                               onSend: { handler.send(creation, to: destination.namedRoomID) },
-                              onSendElsewhere: offersAnotherChat ? { handler.send(creation, to: nil) } : nil,
+                              onSendElsewhere: destination.offersAnotherChat ? { handler.send(creation, to: nil) } : nil,
                               onCancel: { handler.cancel(creation, onStopped: onRemoved) })
             WitlyCreationNote(creation: creation, handler: handler, onCreations: showCreations)
         }
@@ -210,10 +210,6 @@ struct WitlyInlineCreation: View {
             }
         }
         .onReceive(assistant.actions) { _ in isOpen = false }
-    }
-    
-    private var offersAnotherChat: Bool {
-        assistant.offersAnotherChat(for: creation, shownIn: destination)
     }
     
     private func showCreations() {

@@ -151,10 +151,11 @@ struct WitlyCreationPage: View {
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.ink)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
             }
             .padding(8)
-            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
+            // Below each other they each have their own height.
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: dynamicTypeSize.isAccessibilitySize ? nil : .infinity)
             .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
             .contentShape(.rect)
         }
@@ -163,7 +164,7 @@ struct WitlyCreationPage: View {
     
     private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
         WitlyBoardGroup {
-            if assistant.offersAnotherChat(for: creation, shownIn: place) {
+            if destination.offersAnotherChat {
                 row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.send(creation, to: nil) }
             }
             if creation.kind.medium == .image, store.canMake(.video) {

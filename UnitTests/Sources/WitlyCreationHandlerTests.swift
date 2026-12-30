@@ -26,15 +26,20 @@ struct WitlyCreationHandlerTests {
         
         #expect(destination("1")?.sendTitle == "Send to Sam")
         #expect(destination("1")?.namedRoomID == sam)
+        #expect(destination("1")?.offersAnotherChat == true)
         // Also from another chat.
         #expect(destination("1", in: .init(roomID: gym, name: "Gym"))?.namedRoomID == sam)
         for id in ["2", "3"] {
             #expect(destination(id)?.sendTitle == "Send to a chat")
             #expect(destination(id)?.namedRoomID == nil)
+            #expect(destination(id)?.offersAnotherChat == false)
         }
         // A chat without a name isn't sent to, as the button couldn't say which it is.
         #expect(destination("2", in: .init(roomID: gym))?.sendTitle == "Send to a chat")
         #expect(destination("2", in: .init(roomID: gym))?.namedRoomID == nil)
+        // The app then has its ID in place of a name.
+        #expect(destination("2", in: .init(roomID: gym, name: gym))?.sendTitle == "Send to a chat")
+        #expect(destination("2", in: .init(roomID: gym, name: gym))?.namedRoomID == nil)
     }
     
     @Test

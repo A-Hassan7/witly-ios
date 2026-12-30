@@ -92,14 +92,34 @@ struct WitlyCreationDeliveryTests {
     }
     
     @Test
-    func readyIsNotHiddenByANewerOneThatFailed() async {
-        let failed = WitlyCreation(id: "failed", kind: .video, status: .failed, reason: "timeout", roomID: sam, createdAt: .now)
+    func readyIsNotHiddenByOneThatFailedMeanwhile() async {
+        let failed = WitlyCreation(id: "failed", kind: .video, status: .failed, reason: "timeout", roomID: sam, createdAt: .now.addingTimeInterval(-90))
         let store = makeStore(MakingServer([failed, creation("ready", finishedAt: .now.addingTimeInterval(-60))]))
         ["failed", "ready"].forEach { store.memory.asked(for: $0) }
         await store.refresh()
         #expect(store.delivery(in: sam)?.id == "ready")
         store.memory.putAway("ready")
         #expect(store.delivery(in: sam)?.id == "failed")
+    }
+    
+    /// Otherwise the old one would look like the new one.
+    @Test
+    func aChangeThatFailsShowsInPlaceOfTheOldOne() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let old = try await make(in: store, for: sam)
+        await server.finish()
+        try await waitUntil { store.delivery(in: sam)?.status == .done }
+        
+        let new = try await make(in: store, for: sam)
+        #expect(store.delivery(in: sam)?.id == new.id)
+        await server.fail(new.id)
+        try await waitUntil { store.creation(id: new.id)?.status == .failed }
+        #expect(store.delivery(in: sam)?.id == new.id)
+        
+        // The cross brings the old one back.
+        store.memory.putAway(new.id)
+        #expect(store.delivery(in: sam)?.id == old.id)
     }
     
     /// A list from before an order can arrive after it.
@@ -402,6 +422,13 @@ actor MakingServer: WitlyCreationServiceProtocol {
     
     func goOffline() {
         isOffline = true
+    }
+    
+    func fail(_ id: WitlyCreation.ID) {
+        for index in made.indices where made[index].id == id {
+            made[index].status = .failed
+            made[index].reason = "model_error"
+        }
     }
     
     /// All that are being made, or one of them.

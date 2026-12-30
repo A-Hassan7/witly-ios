@@ -17,7 +17,7 @@ extension WitlyCreationStore {
     /// failed, until the user sends it or puts it away. After a restart too.
     ///
     /// Of several, the one that got ready last, so that it isn't hidden by one that is still being made or that failed. Only
-    /// one that was ordered after that comes before it: the user has just asked for it.
+    /// one that was ordered after that comes before it: the user has just asked for it, and has to know when it failed.
     func delivery(in roomID: String) -> WitlyCreation? {
         let waiting = creations.filter { creation in
             memory.isAwaited(creation.id) && self.roomID(of: creation) == roomID
@@ -26,7 +26,7 @@ extension WitlyCreationStore {
         }
         let readyDate = { (creation: WitlyCreation) in creation.finishedAt ?? creation.createdAt }
         guard let ready = waiting.filter({ $0.status == .done }).max(by: { readyDate($0) < readyDate($1) }) else { return waiting.first }
-        return waiting.first { $0.isInProgress && $0.createdAt > readyDate(ready) } ?? ready
+        return waiting.first { $0.status != .done && $0.createdAt > readyDate(ready) } ?? ready
     }
     
     /// What was made for this chat only, or everything.

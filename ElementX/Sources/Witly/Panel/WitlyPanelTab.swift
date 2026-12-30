@@ -12,6 +12,11 @@ enum WitlyPanelTab: CaseIterable, Identifiable {
     case wits
     case settings
     
+    /// The page "Witly in this chat" takes the place of the settings here.
+    static func shown(withInChatPage: Bool = WitlyRedesign.showsWitlyInChat) -> [Self] {
+        allCases.filter { $0 != .settings || !withInChatPage }
+    }
+    
     var id: Self {
         self
     }

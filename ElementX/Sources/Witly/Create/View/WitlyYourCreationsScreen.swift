@@ -37,7 +37,7 @@ struct WitlyYourCreationsScreen: View {
                     }
                 }
                 .navigationDestination(item: $openedID) { id in
-                    WitlyCreationPage(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { openedID = nil },
+                    WitlyCreationPage(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { close(id) },
                                       onCreations: { openedID = nil }, onOpenTool: { draft = $0 })
                         // Another one is a new page, with nothing saved yet.
                         .id(id)
@@ -158,6 +158,13 @@ struct WitlyYourCreationsScreen: View {
                     .accessibilityLabel([store.name(of: creation.kind), creation.prompt].compactMap(\.self).joined(separator: ", "))
                 }
             }
+        }
+    }
+    
+    /// Not another one that was opened while this one was being deleted.
+    private func close(_ id: WitlyCreation.ID) {
+        if openedID == id {
+            openedID = nil
         }
     }
     

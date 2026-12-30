@@ -83,6 +83,10 @@ struct WitlyDeliveryContainer: View {
             guard store.delivery(in: viewModel.roomID)?.id == creation.id else { return }
             AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreationsCardReady(store.name(of: creation.kind))).post()
         }
+        .onChange(of: store.delivery(in: viewModel.roomID)) { old, new in
+            guard let new, let problem = new.problem, old?.id == new.id, old?.isInProgress == true else { return }
+            AccessibilityNotification.Announcement(problem.newTexts.title).post()
+        }
         .onAppear {
             assistant.chatsWithDelivery.insert(viewModel.roomID)
             handler.isShown = true
@@ -185,7 +189,7 @@ struct WitlyFinishedSheet: View {
                 .padding(.top, 14)
             WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(id)) }
                 .padding(.top, 6)
-            if assistant.offersAnotherChat(for: creation, shownIn: place) {
+            if destination.offersAnotherChat {
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }
             }
             // Below each other when large text needs the room.

@@ -160,14 +160,20 @@ extension WitlyAssistant.Destination {
         roomID.map { .room(id: $0) } ?? .inbox
     }
     
-    /// Where Send goes. Never to a chat that the button can't name: then the user picks one.
+    /// Where Send goes. Never to a chat that the button can't name: then the user picks one. A chat without a name has its ID
+    /// for one.
     var namedRoomID: String? {
-        name == nil ? nil : roomID
+        name == nil || name == roomID ? nil : roomID
+    }
+    
+    /// "Send to another chat" is beside it. Without a name Send asks for the chat by itself.
+    var offersAnotherChat: Bool {
+        namedRoomID != nil
     }
     
     /// "Send to Priya", or "Send to a chat".
     var sendTitle: String {
-        guard roomID != nil, let name else { return UntranslatedL10n.screenWitlyCreationsSendToAChat }
+        guard namedRoomID != nil, let name else { return UntranslatedL10n.screenWitlyCreationsSendToAChat }
         return UntranslatedL10n.screenWitlyCreateSendTo(name)
     }
 }
@@ -391,7 +397,7 @@ struct WitlyCreationFoot: View {
 
 extension String {
     /// Texts of today's app that the new screens show too: these write ’, today's screens keep '.
-    var withCurlyApostrophes: String {
+    nonisolated var withCurlyApostrophes: String {
         replacing("'", with: "’")
     }
 }

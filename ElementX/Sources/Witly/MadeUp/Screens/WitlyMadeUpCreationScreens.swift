@@ -361,6 +361,25 @@ final class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
     }
 }
 
+/// Opened in a chat with a name that doesn't fit the button.
+final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
+    override class var name: String {
+        "creation-page-long-name"
+    }
+    
+    override var view: AnyView {
+        let assistant = WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)
+        return AnyView(ElementNavigationStack {
+            // Made for no chat, so it goes to the one it is shown in.
+            WitlyCreationPage(id: "creation-week-2", assistant: assistant,
+                              place: .init(roomID: "!long:example.com", name: "Priya and the Friday karaoke planning committee"),
+                              onClose: { }, onCreations: { }, onOpenTool: { _ in })
+        }
+        .task { await assistant.refresh() }
+        .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil))
+    }
+}
+
 final class WitlyMadeUpCreationMakingPageScreen: WitlyMadeUpCreationsScreen {
     override class var name: String {
         "creation-page-making"
