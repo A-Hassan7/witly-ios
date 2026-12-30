@@ -4600,6 +4600,7 @@
             { "path": "WitlyEmptyInboxTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyEncryptionReadinessTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyFirstDeviceRecoveryTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyFirstDeviceServer.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyFirstInstallVerificationSignalTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdeasTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdentityResetTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
