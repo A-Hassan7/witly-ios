@@ -353,12 +353,13 @@ private struct WitlyAskIntroduction: View {
     }
 }
 
-/// Ask Witly over the inbox, about all chats.
+/// Ask Witly about all chats: over the inbox, or as a tab.
 struct WitlyAskScreen: View {
     let conversation: WitlyAskConversation
     let assistant: WitlyAssistant
     let mediaProvider: MediaProviderProtocol?
-    let onClose: () -> Void
+    /// Nil as a tab, where there is nothing to close.
+    var onClose: (() -> Void)?
     
     var body: some View {
         VStack(spacing: 0) {

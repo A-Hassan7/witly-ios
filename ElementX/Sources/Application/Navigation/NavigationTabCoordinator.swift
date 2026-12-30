@@ -33,6 +33,9 @@ import SwiftUI
         /// when pushing a child into the split view's details on iPhone/compact iPad.
         weak var navigationSplitCoordinator: NavigationSplitCoordinator?
         
+        /// WITLY SEAM (bar): the icon and the pages of Witly's own tabs. Nil leaves everything as it is. See PATCHES.md.
+        var witly: WitlyTab?
+        
         init(tag: Tag, title: String, icon: KeyPath<CompoundIcons, Image>, selectedIcon: KeyPath<CompoundIcons, Image>, isSearch: Bool = false, accessibilityIdentifier: String? = nil) {
             self.tag = tag
             self.title = title
@@ -46,6 +49,8 @@ import SwiftUI
             if horizontalSizeClass == .compact, navigationSplitCoordinator?.detailCoordinator != nil {
                 // Whilst we support pushing screens on the stack in the sidebarCoordinator, in practice
                 // we never do that, so simply checking that the detailCoordinator exists is enough.
+                .hidden
+            } else if horizontalSizeClass == .compact, witly?.hasPushedPages() == true { // WITLY SEAM (bar)
                 .hidden
             } else {
                 .automatic
@@ -278,7 +283,6 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         if let module = navigationTabCoordinator.witlySingleTabModule {
             module.coordinator?.toPresentable()
                 .id(module.id)
-                .witlyBar(visibility: module.details.barVisibility(in: horizontalSizeClass)) // WITLY SEAM (bar)
         } else if horizontalSizeClass == .regular, toolbarVerticalEdge == nil, #available(iOS 26, *) {
             tabRailLayout
         } else {
@@ -316,17 +320,19 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
                     module.coordinator?.toPresentable()
                         .id(module.id)
                         .toolbar(module.details.barVisibility(in: horizontalSizeClass), for: .tabBar)
+                        .tint(nil) // WITLY SEAM (bar): only the bar has our tint.
                 } label: {
                     Label {
                         Text(module.details.title)
                     } icon: {
-                        CompoundIcon(module.details.tag == navigationTabCoordinator.selectedTab ? module.details.selectedIcon : module.details.icon)
+                        module.details.witlyIcon(isSelected: module.details.tag == navigationTabCoordinator.selectedTab) // WITLY SEAM (bar)
                     }
                 }
                 .badge(module.details.badgeCount)
                 .accessibilityIdentifier(module.details.accessibilityIdentifier ?? "")
             }
         }
+        .witlyBarTint(isOn: navigationTabCoordinator.tabModules.contains { $0.details.witly != nil }) // WITLY SEAM (bar)
         .backportTabBarMinimizeBehaviorOnScrollDown()
         .backportTabViewSearchActivationOnSearchTabSelection()
         .introspect(.tabView, on: .supportedVersions, customize: configureAppearance)
@@ -355,7 +361,7 @@ struct TabRailView<Tag: Hashable>: View {
                         Label {
                             Text(module.details.title)
                         } icon: {
-                            CompoundIcon(isSelected ? module.details.selectedIcon : module.details.icon)
+                            module.details.witlyIcon(isSelected: isSelected) // WITLY SEAM (bar)
                         }
                     }
                     .buttonStyle(TabButtonStyle(isSelected: isSelected))

@@ -27,7 +27,7 @@ enum UserSessionFlowCoordinatorAction {
 }
 
 class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
-    enum HomeTab: Hashable { case chats, spaces, search }
+    enum HomeTab: Hashable { case chats, spaces, search, witlyAsk, witlyYou } // WITLY SEAM (tabs)
     
     private let navigationRootCoordinator: NavigationRootCoordinator
     private let navigationTabCoordinator: NavigationTabCoordinator<HomeTab>
@@ -50,6 +50,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let searchScreenCoordinator: SearchScreenCoordinator?
     private let searchTabNavigationStackCoordinator: NavigationStackCoordinator?
     private let searchTabDetails: NavigationTabCoordinator<HomeTab>.TabDetails?
+    
+    private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
@@ -76,7 +78,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        userSession: userSession,
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
-                                                                       diagnosticsURL: userSession.userSettings.app.bugReportSentryURL) { [weak self] route in
+                                                                       diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
+                                                                       askTab: witlyTabs?.askTab) { [weak self] route in
         self?.handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
@@ -116,7 +119,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
          navigationRootCoordinator: NavigationRootCoordinator,
          appLockService: AppLockServiceProtocol,
          flowParameters: CommonFlowParameters,
-         witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil) { // WITLY SEAM (account-deletion)
+         witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil, // WITLY SEAM (account-deletion)
+         witlyShowsBar: Bool = WitlyRedesign.showsBar) { // WITLY SEAM (tabs)
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
@@ -127,6 +131,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                           userSettings: flowParameters.userSession.userSettings)
         
         navigationTabCoordinator = NavigationTabCoordinator()
+        witlyTabs = witlyShowsBar ? WitlyTabs(userSession: flowParameters.userSession,
+                                              assistant: flowParameters.witlyAssistant,
+                                              navigationTabCoordinator: navigationTabCoordinator) : nil
         
         let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
         chatsTabFlowCoordinator = ChatsTabFlowCoordinator(navigationSplitCoordinator: chatsSplitCoordinator,
@@ -150,7 +157,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         spacesTabDetails.navigationSplitCoordinator = spacesSplitCoordinator
         
-        if flowParameters.userSession.userSettings.app.globalSearchEnabled {
+        if flowParameters.userSession.userSettings.app.globalSearchEnabled, witlyTabs == nil { // WITLY SEAM (tabs)
             let searchCoordinator = SearchScreenCoordinator(parameters: .init(roomSummaryProvider: flowParameters.userSession.clientProxy.globalSearchSummaryProvider,
                                                                               userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController))
@@ -187,7 +194,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             tabs.append(.init(coordinator: searchTabNavigationStackCoordinator, details: searchTabDetails))
         }
         
-        navigationTabCoordinator.setTabs(tabs)
+        navigationTabCoordinator.setTabs(witlyTabs?.tabs(chats: tabs[0]) ?? tabs) // WITLY SEAM (tabs)
         
         stateMachine = flowParameters.stateMachineFactory.makeUserSessionFlowStateMachine(state: .initial)
         configureStateMachine()
@@ -208,7 +215,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             break // We always ignore these flows when logged in.
         case .settings, .chatBackupSettings:
             witlyAssistantNavigator.dismissSheet(animated: false) // WITLY SEAM (assistant)
-            if ProcessInfo.processInfo.isiOSAppOnMac, flowParameters.windowManager.secondaryWindowsEnabled {
+            if let witlyTabs { // WITLY SEAM (tabs)
+                witlyTabs.showYou()
+                if appRoute != .settings {
+                    settingsFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
+                }
+            } else if ProcessInfo.processInfo.isiOSAppOnMac, flowParameters.windowManager.secondaryWindowsEnabled {
                 startSettingsFlow(detached: true)
             } else {
                 if stateMachine.state != .settingsScreen {
@@ -229,7 +241,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
         case .search:
             // Switch to the dedicated search tab when it's available (flag enabled), otherwise ignore.
-            if searchTabNavigationStackCoordinator != nil {
+            if searchTabNavigationStackCoordinator != nil || witlyTabs?.hasSearch == true { // WITLY SEAM (tabs)
                 navigationTabCoordinator.selectedTab = .search
             }
         }
@@ -248,6 +260,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// codify it all into the state machine.
     private func clearPresentedSheets(animated: Bool) {
         witlyAssistantNavigator.dismissSheet(animated: animated) // WITLY SEAM (assistant)
+        witlyTabs?.closePresented() // WITLY SEAM (tabs)
         switch stateMachine.state {
         case .initial, .tabBar:
             break
@@ -269,6 +282,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             
             chatsTabFlowCoordinator.start()
             spacesTabFlowCoordinator.start()
+            witlyStartTabs() // WITLY SEAM (tabs)
             witlyAssistantNavigator.start() // WITLY SEAM (assistant)
             witlyResumeAccountDeletion() // WITLY SEAM (account-deletion)
             attemptStartingOnboarding()
@@ -476,8 +490,20 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // MARK: - Settings
     
-    private func startSettingsFlow(detached: Bool) {
-        let navigationStackCoordinator = NavigationStackCoordinator()
+    /// WITLY SEAM (tabs): You has what Settings has, from the start and not as a sheet.
+    private func witlyStartTabs() {
+        guard let witlyTabs else { return }
+        witlyTabs.restartYou = { [weak self, weak youStack = witlyTabs.youStack] in
+            self?.startSettingsFlow(detached: false, witlyTab: youStack)
+        }
+        witlyTabs.restartYou()
+        witlyTabs.openChat = { [weak self] roomID in
+            self?.handleAppRoute(.room(roomID: roomID, via: []), animated: true)
+        }
+    }
+    
+    private func startSettingsFlow(detached: Bool, witlyTab: NavigationStackCoordinator? = nil) { // WITLY SEAM (tabs)
+        let navigationStackCoordinator = witlyTab ?? NavigationStackCoordinator()
         let coordinator = SettingsFlowCoordinator(appLockService: appLockService,
                                                   isInSecondaryWindow: detached,
                                                   navigationStackCoordinator: navigationStackCoordinator,
@@ -525,6 +551,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         } else {
             settingsFlowCoordinator = coordinator
             
+            guard witlyTab == nil else { return } // WITLY SEAM (tabs)
             navigationTabCoordinator.setSheetCoordinator(navigationStackCoordinator) { [weak self] in
                 self?.stateMachine.tryEvent(.dismissedSettingsScreen)
             }
@@ -532,6 +559,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func setupUnreadNotificationsObserver() {
+        guard witlyTabs == nil else { return } // WITLY SEAM (tabs): the design has no number on Chats.
         userSession.notificationService.badgeCountPublisher
             .removeDuplicates()
             .weakAssign(to: \.badgeCount, on: chatsTabDetails)

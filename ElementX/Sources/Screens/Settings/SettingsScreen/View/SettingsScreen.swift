@@ -12,6 +12,7 @@ import SwiftUI
 
 struct SettingsScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.witlyIsInTab) private var witlyIsInTab // WITLY SEAM (bar)
     @Bindable var context: SettingsScreenViewModel.Context
     
     var body: some View {
@@ -240,9 +241,11 @@ struct SettingsScreen: View {
     }
     
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
-            ToolbarButton(role: .close) { context.send(viewAction: .close) }
-                .accessibilityIdentifier(A11yIdentifiers.settingsScreen.done)
+        if !witlyIsInTab { // WITLY SEAM (bar): a tab has nothing to close.
+            ToolbarItem(placement: .primaryAction) {
+                ToolbarButton(role: .close) { context.send(viewAction: .close) }
+                    .accessibilityIdentifier(A11yIdentifiers.settingsScreen.done)
+            }
         }
     }
     

@@ -22,6 +22,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private let navigationTabCoordinator: NavigationTabCoordinator<Tab>
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let diagnosticsURL: URL?
+    private let askTab: WitlyAskTab?
     private let openRoute: (AppRoute) -> Void
     private let showCredits: () -> Void
     private let forceLogout: () -> Void
@@ -36,6 +37,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
          navigationTabCoordinator: NavigationTabCoordinator<Tab>,
          userIndicatorController: UserIndicatorControllerProtocol,
          diagnosticsURL: URL?,
+         askTab: WitlyAskTab? = nil,
          openRoute: @escaping (AppRoute) -> Void,
          showCredits: @escaping () -> Void,
          forceLogout: @escaping () -> Void) {
@@ -44,6 +46,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         self.navigationTabCoordinator = navigationTabCoordinator
         self.userIndicatorController = userIndicatorController
         self.diagnosticsURL = diagnosticsURL
+        self.askTab = askTab
         self.openRoute = openRoute
         self.showCredits = showCredits
         self.forceLogout = forceLogout
@@ -83,15 +86,15 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private func handle(_ action: WitlyAssistantAction) {
         switch action {
         case .showConversation(let scope):
-            afterDismissingPanel { $0.present(.conversation(scope)) }
+            afterDismissingPanel { $0.showConversation(scope) }
         case .showCreation(let id):
             afterDismissingPanel { $0.present(.creation(id)) }
         case .openMessage(let roomID, let eventID):
-            afterDismissingSheets { $0.openRoute(.event(eventID: eventID, roomID: roomID, via: [])) }
+            leaving { $0.openRoute(.event(eventID: eventID, roomID: roomID, via: [])) }
         case .send(let file, let roomID):
             afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
         case .showCredits:
-            afterDismissingSheets { $0.showCredits() }
+            leaving { $0.showCredits() }
         case .showKnows(let destination):
             afterDismissingPanel { $0.present(destination) }
         case .showConnectedApps:
@@ -101,7 +104,14 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     
     /// Another sheet, such as Settings, is left alone.
     private var canPresent: Bool {
-        navigationTabCoordinator.sheetCoordinator == nil || sheetCoordinator != nil
+        (navigationTabCoordinator.sheetCoordinator == nil || sheetCoordinator != nil) && askTab?.isFree() != false
+    }
+    
+    private func showConversation(_ scope: WitlyAskScope) {
+        guard let askTab, scope == .inbox else { return present(.conversation(scope)) }
+        guard canPresent else { return }
+        dismissSheet(animated: true)
+        askTab.show()
     }
     
     private func present(_ content: WitlyAssistantSheet.Content) {
@@ -151,6 +161,12 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     private func afterDismissingPanel(_ action: @escaping (WitlyAssistantNavigator) -> Void) {
         guard assistant.isPanelPresented else { return action(self) }
         afterDismissingSheets(action)
+    }
+    
+    /// From the tab there may be nothing in the way.
+    private func leaving(_ action: @escaping (WitlyAssistantNavigator) -> Void) {
+        guard askTab?.isShown() == true, sheetCoordinator == nil else { return afterDismissingSheets(action) }
+        action(self)
     }
     
     /// Sheets of a chat, such as its Witly panel, dismiss themselves at the same time.

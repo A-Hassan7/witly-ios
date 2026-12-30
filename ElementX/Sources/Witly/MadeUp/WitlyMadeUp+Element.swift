@@ -72,6 +72,7 @@ extension WitlyMadeUp {
         let clientProxy = ClientProxyMock(.init(userID: me.id, deviceID: "MADEUP", displayName: me.name, roomSummaryProvider: provider()))
         clientProxy.alternateRoomSummaryProvider = provider()
         clientProxy.staticRoomSummaryProvider = provider()
+        clientProxy.globalSearchSummaryProvider = roomList(chats.map(\.summary))
         clientProxy.roomForIdentifierClosure = { id in chats.first { $0.id == id }.map { .joined($0.roomProxy) } }
         return clientProxy
     }
