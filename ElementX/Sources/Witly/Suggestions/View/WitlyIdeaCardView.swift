@@ -58,7 +58,7 @@ struct WitlyIdeaCardView: View {
     }
     
     private var label: some View {
-        Text(text)
+        WitlyAddressText(text)
             .font(isEmoji ? .system(size: emojiSize) : WitlyTokens.Fonts.body)
             .foregroundStyle(WitlyTokens.ink)
             .multilineTextAlignment(.leading)

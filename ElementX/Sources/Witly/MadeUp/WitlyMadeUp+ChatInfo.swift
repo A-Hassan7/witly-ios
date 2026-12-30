@@ -47,12 +47,16 @@ extension WitlyMadeUp {
          voice("files-voice", seconds: 42)]
     }
     
-    /// Priya's chat, which ends with a file and a voice message on both sides.
+    /// Longer than the two lines that a file name takes in a bubble.
+    static let longFileName = "Friday_karaoke_set_list_with_everybodys_songs_and_who_starts_final_version_2.pdf"
+    
+    /// Priya's chat, which ends with a file and a voice message on both sides, and a file with a long name and an address below it.
     static var messagesWithFiles: [RoomTimelineItemProtocol] {
         let date = Message(id: "", sender: nil, text: "", time: "18:50").date
         return chats[0].timelineItems + [file("Friday set list.pdf", size: 312_000, date: date), voice("voice", seconds: 42, date: date),
                                          file("Tickets.pdf", size: 88000, date: date, isOutgoing: true),
-                                         voice("own-voice", seconds: 8, date: date, isOutgoing: true)]
+                                         voice("own-voice", seconds: 8, date: date, isOutgoing: true),
+                                         file(longFileName, size: 96000, caption: "please send it to karaoke.friday@example.com", date: date)]
     }
     
     /// Three messages of the chat.
@@ -93,11 +97,11 @@ extension WitlyMadeUp {
                      content: .init(filename: "karaoke-\(index).jpg", source: source, imageInfo: .mockImage(withThumbnail: false)))
     }
     
-    private static func file(_ name: String, size: UInt, date: Date = .now, isOutgoing: Bool = false) -> FileRoomTimelineItem {
+    private static func file(_ name: String, size: UInt, caption: String? = nil, date: Date = .now, isOutgoing: Bool = false) -> FileRoomTimelineItem {
         let sender = isOutgoing ? me : priya
         return .init(id: .event(uniqueID: .init(name), eventOrTransactionID: .eventID("$\(name)")), timestamp: date,
                      isOutgoing: isOutgoing, isEditable: false, canBeRepliedTo: true, sender: .init(id: sender.id, displayName: sender.name),
-                     content: .init(filename: name, source: try? .init(url: .mockMXCFile, mimeType: nil), fileSize: size, thumbnailSource: nil, contentType: nil))
+                     content: .init(filename: name, caption: caption, source: try? .init(url: .mockMXCFile, mimeType: nil), fileSize: size, thumbnailSource: nil, contentType: nil))
     }
     
     private static func voice(_ id: String, seconds: TimeInterval, date: Date = .now, isOutgoing: Bool = false) -> VoiceMessageRoomTimelineItem {
