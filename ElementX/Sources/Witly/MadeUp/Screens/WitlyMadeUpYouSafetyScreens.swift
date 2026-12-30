@@ -1,0 +1,322 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+import SwiftUI
+
+// The pages behind the Board that remove, block, lock, sign out and delete. Each stands by itself, on the view model of today's
+// page, and none of them can reach a server or an account.
+
+private extension WitlyMadeUp {
+    static var kept: Any?
+    
+    /// A view holds its view model weakly.
+    static func page(_ view: some View, keeping viewModel: Any) -> AnyView {
+        kept = viewModel
+        return AnyView(ElementNavigationStack { view })
+    }
+    
+    static func apps(_ rows: [WitlyPlatformRow], accounts: [String] = []) -> WitlyPlatformsViewModel {
+        .init(service: AGChatAPIClient(session: WitlySession()), isSlackLoginEnabled: true, initialState: .init(rows: rows, accounts: accounts))
+    }
+    
+    static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true) -> AnyView {
+        let controller = SecureBackupControllerMock()
+        controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
+        controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
+        let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
+                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+        return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed)),
+                    keeping: viewModel)
+    }
+    
+    static func blocked(_ people: [UserProfile]) -> AnyView {
+        let clientProxy = clientProxy
+        clientProxy.ignoredUsersPublisher = .init(people.map(\.id))
+        clientProxy.profileForClosure = { id in .success(people.first { $0.id == id } ?? UserProfile(userID: id)) }
+        let viewModel = BlockedUsersScreenViewModel(hideProfiles: false, userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                    userIndicatorController: UserIndicatorControllerMock())
+        return page(WitlyBlockedPeopleScreen(context: viewModel.context), keeping: viewModel)
+    }
+    
+    static let devices = [WitlyDevice(id: "MADEUP", name: "iPhone 17", lastActiveAt: nil, isThisDevice: true),
+                          WitlyDevice(id: "MADEUPTOO", name: "iPad Air", lastActiveAt: .now.addingTimeInterval(-86400), isThisDevice: false)]
+    
+    static func deletion(_ step: WitlyAccountDeletionStep) -> AnyView {
+        let viewModel = WitlyAccountDeletionScreen_Previews.viewModel(at: step)
+        if step == .confirm {
+            viewModel.state.bindings.confirmation = WitlyAccountDeletionScreenViewState.confirmationPhrase
+        }
+        return page(WitlyDeleteAccountScreen(context: viewModel.context), keeping: viewModel)
+    }
+}
+
+// MARK: - Connected apps
+
+/// One of each kind.
+final class WitlyMadeUpAppsScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "apps"
+    }
+    
+    override var view: AnyView {
+        let viewModel = WitlyMadeUp.apps([.init(platform: .whatsapp, status: .connected), .init(platform: .instagram, status: .notConfigured),
+                                          .init(platform: .slack, status: .disconnected)])
+        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context) { _ in }, keeping: viewModel)
+    }
+}
+
+/// Something is under way, or didn't work.
+final class WitlyMadeUpAppsBusyScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "appsBusy"
+    }
+    
+    override var view: AnyView {
+        let viewModel = WitlyMadeUp.apps([.init(platform: .whatsapp, status: .needsAttention, canRetrySetup: true),
+                                          .init(platform: .instagram, status: .connectedImportingHistory),
+                                          .init(platform: .slack, status: .connected, removal: .queued)])
+        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context) { _ in }, keeping: viewModel)
+    }
+}
+
+class WitlyMadeUpOneAppScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "oneApp"
+    }
+    
+    var row: WitlyPlatformRow {
+        .init(platform: .whatsapp, status: .connected)
+    }
+    
+    override var view: AnyView {
+        // A number that Ofcom keeps for made-up people.
+        let viewModel = WitlyMadeUp.apps([row], accounts: row.status.isConnected ? ["+44 7700 900142"] : [])
+        return WitlyMadeUp.page(WitlyAppScreen(platform: row.platform, context: viewModel.context) { }, keeping: viewModel)
+    }
+}
+
+final class WitlyMadeUpOneAppStoppedScreen: WitlyMadeUpOneAppScreen {
+    override class var name: String {
+        "oneAppStopped"
+    }
+    
+    override var row: WitlyPlatformRow {
+        .init(platform: .slack, status: .disconnected)
+    }
+}
+
+final class WitlyMadeUpOneAppNewScreen: WitlyMadeUpOneAppScreen {
+    override class var name: String {
+        "oneAppNew"
+    }
+    
+    override var row: WitlyPlatformRow {
+        .init(platform: .instagram, status: .notConfigured)
+    }
+}
+
+final class WitlyMadeUpOneAppUnfinishedScreen: WitlyMadeUpOneAppScreen {
+    override class var name: String {
+        "oneAppUnfinished"
+    }
+    
+    override var row: WitlyPlatformRow {
+        .init(platform: .whatsapp, status: .needsAttention, canRetrySetup: true)
+    }
+}
+
+// MARK: - Lock and recovery
+
+final class WitlyMadeUpLockScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "lock"
+    }
+    
+    override var view: AnyView {
+        let viewModel = AppLockSetupSettingsScreenViewModel(appLockService: AppLockServiceMock.mock(biometryType: .faceID))
+        return WitlyMadeUp.page(WitlyLockScreen(context: viewModel.context), keeping: viewModel)
+    }
+}
+
+final class WitlyMadeUpRecoveryScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recovery"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled)
+    }
+}
+
+final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryMissing"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.disabled)
+    }
+}
+
+/// There is a code that this phone doesn't have.
+final class WitlyMadeUpRecoveryEnterScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryEnter"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.incomplete)
+    }
+}
+
+final class WitlyMadeUpRecoveryNotConfirmedScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNotConfirmed"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, isCodeConfirmed: false)
+    }
+}
+
+final class WitlyMadeUpRecoveryNotConfirmedEnterScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNotConfirmedEnter"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.incomplete, isCodeConfirmed: false)
+    }
+}
+
+/// How a code looks while it shows. In the app that needs Face ID or the passcode first.
+final class WitlyMadeUpRecoveryShownScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryShown"
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack {
+            WitlyPage(title: WitlySetting.recovery.title) {
+                WitlyBoardGroup {
+                    WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { }
+                        .padding(.top, WitlyTokens.Space.insideRowHorizontal)
+                }
+            }
+        })
+    }
+}
+
+// MARK: - Blocked people
+
+/// A name, a number, and somebody of whom neither is known.
+final class WitlyMadeUpBlockedScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "blocked"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.blocked([.init(userID: "@instagram_1001:made.up", displayName: "Robin Vale"), .init(userID: "@whatsapp_447700900142:made.up"),
+                             .init(userID: "@whatsapp_lid-1002:made.up")])
+    }
+}
+
+final class WitlyMadeUpBlockedNobodyScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "blockedNobody"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.blocked([])
+    }
+}
+
+// MARK: - Account and devices
+
+final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "account"
+    }
+    
+    override var view: AnyView {
+        let parameters = WitlyMadeUp.boardParameters()
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        let viewModel = WitlyAccountManagementScreenViewModel(accountService: parameters.accountService, canDeleteAccount: true)
+        return WitlyMadeUp.page(board.accountPage(viewModel.context), keeping: [board, viewModel] as [Any])
+    }
+}
+
+class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "devices"
+    }
+    
+    var pendingSignOut: WitlyDeviceSignOut? {
+        nil
+    }
+    
+    override var view: AnyView {
+        let viewModel = WitlyDevicesViewModel(service: AGChatAPIClient(session: WitlySession()),
+                                              initialState: .init(list: .loaded(WitlyMadeUp.devices), bindings: .init(pendingSignOut: pendingSignOut)))
+        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }, keeping: viewModel)
+    }
+}
+
+final class WitlyMadeUpDevicesOnlyThisScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesOnlyThis"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /devices": #"{"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true}]}"#]) { $1 }
+    }
+}
+
+/// The question before a device is signed out.
+final class WitlyMadeUpDevicesSignOutScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesSignOut"
+    }
+    
+    override var pendingSignOut: WitlyDeviceSignOut? {
+        .one(WitlyMadeUp.devices[1])
+    }
+}
+
+// MARK: - Delete account
+
+final class WitlyMadeUpDeleteAccountScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccount"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.explain)
+    }
+}
+
+/// The second step, with DELETE typed, from its end.
+final class WitlyMadeUpDeleteAccountConfirmScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountConfirm"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUp.deletion(.confirm).defaultScrollAnchor(.bottom))
+    }
+}
+
+final class WitlyMadeUpDeleteAccountDoneScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountDone"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.deleted)
+    }
+}
+#endif

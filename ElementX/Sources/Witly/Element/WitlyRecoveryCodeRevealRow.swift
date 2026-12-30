@@ -9,6 +9,8 @@ import SwiftUI
 /// A deliberate, device-authenticated reveal. This does not sync, generate, rotate or log a code.
 struct WitlyRecoveryCodeRevealRow: View {
     let client: ClientProxyProtocol
+    /// In the look of the redesign. When the code shows, for how long and after which question is the same.
+    let isRedesigned: Bool
     @State private var reveal: WitlyRecoveryCodeReveal
     @Environment(\.scenePhase) private var scenePhase
     @State private var revealedCode: WitlyRecoveryCode?
@@ -17,8 +19,9 @@ struct WitlyRecoveryCodeRevealRow: View {
     @State private var request: Task<Void, Never>?
     @State private var expiry: Task<Void, Never>?
     
-    init(client: ClientProxyProtocol) {
+    init(client: ClientProxyProtocol, isRedesigned: Bool = false) {
         self.client = client
+        self.isRedesigned = isRedesigned
         reveal = WitlyRecoveryCodeReveal(client: client, savedCode: WitlySavedRecoveryCode(clientProxy: client))
     }
     
@@ -53,6 +56,15 @@ struct WitlyRecoveryCodeRevealRow: View {
     
     @ViewBuilder
     private var content: some View {
+        if isRedesigned {
+            redesignedContent
+        } else {
+            todaysContent
+        }
+    }
+    
+    @ViewBuilder
+    private var todaysContent: some View {
         if reveal.isOffered {
             Button("Show Witly recovery code") {
                 request?.cancel()
@@ -76,6 +88,29 @@ struct WitlyRecoveryCodeRevealRow: View {
             if revealFailed {
                 Text("Witly couldn’t verify this recovery code. Check your connection and try again.")
                     .font(.footnote)
+            }
+        }
+    }
+    
+    @ViewBuilder
+    private var redesignedContent: some View {
+        if reveal.isOffered {
+            VStack(spacing: 0) {
+                WitlyBoardRow(icon: .system(.faceid), title: UntranslatedL10n.screenWitlySecurityShowCode, leads: false) {
+                    request?.cancel()
+                    request = Task { await authenticateAndReveal() }
+                }
+                .disabled(authInProgress)
+                .accessibilityIdentifier("witlyShowRecoveryCode")
+                .task { await reveal.refresh() }
+                
+                if scenePhase == .active, let revealedCode {
+                    WitlyShownRecoveryCode(code: revealedCode) { hideCode() }
+                }
+                if revealFailed {
+                    WitlyBoardFoot(text: "Witly couldn’t verify this recovery code. Check your connection and try again.")
+                        .padding(.bottom, WitlyTokens.Space.insideRowVertical)
+                }
             }
         }
     }

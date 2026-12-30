@@ -92,6 +92,16 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         pages.profilePage(context)
     }
     
+    /// In place of today's page, whose coordinator logs out and opens the deletion.
+    func accountPage(_ context: WitlyAccountManagementScreenViewModel.Context) -> AnyView {
+        AnyView(WitlyAccountScreen(context: context, model: model, accountService: parameters.accountService) { [weak self] in self?.open(.devices) })
+    }
+    
+    /// In place of today's page, whose coordinator ends the session when this device was signed out elsewhere.
+    func devicesPage(_ context: WitlyDevicesViewModelType.Context) -> AnyView {
+        AnyView(WitlyYourDevicesScreen(context: context) { [weak self] in self?.open(.knows) })
+    }
+    
     // MARK: - Private
     
     private func find() {

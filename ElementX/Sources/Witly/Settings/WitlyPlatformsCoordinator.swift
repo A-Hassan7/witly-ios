@@ -56,25 +56,42 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     
     func toPresentable() -> AnyView {
         let context = viewModel.context
+        let page = WitlyRedesign.showsBoard
+            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose) { [weak self] in self?.open($0) })
+            : AnyView(WitlyPlatformsScreen(context: context, onClose: onClose))
         // Reloads on every appearance, so returning from a connect login shows the new status.
-        return AnyView(WitlyPlatformsScreen(context: context, onClose: onClose)
-            .task { context.send(viewAction: .refresh) })
+        return AnyView(page.task { context.send(viewAction: .refresh) })
+    }
+    
+    /// In the redesign an app that isn't connected has a page too, with the button to connect it. The view model knows only
+    /// that of a connected one, which it closes once the app is gone.
+    private func open(_ platform: WitlyPlatform) {
+        if context.viewState.rows.contains(where: { $0.platform == platform && $0.status.isConnected }) {
+            context.send(viewAction: .openDetail(platform))
+        } else {
+            actionsSubject.send(.showDetail(platform))
+        }
     }
 }
 
-/// One connected app's page. It shares the list's view model, so status and removal stay in step.
+/// One app's page. It shares the list's view model, so status and removal stay in step.
 private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
+    private let onReport: (() -> Void)?
     
-    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context) {
+    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?) {
         self.platform = platform
         self.context = context
+        self.onReport = onReport
     }
     
     func toPresentable() -> AnyView {
         let context = context
-        return AnyView(WitlyPlatformDetailScreen(platform: platform, context: context)
+        let page = WitlyRedesign.showsBoard
+            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport))
+            : AnyView(WitlyPlatformDetailScreen(platform: platform, context: context))
+        return AnyView(page
             .task {
                 context.send(viewAction: .refresh)
                 context.send(viewAction: .loadAccounts)
@@ -93,6 +110,8 @@ final class WitlyPlatformsFlowCoordinator {
     private let service: any WitlyPlatformsService
     /// Closes the whole sheet, where there is one.
     private var onClose: (() -> Void)?
+    /// Opens "Report a problem", where the app has that. Only the redesign's page of an app shows it.
+    var onReport: (() -> Void)?
     private var cancellables = Set<AnyCancellable>()
     
     init(navigationStackCoordinator: NavigationStackCoordinator,
@@ -130,7 +149,7 @@ final class WitlyPlatformsFlowCoordinator {
                     self?.presentConnect(platform, mode: .retrySetup)
                 case .showDetail(let platform):
                     guard let context = coordinator?.context else { return }
-                    self?.navigationStackCoordinator.push(WitlyPlatformDetailCoordinator(platform: platform, context: context)) {
+                    self?.navigationStackCoordinator.push(WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: self?.onReport)) {
                         context.send(viewAction: .detailClosed)
                     }
                 case .closeDetail:

@@ -226,6 +226,12 @@ final class WitlyBoardModel {
         credits = loaded ?? .unavailable
     }
     
+    /// After one was signed out.
+    func refreshDevices() async {
+        guard let devices = try? await devicesService.devices(), !Task.isCancelled else { return }
+        deviceCount = devices.count
+    }
+    
     /// Shows that it is asking again.
     func retryCredits() async {
         credits = .loading
