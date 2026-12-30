@@ -79,7 +79,7 @@ class WitlyMadeUpPersonScreen: WitlyMadeUpPeopleScreen {
     }
 }
 
-/// Without a chat between the two that is found. On WhatsApp the page can't say that there is none.
+/// Without a chat between the two that is found. On WhatsApp the page says nothing about it, and nothing about Witly.
 final class WitlyMadeUpPersonGroupOnlyScreen: WitlyMadeUpPersonScreen {
     override class var name: String {
         "personGroupOnly"
@@ -90,7 +90,7 @@ final class WitlyMadeUpPersonGroupOnlyScreen: WitlyMadeUpPersonScreen {
     }
 }
 
-/// Without a chat between the two, which the page says on Slack.
+/// Without a chat between the two. On Slack the page says so and leads to Witly in the group.
 final class WitlyMadeUpPersonGroupOnlySlackScreen: WitlyMadeUpPersonScreen {
     override class var name: String {
         "personGroupOnlySlack"

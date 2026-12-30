@@ -40,20 +40,20 @@ struct WitlyGroupTests {
         #expect(person.witly.privateRoomID == nil)
     }
     
-    @Test("In a group of WhatsApp the page doesn't say that there is no private chat, whichever ID the group lists; elsewhere it does", arguments: [
+    @Test("In a group of WhatsApp or Instagram the page neither says that there is no private chat nor leads to Witly in the group; elsewhere it does both", arguments: [
         (WitlyPlatformIdentity.whatsapp, "@whatsapp_447700900142:example.com", false), (.whatsapp, "@whatsapp_lid-1234:example.com", false),
-        (.whatsapp, "@jonah:example.com", false), (.instagram, "@instagram_1234:example.com", true), (.slack, "@slack_t01-u1234:example.com", true),
+        (.whatsapp, "@jonah:example.com", false), (.instagram, "@instagram_1234:example.com", false), (.instagram, "@jonah:example.com", false), (.slack, "@slack_t01-u1234:example.com", true),
         (.unknown, "@jonah:example.com", true)
     ])
-    func noPrivateChatFound(platform: WitlyPlatformIdentity, userID: String, saysSo: Bool) {
+    func noPrivateChatFound(platform: WitlyPlatformIdentity, userID: String, showsLineAndLink: Bool) {
         let person = makePerson(userID, in: makeGroup(platform: platform), chats: [known(group), known(priyasChat)])
         #expect(person.platform == platform)
         #expect(person.witly == .groupOnly(roomID: group.id))
-        #expect(person.canRuleOutPrivateChat == saysSo)
+        #expect(person.canRuleOutPrivateChat == showsLineAndLink)
     }
     
-    @Test("While it isn't known that a group is from WhatsApp, the ID of the person gives it away", arguments: [
-        "@whatsapp_447700900142:example.com", "@whatsapp_lid-1234:example.com"
+    @Test("While it isn't known that a group is from WhatsApp or Instagram, the ID of the person gives it away", arguments: [
+        "@whatsapp_447700900142:example.com", "@whatsapp_lid-1234:example.com", "@instagram_1234:example.com"
     ])
     func noPrivateChatFoundWithoutPlatform(userID: String) {
         let person = makePerson(userID, in: makeGroup(platform: .unknown), chats: [known(group)])

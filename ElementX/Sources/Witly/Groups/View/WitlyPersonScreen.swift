@@ -95,12 +95,13 @@ struct WitlyPersonScreen: View {
         case .privateChat(let roomID):
             privateRows(title: UntranslatedL10n.screenWitlyPersonPrivateChat(name), roomID: roomID)
         case .groupOnly(let roomID):
-            VStack(spacing: 8) {
-                if model.canRuleOutPrivateChat {
+            // The link belongs to the line, so without one there is neither.
+            if model.canRuleOutPrivateChat {
+                VStack(spacing: 8) {
                     WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyPersonNoPrivateChat(name))
-                }
-                WitlyBoardGroup {
-                    witlyRow(title: UntranslatedL10n.screenWitlyPersonWitlyInGroup, mascot: .rest, size: 26, roomID: roomID)
+                    WitlyBoardGroup {
+                        witlyRow(title: UntranslatedL10n.screenWitlyPersonWitlyInGroup, mascot: .rest, size: 26, roomID: roomID)
+                    }
                 }
             }
         }

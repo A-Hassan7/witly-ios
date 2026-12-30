@@ -48,7 +48,7 @@ final class WitlyPersonModel {
         witly == .thisChat(roomID: roomProxy.id)
     }
     
-    /// Whether the page may say that there is no private chat when it finds none.
+    /// Whether the page may say that there is no private chat when it finds none. Only then it also leads to Witly in the group.
     let canRuleOutPrivateChat: Bool
     /// Asks before it removes or bans, as Element's sheet does, and does it. Nil where the user can't.
     private(set) var manage: ManageRoomMemberSheetViewModel?
@@ -78,8 +78,10 @@ final class WitlyPersonModel {
         self.openChat = openChat
         self.close = close
         witly = .groupOnly(roomID: parameters.roomProxy.id)
-        // WhatsApp's bridge may know a person by their number in one chat and by a hidden ID in another. The ID gives them away while the app isn't known.
-        canRuleOutPrivateChat = platform != .whatsapp && !parameters.userID.hasPrefix("@whatsapp_")
+        // WhatsApp's bridge may know a person by their number in one chat and by a hidden ID in another. For Instagram nobody has checked it yet.
+        // The ID gives them away while the app isn't known.
+        canRuleOutPrivateChat = platform != .whatsapp && platform != .instagram
+            && !parameters.userID.hasPrefix("@whatsapp_") && !parameters.userID.hasPrefix("@instagram_")
         makeManage = { member, permissions in
             .init(memberDetails: .memberDetails(roomMember: member),
                   permissions: permissions,
