@@ -265,7 +265,8 @@ struct WitlyButtonRowTests {
         
         var body: some View {
             ComposerToolbar(context: context)
-                .frame(maxHeight: .infinity, alignment: .top)
+                // From the top, also when it is higher than the window. Without the 0 it is centred then.
+                .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                 .environment(\.witlyMessageField, viewModel)
                 .environment(\.dynamicTypeSize, size)
                 .environment(\.verticalSizeClass, phone.height)
