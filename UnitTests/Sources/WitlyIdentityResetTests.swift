@@ -88,13 +88,13 @@ struct WitlyIdentityResetTests {
     
     // MARK: An account without an identity
     
-    @Test
-    func aNewIdentityIsMadeOnceByItselfAndThePageGoesOnLoading() async throws {
+    @Test(arguments: [WitlyMissingIdentity.replaced, .signedDevice])
+    func theSignUpIsRepairedOnceByItselfAndThePageGoesOnLoading(outcome: WitlyMissingIdentity) async throws {
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
         var looks = 0
         let page = makePage(timeout: .seconds(1)) {
             looks += 1
-            return .replaced
+            return outcome
         }
         let shown = deferFailure(page.context.observe(\.viewState.availableActions), timeout: .milliseconds(500)) { $0 != nil }
         try await shown.fulfill()
