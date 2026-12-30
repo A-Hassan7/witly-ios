@@ -14,6 +14,8 @@ enum WitlyAssistantAction {
     /// Shows everything made, opened at one of them.
     case showCreation(WitlyCreation.ID)
     case openMessage(roomID: String, eventID: String)
+    /// Opens a chat for its reply ideas. Send it with `WitlyAssistant.showIdeas(in:)`.
+    case showIdeas(roomID: String)
     /// Opens the media preview of a chat, or asks which chat first. Nothing is sent until the user presses send there.
     case send(file: URL, roomID: String?)
     case showCredits
@@ -125,6 +127,26 @@ final class WitlyAssistant {
         let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area)
         conversations[scope] = conversation
         return conversation
+    }
+    
+    // MARK: - Reply ideas
+    
+    /// Long enough to open a chat. After that the user has given up on it, and wouldn't expect it to spend credits.
+    private static let ideasRequestLifetime: TimeInterval = 30
+    /// The chat that is being opened for its reply ideas.
+    @ObservationIgnored private var ideasRequest: (roomID: String, date: Date)?
+    
+    /// Opens the chat and asks for replies there, unless it has some.
+    func showIdeas(in roomID: String, now: Date = .now) {
+        ideasRequest = (roomID, now)
+        actions.send(.showIdeas(roomID: roomID))
+    }
+    
+    /// Whether this chat was opened for its reply ideas. Only once, and another chat ends it too: replies cost credits.
+    func takeIdeasRequest(for roomID: String, now: Date = .now) -> Bool {
+        defer { ideasRequest = nil }
+        guard let request = ideasRequest, request.roomID == roomID else { return false }
+        return now.timeIntervalSince(request.date) < Self.ideasRequestLifetime
     }
     
     // MARK: - History

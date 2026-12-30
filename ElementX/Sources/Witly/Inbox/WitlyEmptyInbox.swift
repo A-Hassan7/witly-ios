@@ -33,6 +33,8 @@ struct WitlyEmptyInboxState: Hashable {
     let kind: Kind
     /// The apps in this state, in the usual order, as far as this build can connect them.
     let logos: [WitlyPlatform]
+    /// How each app is doing.
+    let kinds: [WitlyPlatform: Kind]
     /// The app that the title or the text names.
     private let platform: WitlyPlatform
     /// More than one app is in this state.
@@ -45,6 +47,7 @@ struct WitlyEmptyInboxState: Hashable {
         let kind = Kind.allCases.first { kind in kinds.contains { $0.kind == kind } } ?? .unknown
         let platforms = kinds.filter { $0.kind == kind }.map(\.platform)
         self.kind = kind
+        self.kinds = .init(uniqueKeysWithValues: kinds.map { ($0.platform, $0.kind) })
         logos = platforms.filter(connectable.contains)
         platform = platforms.first ?? .whatsapp
         isSeveral = platforms.count > 1
