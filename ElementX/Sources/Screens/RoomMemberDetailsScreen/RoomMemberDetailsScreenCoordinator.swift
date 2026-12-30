@@ -15,16 +15,19 @@ struct RoomMemberDetailsScreenCoordinatorParameters {
     let userSession: UserSessionProtocol
     let analytics: AnalyticsServiceProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    var witlyLinks: WitlyPersonLinks? // WITLY SEAM (groups): nil for Element's page.
 }
 
 enum RoomMemberDetailsScreenCoordinatorAction {
     case openUserProfile
     case openDirectChat(roomID: String)
     case verifyUser(userID: String)
+    case witlyClose // WITLY SEAM (groups): the person was removed.
 }
 
 final class RoomMemberDetailsScreenCoordinator: CoordinatorProtocol {
     private var viewModel: RoomMemberDetailsScreenViewModelProtocol
+    private let witlyPerson: WitlyPersonModel? // WITLY SEAM (groups)
     
     private let actionsSubject: PassthroughSubject<RoomMemberDetailsScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -34,6 +37,10 @@ final class RoomMemberDetailsScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: RoomMemberDetailsScreenCoordinatorParameters) {
+        // WITLY SEAM (groups)
+        witlyPerson = parameters.witlyLinks.map { [actionsSubject] links in
+            WitlyPersonModel(parameters: parameters, links: links) { actionsSubject.send(.openDirectChat(roomID: $0)) } close: { actionsSubject.send(.witlyClose) }
+        }
         viewModel = RoomMemberDetailsScreenViewModel(userID: parameters.userID,
                                                      roomProxy: parameters.roomProxy,
                                                      userSession: parameters.userSession,
@@ -62,6 +69,7 @@ final class RoomMemberDetailsScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(RoomMemberDetailsScreen(context: viewModel.context))
+        if let witlyPerson { return AnyView(WitlyPersonScreen(context: viewModel.context, model: witlyPerson)) } // WITLY SEAM (groups)
+        return AnyView(RoomMemberDetailsScreen(context: viewModel.context))
     }
 }

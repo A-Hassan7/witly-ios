@@ -371,7 +371,7 @@ struct WitlyChatInfoScreen: View {
         }
     }
     
-    /// Today's pages, each only where today's chat info offers it. They get their new look in step 23 of the redesign.
+    /// Each only where today's chat info offers it. Their pages are in `Witly/Groups/`.
     @ViewBuilder
     private var peopleRows: some View {
         if state.dmRecipientInfo != nil {

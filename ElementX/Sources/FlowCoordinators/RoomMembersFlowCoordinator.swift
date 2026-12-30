@@ -70,6 +70,17 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
     
     private var childFlowCoordinator: FlowCoordinatorProtocol?
     
+    /// WITLY SEAM (groups): its pages stay in the state of the person's page, as nothing else can start from there.
+    private lazy var witlyInChatFlowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
+                                                                             assistant: flowParameters.witlyAssistant,
+                                                                             mediaProvider: flowParameters.userSession.mediaProvider) { [weak self] roomID in
+        // Held until the end, as this flow is over once its pages are gone.
+        guard let self else { return }
+        // The flow of the chat below opens the chat only from its own pages.
+        clearRoute(animated: false)
+        flowParameters.witlyAssistant.showIdeas(in: roomID)
+    }
+    
     init(entryPoint: RoomMembersFlowCoordinatorEntryPoint,
          roomProxy: JoinedRoomProxyProtocol,
          navigationStackCoordinator: NavigationStackCoordinator,
@@ -227,14 +238,18 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentRoomMemberDetails(userID: String, animated: Bool) {
-        let params = RoomMemberDetailsScreenCoordinatorParameters(userID: userID,
+        var params = RoomMemberDetailsScreenCoordinatorParameters(userID: userID,
                                                                   roomProxy: roomProxy,
                                                                   userSession: flowParameters.userSession,
                                                                   analytics: flowParameters.analytics,
                                                                   userIndicatorController: flowParameters.userIndicatorController)
+        // WITLY SEAM (groups)
+        if WitlyRedesign.showsGroups(in: roomProxy) {
+            params.witlyLinks = makeWitlyLinks()
+        }
         let coordinator = RoomMemberDetailsScreenCoordinator(parameters: params)
         
-        coordinator.actions.sink { [weak self] action in
+        coordinator.actions.sink { [weak self, weak coordinator] action in
             guard let self else { return }
             switch action {
             case .openUserProfile:
@@ -243,6 +258,10 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.startRoomFlow(roomID: roomID, via: [], eventID: nil))
             case .verifyUser(let userID):
                 actionsSubject.send(.verifyUser(userID: userID))
+            case .witlyClose: // WITLY SEAM (groups): only if the user hasn't left the page meanwhile.
+                if let coordinator, navigationStackCoordinator.stackCoordinators.last === coordinator {
+                    navigationStackCoordinator.pop()
+                }
             }
         }
         .store(in: &cancellables)
@@ -250,6 +269,13 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator, animated: animated) { [weak self] in
             self?.stateMachine.tryEvent(.dismissedRoomMemberDetails)
         }
+    }
+    
+    /// WITLY SEAM (groups)
+    func makeWitlyLinks() -> WitlyPersonLinks { // Not private, for the tests.
+        .init(hasNews: { [knows = flowParameters.witlyAssistant.knows] in await knows.hasNews(in: $0) },
+              openInChat: { [weak self] in self?.witlyInChatFlowCoordinator.openChat(roomID: $0) },
+              openKnows: { [weak self] in self?.witlyInChatFlowCoordinator.openKnows(.card(.chat(roomID: $0))) })
     }
     
     private func presentInviteUsersScreen() {

@@ -111,9 +111,11 @@ struct AvatarHeaderView<Footer: View>: View {
          onAvatarTap: ((URL) -> Void)? = nil,
          @ViewBuilder footer: @escaping () -> Footer) {
         avatarInfo = .user(user)
-        title = user.displayName ?? user.id
+        // WITLY SEAM (groups): by name with the switch on, without an ID.
+        let isWitly = WitlyRedesign.showsChatInfo
+        title = isWitly ? user.witlyName : user.displayName ?? user.id
         status = user.status
-        subtitle = user.displayName == nil ? nil : user.id
+        subtitle = isWitly || user.displayName == nil ? nil : user.id
         
         self.avatarSize = avatarSize
         self.mediaProvider = mediaProvider

@@ -109,3 +109,24 @@
 "screen_witly_chat_flirting_no_chats_message" = "They’ll appear here as they arrive.";
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
+
+/* The people of a group. */
+"screen_witly_people_search" = "Search people";
+"screen_witly_people_nobody_found" = "Nobody found.";
+"screen_witly_people_group_admin" = "Group admin";
+/* The page of a person. %1$@ is their name. */
+"screen_witly_person_private_chat" = "Witly in your chat with %1$@";
+"screen_witly_person_no_private_chat" = "You have no private chat with %1$@.";
+"screen_witly_person_witly_in_group" = "Witly in this group";
+"screen_witly_person_remove" = "Remove from group";
+"screen_witly_person_ban" = "Ban in Witly";
+/* %1$@ is the app that the group comes from, such as WhatsApp. So it is in the texts below. */
+"screen_witly_person_ban_note" = "Doesn’t change %1$@.";
+"screen_witly_roles_only_witly" = "These permissions apply in Witly only. Manage %1$@ permissions in %1$@.";
+"screen_witly_roles_only_witly_no_app" = "These permissions apply in Witly only.";
+"screen_witly_roles_edit_details" = "Edit group details";
+"screen_witly_details_change_picture" = "Change picture";
+"screen_witly_details_add_topic" = "Add topic";
+"screen_witly_details_foot" = "Changes may also appear in %1$@.";
+"screen_witly_join_requests_empty_title" = "No requests";
+"screen_witly_join_requests_empty_message" = "Requests to join this Witly group appear here.";

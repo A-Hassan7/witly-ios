@@ -43,6 +43,7 @@ final class KnockRequestsListScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(KnockRequestsListScreen(context: viewModel.context))
+        if WitlyRedesign.showsChatInfo { return AnyView(WitlyJoinRequestsScreen(context: viewModel.context)) } // WITLY SEAM (groups)
+        return AnyView(KnockRequestsListScreen(context: viewModel.context))
     }
 }

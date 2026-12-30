@@ -23,6 +23,7 @@ enum RoomMembersListScreenCoordinatorAction {
 
 final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
     private var viewModel: RoomMembersListScreenViewModelProtocol
+    private let witlyShowsPeople: Bool // WITLY SEAM (groups)
     
     private let actionsSubject: PassthroughSubject<RoomMembersListScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -32,6 +33,7 @@ final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: RoomMembersListScreenCoordinatorParameters) {
+        witlyShowsPeople = WitlyRedesign.showsGroups(in: parameters.roomProxy) // WITLY SEAM (groups)
         viewModel = RoomMembersListScreenViewModel(userSession: parameters.userSession,
                                                    roomProxy: parameters.roomProxy,
                                                    userIndicatorController: parameters.userIndicatorController,
@@ -58,6 +60,7 @@ final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(RoomMembersListScreen(context: viewModel.context))
+        if witlyShowsPeople { return AnyView(WitlyPeopleScreen(context: viewModel.context)) } // WITLY SEAM (groups)
+        return AnyView(RoomMembersListScreen(context: viewModel.context))
     }
 }

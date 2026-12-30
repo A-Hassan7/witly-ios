@@ -55,7 +55,8 @@ class KnockRequestsListScreenViewModel: KnockRequestsListScreenViewModelType, Kn
             
             state.bindings.alertInfo = .init(id: .declineRequest,
                                              title: L10n.screenKnockRequestsListDeclineAlertTitle,
-                                             message: L10n.screenKnockRequestsListDeclineAlertDescription(request.userID),
+                                             // WITLY SEAM (groups): by name with the switch on.
+                                             message: L10n.screenKnockRequestsListDeclineAlertDescription(WitlyRedesign.showsChatInfo ? request.witlyName : request.userID),
                                              primaryButton: .init(title: L10n.screenKnockRequestsListDeclineAlertConfirmButtonTitle,
                                                                   role: .destructive) { [weak self] in self?.decline(request: request) },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
