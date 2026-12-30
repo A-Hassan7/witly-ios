@@ -7,11 +7,21 @@ import Foundation
 
 nonisolated extension URLSession {
     /// For every request to Witly's own services. `URLSession.shared` keeps answers in a cache on disk; this one keeps nothing.
-    static let witly: URLSession = {
+    static let witly = URLSession(configuration: .witly)
+}
+
+nonisolated extension URLSessionConfiguration {
+    /// A new one each time, to change where needed.
+    static var witly: URLSessionConfiguration {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
-        return URLSession(configuration: configuration)
-    }()
+        #if DEBUG
+        if WitlyMadeUp.isShown {
+            configuration.protocolClasses = [WitlyMadeUpServer.self]
+        }
+        #endif
+        return configuration
+    }
 }
 
 /// Empties the cache on disk that `URLSession.shared` uses: at every logout, and once after an update.

@@ -1,0 +1,95 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Compound
+import ObjectiveC
+import SwiftUI
+
+/// A screen shown on made-up data, without a server or an account. Start a debug build in the simulator with
+/// `UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=<name>`, see `AGENTS.md` §13.
+///
+/// For a new screen, add a file with a subclass to `Screens/`. It is found by itself, so there is no list to add it to.
+class WitlyMadeUpScreen {
+    struct Context {
+        let navigationRootCoordinator: NavigationRootCoordinator
+        let windowManager: SecureWindowManagerProtocol
+        let appSettings: AppSettings
+        let analytics: AnalyticsServiceProtocol
+    }
+    
+    /// For `WITLY_SCREEN`. No two screens may have the same.
+    class var name: String {
+        fatalError("\(self) has no name")
+    }
+    
+    /// What Witly's services answer, by method and path. Merge with those of `super` to add some or to change them.
+    var answers: [String: WitlyMadeUpAnswer] {
+        WitlyMadeUp.answers
+    }
+    
+    /// The screen. Not used by one that overrides `start`.
+    var view: AnyView {
+        AnyView(EmptyView())
+    }
+    
+    required init() { }
+    
+    /// Nil if the screen has put itself into the navigation, as the whole app does.
+    func start(in context: Context) -> CoordinatorProtocol? {
+        WitlyMadeUpCoordinator(view: view)
+    }
+    
+    /// Every subclass, by name.
+    static let all: [WitlyMadeUpScreen.Type] = {
+        // Only those of the app: some of the system's classes can't be looked at.
+        var count: UInt32 = 0
+        guard let image = class_getImageName(WitlyMadeUpScreen.self), let names = objc_copyClassNamesForImage(image, &count) else { return [] }
+        defer { free(names) }
+        return (0..<Int(count)).compactMap { objc_lookUpClass(names[$0]) }
+            .filter { isScreen($0) }
+            .compactMap { $0 as? WitlyMadeUpScreen.Type }
+            .sorted { $0.name < $1.name }
+    }()
+    
+    /// Shows the one that `WITLY_SCREEN` asks for, or the whole app.
+    static func startRequested(in context: Context) -> CoordinatorProtocol? {
+        WitlyCompoundHook().override(colors: Color.compound, uiColors: UIColor.compound)
+        // Element's UI test mode turns them off.
+        UIView.setAnimationsEnabled(true)
+        
+        let name = ProcessInfo.processInfo.environment["WITLY_SCREEN"] ?? WitlyMadeUpAppScreen.name
+        guard let screen = all.first(where: { $0.name == name })?.init() else {
+            return WitlyMadeUpCoordinator(view: AnyView(Text("There is no screen \(name). There are: \(all.map(\.name).joined(separator: ", "))").padding()))
+        }
+        let answers = screen.answers
+        WitlyMadeUpServer.answers.withLock { $0 = answers }
+        return screen.start(in: context)
+    }
+    
+    private static func isScreen(_ candidate: AnyClass) -> Bool {
+        var next: AnyClass? = class_getSuperclass(candidate)
+        while let current = next {
+            if current == WitlyMadeUpScreen.self {
+                return true
+            }
+            next = class_getSuperclass(current)
+        }
+        return false
+    }
+}
+
+private final class WitlyMadeUpCoordinator: CoordinatorProtocol {
+    private let view: AnyView
+    
+    init(view: AnyView) {
+        self.view = view
+    }
+    
+    func toPresentable() -> AnyView {
+        view
+    }
+}
+#endif

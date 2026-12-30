@@ -17,6 +17,9 @@ nonisolated struct WitlySuggestion: Identifiable, Equatable, Sendable {
     let tone: String?
     /// When the card stops being worth offering. Nil from an older server.
     var expiresAt: Date?
+    /// The mood it is in. Nil from an older server, and for a reply without one. Not shown yet, and nor is `shape`.
+    var mood: WitlyMood?
+    var shape = WitlyReplyShape.line
     
     func hasEnded(at date: Date) -> Bool {
         expiresAt.map { $0 <= date } ?? false

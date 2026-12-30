@@ -1,0 +1,183 @@
+"screen_witly_knows_title" = "What Witly knows";
+"screen_witly_knows_why_these_replies" = "Why these replies?";
+/* Under Face ID, as the reason it asks. */
+"screen_witly_knows_lock_reason" = "See what Witly knows";
+"screen_witly_knows_lock_failed" = "Couldn't check it's you. Try again.";
+"screen_witly_knows_set_pin_title" = "Set a PIN first";
+"screen_witly_knows_set_pin_message" = "What Witly knows is private. Set a Witly PIN to open it.";
+"screen_witly_knows_set_pin_action" = "Set a PIN";
+"screen_witly_knows_your_own_page" = "Your own page";
+"screen_witly_knows_people_and_groups" = "People and groups";
+"screen_witly_knows_see_all" = "See all %1$d";
+/* What was searched for. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_nothing_found" = "Nothing found for \"%1$@\"";
+"screen_witly_knows_empty_title" = "Witly doesn't know you yet.";
+"screen_witly_knows_empty_message" = "Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.";
+"screen_witly_knows_empty_people" = "People show up here as you chat.";
+"screen_witly_knows_offline_title" = "You're offline.";
+"screen_witly_knows_offline_message" = "This needs a connection.";
+"screen_witly_knows_failed_title" = "Couldn't load this.";
+"screen_witly_knows_rules_you" = "When replying for you";
+"screen_witly_knows_rules_you_footer" = "These apply in every chat.";
+/* On a line that Witly worked out by itself. */
+"screen_witly_knows_guess" = "guess";
+"screen_witly_knows_group_of" = "Group of %1$d";
+"screen_witly_knows_talk_most" = "You talk most with";
+"screen_witly_knows_also_here" = "Also here";
+"screen_witly_knows_why" = "Why?";
+/* Above the messages that Witly worked something out from. */
+"screen_witly_knows_got_this_from" = "Witly got this from";
+"screen_witly_knows_saved" = "Saved.";
+"screen_witly_knows_removed" = "Removed.";
+"screen_witly_knows_save_failed" = "Couldn't save. Try again.";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_describe_person" = "Describe %1$@";
+"screen_witly_knows_describe_yourself" = "Describe yourself";
+"screen_witly_knows_describe_group" = "Describe this group";
+/* On a line the user hasn't seen before. */
+"screen_witly_knows_new" = "New";
+/* Over the screens behind the lock, beside a padlock with a face. */
+"screen_witly_knows_lock_title" = "Is that you?";
+"screen_witly_knows_lock_message" = "What Witly knows is for your eyes only.";
+/* On a page about someone: what the user wrote about them. */
+"screen_witly_knows_your_words" = "In your words";
+"screen_witly_knows_everything" = "Everything Witly knows";
+"screen_witly_knows_more_to_come" = "More shows up here as you chat.";
+/* Under the name of a group, with the number of people. */
+"screen_witly_knows_group_people" = "Group · %1$d people";
+/* Topics of what Witly knows. */
+"screen_witly_knows_topic_you_two" = "You two";
+"screen_witly_knows_topic_group" = "This group";
+"screen_witly_knows_topic_people" = "Who's in it";
+"screen_witly_knows_topic_your_people" = "Your people";
+"screen_witly_knows_topic_talk" = "How you talk";
+"screen_witly_knows_topic_tone" = "Tone";
+"screen_witly_knows_topic_jokes" = "In-jokes";
+"screen_witly_knows_topic_joke" = "In-joke";
+"screen_witly_knows_topic_happened" = "What's happened";
+"screen_witly_knows_topic_now" = "What's going on";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_topic_you_with" = "You with %1$@";
+"screen_witly_knows_topic_you_in_group" = "You in this group";
+"screen_witly_knows_topic_about_you" = "About you";
+"screen_witly_knows_topic_other" = "Other things";
+"screen_witly_knows_lines_footer" = "Tap a line to see where it came from.";
+/* In the empty box for the user's own words. */
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_placeholder_person" = "Who is %1$@ to you?";
+"screen_witly_knows_placeholder_group" = "What is this group about?";
+"screen_witly_knows_placeholder_you" = "What should Witly know about you?";
+"screen_witly_knows_placeholder_rules" = "What should Witly always do, or never?";
+/* A button that writes a draft with AI. An icon follows it. */
+"screen_witly_knows_generate" = "Generate";
+"screen_witly_knows_generating" = "Writing…";
+/* A name, or "this group" or "you". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_generate_footer" = "Witly uses what it already knows about %1$@.";
+"screen_witly_knows_this_group" = "this group";
+"screen_witly_knows_this_chat" = "this chat";
+/* As in "about you". */
+"screen_witly_knows_you" = "you";
+"screen_witly_knows_draft_note" = "Written by Witly. Check it, then change anything you like.";
+"screen_witly_knows_start_blank" = "Start blank";
+/* A name, or "this group" or "you". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_draft_not_enough" = "Witly doesn't know enough about %1$@ to write this yet. A few words from you are a good start.";
+"screen_witly_knows_draft_nothing_to_add" = "Witly has nothing to add to what you wrote yet.";
+"screen_witly_knows_draft_unavailable" = "Witly can't write this for you yet. A few words from you are a good start.";
+"screen_witly_knows_draft_failed" = "Witly couldn't write a draft.";
+"screen_witly_knows_added_elsewhere" = "You added something on another device. It's in the text now. Check it, then save.";
+"screen_witly_knows_forget_this" = "Forget this";
+"screen_witly_knows_forget_chat" = "Forget everything from this chat";
+"screen_witly_knows_forget_title" = "Forget this?";
+"screen_witly_knows_forget_chat_title" = "Forget everything from your chat with %1$@?";
+"screen_witly_knows_forget_unnamed_title" = "Forget everything from this chat?";
+"screen_witly_knows_forget_go_with_it" = "These go with it";
+"screen_witly_knows_forget_this_goes" = "This goes";
+"screen_witly_knows_forget_rewritten" = "These are written again without it";
+"screen_witly_knows_forget_show_all" = "Show all %1$d";
+"screen_witly_knows_forget_one_thing" = "1 thing Witly learned here";
+"screen_witly_knows_forget_things" = "%1$d things Witly learned here";
+"screen_witly_knows_forget_one_answer" = "1 saved Ask Witly answer";
+"screen_witly_knows_forget_answers" = "%1$d saved Ask Witly answers";
+"screen_witly_knows_forget_one_photo" = "What it noted about 1 photo";
+"screen_witly_knows_forget_photos" = "What it noted about %1$d photos";
+"screen_witly_knows_forget_one_voice_note" = "What it noted about 1 voice note";
+"screen_witly_knows_forget_voice_notes" = "What it noted about %1$d voice notes";
+"screen_witly_knows_forget_one_sticker" = "What it noted about 1 sticker";
+"screen_witly_knows_forget_stickers" = "What it noted about %1$d stickers";
+"screen_witly_knows_forget_one_gif" = "What it noted about 1 GIF";
+"screen_witly_knows_forget_gifs" = "What it noted about %1$d GIFs";
+"screen_witly_knows_forget_one_video" = "What it noted about 1 video";
+"screen_witly_knows_forget_videos" = "What it noted about %1$d videos";
+"screen_witly_knows_forget_one_about_you" = "1 line about you";
+"screen_witly_knows_forget_about_you" = "%1$d lines about you";
+"screen_witly_knows_forget_not_again" = "Witly forgets this and won't learn it again from these messages.";
+"screen_witly_knows_forget_messages_stay" = "Your messages stay in the chat.";
+"screen_witly_knows_forget_chat_not_again" = "Witly won't learn these again from the same messages. Other messages in this chat, old or new, can still teach it things.";
+"screen_witly_knows_forget_only_this_chat" = "Only this chat changes. Your messages stay.";
+"screen_witly_knows_forget_recent" = "Witly still sees recent messages there when it suggests replies.";
+"screen_witly_knows_forget_words_stay" = "What you wrote in \"In your words\" stays.";
+"screen_witly_knows_forget_old_answers" = "Some older Ask Witly answers may still mention it.";
+"screen_witly_knows_forget_action" = "Forget";
+"screen_witly_knows_forget_everything" = "Forget everything";
+"screen_witly_knows_forget_keep" = "Keep";
+"screen_witly_knows_forget_checking" = "Checking what goes with it…";
+"screen_witly_knows_forget_check_failed" = "Couldn't check what goes with it";
+"screen_witly_knows_forget_nothing_forgotten" = "Nothing has been forgotten.";
+"screen_witly_knows_forget_failed" = "Couldn't forget this";
+"screen_witly_knows_forget_nothing_changed" = "Nothing has changed.";
+"screen_witly_knows_forget_unconfirmed" = "Couldn't confirm this";
+"screen_witly_knows_forget_maybe" = "Witly may or may not have forgotten it. Try again to make sure.";
+"screen_witly_knows_forget_offline" = "You're offline";
+"screen_witly_knows_forget_nothing_else" = "Nothing else here now";
+"screen_witly_knows_forget_still_learns" = "Witly can still learn from other messages in this chat.";
+"screen_witly_knows_forgotten" = "Forgotten.";
+/* The parts that replies were made from, such as "Witly used this chat, your words and 23 things it knows about Sam." Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_used" = "Witly used %1$@.";
+"screen_witly_knows_trace_only" = "Witly only used %1$@.";
+"screen_witly_knows_trace_your_words" = "your words";
+"screen_witly_knows_trace_your_rules" = "your rules";
+/* First "23 things", then a name, "this group" or "you". Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_known" = "%1$@ it knows about %2$@";
+"screen_witly_knows_one_thing" = "1 thing";
+"screen_witly_knows_things" = "%1$d things";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_other_chat" = "your chat with %1$@";
+"screen_witly_knows_trace_another_chat" = "another chat";
+"screen_witly_knows_trace_other_chats" = "%1$d other chats";
+"screen_witly_knows_trace_chat" = "This chat";
+"screen_witly_knows_trace_chat_latest" = "The latest messages";
+"screen_witly_knows_trace_chat_messages" = "Messages in it";
+"screen_witly_knows_trace_your_words_title" = "Your words";
+"screen_witly_knows_trace_other_chats_title" = "Other chats";
+/* A person's name. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_open_page" = "Open on %1$@'s page";
+"screen_witly_knows_open_group_page" = "Open on the group's page";
+"screen_witly_knows_open_chat_page" = "Open on its page";
+"screen_witly_knows_open_your_page" = "Open on your page";
+/* The name of a person or group. Localazy: change %x$@ -> %x$s */
+"screen_witly_knows_trace_from_chat" = "From your chat with %1$@";
+"screen_witly_off_switch_title" = "Witly in this chat";
+"screen_witly_off_switch_on" = "Reads this chat, suggests replies and remembers what matters";
+"screen_witly_off_switch_off" = "Off. Witly doesn't read this chat";
+"screen_witly_off_title" = "Turn Witly off in this chat?";
+"screen_witly_off_stops" = "Witly stops reading this chat. No suggested replies, and Ask Witly won't use it.";
+"screen_witly_off_learned_one" = "The 1 thing Witly learned here is deleted, with everything made from it.";
+"screen_witly_off_learned" = "The %1$d things Witly learned here are deleted, with everything made from them.";
+"screen_witly_off_words_stay" = "What you wrote in \"In your words\" stays, but isn't used.";
+"screen_witly_off_again" = "You can turn it on again. Witly then reads this chat afresh, except what you told it to forget.";
+"screen_witly_off_confirm" = "Turn off and delete";
+"screen_witly_off_confirm_nothing" = "Turn off";
+"screen_witly_off_keep" = "Keep Witly on";
+"screen_witly_off_failed" = "Couldn't turn Witly off";
+"screen_witly_off_still_on" = "It's still on in this chat.";
+"screen_witly_off_maybe_off" = "Witly may or may not be off in this chat. Try again to make sure.";
+"screen_witly_off_note" = "Witly is off in this chat. Turn it on in chat info.";
+"screen_witly_off_list_heading" = "Witly is off";
+"screen_witly_off_list_row" = "Witly doesn't read this chat";
+"screen_witly_off_page_title" = "Witly is off in this chat";
+"screen_witly_off_page_message" = "It doesn't read this chat, and it knows nothing from it.";
+"screen_witly_off_turn_on" = "Turn on";
+"screen_witly_off_row" = "Turn Witly off in this chat";
+"screen_witly_off_turn_on_failed" = "Couldn't turn Witly on";
+"screen_witly_off_still_off" = "It's still off in this chat.";
+"screen_witly_off_maybe_on" = "Witly may or may not be on in this chat. Try again to make sure.";

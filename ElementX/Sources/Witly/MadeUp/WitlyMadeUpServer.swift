@@ -1,0 +1,73 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Foundation
+import os
+
+/// What a request gets: some JSON, with a status if it isn't 200.
+nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
+    var status = 200
+    let json: String
+    
+    init(_ json: String, status: Int = 200) {
+        self.json = json
+        self.status = status
+    }
+    
+    init(stringLiteral value: String) {
+        self.init(value)
+    }
+}
+
+/// Answers every request to Witly's services in the made-up app, so none leaves the simulator. What has no answer is a 404.
+final nonisolated class WitlyMadeUpServer: URLProtocol {
+    /// By method and path, such as `GET /ai/credits`. The screen that is shown sets them.
+    static let answers = OSAllocatedUnfairLock(initialState: WitlyMadeUp.answers)
+    
+    override class func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let name = "\(request.httpMethod ?? "GET") \(url.path())"
+        let answer = Self.answers.withLock { $0[name] }
+            ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
+        guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
+                                             headerFields: ["Content-Type": "application/json"]) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(answer.json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    override func stopLoading() { }
+}
+
+/// Keeps a session while the app runs. All with the same identifier share it, as they do in the keychain.
+nonisolated struct WitlyMemorySessionPersistence: WitlySessionPersisting {
+    private static let sessions = OSAllocatedUnfairLock<[String: WitlySessionData?]>(initialState: [:])
+    
+    let identifier: String
+    /// What is there until something is saved or removed.
+    let initial: WitlySessionData?
+    
+    func load() -> WitlySessionData? {
+        Self.sessions.withLock { $0[identifier] } ?? initial
+    }
+    
+    func save(_ data: WitlySessionData) {
+        Self.sessions.withLock { $0[identifier] = .some(data) }
+    }
+    
+    func remove() {
+        Self.sessions.withLock { $0[identifier] = .some(nil) }
+    }
+}
+#endif

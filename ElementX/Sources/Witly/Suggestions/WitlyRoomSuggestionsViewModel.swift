@@ -313,11 +313,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             guard let self else { return }
             await styleControlsStore.loadIfNeeded()
             do {
-                let catalog = try await apiClient.getCatalog()
-                let prompt = catalog.prompts.first {
-                    $0.feature == "suggestions/me_wittier" && $0.isDefault
-                }
-                styleControls = prompt?.styleControls ?? []
+                styleControls = try await apiClient.getCatalog().replies?.styleControls ?? []
             } catch {
                 WitlyLog.warning("suggestions: failed loading style controls: \(type(of: error))")
             }
@@ -325,9 +321,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     /// The room's effective value for `controlID` — its per-room override if set, else the global
-    /// default, else the control's own backend-defined default.
+    /// default, else the control's own backend-defined default. Also that one if the control lost the saved option.
     func effectiveStyleValue(for control: WitlyStyleControl) -> String {
-        styleControlsStore.effectiveValues(forRoom: roomID)[control.id] ?? control.defaultOption
+        control.value(saved: styleControlsStore.effectiveValues(forRoom: roomID)[control.id])
     }
     
     var hasRoomStyleOverride: Bool {

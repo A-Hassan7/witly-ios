@@ -37,8 +37,7 @@ actor WitlyKlipyClient {
     
     init(session: WitlySession = WitlySession()) {
         // The shared session keeps answers and addresses on disk, and would let KLIPY recognise the phone by a cookie.
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.urlCache = nil
+        let configuration = URLSessionConfiguration.witly
         configuration.httpCookieStorage = nil
         let urlSession = URLSession(configuration: configuration)
         self.init(apiClient: AGChatAPIClient(session: session, urlSession: urlSession), urlSession: urlSession)

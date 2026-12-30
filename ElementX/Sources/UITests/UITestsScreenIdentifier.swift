@@ -47,6 +47,7 @@ enum UITestsScreenIdentifier: String {
     #if DEBUG
     case witlyDiagnosticsSignUp
     case witlyDiagnosticsWhatsAppConnect
+    case witlyMadeUp
     #endif
     case sessionVerification
     case startChatFlow
