@@ -126,6 +126,7 @@ struct WitlyRow: View {
     
     let icon: CompoundIcon
     let title: String
+    var subtitle: String?
     var value: String?
     /// Shows the dot that says there is something new.
     var isNew = false
@@ -143,7 +144,7 @@ struct WitlyRow: View {
                 // With large text the value goes below the title.
                 let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
-                    WitlyRowText(title: title)
+                    WitlyRowText(title: title, subtitle: subtitle)
                         .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
                     if let value {
                         Text(value)
@@ -165,7 +166,7 @@ struct WitlyRow: View {
         .buttonStyle(.plain)
         // VoiceOver says what is new before the value.
         .accessibilityLabel(isNew ? "\(title), \(UntranslatedL10n.screenWitlyKnowsNew)" : title)
-        .accessibilityValue(value ?? "")
+        .accessibilityValue(value ?? subtitle ?? "")
     }
 }
 

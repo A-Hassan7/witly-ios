@@ -32,12 +32,26 @@ enum WitlyInboxA11yIdentifiers {
     static let appsAction = "witly-inbox-apps_action"
     static let askInstead = "witly-inbox-ask_instead"
     static let clearSearch = "witly-inbox-clear_search"
+    static let swipeFavourite = "witly-inbox-swipe_favourite"
+    static let swipeMute = "witly-inbox-swipe_mute"
+    static let heldChat = "witly-inbox-held_chat"
+}
+
+/// For pictures: what a finger would have opened, and on which chat.
+struct WitlyInboxOpened {
+    enum Part {
+        case buttons, read, menu
+    }
+    
+    let part: Part
+    let name: String
 }
 
 /// Chats: Witly's own list, on the chats, filters and actions of Element's `HomeScreenViewModel`.
 struct WitlyInboxScreen: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
@@ -47,12 +61,14 @@ struct WitlyInboxScreen: View {
     let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
+    let chatActions: WitlyChatActions
     /// Whether the iPhone has no connection.
     var isOfflineUpdates: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
     /// Before iOS 26 the bottom bar has no search, so it is here.
     var hasSearchField = !WitlyRedesign.hasSearchTab
     /// For pictures.
     var opensAppsMenu = false
+    var opened: WitlyInboxOpened?
     var onShowRequests: () -> Void = { }
     /// Opens Connected apps, or one step of it at once.
     var onConnectApp: (WitlyConnectedAppsStep?) -> Void = { _ in }
@@ -68,6 +84,11 @@ struct WitlyInboxScreen: View {
     @State private var isAppsMenuShown = false
     @State private var isAddingApp = false
     @State private var isOffline = false
+    @State private var swipe = WitlyChatSwipe()
+    @State private var heldChat: HomeScreenRoom?
+    @State private var hasShownOpened = false
+    /// Chosen in the menu of a held chat. It waits until the menu is gone, as some of it opens a page.
+    @State private var chosen: (action: WitlyChatAction, roomID: String)?
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -116,6 +137,17 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
+            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { room in
+                WitlyHeldChatMenu(room: room, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled) { action in
+                    chosen = (action, room.id)
+                    hold(nil)
+                } onClose: {
+                    hold(nil)
+                }
+            }
+            .overlay(alignment: .bottom) { undoNotice }
+            .sensoryFeedback(.impact(weight: .light), trigger: swipe.ticks)
+            .onReceive(chatActions.failures) { context.alertInfo = .init(id: UUID(), title: L10n.commonError, message: $0) }
             // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .track(screen: .Home)
@@ -130,7 +162,7 @@ struct WitlyInboxScreen: View {
     }
     
     private var list: some View {
-        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs) {
+        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs, onScroll: closeButtons) {
             header
         } content: { height in
             content(height: height)
@@ -138,7 +170,9 @@ struct WitlyInboxScreen: View {
         .onChange(of: rooms, initial: true) {
             updatePlatforms(platformIndex.value)
             updateNewestPlatforms()
+            showOpened()
         }
+        .onChange(of: context.witlySelection) { closeButtons() }
         .onReceive(listUpdates) { listAnswered() }
         .task(id: request) {
             // The list doesn't answer when a change makes no difference to it.
@@ -266,7 +300,14 @@ struct WitlyInboxScreen: View {
                 WitlyInboxPlaceholders()
             }
         case .rooms:
-            ForEach(rows) { WitlyInboxListRow(room: $0, context: context) }
+            ForEach(rows) { room in
+                // As drawn, a chat that was found can only be opened.
+                if room.type == .room, !isSearching {
+                    WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
+                } else {
+                    WitlyInboxListRow(room: room, context: context)
+                }
+            }
             if isSearching {
                 if rows.isEmpty, answeredRequest == request {
                     WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
@@ -294,6 +335,62 @@ struct WitlyInboxScreen: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge + 12)
             .padding(.top, 7)
             .padding(.bottom, 12)
+    }
+    
+    private var undoNotice: some View {
+        ZStack {
+            if let muted = chatActions.muted {
+                WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxMuted) {
+                    Task { await chatActions.undoMute() }
+                }
+                .padding(.bottom, 16)
+                .id(muted.id)
+                .transition(.opacity)
+                .task {
+                    // It also ends when the user leaves the inbox, and shouldn't be back later.
+                    try? await Task.sleep(for: WitlyTokens.Stay.messageWithUndo)
+                    chatActions.closeNotice(muted.id)
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.muted)
+    }
+    
+    // MARK: - One chat
+    
+    private func act(_ action: WitlyChatAction, on roomID: String) {
+        switch action {
+        case .showInfo: context.send(viewAction: .showRoomDetails(roomIdentifier: roomID))
+        case .report: context.send(viewAction: .reportRoom(roomIdentifier: roomID))
+        case .markAsRead, .markAsUnread, .favourite, .mute: Task { await chatActions.perform(action, roomID: roomID) }
+        }
+    }
+    
+    /// The menu comes and goes in place, not from below.
+    private func hold(_ room: HomeScreenRoom?) {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { heldChat = room }
+    }
+    
+    private func actOnChosen() {
+        guard let chosen else { return }
+        self.chosen = nil
+        act(chosen.action, on: chosen.roomID)
+    }
+    
+    private func showOpened() {
+        guard let opened, !hasShownOpened, let room = rows.first(where: { $0.name == opened.name }) else { return }
+        hasShownOpened = true
+        switch opened.part {
+        case .buttons: swipe.open(room.id)
+        case .read: swipe.showRead(room.id)
+        case .menu: hold(room)
+        }
+    }
+    
+    private func closeButtons() {
+        withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { swipe.close() }
     }
     
     // MARK: - Updates

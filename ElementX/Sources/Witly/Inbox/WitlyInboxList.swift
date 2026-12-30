@@ -13,6 +13,8 @@ struct WitlyInboxList<Header: View, Content: View>: View {
     /// The chats that `content` shows.
     let rows: [HomeScreenRoom]
     let requestIDs: Set<String>
+    /// The list moves, by a finger or by itself.
+    var onScroll: () -> Void = { }
     @ViewBuilder let header: Header
     /// Gets the height that is left below the header.
     @ViewBuilder let content: (CGFloat) -> Content
@@ -47,7 +49,12 @@ struct WitlyInboxList<Header: View, Content: View>: View {
                 reportVisibleRowsAfterScroll()
             }
         }
-        .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
+        .onReceive(scroll.isScrolling.dropFirst()) { isScrolling in
+            if isScrolling {
+                onScroll()
+            }
+            reportVisibleRowsSoon()
+        }
         .onChange(of: rooms, initial: true) { roomsChanged() }
         .onChange(of: requestIDs) { roomsChanged() }
     }
@@ -113,11 +120,16 @@ struct WitlyInboxList<Header: View, Content: View>: View {
 struct WitlyInboxListRow: View {
     let room: HomeScreenRoom
     let context: HomeScreenViewModel.Context
+    /// Its buttons take the end of the row.
+    var isShort = false
+    /// Returns whether the tap opens the chat.
+    var onTap: () -> Bool = { true }
     
     var body: some View {
         switch room.type {
         case .room:
-            WitlyInboxRow(room: room, mediaProvider: context.mediaProvider, isSelected: context.viewState.selectedRoomID == room.id) {
+            WitlyInboxRow(room: room, mediaProvider: context.mediaProvider, isSelected: context.viewState.selectedRoomID == room.id, isShort: isShort) {
+                guard onTap() else { return }
                 context.send(viewAction: .selectRoom(roomIdentifier: room.id))
             }
             .simultaneousGesture(TapGesture(count: 2).onEnded {

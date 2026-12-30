@@ -43,6 +43,11 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// What a finger has opened.
+    var opened: WitlyInboxOpened? {
+        nil
+    }
+    
     /// What is typed into the field at the top.
     var search: String {
         ""
@@ -54,7 +59,7 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
-                                     search: search, isOffline: isOffline,
+                                     search: search, isOffline: isOffline, opened: opened,
                                      emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
     }
 }
@@ -363,6 +368,72 @@ final class WitlyMadeUpInboxNewAppBringingInScreen: WitlyMadeUpInboxNewAppScreen
     }
 }
 
+// MARK: - Swipe and hold
+
+class WitlyMadeUpInboxSwipedScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_swiped"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .buttons, name: "Kofi")
+    }
+}
+
+/// A favourite, so the first button takes that back.
+final class WitlyMadeUpInboxSwipedFavouriteScreen: WitlyMadeUpInboxSwipedScreen {
+    override class var name: String {
+        "inbox_swiped_favourite"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .buttons, name: "Priya")
+    }
+}
+
+/// Muted, and with a long name.
+final class WitlyMadeUpInboxSwipedMutedScreen: WitlyMadeUpInboxSwipedScreen {
+    override class var name: String {
+        "inbox_swiped_muted"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .buttons, name: "Flat 4 (no drama)")
+    }
+}
+
+/// To the right, with the finger still down.
+final class WitlyMadeUpInboxSwipedReadScreen: WitlyMadeUpInboxSwipedScreen {
+    override class var name: String {
+        "inbox_swiped_read"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .read, name: "Kofi")
+    }
+}
+
+class WitlyMadeUpInboxHeldScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_held"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .menu, name: "Kofi")
+    }
+}
+
+/// Unread and muted.
+final class WitlyMadeUpInboxHeldMutedScreen: WitlyMadeUpInboxHeldScreen {
+    override class var name: String {
+        "inbox_held_muted"
+    }
+    
+    override var opened: WitlyInboxOpened? {
+        .init(part: .menu, name: "Flat 4 (no drama)")
+    }
+}
+
 // MARK: - Search
 
 /// Nothing found, with the field at the top of Chats, as before iOS 26.
@@ -388,15 +459,19 @@ private struct WitlyMadeUpInboxView: View {
     private let requests: WitlyRequests
     private let opensAppsMenu: Bool
     private let search: String
+    private let opened: WitlyInboxOpened?
+    @State private var chatActions: WitlyChatActions
     private let isOfflineUpdates: AnyPublisher<Bool, Never>
     @State private var emptyInbox: WitlyEmptyInbox
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
-         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, emptyInbox: WitlyEmptyInbox = .inert()) {
+         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, opened: WitlyInboxOpened? = nil, emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         self.search = search
+        self.opened = opened
+        _chatActions = .init(initialValue: .init(clientProxy: WitlyMadeUp.clientProxy))
         isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
         _emptyInbox = .init(initialValue: emptyInbox)
         
@@ -429,9 +504,11 @@ private struct WitlyMadeUpInboxView: View {
                              newsUpdates: newsUpdates,
                              requests: requests,
                              emptyInbox: emptyInbox,
+                             chatActions: chatActions,
                              isOfflineUpdates: isOfflineUpdates,
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
-                             opensAppsMenu: opensAppsMenu)
+                             opensAppsMenu: opensAppsMenu,
+                             opened: opened)
         }
     }
 }

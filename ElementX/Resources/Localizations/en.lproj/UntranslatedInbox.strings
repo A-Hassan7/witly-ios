@@ -75,3 +75,8 @@
 "screen_witly_requests_empty_message" = "New requests appear here.";
 "screen_witly_requests_unknown_title" = "Couldn’t check for requests";
 "screen_witly_requests_incomplete" = "Some requests may be missing.";
+"screen_witly_inbox_favourite" = "Favourite";
+"screen_witly_inbox_unfavourite" = "Unfavourite";
+"screen_witly_inbox_muted" = "Muted in Witly";
+"screen_witly_inbox_only_witly" = "Mute and favourite only change Witly.";
+"screen_witly_inbox_report_note" = "Goes to your private server. No one may read it.";
