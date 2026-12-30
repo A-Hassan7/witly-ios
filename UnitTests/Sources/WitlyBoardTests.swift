@@ -203,6 +203,58 @@ struct WitlyBoardTests {
         #expect(model.devicesText == "1 device")
     }
     
+    // MARK: - Asking again
+    
+    /// Opening Slack's sign-in already starts it, so after going back the server can't say for a moment how Slack is doing.
+    @Test(.timeLimit(.minutes(1)))
+    func aStoppedAppIsBackAfterItsSignInWasOnlyLookedAt() async throws {
+        let platforms = FakePlatforms(inTurn: [[.slack: .stopped], [.slack: .stoppedSigningIn], [.slack: .stoppedSigningIn], [.slack: .stopped]])
+        let model = makeModel(platforms: platforms)
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.slack)])
+        // Back on the Board.
+        await model.refresh()
+        #expect(model.needs.isEmpty)
+        
+        let board = Task { await model.keepCurrent() }
+        try await waitUntil { model.needs == [.reconnect(.slack)] }
+        
+        // Now all is known, so it doesn't ask any more.
+        let askCount = platforms.askCount
+        #expect(askCount == 4)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(platforms.askCount == askCount)
+        board.cancel()
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func theBoardAsksAgainUntilThereIsAnAnswer() async throws {
+        let model = makeModel(platforms: .init(inTurn: [nil, nil, [.slack: .stopped]]))
+        await model.refresh()
+        #expect(model.apps == .unavailable)
+        
+        let board = Task { await model.keepCurrent() }
+        try await waitUntil { model.needs == [.reconnect(.slack)] }
+        board.cancel()
+    }
+    
+    /// What is known about the others stays when there is no answer.
+    @Test(.timeLimit(.minutes(1)))
+    func askingAgainInVainTakesNothingAway() async throws {
+        let platforms = FakePlatforms(inTurn: [[.whatsapp: .stopped, .slack: .stoppedSigningIn], nil])
+        let model = makeModel(platforms: platforms)
+        
+        let board = Task { await model.keepCurrent() }
+        try await waitUntil { platforms.askCount > 3 }
+        
+        #expect(model.needs == [.reconnect(.whatsapp)])
+        board.cancel()
+        await board.value
+        let askCount = platforms.askCount
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(platforms.askCount == askCount, "It asks only while the Board shows.")
+    }
+    
     // MARK: - Where it leads
     
     /// The page of today that each setting opens, by the name of its action. The others open one of `WitlyYouPages`.
@@ -383,6 +435,7 @@ struct WitlyBoardTests {
         notificationCenter.authorizationStatusReturnValue = notifications
         return .init(userSession: userSession, appSettings: appSettings, appLockService: appLock, notificationCenter: notificationCenter,
                      platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
+                     appsInterval: .milliseconds(5),
                      recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
                                               isOnFirstTry: { isOnFirstTry })) { .works }
     }
@@ -390,15 +443,30 @@ struct WitlyBoardTests {
 
 /// Without an answer it can't be reached.
 private nonisolated struct FakePlatforms: WitlyPlatformsService {
-    let answer: String?
+    private let answers: [String?]
+    private let count = OSAllocatedUnfairLock(initialState: 0)
+    
+    var askCount: Int {
+        count.withLock { $0 }
+    }
     
     @MainActor
     init(_ bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?) {
-        answer = bridges.map(WitlyMadeUp.bridgesAnswer)
+        self.init(inTurn: [bridges])
+    }
+    
+    /// Answers in this order, and then with the last one again.
+    @MainActor
+    init(inTurn answers: [KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge>?]) {
+        self.answers = answers.map { $0.map(WitlyMadeUp.bridgesAnswer) }
     }
     
     func bridgeList() async throws -> WitlyBridgeList {
-        guard let answer else { throw URLError(.timedOut) }
+        let index = count.withLock { count in
+            count += 1
+            return count - 1
+        }
+        guard let answer = answers[min(index, answers.count - 1)] else { throw URLError(.timedOut) }
         return try JSONDecoder().decode(WitlyBridgeList.self, from: Data(answer.utf8))
     }
     

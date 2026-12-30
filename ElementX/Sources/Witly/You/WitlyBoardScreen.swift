@@ -61,7 +61,7 @@ struct WitlyBoardScreen: View {
             }
         }
         // Again each time, as the user may come back from changing something.
-        .task(id: refreshes) { await model.refresh() }
+        .task(id: refreshes) { await model.keepCurrent() }
         // Notifications may have been switched off in the iPhone's settings.
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refreshes += 1 }
     }
