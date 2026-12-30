@@ -608,6 +608,27 @@ struct WitlyBarTests {
         #expect(!search.isShown)
     }
     
+    @Test("SwiftUI can say that the page is gone while it is in front")
+    func theSearchStaysWhileItsTabIsShown() async throws {
+        var isSelected = true
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { isSelected })
+        search.appeared()
+        try await waitUntil { !search.chats.isEmpty }
+        search.typed = "Foundation"
+        
+        search.disappeared()
+        #expect(search.isShown)
+        #expect(search.typed == "Foundation")
+        #expect(!search.chats.isEmpty)
+        #expect(!search.wasCovered)
+        
+        isSelected = false
+        search.disappeared()
+        #expect(!search.isShown)
+        #expect(search.typed.isEmpty)
+        #expect(search.chats.isEmpty)
+    }
+    
     @Test
     func afterAChatOnlyTheFirstCursorIsGivenUp() async throws {
         var isChatOpen = false
@@ -860,7 +881,7 @@ struct WitlyBarTests {
         try await waitUntil { search.isShown }
     }
     
-    /// SwiftUI doesn't call `onAppear` again when the page wasn't taken away yet. On a slow simulator that made the test above fail.
+    /// SwiftUI doesn't call `onAppear` again when the page wasn't taken away yet.
     @available(iOS 26, *) // There is no such tab before.
     @Test("A search that is opened again at once has its chats", arguments: [0, 20, 50])
     func searchOpenedAgainAtOnce(milliseconds: Int) async throws {

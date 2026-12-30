@@ -121,13 +121,14 @@ final class WitlyChatSearch {
         show(roomSummaryProvider.roomListPublisher.value)
     }
     
-    /// Behind a chat everything stays as it is.
+    /// Behind a chat everything stays as it is. The same goes while its tab is still the one that is shown: SwiftUI can also call
+    /// `onDisappear` right after `onAppear` for a page that stays in front, and nothing would fill it again.
     func disappeared() {
         // A touch from before the chat, such as while it was loading, says nothing about the cursor after it.
         isFieldTouched = false
         if isChatOpen() {
             wasCovered = true
-        } else {
+        } else if !isSelected() {
             forget()
         }
     }
