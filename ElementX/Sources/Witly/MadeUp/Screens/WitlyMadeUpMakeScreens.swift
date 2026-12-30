@@ -291,12 +291,16 @@ private struct WitlyMadeUpMakeView: View {
             isPresented = true
         }
         .sheet(isPresented: $isPresented) {
-            if screen.opensAsInApp {
-                WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
-            } else {
-                WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
-                               onPopular: { }, onMade: { _ in })
+            Group {
+                if screen.opensAsInApp {
+                    WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
+                } else {
+                    WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
+                                   onPopular: { }, onMade: { _ in })
+                }
             }
+            // Its end, for a picture of large text.
+            .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
         }
     }
 }

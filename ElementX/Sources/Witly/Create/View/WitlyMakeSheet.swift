@@ -176,7 +176,7 @@ private struct WitlyMakeCompactView: View {
             }
             priceAndMake
                 .padding(.top, 14)
-            Text(shared)
+            shared
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(WitlyTokens.muted)
                 .multilineTextAlignment(.center)
@@ -334,7 +334,7 @@ private struct WitlyMakeCompactView: View {
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
         return Button { form.content.kind = offered.id } label: {
             layout {
-                offered.image.font(.system(size: 18))
+                offered.image.font(dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Fonts.note : .system(size: 18))
                 Text(offered.name)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
                     .lineLimit(1)
@@ -369,9 +369,14 @@ private struct WitlyMakeCompactView: View {
         }
     }
     
-    private var shared: String {
-        [form.usedPhotos.isEmpty ? UntranslatedL10n.screenWitlyCreateSheetWordsShared : UntranslatedL10n.screenWitlyCreateSheetPhotoShared,
-         isInChat ? UntranslatedL10n.screenWitlyCreateSheetYouSend : UntranslatedL10n.screenWitlyCreateSheetOnlyYou].joined(separator: " ")
+    /// Two sentences, below each other when they don't fit on one line.
+    private var shared: some View {
+        let sentences = [form.usedPhotos.isEmpty ? UntranslatedL10n.screenWitlyCreateSheetWordsShared : UntranslatedL10n.screenWitlyCreateSheetPhotoShared,
+                         isInChat ? UntranslatedL10n.screenWitlyCreateSheetYouSend : UntranslatedL10n.screenWitlyCreateSheetOnlyYou]
+        return ViewThatFits(in: .horizontal) {
+            Text(sentences.joined(separator: " ")).lineLimit(1)
+            Text(sentences.joined(separator: "\n"))
+        }
     }
     
     private func popularLink(_ action: @escaping () -> Void) -> some View {

@@ -156,6 +156,7 @@ struct WitlyMakeOptionsView: View {
                     .foregroundStyle(WitlyTokens.ink)
             }
             .padding(.horizontal, 6)
+            .padding(.vertical, 10)
             .frame(minWidth: 78, minHeight: 78)
             .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
         }

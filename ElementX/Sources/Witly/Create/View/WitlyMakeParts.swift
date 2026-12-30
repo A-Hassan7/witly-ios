@@ -32,7 +32,14 @@ struct WitlyMakeButton: View {
             .opacity(isEnabled ? 1 : 0.46)
             .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyMakeButtonStyle())
+    }
+}
+
+/// `.plain` would dim a button that is off once more, and its title could hardly be read then.
+private struct WitlyMakeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -177,7 +184,13 @@ struct WitlyMakePhotoTick: View {
 }
 
 private struct WitlyMakeTickStyle: ToggleStyle {
+    @ScaledMetric private var scale: CGFloat = 1
     @Environment(\.witlyAccent) private var accent
+    
+    /// Grows with the text, up to twice its size.
+    private var size: CGFloat {
+        23 * min(max(scale, 1), 2)
+    }
     
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
@@ -188,11 +201,11 @@ private struct WitlyMakeTickStyle: ToggleStyle {
                     .overlay {
                         if configuration.isOn {
                             Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(size: size / 2, weight: .bold))
                                 .foregroundStyle(WitlyTokens.paper)
                         }
                     }
-                    .frame(width: 23, height: 23)
+                    .frame(width: size, height: size)
                 configuration.label
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.ink)
@@ -260,6 +273,8 @@ struct WitlyMakeChoices<Value: Hashable>: View {
             Text(choice.title)
                 .font(WitlyTokens.Fonts.heading)
                 .lineLimit(1)
+                // A long one takes the room that the others don't need.
+                .fixedSize()
                 .foregroundStyle(isSelected ? WitlyTokens.ink : WitlyTokens.muted)
                 .padding(.horizontal, 5)
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
