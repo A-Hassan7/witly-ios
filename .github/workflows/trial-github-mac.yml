@@ -112,47 +112,65 @@ jobs:
           xcrun simctl list devices booted
           tail -1 "$RUNNER_TEMP/samples.txt"
 
-      - name: Run the unit tests
-        timeout-minutes: 35
+      - name: Run the unit tests in slices
+        timeout-minutes: 45
         run: |
-          log="$RUNNER_TEMP/tests.log"
-          xcodebuild test-without-building -project ElementX.xcodeproj -scheme UnitTests -destination "$DESTINATION" \
-            -clonedSourcePackagesDirPath ~/SourcePackages -derivedDataPath ~/DerivedData \
-            -parallel-testing-enabled NO -enableCodeCoverage NO \
-            -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" > "$log" 2>&1 &
-          pid=$!
-          # Stops a run that has printed nothing for 8 minutes, and shows what it was doing.
-          while kill -0 $pid 2>/dev/null; do
-            sleep 5
-            quiet=$(( $(date +%s) - $(stat -f %m "$log") ))
-            if [ $quiet -gt 480 ]; then
-              echo "::error::No output from the tests for 8 minutes."
-              tail -40 "$log"
-              top -l 1 -o mem -n 15 -stats pid,command,cpu,mem,state
+          # Each slice gets a new app process. The last one takes everything that isn't named in the others.
+          grep -rhoE '^(@MainActor )?(final )?(class|struct) \w+Tests\b' UnitTests/Sources | awk '{print $NF}' | sort -u > "$RUNNER_TEMP/suites.txt"
+          split -n l/5 "$RUNNER_TEMP/suites.txt" "$RUNNER_TEMP/slice-" || split -l 41 "$RUNNER_TEMP/suites.txt" "$RUNNER_TEMP/slice-"
+          failed=0
+          run_slice() {
+            name=$1; shift
+            log="$RUNNER_TEMP/tests-$name.log"; begin=$(date +%s); peak=0; stopped=""
+            nice -n 10 xcodebuild test-without-building -project ElementX.xcodeproj -scheme UnitTests -destination "$DESTINATION" \
+              -clonedSourcePackagesDirPath ~/SourcePackages -derivedDataPath ~/DerivedData \
+              -parallel-testing-enabled NO -enableCodeCoverage NO \
+              -resultBundlePath "$RUNNER_TEMP/$name.xcresult" "$@" > "$log" 2>&1 &
+            pid=$!
+            while kill -0 $pid 2>/dev/null; do
+              sleep 3
               app=$(pgrep -f 'CoreSimulator.*ElementX.app/ElementX' | head -1)
-              if [ -n "$app" ]; then sample "$app" 3 -mayDie 2>/dev/null | sed -n '1,120p' || true; fi
-              kill $pid; sleep 10; kill -9 $pid 2>/dev/null || true
-              exit 1
-            fi
+              mem=0
+              if [ -n "$app" ]; then
+                mem=$(top -l 1 -pid "$app" -stats mem 2>/dev/null | tail -1 | awk '/G/ {print int($1*1024); next} /M/ {print int($1); next} {print 0}')
+                [ "${mem:-0}" -gt $peak ] && peak=$mem
+              fi
+              quiet=$(( $(date +%s) - $(stat -f %m "$log") ))
+              [ "${mem:-0}" -gt 3000 ] && stopped="the app used $mem MB"
+              [ $quiet -gt 300 ] && stopped="no output for 5 minutes"
+              if [ -n "$stopped" ]; then
+                echo "::error::Slice $name stopped: $stopped"
+                tail -25 "$log" | cut -c1-300
+                top -l 1 -o mem -n 12 -stats pid,command,cpu,mem,state | tail -13
+                if [ -n "$app" ]; then sample "$app" 1 -mayDie 2>/dev/null | sed -n '1,90p' | cut -c1-220; kill -9 "$app" || true; fi
+                kill $pid || true; sleep 5; kill -9 $pid 2>/dev/null || true
+              fi
+            done
+            code=0; wait $pid || code=$?
+            [ $code -ne 0 ] && failed=1
+            echo "Slice $name: exit $code, $(( $(date +%s) - begin )) s, the app used at most $peak MB. ${stopped}" | tee -a "$RUNNER_TEMP/slices.txt"
+            grep -E '✘|error:' "$log" | cut -c1-300 | head -20 || true
+          }
+          skips=()
+          for file in "$RUNNER_TEMP"/slice-*; do
+            only=()
+            while read -r suite; do only+=("-only-testing:UnitTests/$suite"); skips+=("-skip-testing:UnitTests/$suite"); done < "$file"
+            run_slice "$(basename "$file")" "${only[@]}"
           done
-          code=0; wait $pid || code=$?
-          grep -c ' passed (\| passed after' "$log" || true
-          grep -E '✘|error:|failed' "$log" | head -60 || true
-          tail -15 "$log"
-          exit $code
+          run_slice rest "${skips[@]}"
+          exit $failed
 
       - name: Summarise
         if: ${{ !cancelled() }}
         run: |
           {
             echo '### Unit tests'
-            if [ -d "$RUNNER_TEMP/UnitTests.xcresult" ]; then
-              xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/UnitTests.xcresult" > "$RUNNER_TEMP/summary.json"
-              jq -r '"\(.result): \(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped of \(.totalTestCount), in \((.finishTime - .startTime) | floor) s",
-                     (.testFailures[]? | "- `\(.testIdentifierString // .testName)`: \(.failureText | gsub("\n"; " "))")' "$RUNNER_TEMP/summary.json"
-            else
-              echo 'No test result.'
-            fi
+            cat "$RUNNER_TEMP/slices.txt" 2>/dev/null || echo 'No test result.'
+            for bundle in "$RUNNER_TEMP"/*.xcresult; do
+              xcrun xcresulttool get test-results summary --path "$bundle" > "$RUNNER_TEMP/summary.json" 2>/dev/null || continue
+              jq -r --arg name "$(basename "$bundle")" '"\($name): \(.result), \(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped of \(.totalTestCount)",
+                     (.testFailures[]? | "- `\(.testIdentifierString // .testName)`: \(.failureText | gsub("\n"; " ") | .[0:300])")' "$RUNNER_TEMP/summary.json"
+            done
             echo '### Machine'
             awk 'NR==1 {first=$2; min=$2} $2<min {min=$2; at=$1} $3+0>swap {swap=$3+0} $4>pressure {pressure=$4}
                  END {printf "Free disk: %.1f GB at the start, %.1f GB at the lowest (%s), %.1f GB at the end. Most swap used: %.0f MB. Highest memory pressure level (1 normal, 2 warning, 4 critical): %d.\n", first/1048576, min/1048576, at, $2/1048576, swap, pressure}' "$RUNNER_TEMP/samples.txt"
