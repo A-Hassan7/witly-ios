@@ -160,6 +160,7 @@ struct WitlyInboxScreen: View {
                     hold(nil)
                 }
             }
+            .onChange(of: heldChat != nil) { _, isMenuShown in swipe.isMenuShown = isMenuShown }
             .overlay(alignment: .bottom) { undoNotice }
             .sensoryFeedback(.impact(weight: .light), trigger: swipe.ticks)
             .onReceive(chatActions.failures) { context.alertInfo = .init(id: UUID(), title: L10n.commonError, message: $0) }

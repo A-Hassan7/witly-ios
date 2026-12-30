@@ -16,6 +16,8 @@ struct WitlyInboxRow: View {
     var isSelected = false
     /// Its buttons take the end of the row, so only the picture and the start of the words are left.
     var isShort = false
+    /// The finger comes down on the row, and goes.
+    var onPress: (Bool) -> Void = { _ in }
     let action: () -> Void
     
     @ScaledMetric(relativeTo: .footnote) private var countHeight = 22
@@ -52,7 +54,7 @@ struct WitlyInboxRow: View {
             // An unknown app isn't named.
             .accessibilityValue(room.platform.displayName ?? "")
         }
-        .buttonStyle(WitlyInboxRowStyle(background: isSelected ? accent.tint : WitlyTokens.paper))
+        .buttonStyle(WitlyInboxRowStyle(background: isSelected ? accent.tint : WitlyTokens.paper, onPress: onPress))
         .accessibilityIdentifier(A11yIdentifiers.homeScreen.roomName(room.name))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
@@ -226,10 +228,12 @@ private struct WitlyInboxDivider: View {
 
 private struct WitlyInboxRowStyle: ButtonStyle {
     let background: Color
+    let onPress: (Bool) -> Void
     
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? WitlyTokens.soft : background)
             .contentShape(.rect)
+            .onChange(of: configuration.isPressed) { _, isPressed in onPress(isPressed) }
     }
 }
