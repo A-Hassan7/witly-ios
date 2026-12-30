@@ -284,6 +284,10 @@ extension WitlyAssistant {
             throw WitlyCreationProblem.unavailable
         }
         
+        func cancel(id: String) async throws -> WitlyCreation {
+            throw WitlyCreationProblem.unavailable
+        }
+        
         func delete(id: String) async throws {
             throw WitlyCreationProblem.unavailable
         }

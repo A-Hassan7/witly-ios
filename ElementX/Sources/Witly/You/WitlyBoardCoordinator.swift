@@ -64,7 +64,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                 accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                recoveryStorage: parameters.recoveryStorage)
+                                recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage))
     }
     
     func toPresentable() -> AnyView {

@@ -375,6 +375,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxNoMatchTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_title") }
     /// New messages are only in chats that don’t notify you.
     internal static var screenWitlyInboxOnlyQuietMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_quiet_message") }
+    /// Plural format key: "%#@COUNT@"
+    internal static func screenWitlyInboxOnlyRequestsMessage(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_message", p1)
+    }
+    /// No unread chats
+    internal static var screenWitlyInboxOnlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_title") }
     /// Open Connected apps
     internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_open_connected_apps") }
     /// %1$@ is reconnecting…
@@ -391,6 +397,58 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxShowAll: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_show_all") }
     /// We can't check your apps right now.
     internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unknown_message") }
+    /// Answer
+    internal static var screenWitlyRequestsAnswer: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer") }
+    /// A reply accepts the request on %1$@.
+    internal static func screenWitlyRequestsAnswerMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer_message", String(describing: p1))
+    }
+    /// Answer this request?
+    internal static var screenWitlyRequestsAnswerTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer_title") }
+    /// Chat with %1$@?
+    internal static func screenWitlyRequestsChatTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_chat_title", String(describing: p1))
+    }
+    /// Decline and block in Witly
+    internal static var screenWitlyRequestsDeclineAndBlock: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_decline_and_block") }
+    /// New requests appear here.
+    internal static var screenWitlyRequestsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_empty_message") }
+    /// No requests
+    internal static var screenWitlyRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_empty_title") }
+    /// Replying accepts the request on %1$@.
+    internal static func screenWitlyRequestsFootnote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_footnote", String(describing: p1))
+    }
+    /// Some requests may be missing.
+    internal static var screenWitlyRequestsIncomplete: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_incomplete") }
+    /// Invitation
+    internal static var screenWitlyRequestsInvitation: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invitation") }
+    /// Invitations
+    internal static var screenWitlyRequestsInvitations: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invitations") }
+    /// %1$@ invited you
+    internal static func screenWitlyRequestsInvitedYou(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invited_you", String(describing: p1))
+    }
+    /// Invited you to chat
+    internal static var screenWitlyRequestsInvitedYouToChat: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invited_you_to_chat") }
+    /// Invitation from %1$@.
+    internal static func screenWitlyRequestsJoinMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_join_message", String(describing: p1))
+    }
+    /// Join %1$@?
+    internal static func screenWitlyRequestsJoinTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_join_title", String(describing: p1))
+    }
+    /// Review
+    internal static var screenWitlyRequestsReview: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_review") }
+    /// Requests
+    internal static var screenWitlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title") }
+    /// Requests · %1$d
+    internal static func screenWitlyRequestsTitleCount(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title_count", p1)
+    }
+    /// Couldn’t check for requests
+    internal static var screenWitlyRequestsUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_unknown_title") }
     /// This takes a few minutes. You can carry on while it finishes.
     internal static var screenWitlySyncingConnectedMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_syncing_connected_message") }
     /// This takes a few minutes
@@ -991,6 +1049,138 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateShapeSame: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_shape_same") }
     /// Square
     internal static var screenWitlyCreateShapeSquare: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_shape_square") }
+    /// Add
+    internal static var screenWitlyCreateSheetAdd: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_add") }
+    /// Everyone in the photo agrees to this.
+    internal static var screenWitlyCreateSheetAgreePhoto: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photo") }
+    /// Confirm that everyone in the photo agrees.
+    internal static var screenWitlyCreateSheetAgreePhotoMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photo_missing") }
+    /// Everyone in the photos agrees to this.
+    internal static var screenWitlyCreateSheetAgreePhotos: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photos") }
+    /// Confirm that everyone in the photos agrees.
+    internal static var screenWitlyCreateSheetAgreePhotosMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_agree_photos_missing") }
+    /// It finished before you could cancel. It’s in Your creations.
+    internal static var screenWitlyCreateSheetAlreadyMadeMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_message") }
+    /// It finished before you could cancel, and it used AI credits. It’s in Your creations.
+    internal static var screenWitlyCreateSheetAlreadyMadeMessageCharged: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_message_charged") }
+    /// Already made
+    internal static var screenWitlyCreateSheetAlreadyMadeTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_already_made_title") }
+    /// Wait a few seconds and try again. No credits were used.
+    internal static var screenWitlyCreateSheetBusyMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_busy_message") }
+    /// Witly is busy
+    internal static var screenWitlyCreateSheetBusyTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_busy_title") }
+    /// Describe the %1$@.
+    internal static func screenWitlyCreateSheetDescriptionMissing(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_description_missing", String(describing: p1))
+    }
+    /// Shorten the description to continue.
+    internal static var screenWitlyCreateSheetDescriptionTooLong: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_description_too_long") }
+    /// Your photo and description are still here. Try again or change them.
+    internal static var screenWitlyCreateSheetFailedMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_failed_message") }
+    /// Nothing was made
+    internal static var screenWitlyCreateSheetFailedTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_failed_title") }
+    /// Large share · %1$@ left after
+    internal static func screenWitlyCreateSheetLargeShare(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_large_share", String(describing: p1))
+    }
+    /// %1$@ credits left now · %2$@ after
+    internal static func screenWitlyCreateSheetLeft(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_left", String(describing: p1), String(describing: p2))
+    }
+    /// %1$@ credits left · Not enough for this %2$@
+    internal static func screenWitlyCreateSheetLeftShort(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_left_short", String(describing: p1), String(describing: p2))
+    }
+    /// Words on the meme
+    internal static var screenWitlyCreateSheetLettering: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_lettering") }
+    /// Add the words for the meme.
+    internal static var screenWitlyCreateSheetLetteringMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_lettering_missing") }
+    /// Shorten the words on the meme.
+    internal static var screenWitlyCreateSheetLetteringTooLong: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_lettering_too_long") }
+    /// Make
+    internal static var screenWitlyCreateSheetMake: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make") }
+    /// Make %1$@
+    internal static func screenWitlyCreateSheetMakeKind(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make_kind", String(describing: p1))
+    }
+    /// Your order may have gone through. Trying again won’t make it twice.
+    internal static var screenWitlyCreateSheetNoAnswerMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_answer_message") }
+    /// Reply ideas and Ask Witly share the same balance.
+    internal static var screenWitlyCreateSheetNoCreditsMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_credits_message") }
+    /// More on %1$@.
+    internal static func screenWitlyCreateSheetNoCreditsMore(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_credits_more", String(describing: p1))
+    }
+    /// Out of AI credits
+    internal static var screenWitlyCreateSheetNoCreditsTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_credits_title") }
+    /// No signal
+    internal static var screenWitlyCreateSheetNoSignal: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_signal") }
+    /// It may still be made and use AI credits. Look in Your creations.
+    internal static var screenWitlyCreateSheetNotCancelledMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_message") }
+    /// Couldn’t cancel
+    internal static var screenWitlyCreateSheetNotCancelledTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_title") }
+    /// Only you see the result.
+    internal static var screenWitlyCreateSheetOnlyYou: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_only_you") }
+    /// Photos and shape
+    internal static var screenWitlyCreateSheetOptions: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_options") }
+    /// %1$d sec · Options
+    internal static func screenWitlyCreateSheetOptionsSeconds(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_options_seconds", p1)
+    }
+    /// Your photo and words go to the provider.
+    internal static var screenWitlyCreateSheetPhotoShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photo_shared") }
+    /// Photos to use · %1$d of %2$d
+    internal static func screenWitlyCreateSheetPhotos(_ p1: Int, _ p2: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_photos", p1, p2)
+    }
+    /// Try ‘A singer in a red cape’
+    internal static var screenWitlyCreateSheetPlaceholder: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_placeholder") }
+    /// You have plenty
+    internal static var screenWitlyCreateSheetPlenty: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_plenty") }
+    /// Popular memes and GIFs
+    internal static var screenWitlyCreateSheetPopular: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_popular") }
+    /// The price changed to %1$@ credits. Nothing was used.
+    internal static func screenWitlyCreateSheetPriceChanged(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_price_changed", String(describing: p1))
+    }
+    /// Meme scene
+    internal static var screenWitlyCreateSheetScene: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene") }
+    /// Add a scene and the words for the meme.
+    internal static var screenWitlyCreateSheetSceneAndLetteringMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_and_lettering_missing") }
+    /// Describe the scene for the meme.
+    internal static var screenWitlyCreateSheetSceneMissing: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_scene_missing") }
+    /// The video follows your photo’s shape.
+    internal static var screenWitlyCreateSheetShapeOfPhoto: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_shape_of_photo") }
+    /// Tall
+    internal static var screenWitlyCreateSheetShapeTall: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_shape_tall") }
+    /// Wide
+    internal static var screenWitlyCreateSheetShapeWide: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_shape_wide") }
+    /// Making this shares your description and photos with the provider. Photos stay in Witly for 24 hours.
+    internal static var screenWitlyCreateSheetShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_shared") }
+    /// Short by %1$@
+    internal static func screenWitlyCreateSheetShort(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_short", String(describing: p1))
+    }
+    /// %1$@ · %2$@ credits
+    internal static func screenWitlyCreateSheetSum(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_sum", String(describing: p1), String(describing: p2))
+    }
+    /// %1$@ seconds × %2$@ credits
+    internal static func screenWitlyCreateSheetSumSeconds(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_sum_seconds", String(describing: p1), String(describing: p2))
+    }
+    /// Try an idea
+    internal static var screenWitlyCreateSheetTryIdea: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_try_idea") }
+    /// Switches to video · See the price before making it
+    internal static var screenWitlyCreateSheetTryVideo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_try_video") }
+    /// Pictures and videos can’t be made at the moment. Try again later.
+    internal static var screenWitlyCreateSheetUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_unavailable_message") }
+    /// Who gets my photos?
+    internal static var screenWitlyCreateSheetWho: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_who") }
+    /// Your words go to the provider.
+    internal static var screenWitlyCreateSheetWordsShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_words_shared") }
+    /// You choose whether to send it.
+    internal static var screenWitlyCreateSheetYouSend: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_you_send") }
     /// This took too long, so Witly stopped. Try again.
     internal static var screenWitlyCreateTimeoutMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_timeout_message") }
     /// Create
@@ -1533,6 +1723,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlySettingsNeedsBoth(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_both", String(describing: p1), String(describing: p2))
     }
+    /// Check recovery code
+    internal static var screenWitlySettingsNeedsCheckCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_check_code") }
+    /// Witly hasn’t confirmed that it’s saved.
+    internal static var screenWitlySettingsNeedsCheckCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_check_code_note") }
     /// Save recovery code
     internal static var screenWitlySettingsNeedsCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code") }
     /// Open old chats on a new phone.
