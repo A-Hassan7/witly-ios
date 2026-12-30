@@ -94,12 +94,7 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             .weakAssign(to: \.state.showBlockedUsers, on: self)
             .store(in: &cancellables)
         
-        Task {
-            if case .success(true) = await userSession.clientProxy.isUserStatusSupported() {
-                state.showUserStatusInput = true
-            }
-            await userSession.clientProxy.loadUserProfileIfNeeded()
-        }
+        loadUserStatusAndProfile()
         Task { await state.accountProfileURL = userSession.clientProxy.accountURL(action: .profile) }
     }
     
@@ -180,10 +175,22 @@ class SettingsScreenViewModel: SettingsScreenViewModelType, SettingsScreenViewMo
             actionsSubject.send(.witlyDevices)
         case .blockedUsers:
             actionsSubject.send(.blockedUsers)
+        case .witlyAppeared:
+            loadUserStatusAndProfile()
         }
     }
     
     // MARK: - Private
+    
+    /// WITLY SEAM (bar): a function, as You asks again whenever it is shown.
+    private func loadUserStatusAndProfile() {
+        Task {
+            if !state.showUserStatusInput, case .success(true) = await clientProxy.isUserStatusSupported() {
+                state.showUserStatusInput = true
+            }
+            await clientProxy.loadUserProfileIfNeeded()
+        }
+    }
     
     private var pickCustomEmojiCancellable: AnyCancellable?
     private func pickCustomEmoji() {

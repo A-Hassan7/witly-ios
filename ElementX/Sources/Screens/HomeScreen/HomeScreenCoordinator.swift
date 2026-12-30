@@ -48,7 +48,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     private let witlyPlatformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never> // WITLY SEAM (inbox-screen)
     private let witlyListUpdates: AnyPublisher<Void, Never> // WITLY SEAM (inbox-screen)
     private let witlyNewsUpdates: AnyPublisher<WitlyInboxNews, Never> // WITLY SEAM (inbox-screen)
-    private let witlyRequests: WitlyRequests // WITLY SEAM (requests)
+    let witlyRequests: WitlyRequests // WITLY SEAM (requests)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()

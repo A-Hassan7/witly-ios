@@ -386,6 +386,10 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// All
     internal static var screenWitlyInboxFilterAll: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_filter_all") }
+    /// Search chat names
+    internal static var screenWitlyInboxFindPrompt: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_find_prompt") }
+    /// Find a chat
+    internal static var screenWitlyInboxFindTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_find_title") }
     /// To start a new chat, send the first message in the other app.
     internal static var screenWitlyInboxFootnote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_footnote") }
     /// No chats yet

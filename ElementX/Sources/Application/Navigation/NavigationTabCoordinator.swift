@@ -33,6 +33,9 @@ import SwiftUI
         /// when pushing a child into the split view's details on iPhone/compact iPad.
         weak var navigationSplitCoordinator: NavigationSplitCoordinator?
         
+        /// WITLY SEAM (bar): the icon and the pages of Witly's own tabs. Nil leaves everything as it is. See PATCHES.md.
+        var witly: WitlyTab?
+        
         init(tag: Tag, title: String, icon: KeyPath<CompoundIcons, Image>, selectedIcon: KeyPath<CompoundIcons, Image>, isSearch: Bool = false, accessibilityIdentifier: String? = nil) {
             self.tag = tag
             self.title = title
@@ -46,6 +49,8 @@ import SwiftUI
             if horizontalSizeClass == .compact, navigationSplitCoordinator?.detailCoordinator != nil {
                 // Whilst we support pushing screens on the stack in the sidebarCoordinator, in practice
                 // we never do that, so simply checking that the detailCoordinator exists is enough.
+                .hidden
+            } else if horizontalSizeClass == .compact, witly?.hasPushedPages() == true { // WITLY SEAM (bar)
                 .hidden
             } else {
                 .automatic
@@ -104,6 +109,16 @@ import SwiftUI
     /// The only tab when there is just one, so no tab bar/rail is shown (the Witly inbox has no tab switcher).
     fileprivate var witlySingleTabModule: TabModule? {
         tabModules.count == 1 ? tabModules.first : nil
+    }
+    
+    /// WITLY SEAM (bar): they are in Apple's own bar on an iPad too, not in the rail.
+    fileprivate var hasWitlyTabs: Bool {
+        tabModules.contains { $0.details.witly != nil }
+    }
+    
+    /// WITLY SEAM (bar)
+    fileprivate var selectedTabDetails: TabDetails? {
+        tabModules.first { $0.details.tag == selectedTab }?.details
     }
     
     /// The currently selected tab's tag.
@@ -278,8 +293,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         if let module = navigationTabCoordinator.witlySingleTabModule {
             module.coordinator?.toPresentable()
                 .id(module.id)
-                .witlyBar(visibility: module.details.barVisibility(in: horizontalSizeClass)) // WITLY SEAM (bar)
-        } else if horizontalSizeClass == .regular, toolbarVerticalEdge == nil, #available(iOS 26, *) {
+        } else if horizontalSizeClass == .regular, toolbarVerticalEdge == nil, !navigationTabCoordinator.hasWitlyTabs, #available(iOS 26, *) { // WITLY SEAM (bar)
             tabRailLayout
         } else {
             tabViewLayout
@@ -316,18 +330,20 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
                     module.coordinator?.toPresentable()
                         .id(module.id)
                         .toolbar(module.details.barVisibility(in: horizontalSizeClass), for: .tabBar)
+                        .tint(nil) // WITLY SEAM (bar): only the bar has our tint.
                 } label: {
                     Label {
                         Text(module.details.title)
                     } icon: {
-                        CompoundIcon(module.details.tag == navigationTabCoordinator.selectedTab ? module.details.selectedIcon : module.details.icon)
+                        module.details.witlyIcon(isSelected: module.details.tag == navigationTabCoordinator.selectedTab) // WITLY SEAM (bar)
                     }
                 }
                 .badge(module.details.badgeCount)
                 .accessibilityIdentifier(module.details.accessibilityIdentifier ?? "")
             }
         }
-        .backportTabBarMinimizeBehaviorOnScrollDown()
+        .witlyBarTint(isOn: navigationTabCoordinator.hasWitlyTabs) // WITLY SEAM (bar)
+        .witlyBarShrinks(navigationTabCoordinator.selectedTabDetails?.witly?.shrinksBar != false) // WITLY SEAM (bar)
         .backportTabViewSearchActivationOnSearchTabSelection()
         .introspect(.tabView, on: .supportedVersions, customize: configureAppearance)
     }

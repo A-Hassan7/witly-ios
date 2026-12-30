@@ -171,6 +171,7 @@ enum SettingsScreenViewAction {
     case witlyAccountManagement // WITLY SEAM (account)
     case witlyDevices // WITLY SEAM (devices)
     case blockedUsers // WITLY SEAM (settings IA)
+    case witlyAppeared // WITLY SEAM (bar)
     
     enum UserStatusAction {
         /// Show status picker sheet to select a preset status.
