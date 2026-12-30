@@ -239,29 +239,31 @@ final class WitlyInboxUITests: XCTestCase {
         }
     }
     
-    /// Scrolled down, the chats stay under the finger that is about to tap one.
-    func testWithLargeTextTheChatsInViewStayWhenTheLineComesAndGoes() {
+    /// Scrolled down, the chats stay under the finger that is about to tap one: all that are in view, the whole time.
+    func testWithLargeTextTheChatsInViewStayWhenTheLineComesAndGoes() throws {
         for (screen, comes) in [("inbox_requests_come", true), ("inbox_requests_go", false)] {
             let later: TimeInterval = 25
             let start = Date.now
             let app = launch(screen, hasBar: false, later: later)
             let launched = Date.now
-            XCTAssertTrue(app.buttons["Unread"].firstMatch.waitForExistence(timeout: 12))
+            let filter = app.buttons["Unread"].firstMatch
+            XCTAssertTrue(filter.waitForExistence(timeout: 12))
             app.swipeUp()
             app.swipeUp()
             Thread.sleep(forTimeInterval: 2)
-            let screenFrame = app.frame
-            guard let label = app.buttons.allElementsBoundByIndex.first(where: {
-                $0.frame.height > 60 && $0.frame.minY > screenFrame.height * 0.2 && $0.frame.maxY < screenFrame.height
-            })?.label else { return XCTFail("No chat in view") }
-            let chat = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
-            let before = chat.frame
+            XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+            let before = try chatsInView(of: app)
+            XCTAssertGreaterThanOrEqual(before.count, 2)
             attach(app, "\(screen)-Scrolled-Before")
             XCTAssertLessThan(Date.now.timeIntervalSince(start), later, "Too late for this test. Give it more time.")
             
-            Thread.sleep(forTimeInterval: max(0, later + 3 - Date.now.timeIntervalSince(launched)))
+            // A jump that is taken back would be wrong too.
+            while Date.now.timeIntervalSince(launched) < later + 3 {
+                try checkStayed(before, in: app)
+                Thread.sleep(forTimeInterval: 0.2)
+            }
+            try checkStayed(before, in: app)
             attach(app, "\(screen)-Scrolled-After")
-            XCTAssertEqual(chat.frame.minY, before.minY, accuracy: 1)
             
             for _ in 0..<4 {
                 app.swipeDown()
@@ -270,6 +272,40 @@ final class WitlyInboxUITests: XCTestCase {
             attach(app, "\(screen)-Scrolled-Back")
             XCTAssertEqual(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists, comes)
         }
+    }
+    
+    /// The list is behind the chat then. Coming back, the user finds the chats where they were.
+    func testWithLargeTextTheChatsStayWhenTheLineComesBehindAnOpenChat() throws {
+        let later: TimeInterval = 30
+        let start = Date.now
+        let app = launch("app_requests_come", hasBar: true, later: later)
+        let launched = Date.now
+        let filter = app.buttons["Unread"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 12))
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+        let before = try chatsInView(of: app)
+        attach(app, "Requests-Behind-A-Chat-Before")
+        let chat = try XCTUnwrap(before.min { abs($0.value.midY - app.frame.midY) < abs($1.value.midY - app.frame.midY) })
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: chat.value.midX, dy: chat.value.midY)).tap()
+        XCTAssertTrue(filter.waitForNonExistence(timeout: 5))
+        XCTAssertLessThan(Date.now.timeIntervalSince(start), later, "Too late for this test. Give it more time.")
+        
+        Thread.sleep(forTimeInterval: max(0, later + 2 - Date.now.timeIntervalSince(launched)))
+        attach(app, "Requests-Behind-A-Chat-Open")
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Requests-Behind-A-Chat-Back")
+        // The one that was opened may have been read.
+        try checkStayed(before.filter { $0.key != chat.key }, in: app)
+        
+        for _ in 0..<3 {
+            app.swipeDown()
+        }
+        XCTAssertTrue(app.buttons["witly-inbox-requests_waiting"].firstMatch.waitForExistence(timeout: 5))
+        attach(app, "Requests-Behind-A-Chat-Top")
     }
     
     // MARK: - Swipe and hold
@@ -462,6 +498,30 @@ final class WitlyInboxUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         return row
+    }
+    
+    /// Where the chats are that can be seen whole, all at one moment.
+    private func chatsInView(of app: XCUIApplication) throws -> [String: CGRect] {
+        var chats: [String: CGRect] = [:]
+        let app = try app.snapshot()
+        func look(at element: XCUIElementSnapshot) {
+            let frame = element.frame
+            if element.elementType == .button, frame.height > 60, frame.width > app.frame.width / 2,
+               frame.minY > app.frame.height * 0.1, frame.maxY < app.frame.height * 0.9 {
+                chats[element.label] = frame
+            }
+            element.children.forEach(look)
+        }
+        look(at: app)
+        return chats
+    }
+    
+    private func checkStayed(_ before: [String: CGRect], in app: XCUIApplication) throws {
+        let after = try chatsInView(of: app)
+        for (chat, frame) in before {
+            let new = try XCTUnwrap(after[chat], "\(chat) isn't in view any more")
+            XCTAssertEqual(new.minY, frame.minY, accuracy: 1, chat)
+        }
     }
     
     private func drag(_ element: XCUIElement, from: CGFloat, to: CGFloat) {

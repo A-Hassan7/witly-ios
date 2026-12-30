@@ -32,11 +32,26 @@ import UIKit.UIGestureRecognizerSubclass
         }
     }
     
+    /// Whether the list is on the screen, and not behind an open chat.
+    @ObservationIgnored var isShown = true {
+        didSet {
+            if isShown != oldValue {
+                wait()
+            }
+        }
+    }
+    
+    /// Where the list was before a change that must not move the chats.
+    private struct Kept {
+        let offset: CGFloat
+        let height: CGFloat
+        let time = ContinuousClock.now
+    }
+    
     @ObservationIgnored private let pause: Duration
     @ObservationIgnored private var wanted: Content?
     @ObservationIgnored private var waiting: Task<Void, Never>?
-    /// Where the list was before a change that must not move the chats.
-    @ObservationIgnored private var kept: (offset: CGFloat, height: CGFloat, time: ContinuousClock.Instant)?
+    @ObservationIgnored private var kept: Kept?
     
     /// - Parameter pause: how long nothing may have moved.
     init(pause: Duration = .milliseconds(200)) {
@@ -85,7 +100,16 @@ import UIKit.UIGestureRecognizerSubclass
     private func wait() {
         waiting?.cancel()
         waiting = nil
-        guard wanted != content else { return }
+        guard let wanted, wanted != content else { return }
+        guard isShown else {
+            // At the top it is there when the user comes back. Further down it waits for them: only a list on the screen is laid
+            // out at once, and the chats can't be kept in their place before that.
+            if !keepsChatsInView {
+                kept = nil
+                content = wanted
+            }
+            return
+        }
         waiting = Task { [weak self, pause] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: pause)
@@ -101,8 +125,8 @@ import UIKit.UIGestureRecognizerSubclass
     
     private func show() {
         guard let wanted else { return }
-        if let scrollView, staysInView(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top) {
-            kept = (scrollView.contentOffset.y, height, .now)
+        if let scrollView, keepsChatsInView {
+            kept = .init(offset: scrollView.contentOffset.y, height: height)
             content = wanted
         } else {
             kept = nil
@@ -111,7 +135,9 @@ import UIKit.UIGestureRecognizerSubclass
     }
     
     /// Not at the top. If a line goes and less than that is scrolled, the chats have to follow it: a list can't end below its top.
-    private func staysInView(offset: CGFloat) -> Bool {
+    private var keepsChatsInView: Bool {
+        guard let scrollView else { return false }
+        let offset = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
         let line = height - titleHeight - WitlyInboxTop.paddingTop - WitlyInboxTop.paddingBottom
         return offset > 0.5 && offset >= line
     }
@@ -126,14 +152,15 @@ struct WitlyInboxTopPacing: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .background { WitlyFingerWatch { pace.isTouched = $0 } }
+            .background { WitlyFingerWatch(onShown: { pace.isShown = $0 }, onChange: { pace.isTouched = $0 }) }
             .onChange(of: wanted, initial: true) { pace.want(wanted) }
             .onChange(of: reduceMotion, initial: true) { pace.reduceMotion = reduceMotion }
     }
 }
 
-/// Tells whether a finger is anywhere on the screen, and takes no touch from anything.
+/// Tells whether a finger is anywhere on the screen, and takes no touch from anything. Also whether the view is on the screen itself.
 struct WitlyFingerWatch: UIViewRepresentable {
+    let onShown: (_ isShown: Bool) -> Void
     let onChange: (_ isTouched: Bool) -> Void
     
     func makeUIView(context: Context) -> WindowView {
@@ -143,6 +170,7 @@ struct WitlyFingerWatch: UIViewRepresentable {
     }
     
     func updateUIView(_ view: WindowView, context: Context) {
+        view.onShown = onShown
         view.recognizer.onChange = onChange
     }
     
@@ -152,6 +180,7 @@ struct WitlyFingerWatch: UIViewRepresentable {
     
     final class WindowView: UIView {
         let recognizer = Recognizer(target: nil, action: nil)
+        var onShown: ((_ isShown: Bool) -> Void)?
         
         override func didMoveToWindow() {
             super.didMoveToWindow()
@@ -161,6 +190,7 @@ struct WitlyFingerWatch: UIViewRepresentable {
             recognizer.cancelsTouchesInView = false
             recognizer.delaysTouchesEnded = false
             window?.addGestureRecognizer(recognizer)
+            onShown?(window != nil)
         }
     }
     

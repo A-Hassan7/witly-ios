@@ -170,7 +170,7 @@ struct WitlyIdeaDeckTests {
     
     // MARK: - The row
     
-    @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 336)] as [(CGFloat, CGFloat)])
+    @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 330)] as [(CGFloat, CGFloat)])
     func rowWidth(needed: CGFloat, shown: CGFloat) {
         let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
         render(WitlyMoodRowLayout {
@@ -1492,6 +1492,71 @@ struct WitlyMoodTests {
                                              styleControlsStore: WitlyStyleControlsStore(),
                                              ideaCard: .init(composer: composer.context, creditsStay: creditsStay),
                                              now: { [clock] in clock.now })
+    }
+}
+
+// MARK: - The row beside the stickers
+
+extension WitlyMoodTests {
+    @Test("A full row of moods starts 82 from the safe area, also without stickers, and ends 12 before the other side",
+          arguments: [(402, 0, 8), (375, 0, 8), (874, 62, 24)] as [(CGFloat, CGFloat, Int)])
+    func fullRow(width: CGFloat, safeArea: CGFloat, count: Int) async throws {
+        let row = try await moodRow((0..<count).map { "Mood \($0)" }, width: width, safeArea: safeArea, textSize: .large)
+        #expect(abs(row.minX - safeArea - 82) < 0.5)
+        #expect(abs(row.maxX - (width - safeArea - 12)) < 0.5)
+        #expect(row.minX - safeArea >= 16 + WitlyIdeaPeekButton.size.width + 8, "the stickers are 16 from the edge")
+        #expect(abs(row.height - WitlyMoodRow.height) < 0.5)
+    }
+    
+    @Test("A mood of one very long word takes two lines and no more, and the row starts where it always does")
+    func veryLongWord() async throws {
+        let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
+        let others = (1..<8).map { "Mood \($0)" }
+        let twoLines = try await moodRow(["Straight to the point"] + others, width: 375, textSize: largest)
+        #expect(twoLines.height > WitlyMoodRow.height + 5)
+        
+        // The longest that the server takes.
+        let row = try await moodRow([String(repeating: "wonder", count: 7).prefix(40).capitalized] + others, width: 375, textSize: largest)
+        #expect(abs(row.height - twoLines.height) < 0.5)
+        #expect(abs(row.minX - 82) < 0.5)
+        #expect(abs(row.maxX - 363) < 0.5)
+    }
+    
+    /// Where the row is under the card of a round with these moods, the first of them chosen.
+    private func moodRow(_ names: [String], width: CGFloat, safeArea: CGFloat = 0, textSize: UIContentSizeCategory) async throws -> CGRect {
+        MoodURLProtocol.server.replies = names.enumerated().map { index, name in
+            #"{"index":\#(index),"id":"r1:\#(index)","format":"text","text":"Idea \#(index)","mood":{"id":"m\#(index)","name":"\#(name)","emoji":"🙂"}}"#
+        }
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.moods.count == names.count)
+        
+        let controller = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card))
+        controller.additionalSafeAreaInsets = .init(top: 0, left: safeArea, bottom: 0, right: safeArea)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: 402)
+        window.traitOverrides.preferredContentSizeCategory = textSize
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { sideScroller(in: window) != nil }
+        // The width of the row is measured first, and then a long name wraps.
+        try await Task.sleep(for: .seconds(0.5))
+        let row = try #require(sideScroller(in: window))
+        return row.convert(row.bounds, to: window)
+    }
+    
+    /// Of what scrolls to the side here there is only the row.
+    private func sideScroller(in view: UIView) -> UIScrollView? {
+        if let scroller = view as? UIScrollView, scroller.contentSize.width > scroller.bounds.width + 1, scroller.bounds.width > 0 {
+            return scroller
+        }
+        return view.subviews.lazy.compactMap { sideScroller(in: $0) }.first
     }
 }
 

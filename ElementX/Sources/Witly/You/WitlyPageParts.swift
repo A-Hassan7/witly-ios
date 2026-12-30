@@ -93,8 +93,12 @@ struct WitlyPageHeroIcon: View {
 }
 
 /// A box to type in, which stays above the keyboard in a `WitlyFormScrollView`. The hint is a text of its own, as a field's own stays on one line and is cut there.
+///
+/// VoiceOver may not say the title of a field with an empty prompt, so the field gets a name here.
 struct WitlyPageField: View {
     let hint: String
+    /// What VoiceOver calls it: the heading above it, where there is one, else the hint.
+    var name: String?
     @Binding var text: String
     var minHeight: CGFloat = 50
     var isMultiline = false
@@ -118,6 +122,7 @@ struct WitlyPageField: View {
             }
             TextField(hint, text: $text, prompt: Text(verbatim: ""), axis: wraps ? .vertical : .horizontal)
                 .foregroundStyle(WitlyTokens.ink)
+                .accessibilityLabel(name ?? hint)
                 .focused($isFocused)
                 .onChange(of: text) { old, new in
                     // In a field that wraps, Return writes a new line instead of closing the keyboard.

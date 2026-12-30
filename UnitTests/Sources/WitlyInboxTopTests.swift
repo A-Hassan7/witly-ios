@@ -260,6 +260,51 @@ struct WitlyInboxTopPaceTests {
         #expect(scrollView.contentOffset.y == 20)
     }
     
+    /// Nobody sees it move, so it is in place when they come back.
+    @Test
+    func behindAnOpenChatAListAtItsTopChangesAtOnce() {
+        start(nothing)
+        pace.isShown = false
+        pace.want(two)
+        #expect(pace.content == two)
+        pace.heightChanged(to: Self.high)
+        #expect(scrollView.contentOffset.y == 0)
+    }
+    
+    /// It may not be laid out before that, however long the chat is open.
+    @Test
+    func behindAnOpenChatAListThatIsScrolledDownWaits() async throws {
+        start(nothing)
+        scrollView.contentOffset.y = 900
+        pace.isShown = false
+        pace.want(two)
+        try await settle()
+        #expect(pace.content == nothing)
+        
+        // Not while the finger that swiped back is still there.
+        pace.isTouched = true
+        pace.isShown = true
+        try await settle()
+        #expect(pace.content == nothing)
+        pace.isTouched = false
+        try await expect(two)
+        pace.heightChanged(to: Self.high)
+        #expect(scrollView.contentOffset.y == 900 + Self.high - Self.low)
+    }
+    
+    /// It was wanted just before the chat was opened.
+    @Test
+    func openingAChatEndsTheWait() async throws {
+        start(nothing)
+        scrollView.contentOffset.y = 900
+        pace.want(two)
+        pace.isShown = false
+        try await settle()
+        #expect(pace.content == nothing)
+        pace.isShown = true
+        try await expect(two)
+    }
+    
     /// Such as after another text size was chosen.
     @Test
     func anotherChangeOfTheHeightMovesNothing() {
@@ -295,11 +340,14 @@ struct WitlyInboxTopPaceTests {
         
         let window = UIWindow()
         let view = WitlyFingerWatch.WindowView()
+        var shown: [Bool] = []
+        view.onShown = { shown.append($0) }
         window.addSubview(view)
         #expect(window.gestureRecognizers?.contains(view.recognizer) == true)
         #expect(!view.recognizer.cancelsTouchesInView && !view.recognizer.delaysTouchesBegan && !view.recognizer.delaysTouchesEnded)
         view.removeFromSuperview()
         #expect(window.gestureRecognizers?.contains(view.recognizer) != true)
+        #expect(shown == [true, false])
     }
     
     // MARK: - Helpers
