@@ -562,6 +562,8 @@ struct WitlyIdeaCardRoundTests {
     /// "Show reply ideas" on the Flirting page opens the chat, and its round starts while the view model is made.
     @Test("A chat that was opened for its reply ideas shows them on the card, or says why there are none")
     func openForIdeas() {
+        // The other one's chat is open already and would take the request.
+        let assistant = WitlyAssistant.inert()
         assistant.credits.requestWasRefused()
         assistant.showIdeas(in: "!a:b")
         let opened = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
