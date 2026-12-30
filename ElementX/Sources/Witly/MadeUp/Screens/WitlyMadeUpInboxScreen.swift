@@ -131,7 +131,7 @@ private struct WitlyMadeUpInboxView: View {
     }
     
     var body: some View {
-        NavigationStack {
+        ElementNavigationStack {
             WitlyInboxScreen(context: viewModel.context, platformIndex: index.snapshotPublisher, opensAppsMenu: opensAppsMenu)
         }
     }
