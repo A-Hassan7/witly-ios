@@ -24,6 +24,13 @@ struct WitlyChatLookTests {
         #expect(AttributedString("Hello").witlyStyled(for: nil) == AttributedString("Hello"))
     }
     
+    @Test("A chat has its new look only when the idea card is on as well")
+    func onlyWithTheIdeaCard() {
+        #expect(WitlyRedesign.chatAccent(.coral, showsIdeaCard: true) == .coral)
+        #expect(WitlyRedesign.chatAccent(.coral, showsIdeaCard: false) == nil)
+        #expect(WitlyRedesign.chatAccent(nil, showsIdeaCard: true) == nil)
+    }
+    
     @Test("The small corner is at the bottom on the sender's side")
     func corners() {
         #expect(own.shape.cornerRadii == .init(topLeading: 19, bottomLeading: 19, bottomTrailing: 6, topTrailing: 19))

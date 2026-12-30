@@ -58,7 +58,7 @@ struct WitlyChatTitle: View {
 extension WitlyRoomSuggestionsViewModel {
     /// Itself, once the top bar of a chat has its new look.
     var forChatTitle: WitlyRoomSuggestionsViewModel? {
-        WitlyBrand.colorScheme.redesign == nil ? nil : self
+        WitlyRedesign.chatAccent() == nil ? nil : self
     }
     
     /// Finds out which app the chat is from. Just after the start of the app that may take a moment.
