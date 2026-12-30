@@ -781,7 +781,12 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (chat-info): nil while an idea has nowhere to go in the chat.
     private var witlyIdeasAction: (() -> Void)? {
-        if let roomScreenCoordinator, roomScreenCoordinator.witlySuggestionsViewModel.ideasAction == nil { return nil }
+        let canTakeIdea = if let roomScreenCoordinator {
+            roomScreenCoordinator.witlySuggestionsViewModel.ideasAction != nil
+        } else { // Chat info was opened from the list, so there is no chat to ask yet.
+            WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value)
+        }
+        guard canTakeIdea else { return nil }
         return { [weak self] in self?.showWitlyIdeas() }
     }
     

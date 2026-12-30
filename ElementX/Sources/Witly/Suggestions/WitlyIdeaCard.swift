@@ -123,6 +123,13 @@ final class WitlyIdeaCard {
             .store(in: &cancellables)
     }
     
+    /// Whether a chat that isn't open has a message field for an idea, as `RoomScreen` decides it. Always true without the
+    /// new look, whose bar shows ideas in every chat.
+    static func canTakeIdea(in room: RoomInfoProxyProtocol, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard) -> Bool {
+        guard showsIdeaCard else { return true }
+        return room.successor == nil && room.powerLevels?.canOwnUserSendMessage(isEncrypted: room.isEncrypted) != false
+    }
+    
     // MARK: - The round
     
     func roundStarted(isAsked: Bool, isForNews: Bool) {

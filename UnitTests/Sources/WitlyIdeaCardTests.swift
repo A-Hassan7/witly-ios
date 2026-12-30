@@ -5,6 +5,7 @@
 
 import Combine
 @testable import ElementX
+import struct MatrixRustSDK.SuccessorRoom
 import os
 import SwiftUI
 import Testing
@@ -557,6 +558,20 @@ struct WitlyIdeaCardRoundTests {
         viewModel.showIdeas()
         #expect(viewModel.state.phase == .outOfCredits)
         #expect(viewModel.ideaCard?.note == .outOfCredits)
+    }
+    
+    @Test("The row is off as well when the chat isn't open yet and is only for reading, or was replaced")
+    func askWithoutChat() {
+        func canTakeIdea(canSend: Bool = true, isReplaced: Bool = false, showsIdeaCard: Bool = true) -> Bool {
+            var configuration = JoinedRoomProxyMockConfiguration()
+            configuration.powerLevelsConfiguration = .init(canUserSendMessage: canSend)
+            configuration.successor = isReplaced ? SuccessorRoom(roomId: "!new:example.com", reason: nil) : nil
+            return WitlyIdeaCard.canTakeIdea(in: RoomInfoProxyMock(configuration), showsIdeaCard: showsIdeaCard)
+        }
+        #expect(canTakeIdea())
+        #expect(!canTakeIdea(canSend: false))
+        #expect(!canTakeIdea(isReplaced: true))
+        #expect(canTakeIdea(canSend: false, showsIdeaCard: false))
     }
     
     @Test("Nothing is asked for where an idea can't go, and the row on the chat's page is off")

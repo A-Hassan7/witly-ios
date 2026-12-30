@@ -109,16 +109,30 @@ struct WitlyChatLookTests {
     }
     
     @Test("A mention takes the room that its new name needs")
-    func mentionChanges() {
-        let attachment = Attachment()
-        let textView = MessageTextView(usingTextLayoutManager: false)
-        textView.frame = CGRect(x: 0, y: 0, width: 400, height: 100)
-        textView.attributedText = NSAttributedString(attachment: attachment)
+    func mentionChanges() throws {
+        let data = PillTextAttachmentData(type: .user(userID: "@alice:example.com"), font: .preferredFont(forTextStyle: .body))
+        let attachment = try #require(PillTextAttachment(attachmentData: data))
+        // Without the pill itself, so that the width is only what the test says.
+        attachment.allowsTextAttachmentView = false
+        attachment.bounds = CGRect(x: 0, y: 0, width: 200, height: 20)
+        let textView = textView(with: attachment)
         #expect(usedWidth(of: textView) >= 200)
         
-        attachment.width = 50
+        attachment.bounds.size.width = 50
         textView.invalidateTextAttachmentsDisplay()
         #expect(usedWidth(of: textView) < 100)
+    }
+    
+    @Test("Anything else in a text, such as a custom emoji, is measured only once")
+    func emojiIsNotMeasuredAgain() {
+        let attachment = Attachment()
+        let textView = textView(with: attachment)
+        #expect(usedWidth(of: textView) >= 200)
+        let count = attachment.measureCount
+        
+        textView.invalidateTextAttachmentsDisplay()
+        #expect(usedWidth(of: textView) >= 200)
+        #expect(attachment.measureCount == count)
     }
     
     // MARK: - Not sent
@@ -170,12 +184,20 @@ struct WitlyChatLookTests {
     }
     
     private final nonisolated class Attachment: NSTextAttachment {
-        var width: CGFloat = 200
+        private(set) var measureCount = 0
         
         override func attachmentBounds(for textContainer: NSTextContainer?, proposedLineFragment lineFrag: CGRect,
                                        glyphPosition position: CGPoint, characterIndex charIndex: Int) -> CGRect {
-            CGRect(x: 0, y: 0, width: width, height: 20)
+            measureCount += 1
+            return CGRect(x: 0, y: 0, width: 200, height: 20)
         }
+    }
+    
+    private func textView(with attachment: NSTextAttachment) -> MessageTextView {
+        let textView = MessageTextView(usingTextLayoutManager: false)
+        textView.frame = CGRect(x: 0, y: 0, width: 400, height: 100)
+        textView.attributedText = NSAttributedString(attachment: attachment)
+        return textView
     }
     
     private func usedWidth(of textView: MessageTextView) -> CGFloat {
