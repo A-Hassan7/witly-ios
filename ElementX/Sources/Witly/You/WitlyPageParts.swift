@@ -31,6 +31,8 @@ struct WitlyPage<Content: View>: View {
 struct WitlyPageHero<Art: View, Action: View>: View {
     let title: String
     var message: String?
+    /// Only keeps the room of the title, so that nothing moves once it can be shown.
+    var hidesTitle = false
     @ViewBuilder let art: Art
     @ViewBuilder let action: Action
     
@@ -42,6 +44,8 @@ struct WitlyPageHero<Art: View, Action: View>: View {
                     .font(WitlyTokens.Fonts.message)
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .opacity(hidesTitle ? 0 : 1)
+                    .accessibilityHidden(hidesTitle)
                 if let message {
                     Text(message)
                         .font(WitlyTokens.Fonts.body)

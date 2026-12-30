@@ -16,12 +16,17 @@ struct WitlyAppSummary: Equatable {
     let action: WitlyPlatformPresentation.Action?
     /// Its page says more than the row, or has something to do.
     var opens = false
+    let canRemove: Bool
+    /// Not while it is being removed: the page closes when that is done, and a report that was opened from it would be in the way.
+    let canReport: Bool
     
     init(row: WitlyPlatformRow, isConnectable: Bool) {
         let name = row.platform.name
         let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
         action = presentation.action
+        canRemove = row.status.isConnected && !row.removal.isInFlight
+        canReport = !row.status.isConnected && !row.removal.isInFlight && row.status != .removing
         
         switch status {
         case .connected:
@@ -59,6 +64,7 @@ struct WitlyAppSummary: Equatable {
 struct WitlyAppsScreen: View {
     let context: WitlyPlatformsViewModelType.Context
     var onClose: (() -> Void)?
+    let onCheckAgain: () -> Void
     let onOpen: (WitlyPlatform) -> Void
     
     var body: some View {
@@ -67,7 +73,7 @@ struct WitlyAppsScreen: View {
             WitlyBoardGroup {
                 ForEach(context.viewState.rows) { appRow($0) }
             }
-            WitlyBoardQuietButton(title: UntranslatedL10n.screenWitlyPlatformsCheckAgain) { context.send(viewAction: .refresh) }
+            WitlyBoardQuietButton(title: UntranslatedL10n.screenWitlyPlatformsCheckAgain, action: onCheckAgain)
         }
         .toolbar {
             if let onClose {
@@ -101,10 +107,6 @@ struct WitlyAppScreen: View {
         context.viewState.rows.first { $0.platform == platform } ?? WitlyPlatformRow(platform: platform)
     }
     
-    private var canRemove: Bool {
-        row.status.isConnected && !row.removal.isInFlight
-    }
-    
     var body: some View {
         let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
         WitlyPage(title: platform.name) {
@@ -122,14 +124,14 @@ struct WitlyAppScreen: View {
                     }
                 }
             }
-            if canRemove {
+            if summary.canRemove {
                 WitlyBoardGroup(foot: UntranslatedL10n.screenWitlyPlatformsRemoveFoot(platform.name)) {
                     WitlyBoardRow(icon: .compound(\.delete), title: UntranslatedL10n.screenWitlyPlatformsRemove, isDanger: true, leads: false) {
                         context.send(viewAction: .requestRemoval(platform))
                     }
                     .accessibilityIdentifier("witlyPlatformRemove.\(platform.name)")
                 }
-            } else if let onReport {
+            } else if summary.canReport, let onReport {
                 WitlyBoardGroup(foot: row.status == .disconnected ? UntranslatedL10n.screenWitlyPlatformsStoppedFoot(platform.name) : nil) {
                     WitlyBoardRow(icon: WitlySetting.report.icon, title: WitlySetting.report.title, action: onReport)
                 }

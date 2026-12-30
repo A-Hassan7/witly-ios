@@ -4,6 +4,7 @@
 //
 
 import LocalAuthentication
+import SFSafeSymbols
 import SwiftUI
 
 /// A deliberate, device-authenticated reveal. This does not sync, generate, rotate or log a code.
@@ -96,7 +97,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     private var redesignedContent: some View {
         if reveal.isOffered {
             VStack(spacing: 0) {
-                WitlyBoardRow(icon: .system(.faceid), title: UntranslatedL10n.screenWitlySecurityShowCode, leads: false) {
+                WitlyBoardRow(icon: .system(Self.questionSymbol), title: UntranslatedL10n.screenWitlySecurityShowCode, leads: false) {
                     request?.cancel()
                     request = Task { await authenticateAndReveal() }
                 }
@@ -114,6 +115,12 @@ struct WitlyRecoveryCodeRevealRow: View {
             }
         }
     }
+    
+    /// What the phone will ask with. Without Face ID or Touch ID that is the passcode.
+    private static let questionSymbol: SFSymbol = {
+        let context = LAContext()
+        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) ? context.biometryType.systemSymbol : .lock
+    }()
     
     private func authenticateAndReveal() async {
         guard !authInProgress else { return }

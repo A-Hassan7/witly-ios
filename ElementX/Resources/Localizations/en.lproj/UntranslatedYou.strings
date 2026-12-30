@@ -237,6 +237,8 @@
 "screen_witly_settings_none" = "None";
 "screen_witly_settings_code_not_saved" = "Not saved";
 "screen_witly_settings_recovery_not_confirmed" = "Not confirmed";
+/* The recovery works, but this phone has no code for it, or an old one. */
+"screen_witly_settings_recovery_not_here" = "Not on this phone";
 "screen_witly_settings_alerts_off_iphone" = "All Witly alerts are muted on this iPhone.";
 "screen_witly_settings_alerts_off_ipad" = "All Witly alerts are muted on this iPad.";
 "screen_witly_settings_alerts_blocked_iphone" = "Your iPhone is blocking Witly alerts.";
@@ -303,6 +305,8 @@
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_unfinished_message" = "Try setting up %1$@ again.";
 "screen_witly_platforms_check_again" = "Check again";
+/* After "Check again". */
+"screen_witly_platforms_checked" = "Checked just now";
 "screen_witly_platforms_remove" = "Remove from Witly";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_remove_foot" = "Older chats may disappear from Witly. Your %1$@ account stays as it is.";
@@ -310,6 +314,9 @@
 "screen_witly_settings_lock_message" = "You’ll be asked each time you return. Three wrong PINs log you out.";
 "screen_witly_settings_lock_change" = "Change PIN";
 "screen_witly_security_code_saved" = "Code saved";
+/* The recovery works, but this phone has no code for it, or an old one. */
+"screen_witly_security_code_not_here" = "Code not on this phone";
+"screen_witly_security_code_not_here_message" = "Use the one you saved to open old messages on a new phone. If you can’t find it, get a new one. The old one then stops working.";
 "screen_witly_security_save_code" = "Save your recovery code";
 "screen_witly_security_message" = "Use it to open old messages on a new phone. Keep it somewhere safe.";
 /* Under "Code not confirmed", where a new code can be made. */

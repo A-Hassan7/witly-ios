@@ -10,7 +10,8 @@ import UserNotifications
 
 extension WitlyMadeUp {
     /// The Board's data for the invented account. Everything else about it comes from `WitlyMadeUpServer`.
-    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, isCodeConfirmed: Bool = true, hasLock: Bool = true,
+    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, isCodeConfirmed: Bool = true,
+                                savedCopy: WitlySavedRecoveryCode.Copy = .works, hasLock: Bool = true,
                                 clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy, appSettings: AppSettings = .volatile(),
                                 alerts: UNAuthorizationStatus = .authorized) -> WitlyBoardCoordinatorParameters {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
@@ -29,7 +30,7 @@ extension WitlyMadeUp {
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter,
                      recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
-                     holdsWorkingCode: { _ in isCodeConfirmed })
+                     checkSavedCopy: { _ in savedCopy })
     }
     
     /// In place of the keychain, which a simulator may not let the app read.

@@ -68,6 +68,82 @@ struct WitlyYouSafetyPagesTests {
         }
     }
     
+    /// The page closes once the app is gone, and must not take a report with it that was opened from there.
+    @Test
+    func aReportIsNotOfferedWhileAnAppIsRemoved() {
+        for removal in [WitlyPlatformRemoval.removing, .queued] {
+            for status in [WitlyPlatformStatus.connected, .disconnected, .removing] {
+                #expect(!summary(status, removal: removal).canReport)
+                #expect(!summary(status, removal: removal).canRemove)
+            }
+        }
+        #expect(!summary(.removing).canReport)
+        #expect(summary(.connected).canRemove)
+        #expect(!summary(.connected).canReport)
+        #expect(summary(.connected, removal: .failed).canRemove)
+        for status in [WitlyPlatformStatus.disconnected, .notConfigured, .needsAttention] {
+            #expect(summary(status).canReport)
+            #expect(!summary(status).canRemove)
+        }
+    }
+    
+    // MARK: - Recovery code
+    
+    private static let states = [SecureBackupRecoveryState.enabled, .disabled, .incomplete]
+    private static let copies = [WitlySavedRecoveryCode.Copy.works, .missing, .unknown]
+    
+    /// Each text names only what the page can do then: change the code, or enter it.
+    @Test(arguments: [(SecureBackupRecoveryState.enabled, "Change it", nil), (.disabled, "Change it", "Get a new code"),
+                      (.incomplete, "Enter it", "I already have a code")] as [(SecureBackupRecoveryState, String, String?)])
+    func aCodeThatIsNotConfirmed(state: SecureBackupRecoveryState, does: String, action: String?) throws {
+        for copy in Self.copies {
+            let summary = try #require(WitlyRecoverySummary(state: state, isNotConfirmed: true, savedCopy: copy))
+            #expect(summary.title == "Code not confirmed")
+            #expect(summary.message == "Witly hasn’t confirmed that your code is saved. \(does), so you don’t lose your chats if you lose this phone.")
+            #expect(summary.action == action)
+            // Where there is no button, the row that replaces the code is there.
+            #expect(summary.hasCode == (action == nil))
+        }
+    }
+    
+    @Test
+    func theCodeIsSavedOnlyWhereThisPhoneHasOneThatWorks() throws {
+        let works = try #require(WitlyRecoverySummary(state: .enabled, isNotConfirmed: false, savedCopy: .works))
+        #expect(works.title == "Code saved")
+        #expect(works.canShowCode)
+        
+        let missing = try #require(WitlyRecoverySummary(state: .enabled, isNotConfirmed: false, savedCopy: .missing))
+        #expect(missing.title == "Code not on this phone")
+        #expect(missing.message == "Use the one you saved to open old messages on a new phone. If you can’t find it, get a new one. The old one then stops working.")
+        #expect(missing.hasCode)
+        #expect(!missing.canShowCode)
+        
+        let unknown = try #require(WitlyRecoverySummary(state: .enabled, isNotConfirmed: false, savedCopy: .unknown))
+        #expect(unknown.title == nil)
+        #expect(unknown.message == works.message)
+        #expect(unknown.canShowCode)
+        
+        for state in Self.states {
+            for copy in Self.copies where state != .enabled || copy != .works {
+                #expect(WitlyRecoverySummary(state: state, isNotConfirmed: false, savedCopy: copy)?.title != "Code saved")
+            }
+        }
+    }
+    
+    @Test
+    func withoutACodeThePageOffersOne() {
+        let missing = WitlyRecoverySummary(state: .disabled, isNotConfirmed: false, savedCopy: .missing)
+        #expect(missing?.title == "Save your recovery code")
+        #expect(missing?.action == "Get my code")
+        #expect(missing?.hasCode == false)
+        let elsewhere = WitlyRecoverySummary(state: .incomplete, isNotConfirmed: false, savedCopy: .missing)
+        #expect(elsewhere?.title == "Enter recovery code")
+        #expect(elsewhere?.action == "I already have a code")
+        for state in [SecureBackupRecoveryState.unknown, .settingUp] {
+            #expect(WitlyRecoverySummary(state: state, isNotConfirmed: true, savedCopy: .works) == nil)
+        }
+    }
+    
     // MARK: - Blocked people
     
     @Test(arguments: [("@instagram_1001:made.up", "Robin Vale", "Robin Vale"),
@@ -92,7 +168,7 @@ struct WitlyYouSafetyPagesTests {
         let model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                     notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                     accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                    recoveryStorage: parameters.recoveryStorage)
+                                    recoveryStorage: parameters.recoveryStorage) { .works }
         #expect(model.devicesText == nil)
         await model.refreshDevices()
         #expect(model.devicesText == "2 devices")

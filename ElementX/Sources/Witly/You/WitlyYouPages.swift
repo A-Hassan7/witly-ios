@@ -80,8 +80,7 @@ final class WitlyYouPages {
         self.privacy = privacy
         self.analytics = analytics
         return WitlyPrivacyScreen(context: privacy.context, analytics: analytics.context, analyticsURL: parameters.appSettings.analyticsTermsURL,
-                                  model: model, holdsWorkingCode: { [parameters] in await parameters.holdsWorkingCode(userSession.clientProxy) },
-                                  onOpen: onOpen)
+                                  model: model, onOpen: onOpen)
     }
     
     /// Element's page for the rule of one chat.

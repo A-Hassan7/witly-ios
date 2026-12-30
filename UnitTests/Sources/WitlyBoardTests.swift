@@ -326,7 +326,7 @@ struct WitlyBoardTests {
         notificationCenter.authorizationStatusReturnValue = notifications
         return .init(userSession: userSession, appSettings: appSettings, appLockService: appLock, notificationCenter: notificationCenter,
                      platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
-                     recoveryStorage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed))
+                     recoveryStorage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed)) { .works }
     }
 }
 

@@ -212,26 +212,40 @@ struct WitlyYouPagesTests {
     }
     
     @Test
-    func privacySaysWhatIsSaved() {
-        func model(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true) -> WitlyBoardModel {
-            let parameters = WitlyMadeUp.boardParameters(recoveryState: state, isCodeConfirmed: isCodeConfirmed, clientProxy: WitlyMadeUp.accountProxy(status: nil))
-            return WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
-                                   notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                   accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                   recoveryStorage: parameters.recoveryStorage)
+    func privacySaysWhatIsSaved() async {
+        func model(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true, savedCopy: WitlySavedRecoveryCode.Copy = .works) async -> WitlyBoardModel {
+            let parameters = WitlyMadeUp.boardParameters(recoveryState: state, isCodeConfirmed: isCodeConfirmed, savedCopy: savedCopy,
+                                                         clientProxy: WitlyMadeUp.accountProxy(status: nil))
+            let model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
+                                        notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
+                                        accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                        recoveryStorage: parameters.recoveryStorage) { savedCopy }
+            // Nothing is claimed before the homeserver has answered.
+            #expect(model.recoveryCodeText != "Saved")
+            await model.refreshSavedCopy()
+            return model
         }
-        #expect(model(.enabled).recoveryCodeText(holdsWorkingCode: true) == "Saved")
-        // The code was changed elsewhere, isn't here, or can't be checked.
-        #expect(model(.enabled).recoveryCodeText(holdsWorkingCode: false) == nil)
-        #expect(model(.disabled).recoveryCodeText(holdsWorkingCode: false) == "Not saved")
-        #expect(model(.incomplete).recoveryCodeText(holdsWorkingCode: false) == "Code needed")
-        #expect(model(.unknown).recoveryCodeText(holdsWorkingCode: true) == nil)
+        #expect(await model(.enabled).recoveryCodeText == "Saved")
+        #expect(await model(.enabled).privacyText == "Face ID · Saved")
+        // The code was changed elsewhere or isn't here. The recovery works, so nothing needs the user.
+        let missing = await model(.enabled, savedCopy: .missing)
+        #expect(missing.recoveryCodeText == "Not on this phone")
+        #expect(missing.privacyText == "Face ID")
+        #expect(missing.needs.isEmpty)
+        // Nobody could tell, as when offline.
+        let unknown = await model(.enabled, savedCopy: .unknown)
+        #expect(unknown.recoveryCodeText == nil)
+        #expect(unknown.privacyText == "Face ID")
+        
+        #expect(await model(.disabled).recoveryCodeText == "Not saved")
+        #expect(await model(.incomplete).recoveryCodeText == "Code needed")
+        #expect(await model(.unknown).recoveryCodeText == nil)
         // Matrix may call it set up though nobody has the code.
         for state in [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .unknown] {
-            #expect(model(state, isCodeConfirmed: false).recoveryCodeText(holdsWorkingCode: false) == "Not confirmed")
+            #expect(await model(state, isCodeConfirmed: false).recoveryCodeText == "Not confirmed")
         }
         // Not before the server has said so.
-        #expect(model(.enabled).blockedText == nil)
+        #expect(await model(.enabled).blockedText == nil)
     }
 }
 

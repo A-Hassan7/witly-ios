@@ -25,8 +25,7 @@ struct WitlyBoardCoordinatorParameters {
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
     var accountService: WitlyAccountServiceProtocol = WitlyAccountService(session: WitlySession())
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
-    /// Whether this phone has a recovery code that works, as the homeserver says. Not without an answer.
-    var holdsWorkingCode: (ClientProxyProtocol) async -> Bool = { await WitlySavedRecoveryCode(clientProxy: $0)?.isWorking() == true }
+    var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode(clientProxy: $0)?.copy() ?? .unknown }
 }
 
 /// The Board and the pages of its own: Find a setting, AI credits and Your rules. For every other page it sends the action
@@ -60,7 +59,8 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                 accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                recoveryStorage: parameters.recoveryStorage)
+                                recoveryStorage: parameters.recoveryStorage,
+                                checkSavedCopy: { await parameters.checkSavedCopy(parameters.userSession.clientProxy) })
     }
     
     func toPresentable() -> AnyView {

@@ -23,13 +23,15 @@ private extension WitlyMadeUp {
         .init(service: AGChatAPIClient(session: WitlySession()), isSlackLoginEnabled: true, initialState: .init(rows: rows, accounts: accounts))
     }
     
-    static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true) -> AnyView {
+    static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true,
+                         savedCopy: WitlySavedRecoveryCode.Copy = .works) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
                                                     chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
-        return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed)),
+        return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
+                                        checkSavedCopy: { _ in savedCopy }),
                     keeping: viewModel)
     }
     
@@ -65,7 +67,7 @@ final class WitlyMadeUpAppsScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let viewModel = WitlyMadeUp.apps([.init(platform: .whatsapp, status: .connected), .init(platform: .instagram, status: .notConfigured),
                                           .init(platform: .slack, status: .disconnected)])
-        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context) { _ in }, keeping: viewModel)
+        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context, onCheckAgain: { }, onOpen: { _ in }), keeping: viewModel)
     }
 }
 
@@ -79,7 +81,7 @@ final class WitlyMadeUpAppsBusyScreen: WitlyMadeUpScreen {
         let viewModel = WitlyMadeUp.apps([.init(platform: .whatsapp, status: .needsAttention, canRetrySetup: true),
                                           .init(platform: .instagram, status: .connectedImportingHistory),
                                           .init(platform: .slack, status: .connected, removal: .queued)])
-        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context) { _ in }, keeping: viewModel)
+        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context, onCheckAgain: { }, onOpen: { _ in }), keeping: viewModel)
     }
 }
 
@@ -92,9 +94,13 @@ class WitlyMadeUpOneAppScreen: WitlyMadeUpScreen {
         .init(platform: .whatsapp, status: .connected)
     }
     
+    /// A number that Ofcom keeps for made-up people.
+    var accounts: [String] {
+        ["+44 7700 900142"]
+    }
+    
     override var view: AnyView {
-        // A number that Ofcom keeps for made-up people.
-        let viewModel = WitlyMadeUp.apps([row], accounts: row.status.isConnected ? ["+44 7700 900142"] : [])
+        let viewModel = WitlyMadeUp.apps([row], accounts: accounts)
         return WitlyMadeUp.page(WitlyAppScreen(platform: row.platform, context: viewModel.context) { }, keeping: viewModel)
     }
 }
@@ -107,6 +113,10 @@ final class WitlyMadeUpOneAppStoppedScreen: WitlyMadeUpOneAppScreen {
     override var row: WitlyPlatformRow {
         .init(platform: .slack, status: .disconnected)
     }
+    
+    override var accounts: [String] {
+        ["Made Up Bakery"]
+    }
 }
 
 final class WitlyMadeUpOneAppNewScreen: WitlyMadeUpOneAppScreen {
@@ -117,6 +127,10 @@ final class WitlyMadeUpOneAppNewScreen: WitlyMadeUpOneAppScreen {
     override var row: WitlyPlatformRow {
         .init(platform: .instagram, status: .notConfigured)
     }
+    
+    override var accounts: [String] {
+        []
+    }
 }
 
 final class WitlyMadeUpOneAppUnfinishedScreen: WitlyMadeUpOneAppScreen {
@@ -126,6 +140,10 @@ final class WitlyMadeUpOneAppUnfinishedScreen: WitlyMadeUpOneAppScreen {
     
     override var row: WitlyPlatformRow {
         .init(platform: .whatsapp, status: .needsAttention, canRetrySetup: true)
+    }
+    
+    override var accounts: [String] {
+        []
     }
 }
 
@@ -170,6 +188,28 @@ final class WitlyMadeUpRecoveryEnterScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.recovery(.incomplete)
+    }
+}
+
+/// The code was changed on another device, or this phone never had it.
+final class WitlyMadeUpRecoveryNotHereScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNotHere"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, savedCopy: .missing)
+    }
+}
+
+/// Offline, or before the homeserver has answered: no heading.
+final class WitlyMadeUpRecoveryNoAnswerScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "recoveryNoAnswer"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.recovery(.enabled, savedCopy: .unknown)
     }
 }
 

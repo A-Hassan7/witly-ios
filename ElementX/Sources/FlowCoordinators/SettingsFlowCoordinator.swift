@@ -180,6 +180,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         if let witlyBoardCoordinator, flowParameters.bugReportService.isEnabled { // WITLY SEAM (you pages): see PATCHES.md.
             flowCoordinator.onReport = { [weak witlyBoardCoordinator] in witlyBoardCoordinator?.open(.report) }
         }
+        flowCoordinator.userIndicatorController = flowParameters.userIndicatorController // WITLY SEAM (you pages): "Checked just now".
         witlyPlatformsFlowCoordinator = flowCoordinator
         flowCoordinator.start()
     }
