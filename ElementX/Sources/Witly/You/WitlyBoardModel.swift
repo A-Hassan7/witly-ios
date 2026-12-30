@@ -189,9 +189,11 @@ final class WitlyBoardModel {
     
     // MARK: - Privacy and lock
     
-    var recoveryCodeText: String? {
+    /// - Parameter holdsWorkingCode: whether this phone has a code that works. Matrix also calls recovery set up where it
+    /// doesn't, and then nothing here says that the code is saved.
+    func recoveryCodeText(holdsWorkingCode: Bool) -> String? {
         switch recoveryCode {
-        case .saved: UntranslatedL10n.screenWitlySettingsCodeSaved
+        case .saved: holdsWorkingCode ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
         case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
         case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .notConfirmed: UntranslatedL10n.screenWitlySettingsRecoveryNotConfirmed

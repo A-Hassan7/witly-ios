@@ -14,16 +14,18 @@ struct WitlyPrivacyScreen: View {
     let analytics: AnalyticsSettingsScreenViewModel.Context
     let analyticsURL: URL?
     let model: WitlyBoardModel
+    let holdsWorkingCode: () async -> Bool
     let onOpen: (WitlySetting) -> Void
     
     @State private var isTestingNotePresented = false
+    @State private var isCodeWorking = false
     
     var body: some View {
         WitlyPage(title: WitlySetting.privacy.title) {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyPrivacySecuritySecuritySectionTitle) {
                 row(.lock, value: model.lockName)
                 if context.viewState.showRecoveryCode {
-                    row(.recovery, value: model.recoveryCodeText)
+                    row(.recovery, value: model.recoveryCodeText(holdsWorkingCode: isCodeWorking))
                 }
                 row(.blocked, value: model.blockedText)
             }
@@ -46,6 +48,8 @@ struct WitlyPrivacyScreen: View {
             }
         }
         .onAppear { model.updateFromPhone() }
+        // Again after every page behind this one, as the code may have been changed there.
+        .task { isCodeWorking = await holdsWorkingCode() }
         .sheet(isPresented: $isTestingNotePresented) { WitlyTestingNote() }
     }
     
