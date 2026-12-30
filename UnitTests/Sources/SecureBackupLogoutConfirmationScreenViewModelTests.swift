@@ -54,6 +54,22 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         #expect(mode == expectedMode)
     }
     
+    /// WITLY SEAM (own-devices)
+    @Test
+    func aBackupThatIsGoneStopsTheLogoutOnce() async throws {
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        let alert = deferFulfillment(context.observe(\.alertInfo)) { $0?.id == .backupUploadFailed }
+        let noLogout = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        context.send(viewAction: .logout)
+        try await alert.fulfill()
+        try await noLogout.fulfill()
+        
+        // The user can still decide to go on.
+        let logout = deferFulfillment(viewModel.actions) { _ in true }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+    }
+    
     @Test("Logging out with a recovery key shows the backup progress once it has stalled")
     func ongoingState() async throws {
         #expect(context.viewState.mode == .saveRecoveryKey)
