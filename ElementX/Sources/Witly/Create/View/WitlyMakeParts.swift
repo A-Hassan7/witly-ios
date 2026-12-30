@@ -220,10 +220,16 @@ private struct WitlyMakeTickStyle: ToggleStyle {
 
 /// Why it isn't being made, or what isn't known about it. What is filled in stays.
 struct WitlyMakeNotice: View {
+    struct Action {
+        let title: String
+        var isOn = true
+        let perform: () -> Void
+    }
+    
     let notice: WitlyMakeForm.Notice
     var kind = WitlyCreationKind.image
     /// What helps, if something does.
-    var action: (title: String, isOn: Bool, perform: () -> Void)?
+    var action: Action?
     /// Opens "Your creations", which the text names.
     var onCreations: (() -> Void)?
     
@@ -314,10 +320,10 @@ struct WitlyMakeFormNotice: View {
         }
     }
     
-    private func action(for notice: WitlyMakeForm.Notice) -> (title: String, isOn: Bool, perform: () -> Void)? {
+    private func action(for notice: WitlyMakeForm.Notice) -> WitlyMakeNotice.Action? {
         switch notice {
-        case .noAnswer: (title: L10n.actionTryAgain, isOn: !form.isStarting, perform: onFindOut)
-        case .problem(.outOfCredits): (title: UntranslatedL10n.screenWitlyCreditsAction, isOn: true, perform: onCredits)
+        case .noAnswer: .init(title: L10n.actionTryAgain, isOn: !form.isStarting, perform: onFindOut)
+        case .problem(.outOfCredits): .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: onCredits)
         default: nil
         }
     }
