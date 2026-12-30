@@ -36,7 +36,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
          analyticsService: AnalyticsServiceProtocol,
          bugReportService: BugReportServiceProtocol,
          notificationManager: NotificationManagerProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil) { // WITLY SEAM (first-device)
         self.userSession = userSession
         self.analyticsService = analyticsService
         self.bugReportService = bugReportService
@@ -61,13 +62,14 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .weakAssign(to: \.state.userProfile, on: self)
             .store(in: &cancellables)
         
+        let witlyRecoverySaveCheck = witlyRecoverySaveCheck ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (first-device)
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] securityState in
                 guard let self else { return }
                 
                 // WITLY SEAM (first-device)
-                switch WitlyRecoverySaveCheck(clientProxy: userSession.clientProxy).state {
+                switch witlyRecoverySaveCheck.state {
                 case .settled:
                     break
                 case .settingUp:

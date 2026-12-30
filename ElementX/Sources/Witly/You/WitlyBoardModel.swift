@@ -101,6 +101,9 @@ final class WitlyBoardModel {
         let code: [Need] = switch recoveryCode {
         case .missing: [.saveCode]
         case .notOnThisPhone: [.enterCode]
+        // It leads to the recovery page, where the key can be changed. The inbox offers no way there, so that nobody replaces a
+        // key without meaning to. The Board may: the page is in the settings anyway, Witly's own try is over, and entering or
+        // changing the key there is all that the user can do about it. That key is then saved, which ends the doubt.
         case .notConfirmed: [.checkCode]
         case .saved, .unknown: []
         }

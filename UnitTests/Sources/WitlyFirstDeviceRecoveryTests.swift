@@ -442,12 +442,12 @@ final class WitlyFirstDeviceRecoveryTests {
         var states = [SecureBackupRecoveryState]()
         let cancellable = controller.recoveryState.sink { states.append($0) }
         
-        let isDone = await controller.witlySetUpRecovery {
+        let isDone = await controller.witlySetUpRecovery(isFirstTry: true) {
             guard case .failure = await controller.generateRecoveryKey(withPassphrase: nil) else {
                 Issue.record("A second key was made")
                 return false
             }
-            return await !controller.witlySetUpRecovery { true }
+            return await !controller.witlySetUpRecovery(isFirstTry: true) { true }
         }
         #expect(isDone)
         #expect(server.enableCalls == 0)
@@ -478,7 +478,7 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(check.state == .notConfirmed)
         
         // Later ones don't hide it, until one works.
-        _ = await controller.witlySetUpRecovery {
+        _ = await controller.witlySetUpRecovery(isFirstTry: false) {
             #expect(check.state == .notConfirmed)
             stores.pending.clearStoragePending(for: session.userId, deviceID: session.deviceId)
             return true
