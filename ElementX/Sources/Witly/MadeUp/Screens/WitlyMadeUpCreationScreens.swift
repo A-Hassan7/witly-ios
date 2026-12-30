@@ -374,9 +374,16 @@ final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
             WitlyCreationPage(id: "creation-week-2", assistant: assistant,
                               place: .init(roomID: "!long:example.com", name: "Priya and the Friday karaoke planning committee"),
                               onClose: { }, onCreations: { }, onOpenTool: { _ in })
+                // As Ask Witly opens it. From "Your creations" it has a back arrow.
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        ToolbarButton(role: .close) { }
+                    }
+                }
         }
         .task { await assistant.refresh() }
-        .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil))
+        // The button with the name is in the middle.
+        .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : WitlyRedesign.isOn("WITLY_MIDDLE") ? .center : nil))
     }
 }
 
