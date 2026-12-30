@@ -64,12 +64,13 @@ extension HomeScreenViewStateBindings {
     }
     
     /// What is typed into the field at the top. The view model only searches while it takes the field as focused, and
-    /// shows no chats when that is so without any text.
+    /// shows no chats when that is so without any text. All chats are searched, and `witlySelection` is there again afterwards.
     var witlySearch: String {
         get {
             searchQuery
         }
         set {
+            witlySearchesAllPlatforms = true
             searchQuery = newValue
             isSearchFieldFocused = !newValue.trimmingCharacters(in: .whitespaces).isEmpty
         }
@@ -80,6 +81,14 @@ extension HomeScreenViewStateBindings {
 struct WitlyInboxRequest: Equatable {
     let selection: WitlyInboxSelection
     let isSearching: Bool
+    /// The chats of the chosen app, as far as the index knows them. When it finds more, the room list is asked again.
+    let chatsOfApp: Set<String>
+    
+    init(selection: WitlyInboxSelection = .init(), isSearching: Bool = false, index: WitlyPlatformIndexSnapshot = .init()) {
+        self.selection = selection
+        self.isSearching = isSearching
+        chatsOfApp = selection.app.map { index.roomIDs(for: [$0]) } ?? []
+    }
 }
 
 extension RoomSummaryProviderProtocol {
@@ -95,28 +104,77 @@ extension RoomSummaryProviderProtocol {
     }
 }
 
+/// Which chats have new messages, of all chats and not only of those in the list.
+enum WitlyInboxNews: Equatable {
+    case none
+    /// Only chats that the Unread filter leaves out, as they don't notify: muted, or only for mentions.
+    case onlyQuiet
+    /// Also chats that the Unread filter shows.
+    case notifying
+    /// Not all chats are there yet. They come a little later than the list.
+    case unknown
+    
+    init(_ allChats: [RoomSummary]) {
+        let withNews = allChats.witlyCustomerRooms.filter {
+            $0.joinRequestType == nil && !$0.isSpace && ($0.hasUnreadMessages || $0.hasUnreadNotifications || $0.hasUnreadMentions || $0.isMarkedUnread)
+        }
+        self = if allChats.isEmpty {
+            .unknown
+        } else if withNews.isEmpty {
+            .none
+        } else if withNews.contains(where: { $0.hasUnreadNotifications || $0.isMarkedUnread }) {
+            .notifying
+        } else {
+            .onlyQuiet
+        }
+    }
+}
+
+extension StaticRoomSummaryProviderProtocol {
+    /// For the provider with all chats, `staticRoomSummaryProvider`.
+    /// - Parameter index: it is done once no more chats were added for a second. After a sign-in they come in several parts.
+    func witlyNews(index: some Publisher<WitlyPlatformIndexSnapshot, Never>) -> AnyPublisher<WitlyInboxNews, Never> {
+        // It starts again with every new chat, which doesn't matter any more then.
+        let hasAllChats = index.map { $0.status != .indexing }.scan(false) { $0 || $1 }.removeDuplicates()
+        return roomListPublisher
+            .combineLatest(hasAllChats)
+            .map { chats, hasAllChats in hasAllChats ? WitlyInboxNews(chats) : .unknown }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+}
+
 /// What the inbox says when no chat fits.
 enum WitlyInboxNoMatch: Equatable {
-    /// No app and no other filter hides an unread chat. Muted chats don't count as unread.
+    /// No chat has new messages.
     case allRead
-    /// None is unread, of those that the other filters leave.
+    /// Only chats that don't notify have new messages.
+    case onlyQuiet
+    /// No chat is unread that the other filters leave.
     case allReadHere
     case nothingHere
     
-    init(_ selection: WitlyInboxSelection) {
-        self = if selection == .init(filters: [.unreads]) {
-            .allRead
-        } else if selection.filters.contains(.unreads) {
-            .allReadHere
-        } else {
-            .nothingHere
+    /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
+    static func reason(_ selection: WitlyInboxSelection,
+                       isAnswered: Bool,
+                       indexStatus: WitlyPlatformIndexSnapshot.Status,
+                       news: WitlyInboxNews) -> WitlyInboxNoMatch? {
+        guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
+        guard selection.filters.contains(.unreads) else { return .nothingHere }
+        return switch news {
+        case .unknown: nil
+        case _ where selection != .init(filters: [.unreads]): .allReadHere
+        case .none: .allRead
+        case .onlyQuiet: .onlyQuiet
+        // The list is about to show it, or it was just read.
+        case .notifying: nil
         }
     }
     
-    /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
-    static func reason(_ selection: WitlyInboxSelection, isAnswered: Bool, indexStatus: WitlyPlatformIndexSnapshot.Status) -> WitlyInboxNoMatch? {
-        guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
-        return .init(selection)
+    /// "All read" can't be said before all chats are there, so the list looks as it does while it loads.
+    static func isLoading(_ selection: WitlyInboxSelection, news: WitlyInboxNews) -> Bool {
+        selection.filters.contains(.unreads) && news == .unknown
     }
     
     var mascot: WitlyMascotState {
@@ -128,7 +186,11 @@ enum WitlyInboxNoMatch: Equatable {
     }
     
     var message: String {
-        self == .allRead ? UntranslatedL10n.screenWitlyInboxAllReadMessage : UntranslatedL10n.screenWitlyInboxNoMatchMessage
+        switch self {
+        case .allRead: UntranslatedL10n.screenWitlyInboxAllReadMessage
+        case .onlyQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
+        case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
+        }
     }
 }
 
