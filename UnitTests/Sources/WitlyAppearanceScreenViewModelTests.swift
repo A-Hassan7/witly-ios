@@ -181,6 +181,10 @@ struct WitlyThemeContrastTests {
             for (index, (text, background)) in pairs.enumerated() {
                 #expect(contrast(rgb(text, style), rgb(background, style)) >= Self.minimum, "pair \(index), \(accent) \(style.rawValue)")
             }
+            // An empty tick box is nothing but its outline, which needs 3 to 1.
+            for page in pages {
+                #expect(contrast(rgb(compound.borderInteractivePrimary, style), rgb(page, style)) >= 3)
+            }
             // UIKit has the same colours.
             #expect(rgb(Color(uiColor: UIColor.compound.bgCanvasDefault), style) == rgb(compound.bgCanvasDefault, style))
             #expect(rgb(Color(uiColor: UIColor.compound.textLinkExternal), style) == rgb(accent.text, style))

@@ -81,7 +81,8 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
         set(WitlyTokens.ink, [(\.textPrimary, \.textPrimary),
                               (\.iconPrimary, \.iconPrimary),
                               (\.bgBadgePrimary, \.bgBadgePrimary)])
-        // Nothing is fainter than this, also what is switched off.
+        // Nothing is fainter than this, also what is switched off. The border is that of an empty tick box or text box, which
+        // is recognised by nothing else.
         set(WitlyTokens.muted, [(\.textSecondary, \.textSecondary),
                                 (\.textDisabled, \.textDisabled),
                                 (\.iconSecondary, \.iconSecondary),
@@ -92,6 +93,7 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
                                 (\.iconQuaternaryAlpha, \.iconQuaternaryAlpha),
                                 (\.iconDisabled, \.iconDisabled),
                                 (\.borderInteractivePrimary, \.borderInteractivePrimary)])
+        // Lines, and the outline of a button, which its label carries.
         set(WitlyTokens.edge, [(\.separatorPrimary, \.separatorPrimary),
                                (\.separatorSecondary, \.separatorSecondary),
                                (\.borderInteractiveSecondary, \.borderInteractiveSecondary),
