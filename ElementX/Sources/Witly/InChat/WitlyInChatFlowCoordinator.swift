@@ -35,7 +35,7 @@ final class WitlyInChatFlowCoordinator {
         Task { await assistant.styleControls.loadSwitches(from: apiClient) }
         let model = WitlyFlirtingModel(chats: chats, apps: .init(service: apiClient))
         push(WitlyFlirtingScreen(model: model, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [assistant] in
-            assistant.actions.send(.showConnectedApps)
+            assistant.actions.send(.showConnectedApps())
         } onChoose: { [weak self] chat in
             self?.openChat(roomID: chat.id, from: previous)
         })
