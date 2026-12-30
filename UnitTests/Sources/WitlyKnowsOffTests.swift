@@ -317,6 +317,7 @@ struct WitlyKnowsOffTests {
         await editor.generate()
         
         #expect(editor.draftProblem == .off)
+        #expect(WitlyKnowsLook(isNew: true).problemToShow(in: editor) == nil, "The line under the box says it.")
         #expect(!editor.canGenerate)
         #expect(loader.chatsOff.isOff(sam))
     }
