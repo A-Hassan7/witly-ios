@@ -759,6 +759,30 @@ struct WitlyPlatformsTests {
         }
     }
     
+    @Test("A second quick tap on Connect starts no second sign-in, also for another app")
+    func connectTappedTwice() async throws {
+        let service = FakePlatformsService(loads: [.init(result: success())])
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: service)
+        flow.start()
+        let list = try #require(stack.stackCoordinators.first as? WitlyPlatformsCoordinator)
+        list.context.send(viewAction: .refresh)
+        try await waitUntil { list.context.viewState.rows.first?.status == .notConfigured }
+        #expect(stack.stackCoordinators.count == 1)
+        
+        list.context.send(viewAction: .connect(.whatsapp))
+        list.context.send(viewAction: .connect(.whatsapp))
+        list.context.send(viewAction: .connect(.instagram))
+        #expect(stack.stackCoordinators.count == 2)
+        #expect(stack.stackCoordinators.last is WitlyOnboardingConnectCoordinator)
+        
+        stack.pop(animated: false)
+        #expect(stack.stackCoordinators.count == 1)
+        list.context.send(viewAction: .connect(.instagram))
+        #expect(stack.stackCoordinators.count == 2, "It opens again once the page is gone")
+    }
+    
     @Test
     func eachStateIsSaidOnceWithAButtonOnlyWhenThereIsSomethingToDo() {
         func presentation(_ status: WitlyPlatformStatus, canRetry: Bool = false,

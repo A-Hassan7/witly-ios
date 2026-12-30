@@ -38,6 +38,8 @@ final class WitlyYouPages {
     
     /// False for a page that isn't here.
     func open(_ setting: WitlySetting) -> Bool {
+        // A second quick tap. The page needs the view models that are kept here, and a new page would replace them.
+        guard setting != .privacy || !isOpen(.privacy) else { return true }
         guard let page = page(for: setting) else { return false }
         parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: .setting(setting), view: page))
         return true
@@ -71,6 +73,10 @@ final class WitlyYouPages {
     }
     
     // MARK: - Private
+    
+    private func isOpen(_ setting: WitlySetting) -> Bool {
+        parameters.navigationStackCoordinator.stackCoordinators.contains { ($0 as? WitlyBoardPageCoordinator)?.page == .setting(setting) }
+    }
     
     private func privacyPage() -> some View {
         let userSession = parameters.userSession

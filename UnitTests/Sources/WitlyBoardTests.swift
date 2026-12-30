@@ -269,21 +269,21 @@ struct WitlyBoardTests {
         #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
     }
     
-    @Test("A second quick tap on Flirting opens nothing more")
-    func flirtingTappedTwice() {
+    @Test("A second quick tap on Flirting or Privacy opens nothing more", arguments: [WitlySetting.flirting, .privacy])
+    func pageTappedTwice(setting: WitlySetting) {
         let parameters = WitlyMadeUp.boardParameters()
         let stack = parameters.navigationStackCoordinator
         let board = WitlyBoardCoordinator(parameters: parameters)
         stack.setRootCoordinator(board)
         #expect(stack.stackCoordinators.isEmpty)
         
-        board.open(.flirting)
-        board.open(.flirting)
+        board.open(setting)
+        board.open(setting)
         #expect(stack.stackCoordinators.count == 1)
         
         stack.pop(animated: false)
         #expect(stack.stackCoordinators.isEmpty)
-        board.open(.flirting)
+        board.open(setting)
         #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
     }
     
