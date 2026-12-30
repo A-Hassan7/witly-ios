@@ -78,11 +78,10 @@ struct WitlyHeldChatMenu: View {
     private var group: some View {
         WitlyRowGroup(footer: UntranslatedL10n.screenWitlyInboxOnlyWitly) {
             ForEach(actions, id: \.self) { action in
-                WitlyRow(icon: .init(icon(of: action)),
-                         title: action.title,
-                         subtitle: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
-                         leads: action == .showInfo,
-                         arrowColor: WitlyTokens.muted) { onAction(action) }
+                WitlyBoardRow(icon: .compound(icon(of: action)),
+                              title: action.title,
+                              note: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
+                              leads: action == .showInfo) { onAction(action) }
             }
         }
     }

@@ -103,7 +103,7 @@ struct WitlyFlirtingScreen: View {
                             .foregroundStyle(accent.text)
                     }
                 }
-                WitlyRowChevron(color: WitlyTokens.muted)
+                WitlyBoardChevron()
             }
             .modifier(WitlyRowFrame())
         }
