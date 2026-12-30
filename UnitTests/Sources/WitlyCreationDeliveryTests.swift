@@ -298,8 +298,8 @@ struct WitlyCreationDeliveryTests {
     }
     
     /// The line of #81 in Element's preview. Without it everything builds, but nothing ever counts as sent.
-    @Test(arguments: [true, false])
-    func theMediaPreviewTellsOnlyWhenAChatGotTheFile(works: Bool) async throws {
+    @Test(arguments: [1, 0, nil])
+    func theMediaPreviewTellsOnlyWhenEveryFileWasSent(sentCount: Int?) async throws {
         let file = URL.temporaryDirectory.appending(component: "\(UUID().uuidString).pdf")
         try FileManager.default.copyItem(at: #require(Bundle(for: Counted.self).url(forResource: "test_pdf.pdf", withExtension: nil)), to: file)
         defer { try? FileManager.default.removeItem(at: file) }
@@ -307,7 +307,7 @@ struct WitlyCreationDeliveryTests {
         // Only now, as the sign-outs of other tests forget all files.
         let sender = MediaSender {
             WitlySentFiles.whenSent(file) { count += 1 }
-            return works ? .success(1) : .failure(.sdkError(CancellationError()))
+            return sentCount.map { .success($0) } ?? .failure(.sdkError(CancellationError()))
         }
         let preview = MediaUploadPreviewScreenViewModel(mediaURLs: [file],
                                                         caption: nil,
@@ -322,7 +322,7 @@ struct WitlyCreationDeliveryTests {
         let closed = deferFulfillment(preview.actions) { _ in true }
         preview.context.send(viewAction: .send)
         try await closed.fulfill()
-        #expect(count == (works ? 1 : 0))
+        #expect(count == (sentCount == 1 ? 1 : 0))
     }
     
     @Test

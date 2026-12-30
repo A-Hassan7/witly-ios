@@ -76,7 +76,6 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                 switch result {
                 case .success(let mediaInfos):
                     let sentRoomCount = await sendMedia(mediaInfos, caption: caption)
-                    if sentRoomCount > 0 { WitlySentFiles.sent(mediaURLs) } // WITLY SEAM (sent-creation)
                     actionsSubject.send(.dismiss(sentRoomCount: sentRoomCount))
                 case .failure(.maxUploadSizeUnknown):
                     showAlert(.maxUploadSizeUnknown)
@@ -156,6 +155,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                 sentRoomCount += 1
             case .success:
                 sentRoomCount += 1
+                WitlySentFiles.sent(mediaURLs) // WITLY SEAM (sent-creation)
             case .failure(let error):
                 MXLog.error("Failed sending media with error: \(error)")
                 hasFailure = true
