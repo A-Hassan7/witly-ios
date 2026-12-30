@@ -1,0 +1,138 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import SwiftUI
+
+// MARK: - Chat info
+
+/// Of a chat between two whose app isn't on the phone. With the app it is `chatInfo`.
+final class WitlyMadeUpChatInfoNoAppScreen: WitlyMadeUpChatInfoScreen {
+    override class var name: String {
+        "chatInfoNoApp"
+    }
+    
+    override var info: WitlyMadeUpChatInfo {
+        .init(chat: chat, opener: WitlyMadeUp.appOpener(installed: []))
+    }
+}
+
+/// The same for a group. With the app it is `chatInfoGroup`.
+final class WitlyMadeUpChatInfoGroupNoAppScreen: WitlyMadeUpChatInfoGroupScreen {
+    override class var name: String {
+        "chatInfoGroupNoApp"
+    }
+    
+    override var info: WitlyMadeUpChatInfo {
+        .init(chat: chat, isAdmin: true, opener: WitlyMadeUp.appOpener(installed: []))
+    }
+}
+
+final class WitlyMadeUpChatInfoInstagramScreen: WitlyMadeUpChatInfoScreen {
+    override class var name: String {
+        "chatInfoInstagram"
+    }
+    
+    override var chat: WitlyMadeUp.Chat {
+        WitlyMadeUp.chats[2]
+    }
+}
+
+final class WitlyMadeUpChatInfoSlackScreen: WitlyMadeUpChatInfoScreen {
+    override class var name: String {
+        "chatInfoSlack"
+    }
+    
+    override var chat: WitlyMadeUp.Chat {
+        WitlyMadeUp.chats[5]
+    }
+}
+
+// MARK: - The page of a person
+
+/// Element's page of somebody in a group, with whom there is a chat too. Start it with `WITLY_CHAT_INFO=1`: without it the
+/// page has today's buttons to call.
+final class WitlyMadeUpPersonInGroupScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "personInGroup"
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack { WitlyMadeUpPersonInGroupView() })
+    }
+}
+
+/// Element's page of somebody who was found by their profile. Start it with `WITLY_CHAT_INFO=1` too.
+final class WitlyMadeUpPersonScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "person"
+    }
+    
+    override var view: AnyView {
+        AnyView(ElementNavigationStack { WitlyMadeUpPersonView() })
+    }
+}
+
+private struct WitlyMadeUpPersonInGroupView: View {
+    @State private var viewModel = RoomMemberDetailsScreenViewModel(userID: WitlyMadeUp.priya.id,
+                                                                    roomProxy: WitlyMadeUp.chats[1].roomProxy,
+                                                                    userSession: WitlyMadeUp.sessionWithPriya,
+                                                                    analytics: AnalyticsServiceMock(.init()),
+                                                                    userIndicatorController: UserIndicatorControllerMock())
+    
+    var body: some View {
+        RoomMemberDetailsScreen(context: viewModel.context)
+    }
+}
+
+private struct WitlyMadeUpPersonView: View {
+    @State private var viewModel = UserProfileScreenViewModel(userID: WitlyMadeUp.priya.id,
+                                                              isPresentedModally: false,
+                                                              userSession: WitlyMadeUp.sessionWithPriya,
+                                                              analytics: AnalyticsServiceMock(.init()),
+                                                              userIndicatorController: UserIndicatorControllerMock())
+    
+    var body: some View {
+        UserProfileScreen(context: viewModel.context)
+    }
+}
+
+extension WitlyMadeUp {
+    /// Knows that the first chat is the one with Priya.
+    static var sessionWithPriya: UserSessionMock {
+        let clientProxy = clientProxy
+        clientProxy.profileForReturnValue = .success(.init(userID: priya.id, displayName: priya.name))
+        clientProxy.directRoomForUserIDReturnValue = .success(chats[0].id)
+        clientProxy.roomSummaryForIdentifierClosure = { id in chats.first { $0.id == id }?.summary }
+        return UserSessionMock(.init(clientProxy: clientProxy))
+    }
+}
+
+// MARK: - A running call
+
+/// A chat in which a call runs, so that its top bar has "Join". `WITLY_CHAT=group` is a group. With `WITLY_LOOK=1` it has the
+/// redesign's top bar, and without it today's.
+final class WitlyMadeUpChatCallScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-call"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpChatCallView(chat: WitlyMadeUp.chats[ProcessInfo.witlySetting("WITLY_CHAT") == "group" ? 1 : 0]))
+    }
+}
+
+private struct WitlyMadeUpChatCallView: View {
+    @State private var openChat: WitlyMadeUpOpenChat
+    
+    init(chat: WitlyMadeUp.Chat) {
+        _openChat = State(initialValue: WitlyMadeUpOpenChat(chat, hasCall: true))
+    }
+    
+    var body: some View {
+        openChat.screen
+    }
+}
+#endif

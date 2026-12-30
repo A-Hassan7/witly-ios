@@ -66,6 +66,12 @@ targets:
             ]
           }
         ]
+        # WITLY SEAM (open-app): iOS only says whether these are installed. Keep it to the apps in WitlyOtherApp.
+        LSApplicationQueriesSchemes: [
+          whatsapp,
+          instagram,
+          slack
+        ]
         UIApplicationSceneManifest: {
           UIApplicationSupportsMultipleScenes: true
         }

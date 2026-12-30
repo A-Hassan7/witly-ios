@@ -105,6 +105,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
             switch userSession.clientProxy.directRoomForUserID(member.userID) {
             case .success(let roomID):
                 state.dmRoomID = roomID
+                state.witlyOtherApp = state.witlyOtherApp ?? WitlyOtherAppLink.inPlaceOfCalls(inRoom: roomID, clientProxy: userSession.clientProxy) // WITLY SEAM (open-app)
             case .failure:
                 break
             }

@@ -33,6 +33,11 @@ struct WitlyChatInfoScreen: View {
         topicHeight > shortTopicHeight + 1
     }
     
+    /// Only while the app is installed.
+    private var otherApp: WitlyOtherAppLink? {
+        model.otherApp.flatMap { $0.isInstalled ? $0 : nil }
+    }
+    
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
     }
@@ -43,6 +48,7 @@ struct WitlyChatInfoScreen: View {
                 identity
                 topic
                 quickButtons
+                openAppPart
                 WitlyChatPageFoot(text: WitlyFavouriteWords.onlyWitly)
                 tiles
                 moreRows
@@ -148,7 +154,6 @@ struct WitlyChatInfoScreen: View {
     // MARK: - Quick buttons
     
     /// Three beside each other. With the largest text below each other, each as wide as the page.
-    /// In a chat between two there is room for one that opens the other app (step 24 of the redesign).
     private var quickButtons: some View {
         let layout = isLargeText
             ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
@@ -160,8 +165,29 @@ struct WitlyChatInfoScreen: View {
                 quickButton(L10n.actionInvite, icon: \.userAdd) { context.send(viewAction: .processTapInvite) }
                     .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.invite)
             }
+            if !state.witlyIsGroup, let otherApp {
+                quickButton(otherApp.title, icon: \.arrowUpRight) { Task { await otherApp.open() } }
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    /// Under the quick button of a chat between two. A group has "Invite" there, so its button is a row with the line in it.
+    @ViewBuilder
+    private var openAppPart: some View {
+        if let otherApp {
+            if state.witlyIsGroup {
+                WitlyBoardGroup {
+                    WitlyBoardRow(icon: .compound(\.arrowUpRight), title: otherApp.title, note: otherApp.note, leads: false) {
+                        Task { await otherApp.open() }
+                    }
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+                }
+            } else {
+                WitlyChatPageFoot(text: otherApp.note)
+            }
+        }
     }
     
     private var muteButton: some View {

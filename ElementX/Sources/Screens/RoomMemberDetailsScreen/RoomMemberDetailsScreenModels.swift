@@ -23,6 +23,7 @@ struct RoomMemberDetailsScreenViewState: BindableState {
     var isProcessingIgnoreRequest = false
     var dmRoomID: String?
     var isCallingEnabled = true
+    var witlyOtherApp: WitlyOtherAppLink? // WITLY SEAM (open-app)
     
     var bindings: RoomMemberDetailsScreenViewStateBindings
     

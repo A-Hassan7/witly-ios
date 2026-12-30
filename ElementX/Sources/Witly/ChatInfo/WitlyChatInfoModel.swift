@@ -23,6 +23,8 @@ enum WitlyChatInfoA11yIdentifiers {
     static let pins = "witly-chat_info-pins"
     static let security = "witly-chat_info-security"
     static let undo = "witly-chat_info-undo"
+    /// Also on the page of a person.
+    static let openApp = "witly-chat_info-open_app"
 }
 
 /// Witly's own texts are in British English for everybody, but these two show beside Element's "Favourite", which has an
@@ -64,6 +66,8 @@ struct WitlyChatPhoto: Identifiable, Equatable {
 @Observable
 final class WitlyChatInfoModel {
     let platform: WitlyPlatformIdentity
+    /// Opens the app that the chat is from. Nil if it's from none.
+    let otherApp: WitlyOtherAppLink?
     let alerts: WitlyChatAlerts
     /// Only says whether Witly is on. It is turned on and off on the page "Witly in this chat".
     let chatSwitch: WitlyChatSwitch?
@@ -116,10 +120,11 @@ final class WitlyChatInfoModel {
         return isOff ? [servers] : [servers, UntranslatedL10n.screenWitlyChatSecurityAi]
     }
     
-    init(parameters: RoomDetailsScreenCoordinatorParameters) {
+    init(parameters: RoomDetailsScreenCoordinatorParameters, opener: WitlyAppOpener = .current) {
         roomProxy = parameters.roomProxy
         userSession = parameters.userSession
         platform = parameters.userSession.clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
+        otherApp = .init(platform: platform, opener: opener)
         alerts = .init(roomProxy: parameters.roomProxy, settings: parameters.notificationSettings)
         chatSwitch = parameters.witlyChatSwitch
         hasNews = parameters.witlyHasKnowsNews

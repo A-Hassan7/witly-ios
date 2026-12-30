@@ -110,3 +110,7 @@
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
 "screen_witly_chat_not_sent" = "Not sent";
+/* The name of an app, such as WhatsApp. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_open_app" = "Open %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_open_app_note" = "Opens %1$@, not this chat.";
