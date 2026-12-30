@@ -708,7 +708,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         // WITLY SEAM (assistant)
-        let witlyAssistant = witly == nil ? .inert() : WitlyAssistant(userSession: userSession, appLockService: appLockService)
+        let witlyAssistant = witly?.makeAssistant(userSession, appLockService) ?? .inert()
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: userSessionManager.sessionsPublisher.map { $0.map(UserSessionDetails.init) },
                                                   bugReportService: bugReportService,
@@ -758,6 +758,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
                 case .witlySignOut(let intent): // WITLY SEAM (sign-out)
                     witly?.signOut.mark(intent)
                     actionsSubject.send(.forceLogout)
+                case .witlyShareWithoutRoom(let payload): // WITLY SEAM (assistant)
+                    handleUserSessionRoute(.share(payload), userID: nil, awaitsRoom: false, animated: true)
                 }
             }
             .store(in: &cancellables)

@@ -24,6 +24,8 @@ enum UserSessionFlowCoordinatorAction {
     case forceLogout
     /// WITLY SEAM (sign-out): like `forceLogout`, with the reason.
     case witlySignOut(WitlyLogoutIntent)
+    /// WITLY SEAM (assistant): the root flow has the chat picker. Element's own shares start there.
+    case witlyShareWithoutRoom(ShareExtensionPayload)
 }
 
 class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
@@ -77,7 +79,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL) { [weak self] route in
-        self?.handleAppRoute(route, animated: true)
+        if case .share(let payload) = route, payload.roomID == nil {
+            self?.actionsSubject.send(.witlyShareWithoutRoom(payload))
+        } else {
+            self?.handleAppRoute(route, animated: true)
+        }
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
         self?.settingsFlowCoordinator?.presentWitlyAccountManagement()

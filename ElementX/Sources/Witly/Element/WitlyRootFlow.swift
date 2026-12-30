@@ -9,12 +9,16 @@ import Foundation
 /// Element's.
 final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
     let signOut: WitlySignOut
+    /// Ask Witly and Create for a session. Tests hand in their own.
+    let makeAssistant: (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant
     
     private var onboardingFlowCoordinator: WitlyOnboardingFlowCoordinator?
     private var onSignIn: ((UserSessionProtocol) -> Void)?
     
-    init(signOut: WitlySignOut) {
+    init(signOut: WitlySignOut,
+         makeAssistant: @escaping (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant = { .init(userSession: $0, appLockService: $1) }) {
         self.signOut = signOut
+        self.makeAssistant = makeAssistant
     }
     
     // MARK: - Sign-in

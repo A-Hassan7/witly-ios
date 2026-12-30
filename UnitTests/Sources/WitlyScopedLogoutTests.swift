@@ -718,6 +718,7 @@ struct WitlySignOutFlowTests {
     private let witly: WitlyRootFlow
     private let rootFlowCoordinator: RootFlowCoordinator
     private let answer = Answer()
+    private let assistant = WitlyAssistant.inert()
     
     private final class Answer {
         var isSignedOutElsewhere = false
@@ -736,7 +737,7 @@ struct WitlySignOutFlowTests {
                                           stagedPassphrases: .init(service: "tests.\(UUID().uuidString)"),
                                           pendingIndicator: .init(service: "tests.\(UUID().uuidString)"),
                                           recoveryCodes: .init(service: "tests.\(UUID().uuidString)"))
-        witly = WitlyRootFlow(signOut: WitlySignOut(cleanup: cleanup) { [answer] in answer.clearedCaches += 1 })
+        witly = WitlyRootFlow(signOut: WitlySignOut(cleanup: cleanup) { [answer] in answer.clearedCaches += 1 }) { [assistant] _, _ in assistant }
         
         clientProxy = ClientProxyMock(.init(userID: userID, roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
         userSession = UserSessionMock(.init(clientProxy: clientProxy))
@@ -781,6 +782,17 @@ struct WitlySignOutFlowTests {
     private var isOnboardingShown: Bool {
         let stack = navigationRootCoordinator.rootCoordinator as? NavigationStackCoordinator
         return stack?.rootCoordinator is WitlyOnboardingIntroCoordinator
+    }
+    
+    /// "Send to another chat", and "Send" where no chat is known, from the button's action to Element's picker.
+    /// Only the root flow has it since 26.12, and the chats tab stops the app on a share without a chat.
+    @Test
+    func sendingWithoutAChatOpensTheChatPicker() async throws {
+        assistant.actions.send(.send(file: URL(filePath: "/moon.jpg"), roomID: nil))
+        try await waitUntil { navigationRootCoordinator.sheetCoordinator != nil }
+        
+        let sheet = try #require(navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)
+        #expect(sheet.rootCoordinator is RoomSelectionScreenCoordinator)
     }
     
     @Test
