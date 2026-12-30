@@ -242,6 +242,47 @@ struct WitlyPlatformsTests {
         #expect(!WitlyPlatformStatus.notConfigured.hasExistingBridge)
     }
     
+    /// Only an account that was linked can have bad credentials.
+    @Test
+    func signingInAgainIsStillStoppedAndAFirstSignInNever() {
+        func status(remote: String, stale: Bool = false) -> WitlyPlatformStatus? {
+            list(bridgeJSON("slack", login: "LOGGING_IN", remote: remote, stale: stale)).statuses()[.slack]
+        }
+        
+        #expect(status(remote: "BAD_CREDENTIALS") == .disconnected)
+        #expect(status(remote: "BAD_CREDENTIALS", stale: true) == .unknown)
+        for remote in ["NOT_PROVISIONED", "LOGGED_OUT"] {
+            #expect(status(remote: remote) == .readyToLink, "\(remote)")
+        }
+        for remote in ["CONNECTED", "BACKFILLING", "TRANSIENT_DISCONNECT"] {
+            #expect(status(remote: remote) == .unknown, "\(remote)")
+        }
+    }
+    
+    /// The user opened the sign-in of a stopped app and left it: the same as before they did.
+    @Test(arguments: ["LOGGED_OUT", "LOGGING_IN"])
+    func aStoppedAppOffersReconnect(login: String) async throws {
+        let answer = success(bridgeJSON("slack", login: login, remote: "BAD_CREDENTIALS"))
+        let viewModel = makeViewModel(loads: [.init(result: answer)], isSlackLoginEnabled: true)
+        var actions: [WitlyPlatformsViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        await viewModel.refresh()
+        
+        let row = try #require(viewModel.state.rows.first { $0.platform == .slack })
+        #expect(row.status == .disconnected)
+        #expect(WitlyPlatformPresentation(row: row, isConnectable: true).action == .reconnect)
+        #expect(try answer.get().needsYouCount == 1)
+        // Nothing changes by itself, so the list doesn't ask again on its own.
+        #expect(!viewModel.state.isWaitingForServer)
+        
+        viewModel.process(viewAction: .connect(.slack))
+        guard case .connect(.slack, reusingExistingBridge: true) = actions.last else {
+            Issue.record("It didn't open the sign-in for the bridge that is there.")
+            return
+        }
+        cancellable.cancel()
+    }
+    
     @Test
     func transientRemoteIssueIsNeitherSignOutNorRemovable() async {
         let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", remote: "TRANSIENT_DISCONNECT")))])

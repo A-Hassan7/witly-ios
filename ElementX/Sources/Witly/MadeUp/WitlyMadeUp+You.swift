@@ -72,7 +72,7 @@ extension WitlyMadeUp {
         case reconnecting
         /// The app took the sign-in back.
         case stopped
-        /// The same, and the user opened the sign-in and left it. Until the server's next check, nothing can be said about the app.
+        /// The same, while the user signs in again or just after leaving that sign-in.
         case stoppedSigningIn
         /// It worked before, and fails on the server.
         case notWorking

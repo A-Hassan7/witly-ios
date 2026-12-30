@@ -220,8 +220,8 @@ final class WitlyBoardModel {
     
     // MARK: - Loading
     
-    /// For as long as the Board shows. While an app's state isn't known it asks for the apps again, until the task is cancelled. It
-    /// isn't without a connection, and for a moment after the user opened a sign-in and left it.
+    /// For as long as the Board shows. While an app's state isn't known, as without a connection, it asks for the apps again,
+    /// until the task is cancelled.
     func keepCurrent() async {
         await refresh()
         while !Task.isCancelled {
