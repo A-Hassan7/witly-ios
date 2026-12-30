@@ -63,15 +63,10 @@ struct WitlyBackToAnswerContainer: View {
     let viewModel: WitlyRoomSuggestionsViewModel
     
     var body: some View {
-        // Both from the top, so that a high notice doesn't push the button down.
-        ZStack(alignment: .top) {
-            if viewModel.assistant.openedSource?.roomID == viewModel.roomID {
-                WitlyBackToAnswerButton(action: viewModel.backToAnswer)
-                    .padding(.top, 10)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            // Only with the idea card.
-            WitlyIdeaGoneArea(viewModel: viewModel)
+        if viewModel.assistant.openedSource?.roomID == viewModel.roomID {
+            WitlyBackToAnswerButton(action: viewModel.backToAnswer)
+                .padding(.top, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
         }
     }
 }

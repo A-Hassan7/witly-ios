@@ -72,25 +72,6 @@ struct WitlyIdeaPeek: ViewModifier {
     }
 }
 
-/// The notice at the top of the chat, where it covers neither the newest message nor the card. For `WitlyBackToAnswerContainer`,
-/// which is there already.
-struct WitlyIdeaGoneArea: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
-    
-    var body: some View {
-        ZStack {
-            if viewModel.saysIdeaIsGone {
-                WitlyIdeaGoneNotice()
-                    .padding(.top, 8)
-                    .transition(.opacity)
-            }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
-        .allowsHitTesting(false)
-    }
-}
-
 /// Cuts only the bottom. The shadows and the turned corners reach over the other sides.
 private struct WitlyBehindField: ViewModifier {
     func body(content: Content) -> some View {
@@ -208,7 +189,7 @@ private struct WitlyIdeaStickerStack: View, Animatable {
     }
 }
 
-/// Why the Make sheet closed by itself.
+/// Why the Make sheet closed by itself. `WitlyTopNotices` has it.
 struct WitlyIdeaGoneNotice: View {
     var body: some View {
         Text(UntranslatedL10n.screenWitlyCreateSheetIdeaGone)

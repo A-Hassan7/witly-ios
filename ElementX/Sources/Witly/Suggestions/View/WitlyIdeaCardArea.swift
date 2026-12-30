@@ -294,7 +294,7 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
-/// After every tap that costs credits. `WitlyIdeaStickersContainer` has it at the top of the chat, away from the newest message.
+/// After every tap that costs credits. `WitlyTopNotices` has it.
 struct WitlyUsesCreditsNotice: View {
     var body: some View {
         Text(UntranslatedL10n.screenWitlyIdeasNew)

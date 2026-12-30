@@ -604,33 +604,32 @@ struct WitlyIdeasTests {
         #expect(!viewModel.saysIdeaIsGone)
     }
     
-    @Test("The top of the chat has the notice, beside the way back to an answer and not above or below it")
-    func noticeAtTheTop() async throws {
-        let assistant = makeAssistant()
-        let viewModel = try await roundWithCard(assistant: assistant)
-        func height() -> CGFloat {
-            let top = WitlyBackToAnswerContainer(viewModel: viewModel).environment(\.dynamicTypeSize, .accessibility5)
-            return UIHostingController(rootView: top).sizeThatFits(in: .init(width: 390, height: 2000)).height
-        }
-        #expect(height() == 0)
-        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .inbox)
-        let button = height()
-        #expect(button > 0)
-        assistant.forgetOpenedSource(in: "!a:b")
+    @Test("Both short notices stand at the top of the chat, over what is there", arguments: [DynamicTypeSize.large, .accessibility5])
+    func noticesAtTheTop(size: DynamicTypeSize) async throws {
+        let viewModel = try await roundWithCard()
+        // As large as the chat of an iPhone on its side. The white is the card, which can reach up to the top bar there.
+        let chat = Color.white
+            .frame(width: 800, height: 300)
+            .overlay {
+                WitlyIdeaStickersContainer(viewModel: viewModel, timelineContext: TimelineViewModel.mock.context, composerContext: composer.context,
+                                           hasWarning: false, edge: nil)
+            }
+            .environment(\.dynamicTypeSize, size)
+        #expect(try !hasNotice(chat))
         
         try viewModel.openIdea(#require(viewModel.frontIdea))
         viewModel.ideaInSheetHasGone("i1")
         viewModel.ideaToMake = nil
-        #expect(height() == 0, "Not under the sheet")
+        #expect(try !hasNotice(chat), "Not under the sheet")
         viewModel.ideaSheetClosed()
-        let notice = height()
-        #expect(notice > 0)
-        assistant.open(.init(number: 1, roomID: "!a:b", eventID: "$1"), from: .inbox)
-        #expect(height() == max(button, notice))
-        assistant.forgetOpenedSource(in: "!a:b")
-        
+        #expect(try hasNotice(chat))
         try await waitUntil { !viewModel.saysIdeaIsGone }
-        #expect(height() == 0)
+        #expect(try !hasNotice(chat))
+        
+        viewModel.ideaCard?.creditsAreUsed()
+        #expect(try hasNotice(chat))
+        viewModel.ideaCard?.creditsAreNotUsed()
+        #expect(try !hasNotice(chat))
     }
     
     @Test("An idea that goes while no sheet is open leaves without a word")
@@ -724,6 +723,22 @@ struct WitlyIdeasTests {
                        loadCredits: { throw CancellationError() },
                        sources: WitlyPreviewSourceLoader(),
                        ideaCounts: counts)
+    }
+    
+    /// Whether the dark pill is there, 8 from the top and in the middle.
+    private func hasNotice(_ chat: some View) throws -> Bool {
+        let picture = try #require(ImageRenderer(content: chat).uiImage?.cgImage)
+        try #require(picture.width == 800 && picture.height == 300)
+        /// Above the pill there is only its shadow, and its words begin 13 below its edge.
+        func isDark(row: Int) throws -> Bool {
+            let point = try #require(picture.cropping(to: CGRect(x: 400, y: row, width: 1, height: 1)))
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            return pixel[0] < 80
+        }
+        return try !isDark(row: 5) && isDark(row: 12)
     }
     
     private static func picture(_ id: String) -> String {
