@@ -151,7 +151,7 @@ struct WitlyIdeaDeckTests {
                       (CGSize(width: -90, height: 10), true, false, CGSize(width: -18, height: 0)),
                       (CGSize(width: 90, height: 10), true, false, CGSize(width: 90, height: 0)),
                       (CGSize(width: 10, height: 80), false, false, CGSize(width: 0, height: 80)),
-                      (CGSize(width: 10, height: -80), false, true, .zero)] as [(CGSize, Bool, Bool, CGSize)])
+                      (CGSize(width: 10, height: -80), false, true, CGSize.zero)])
     func dragCard(translation: CGSize, isRightToLeft: Bool, hasPrevious: Bool, offset: CGSize) {
         #expect(WitlyIdeaCard.cardOffset(translation, hasNext: true, hasPrevious: hasPrevious, isRightToLeft: isRightToLeft) == offset)
     }
