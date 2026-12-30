@@ -53,13 +53,14 @@ final class WitlyFieldUITests: XCTestCase {
                 .withOffset(CGVector(dx: close.frame.maxX - corner.x, dy: top + corner.y))
                 .tap()
             let isClosed = close.waitForNonExistence(timeout: 5)
-            attach(app, "\(shown)-\(orientation.isLandscape ? "side" : "upright")-\(Int(corner.x))-\(Int(corner.y))")
+            attach("\(shown)-\(orientation.isLandscape ? "side" : "upright")-\(Int(corner.x))-\(Int(corner.y))")
             XCTAssertTrue(isClosed, "\(corner.x) from the side and \(corner.y) from the top")
         }
     }
     
-    private func attach(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
+    /// Of the whole screen, as a picture of the app is cut while the phone is on its side.
+    private func attach(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)

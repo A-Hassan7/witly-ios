@@ -145,6 +145,36 @@ struct WitlyButtonRowTests {
         try await waitUntil { top(of: field) >= topWithout + 32.5 }
     }
     
+    /// On an iPhone on its side the keyboard leaves less room than a reply needs.
+    @Test("A quoted message keeps its height, however little room there is", arguments: [400, 60] as [CGFloat])
+    func replyKeepsItsHeight(room: CGFloat) async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let phone = Phone()
+        phone.height = .compact
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: room)
+        let field = TurningField(phone: phone, viewModel: viewModel, context: composer.context, size: .large)
+            .environmentObject(TimelineViewModel.mock.context)
+        let controller = UIHostingController(rootView: field)
+        controller.safeAreaRegions = []
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
+        let text = try #require(textView(in: controller.view))
+        func top() -> CGFloat {
+            text.convert(text.bounds, to: controller.view).minY
+        }
+        let topWithout = top()
+        let reply = TimelineItemReplyDetails.loaded(sender: .init(id: "@priya:example.com", displayName: "Priya"),
+                                                    eventID: "testID",
+                                                    eventContent: .message(.text(.init(body: "ok but who's telling him"))))
+        composer.process(timelineAction: .setMode(mode: .reply(eventID: "testID", replyDetails: reply, isThread: false)))
+        // The name and one line of the message, with the space around them. Squeezed it was 33.
+        try await waitUntil { top() >= topWithout + 45 }
+    }
+    
     @Test("After several empty lines the cursor is in the field, as a whole")
     func emptyLastLines() async throws {
         let composer = ComposerToolbarViewModel.mock()
