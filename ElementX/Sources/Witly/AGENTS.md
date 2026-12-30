@@ -349,7 +349,8 @@ Off in every build until the bottom bar is on. A debug build can be started with
   - The gestures are UIKit's, as in Element's `SwipeRightAction`: a `DragGesture` keeps a list from scrolling. A swipe starts only if the finger goes clearly sideways, and never within 24 points of the edge where the system's Back starts. While a finger swipes or holds, its row ignores the tap that a button may still see.
   - While the buttons show, the row gets narrower instead of moving off, so the picture and the name stay, and it keeps its height. One chat is open at a time; scrolling, a filter or a tap closes it. A tap on another chat does only that too, as the list may just have moved that chat under the finger. With Reduce Motion the row doesn't follow the finger.
   - **They only change Witly** (`WitlyChatActions`). So "Mark as read" sends a private receipt: the bridge hands a normal one on, and the sender would see it in the other app. Opening a chat still sends the normal one.
-  - After muting, "Muted in Witly" with "Undo" shows for five seconds (`Common/WitlyUndoNotice`). "Undo" brings back the notifications the chat had, not just the usual ones. Nothing else here needs it.
+  - After muting, "Muted in Witly" with "Undo" shows for five seconds (`Common/WitlyUndoNotice`). "Undo" brings back the notifications the chat had, not just the usual ones. If that fails, the notice is back after the message for another try. Nothing else here needs it.
+  - Whatever fails says so (`WitlyChatActions.failures`), as the swipe was already felt.
 - **Not in it yet:** leaving, hiding and blocking a chat.
 
 ### 8.4 Requests (`Requests/`, `Element/WitlyBridgeNotes.swift`)

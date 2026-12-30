@@ -71,25 +71,30 @@ final class WitlyChatActions {
     /// Those that open a page aren't done here.
     func perform(_ action: WitlyChatAction, roomID: String) async {
         switch action {
-        case .markAsRead: await markAsRead(roomID)
-        case .markAsUnread: await markAsUnread(roomID)
-        case .favourite(let isFavourite): await setFavourite(isFavourite, roomID)
+        case .markAsRead: await sayIfFailed(markAsRead(roomID))
+        case .markAsUnread: await sayIfFailed(markAsUnread(roomID))
+        case .favourite(let isFavourite): await sayIfFailed(setFavourite(isFavourite, roomID))
         case .mute(true): await mute(roomID)
         case .mute(false): await unmute(roomID)
         case .showInfo, .report: break
         }
     }
     
-    /// Gives the chat the notifications it had before.
+    /// Gives the chat the notifications it had before. If that fails, the notice is back for another try: only it still knows
+    /// them, and "Unmute" would give the chat the usual ones.
     func undoMute() async {
         guard let muted else { return }
         self.muted = nil
-        await change(muted.roomID, failure: UntranslatedL10n.screenWitlyChatInfoUnmuteError) { settings in
+        let isUndone = await change(muted.roomID, failure: UntranslatedL10n.screenWitlyChatInfoUnmuteError) { settings in
             if let mode = muted.previousMode {
                 try await settings.setNotificationMode(roomId: muted.roomID, mode: mode)
             } else {
                 try await settings.restoreDefaultNotificationMode(roomId: muted.roomID)
             }
+        }
+        // Another chat may have been muted meanwhile.
+        if !isUndone, self.muted == nil {
+            self.muted = .init(roomID: muted.roomID, previousMode: muted.previousMode)
         }
     }
     
@@ -102,28 +107,43 @@ final class WitlyChatActions {
     
     // MARK: - Private
     
-    private func markAsRead(_ roomID: String) async {
-        guard let room = await room(roomID) else { return }
+    /// The swipe was felt, so it can't fail without a word.
+    private func sayIfFailed(_ isDone: Bool) {
+        if !isDone {
+            failures.send(L10n.commonSomethingWentWrongMessage)
+        }
+    }
+    
+    private func markAsRead(_ roomID: String) async -> Bool {
+        guard let room = await room(roomID) else { return false }
         guard case .success = await room.flagAsUnread(false) else {
             MXLog.error("Failed taking the unread mark off room \(roomID)")
-            return
+            return false
         }
         // Not `.read`: the bridge hands that on, and the sender would see in the other app that it was read.
         if case .failure(let error) = await room.markAsRead(receiptType: .readPrivate) {
             MXLog.error("Failed marking room \(roomID) as read with error: \(error)")
+            return false
         }
+        return true
     }
     
-    private func markAsUnread(_ roomID: String) async {
-        if case .failure(let error) = await room(roomID)?.flagAsUnread(true) {
+    private func markAsUnread(_ roomID: String) async -> Bool {
+        guard let room = await room(roomID) else { return false }
+        if case .failure(let error) = await room.flagAsUnread(true) {
             MXLog.error("Failed marking room \(roomID) as unread with error: \(error)")
+            return false
         }
+        return true
     }
     
-    private func setFavourite(_ isFavourite: Bool, _ roomID: String) async {
-        if case .failure(let error) = await room(roomID)?.flagAsFavourite(isFavourite) {
+    private func setFavourite(_ isFavourite: Bool, _ roomID: String) async -> Bool {
+        guard let room = await room(roomID) else { return false }
+        if case .failure(let error) = await room.flagAsFavourite(isFavourite) {
             MXLog.error("Failed changing favourite of room \(roomID) with error: \(error)")
+            return false
         }
+        return true
     }
     
     private func mute(_ roomID: String) async {
@@ -146,14 +166,17 @@ final class WitlyChatActions {
         }
     }
     
-    private func change(_ roomID: String, failure: String, _ change: (NotificationSettingsProxyProtocol) async throws -> Void) async {
-        guard changing.insert(roomID).inserted else { return }
+    @discardableResult
+    private func change(_ roomID: String, failure: String, _ change: (NotificationSettingsProxyProtocol) async throws -> Void) async -> Bool {
+        guard changing.insert(roomID).inserted else { return false }
         defer { changing.remove(roomID) }
         do {
             try await change(clientProxy.notificationSettings)
+            return true
         } catch {
             MXLog.error("Failed changing the notifications of room \(roomID) with error: \(error)")
             failures.send(failure)
+            return false
         }
     }
     

@@ -63,6 +63,25 @@ final class WitlyInboxUITests: XCTestCase {
         app.buttons["witly-undo"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Draft replaced"].waitForNonExistence(timeout: 3))
         XCTAssertTrue(app.textViews.matching(isTyped).firstMatch.exists || app.textFields.matching(isTyped).firstMatch.exists)
+        
+        // And with something that the user typed there.
+        let isField = NSPredicate(format: "(elementType == %d OR elementType == %d) AND identifier != %@",
+                                  XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue, "witly-inbox-search")
+        let askField = app.descendants(matching: .any).matching(isField).firstMatch
+        askField.tap()
+        askField.typeText("!")
+        let draft = askField.value as? String
+        XCTAssertNotEqual(draft, "karoke")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("y")
+        XCTAssertTrue(app.staticTexts["No “karokexy”"].waitForExistence(timeout: 10))
+        app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Draft replaced"].waitForExistence(timeout: 10))
+        app.buttons["witly-undo"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Draft replaced"].waitForNonExistence(timeout: 3))
+        XCTAssertEqual(askField.value as? String, draft)
     }
     
     /// It stands at the top, where the chats go behind it.
@@ -105,6 +124,19 @@ final class WitlyInboxUITests: XCTestCase {
         attach(app, "Swipe-Muted")
         app.buttons["witly-undo"].firstMatch.tap()
         XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
+    }
+    
+    func testTheMutedNoticeStandsAboveTheBar() {
+        let app = launch("inbox", hasBar: true, hasLargeText: false)
+        drag(row("Kofi", in: app), from: 0.8, to: 0.3)
+        let mute = app.buttons["witly-inbox-swipe_mute"].firstMatch
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        mute.tap()
+        let undo = app.buttons["witly-undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Muted-Bar")
+        XCTAssertLessThanOrEqual(undo.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        XCTAssertTrue(undo.isHittable)
     }
     
     func testASwipeToTheRightDoesNotOpenTheChat() {

@@ -384,11 +384,16 @@ struct WitlyInboxScreen: View {
                 .padding(.bottom, 16)
                 .id(muted.id)
                 .transition(.opacity)
-                .task {
-                    // It also ends when the user leaves the inbox, and shouldn't be back later.
+                // It lies under the message that "Undo" failed, and its time starts once the user has closed that.
+                .task(id: context.alertInfo == nil) {
+                    guard context.alertInfo == nil else { return }
                     try? await Task.sleep(for: WitlyTokens.Stay.messageWithUndo)
-                    chatActions.closeNotice(muted.id)
+                    if !Task.isCancelled {
+                        chatActions.closeNotice(muted.id)
+                    }
                 }
+                // Also when the user leaves the inbox, as it shouldn't be back later.
+                .onDisappear { chatActions.closeNotice(muted.id) }
             }
         }
         .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.muted)

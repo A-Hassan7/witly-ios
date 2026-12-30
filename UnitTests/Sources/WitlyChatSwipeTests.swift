@@ -266,6 +266,57 @@ struct WitlyChatSwipeTests {
         cancellable.cancel()
     }
     
+    /// "Unmute" would give the chat the usual notifications instead of its own.
+    @Test
+    func anUndoThatFailedCanBeTriedAgain() async throws {
+        let (actions, _, settings) = setUp(mode: .mentionsAndKeywordsOnly)
+        await actions.perform(.mute(true), roomID: "a")
+        let first = try #require(actions.muted)
+        var failures: [String] = []
+        let cancellable = actions.failures.sink { failures.append($0) }
+        
+        settings.setNotificationModeRoomIdModeThrowableError = RoomProxyError.eventNotFound
+        await actions.undoMute()
+        #expect(failures == ["Failed unmuting this chat, please try again."])
+        let second = try #require(actions.muted)
+        #expect(second.roomID == "a")
+        #expect(second.previousMode == .mentionsAndKeywordsOnly)
+        // The time of the first notice doesn't end this one.
+        actions.closeNotice(first.id)
+        #expect(actions.muted == second)
+        
+        settings.setNotificationModeRoomIdModeThrowableError = nil
+        await actions.undoMute()
+        #expect(actions.muted == nil)
+        #expect(settings.setNotificationModeRoomIdModeReceivedArguments?.mode == .mentionsAndKeywordsOnly)
+        #expect(failures.count == 1)
+        cancellable.cancel()
+    }
+    
+    /// The swipe was felt, so the user takes it for done.
+    @Test
+    func readUnreadAndFavouriteSayWhenTheyFail() async {
+        let (actions, room, _) = setUp()
+        var failures: [String] = []
+        let cancellable = actions.failures.sink { failures.append($0) }
+        await actions.perform(.markAsRead, roomID: "a")
+        await actions.perform(.favourite(true), roomID: "a")
+        #expect(failures.isEmpty)
+        
+        room.markAsReadReceiptTypeReturnValue = .failure(.eventNotFound)
+        await actions.perform(.markAsRead, roomID: "a")
+        #expect(failures.count == 1)
+        room.flagAsUnreadReturnValue = .failure(.eventNotFound)
+        await actions.perform(.markAsRead, roomID: "a")
+        await actions.perform(.markAsUnread, roomID: "a")
+        #expect(failures.count == 3)
+        room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
+        await actions.perform(.favourite(true), roomID: "a")
+        #expect(failures == Array(repeating: "We encountered an issue. Please try again.", count: 4))
+        #expect(actions.muted == nil)
+        cancellable.cancel()
+    }
+    
     @Test
     func unmuteTakesTheNoticeAway() async {
         let (actions, _, settings) = setUp()
