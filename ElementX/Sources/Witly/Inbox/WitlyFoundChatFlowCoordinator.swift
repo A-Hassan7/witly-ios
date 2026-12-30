@@ -85,12 +85,12 @@ final class WitlyFoundChatFlowCoordinator {
         return true
     }
     
-    /// Shows a message in the open chat, or puts a picture into its message field. Only for what was asked for inside the app. False
+    /// Shows the open chat or a message in it, or puts a picture into its message field. Only for what was asked for inside the app. False
     /// if it is for another chat.
     func handleOwn(_ route: AppRoute, animated: Bool) -> Bool {
         guard let room, let roomID else { return false }
         switch route {
-        case .event(_, roomID, _):
+        case .room(roomID, _), .event(_, roomID, _):
             break
         case .share(let payload) where payload.roomID == roomID:
             break

@@ -86,7 +86,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
         guard let self else { return }
-        // WITLY SEAM (tabs): what belongs to the chat that is open over the search stays there.
+        // WITLY SEAM (tabs): what belongs to the chat that is open over the search stays there. Its reply ideas are asked for in You.
+        if case .room(let roomID, _) = route {
+            _ = witlyTabs?.showFoundChat(roomID)
+        }
         if navigationTabCoordinator.selectedTab == .search, witlyTabs?.foundChat?.handleOwn(route, animated: true) == true {
             return
         }
@@ -375,16 +378,21 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        WitlyNoSignal.watchPages(over: navigationTabCoordinator, and: chatsTabDetails.navigationSplitCoordinator) // WITLY SEAM (no-signal)
         let reachabilityNotificationID = "io.element.elementx.reachability.notification"
         userSession.clientProxy.homeserverReachabilityPublisher.removeDuplicates()
             .combineLatest(flowParameters.appMediator.networkMonitor.reachabilityPublisher.removeDuplicates(),
-                           witlyIsDeletingAccountSubject.removeDuplicates()) // WITLY SEAM (account-deletion)
+                           witlyIsDeletingAccountSubject.removeDuplicates(), // WITLY SEAM (account-deletion)
+                           WitlyNoSignal.isShownByInbox.removeDuplicates()) // WITLY SEAM (no-signal)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount in
+            .sink { [weak self] homeserverReachability, networkReachability, witlyIsDeletingAccount, witlyInboxSaysSo in
                 MXLog.info("Homeserver reachability: \(homeserverReachability)")
                 
                 guard let self else { return }
                 switch (networkReachability, homeserverReachability) {
+                case (.unreachable, _) where witlyInboxSaysSo: // WITLY SEAM (no-signal)
+                    witlyDeletedAccountWatcher.homeserverRecovered()
+                    flowParameters.userIndicatorController.retractIndicatorWithId(reachabilityNotificationID)
                 case (.unreachable, _):
                     witlyDeletedAccountWatcher.homeserverRecovered()
                     flowParameters.userIndicatorController.submitIndicator(.init(id: reachabilityNotificationID,

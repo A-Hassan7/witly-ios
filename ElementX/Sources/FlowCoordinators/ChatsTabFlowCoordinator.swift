@@ -374,7 +374,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                                                          bugReportService: flowParameters.bugReportService,
                                                          selectedRoomPublisher: selectedRoomSubject.asCurrentValuePublisher(),
                                                          analyticsService: flowParameters.analytics,
-                                                         userIndicatorController: flowParameters.userIndicatorController)
+                                                         userIndicatorController: flowParameters.userIndicatorController,
+                                                         witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher) // WITLY SEAM (no-signal)
         let coordinator = HomeScreenCoordinator(parameters: parameters)
         
         coordinator.actions
@@ -401,10 +402,14 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.showSettings)
                 case .switchAccount(let userID):
                     actionsSubject.send(.switchAccount(userID: userID))
-                case .presentAskWitly: // WITLY SEAM (assistant)
-                    flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
-                case .presentWitlyConnectedApps: // WITLY SEAM (empty-inbox)
-                    flowParameters.witlyAssistant.actions.send(.showConnectedApps)
+                case .presentAskWitly(let question): // WITLY SEAM (assistant)
+                    if let question {
+                        flowParameters.witlyAssistant.ask(question)
+                    } else {
+                        flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
+                    }
+                case .presentWitlyConnectedApps(let step): // WITLY SEAM (empty-inbox)
+                    flowParameters.witlyAssistant.actions.send(.showConnectedApps(opening: step))
                 case .presentWitlyRequests(let coordinator): // WITLY SEAM (requests)
                     sidebarNavigationStackCoordinator.push(coordinator)
                 case .presentFeedbackScreen:

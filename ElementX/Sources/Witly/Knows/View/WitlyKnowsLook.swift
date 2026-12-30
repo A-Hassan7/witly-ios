@@ -113,6 +113,14 @@ struct WitlyKnowsLook: Equatable {
         isNew && message == .saved ? UntranslatedL10n.screenWitlyKnowsPageSaved : message.text
     }
     
+    /// Under the box for the user's own words, in the new look only: how much fits, and what the words are for.
+    func footer(for editor: WitlyKnowsEditor) -> String {
+        if editor.isOff {
+            return UntranslatedL10n.screenWitlyKnowsPageFooterOff
+        }
+        return editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
+    }
+    
     // MARK: - Topics
     
     func style(of kind: WitlyKnowsTopic.Kind) -> WitlyKnowsTopicStyle {
@@ -249,13 +257,15 @@ struct WitlyKnowsGroupHeading: View {
 
 struct WitlyKnowsGroupFooter: View {
     let text: String
+    /// Lines it up with what stands above.
+    var inset: CGFloat = 12
     
     var body: some View {
         Text(text)
             .font(WitlyTokens.Fonts.note)
             .foregroundStyle(WitlyTokens.muted)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, inset)
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

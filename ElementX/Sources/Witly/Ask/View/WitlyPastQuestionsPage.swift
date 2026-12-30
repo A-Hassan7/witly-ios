@@ -21,6 +21,7 @@ struct WitlyPastQuestionsPage: View {
     }
     
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     @State var list: WitlyAskHistoryList
     @State private var deletion: Deletion?
@@ -116,8 +117,7 @@ struct WitlyPastQuestionsPage: View {
                     Text(conversation.title.isEmpty ? L10n.commonImage : conversation.title)
                         .font(WitlyTokens.Fonts.body)
                         .foregroundStyle(WitlyTokens.ink)
-                    // How people find an old question.
-                    Text([list.roomName(for: conversation), WitlyAskDate.day(of: conversation.updatedAt)].compactMap(\.self).joined(separator: " · "))
+                    details(of: conversation)
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }
@@ -153,6 +153,17 @@ struct WitlyPastQuestionsPage: View {
             if conversation.id == list.conversations.last?.id {
                 await list.loadMore()
             }
+        }
+    }
+    
+    /// Its chat and day, which is how people find an old question. Large words get lines of their own, so that none ends in a dot.
+    @ViewBuilder
+    private func details(of conversation: WitlyAskPastConversation) -> some View {
+        let parts = [list.roomName(for: conversation), WitlyAskDate.day(of: conversation.updatedAt)].compactMap(\.self)
+        if dynamicTypeSize.isAccessibilitySize {
+            ForEach(parts, id: \.self) { Text($0) }
+        } else {
+            Text(parts.joined(separator: " · "))
         }
     }
     

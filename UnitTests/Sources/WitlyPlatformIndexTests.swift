@@ -119,6 +119,24 @@ struct WitlyPlatformIndexTests {
         #expect(index.snapshotPublisher.value.roomIDs[.whatsapp] == ["!whatsapp"])
     }
     
+    /// As after a sign-in. "All read" can only be said once the index was ready.
+    @Test
+    func theIndexIsReadyOnceNoMoreChatsArrive() async throws {
+        let listing = StubListing(sources: [source("!whatsapp", creators: [whatsappBot], serviceMembers: [whatsappBot])])
+        let signal = PassthroughSubject<WitlyPlatformIndexSignal, Never>()
+        let index = WitlyPlatformIndex(listing: listing, ownUserID: own, signal: signal.eraseToAnyPublisher(), debounce: .milliseconds(100))
+        
+        let ready = deferFulfillment(index.snapshotPublisher) { $0.status == .ready }
+        var platforms: [String: WitlyPlatformIdentity] = [:]
+        for number in 0..<20 {
+            platforms["!\(number)"] = .whatsapp
+            signal.send(.init(isRoomListLoaded: true, platforms: platforms))
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await ready.fulfill()
+        #expect(index.snapshotPublisher.value.roomIDs[.whatsapp] == ["!whatsapp"])
+    }
+    
     // MARK: - Helpers
     
     private func source(_ id: String, creators: [String], serviceMembers: [String], isSpace: Bool = false) -> WitlyPlatformRoomSource {

@@ -100,6 +100,11 @@ final class WitlyKnowsCardModel {
         chat.map { loader.chatsOff.isOff($0.id) } ?? false
     }
     
+    /// Witly keeps what the user wrote about a chat it is off in, and doesn't use it.
+    var hasUnusedWords: Bool {
+        isOff && !card.words.isEmpty
+    }
+    
     /// Switched off or on. What the page held of Witly's goes at once, and is asked for again.
     func offChanged() async {
         changeCount += 1

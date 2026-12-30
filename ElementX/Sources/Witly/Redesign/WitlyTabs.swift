@@ -124,15 +124,16 @@ final class WitlyTabs {
     func closePresented() {
         // Also behind another tab, as the same chat may be what was asked for.
         closeFoundChat()
-        switch navigationTabCoordinator.selectedTab {
-        case .witlyAsk:
-            ask.renew()
-        case .witlyYou:
-            closeSheetsOfYou()
-            restartYou()
-        case .chats, .spaces, .search, nil:
-            break
-        }
+        closePages()
+    }
+    
+    /// Shows the chat that is open over the search from another tab, for something that belongs to it. False if that is another chat.
+    func showFoundChat(_ roomID: String) -> Bool {
+        guard foundChat?.isShowing(roomID: roomID) == true else { return false }
+        navigationTabCoordinator.setSheetCoordinator(nil)
+        closePages()
+        navigationTabCoordinator.selectedTab = .search
+        return true
     }
     
     /// Closes the chat that was opened from the search, and the search with it.
@@ -176,6 +177,19 @@ final class WitlyTabs {
     
     private static func hasPushedPages(_ stack: NavigationStackCoordinator?) -> Bool {
         stack?.stackCoordinators.isEmpty == false
+    }
+    
+    /// What the tab in front has open over it or inside it.
+    private func closePages() {
+        switch navigationTabCoordinator.selectedTab {
+        case .witlyAsk:
+            ask.renew()
+        case .witlyYou:
+            closeSheetsOfYou()
+            restartYou()
+        case .chats, .spaces, .search, nil:
+            break
+        }
     }
     
     private func closeSheetsOfYou() {

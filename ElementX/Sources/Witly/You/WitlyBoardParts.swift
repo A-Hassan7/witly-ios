@@ -11,14 +11,15 @@ import SwiftUI
 enum WitlyBoardIcon {
     case compound(KeyPath<CompoundIcons, Image>)
     case system(SFSymbol)
-    /// A drawing of Witly's own.
+    /// Witly's own drawing.
     case asset(ImageAsset)
     case app(WitlyPlatformIdentity)
     /// The picture of a chat or a person.
     case picture(AnyView)
 }
 
-/// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place.
+/// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place. At the accessibility
+/// sizes that is below the icon, see `WitlyBoardRowLayout`.
 struct WitlyBoardIconWidth: DynamicProperty {
     @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 24
     
@@ -45,7 +46,7 @@ struct WitlyBoardIconView: View {
             switch icon {
             case .compound(let icon): CompoundIcon(icon)
             case .system(let symbol): Image(systemSymbol: symbol).font(.system(size: systemSize))
-            case .asset(let asset): CompoundIcon(customImage: Image(asset: asset))
+            case .asset(let image): CompoundIcon(customImage: Image(asset: image))
             case .app(let platform): WitlyAppLogo(platform: platform, size: width.value + 1)
             case .picture(let picture): picture
             }
@@ -57,6 +58,7 @@ struct WitlyBoardIconView: View {
 
 /// Rows on one card, with lines between them that begin where the text does.
 struct WitlyBoardGroup<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
     
     private let title: String?
@@ -73,7 +75,8 @@ struct WitlyBoardGroup<Content: View>: View {
     }
     
     private var lineInset: CGFloat {
-        WitlyTokens.Space.insideRowHorizontal + (hasIcons ? iconWidth.value + WitlyBoardRow.iconSpacing : 0)
+        let isAfterIcon = hasIcons && !dynamicTypeSize.isAccessibilitySize
+        return WitlyTokens.Space.insideRowHorizontal + (isAfterIcon ? iconWidth.value + WitlyBoardRow.iconSpacing : 0)
     }
     
     var body: some View {
@@ -131,13 +134,51 @@ struct WitlyBoardHeading: View {
     }
 }
 
-/// An icon, a title, and what is set at the end. With the largest text sizes that goes under the title.
-struct WitlyBoardRow: View {
-    static let iconSpacing: CGFloat = 10
-    
-    @Environment(\.witlyAccent) private var accent
+/// Where the parts of a row stand. At the accessibility text sizes the icon is above the text, with the arrow, switch or check mark
+/// beside it, so that the text has the whole width and long words stay whole.
+struct WitlyBoardRowLayout<Icon: View, Label: View, End: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
+    
+    private let icon: Icon
+    private let label: Label
+    private let end: End
+    
+    init(@ViewBuilder label: () -> Label, @ViewBuilder icon: () -> Icon, @ViewBuilder end: () -> End) {
+        self.label = label()
+        self.icon = icon()
+        self.end = end()
+    }
+    
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 0) {
+                        icon
+                            .frame(width: iconWidth.value, alignment: .leading)
+                        Spacer(minLength: WitlyBoardRow.iconSpacing)
+                        end
+                    }
+                    label
+                }
+            } else {
+                HStack(spacing: WitlyBoardRow.iconSpacing) {
+                    icon
+                        .frame(width: iconWidth.value)
+                    label
+                    end
+                }
+            }
+        }
+        .modifier(WitlyRowFrame())
+    }
+}
+
+/// An icon, a title, and what is set at the end. With the largest text sizes that goes under the title.
+struct WitlyBoardRow: View {
+    /// Between an icon and the text beside it.
+    static let iconSpacing: CGFloat = 10
     
     let icon: WitlyBoardIcon
     let title: String
@@ -174,40 +215,53 @@ struct WitlyBoardRow: View {
     }
     
     private var content: some View {
-        HStack(spacing: Self.iconSpacing) {
+        WitlyBoardRowLayout {
+            WitlyBoardRowText(title: title, note: note, value: value, isDanger: isDanger, needsYou: needsYou)
+        } icon: {
             WitlyBoardIconView(icon: icon, isDanger: isDanger)
-                .frame(width: iconWidth.value)
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                : AnyLayout(HStackLayout(spacing: 8))
-            layout {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
-                    if let note {
-                        Text(note)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let value {
-                    Text(WitlyContactText.breakable(value))
-                        .accessibilityLabel(value)
-                        .font(needsYou ? WitlyTokens.Fonts.heading : WitlyTokens.Fonts.preview)
-                        .foregroundStyle(needsYou ? accent.text : WitlyTokens.muted)
-                }
-            }
-            .multilineTextAlignment(.leading)
+        } end: {
             if action != nil, leads {
                 WitlyBoardChevron()
             }
         }
-        .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-        .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-        .frame(minHeight: WitlyTokens.rowHeight)
-        .contentShape(.rect)
+    }
+}
+
+/// The words of a row: a title with a note below it, and a value at the end or, with the largest text sizes, below both.
+struct WitlyBoardRowText: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let title: String
+    var note: String?
+    var value: String?
+    var isDanger = false
+    var needsYou = false
+    
+    var body: some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
+                if let note {
+                    Text(note)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let value {
+                Text(WitlyContactText.breakable(value))
+                    .accessibilityLabel(value)
+                    .font(needsYou ? WitlyTokens.Fonts.heading : WitlyTokens.Fonts.preview)
+                    .foregroundStyle(needsYou ? accent.text : WitlyTokens.muted)
+            }
+        }
+        .multilineTextAlignment(.leading)
     }
 }
 

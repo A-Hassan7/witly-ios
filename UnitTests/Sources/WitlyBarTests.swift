@@ -458,6 +458,20 @@ struct WitlyBarTests {
         #expect(app.you.stackCoordinators.count == 1)
     }
     
+    /// From "Flirting", a page that the Board pushes in You.
+    @Test
+    func theIdeasOfAChatOpenFromAPageInsideYou() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        
+        app.assistant.showIdeas(in: "1")
+        
+        #expect(app.tabs.selectedTab == .chats)
+        #expect(app.you.stackCoordinators.isEmpty)
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+    }
+    
     // MARK: Search
     
     @Test
@@ -707,6 +721,35 @@ struct WitlyBarTests {
         // One of another chat opens in Chats.
         app.assistant.actions.send(.openMessage(roomID: "2", eventID: "1"))
         try await waitUntil { app.tabs.selectedTab == .chats }
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+    }
+    
+    /// From "Flirting" in You, which an iPad's bar leads to with a found chat open.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func theIdeasOfAFoundChatOpenInIt() async throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        let chat = try #require(app.searchStack?.stackCoordinators.last)
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        
+        app.assistant.showIdeas(in: "1")
+        
+        #expect(app.tabs.selectedTab == .search)
+        #expect(app.you.stackCoordinators.isEmpty)
+        // The chat knows that they are wanted.
+        #expect(!app.assistant.takeIdeasRequest(for: "1"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.searchStack?.stackCoordinators.count == 1)
+        #expect(app.searchStack?.stackCoordinators.last === chat)
+        #expect(app.chat == nil)
+        
+        // Those of another chat open in Chats.
+        app.tabs.selectedTab = .witlyYou
+        app.assistant.showIdeas(in: "2")
+        #expect(app.tabs.selectedTab == .chats)
         #expect(app.searchStack?.stackCoordinators.isEmpty == true)
     }
     
