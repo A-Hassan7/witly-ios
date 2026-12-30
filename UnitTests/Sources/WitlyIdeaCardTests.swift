@@ -468,10 +468,10 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.hasRoomForMoods(isOnSide: false))
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.maxHeightAboveMoods(isOnSide: false) == 384 - 58)
+        #expect(card.maxHeightAboveMoods(isOnSide: false) == 326)
         #expect(card.hasRoomForMoods(isOnSide: false))
         card.roomHeight = 304
-        #expect(card.maxHeightAboveMoods(isOnSide: true) == 304 - 60 - 21 - 58)
+        #expect(card.maxHeightAboveMoods(isOnSide: true) == 165)
         #expect(card.hasRoomForMoods(isOnSide: true))
     }
     
@@ -486,7 +486,8 @@ struct WitlyIdeaCardLayoutTests {
         // With the largest text.
         card.leastHeight = 83
         #expect(!card.hasRoomForMoods(isOnSide: false))
-        #expect(card.maxHeight(isOnSide: false) == 177 * 0.6)
+        let share: CGFloat = 177 * 0.6
+        #expect(card.maxHeight(isOnSide: false) == share)
         card.leastHeight = 120
         #expect(card.maxHeight(isOnSide: false) == 120)
     }
@@ -517,7 +518,7 @@ struct WitlyIdeaCardLayoutTests {
         card.rowHeights = [.note: 100]
         #expect(card.maxHeight(isOnSide: false) == 120)
         #expect(card.maxNoteHeight(hasCard: false) == 300)
-        #expect(card.maxNoteHeight(hasCard: true) == 300 - 48 - 21)
+        #expect(card.maxNoteHeight(hasCard: true) == 231)
         card.roomHeight = 150
         #expect(card.maxNoteHeight(hasCard: true) == 72)
     }
