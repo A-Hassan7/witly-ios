@@ -35,6 +35,11 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// Through `WitlyCreateScreen`, as Ask Witly opens it.
+    var opensAsInApp: Bool {
+        false
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         var answers = super.answers
         if let creditsLeft {
@@ -84,6 +89,25 @@ final class WitlyMadeUpMakePictureScreen: WitlyMadeUpMakeScreen {
     
     override func prepare(_ form: WitlyMakeForm) async {
         form.showsSum = true
+    }
+}
+
+/// Today's tool, and the Make sheet with `WITLY_MAKE=1`.
+final class WitlyMadeUpMakeFromAskScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-ask"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .inbox)
+    }
+    
+    override var isInChat: Bool {
+        false
+    }
+    
+    override var opensAsInApp: Bool {
+        true
     }
 }
 
@@ -267,8 +291,12 @@ private struct WitlyMadeUpMakeView: View {
             isPresented = true
         }
         .sheet(isPresented: $isPresented) {
-            WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
-                           onPopular: { }, onMade: { _ in })
+            if screen.opensAsInApp {
+                WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
+            } else {
+                WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
+                               onPopular: { }, onMade: { _ in })
+            }
         }
     }
 }

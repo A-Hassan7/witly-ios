@@ -447,7 +447,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 - "Large share" starts at `WitlyMakeForm.largeShare`, a quarter of the credits left. While the credits are unknown there is only the price.
 - **Cancel while it is being started** deletes what was started. The sheet can't be swiped away in that moment.
 - `onPopular` opens the popular memes and GIFs (§7.9). Without it there is no link. `quote` is for a message it was opened from. `isInChat` changes only what it says about who sees the result.
-- Its made-up screens are `make`, `make-message`, `make-picture`, `make-photo`, `make-options`, `make-video`, `make-large`, `make-short`, `make-price`, `make-long`, `make-busy`, `make-credits` and `make-off`.
+- Its made-up screens are `make`, `make-message`, `make-picture`, `make-photo`, `make-options`, `make-video`, `make-large`, `make-short`, `make-price`, `make-long`, `make-busy`, `make-credits` and `make-off`. `make-ask` opens it as Ask Witly does: today's tool, or the Make sheet with the switch.
 
 **Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change.
 
