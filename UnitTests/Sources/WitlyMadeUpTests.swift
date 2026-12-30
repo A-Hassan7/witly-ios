@@ -48,6 +48,25 @@ struct WitlyMadeUpTests {
         #expect(second.load() == nil)
     }
     
+    // MARK: - The switch
+    
+    @Test
+    func aLaunchArgumentCountsOnlyWithMadeUpData() {
+        func setting(_ name: String, _ arguments: [String], environment: [String: String] = [:]) -> String? {
+            ProcessInfo.witlySetting(name, environment: environment, arguments: arguments)
+        }
+        let madeUp = ["App", "UI_TESTS_SCREEN=witlyMadeUp", "WITLY_SCREEN=chat", "WITLY_BAR=1"]
+        #expect(setting("UI_TESTS_SCREEN", madeUp) == "witlyMadeUp")
+        #expect(setting("WITLY_SCREEN", madeUp) == "chat")
+        #expect(setting("WITLY_BAR", madeUp) == "1")
+        #expect(setting("WITLY_SCREEN", madeUp, environment: ["WITLY_SCREEN": "parts"]) == "parts")
+        
+        // The app of somebody who is signed in, and Element's own test screens.
+        #expect(setting("WITLY_BAR", ["App", "WITLY_BAR=1"]) == nil)
+        #expect(setting("UI_TESTS_SCREEN", ["App", "UI_TESTS_SCREEN=userSessionScreen"]) == nil)
+        #expect(setting("WITLY_BAR", ["App", "UI_TESTS_SCREEN=userSessionScreen", "WITLY_BAR=1"]) == nil)
+    }
+    
     // MARK: - The server
     
     @Test
