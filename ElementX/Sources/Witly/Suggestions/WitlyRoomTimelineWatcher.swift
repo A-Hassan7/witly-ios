@@ -14,7 +14,8 @@ import Foundation
 /// from generation/state so the debounce policy can be reasoned about (and tested) in isolation.
 ///
 /// Guardrails (DRIVE-C3 / product-spec §7.2):
-///  - only genuinely new **inbound** items fire generation, never the user's own sends;
+///  - only a new last message from someone else fires generation, never the user's own sends;
+///  - each message does so once, also when the chat is opened again (`WitlyAnsweredMessages`);
 ///  - a burst of inbound messages resets the debounce timer rather than firing once per message;
 ///  - typing is never observed here at all, so it can never suppress a fire;
 ///  - a frequency cap (cooldown) prevents runaway auto-fires in a very chatty room.
@@ -29,17 +30,17 @@ final class WitlyRoomTimelineWatcher {
     /// would have no effect since the backend would just truncate the extra messages anyway.
     static let contextLimit = 100
     
+    private let roomID: String
     private let timelineController: TimelineControllerProtocol
+    private let answered: WitlyAnsweredMessages
+    private let debounce: Duration
     
     private var cancellable: AnyCancellable?
     private var debounceTask: Task<Void, Never>?
     private var lastFireDate: Date?
-    private var seenItemIDs: Set<TimelineItemIdentifier>
-    /// The newest message timestamp seen so far. Alongside `seenItemIDs`, this is what stops a
-    /// backward pagination (loading *older* history into the same array) from being misread as new
-    /// activity: paginated-in items are unseen IDs too, but their timestamps are always older than
-    /// this watermark, so they never qualify as "new".
-    private var latestSeenTimestamp: Date
+    /// The date of the newest message from someone else so far. An older one never counts as new: it can be from history that
+    /// was just loaded.
+    private var latestInboundDate: Date
     
     /// Fires once the debounce window elapses after new inbound activity — time to generate.
     var onShouldGenerate: (() -> Void)?
@@ -47,27 +48,30 @@ final class WitlyRoomTimelineWatcher {
     /// caller can invalidate/clear whatever suggestions are currently on screen right away.
     var onNewInboundMessage: (() -> Void)?
     
-    init(timelineController: TimelineControllerProtocol) {
+    init(roomID: String, timelineController: TimelineControllerProtocol, answered: WitlyAnsweredMessages,
+         debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
+        self.roomID = roomID
         self.timelineController = timelineController
-        // Snapshot existing history as "already seen" so opening a room with prior messages never
-        // fires a generation on attach — only genuinely new activity should.
-        let initialItems = timelineController.timelineItems
-        seenItemIDs = Set(initialItems.map(\.id))
-        latestSeenTimestamp =
-            initialItems.compactMap { ($0 as? EventBasedTimelineItemProtocol)?.timestamp }.max()
-                ?? .distantPast
+        self.answered = answered
+        self.debounce = debounce
+        // Not taken from the timeline: it is still empty when a chat opens, and the phone's own messages come in as updates.
+        latestInboundDate = answered.date(for: roomID)
         
         cancellable = timelineController.callbacks.sink { [weak self] callback in
-            guard case .updatedTimelineItems(let items, let isSwitchingTimelines) = callback else {
-                return
-            }
-            self?.processUpdate(items: items, isSwitchingTimelines: isSwitchingTimelines)
+            guard case .updatedTimelineItems(let items, _) = callback else { return }
+            self?.processUpdate(items: items)
         }
     }
     
     func stop() {
         cancellable?.cancel()
         debounceTask?.cancel()
+    }
+    
+    /// Suggestions about the chat as it is now are being made, so the messages in it need no others.
+    func answeredNewestMessage() {
+        cancelPendingGeneration()
+        answered.answered(latestInboundDate, in: roomID)
     }
     
     /// The most recent text-bearing messages in the room, oldest → newest. Media-only items collapse
@@ -110,47 +114,37 @@ final class WitlyRoomTimelineWatcher {
     
     // MARK: - Private
     
-    private func processUpdate(items: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool) {
-        defer { seenItemIDs = Set(items.map(\.id)) }
+    private func processUpdate(items: [RoomTimelineItemProtocol]) {
+        // An older part of the chat has no news. What came in meanwhile is there when the user is back.
+        guard timelineController.timelineKind == .live else { return }
         
-        // A full reload (e.g. jumping to a focused/pinned event) isn't new conversation activity.
-        guard !isSwitchingTimelines else { return }
+        // Only the last message decides: after one from the user there is nothing to answer.
+        guard let newest = items.reversed().lazy
+            .filter({ !($0 is StateRoomTimelineItem) })
+            .compactMap({ $0 as? EventBasedTimelineItemProtocol })
+            .first(where: { $0.isOutgoing || !$0.body.isEmpty }) else { return }
         
-        var sawNewInbound = false
-        var sawNewOwn = false
-        var newWatermark = latestSeenTimestamp
-        for item in items {
-            guard !seenItemIDs.contains(item.id),
-                  let message = item as? EventBasedTimelineItemProtocol,
-                  message.timestamp > latestSeenTimestamp
-            else {
-                continue
-            }
-            newWatermark = max(newWatermark, message.timestamp)
-            if message.isOutgoing {
-                sawNewOwn = true
-            } else if !message.body.isEmpty {
-                sawNewInbound = true
-            }
-        }
-        latestSeenTimestamp = newWatermark
-        
-        if sawNewInbound {
-            WitlyLog.info("suggestions: new inbound message — waiting \(Self.debounceInterval) before generating")
-            onNewInboundMessage?()
-            scheduleGeneration()
-        } else if sawNewOwn {
+        if newest.isOutgoing {
+            guard debounceTask != nil else { return }
             // The user replied before Witly fired — the pending suggestion round is moot.
             WitlyLog.info("suggestions: own message sent — cancelling any pending generation")
             cancelPendingGeneration()
+        } else if newest.timestamp > latestInboundDate {
+            latestInboundDate = newest.timestamp
+            WitlyLog.info("suggestions: new inbound message — waiting \(debounce) before generating")
+            onNewInboundMessage?()
+            scheduleGeneration()
         }
     }
     
     private func scheduleGeneration() {
         debounceTask?.cancel()
-        debounceTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.debounceInterval)
+        debounceTask = Task { [weak self, debounce] in
+            try? await Task.sleep(for: debounce)
             guard !Task.isCancelled, let self else { return }
+            debounceTask = nil
+            // Whatever comes of it. The user can always ask.
+            answered.answered(latestInboundDate, in: roomID)
             
             if let last = lastFireDate, Date().timeIntervalSince(last) < Self.cooldownInterval {
                 WitlyLog.info("suggestions: within cooldown, skipping auto-fire")

@@ -3894,6 +3894,7 @@
                   "kind": "group",
                   "path": "Suggestions",
                   "children": [
+                    { "path": "WitlyAnsweredMessages.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyIdeasService.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRoomSuggestionsViewModel.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRoomTimelineWatcher.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4625,6 +4626,7 @@
             { "path": "WitlyRecoveryCodePersisterTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRecoveryCodeStoreTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyRoomSuggestionsViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyRoomTimelineWatcherTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlySavedRecoveryCodeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyScopedLogoutTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyServiceRoomTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

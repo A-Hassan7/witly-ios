@@ -652,6 +652,9 @@ final class WitlySignOutCleanupTests {
                                           installationSecrets: secrets, cryptoIdentities: identities, stagedPassphrases: staged,
                                           pendingIndicator: pending, recoveryCodes: codes, defaults: defaults)
         WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
+        for userID in [account.userID, otherAccount.userID] {
+            WitlyAnsweredMessages(userID: userID, defaults: defaults).answered(.distantFuture, in: "!a:b")
+        }
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -664,6 +667,7 @@ final class WitlySignOutCleanupTests {
         #expect(harness.persistence.load() == nil, sourceLocation: sourceLocation)
         #expect(!hasFiles, sourceLocation: sourceLocation)
         #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
+        #expect(WitlyAnsweredMessages(userID: account.userID, defaults: defaults).date(for: "!a:b") != .distantFuture, sourceLocation: sourceLocation)
         #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
         #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)
@@ -675,6 +679,7 @@ final class WitlySignOutCleanupTests {
     private func expectTheOtherAccountIsUntouched(sourceLocation: SourceLocation = #_sourceLocation) throws {
         #expect(try secrets.secret(forSupabaseUserID: otherUserID) == otherSecret, sourceLocation: sourceLocation)
         #expect(identities.hasLostIdentity(deviceID: otherDeviceID), sourceLocation: sourceLocation)
+        #expect(WitlyAnsweredMessages(userID: otherAccount.userID, defaults: defaults).date(for: "!a:b") == .distantFuture, sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: otherAccount) == .init(rawValue: code), sourceLocation: sourceLocation)

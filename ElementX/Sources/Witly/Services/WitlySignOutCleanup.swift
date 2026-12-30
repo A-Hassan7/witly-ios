@@ -77,6 +77,7 @@ final class WitlySignOutCleanup {
     func finish(_ departure: Departure) async -> Outcome {
         files.removeAll()
         WitlyAcceptedDeletion(userID: departure.account.userID, defaults: defaults).forget()
+        WitlyAnsweredMessages.forget(userID: departure.account.userID, defaults: defaults)
         
         let currentUserID = await session.userID
         let userID = witlyUserID ?? currentUserID
