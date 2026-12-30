@@ -3875,6 +3875,34 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
             return isOnlyDeviceLeftReturnValue
         }
     }
+    //MARK: - witlyUnsentMessageCount
+
+    private let witlyUnsentMessageCountCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyUnsentMessageCountUnderlyingCallsCount = 0
+    var witlyUnsentMessageCountCallsCount: Int {
+        get { witlyUnsentMessageCountCallsCountLock.withLock { witlyUnsentMessageCountUnderlyingCallsCount } }
+        set { witlyUnsentMessageCountCallsCountLock.withLock { witlyUnsentMessageCountUnderlyingCallsCount = newValue } }
+    }
+    var witlyUnsentMessageCountCalled: Bool {
+        return witlyUnsentMessageCountCallsCount > 0
+    }
+
+    private let witlyUnsentMessageCountReturnValueLock = NSLock()
+    private nonisolated(unsafe) var witlyUnsentMessageCountUnderlyingReturnValue: Int!
+    var witlyUnsentMessageCountReturnValue: Int! {
+        get { witlyUnsentMessageCountReturnValueLock.withLock { witlyUnsentMessageCountUnderlyingReturnValue } }
+        set { witlyUnsentMessageCountReturnValueLock.withLock { witlyUnsentMessageCountUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var witlyUnsentMessageCountClosure: (() async -> Int)?
+
+    @concurrent func witlyUnsentMessageCount() async -> Int {
+        witlyUnsentMessageCountCallsCountLock.withLock { witlyUnsentMessageCountUnderlyingCallsCount += 1 }
+        if let witlyUnsentMessageCountClosure = witlyUnsentMessageCountClosure {
+            return await witlyUnsentMessageCountClosure()
+        } else {
+            return witlyUnsentMessageCountReturnValue
+        }
+    }
     //MARK: - logout
 
     private let logoutCallsCountLock = NSLock()

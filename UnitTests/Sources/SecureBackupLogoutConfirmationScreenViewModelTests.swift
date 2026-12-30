@@ -70,6 +70,51 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         try await logout.fulfill()
     }
     
+    /// WITLY SEAM (unsent-messages): a message that was never sent exists only on this phone.
+    @Test(arguments: [SecureBackupLogoutConfirmationScreenViewMode.saveRecoveryKey, .noRecovery])
+    func unsentMessagesAreNamedBeforeTheDeviceGoes(mode: SecureBackupLogoutConfirmationScreenViewMode) async throws {
+        clientProxy.witlyUnsentMessageCountReturnValue = 2
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                                      mode: mode)
+        
+        let asked = deferFulfillment(viewModel.context.observe(\.alertInfo)) { $0?.id == .witlyUnsentMessages }
+        let notYet = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
+        viewModel.context.send(viewAction: .logout)
+        try await asked.fulfill()
+        try await notYet.fulfill()
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.message == UntranslatedL10n.screenWitlyLogoutUnsent(2))
+        #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
+        #expect(alert.secondaryButton?.title == L10n.actionCancel)
+        // With Cancel the page is as it was.
+        #expect(viewModel.context.viewState.mode == mode)
+        #expect(!secureBackupController.waitForKeyBackupUploadUploadStateSubjectCalled)
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        alert.primaryButton.action?()
+        try await logout.fulfill()
+    }
+    
+    /// WITLY SEAM (unsent-messages): the page stays open while the keys are backed up, and its button is there again.
+    @Test
+    func unsentMessagesAreNamedOnlyOnce() async throws {
+        clientProxy.witlyUnsentMessageCountReturnValue = 2
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        
+        let asked = deferFulfillment(context.observe(\.alertInfo)) { $0?.id == .witlyUnsentMessages }
+        context.send(viewAction: .logout)
+        try await asked.fulfill()
+        let failed = deferFulfillment(context.observe(\.alertInfo)) { $0?.id == .backupUploadFailed }
+        context.alertInfo?.primaryButton.action?()
+        try await failed.fulfill()
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.send(viewAction: .logout)
+        try await logout.fulfill()
+        #expect(clientProxy.witlyUnsentMessageCountCallsCount == 1)
+    }
+    
     @Test("Logging out with a recovery key shows the backup progress once it has stalled")
     func ongoingState() async throws {
         #expect(context.viewState.mode == .saveRecoveryKey)
@@ -164,6 +209,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                                       mode: .noRecovery)
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in .success(()) }
+        clientProxy.witlyUnsentMessageCountReturnValue = 2 // WITLY SEAM (unsent-messages): the recovery key screen has asked.
         
         let deferredLogout = deferFulfillment(viewModel.actions) { $0.isLogout }
         let deferredContinuation = deferFulfillment(viewModel.actions) { action in

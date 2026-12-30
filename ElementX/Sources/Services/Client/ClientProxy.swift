@@ -12,6 +12,7 @@ import ElementCall
 import Foundation
 import MatrixRustSDK
 import OrderedCollections
+import os
 
 // swiftlint:disable:next type_body_length
 class ClientProxy: ClientProxyProtocol {
@@ -415,6 +416,21 @@ class ClientProxy: ClientProxyProtocol {
             MXLog.error("Failed checking isLastDevice with error: \(error)")
             return .failure(.sdkError(error))
         }
+    }
+    
+    /// WITLY SEAM (unsent-messages): before the SDK returns the subscription, it reports everything that is in the queues as new.
+    func witlyUnsentMessageCount() async -> Int {
+        let unsent = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
+        do {
+            let subscription = try await client.subscribeToSendQueueUpdates(listener: SDKListener { roomID, update in
+                guard case .newLocalEvent(let transactionID) = update else { return }
+                unsent.withLock { _ = $0[roomID, default: []].insert(transactionID) }
+            })
+            subscription.cancel()
+        } catch {
+            MXLog.error("Failed looking for unsent messages with error: \(error)")
+        }
+        return unsent.withLock { $0 }.filter { hasJoinedRoom($0.key) }.values.map(\.count).reduce(0, +)
     }
     
     func hasDevicesToVerifyAgainst() async -> Result<Bool, ClientProxyError> {

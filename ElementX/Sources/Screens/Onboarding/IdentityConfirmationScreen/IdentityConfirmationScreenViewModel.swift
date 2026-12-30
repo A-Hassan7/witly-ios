@@ -196,7 +196,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             let logOut: () -> Void = { self?.actionsSubject.send(.logoutWithoutConfirmation) }
             let warning = await witlyLogoutCheck.warning(id: IdentityConfirmationScreenAlertType.logout, isAfterAlert: false, logOut: logOut)
             guard let self, !Task.isCancelled else { return }
-            state.bindings.alertInfo = warning ?? .witlyLogOut(id: .logout, logOut: logOut)
+            state.bindings.alertInfo = warning ?? .witlyLogOut(id: .logout, unsent: nil, logOut: logOut)
         }
     }
     

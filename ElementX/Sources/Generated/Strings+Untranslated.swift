@@ -998,6 +998,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyKnowsYourOwnPage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_your_own_page") }
   /// In your words
   internal static var screenWitlyKnowsYourWords: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_knows_your_words") }
+  /// Log out anyway
+  internal static var screenWitlyLogoutAnyway: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_anyway") }
   /// You'll need to sign in again to use Witly on this device. Your Witly account and connected apps remain active.
   internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_message") }
   /// Log out of Witly?
@@ -1006,6 +1008,10 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device
   internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_title") }
+  /// Plural format key: "%#@COUNT@"
+  internal static func screenWitlyLogoutUnsent(_ p1: Int) -> String {
+    return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unsent", p1)
+  }
   /// You can turn it on again. Witly then reads this chat afresh, except what you told it to forget.
   internal static var screenWitlyOffAgain: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_off_again") }
   /// Turn off and delete

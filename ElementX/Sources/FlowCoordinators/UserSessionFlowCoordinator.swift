@@ -597,41 +597,34 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
+        // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
+        let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
+        let logOut: () -> Void = { [weak self] in self?.actionsSubject.send(.logout) }
+        let settings = AlertInfoButton(title: L10n.commonSettings, role: .cancel) { [weak self] in
+            self?.handleAppRoute(.chatBackupSettings, animated: true)
+        }
+        
         // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
         let isBackupWorking = WitlyLogoutCheck.isBackupWorking(userSession.clientProxy)
         guard isLastDevice || secureBackupController.recoveryState.value != .enabled || !isBackupWorking else {
             // WITLY SEAM: customer logout wording instead of "Remove this device".
-            navigationRootCoordinator.alertInfo = .init(id: .init(),
-                                                        title: UntranslatedL10n.screenWitlyLogoutConfirmTitle,
-                                                        message: UntranslatedL10n.screenWitlyLogoutConfirmMessage,
-                                                        primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
-                                                            self?.actionsSubject.send(.logout)
-                                                        },
-                                                        secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), unsent: unsent, logOut: logOut)
             return
         }
         
         guard secureBackupController.recoveryState.value == .enabled else {
-            navigationRootCoordinator.alertInfo = .init(id: .init(),
-                                                        title: L10n.screenSignoutRecoveryDisabledTitle,
-                                                        message: L10n.screenSignoutRecoveryDisabledSubtitle,
-                                                        primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
-                                                            self?.actionsSubject.send(.logout)
-                                                        }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
-                                                            self?.handleAppRoute(.chatBackupSettings, animated: true)
-                                                        })
+            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
+                                                               title: L10n.screenSignoutRecoveryDisabledTitle,
+                                                               warning: L10n.screenSignoutRecoveryDisabledSubtitle,
+                                                               unsent: unsent, other: settings, logOut: logOut)
             return
         }
         
         guard isBackupWorking else { // WITLY SEAM (own-devices)
-            navigationRootCoordinator.alertInfo = .init(id: .init(),
-                                                        title: L10n.screenSignoutKeyBackupDisabledTitle,
-                                                        message: L10n.screenSignoutKeyBackupDisabledSubtitle,
-                                                        primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
-                                                            self?.actionsSubject.send(.logout)
-                                                        }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
-                                                            self?.handleAppRoute(.chatBackupSettings, animated: true)
-                                                        })
+            navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
+                                                               title: L10n.screenSignoutKeyBackupDisabledTitle,
+                                                               warning: L10n.screenSignoutKeyBackupDisabledSubtitle,
+                                                               unsent: unsent, other: settings, logOut: logOut)
             return
         }
         
