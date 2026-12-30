@@ -723,12 +723,12 @@ final class WitlyFirstDeviceRecoveryTests {
         var states = [SecureBackupRecoveryState]()
         let cancellable = controller.recoveryState.sink { states.append($0) }
         
-        let isDone = await controller.witlySetUpRecovery {
+        let isDone = await controller.witlySetUpRecovery(isFirstTry: true) {
             guard case .failure = await controller.generateRecoveryKey(withPassphrase: nil) else {
                 Issue.record("A second key was made")
                 return false
             }
-            return await !controller.witlySetUpRecovery { true }
+            return await !controller.witlySetUpRecovery(isFirstTry: true) { true }
         }
         #expect(isDone)
         #expect(server.enableCalls == 0)
@@ -739,6 +739,32 @@ final class WitlyFirstDeviceRecoveryTests {
             return
         }
         cancellable.cancel()
+    }
+    
+    @Test
+    func theCodeIsOnlyInDoubtOnceTheFirstTryIsOver() async {
+        let controller = SecureBackupController(encryption: server.encryption())
+        let clientProxy = ClientProxyMock(.init(userID: session.userId, deviceID: session.deviceId))
+        clientProxy.secureBackupController = controller
+        let check = WitlyRecoverySaveCheck(clientProxy: clientProxy, storage: stores.pending)
+        #expect(check.state == .settled)
+        
+        // The first try, which leaves its mark.
+        _ = await controller.witlySetUpRecovery(isFirstTry: true) {
+            #expect(check.state == .settingUp)
+            try? stores.pending.markStoragePending(for: session.userId, deviceID: session.deviceId)
+            #expect(check.state == .settingUp)
+            return false
+        }
+        #expect(check.state == .notConfirmed)
+        
+        // Later ones don't hide it, until one works.
+        _ = await controller.witlySetUpRecovery(isFirstTry: false) {
+            #expect(check.state == .notConfirmed)
+            stores.pending.clearStoragePending(for: session.userId, deviceID: session.deviceId)
+            return true
+        }
+        #expect(check.state == .settled)
     }
     
     @Test

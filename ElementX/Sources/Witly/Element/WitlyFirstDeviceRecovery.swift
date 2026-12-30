@@ -174,7 +174,8 @@ struct WitlyFirstDeviceRecovery {
         }
     }
     
-    private var isPending: Bool {
+    /// A try was made, and it is not certain that its code is saved.
+    var isPending: Bool {
         stores.pending.isStoragePending(for: account.userID, deviceID: deviceID)
     }
     
@@ -232,7 +233,8 @@ final class WitlyRecoverySetup {
                   isRepairUnfinished: { [weak clientProxy] in clientProxy?.witlyFirstDeviceRecovery?.missingIdentity.isUnfinished ?? false },
                   attempt: { [weak clientProxy, weak controller] in
                       guard let recovery = clientProxy?.witlyFirstDeviceRecovery, let controller else { return false }
-                      return await controller.witlySetUpRecovery { await recovery.goOn() }
+                      // An earlier try, also before a restart, leaves its mark.
+                      return await controller.witlySetUpRecovery(isFirstTry: !recovery.isPending) { await recovery.goOn() }
                   },
                   securityState: userSession.sessionSecurityStatePublisher,
                   reachability: clientProxy.homeserverReachabilityPublisher)

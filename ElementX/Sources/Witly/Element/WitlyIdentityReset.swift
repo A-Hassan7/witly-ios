@@ -51,7 +51,8 @@ extension WitlyMissingIdentity {
               let controller = clientProxy.secureBackupController as? SecureBackupController,
               await recovery.missingIdentity.isIdentityMissing() else { return .notMissing }
         var outcome = WitlyMissingIdentity.notMissing
-        _ = await controller.witlySetUpRecovery {
+        // It makes an identity and no code, so it changes nothing about what is said of the code.
+        _ = await controller.witlySetUpRecovery(isFirstTry: false) {
             outcome = await recovery.missingIdentity.run()
             return outcome == .replaced
         }
