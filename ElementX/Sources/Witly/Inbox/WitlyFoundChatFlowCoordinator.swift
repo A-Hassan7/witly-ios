@@ -12,17 +12,22 @@ final class WitlyFoundChatFlowCoordinator {
     private let flowParameters: CommonFlowParameters
     private let verifyUser: (_ userID: String) -> Void
     private let openInChats: (AppRoute) -> Void
+    private let closeInChats: (_ roomID: String) -> Void
+    private let onClosed: () -> Void
     
     private var roomID: String?
     private var room: RoomFlowCoordinator?
     private var roomActions: AnyCancellable?
     
     init(stack: NavigationStackCoordinator, flowParameters: CommonFlowParameters,
-         verifyUser: @escaping (_ userID: String) -> Void, openInChats: @escaping (AppRoute) -> Void) {
+         verifyUser: @escaping (_ userID: String) -> Void, openInChats: @escaping (AppRoute) -> Void,
+         closeInChats: @escaping (_ roomID: String) -> Void, onClosed: @escaping () -> Void) {
         self.stack = stack
         self.flowParameters = flowParameters
         self.verifyUser = verifyUser
         self.openInChats = openInChats
+        self.closeInChats = closeInChats
+        self.onClosed = onClosed
     }
     
     func isShowing(roomID: String) -> Bool {
@@ -32,7 +37,10 @@ final class WitlyFoundChatFlowCoordinator {
     func open(roomID: String) {
         // Two chats can be tapped before the first is there.
         guard room == nil else { return }
+        // Never the same chat twice: each has a message field of its own, and the last to close decides what is kept of it.
+        closeInChats(roomID)
         let room = RoomFlowCoordinator(roomID: roomID, isChildFlow: true, navigationStackCoordinator: stack, flowParameters: flowParameters)
+        room.witlyIsFoundChat = true
         self.room = room
         self.roomID = roomID
         roomActions = room.actions.sink { [weak self] action in
@@ -72,10 +80,27 @@ final class WitlyFoundChatFlowCoordinator {
         return true
     }
     
-    /// Closes the chat with everything over it.
+    /// Shows a message in the open chat, or puts a picture into its message field. Only for what was asked for inside the app. False
+    /// if it is for another chat.
+    func handleOwn(_ route: AppRoute, animated: Bool) -> Bool {
+        guard let room, let roomID else { return false }
+        switch route {
+        case .event(_, roomID, _):
+            break
+        case .share(let payload) where payload.roomID == roomID:
+            break
+        default:
+            return false
+        }
+        room.handleAppRoute(route, animated: animated)
+        return true
+    }
+    
+    /// Closes the chat with everything over it, also while it is still loading.
     func close(animated: Bool) {
         guard let room else { return }
         roomActions = nil
+        room.witlyIsCancelled = true
         stack.setSheetCoordinator(nil, animated: animated)
         stack.setFullScreenCoverCoordinator(nil, animated: animated)
         room.clearRoute(animated: animated)
@@ -90,6 +115,7 @@ final class WitlyFoundChatFlowCoordinator {
         roomID = nil
         roomActions = nil
         stack.popToRoot(animated: animated)
+        onClosed()
     }
     
     private func resolve(_ alias: String, in room: RoomFlowCoordinator, animated: Bool, route: @escaping (_ roomID: String, _ via: [String]) -> AppRoute) {

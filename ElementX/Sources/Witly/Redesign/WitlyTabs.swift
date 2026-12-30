@@ -61,9 +61,13 @@ final class WitlyTabs {
     }
     
     /// Lets the search open chats.
-    func startSearch(flowParameters: CommonFlowParameters, verifyUser: @escaping (_ userID: String) -> Void, openInChats: @escaping (AppRoute) -> Void) {
+    func startSearch(flowParameters: CommonFlowParameters, verifyUser: @escaping (_ userID: String) -> Void, openInChats: @escaping (AppRoute) -> Void,
+                     closeInChats: @escaping (_ roomID: String) -> Void) {
         guard let searchStack else { return }
-        foundChat = .init(stack: searchStack, flowParameters: flowParameters, verifyUser: verifyUser, openInChats: openInChats)
+        foundChat = .init(stack: searchStack, flowParameters: flowParameters, verifyUser: verifyUser, openInChats: openInChats,
+                          closeInChats: closeInChats) { [weak search = self.search] in
+            search?.chatClosed()
+        }
     }
     
     var hasSearch: Bool {
@@ -117,21 +121,26 @@ final class WitlyTabs {
     /// Makes room for something else that was asked for, such as a chat from a notification. What is open over the tab
     /// goes with the page that opened it, as it did when that page was a sheet itself.
     func closePresented() {
+        // Also behind another tab, as the same chat may be what was asked for.
+        closeFoundChat()
         switch navigationTabCoordinator.selectedTab {
         case .witlyAsk:
             ask.renew()
         case .witlyYou:
             closeSheetsOfYou()
             restartYou()
-        case .search:
-            // The search notices by itself when it is left, but not behind a chat.
-            let isChatOpen = Self.hasPushedPages(searchStack)
-            foundChat?.close(animated: false)
-            if isChatOpen {
-                search?.forget()
-            }
-        case .chats, .spaces, nil:
+        case .chats, .spaces, .search, nil:
             break
+        }
+    }
+    
+    /// Closes the chat that was opened from the search, and the search with it.
+    func closeFoundChat() {
+        // The search notices by itself when it is left, but not behind a chat.
+        let isChatOpen = Self.hasPushedPages(searchStack)
+        foundChat?.close(animated: false)
+        if isChatOpen {
+            search?.forget()
         }
     }
     
@@ -172,7 +181,7 @@ final class WitlyTabs {
     /// Goes back to where the user came from.
     private func leaveSearch() {
         // The field also closes when the tab is left in another way, and maybe behind a chat.
-        guard navigationTabCoordinator.selectedTab == .search, !Self.hasPushedPages(searchStack) else { return }
+        guard navigationTabCoordinator.selectedTab == .search, search?.isBehindChat != true else { return }
         let previous = navigationTabCoordinator.previousTab
         navigationTabCoordinator.selectedTab = previous == .search ? .chats : previous ?? .chats
     }

@@ -85,7 +85,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        userIndicatorController: flowParameters.userIndicatorController,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
-        self?.handleAppRoute(route, animated: true)
+        guard let self else { return }
+        // WITLY SEAM (tabs): what belongs to the chat that is open over the search stays there.
+        if navigationTabCoordinator.selectedTab == .search, witlyTabs?.foundChat?.handleOwn(route, animated: true) == true {
+            return
+        }
+        handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
         self?.settingsFlowCoordinator?.presentWitlyCredits() // WITLY SEAM (board)
@@ -540,7 +545,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             self?.actionsSubject.send(.verifyUser(userID: userID))
         } openInChats: { [weak self] route in
             self?.handleAppRoute(route, animated: true)
+        } closeInChats: { [weak self] roomID in
+            guard let self, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return }
+            chatsTabFlowCoordinator.clearRoute(animated: false)
         }
+        chatsTabFlowCoordinator.witlySelectedRoomPublisher
+            .sink { [weak witlyTabs] roomID in
+                if let roomID, witlyTabs?.foundChat?.isShowing(roomID: roomID) == true {
+                    witlyTabs?.closeFoundChat()
+                }
+            }
+            .store(in: &cancellables)
     }
     
     private func startSettingsFlow(detached: Bool, witlyTab: NavigationStackCoordinator? = nil) { // WITLY SEAM (tabs)

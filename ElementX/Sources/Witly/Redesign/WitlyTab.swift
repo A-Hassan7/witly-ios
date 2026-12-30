@@ -83,7 +83,10 @@ private struct WitlyGapBelowBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .safeAreaPadding(.top, horizontalSizeClass == .regular && isUpright ? 8 : 0)
-            .onGeometryChange(for: Bool.self) { $0.size.width < $0.size.height } action: { isUpright = $0 }
+            .onGeometryChange(for: Bool.self) { geometry in
+                // With what the keyboard takes, which would otherwise make an upright iPad look as if it lay on its side.
+                geometry.size.width < geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
+            } action: { isUpright = $0 }
     }
 }
 

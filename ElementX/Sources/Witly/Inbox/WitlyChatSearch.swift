@@ -26,14 +26,21 @@ final class WitlyChatSearch {
     var typed: String {
         get { query }
         set {
-            if !isChatOpen() {
+            if !(newValue.isEmpty && isBehindChat) {
                 query = newValue
             }
         }
     }
     
+    /// Also a moment longer, as the system may only close the field once the chat is gone.
+    var isBehindChat: Bool {
+        isChatOpen() || chatClosedAt.map { ContinuousClock.now - $0 < .milliseconds(700) } == true
+    }
+    
     /// Until the page is left. A chat that was opened from here only covers it.
     @ObservationIgnored private(set) var isShown = false
+    
+    @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
     
     private var found: [HomeScreenRoom] = []
     private var invitations: [HomeScreenRoom] = []
@@ -87,8 +94,14 @@ final class WitlyChatSearch {
         }
     }
     
+    /// The chat that was opened from here is gone.
+    func chatClosed() {
+        chatClosedAt = .now
+    }
+    
     func forget() {
         isShown = false
+        chatClosedAt = nil
         query = ""
         search()
         requestsCancellable = nil
@@ -136,8 +149,8 @@ final class WitlyChatSearch {
 final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     let search: WitlyChatSearch
     let onOpen: (_ roomID: String) -> Void
+    let onCancel: () -> Void
     private let mediaProvider: MediaProviderProtocol?
-    private let onCancel: () -> Void
     
     init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
          hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, isChatOpen: @escaping () -> Bool,

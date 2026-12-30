@@ -35,6 +35,8 @@ struct WitlyBarTests {
             #expect(tabs.map(\.details.title) == ["Chats", "Ask Witly", "You"] + (hasSearch ? ["Search chats"] : []))
             // The message field of Ask Witly is right above the bar.
             #expect(tabs.filter { $0.details.witly?.shrinksBar == false }.map(\.details.tag) == [.witlyAsk])
+            // The list of chats has a button right below the bar of an iPad.
+            #expect(tabs.filter { $0.details.witly?.hasGapBelowBar == true }.map(\.details.tag) == [.chats])
             #expect(tabs.map(\.details.isSearch) == [false, false, false] + (hasSearch ? [true] : []))
         }
     }
@@ -307,9 +309,9 @@ struct WitlyBarTests {
         #expect(app.tabs.selectedTab == .witlyYou)
     }
     
+    @available(iOS 26, *) // There is no such tab before.
     @Test
     func searchClosesWhatIsOpen() {
-        guard WitlyRedesign.barHasSearch else { return } // There is no such tab then.
         let app = App()
         app.tabs.selectedTab = .witlyYou
         app.you.setSheetCoordinator(BlankCoordinator())
@@ -492,24 +494,35 @@ struct WitlyBarTests {
         search.disappeared()
         search.typed = "" // As the system may do when the field goes.
         isChatOpen = false
+        search.chatClosed()
+        search.typed = "" // Or only now.
         
+        #expect(search.isBehindChat)
         #expect(search.isShown)
         #expect(search.typed == "Foundation")
         #expect(provider.setFilterReceivedFilter == .search(query: "Foundation"))
         #expect(!search.chats.isEmpty)
         
+        try await waitUntil { !search.isBehindChat }
+        search.typed = ""
+        #expect(search.query.isEmpty)
+        
+        search.typed = "Foundation"
         search.disappeared()
         #expect(search.typed.isEmpty)
         #expect(!search.isShown)
     }
     
+    @available(iOS 26, *) // There is no such tab before.
     @Test
     func backFromAFoundChatLeadsToTheSearch() async throws {
-        guard WitlyRedesign.barHasSearch else { return } // There is no such tab then.
         let app = App()
         app.tabs.selectedTab = .search
-        try app.openFoundChat("1")
-        try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
+        let search = try app.search()
+        search.appeared()
+        search.typed = "Room"
+        try await app.openFoundChat("1")
+        search.disappeared() // As the page does behind the chat.
         
         #expect(app.tabs.selectedTab == .search)
         #expect(app.chat == nil)
@@ -517,25 +530,28 @@ struct WitlyBarTests {
         #expect(!app.flow.isDisplayingRoomScreen(withRoomID: "2"))
         
         app.searchStack?.pop()
+        // The system may close the field only now.
+        search.typed = ""
+        try app.searchCoordinator().onCancel()
         #expect(app.tabs.selectedTab == .search)
+        #expect(search.typed == "Room")
+        #expect(search.isShown)
         #expect(!app.flow.isDisplayingRoomScreen(withRoomID: "1"))
         
         // The next one opens too.
-        try app.openFoundChat("2")
-        try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
+        try await app.openFoundChat("2")
         #expect(app.flow.isDisplayingRoomScreen(withRoomID: "2"))
     }
     
+    @available(iOS 26, *) // There is no such tab before.
     @Test(arguments: Way.allCases)
     func anotherChatOpensFromAFoundChat(way: Way) async throws {
-        guard WitlyRedesign.barHasSearch else { return } // There is no such tab then.
         let app = App()
         app.tabs.selectedTab = .search
         let search = try app.search()
         search.appeared()
         search.typed = "Room"
-        try app.openFoundChat("2")
-        try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
+        try await app.openFoundChat("2")
         
         app.flow.handleAppRoute(route(way), animated: false)
         
@@ -546,19 +562,119 @@ struct WitlyBarTests {
         #expect(app.flow.isDisplayingRoomScreen(withRoomID: "1"))
     }
     
+    /// A chat only goes onto the stack once it has loaded.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func aFoundChatThatIsStillLoadingDoesNotOpenLater() async throws {
+        let app = App()
+        let rooms = app.clientProxy.roomForIdentifierClosure
+        var hasLoaded = false
+        app.clientProxy.roomForIdentifierClosure = { id in
+            if id == "2" {
+                try? await Task.sleep(for: .milliseconds(300))
+                hasLoaded = true
+            }
+            return await rooms?(id)
+        }
+        app.tabs.selectedTab = .search
+        try app.searchCoordinator().onOpen("2")
+        
+        app.flow.handleAppRoute(route(.notification), animated: false)
+        
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator && hasLoaded }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+        #expect(app.tabs.selectedTab == .chats)
+        
+        // The search still opens chats.
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("3")
+        #expect(app.flow.isDisplayingRoomScreen(withRoomID: "3"))
+    }
+    
+    /// Each has a message field of its own, and the last to close would decide what is kept of it.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func theSameChatIsNeverOpenInChatsAndInTheSearch() async throws {
+        let app = App()
+        app.flow.handleAppRoute(.room(roomID: "1", via: []), animated: false)
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+        
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        #expect(app.chat == nil)
+        
+        // From the list in Chats, which an iPad's bar leads to with a chat open.
+        app.tabs.selectedTab = .chats
+        try app.openFromTheList("1")
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+        
+        // Another one is left alone.
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("2")
+        #expect(app.chat?.rootCoordinator is RoomScreenCoordinator)
+        
+        // Its notification, while Chats is shown.
+        app.tabs.selectedTab = .chats
+        app.flow.handleAppRoute(.event(eventID: "1", roomID: "2", via: []), animated: false)
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+    }
+    
+    @available(iOS 26, *) // There is no such tab before.
     @Test
     func aLinkInAFoundChatOpensOnTopOfIt() async throws {
-        guard WitlyRedesign.barHasSearch else { return } // There is no such tab then.
         let app = App()
         app.tabs.selectedTab = .search
-        try app.openFoundChat("1")
-        try await waitUntil { app.searchStack?.stackCoordinators.last is RoomScreenCoordinator }
+        try await app.openFoundChat("1")
         
         app.flow.handleAppRoute(.childRoom(roomID: "2", via: []), animated: false)
         
         try await waitUntil { app.searchStack?.stackCoordinators.count == 2 }
         #expect(app.tabs.selectedTab == .search)
         #expect(app.chat == nil)
+    }
+    
+    /// Such as from an answer of Ask Witly about this chat.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func aMessageOfAFoundChatOpensInIt() async throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        let chat = try #require(app.searchStack?.stackCoordinators.last)
+        app.searchStack?.push(BlankCoordinator())
+        
+        app.assistant.actions.send(.openMessage(roomID: "1", eventID: "1"))
+        
+        try await waitUntil { app.searchStack?.stackCoordinators.last === chat }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.searchStack?.stackCoordinators.count == 1)
+        #expect(app.tabs.selectedTab == .search)
+        #expect(app.chat == nil)
+        
+        // One of another chat opens in Chats.
+        app.assistant.actions.send(.openMessage(roomID: "2", eventID: "1"))
+        try await waitUntil { app.tabs.selectedTab == .chats }
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+    }
+    
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func leavingAGroupThatWasFoundLeadsToTheSearch() async throws {
+        let app = App()
+        let group = JoinedRoomProxyMock(.init(id: "1", name: "Group"))
+        let info = CurrentValueSubject<RoomInfoProxyProtocol, Never>(group.infoPublisher.value)
+        group.infoPublisher = info.asCurrentValuePublisher()
+        app.clientProxy.roomForIdentifierClosure = { _ in .joined(group) }
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        
+        info.send(JoinedRoomProxyMock(.init(id: "1", name: "Group", membership: .left)).infoPublisher.value)
+        
+        try await waitUntil { app.searchStack?.stackCoordinators.isEmpty == true }
+        #expect(app.tabs.selectedTab == .search)
+        #expect(!app.flow.isDisplayingRoomScreen(withRoomID: "1"))
     }
     
     /// The provider for searching has no invitations.
@@ -694,13 +810,29 @@ private final class App {
         tabs.tabCoordinators.compactMap { $0 as? NavigationStackCoordinator }.first { $0.rootCoordinator is WitlyChatSearchCoordinator }
     }
     
-    func search() throws -> WitlyChatSearch {
-        try #require(searchStack?.rootCoordinator as? WitlyChatSearchCoordinator).search
+    func searchCoordinator() throws -> WitlyChatSearchCoordinator {
+        try #require(searchStack?.rootCoordinator as? WitlyChatSearchCoordinator)
     }
     
-    /// As a tap in the search does.
-    func openFoundChat(_ roomID: String) throws {
-        try #require(searchStack?.rootCoordinator as? WitlyChatSearchCoordinator).onOpen(roomID)
+    func search() throws -> WitlyChatSearch {
+        try searchCoordinator().search
+    }
+    
+    /// As a tap in the list of Chats does.
+    func openFromTheList(_ roomID: String) throws {
+        let list = (tabs.tabCoordinators.first as? NavigationSplitCoordinator)?.sidebarCoordinator as? NavigationStackCoordinator
+        let home = try #require(list?.rootCoordinator as? HomeScreenCoordinator)
+        let viewModel = try #require(Mirror(reflecting: home).descendant("viewModel") as? HomeScreenViewModelProtocol)
+        viewModel.context.send(viewAction: .selectRoom(roomIdentifier: roomID))
+    }
+    
+    /// As a tap in the search does, until the chat is there.
+    func openFoundChat(_ roomID: String) async throws {
+        try searchCoordinator().onOpen(roomID)
+        for _ in 0..<500 where !(searchStack?.stackCoordinators.last is RoomScreenCoordinator) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(searchStack?.stackCoordinators.last is RoomScreenCoordinator)
     }
     
     /// The page that deletes the account, over everything else.
