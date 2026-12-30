@@ -31,7 +31,7 @@ nonisolated extension WitlyMadeUp {
         let cards = ideas.enumerated().map { index, text in
             "event: suggestion\ndata: {\"index\": \(index), \"id\": \"idea-\(index)\", \"format\": \"text\", \"text\": \"\(text)\"}\n\n"
         }
-        return ["POST /suggestions": #"{"stream_key": "made-up-ideas", "request_id": "ideas"}"#,
+        return ["POST /suggestions": #"{"task_id": "ideas", "stream_key": "made-up-ideas", "request_id": "ideas"}"#,
                 "GET /ai/stream/made-up-ideas": .init(cards.joined() + "event: done\ndata: {}\n\n")]
     }
     
