@@ -10,11 +10,14 @@ permissions: {}
 
 jobs:
   unit-tests:
-    name: Witly Dev unit tests ${{ matrix.copy }}
+    name: Witly Dev unit tests ${{ matrix.copy }} (iOS ${{ matrix.ios }})
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2, 3] # To see whether several really run at the same time.
+        include: # Three, to see whether several really run at the same time.
+          - { copy: 1, ios: "27.2" }
+          - { copy: 2, ios: "27.2" }
+          - { copy: 3, ios: "27.0" }
     # The standard runner, which is free for public repositories. Labels ending in -large or -xlarge are paid.
     runs-on: xcode-27
     timeout-minutes: 75
@@ -23,7 +26,8 @@ jobs:
 
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
-      DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=27.0,arch=arm64
+      DESTINATION: platform=iOS Simulator,name=iPhone 17,OS=${{ matrix.ios }},arch=arm64
+      IOS: ${{ matrix.ios }}
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -39,7 +43,8 @@ jobs:
             free_kb=$(df -k /System/Volumes/Data | awk 'NR==2 {print $4}')
             swap=$(sysctl -n vm.swapusage | awk '{print $6}')
             pressure=$(sysctl -n kern.memorystatus_vm_pressure_level)
-            echo "$(date +%H:%M:%S) $free_kb $swap $pressure"
+            load=$(sysctl -n vm.loadavg | awk '{print $2}')
+            echo "$(date +%H:%M:%S) $free_kb $swap $pressure $load $(ps -Aro %cpu=,comm= | head -3 | awk '{n=split($0,a,"/"); printf "%s:%s ", $1, a[n]}')"
             sleep 5
           done
           SAMPLE
@@ -103,69 +108,49 @@ jobs:
           key: trial-compilation-${{ github.sha }}
 
       - name: Start the simulator
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           # By its ID, because the runner has an iPhone 17 for each iOS version.
-          id=$(xcrun simctl list devices "iOS 27.0" available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
+          id=$(xcrun simctl list devices "iOS $IOS" available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
           echo "DESTINATION=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$id" -b
-          xcrun simctl list devices booted
-          tail -1 "$RUNNER_TEMP/samples.txt"
-
-      - name: Run the unit tests in slices
-        timeout-minutes: 45
-        run: |
-          # Each slice gets a new app process. The last one takes everything that isn't named in the others.
-          grep -rhoE '^(@MainActor )?(final )?(class|struct) \w+Tests\b' UnitTests/Sources | awk '{print $NF}' | sort -u > "$RUNNER_TEMP/suites.txt"
-          split -n l/5 "$RUNNER_TEMP/suites.txt" "$RUNNER_TEMP/slice-" || split -l 41 "$RUNNER_TEMP/suites.txt" "$RUNNER_TEMP/slice-"
-          failed=0
-          run_slice() {
-            name=$1; shift
-            log="$RUNNER_TEMP/tests-$name.log"; begin=$(date +%s); peak=0; stopped=""
-            nice -n 10 xcodebuild test-without-building -project ElementX.xcodeproj -scheme UnitTests -destination "$DESTINATION" \
-              -clonedSourcePackagesDirPath ~/SourcePackages -derivedDataPath ~/DerivedData \
-              -parallel-testing-enabled NO -enableCodeCoverage NO \
-              -resultBundlePath "$RUNNER_TEMP/$name.xcresult" "$@" > "$log" 2>&1 &
-            pid=$!
-            while kill -0 $pid 2>/dev/null; do
-              sleep 3
-              app=$(pgrep -f 'CoreSimulator.*ElementX.app/ElementX' | head -1)
-              mem=0
-              if [ -n "$app" ]; then
-                mem=$(top -l 1 -pid "$app" -stats mem 2>/dev/null | tail -1 | awk '/G/ {print int($1*1024); next} /M/ {print int($1); next} {print 0}')
-                [ "${mem:-0}" -gt $peak ] && peak=$mem
-              fi
-              quiet=$(( $(date +%s) - $(stat -f %m "$log") ))
-              [ "${mem:-0}" -gt 3000 ] && stopped="the app used $mem MB"
-              [ $quiet -gt 300 ] && stopped="no output for 5 minutes"
-              if [ -n "$stopped" ]; then
-                echo "::error::Slice $name stopped: $stopped"
-                tail -25 "$log" | cut -c1-300
-                top -l 1 -o mem -n 12 -stats pid,command,cpu,mem,state | tail -13
-                if [ -n "$app" ]; then sample "$app" 1 -mayDie 2>/dev/null | sed -n '1,90p' | cut -c1-220; kill -9 "$app" || true; fi
-                kill $pid || true; sleep 5; kill -9 $pid 2>/dev/null || true
-              fi
-            done
-            code=0; wait $pid || code=$?
-            [ $code -ne 0 ] && failed=1
-            echo "Slice $name: exit $code, $(( $(date +%s) - begin )) s, the app used at most $peak MB. ${stopped}" | tee -a "$RUNNER_TEMP/slices.txt"
-            grep -E '✘|error:' "$log" | cut -c1-300 | head -20 || true
-          }
-          skips=()
-          for file in "$RUNNER_TEMP"/slice-*; do
-            only=()
-            while read -r suite; do only+=("-only-testing:UnitTests/$suite"); skips+=("-skip-testing:UnitTests/$suite"); done < "$file"
-            run_slice "$(basename "$file")" "${only[@]}"
+          # A new simulator keeps the CPU busy for a while after it has started.
+          for _ in $(seq 60); do
+            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            [ "$load" -lt 6 ] && break
+            sleep 10
           done
-          run_slice rest "${skips[@]}"
-          exit $failed
+          tail -3 "$RUNNER_TEMP/samples.txt"
+
+      - name: Run the unit tests
+        timeout-minutes: 40
+        run: |
+          log="$RUNNER_TEMP/tests.log"
+          # From the built products, so that it doesn't resolve the packages again.
+          testrun=$(ls ~/DerivedData/Build/Products/*.xctestrun | head -1)
+          xcodebuild test-without-building -xctestrun "$testrun" -destination "$DESTINATION" \
+            -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" > "$log" 2>&1 &
+          pid=$!
+          while kill -0 $pid 2>/dev/null; do
+            sleep 10
+            quiet=$(( $(date +%s) - $(stat -f %m "$log") ))
+            if [ $quiet -gt 480 ]; then
+              echo "::error::No output from the tests for 8 minutes."
+              kill -9 $pid || true
+            fi
+          done
+          code=0; wait $pid || code=$?
+          echo "Exit $code; $(wc -l < "$log") lines."
+          grep -E '✘|error:' "$log" | cut -c1-300 | head -40 || true
+          tail -25 "$log" | cut -c1-300
+          exit $code
 
       - name: Summarise
         if: ${{ !cancelled() }}
         run: |
+          xcrun simctl shutdown all || true
           {
             echo '### Unit tests'
-            cat "$RUNNER_TEMP/slices.txt" 2>/dev/null || echo 'No test result.'
             for bundle in "$RUNNER_TEMP"/*.xcresult; do
               xcrun xcresulttool get test-results summary --path "$bundle" > "$RUNNER_TEMP/summary.json" 2>/dev/null || continue
               jq -r --arg name "$(basename "$bundle")" '"\($name): \(.result), \(.passedTests) passed, \(.failedTests) failed, \(.skippedTests) skipped of \(.totalTestCount)",
@@ -179,4 +164,4 @@ jobs:
             ls /Library/Logs/DiagnosticReports ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i jetsam || echo 'No out-of-memory (Jetsam) reports.'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          awk 'NR%12==1' "$RUNNER_TEMP/samples.txt"
+          awk 'NR%6==1' "$RUNNER_TEMP/samples.txt"
