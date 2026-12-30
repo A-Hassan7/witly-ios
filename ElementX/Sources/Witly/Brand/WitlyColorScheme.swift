@@ -63,7 +63,7 @@ extension WitlyColorScheme {
                   gradientStops: Array(repeating: accent.text, count: 4),
                   bubbleIncoming: WitlyTokens.input,
                   bubbleOutgoing: accent.bubble,
-                  roomBackground: .solid(WitlyTokens.Chat.wall),
+                  roomBackground: .wallpaper(WitlyTokens.Chat.wall),
                   redesign: accent)
     }
     

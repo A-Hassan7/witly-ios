@@ -47,6 +47,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// The app the chat is from, for its top bar.
+    @Published var platform = WitlyPlatformIdentity.unknown
+    
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     

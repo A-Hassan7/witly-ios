@@ -73,7 +73,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
             
             bubble
         }
-        .padding(EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8))
+        .padding(WitlyBubble.spacing ?? EdgeInsets(top: 1, leading: 8, bottom: 1, trailing: 8)) // WITLY SEAM (chat look)
         .highlightedTimelineItem(isFocussed)
         .overlay { selectionOverlay }
         .animation(.elementDefault.disabledDuringTests(), value: isMessageSelectionActive)
@@ -120,7 +120,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         messageBubbleWithReactions
                             .witlyNewestBubble(timelineItem, in: context) // WITLY SEAM (ideas)
                     }
-                    .padding(timelineItem.isOutgoing ? .leading : .trailing, 48) // Additional padding to differentiate alignment.
+                    .padding(timelineItem.isOutgoing ? .leading : .trailing, WitlyBubble.farSide ?? 48) // Additional padding to differentiate alignment.
                     
                     HStack(spacing: 0) {
                         if !timelineItem.isOutgoing {
@@ -308,7 +308,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
     }
     
     private var messageBubbleTopPadding: CGFloat {
-        guard timelineItem.isOutgoing || isDM else { return 0 }
+        guard timelineItem.isOutgoing || isDM, WitlyBubble.spacing == nil else { return 0 }
         return timelineGroupStyle == .single || timelineGroupStyle == .first ? 8 : 0
     }
     

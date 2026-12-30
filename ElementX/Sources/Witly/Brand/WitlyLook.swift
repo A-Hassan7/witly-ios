@@ -85,5 +85,5 @@ private struct WitlyLookModifier: ViewModifier {
 extension WitlyRedesign {
     /// The Look page in place of Appearance, and its four colours on every screen in place of Violet and Midnight. Off in every
     /// build. A debug build can be started with `WITLY_LOOK=1`.
-    static let showsLook = isOn("WITLY_LOOK")
+    nonisolated static let showsLook = isOn("WITLY_LOOK")
 }

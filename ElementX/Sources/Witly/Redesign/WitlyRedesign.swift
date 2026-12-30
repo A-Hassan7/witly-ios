@@ -11,7 +11,7 @@ enum WitlyRedesign {
     static let showsBar = isOn("WITLY_BAR")
     
     /// Whether a debug build was started with this variable set to `1`. Never in a release build.
-    static func isOn(_ variable: String) -> Bool {
+    nonisolated static func isOn(_ variable: String) -> Bool {
         #if DEBUG
         ProcessInfo.witlySetting(variable) == "1"
         #else

@@ -1,0 +1,150 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// The look of a message's bubble with one of the redesign's colours. Nil with today's themes, which keep Element's bubble.
+///
+/// The fill isn't here: Element takes it from `WitlyColorScheme`, as with today's themes.
+struct WitlyBubble: Equatable {
+    let accent: WitlyAccent
+    let isOutgoing: Bool
+    
+    init(accent: WitlyAccent, isOutgoing: Bool) {
+        self.accent = accent
+        self.isOutgoing = isOutgoing
+    }
+    
+    init?(isOutgoing: Bool) {
+        guard let accent = WitlyBrand.colorScheme.redesign else { return nil }
+        self.init(accent: accent, isOutgoing: isOutgoing)
+    }
+    
+    var text: Color {
+        isOutgoing ? accent.onBubble : WitlyTokens.ink
+    }
+    
+    /// Always underlined as well, as in the user's own bubble it has the colour of the text.
+    var link: Color {
+        isOutgoing ? accent.onBubble : accent.text
+    }
+    
+    var time: Color {
+        text.opacity(0.78)
+    }
+    
+    /// The small corner is at the bottom on the sender's side, whether or not another message of theirs follows.
+    var shape: UnevenRoundedRectangle {
+        let radius = WitlyTokens.Radius.bubble
+        let tail = WitlyTokens.Radius.bubbleTail
+        return UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: isOutgoing ? radius : tail,
+                                      bottomTrailingRadius: isOutgoing ? tail : radius, topTrailingRadius: radius)
+    }
+    
+    /// What Element leaves around a text is 8, and 4 more at its sides.
+    func insets(_ insets: EdgeInsets) -> EdgeInsets {
+        insets == EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8) ? EdgeInsets(top: 10, leading: 9, bottom: 10, trailing: 9) : insets
+    }
+    
+    /// Around a message in the list: 12 to the edge of the screen, together with the 8 that Element's bubble has itself, and
+    /// 5 to the next message. Nil with today's themes.
+    static var spacing: EdgeInsets? {
+        guard WitlyBrand.colorScheme.redesign != nil else { return nil }
+        let between = WitlyTokens.Space.betweenBubbles / 2
+        let side = WitlyTokens.Space.chatEdge - 8
+        return EdgeInsets(top: between, leading: side, bottom: between, trailing: side)
+    }
+    
+    /// What stays free on the other side. With it a bubble takes at most 81% on the phones that most people have.
+    static var farSide: CGFloat? {
+        WitlyBrand.colorScheme.redesign == nil ? nil : 72
+    }
+    
+    /// Of the date between two days. On the wallpaper it is quieter than the messages.
+    static var dateColor: Color? {
+        WitlyBrand.colorScheme.redesign == nil ? nil : WitlyTokens.muted
+    }
+}
+
+extension EnvironmentValues {
+    /// Of the bubble that a view is in.
+    @Entry var witlyBubble: WitlyBubble?
+}
+
+extension View {
+    /// Puts the content into the bubble and tells it which one it is in.
+    /// - Parameters:
+    ///   - bubble: Its look.
+    ///   - insets: As Element has them.
+    ///   - color: Nil for a picture, which has no bubble around it.
+    ///   - borderColor: Only for something that can't be shown.
+    func witlyBubble(_ bubble: WitlyBubble, insets: EdgeInsets, color: Color?, borderColor: Color?) -> some View {
+        environment(\.witlyBubble, bubble)
+            .padding(color == nil ? insets : bubble.insets(insets))
+            .frame(minHeight: color == nil ? nil : WitlyTokens.tapSize)
+            .background(color)
+            .clipShape(bubble.shape)
+            .overlay {
+                if let borderColor {
+                    bubble.shape.stroke(borderColor)
+                }
+            }
+    }
+}
+
+extension AttributedString {
+    /// The text in the bubble's own colour, and with its links underlined. A mention is a link as well, but has a look of its own.
+    func witlyStyled(for bubble: WitlyBubble?) -> AttributedString {
+        guard let bubble else { return self }
+        var styled = self
+        // A mention stands in the text as one sign for its attachment.
+        for (link, range) in runs[\.link] where link != nil && !self[range].characters.contains("\u{FFFC}") {
+            styled[range].uiKit.underlineStyle = .single
+        }
+        var container = AttributeContainer()
+        container.uiKit.foregroundColor = UIColor(bubble.text)
+        return styled.mergingAttributes(container, mergePolicy: .keepCurrent)
+    }
+}
+
+/// The time of a message, or that it wasn't sent, with a sign if there is something to know about it.
+struct WitlySendInfo: View {
+    let text: String
+    let icon: KeyPath<CompoundIcons, Image>?
+    let iconLabel: String?
+    /// Something is wrong, and not only worth knowing.
+    let isWarning: Bool
+    let isFailed: Bool
+    /// Nil on a picture, where it stands on a small plate of its own.
+    let bubble: WitlyBubble?
+    
+    private var color: Color {
+        guard let bubble else { return isFailed ? WitlyTokens.ink : WitlyTokens.muted }
+        return isFailed ? bubble.text : bubble.time
+    }
+    
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(text)
+            if let icon {
+                CompoundIcon(icon, size: .xSmall, relativeTo: .compound.bodyXS)
+                    .foregroundStyle(isWarning ? WitlyTokens.danger : color)
+                    .accessibilityLabel(iconLabel ?? "")
+                    // "Not sent" says it already.
+                    .accessibilityHidden(iconLabel == nil || isFailed)
+            }
+        }
+        .font(WitlyTokens.Fonts.smallest)
+        .foregroundStyle(color)
+    }
+}
+
+nonisolated extension EventBasedTimelineItemProtocol {
+    /// Takes the place of the time in the redesign, for the eye and for VoiceOver.
+    func witlyNotSent(showsLook: Bool = WitlyRedesign.showsLook) -> String? {
+        hasFailedToSend && showsLook ? UntranslatedL10n.screenWitlyChatNotSent : nil
+    }
+}

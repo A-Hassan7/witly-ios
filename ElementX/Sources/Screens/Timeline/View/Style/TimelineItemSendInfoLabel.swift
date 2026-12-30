@@ -64,6 +64,8 @@ private struct TimelineItemSendInfoModifier: ViewModifier {
 
 /// The label shown for a timeline item with info about it's timestamp and various other indicators.
 private struct TimelineItemSendInfoLabel: View {
+    @Environment(\.witlyBubble) private var witlyBubble
+    
     let sendInfo: TimelineItemSendInfo
     
     var statusIcon: KeyPath<CompoundIcons, Image>? {
@@ -107,18 +109,26 @@ private struct TimelineItemSendInfoLabel: View {
         }
     }
     
+    @ViewBuilder
     var content: some View {
-        HStack(spacing: 4) {
-            Text(sendInfo.localizedString)
-            
-            if let statusIcon {
-                CompoundIcon(statusIcon, size: .xSmall, relativeTo: .compound.bodyXS)
-                    .accessibilityLabel(statusIconAccessibilityLabel ?? "")
-                    .accessibilityHidden(statusIconAccessibilityLabel == nil)
+        // WITLY SEAM (chat look)
+        if let witlyBubble {
+            WitlySendInfo(text: sendInfo.localizedString, icon: statusIcon, iconLabel: statusIconAccessibilityLabel,
+                          isWarning: sendInfo.isWarning, isFailed: sendInfo.isFailed,
+                          bubble: sendInfo.isOnPicture ? nil : witlyBubble)
+        } else {
+            HStack(spacing: 4) {
+                Text(sendInfo.localizedString)
+                
+                if let statusIcon {
+                    CompoundIcon(statusIcon, size: .xSmall, relativeTo: .compound.bodyXS)
+                        .accessibilityLabel(statusIconAccessibilityLabel ?? "")
+                        .accessibilityHidden(statusIconAccessibilityLabel == nil)
+                }
             }
+            .font(.compound.bodyXS)
+            .foregroundStyle(sendInfo.foregroundStyle)
         }
-        .font(.compound.bodyXS)
-        .foregroundStyle(sendInfo.foregroundStyle)
     }
 }
 
@@ -213,6 +223,21 @@ private extension TimelineItemSendInfo {
                     .horizontal()
                 }
             }
+    }
+}
+
+// WITLY SEAM (chat look)
+private extension TimelineItemSendInfo {
+    var isFailed: Bool {
+        if case .sendingFailed = status { true } else { false }
+    }
+    
+    var isWarning: Bool {
+        if case .encryptionAuthenticity(let authenticity) = status { authenticity.color == .red } else { isFailed }
+    }
+    
+    var isOnPicture: Bool {
+        if case .overlay(capsuleStyle: true) = layoutType { true } else { false }
     }
 }
 

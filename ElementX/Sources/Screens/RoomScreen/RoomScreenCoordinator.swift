@@ -122,6 +122,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
+        witlySuggestionsViewModel.followPlatform(in: parameters.userSession.clientProxy.platformIndex)
         if WitlyRedesign.showsIdeaCard {
             witlySuggestionsViewModel.ideaCard = .init(composer: composerViewModel.context)
         }

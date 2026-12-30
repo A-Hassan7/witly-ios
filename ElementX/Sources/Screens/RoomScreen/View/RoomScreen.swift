@@ -345,6 +345,7 @@ struct RoomScreen: View {
                            roomAvatar: context.viewState.roomAvatar,
                            dmRecipientDetails: context.viewState.dmRecipientDetails,
                            roomHistorySharingState: context.viewState.roomHistorySharingState,
+                           witlyChat: witlySuggestionsViewModel.forChatTitle, // WITLY SEAM (chat look)
                            mediaProvider: context.mediaProvider) {
                 context.send(viewAction: .displayRoomDetails)
             }
@@ -363,7 +364,7 @@ struct RoomScreen: View {
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
         if !ProcessInfo.processInfo.isiOSAppOnMac || context.viewState.isNativeCallingEnabled {
-            if context.viewState.shouldShowCallButton {
+            if context.viewState.shouldShowCallButton, witlySuggestionsViewModel.forChatTitle == nil { // WITLY SEAM (chat look)
                 RoomCallControlsToolbar(viewState: context.viewState) { isVoiceCall in
                     context.send(viewAction: .displayCall(isVoiceCall: isVoiceCall))
                 }

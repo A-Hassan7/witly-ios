@@ -97,6 +97,7 @@ nonisolated extension EventBasedTimelineItemProtocol {
     /// contains the timestamp and an optional edited localised prefix
     /// example: (edited) 12:17 PM
     var localizedSendInfo: String {
+        if let notSent = witlyNotSent() { return notSent } // WITLY SEAM (chat look)
         var start = ""
         if properties.isEdited {
             start = "\(L10n.commonEditedSuffix) "

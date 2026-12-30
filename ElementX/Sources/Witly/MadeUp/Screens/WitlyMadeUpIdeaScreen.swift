@@ -5,7 +5,6 @@
 
 #if DEBUG
 import SwiftUI
-import WysiwygComposer
 
 /// Priya's chat with the idea card and the new message field, whatever the switch says. `WITLY_IDEA=<case>` says what they show.
 final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
@@ -64,60 +63,17 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
 }
 
 private struct WitlyMadeUpIdeaView: View {
-    @State private var chat: OpenChat
-    
-    init(shown: WitlyMadeUpIdeaScreen.Case) {
-        _chat = State(initialValue: OpenChat(shown: shown))
-    }
+    let shown: WitlyMadeUpIdeaScreen.Case
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
     
     var body: some View {
-        ElementNavigationStack {
-            RoomScreen(context: chat.room.context,
-                       timelineContext: chat.timeline.context,
-                       composerToolbar: ComposerToolbar(context: chat.composer.context),
-                       witlySuggestionsViewModel: chat.suggestions)
-        }
-        .task { await chat.start() }
+        chat.screen
+            .task { await chat.start(shown) }
     }
 }
 
-/// What `RoomScreenCoordinator` puts together, on made-up data.
-private final class OpenChat {
-    let room: RoomScreenViewModel
-    let timeline: TimelineViewModel
-    let composer = ComposerToolbarViewModel.mock()
-    let suggestions: WitlyRoomSuggestionsViewModel
-    private let shown: WitlyMadeUpIdeaScreen.Case
-    
-    init(shown: WitlyMadeUpIdeaScreen.Case) {
-        self.shown = shown
-        let chat = WitlyMadeUp.chats[0]
-        let roomProxy = chat.roomProxy
-        let clientProxy = WitlyMadeUp.clientProxy
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
-        let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: chat.timelineItems,
-                                                              paginationState: .init(backward: .endReached, forward: .endReached)))
-        room = RoomScreenViewModel.mock(roomProxyMock: roomProxy, userSession: userSession)
-        timeline = TimelineViewModel(roomProxy: roomProxy,
-                                     timelineController: timelineController,
-                                     userSession: userSession,
-                                     mediaPlayerProvider: MediaPlayerProviderMock(),
-                                     userIndicatorController: UserIndicatorControllerMock(),
-                                     appMediator: AppMediatorMock(.init()),
-                                     analyticsService: AnalyticsServiceMock(.init()),
-                                     emojiProvider: EmojiProvider(userSettings: .mock()),
-                                     linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
-                                     timelineControllerFactory: TimelineControllerFactoryMock(.init()))
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
-        suggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
-                                                    timelineController: timelineController,
-                                                    apiClient: AGChatAPIClient(session: WitlySession()),
-                                                    styleControlsStore: assistant.styleControls,
-                                                    assistant: assistant)
-        suggestions.ideaCard = .init(composer: composer.context, undoStay: .seconds(3600))
-    }
-    
-    func start() async {
+private extension WitlyMadeUpOpenChat {
+    func start(_ shown: WitlyMadeUpIdeaScreen.Case) async {
         let answered = WitlyMadeUp.chats[0].messages[4]
         switch shown {
         case .resting:

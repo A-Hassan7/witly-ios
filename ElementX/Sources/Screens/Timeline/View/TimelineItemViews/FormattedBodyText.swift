@@ -10,6 +10,8 @@ import Compound
 import SwiftUI
 
 struct FormattedBodyText: View {
+    @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
+    
     private let attributedString: AttributedString
     private let trailingReservedSize: CGSize
     private let boostFontSize: Bool
@@ -23,7 +25,7 @@ struct FormattedBodyText: View {
     }()
     
     private var attributedComponents: [AttributedStringBuilderComponent] {
-        var adjustedAttributedString = attributedString
+        var adjustedAttributedString = attributedString.witlyStyled(for: witlyBubble)
         
         // Required to allow the underlying TextView to use  body font when no font is specified in the AttributedString.
         adjustedAttributedString.mergeAttributes(defaultAttributesContainer, mergePolicy: .keepCurrent)
@@ -58,7 +60,7 @@ struct FormattedBodyText: View {
     
     var body: some View {
         layout
-            .tint(.compound.textLinkExternal)
+            .tint(witlyBubble?.link ?? .compound.textLinkExternal)
             .accessibilityElement(children: containsDetails ? .contain : .ignore)
             .accessibilityLabel(Text(attributedString))
     }

@@ -14,6 +14,8 @@ enum WitlyRoomBackground: Sendable, Equatable {
     /// Defers to Compound's own canvas-default background — the vanilla Element X look.
     case defaultCanvas
     case solid(Color)
+    /// The redesign's, with its small drawings.
+    case wallpaper(Color)
     /// `angleDegrees` follows standard compass convention: 0 = left-to-right, 90 = top-to-bottom.
     case gradient(colors: [Color], angleDegrees: Double)
     case pattern(WitlyBackgroundPattern, tint: Color)
@@ -36,6 +38,8 @@ struct WitlyRoomBackgroundView: View {
             Color.compound.bgCanvasDefault
         case .solid(let color):
             color
+        case .wallpaper(let color):
+            WitlyWallpaper(color: color)
         case .gradient(let colors, let angleDegrees):
             LinearGradient(colors: colors,
                            startPoint: Self.unitPoint(forAngle: angleDegrees),
