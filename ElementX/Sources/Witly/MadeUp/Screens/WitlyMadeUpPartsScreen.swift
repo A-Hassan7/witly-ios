@@ -45,6 +45,11 @@ private struct WitlyMadeUpPartsView: View {
                         }
                     }
                 }
+                VStack(spacing: 8) {
+                    WitlyMainButton(title: "Main button") { }
+                    WitlyMainButton(title: "Main button, inactive") { }.disabled(true)
+                    Button("Button that deletes") { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+                }
                 ForEach(WitlyMadeUp.moods) { mood in
                     Text("\(mood.emoji) \(mood.name): \(WitlyMadeUp.replies.first { $0.mood == mood }?.text ?? "")").font(.compound.bodySM)
                 }
