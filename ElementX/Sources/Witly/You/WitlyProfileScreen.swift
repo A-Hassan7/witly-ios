@@ -46,7 +46,7 @@ struct WitlyProfileScreen: View {
         .toolbar {
             if context.viewState.canSave {
                 ToolbarItem(placement: .navigation) {
-                    Button { context.send(viewAction: .cancel) } label: { CompoundIcon(\.chevronLeft) }
+                    Button { context.send(viewAction: .cancel) } label: { WitlyPageBackIcon() }
                         .accessibilityLabel(L10n.actionBack)
                 }
             }

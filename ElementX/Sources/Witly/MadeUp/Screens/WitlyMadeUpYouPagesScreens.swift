@@ -178,6 +178,19 @@ final class WitlyMadeUpTestingNoteScreen: WitlyMadeUpScreen {
     }
 }
 
+/// A page that Element's coordinators open, on top of another, so that it has its back button.
+private struct WitlyMadeUpPushed<Page: View>: View {
+    @ViewBuilder let page: () -> Page
+    @State private var isOpen = true
+    
+    var body: some View {
+        ElementNavigationStack {
+            WitlyTokens.paper.ignoresSafeArea()
+                .navigationDestination(isPresented: $isOpen) { page() }
+        }
+    }
+}
+
 /// The profile, on the view model of Element's page.
 final class WitlyMadeUpProfileScreen: WitlyMadeUpScreen {
     private static var kept: [Any] = []
@@ -193,7 +206,7 @@ final class WitlyMadeUpProfileScreen: WitlyMadeUpScreen {
                                                        mediaUploadingPreprocessor: .init(appSettings: parameters.appSettings),
                                                        userIndicatorController: parameters.userIndicatorController)
         Self.kept = [board, viewModel]
-        return AnyView(ElementNavigationStack { board.profilePage(viewModel.context) })
+        return AnyView(WitlyMadeUpPushed { board.profilePage(viewModel.context) })
     }
 }
 
@@ -217,7 +230,7 @@ class WitlyMadeUpReportScreen: WitlyMadeUpScreen {
                                                  screenshot: screenshot, isModallyPresented: false)
         viewModel.context.reportText = text
         Self.kept = viewModel
-        return AnyView(ElementNavigationStack { WitlyReportScreen(context: viewModel.context) })
+        return AnyView(WitlyMadeUpPushed { WitlyReportScreen(context: viewModel.context) })
     }
 }
 

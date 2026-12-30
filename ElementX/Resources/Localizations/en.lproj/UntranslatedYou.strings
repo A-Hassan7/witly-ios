@@ -252,7 +252,7 @@
 "screen_witly_settings_alerts_mute_hint" = "To mute a chat, open it, tap the name, then Notifications.";
 "screen_witly_settings_alerts_mentions" = "Mentions and replies";
 "screen_witly_settings_alerts_muted" = "Muted";
-"screen_witly_settings_alerts_different_title" = "Your rules don’t match";
+"screen_witly_settings_alerts_different_title" = "Your notifications don’t match";
 "screen_witly_settings_alerts_different_message" = "Continuing will reset all chats to all messages on every device.";
 "screen_witly_settings_alerts_tell_me" = "Tell me about";
 "screen_witly_settings_alerts_all_chats_foot" = "Applies on all your devices. Chats with their own rule keep it.";
