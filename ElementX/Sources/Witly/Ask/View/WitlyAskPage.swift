@@ -26,6 +26,8 @@ struct WitlyAskPage: View {
     }
     
     private static let noticesID = "notices"
+    /// Scrolled to the end, the buttons under an answer stand clear of the field.
+    private static let roomAtEnd: CGFloat = 24
     
     @Bindable var conversation: WitlyAskConversation
     let assistant: WitlyAssistant
@@ -38,6 +40,10 @@ struct WitlyAskPage: View {
     @State private var sheet: Sheet?
     @State private var isPastShown = false
     @State private var visibleHeight: CGFloat = 0
+    /// From when "No signal" comes until the user scrolls.
+    @State private var isKeepingNoticeInView = false
+    @State private var isEndHidden = false
+    @State private var scrollPhase = ScrollPhase.idle
     @FocusState private var isFocused: Bool
     @Environment(\.openURL) private var openURL
     
@@ -173,8 +179,7 @@ struct WitlyAskPage: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.top, 12)
-                // Scrolled to the end, the buttons under an answer stand clear of the field.
-                .padding(.bottom, 24)
+                .padding(.bottom, Self.roomAtEnd)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             .scrollBounceBehavior(.basedOnSize)
@@ -190,15 +195,33 @@ struct WitlyAskPage: View {
                 withAnimation { showLatest(proxy) }
             }
             .onChange(of: conversation.isOffline) { _, isOffline in
+                isKeepingNoticeInView = isOffline
                 // Not when it goes, as the user is typing then.
                 guard isOffline else { return }
-                withAnimation {
-                    showLatest(proxy)
-                } completion: {
-                    // The first time stops too early when the notice has no height yet, or the question is still scrolling in.
-                    showLatest(proxy)
-                }
+                withAnimation { showLatest(proxy) }
             }
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY > Self.roomAtEnd + 1
+            } action: { _, isHidden in
+                isEndHidden = isHidden
+                keepNoticeInView(proxy)
+            }
+            .onScrollPhaseChange { _, phase in
+                scrollPhase = phase
+                if phase == .tracking || phase == .interacting {
+                    isKeepingNoticeInView = false
+                }
+                keepNoticeInView(proxy)
+            }
+        }
+    }
+    
+    /// The first scroll to the notice can stop too early: when the notice has no height yet, or the question is still scrolling
+    /// in. So it goes on until the notice is really in view.
+    private func keepNoticeInView(_ proxy: ScrollViewProxy) {
+        Task {
+            guard isKeepingNoticeInView, isEndHidden, scrollPhase == .idle else { return }
+            withAnimation { showLatest(proxy) }
         }
     }
     
