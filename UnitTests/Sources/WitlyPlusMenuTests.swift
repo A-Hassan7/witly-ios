@@ -286,6 +286,20 @@ struct WitlyPlusMenuTests {
         #expect(page.height - header - button >= 80)
     }
     
+    /// An iPhone of 402 points, which keeps 20 free at the bottom, and a small one with a button.
+    @Test(arguments: [(CGSize(width: 750, height: 382), 20), (CGSize(width: 667, height: 375), 0)] as [(CGSize, CGFloat)])
+    func onItsSideTheLargestWordsAreWhole(page: CGSize, bottomInset: CGFloat) {
+        func height(of view: some View) -> CGFloat {
+            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, .accessibility5))
+            host.safeAreaRegions = []
+            return host.sizeThatFits(in: .init(width: page.width, height: 2000)).height
+        }
+        let header = height(of: WitlySheetHeader(title: UntranslatedL10n.screenWitlyChatPhotosTitle) { })
+        let words = height(of: WitlyPhotosOffWords(isOnItsSide: true))
+        let button = height(of: WitlyPhotosOffButton(isOnItsSide: true, bottomInset: bottomInset) { })
+        #expect(header + words + button <= page.height)
+    }
+    
     // MARK: - Reading a photo
     
     private let photo = WitlyRecentPhoto(id: "1", date: nil)

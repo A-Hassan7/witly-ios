@@ -157,7 +157,14 @@ struct WitlyPhotosOffPage: View {
     let onClose: () -> Void
     
     @Environment(\.openURL) private var openURL
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var height = WitlyPhotosOffHeight()
+    /// What iOS keeps free at the bottom, where the iPhone has no button.
+    @State private var bottomInset: CGFloat = 0
+    
+    private var isOnItsSide: Bool {
+        verticalSizeClass == .compact
+    }
     
     var body: some View {
         VStack(spacing: 0) {
@@ -176,6 +183,7 @@ struct WitlyPhotosOffPage: View {
                 .hidden()
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.page = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomInset = $0 }
         .presentationDetents(height.detents)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
@@ -194,22 +202,10 @@ struct WitlyPhotosOffPage: View {
     private var withoutMascot: some View {
         VStack(spacing: 0) {
             ScrollView {
-                VStack(spacing: 10) {
-                    Text(UntranslatedL10n.screenWitlyChatPhotosOffTitle)
-                        .font(WitlyTokens.Fonts.message)
-                        .foregroundStyle(WitlyTokens.ink)
-                        .accessibilityAddTraits(.isHeader)
-                    Text(UntranslatedL10n.screenWitlyChatPhotosOffMessage)
-                        .font(WitlyTokens.Fonts.preview)
-                        .foregroundStyle(WitlyTokens.muted)
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
+                WitlyPhotosOffWords(isOnItsSide: isOnItsSide)
             }
             .scrollBounceBehavior(.basedOnSize)
-            WitlyPhotosOffButton(action: openSettings)
+            WitlyPhotosOffButton(isOnItsSide: isOnItsSide, bottomInset: bottomInset, action: openSettings)
         }
     }
     
@@ -247,6 +243,29 @@ struct WitlyPhotosOffHeight {
     }
 }
 
+/// The words by themselves. On its side an iPhone just has room for them with the largest text if no space is kept around them.
+/// What is left over then stands between them and the button.
+struct WitlyPhotosOffWords: View {
+    let isOnItsSide: Bool
+    
+    var body: some View {
+        VStack(spacing: isOnItsSide ? 2 : 10) {
+            Text(UntranslatedL10n.screenWitlyChatPhotosOffTitle)
+                .font(WitlyTokens.Fonts.message)
+                .foregroundStyle(WitlyTokens.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(UntranslatedL10n.screenWitlyChatPhotosOffMessage)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.muted)
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.vertical, isOnItsSide ? 0 : 8)
+    }
+}
+
 /// Fixed at the bottom, and looks like the one in `WitlyQuietState`.
 struct WitlyPhotosOffButton: View {
     static var title: String {
@@ -255,6 +274,8 @@ struct WitlyPhotosOffButton: View {
             : UntranslatedL10n.screenWitlySettingsAlertsOpenIphone
     }
     
+    var isOnItsSide = false
+    var bottomInset: CGFloat = 0
     let action: () -> Void
     
     @Environment(\.witlyAccent) private var accent
@@ -273,6 +294,7 @@ struct WitlyPhotosOffButton: View {
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(.top, isOnItsSide ? 0 : 12)
+        .padding(.bottom, isOnItsSide ? max(0, 12 - bottomInset) : 12)
     }
 }
