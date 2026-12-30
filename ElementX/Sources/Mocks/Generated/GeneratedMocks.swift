@@ -3888,14 +3888,14 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
     }
 
     private let witlyUnsentMessageCountReturnValueLock = NSLock()
-    private nonisolated(unsafe) var witlyUnsentMessageCountUnderlyingReturnValue: Int!
-    var witlyUnsentMessageCountReturnValue: Int! {
+    private nonisolated(unsafe) var witlyUnsentMessageCountUnderlyingReturnValue: Int?
+    var witlyUnsentMessageCountReturnValue: Int? {
         get { witlyUnsentMessageCountReturnValueLock.withLock { witlyUnsentMessageCountUnderlyingReturnValue } }
         set { witlyUnsentMessageCountReturnValueLock.withLock { witlyUnsentMessageCountUnderlyingReturnValue = newValue } }
     }
-    nonisolated(unsafe) var witlyUnsentMessageCountClosure: (() async -> Int)?
+    nonisolated(unsafe) var witlyUnsentMessageCountClosure: (() async -> Int?)?
 
-    @concurrent func witlyUnsentMessageCount() async -> Int {
+    @concurrent func witlyUnsentMessageCount() async -> Int? {
         witlyUnsentMessageCountCallsCountLock.withLock { witlyUnsentMessageCountUnderlyingCallsCount += 1 }
         if let witlyUnsentMessageCountClosure = witlyUnsentMessageCountClosure {
             return await witlyUnsentMessageCountClosure()

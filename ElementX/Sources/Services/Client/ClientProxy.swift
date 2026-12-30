@@ -423,7 +423,7 @@ class ClientProxy: ClientProxyProtocol {
     
     /// WITLY SEAM (unsent-messages): before the SDK returns the subscription, it reports everything that is in the queues as new.
     /// It waits for a queue that is busy, for over a minute on a bad connection. The question before a log-out can't.
-    func witlyUnsentMessageCount() async -> Int {
+    func witlyUnsentMessageCount() async -> Int? {
         let unsent = OSAllocatedUnfairLock(initialState: [String: Set<String>]())
         let count = ExpiringTaskRunner { [client] in
             let subscription = try await client.subscribeToSendQueueUpdates(listener: SDKListener { roomID, update in
@@ -436,6 +436,7 @@ class ClientProxy: ClientProxyProtocol {
             try await count.run(timeout: witlyUnsentMessagesTimeout)
         } catch {
             MXLog.error("Failed looking for unsent messages with error: \(error)")
+            return nil
         }
         return unsent.withLock { $0 }.filter { hasJoinedRoom($0.key) }.values.map(\.count).reduce(0, +)
     }

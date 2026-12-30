@@ -71,9 +71,10 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (unsent-messages): a message that was never sent exists only on this phone.
-    @Test(arguments: [SecureBackupLogoutConfirmationScreenViewMode.saveRecoveryKey, .noRecovery])
-    func unsentMessagesAreNamedBeforeTheDeviceGoes(mode: SecureBackupLogoutConfirmationScreenViewMode) async throws {
-        clientProxy.witlyUnsentMessageCountReturnValue = 2
+    /// Without an answer of the SDK the question has no number.
+    @Test(arguments: [SecureBackupLogoutConfirmationScreenViewMode.saveRecoveryKey, .noRecovery], [2, nil] as [Int?])
+    func unsentMessagesAreNamedBeforeTheDeviceGoes(mode: SecureBackupLogoutConfirmationScreenViewMode, unsent: Int?) async throws {
+        clientProxy.witlyUnsentMessageCountReturnValue = unsent
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
         let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                                       mode: mode)
@@ -84,7 +85,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         try await asked.fulfill()
         try await notYet.fulfill()
         let alert = try #require(viewModel.context.alertInfo)
-        #expect(alert.message == UntranslatedL10n.screenWitlyLogoutUnsent(2))
+        #expect(alert.message == (unsent == nil ? UntranslatedL10n.screenWitlyLogoutMaybeUnsent : UntranslatedL10n.screenWitlyLogoutUnsent(2)))
         #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
         #expect(alert.secondaryButton?.title == L10n.actionCancel)
         // With Cancel the page is as it was.

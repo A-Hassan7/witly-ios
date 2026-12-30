@@ -1004,6 +1004,8 @@ internal nonisolated enum UntranslatedL10n {
   internal static var screenWitlyLogoutConfirmMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_message") }
   /// Log out of Witly?
   internal static var screenWitlyLogoutConfirmTitle: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_confirm_title") }
+  /// You may have unsent messages. If you log out now, they'll be lost.
+  internal static var screenWitlyLogoutMaybeUnsent: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_maybe_unsent") }
   /// We couldn't confirm the sign-out with Witly's servers.
   internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("Untranslated", "screen_witly_logout_unconfirmed_message") }
   /// Signed out on this device

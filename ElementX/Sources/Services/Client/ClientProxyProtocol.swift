@@ -261,7 +261,8 @@ protocol ClientProxyProtocol: AnyObject {
     func isOnlyDeviceLeft() async -> Result<Bool, ClientProxyError>
     
     /// How many messages wait in the send queues, or were refused. They exist only on this device. // WITLY SEAM (unsent-messages)
-    func witlyUnsentMessageCount() async -> Int
+    /// `nil` when that can't be found out.
+    func witlyUnsentMessageCount() async -> Int?
     
     /// Whether the homeserver confirmed it. // WITLY SEAM (sign-out)
     func logout() async -> Bool

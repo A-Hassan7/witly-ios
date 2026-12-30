@@ -42,9 +42,11 @@ final class WitlyLogoutCheck {
     }
     
     /// The sentence about messages that were never sent, for the question before a logout. `nil` when there are none.
+    /// It has no number when nobody knows whether there are any.
     static func unsentMessages(_ clientProxy: ClientProxyProtocol?) async -> String? {
-        guard let count = await clientProxy?.witlyUnsentMessageCount(), count > 0 else { return nil }
-        return UntranslatedL10n.screenWitlyLogoutUnsent(count)
+        guard let clientProxy else { return nil }
+        guard let count = await clientProxy.witlyUnsentMessageCount() else { return UntranslatedL10n.screenWitlyLogoutMaybeUnsent }
+        return count > 0 ? UntranslatedL10n.screenWitlyLogoutUnsent(count) : nil
     }
     
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.

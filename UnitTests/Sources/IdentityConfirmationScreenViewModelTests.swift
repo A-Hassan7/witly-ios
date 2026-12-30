@@ -36,9 +36,9 @@ struct IdentityConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (unsent-messages)
-    @Test
-    mutating func logoutNamesUnsentMessages() async throws {
-        setupViewModel(unsentMessages: 2)
+    @Test(arguments: [2, nil] as [Int?])
+    mutating func logoutNamesUnsentMessages(unsent: Int?) async throws {
+        setupViewModel(unsentMessages: unsent)
         
         let asked = deferFulfillment(context.observe(\.alertInfo)) { $0 != nil }
         let notYet = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { $0 == .logoutWithoutConfirmation }
@@ -46,7 +46,8 @@ struct IdentityConfirmationScreenViewModelTests {
         try await asked.fulfill()
         try await notYet.fulfill()
         let alert = try #require(context.alertInfo)
-        #expect(alert.message?.hasSuffix(UntranslatedL10n.screenWitlyLogoutUnsent(2)) == true)
+        let sentence = unsent == nil ? UntranslatedL10n.screenWitlyLogoutMaybeUnsent : UntranslatedL10n.screenWitlyLogoutUnsent(2)
+        #expect(alert.message?.hasSuffix(sentence) == true)
         #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
         #expect(alert.secondaryButton?.title == L10n.actionCancel)
         
@@ -165,7 +166,7 @@ struct IdentityConfirmationScreenViewModelTests {
     
     // MARK: - Private
     
-    mutating func setupViewModel(verificationState: SessionVerificationState = .unverified, hasDevicesToVerifyAgainst: Bool = true, unsentMessages: Int = 0,
+    mutating func setupViewModel(verificationState: SessionVerificationState = .unverified, hasDevicesToVerifyAgainst: Bool = true, unsentMessages: Int? = 0,
                                  witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) {
         let initialState = SessionSecurityState(verificationState: verificationState, recoveryState: .unknown)
         securityStateSubject = CurrentValueSubject<SessionSecurityState, Never>(initialState)

@@ -311,7 +311,7 @@ struct WitlyOwnDevicesTests {
         #expect(subscription.cancelCalled)
         
         client.subscribeToSendQueueUpdatesListenerClosure = { _ in throw ClientProxyMockError.generic }
-        #expect(await proxy.witlyUnsentMessageCount() == 0)
+        #expect(await proxy.witlyUnsentMessageCount() == nil)
     }
     
     /// The SDK waits for a queue that is busy, and reports nothing until it has looked at all of them.
@@ -326,7 +326,7 @@ struct WitlyOwnDevicesTests {
             return TaskHandleSDKMock()
         }
         let start = ContinuousClock.now
-        #expect(await proxy.witlyUnsentMessageCount() == 0)
+        #expect(await proxy.witlyUnsentMessageCount() == nil)
         #expect(ContinuousClock.now - start < .seconds(5))
     }
     
@@ -338,6 +338,10 @@ struct WitlyOwnDevicesTests {
         #expect(await WitlyLogoutCheck.unsentMessages(client) == "1 unsent message. If you log out now, it'll be lost.")
         client.witlyUnsentMessageCountReturnValue = 2
         #expect(await WitlyLogoutCheck.unsentMessages(client) == "2 unsent messages. If you log out now, they'll be lost.")
+        client.witlyUnsentMessageCountReturnValue = nil
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == "You may have unsent messages. If you log out now, they'll be lost.")
+        // Before the session is there, nothing is asked.
+        #expect(await WitlyLogoutCheck.unsentMessages(nil) == nil)
     }
     
     @Test
@@ -349,7 +353,7 @@ struct WitlyOwnDevicesTests {
             (.init(keyBackupState: .unknown), L10n.screenSignoutKeyBackupDisabledSubtitle)
         ]
         for (backup, warning) in cases {
-            for unsent in [0, 2] {
+            for unsent in [0, 2, nil] as [Int?] {
                 let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup, unsent: unsent)
                 await flow.coordinator.runLogoutFlow()
                 let alert = try #require(flow.root.alertInfo)
@@ -359,7 +363,7 @@ struct WitlyOwnDevicesTests {
                     #expect(alert.message == warning ?? UntranslatedL10n.screenWitlyLogoutConfirmMessage)
                     #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyAccountLogoutTitle)
                 } else {
-                    let sentence = UntranslatedL10n.screenWitlyLogoutUnsent(2)
+                    let sentence = Self.sentence(unsent)
                     #expect(alert.message == (warning.map { "\($0)\n\n\(sentence)" } ?? sentence))
                     #expect(alert.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
                 }
@@ -387,11 +391,12 @@ struct WitlyOwnDevicesTests {
         #expect(flow.showsRecoveryKeyWarning)
     }
     
-    @Test
-    func forgotPINNamesUnsentMessages() async {
-        let sentence = UntranslatedL10n.screenWitlyLogoutUnsent(2)
+    /// Without an answer of the SDK, too.
+    @Test(arguments: [2, nil] as [Int?])
+    func forgotPINNamesUnsentMessages(unsent: Int?) async {
+        let sentence = Self.sentence(unsent)
         let client = ClientProxyMock(.init(userID: Self.session.userId))
-        client.witlyUnsentMessageCountReturnValue = 2
+        client.witlyUnsentMessageCountReturnValue = unsent
         let check = WitlyLogoutCheck(clientProxy: client)
         
         // Nothing else would be lost.
@@ -409,11 +414,11 @@ struct WitlyOwnDevicesTests {
         #expect(warning?.primaryButton.title == UntranslatedL10n.screenWitlyLogoutAnyway)
     }
     
-    @Test
-    func forgotPINOnBothPagesOnlyLogsOutAfterTheQuestion() async throws {
+    @Test(arguments: [2, nil] as [Int?])
+    func forgotPINOnBothPagesOnlyLogsOutAfterTheQuestion(unsent: Int?) async throws {
         let client = ClientProxyMock(.init(userID: Self.session.userId))
         client.secureBackupController = SecureBackupControllerMock(.init())
-        client.witlyUnsentMessageCountReturnValue = 2
+        client.witlyUnsentMessageCountReturnValue = unsent
         let appLockService = AppLockServiceMock.mock()
         appLockService.witlyLogoutCheck.clientProxy = client
         
@@ -424,7 +429,7 @@ struct WitlyOwnDevicesTests {
         lockScreen.context.alertInfo?.primaryButton.action?()
         try await asked.fulfill()
         try await tooEarly.fulfill()
-        #expect(lockScreen.context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutUnsent(2))
+        #expect(lockScreen.context.alertInfo?.message == Self.sentence(unsent))
         let loggedOut = deferFulfillment(lockScreen.actions) { $0 == .forceLogout }
         lockScreen.context.alertInfo?.primaryButton.action?()
         try await loggedOut.fulfill()
@@ -436,13 +441,17 @@ struct WitlyOwnDevicesTests {
         settings.context.alertInfo?.primaryButton.action?()
         try await askedToo.fulfill()
         try await tooEarlyToo.fulfill()
-        #expect(settings.context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutUnsent(2))
+        #expect(settings.context.alertInfo?.message == Self.sentence(unsent))
         let loggedOutToo = deferFulfillment(settings.actions) { $0 == .forceLogout }
         settings.context.alertInfo?.primaryButton.action?()
         try await loggedOutToo.fulfill()
     }
     
     // MARK: - Private
+    
+    private static func sentence(_ unsent: Int?) -> String {
+        unsent.map { UntranslatedL10n.screenWitlyLogoutUnsent($0) } ?? UntranslatedL10n.screenWitlyLogoutMaybeUnsent
+    }
     
     private nonisolated static func response(to request: URLRequest, status: Int = 200) throws -> URLResponse {
         let url = try #require(request.url)
@@ -475,7 +484,7 @@ struct WitlyOwnDevicesTests {
             return tabs?.sheetCoordinator as? NavigationStackCoordinator
         }
         
-        init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice, unsent: Int = 0) {
+        init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice, unsent: Int? = 0) {
             let clientProxy = ClientProxyMock(.init(userID: session.userId, deviceID: deviceID))
             clientProxy.secureBackupController = SecureBackupControllerMock(backup)
             clientProxy.witlyUnsentMessageCountReturnValue = unsent
