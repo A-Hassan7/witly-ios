@@ -608,6 +608,27 @@ struct WitlyBarTests {
         #expect(!search.isShown)
     }
     
+    @Test("SwiftUI can say that the page is gone while it is in front")
+    func theSearchStaysWhileItsTabIsShown() async throws {
+        var isSelected = true
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { isSelected })
+        search.appeared()
+        try await waitUntil { !search.chats.isEmpty }
+        search.typed = "Foundation"
+        
+        search.disappeared()
+        #expect(search.isShown)
+        #expect(search.typed == "Foundation")
+        #expect(!search.chats.isEmpty)
+        #expect(!search.wasCovered)
+        
+        isSelected = false
+        search.disappeared()
+        #expect(!search.isShown)
+        #expect(search.typed.isEmpty)
+        #expect(search.chats.isEmpty)
+    }
+    
     @Test
     func afterAChatOnlyTheFirstCursorIsGivenUp() async throws {
         var isChatOpen = false
@@ -858,6 +879,32 @@ struct WitlyBarTests {
         // It opens as always the next time.
         app.tabs.selectedTab = .search
         try await waitUntil { search.isShown }
+    }
+    
+    /// SwiftUI doesn't call `onAppear` again when the page wasn't taken away yet.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test("A search that is opened again at once has its chats", arguments: [0, 20, 50])
+    func searchOpenedAgainAtOnce(milliseconds: Int) async throws {
+        let app = App()
+        let window = try app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        try await app.openFoundChat("1")
+        
+        app.flow.clearRoute(animated: true)
+        #expect(!search.isShown)
+        if milliseconds > 0 {
+            try await Task.sleep(for: .milliseconds(milliseconds))
+        }
+        app.tabs.selectedTab = .search
+        
+        try await waitUntil { search.isShown }
+        // What is still to come from the first time doesn't end it.
+        try await Task.sleep(for: .seconds(1))
+        #expect(search.isShown)
+        #expect(app.tabs.selectedTab == .search)
     }
     
     /// Such as on an iPad, where the bar stays on every page.
