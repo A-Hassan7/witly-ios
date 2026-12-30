@@ -376,7 +376,8 @@ final class WitlyMadeUpCreationLongNamePageScreen: WitlyMadeUpCreationsScreen {
                               onClose: { }, onCreations: { }, onOpenTool: { _ in })
         }
         .task { await assistant.refresh() }
-        .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil))
+        // The button with the name is in the middle.
+        .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : WitlyRedesign.isOn("WITLY_MIDDLE") ? .center : nil))
     }
 }
 
