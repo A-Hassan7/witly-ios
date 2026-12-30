@@ -18,6 +18,8 @@ struct MessageComposerTextField: View {
     let maxHeight: CGFloat
     let keyHandler: GenericKeyHandler
     let pasteHandler: PasteHandler
+    // WITLY SEAM (message field): it has the hint itself, which needs more room at large text sizes.
+    @Environment(\.witlyMessageField) private var witlyMessageField
     
     var body: some View {
         UITextViewWrapper(text: $text,
@@ -33,7 +35,7 @@ struct MessageComposerTextField: View {
     
     @ViewBuilder
     private var placeholderView: some View {
-        if text.string.isEmpty {
+        if text.string.isEmpty, witlyMessageField == nil {
             Text(placeholder)
                 .font(Font(UIFont.preferredFont(forTextStyle: .body)))
                 .foregroundColor(.compound.textSecondary)

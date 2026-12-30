@@ -1,0 +1,537 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import os
+import SwiftUI
+import Testing
+
+struct WitlyIdeaCardTests {
+    private let composer: ComposerToolbarViewModel
+    private let card: WitlyIdeaCard
+    private let reply = ComposerMode.reply(eventID: "$1", replyDetails: .loading(eventID: "$1"), isThread: false)
+    private let edit = ComposerMode.edit(originalEventOrTransactionID: .eventID("$2"), type: .default)
+    
+    init() {
+        composer = .mock()
+        card = .init(composer: composer.context, undoStay: .seconds(3600))
+    }
+    
+    // MARK: - When it shows
+    
+    @Test("An idea for a message that just came in shows by itself")
+    func automaticIdea() {
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!card.isOpen)
+        card.ideaArrived()
+        #expect(card.isOpen)
+        #expect(!card.isWaiting)
+    }
+    
+    @Test("An idea for a message from before the chat was opened waits until the mascot is tapped")
+    func automaticIdeaAfterOpening() {
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+        #expect(card.movesForIdea)
+        
+        card.open()
+        #expect(card.isOpen)
+        #expect(!card.isWaiting)
+        
+        card.putAway()
+        #expect(!card.isWaiting)
+    }
+    
+    @Test("An idea nobody asked for waits beside a draft, without a wink")
+    func automaticIdeaWithDraft() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+        #expect(!card.movesForIdea)
+        
+        composer.context.plainComposerText = .init(string: "My own words, longer")
+        #expect(card.isWaiting)
+        #expect(!card.isOpen)
+    }
+    
+    @Test("An idea the user asked for shows over a draft")
+    func requestedIdeaWithDraft() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        #expect(card.isOpen)
+    }
+    
+    @Test("Typing while Witly thinks keeps the idea away")
+    func typingDuringRound() {
+        card.roundStarted(isAsked: true, isForNews: true)
+        composer.context.plainComposerText = .init(string: "Never mind")
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+    }
+    
+    @Test("Typing puts the card away")
+    func typing() {
+        card.open()
+        composer.context.plainComposerText = .init(string: "M")
+        #expect(!card.isOpen)
+    }
+    
+    @Test("Typing with formatting puts the card away")
+    func typingWithFormatting() {
+        composer.context.composerFormattingEnabled = true
+        card.open()
+        composer.context.viewState.wysiwygViewModel.setHtmlContent("M")
+        #expect(!card.isOpen)
+    }
+    
+    @Test("Sending puts the card away")
+    func sending() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.open()
+        composer.process(timelineAction: .clear)
+        #expect(!card.isOpen)
+    }
+    
+    @Test("Recording puts the card away, and none comes up during it or right after")
+    func recording() {
+        card.open()
+        composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        #expect(!card.isOpen)
+        #expect(!card.isFieldFree)
+        
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        
+        composer.process(timelineAction: .setMode(mode: .default))
+        #expect(card.isFieldFree)
+        #expect(!card.isOpen)
+    }
+    
+    @Test("The card shows while replying")
+    func ideaDuringReply() {
+        composer.process(timelineAction: .setMode(mode: reply))
+        #expect(card.isFieldFree)
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        #expect(card.isOpen)
+    }
+    
+    @Test("An idea waits while the user reads further up, also once they are back down")
+    func ideaWhileScrolledUp() {
+        card.isChatAtBottom = false
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.ideaArrived()
+        #expect(card.isWaiting)
+        
+        card.isChatAtBottom = true
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+    }
+    
+    @Test("An idea the user hasn't seen goes once they have answered, also one that comes after that")
+    func answerBeforeSeeingTheIdea() {
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.ideaArrived()
+        #expect(card.isWaiting)
+        card.userAnswered()
+        #expect(!card.isWaiting)
+        
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.userAnswered()
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(!card.isWaiting)
+    }
+    
+    @Test("The card goes once the user has sent something else, such as a photo")
+    func answerWithoutText() {
+        card.open()
+        card.userAnswered()
+        #expect(!card.isOpen)
+        #expect(!card.isDone)
+    }
+    
+    @Test("An idea that was used is over once the message is sent, until the next round")
+    func answerWithTheIdea() {
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        card.use("An idea")
+        #expect(!card.isDone)
+        card.userAnswered()
+        #expect(card.isDone)
+        
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!card.isDone)
+    }
+    
+    @Test("An idea that was taken back with Undo can still be used after an answer")
+    func answerAfterUndo() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        card.undo()
+        card.userAnswered()
+        #expect(!card.isDone)
+    }
+    
+    @Test("An idea waits while the message field isn't there")
+    func ideaWithoutField() {
+        card.isFieldShown = false
+        #expect(!card.canTakeIdea)
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+    }
+    
+    @Test("There is no card while nothing can be sent")
+    func ideaWhileSendingIsBlocked() async throws {
+        let composer = ComposerToolbarViewModel.mock(canSend: false)
+        let card = WitlyIdeaCard(composer: composer.context)
+        try await waitUntil { !composer.state.canSend }
+        #expect(!card.canTakeIdea)
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+    }
+    
+    @Test("A new round takes the place of an idea that waits")
+    func newRoundWhileWaiting() {
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.ideaArrived()
+        #expect(card.isWaiting)
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!card.isWaiting)
+    }
+    
+    @Test("Only a swipe down puts the card away", arguments: [(CGSize(width: 0, height: 60), true),
+                                                              (CGSize(width: 30, height: 60), true),
+                                                              (CGSize(width: 0, height: 15), false),
+                                                              (CGSize(width: 0, height: -60), false),
+                                                              (CGSize(width: 80, height: 60), false),
+                                                              (CGSize(width: -80, height: 20), false)])
+    func swipeDirection(translation: CGSize, isSwipeDown: Bool) {
+        #expect(WitlyIdeaCard.isSwipeDown(translation, predicted: translation) == isSwipeDown)
+    }
+    
+    @Test("A quick flick down counts as a swipe")
+    func quickFlick() {
+        #expect(WitlyIdeaCard.isSwipeDown(.init(width: 2, height: 20), predicted: .init(width: 10, height: 200)))
+    }
+    
+    // MARK: - Without an idea
+    
+    @Test("Only somebody who asked is told that there is nothing")
+    func roundWithoutIdea() {
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.roundEnded(with: .nothing)
+        #expect(card.note == nil)
+        
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.roundEnded(with: .nothing)
+        #expect(card.note == .nothing)
+    }
+    
+    @Test("The note goes when the user types")
+    func typingBelowNote() {
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.roundEnded(with: .failed)
+        composer.context.plainComposerText = .init(string: "M")
+        #expect(card.note == nil)
+    }
+    
+    // MARK: - Using it
+    
+    @Test("An idea goes into the field, and nothing is sent")
+    func useIdea() {
+        var sent = 0
+        let cancellable = composer.actions.sink { action in
+            if case .sendMessage = action {
+                sent += 1
+            }
+        }
+        card.open()
+        card.use("An idea")
+        
+        #expect(text == "An idea")
+        #expect(composer.context.composerFocused)
+        #expect(!card.isOpen)
+        #expect(!card.hasReplacedDraft)
+        #expect(sent == 0)
+        cancellable.cancel()
+    }
+    
+    @Test("Undo brings a draft back with its mention")
+    func undoWithMention() {
+        let draft = NSMutableAttributedString(string: "Ask @bob")
+        draft.addAttributes([.MatrixUserID: "@bob:example.com", .link: "https://matrix.to/#/@bob:example.com"], range: .init(location: 4, length: 4))
+        composer.context.plainComposerText = draft
+        
+        card.use("An idea")
+        #expect(text == "An idea")
+        #expect(card.hasReplacedDraft)
+        
+        card.undo()
+        #expect(composer.context.plainComposerText == draft)
+        #expect(!card.hasReplacedDraft)
+        
+        var mentions: Set<String>?
+        let cancellable = composer.actions.sink { action in
+            if case .sendMessage(_, _, _, let intentionalMentions) = action {
+                mentions = intentionalMentions.userIDs
+            }
+        }
+        composer.process(viewAction: .sendMessage)
+        #expect(mentions == ["@bob:example.com"])
+        cancellable.cancel()
+    }
+    
+    @Test("Undo brings a formatted draft back, and an idea's own signs aren't formatting")
+    func undoWithFormatting() {
+        composer.context.composerFormattingEnabled = true
+        let editor = composer.context.viewState.wysiwygViewModel
+        editor.setHtmlContent("My <strong>own</strong> words")
+        let draft = editor.content.html
+        
+        card.use("1 < 2 & <b>that</b>")
+        #expect(editor.attributedContent.text.string == "1 < 2 & <b>that</b>")
+        #expect(card.hasReplacedDraft)
+        
+        card.undo()
+        #expect(editor.content.html == draft)
+    }
+    
+    @Test("Trying another idea keeps the user's own words")
+    func secondIdea() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("First")
+        card.use("Second")
+        #expect(text == "Second")
+        
+        card.undo()
+        #expect(text == "My own words")
+    }
+    
+    @Test("Undo stays until the idea is changed")
+    func editIdea() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        #expect(card.hasReplacedDraft)
+        
+        composer.context.plainComposerText = .init(string: "An idea!")
+        #expect(!card.hasReplacedDraft)
+        card.undo()
+        #expect(text == "An idea!")
+    }
+    
+    @Test("Undo goes after a while")
+    func undoTimeout() async throws {
+        let card = WitlyIdeaCard(composer: composer.context, undoStay: .milliseconds(10))
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        #expect(card.hasReplacedDraft)
+        try await waitUntil { !card.hasReplacedDraft }
+        #expect(text == "An idea")
+    }
+    
+    @Test("A reply stays a reply with the idea in it and after Undo")
+    func useIdeaDuringReply() {
+        composer.process(timelineAction: .setMode(mode: reply))
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        #expect(composer.state.composerMode == reply)
+        card.undo()
+        #expect(composer.state.composerMode == reply)
+        #expect(text == "My own words")
+    }
+    
+    // MARK: - Editing a sent message
+    
+    @Test("There is no card while a sent message is edited")
+    func startEdit() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.open()
+        composer.process(timelineAction: .setMode(mode: edit))
+        composer.process(timelineAction: .setText(plainText: "Already sent", htmlText: nil))
+        #expect(!card.isFieldFree)
+        #expect(!card.isOpen)
+        #expect(!card.hasReplacedDraft)
+    }
+    
+    @Test("An idea takes the place of neither the edit of a sent message nor the draft behind it")
+    func useIdeaDuringEdit() {
+        composer.process(timelineAction: .setMode(mode: edit))
+        composer.process(timelineAction: .setText(plainText: "Already sent", htmlText: nil))
+        card.use("An idea")
+        #expect(composer.state.composerMode == edit)
+        #expect(text == "Already sent")
+        #expect(!card.hasReplacedDraft)
+    }
+    
+    // MARK: - Helpers
+    
+    private var text: String {
+        composer.context.plainComposerText.string
+    }
+}
+
+/// Where the card and the notice are, and how high.
+struct WitlyIdeaCardLayoutTests {
+    @Test("A long idea gets 60% of the room above the field, and a low room still shows a line")
+    func maxHeight() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeight == nil)
+        card.roomHeight = 700
+        card.fieldHeight = 60
+        #expect(card.maxHeight == 384)
+        card.roomHeight = 100
+        #expect(card.maxHeight == 48)
+    }
+    
+    @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])
+    func height(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        // As above the message field: a stack that is placed with the height it asked for.
+        render(VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                WitlyIdeaCardLayout(maxHeight: 384) {
+                    ScrollingText(neededHeight: needed, measured: measured) { Color.red }
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 13)
+            }
+            Color.blue.frame(height: 60)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 400))
+        let size = measured.withLock { $0 }
+        #expect(size == CGSize(width: 320, height: shown))
+    }
+    
+    @Test("\"Draft replaced\" stands above the message field, and takes no room")
+    func notice() throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let assistant = WitlyAssistant.inert()
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                      timelineController: TimelineControllerMock(.init()),
+                                                      apiClient: AGChatAPIClient(session: WitlySession()),
+                                                      styleControlsStore: assistant.styleControls,
+                                                      assistant: assistant)
+        let card = WitlyIdeaCard(composer: composer.context, undoStay: .seconds(3600))
+        viewModel.ideaCard = card
+        let screen = VStack(spacing: 0) {
+            Color.white.frame(height: 200)
+            WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            Color.white.frame(height: 60)
+        }
+        .frame(width: 400)
+        let before = try #require(render(screen))
+        
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        #expect(card.hasReplacedDraft && card.canTakeIdea)
+        let after = try #require(render(screen))
+        #expect(after.size == before.size)
+        #expect(after.size.height == 260)
+        #expect(try isWhite(before, rows: 0..<260))
+        #expect(try !isWhite(after, rows: 140..<192))
+        #expect(try isWhite(after, rows: 200..<260))
+    }
+    
+    // MARK: - Helpers
+    
+    /// As high as it needs to be, or as high as it may be.
+    private struct ScrollingText: Layout {
+        let neededHeight: CGFloat
+        let measured: OSAllocatedUnfairLock<CGSize?>
+        
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            .init(width: proposal.width ?? 1000, height: min(neededHeight, proposal.height ?? neededHeight))
+        }
+        
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let size = sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+            measured.withLock { $0 = size }
+            subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+        }
+    }
+    
+    @discardableResult
+    private func render(_ view: some View) -> UIImage? {
+        ImageRenderer(content: view).uiImage
+    }
+    
+    /// Looks down the middle.
+    private func isWhite(_ image: UIImage, rows: Range<Int>) throws -> Bool {
+        let picture = try #require(image.cgImage)
+        let column = try #require(picture.cropping(to: CGRect(x: picture.width / 2 - 60, y: rows.lowerBound, width: 120, height: rows.count)))
+        var pixels = [UInt8](repeating: 0, count: 120 * rows.count * 4)
+        let context = try #require(CGContext(data: &pixels, width: 120, height: rows.count, bitsPerComponent: 8, bytesPerRow: 120 * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(column, in: CGRect(x: 0, y: 0, width: 120, height: rows.count))
+        return pixels.allSatisfy { $0 > 250 }
+    }
+}
+
+/// The card with the rounds of `WitlyRoomSuggestionsViewModel`.
+struct WitlyIdeaCardRoundTests {
+    private let composer = ComposerToolbarViewModel.mock()
+    private let assistant = WitlyAssistant.inert()
+    private let viewModel: WitlyRoomSuggestionsViewModel
+    
+    init() {
+        viewModel = .init(roomID: "!a:b",
+                          timelineController: TimelineControllerMock(.init()),
+                          apiClient: AGChatAPIClient(session: WitlySession()),
+                          styleControlsStore: assistant.styleControls,
+                          assistant: assistant)
+        viewModel.ideaCard = .init(composer: composer.context)
+    }
+    
+    @Test("Opening a chat shows nothing")
+    func openChat() {
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .rest)
+        #expect(viewModel.ideaCard?.note == nil)
+    }
+    
+    @Test("The mascot thinks while ideas are made")
+    func mascotDuringRound() {
+        viewModel.generate(isAutomatic: true)
+        #expect(viewModel.fieldMascot == .think)
+        #expect(!viewModel.isIdeaShowing)
+    }
+    
+    @Test("Tapping the mascot without an idea opens the panel and asks for nothing")
+    func tapMascotWithoutIdea() {
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isPanelPresented)
+        #expect(viewModel.panelTab == .suggestions)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Holding the mascot opens the panel and asks for nothing")
+    func holdMascot() {
+        viewModel.fieldMascotHeld()
+        #expect(viewModel.isPanelPresented)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("An idea from the panel offers the same Undo")
+    func useIdeaFromPanel() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        viewModel.insertSuggestion(.init(id: "0", text: "An idea", tone: nil))
+        #expect(composer.context.plainComposerText.string == "An idea")
+        #expect(viewModel.ideaCard?.hasReplacedDraft == true)
+        #expect(viewModel.replacedDraft == nil)
+    }
+}

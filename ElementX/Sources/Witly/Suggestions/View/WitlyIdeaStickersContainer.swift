@@ -22,6 +22,7 @@ struct WitlyIdeaStickersContainer: View {
     
     private var isHidden: Bool {
         hasWarning
+            || viewModel.isIdeaShowing // The card is in their place.
             || composerContext.composerFocused
             || !composerContext.viewState.composerMode.isTextEditingEnabled // Recording.
             || !timelineContext.viewState.isAtBottomAndLive
@@ -36,6 +37,9 @@ struct WitlyIdeaStickersContainer: View {
                 let peek = peek(for: ideas.count, freeWidth: freeWidth)
                 WitlyIdeaStickersView(ideas: ideas, edge: geometry[edge].y, peek: peek ?? .full, freeWidth: freeWidth,
                                       isHidden: isHidden || peek == nil, isFannedOut: $isFannedOut)
+                    .onChange(of: isHidden || peek == nil ? [] : ideas, initial: true) { _, visible in
+                        viewModel.assistant.creations.counts.shown(visible)
+                    }
                     .onChange(of: peek == .raised && !isHidden && !ideas.isEmpty) { _, needsRoom in
                         if needsRoom {
                             setRoom(true)
@@ -48,6 +52,12 @@ struct WitlyIdeaStickersContainer: View {
                         }
                     }
             }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            viewModel.ideaCard?.roomHeight = height
+        }
+        .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
+            viewModel.ideaCard?.isChatAtBottom = isAtBottom
         }
         .task(id: newestID) {
             try? await Task.sleep(for: .milliseconds(500))

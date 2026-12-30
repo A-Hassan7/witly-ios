@@ -17,7 +17,9 @@ struct WitlySuggestionsBarContainer: View {
     var body: some View {
         // Not a `Group`, which would give each of the two views sheets of its own.
         VStack(spacing: 0) {
-            if viewModel.isOff {
+            if let ideaCard = viewModel.ideaCard {
+                WitlyIdeaCardArea(viewModel: viewModel, card: ideaCard)
+            } else if viewModel.isOff {
                 WitlyOffNote()
             } else {
                 bar

@@ -26,6 +26,15 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         nil
     }
     
+    var clientProxy: ClientProxyMock {
+        WitlyMadeUp.clientProxy
+    }
+    
+    /// How long the made-up Face ID looks before it passes. What Witly knows shows its lock until then.
+    var checkDuration: Duration {
+        .zero
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }
     }
@@ -37,9 +46,9 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         
         let appMediator = AppMediatorMock(.init())
         appMediator.windowManager = context.windowManager
-        let clientProxy = WitlyMadeUp.clientProxy
+        let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id)))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
@@ -78,10 +87,13 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
 extension WitlyMadeUp {
     /// The app's own, signed in with the made-up account. Only what would leave the app is replaced: the check that it's the
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
-    static func assistant(clientProxy: ClientProxyProtocol) -> WitlyAssistant {
+    static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
-        appLockService.verifyDeviceOwnerReasonReturnValue = .verified
+        appLockService.verifyDeviceOwnerReasonClosure = { _ in
+            try? await Task.sleep(for: checkDuration)
+            return .verified
+        }
         let sources = WitlyMadeUpSourceLoader()
         let knows = WitlyKnows(lock: WitlyKnowsLock(appLockService: appLockService),
                                loader: WitlyKnowsLoader(service: WitlyContextService(apiClient: apiClient), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),
@@ -92,7 +104,8 @@ extension WitlyMadeUp {
                               loadCredits: { try await apiClient.getCredits() },
                               sources: sources,
                               knows: knows,
-                              thumbnails: WitlyPreviewThumbnailLoader())
+                              thumbnails: WitlyPreviewThumbnailLoader(),
+                              creationMemory: creationMemory)
     }
     
     /// What `WitlyMadeUpServer` answers in the whole app, besides `answers`.
@@ -148,7 +161,7 @@ extension WitlyMadeUp {
                                                    aspectRatio: "1:1", createdAt: .now)
     
     /// As the server sends it.
-    private static func object(_ creation: WitlyCreation) -> [String: Any] {
+    static func object(_ creation: WitlyCreation) -> [String: Any] {
         var object: [String: Any] = ["id": creation.id, "kind": creation.kind.rawValue, "status": creation.status.rawValue,
                                      "created_at": creation.createdAt.formatted(.iso8601)]
         object["prompt"] = creation.prompt
@@ -157,6 +170,15 @@ extension WitlyMadeUp {
         object["seconds"] = creation.seconds
         object["credits"] = creation.credits
         object["aspect_ratio"] = creation.aspectRatio
+        object["room_id"] = creation.roomID
+        object["finished_at"] = creation.finishedAt?.formatted(.iso8601)
+        if let refusal = creation.refusal {
+            var words = ["said": refusal.said]
+            words["maker"] = refusal.maker
+            words["why"] = refusal.why
+            words["try_instead"] = refusal.tryInstead
+            object["refusal"] = words
+        }
         if let result = creation.result {
             var output: [String: Any] = ["file_id": result.fileID, "media_type": result.mediaType, "expires_at": result.expiresAt.formatted(.iso8601)]
             output["width"] = result.width
@@ -166,7 +188,7 @@ extension WitlyMadeUp {
         return object
     }
     
-    private static func json(_ object: Any) -> String {
+    static func json(_ object: Any) -> String {
         (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
     

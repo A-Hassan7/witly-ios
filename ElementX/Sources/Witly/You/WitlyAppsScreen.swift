@@ -14,6 +14,8 @@ struct WitlyAppSummary: Equatable {
     let title: String
     var message: String?
     let action: WitlyPlatformPresentation.Action?
+    /// The setup failed and must not be started again, so all that is left is to report it.
+    let isBeyondRetry: Bool
     /// Its page says more than the row, or has something to do.
     var opens = false
     let canRemove: Bool
@@ -25,6 +27,7 @@ struct WitlyAppSummary: Equatable {
         let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
         action = presentation.action
+        isBeyondRetry = status == .needsAttention && presentation.action == nil
         canRemove = row.status.isConnected && !row.removal.isInFlight
         canReport = !row.status.isConnected && !row.removal.isInFlight && row.status != .removing
         
@@ -46,7 +49,7 @@ struct WitlyAppSummary: Equatable {
             value = action?.title
             note = UntranslatedL10n.screenWitlyPlatformsUnfinished
             title = UntranslatedL10n.screenWitlyPlatformsUnfinished
-            message = action == nil ? presentation.note : UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
+            message = isBeyondRetry ? UntranslatedL10n.screenWitlyPlatformsFailed(name) : UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
         default:
             // Something is under way, or isn't known.
             note = presentation.status
@@ -64,6 +67,8 @@ struct WitlyAppSummary: Equatable {
 struct WitlyAppsScreen: View {
     let context: WitlyPlatformsViewModelType.Context
     var onClose: (() -> Void)?
+    /// Whether the page of an app offers "Report a problem".
+    var canReport = false
     let onCheckAgain: () -> Void
     let onOpen: (WitlyPlatform) -> Void
     
@@ -90,7 +95,8 @@ struct WitlyAppsScreen: View {
     private func appRow(_ row: WitlyPlatformRow) -> some View {
         let platform = row.platform
         let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
-        return WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: summary.note, value: summary.value,
+        let value = summary.isBeyondRetry && canReport ? WitlySetting.report.title : summary.value
+        return WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: summary.note, value: value,
                              needsYou: !row.status.isConnected, action: summary.opens ? { onOpen(platform) } : nil)
             .accessibilityIdentifier("witlyPlatformOpen.\(platform.name)")
     }

@@ -85,6 +85,19 @@ final class WitlyMadeUpAppsBusyScreen: WitlyMadeUpScreen {
     }
 }
 
+/// A setup that must not be started again.
+final class WitlyMadeUpAppsFailedScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "appsFailed"
+    }
+    
+    override var view: AnyView {
+        let viewModel = WitlyMadeUp.apps([.init(platform: .whatsapp, status: .connected), .init(platform: .instagram, status: .connected),
+                                          .init(platform: .slack, status: .needsAttention)])
+        return WitlyMadeUp.page(WitlyAppsScreen(context: viewModel.context, canReport: true, onCheckAgain: { }, onOpen: { _ in }), keeping: viewModel)
+    }
+}
+
 class WitlyMadeUpOneAppScreen: WitlyMadeUpScreen {
     override class var name: String {
         "oneApp"
@@ -140,6 +153,20 @@ final class WitlyMadeUpOneAppUnfinishedScreen: WitlyMadeUpOneAppScreen {
     
     override var row: WitlyPlatformRow {
         .init(platform: .whatsapp, status: .needsAttention, canRetrySetup: true)
+    }
+    
+    override var accounts: [String] {
+        []
+    }
+}
+
+final class WitlyMadeUpOneAppFailedScreen: WitlyMadeUpOneAppScreen {
+    override class var name: String {
+        "oneAppFailed"
+    }
+    
+    override var row: WitlyPlatformRow {
+        .init(platform: .slack, status: .needsAttention)
     }
     
     override var accounts: [String] {

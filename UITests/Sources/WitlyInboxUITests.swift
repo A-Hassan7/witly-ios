@@ -5,7 +5,7 @@
 
 import XCTest
 
-/// "Show all chats" in the new inbox with the largest text, where it starts below the end of the screen.
+/// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, a search without a match, and "No signal".
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
     func testShowAllChatsCanBeReachedAboveTheBar() {
@@ -32,14 +32,62 @@ final class WitlyInboxUITests: XCTestCase {
         checkShowAll(in: app, hasBar: true, name: "app-Bar")
     }
     
+    /// Without the bar the field is at the top of Chats on every iOS.
+    func testAskWitlyInsteadBringsTheWords() {
+        let app = launch("app", hasBar: false, hasLargeText: false)
+        let field = app.textFields["witly-inbox-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText("karoke")
+        XCTAssertTrue(app.staticTexts["No “karoke”"].waitForExistence(timeout: 10))
+        attach(app, "Search-Nothing")
+        
+        app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
+        let isTyped = NSPredicate(format: "value == %@ AND identifier != %@", "karoke", "witly-inbox-search")
+        let question = app.textViews.matching(isTyped).firstMatch
+        let isThere = question.waitForExistence(timeout: 10) || app.textFields.matching(isTyped).firstMatch.exists
+        attach(app, "Search-Ask")
+        XCTAssertTrue(isThere)
+    }
+    
+    /// On this screen the app never learns that all chats are there.
+    func testASearchEndsWhileChatsAreStillComing() {
+        let app = launch("inbox_unread_loading", hasBar: false, hasLargeText: false)
+        let field = app.textFields["witly-inbox-search"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        field.typeText("karoke")
+        XCTAssertTrue(app.staticTexts["No “karoke”"].waitForExistence(timeout: 10))
+        attach(app, "Search-Nothing-Yet")
+    }
+    
+    /// It stands at the top, where the chats go behind it.
+    func testNoSignalStaysInViewWhileScrolling() {
+        for hasLargeText in [false, true] {
+            let app = launch("inbox_offline_many_chats", hasBar: true, hasLargeText: hasLargeText)
+            let label = app.descendants(matching: .any)["witly-inbox-no_signal"].firstMatch
+            XCTAssertTrue(label.waitForExistence(timeout: 20))
+            let frame = label.frame
+            for _ in 0..<3 {
+                app.swipeUp()
+            }
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "NoSignal-Scrolled\(hasLargeText ? "-Large" : "")")
+            XCTAssertTrue(label.isHittable)
+            XCTAssertEqual(label.frame.minY, frame.minY, accuracy: 1)
+        }
+    }
+    
     // MARK: - Helpers
     
-    private func launch(_ screen: String, hasBar: Bool) -> XCUIApplication {
+    private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_INBOX": "1", "WITLY_BAR": hasBar ? "1" : "0"]
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        if hasLargeText {
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         return app
     }

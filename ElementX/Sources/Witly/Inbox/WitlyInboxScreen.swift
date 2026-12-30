@@ -6,7 +6,6 @@
 import Combine
 import Compound
 import SwiftUI
-import SwiftUIIntrospect
 
 extension WitlyRedesign {
     /// Our own inbox in place of Element's. Off in every build. A debug build can be started with `WITLY_INBOX=1`.
@@ -14,11 +13,7 @@ extension WitlyRedesign {
     
     /// Where the bottom bar floats, search is a tab of its own.
     static var hasSearchTab: Bool {
-        if #available(iOS 26, *) {
-            showsBar
-        } else {
-            false
-        }
+        showsBar && barHasSearch
     }
 }
 
@@ -28,6 +23,12 @@ enum WitlyInboxA11yIdentifiers {
     static let search = "witly-inbox-search"
     static let showAll = "witly-inbox-show_all"
     static let requests = "witly-inbox-requests"
+    static let noSignal = "witly-inbox-no_signal"
+    static let stopped = "witly-inbox-stopped"
+    static let notWorking = "witly-inbox-not_working"
+    static let appsAction = "witly-inbox-apps_action"
+    static let askInstead = "witly-inbox-ask_instead"
+    static let clearSearch = "witly-inbox-clear_search"
 }
 
 /// Chats: Witly's own list, on the chats, filters and actions of Element's `HomeScreenViewModel`.
@@ -43,12 +44,18 @@ struct WitlyInboxScreen: View {
     let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
+    /// Whether the iPhone has no connection.
+    var isOfflineUpdates: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()
     /// Before iOS 26 the bottom bar has no search, so it is here.
     var hasSearchField = !WitlyRedesign.hasSearchTab
     /// For pictures.
     var opensAppsMenu = false
     var onShowRequests: () -> Void = { }
-    var onConnectApp: () -> Void = { }
+    /// Opens Connected apps, or one step of it at once.
+    var onConnectApp: (WitlyConnectedAppsStep?) -> Void = { _ in }
+    var onReportProblem: () -> Void = { }
+    /// Opens Ask Witly with this in its field.
+    var onAskWitly: (String) -> Void = { _ in }
     
     @State private var platforms: Set<WitlyPlatformIdentity> = []
     @State private var newestPlatforms: [WitlyPlatformIdentity] = []
@@ -57,9 +64,9 @@ struct WitlyInboxScreen: View {
     @State private var news = WitlyInboxNews.unknown
     @State private var isAppsMenuShown = false
     @State private var isAddingApp = false
-    @State private var headerHeight: CGFloat = 0
-    @State private var scroll = ScrollViewAdapter()
-    @State private var reportAfterScroll: Task<Void, Never>?
+    @State private var isOffline = false
+    @State private var isOnScreen = false
+    @State private var searchAnswer = WitlyChatSearchAnswer()
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -70,12 +77,16 @@ struct WitlyInboxScreen: View {
         rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching)
     }
     
+    private var isCovered: Bool {
+        isAppsMenuShown || WitlyNoSignal.areChatsCovered()
+    }
+    
     private var isSearching: Bool {
         context.isSearchFieldFocused
     }
     
     private var request: WitlyInboxRequest {
-        .init(selection: context.witlySelection, isSearching: isSearching, index: platformIndex.value)
+        .init(selection: context.witlySelection, search: isSearching ? context.witlySearch : nil, index: platformIndex.value)
     }
     
     /// A search looks through the chats of all apps.
@@ -88,19 +99,27 @@ struct WitlyInboxScreen: View {
     }
     
     private var apps: [WitlyInboxApp] {
-        WitlyInboxApp.list(platforms)
+        WitlyInboxApp.list(platforms.union(emptyInbox.report?.connectedApps ?? []))
     }
     
     var body: some View {
         list
             .scrollDismissesKeyboard(.immediately)
             .scrollDisabled(isLoading)
-            .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty)
+            .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
             .animation(.none, value: requests.requestIDs)
             // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
             .overlay(alignment: .top) {
-                Color.clear.frame(height: 0).background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
+                Group {
+                    if isOffline {
+                        // Over the one in the list, so that nothing moves when the connection goes or comes back.
+                        top
+                    } else {
+                        Color.clear.frame(height: 0)
+                    }
+                }
+                .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
@@ -112,43 +131,43 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
-            // The page Requests shows them while it is open: a screen below another can't.
+            // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .track(screen: .Home)
             .onAppear {
+                isOnScreen = true
+                WitlyNoSignal.isShownByInbox.send(!isCovered)
                 listAnswered()
                 if opensAppsMenu {
                     isAppsMenuShown = true
                 }
             }
+            .onDisappear {
+                isOnScreen = false
+                WitlyNoSignal.isShownByInbox.send(false)
+            }
+            .onChange(of: isCovered) {
+                if isOnScreen {
+                    WitlyNoSignal.isShownByInbox.send(!isCovered)
+                }
+            }
     }
     
     private var list: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                LazyVStack(spacing: 0) {
-                    header
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
-                    content(height: geometry.size.height)
-                }
-            }
-            .introspect(.scrollView, on: .supportedVersions) { scrollView in
-                guard scrollView != scroll.scrollView else { return }
-                scroll.scrollView = scrollView
-            }
+        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs) {
+            header
+        } content: { height in
+            content(height: height)
         }
-        .onReceive(scroll.didScroll) { _ in
-            if isUserScrolling {
-                reportVisibleRows()
-            } else {
-                // VoiceOver or a keyboard moved it, or the list itself, and then its height may still be the old one.
-                reportVisibleRowsAfterScroll()
-            }
+        .onChange(of: rooms, initial: true) {
+            updatePlatforms(platformIndex.value)
+            updateNewestPlatforms()
         }
-        .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
-        .onChange(of: rooms, initial: true) { roomsChanged() }
-        .onChange(of: requests.requestIDs) { roomsChanged() }
-        .onReceive(listUpdates) { listAnswered() }
+        .onChange(of: context.witlySearch, initial: true) { searchAnswer.ask(for: context.witlySearch) }
+        .onReceive(listUpdates) {
+            listAnswered()
+            searchAnswer.listUpdated()
+        }
         .task(id: request) {
             // The list doesn't answer when a change makes no difference to it.
             try? await Task.sleep(for: .seconds(2))
@@ -158,6 +177,12 @@ struct WitlyInboxScreen: View {
         }
         .onReceive(platformIndex) { updatePlatforms($0) }
         .onReceive(newsUpdates) { news = $0 }
+        .onReceive(isOfflineUpdates) { isOfflineNow in
+            if isOffline, !isOfflineNow {
+                Task { await emptyInbox.load() }
+            }
+            isOffline = isOfflineNow
+        }
     }
     
     // MARK: - Header
@@ -165,10 +190,8 @@ struct WitlyInboxScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
             top
-                .padding(.leading, WitlyTokens.Space.screenEdge + 2)
-                .padding(.trailing, WitlyTokens.Space.screenEdge)
-                .padding(.top, 6)
-                .padding(.bottom, 10)
+                .opacity(isOffline ? 0 : 1)
+                .accessibilityHidden(isOffline)
             
             if context.viewState.roomListMode == .rooms {
                 if hasSearchField {
@@ -179,6 +202,7 @@ struct WitlyInboxScreen: View {
                 if !isSearching {
                     WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms) { isAppsMenuShown = true }
                         .padding(.bottom, 10)
+                    notices
                 }
             }
             banner
@@ -198,10 +222,16 @@ struct WitlyInboxScreen: View {
                 .minimumScaleFactor(0.6)
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
-            if context.viewState.roomListMode == .rooms, !isSearching {
+            if isOffline {
+                WitlyNoSignalLabel()
+            } else if context.viewState.roomListMode == .rooms, !isSearching {
                 requestsButton
             }
         }
+        .padding(.leading, WitlyTokens.Space.screenEdge + 2)
+        .padding(.trailing, WitlyTokens.Space.screenEdge)
+        .padding(.top, 6)
+        .padding(.bottom, 10)
     }
     
     private var requestsButton: some View {
@@ -218,6 +248,20 @@ struct WitlyInboxScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.requests)
+    }
+    
+    @ViewBuilder
+    private var notices: some View {
+        if let stopped = emptyInbox.report?.stoppedApps(appsWithChats: platforms) {
+            WitlyStoppedAppsNotice(stopped: stopped, onAction: act)
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.bottom, 8)
+        }
+        if let notWorking = emptyInbox.report?.appsNotWorking {
+            WitlyAppsNotWorkingNotice(notWorking: notWorking)
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.bottom, 8)
+        }
     }
     
     /// Element's own, until the redesign has them.
@@ -252,59 +296,36 @@ struct WitlyInboxScreen: View {
     private func content(height: CGFloat) -> some View {
         switch context.viewState.roomListMode {
         case .awaitingCachedRooms, .skeletons:
-            placeholders
+            WitlyInboxPlaceholders()
                 // The saved chats are here in a moment, so nothing flashes up before them.
                 .opacity(context.viewState.roomListMode == .awaitingCachedRooms ? 0 : 1)
-        case .empty where emptyInbox.state == nil:
-            placeholders
         case .empty:
-            HomeScreenEmptyStateView(emptyInbox: emptyInbox, onConnectApp: onConnectApp)
-                .frame(maxWidth: .infinity, minHeight: max(0, height - headerHeight))
+            if let report = emptyInbox.report {
+                WitlyEmptyInboxPageView(page: .init(report), isRetrying: emptyInbox.isRetrying, onAction: act)
+                    .frame(maxWidth: .infinity, minHeight: height)
+            } else {
+                WitlyInboxPlaceholders()
+            }
         case .rooms:
-            ForEach(rows) { row($0) }
-            if !isSearching {
-                if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {
-                    footnote
-                } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
-                    placeholders
-                } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
-                                                                isAnswered: answeredRequest == request,
-                                                                indexStatus: context.viewState.platformIndexStatus,
-                                                                news: news,
-                                                                requests: requests.count) {
-                    WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
+            ForEach(rows) { WitlyInboxListRow(room: $0, context: context) }
+            if isSearching {
+                // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.
+                if searchAnswer.isNothing(rows, for: context.witlySearch) {
+                    WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
                 }
+            } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {
+                footnote
+            } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
+                WitlyInboxPlaceholders()
+            } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
+                                                            isAnswered: answeredRequest == request,
+                                                            indexStatus: context.viewState.platformIndexStatus,
+                                                            news: news,
+                                                            requests: requests.count,
+                                                            appStatus: context.witlySelection.app.flatMap { emptyInbox.report?.status(of: $0) }) {
+                WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
             }
         }
-    }
-    
-    @ViewBuilder
-    private func row(_ room: HomeScreenRoom) -> some View {
-        switch room.type {
-        case .room:
-            WitlyInboxRow(room: room, mediaProvider: context.mediaProvider, isSelected: context.viewState.selectedRoomID == room.id) {
-                context.send(viewAction: .selectRoom(roomIdentifier: room.id))
-            }
-            .simultaneousGesture(TapGesture(count: 2).onEnded {
-                context.send(viewAction: .detachRoom(roomIdentifier: room.id))
-            })
-        case .invite:
-            HomeScreenInviteCell(room: room, context: context, hideInviteAvatars: context.viewState.hideInviteAvatars)
-        case .knock:
-            HomeScreenKnockedCell(room: room, context: context)
-        case .placeholder:
-            WitlyInboxPlaceholderRow()
-        }
-    }
-    
-    private var placeholders: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<10, id: \.self) { _ in
-                WitlyInboxPlaceholderRow()
-            }
-        }
-        .shimmer()
-        .accessibilityRepresentation { Text(L10n.commonLoading) }
     }
     
     private var footnote: some View {
@@ -318,14 +339,6 @@ struct WitlyInboxScreen: View {
     }
     
     // MARK: - Updates
-    
-    private func roomsChanged() {
-        updatePlatforms(platformIndex.value)
-        updateNewestPlatforms()
-        // The new rows aren't laid out yet.
-        DispatchQueue.main.async { nudge() }
-        reportVisibleRowsSoon()
-    }
     
     private func listAnswered() {
         answeredRequest = request
@@ -348,61 +361,20 @@ struct WitlyInboxScreen: View {
         }
     }
     
-    /// When chats change places, a lazy list can leave gaps or open the chat that was in the place before. Moving it by a
-    /// point makes it look again, as Element's inbox does (element-x-ios 2386 and 3026).
-    private func nudge() {
-        guard !scroll.isScrolling.value, let scrollView = scroll.scrollView else { return }
-        let offset = scrollView.contentOffset
-        scrollView.setContentOffset(.init(x: offset.x, y: offset.y + 1), animated: false)
-        scrollView.setContentOffset(offset, animated: false)
-    }
-    
-    private var isUserScrolling: Bool {
-        guard let scrollView = scroll.scrollView else { return false }
-        return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
-    }
-    
-    /// Once the list stands still.
-    private func reportVisibleRowsAfterScroll() {
-        reportAfterScroll?.cancel()
-        reportAfterScroll = Task {
-            try? await Task.sleep(for: .milliseconds(500))
-            if !Task.isCancelled, !isUserScrolling {
-                reportVisibleRows()
-            }
-        }
-    }
-    
-    /// Once the list has its new height, which takes a moment, as in Element's inbox.
-    private func reportVisibleRowsSoon() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            // While the user scrolls, that is reported all the time.
-            if !isUserScrolling {
-                reportVisibleRows()
-            }
-        }
-    }
-    
-    /// Also while searching, as more chats can be found than are loaded at once. The room list slows it down.
-    private func reportVisibleRows() {
-        guard let scrollView = scroll.scrollView else { return }
-        let rows = rows
-        let visible = WitlyInboxVisibleRows.range(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
-                                                  viewport: scrollView.bounds.height,
-                                                  content: scrollView.contentSize.height,
-                                                  header: headerHeight,
-                                                  count: rows.count)
-        // Also when no row is left, further chats have to come.
-        let range = rows.isEmpty ? rooms.indices : rooms.witlyRange(of: visible, in: rows)
-        if !range.isEmpty {
-            context.send(viewAction: .updateVisibleItemRange(range))
+    private func act(_ action: WitlyAppsAction) {
+        switch action {
+        case .connect, .openConnectedApps: onConnectApp(nil)
+        case .reconnect(let app): onConnectApp(.reconnect(app))
+        case .retrySetup(let app): onConnectApp(.retrySetup(app))
+        case .reportProblem: onReportProblem()
+        case .tryAgain: Task { await emptyInbox.retry() }
         }
     }
     
     private func appsMenuClosed() {
         if isAddingApp {
             isAddingApp = false
-            onConnectApp()
+            onConnectApp(nil)
         }
     }
 }
@@ -448,42 +420,5 @@ private struct WitlyInboxSearchField: View {
         }
         .contentShape(.capsule)
         .onTapGesture { isFocused = true }
-    }
-}
-
-private struct WitlyInboxNoMatchView: View {
-    @Environment(\.witlyAccent) private var accent
-    
-    let reason: WitlyInboxNoMatch
-    let onShowAll: () -> Void
-    
-    var body: some View {
-        VStack(spacing: 10) {
-            WitlyMascotView(reason.mascot, size: 98, isAnimated: true)
-            Text(reason.title)
-                .font(WitlyTokens.Fonts.message)
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityAddTraits(.isHeader)
-            Text(reason.message)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-            Button(action: onShowAll) {
-                Text(UntranslatedL10n.screenWitlyInboxShowAll)
-                    .font(WitlyTokens.Fonts.bodyStrong)
-                    .foregroundStyle(accent.onFill)
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 9)
-                    .frame(minHeight: 48)
-                    .background(accent.fill, in: .capsule)
-            }
-            .buttonStyle(.plain)
-            .padding(.top, 12)
-            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.showAll)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 30)
-        .padding(.top, 20)
-        .padding(.bottom, 14)
     }
 }

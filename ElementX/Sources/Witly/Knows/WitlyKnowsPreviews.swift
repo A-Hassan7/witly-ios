@@ -26,6 +26,8 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var offCheckResult = WitlyForgetCheck(code: "1", things: 12, media: ["photo": 9], aboutYou: 2, askAnswers: 3)
     /// Never answers.
     var isStuck = false
+    /// The chats Witly is switched off in.
+    var off: [String] = []
     
     func notes() async throws -> [WitlyContextNote] {
         try await check()
@@ -74,7 +76,7 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func offChats() async throws -> [String] {
         try await check()
-        return []
+        return off
     }
     
     func offCheck(roomID: String) async throws -> WitlyForgetCheck {
@@ -262,9 +264,11 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         card(.chat(roomID: "!football:example.com")).previewDisplayName("New: group")
         card(.you).previewDisplayName("New: you")
         card(.chat(roomID: "!sam:example.com"), off("!sam:example.com")).previewDisplayName("New: person, Witly off")
+        card(.chat(roomID: "!priya:example.com"), off("!priya:example.com")).previewDisplayName("New: person without words, Witly off")
         topics(.chat(roomID: "!sam:example.com")).previewDisplayName("New: everything")
         topic(.jokes, of: .chat(roomID: "!sam:example.com")).previewDisplayName("New: topic")
         editor(.chat(roomID: "!sam:example.com")).previewDisplayName("New: edit words")
+        editor(.chat(roomID: "!sam:example.com"), off("!sam:example.com")).previewDisplayName("New: edit words, Witly off")
     }
     
     static func off(_ roomIDs: String...) -> WitlyKnows {

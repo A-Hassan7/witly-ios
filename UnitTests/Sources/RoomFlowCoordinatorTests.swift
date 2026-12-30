@@ -47,6 +47,47 @@ final class RoomFlowCoordinatorTests {
         try await waitForStackToClear()
     }
     
+    /// WITLY SEAM (chat-info)
+    @Test("Reply ideas asked for in chat info open the chat when chat info came first, also after one of its pages was closed",
+          arguments: [false, true])
+    func replyIdeasFromRoomDetails(afterNotifications: Bool) async throws {
+        setupRoomFlowCoordinator()
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        
+        if afterNotifications {
+            detailsCoordinator.viewModel.context.send(viewAction: .processTapNotifications)
+            #expect(navigationStackCoordinator.stackCoordinators.last is RoomNotificationSettingsScreenCoordinator)
+            navigationStackCoordinator.pop(animated: false)
+            #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        }
+        
+        roomFlowCoordinator.showWitlyIdeas()
+        try await waitUntil { navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator }
+        let roomCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomScreenCoordinator)
+        try await waitUntil { roomCoordinator.witlySuggestionsViewModel.state.phase != .idle }
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+    }
+    
+    /// WITLY SEAM (chat-info)
+    @Test("What Witly knows opens from chat info only behind the lock, and goes again when the check isn't passed")
+    func witlyKnowsFromRoomDetails() async throws {
+        let appLockService = AppLockServiceMock.mock(pinCode: nil)
+        appLockService.verifyDeviceOwnerReasonReturnValue = .cancelled
+        let lock = WitlyKnowsLock(appLockService: appLockService)
+        let loader = WitlyKnowsLoader(service: WitlyPreviewContextService.samples, directory: WitlyPreviewKnowsDirectory.samples)
+        setupRoomFlowCoordinator(witlyAssistant: .inert(knows: .init(lock: lock, loader: loader)))
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        
+        detailsCoordinator.viewModel.context.send(viewAction: .processTapWitlyKnows)
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(lock.isCovered)
+        try await waitUntil { navigationStackCoordinator.stackCoordinators.isEmpty }
+        #expect(appLockService.verifyDeviceOwnerReasonCallsCount == 1)
+        #expect(!lock.isOpen)
+    }
+    
     @Test
     func noOp() async throws {
         setupRoomFlowCoordinator()
@@ -495,7 +536,7 @@ final class RoomFlowCoordinatorTests {
         }
     }
     
-    private func setupRoomFlowCoordinator(asChildFlow: Bool = false, roomType: RoomType? = nil) {
+    private func setupRoomFlowCoordinator(asChildFlow: Bool = false, roomType: RoomType? = nil, witlyAssistant: WitlyAssistant = .inert()) {
         cancellables.removeAll()
         clientProxy = ClientProxyMock(.init(userID: "hi@bob",
                                             roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
@@ -532,7 +573,8 @@ final class RoomFlowCoordinatorTests {
                                                   appMediator: AppMediatorMock(.init()),
                                                   analytics: AnalyticsServiceMock(.init()),
                                                   userIndicatorController: UserIndicatorControllerMock(),
-                                                  stateMachineFactory: StateMachineFactory())
+                                                  stateMachineFactory: StateMachineFactory(),
+                                                  witlyAssistant: witlyAssistant)
         
         roomFlowCoordinator = RoomFlowCoordinator(roomID: roomID,
                                                   isChildFlow: asChildFlow,

@@ -12,6 +12,8 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var status = 200
     let json: String
     var file: Data?
+    /// Never comes, to keep a screen waiting.
+    var isMissing = false
     
     init(_ json: String, status: Int = 200) {
         self.json = json
@@ -48,8 +50,8 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
         let query = url.query(percentEncoded: false) ?? ""
         let answer = Self.answers.withLock { $0["\(name)?\(query)"] ?? $0[name] }
             ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
-        guard let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
-                                             headerFields: ["Content-Type": "application/json"]) else { return }
+        guard !answer.isMissing, let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
+                                                                headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: answer.file ?? Data(answer.json.utf8))
         client?.urlProtocolDidFinishLoading(self)

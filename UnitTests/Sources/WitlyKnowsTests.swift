@@ -419,6 +419,19 @@ struct WitlyKnowsTests {
         #expect(flow.stack.stackCoordinators.isEmpty)
     }
     
+    /// Another tab of the bottom bar is shown, so nobody is asked, and covered screens would have no way out.
+    @Test
+    func theScreensGoWhenTheUserComesBackToAnotherTab() async throws {
+        let flow = makeFlow(.verified)
+        flow.flow.open(.list)
+        try await waitUntil { flow.lock.isOpen }
+        #expect(flow.stack.stackCoordinators.count == 1)
+        
+        leaveAndReturn()
+        #expect(flow.stack.stackCoordinators.isEmpty)
+        #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 1)
+    }
+    
     @Test
     func theAssistantOpensItOnlyWhenTheCheckIsNotRefused() async throws {
         var shown = [WitlyKnowsDestination]()

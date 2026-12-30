@@ -49,6 +49,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
     private weak var witlyBoardCoordinator: WitlyBoardCoordinator? // WITLY SEAM (board)
     private var witlyAccountDeletionCoordinator: WitlyAccountDeletionScreenCoordinator? // WITLY SEAM (account-deletion)
+    /// WITLY SEAM (tabs): shows the deletion page instead of pushing it, for a stack that the user could leave.
+    var witlyShowAccountDeletion: (() -> Void)?
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -485,6 +487,10 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentWitlyAccountDeletion() {
+        if let witlyShowAccountDeletion { // WITLY SEAM (tabs)
+            return witlyShowAccountDeletion()
+        }
+        
         let session = WitlySession()
         let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
                                                                 acceptedDeletion: .init(userID: flowParameters.userSession.clientProxy.userID),
