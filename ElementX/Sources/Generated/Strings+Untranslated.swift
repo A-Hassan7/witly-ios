@@ -319,16 +319,62 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxDisconnected(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_disconnected", String(describing: p1))
     }
+    /// They’ll appear as they arrive. This takes a few minutes.
+    internal static var screenWitlyInboxEmptyBringingInMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_bringing_in_message") }
+    /// Bringing in your chats
+    internal static var screenWitlyInboxEmptyBringingInTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_bringing_in_title") }
+    /// Connect WhatsApp, Instagram or Slack to get started.
+    internal static var screenWitlyInboxEmptyFirstMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_first_message") }
+    /// Bring your chats here
+    internal static var screenWitlyInboxEmptyFirstTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_first_title") }
+    /// They’ll appear here as they arrive.
+    internal static var screenWitlyInboxEmptyNoneMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_none_message") }
+    /// No chats yet
+    internal static var screenWitlyInboxEmptyNoneTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_none_title") }
+    /// New messages will arrive once it’s back.
+    internal static var screenWitlyInboxEmptyReconnectingMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_reconnecting_message") }
+    /// %1$@ is reconnecting…
+    internal static func screenWitlyInboxEmptyReconnectingTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_reconnecting_title", String(describing: p1))
+    }
+    /// Try setting up %1$@ again.
+    internal static func screenWitlyInboxEmptySetupMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_setup_message", String(describing: p1))
+    }
+    /// %1$@ couldn’t be set up. You can report this in Settings.
+    internal static func screenWitlyInboxEmptySetupStuckMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_setup_stuck_message", String(describing: p1))
+    }
+    /// Setup didn’t finish
+    internal static var screenWitlyInboxEmptySetupTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_setup_title") }
+    /// We can’t confirm whether messages are arriving.
+    internal static var screenWitlyInboxEmptyUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_unknown_message") }
+    /// Couldn’t check your apps
+    internal static var screenWitlyInboxEmptyUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_unknown_title") }
     /// All
     internal static var screenWitlyInboxFilterAll: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_filter_all") }
+    /// Search chat names
+    internal static var screenWitlyInboxFindPrompt: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_find_prompt") }
+    /// Find a chat
+    internal static var screenWitlyInboxFindTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_find_title") }
     /// To start a new chat, send the first message in the other app.
     internal static var screenWitlyInboxFootnote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_footnote") }
     /// No chats yet
     internal static var screenWitlyInboxNoChats: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_chats") }
+    /// Ask Witly instead
+    internal static var screenWitlyInboxNoHitsAsk: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_ask") }
+    /// Search looks at chat names. Ask Witly to look inside messages.
+    internal static var screenWitlyInboxNoHitsMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_message") }
+    /// No “%1$@”
+    internal static func screenWitlyInboxNoHitsTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_hits_title", String(describing: p1))
+    }
     /// Try another filter.
     internal static var screenWitlyInboxNoMatchMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_message") }
     /// No chats here
     internal static var screenWitlyInboxNoMatchTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_title") }
+    /// No signal
+    internal static var screenWitlyInboxNoSignal: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_signal") }
     /// New messages are only in chats that don’t notify you.
     internal static var screenWitlyInboxOnlyQuietMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_quiet_message") }
     /// Plural format key: "%#@COUNT@"
@@ -339,6 +385,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxOnlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_title") }
     /// Open Connected apps
     internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_open_connected_apps") }
+    /// Reconnect
+    internal static var screenWitlyInboxReconnect: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_reconnect") }
     /// %1$@ is reconnecting…
     internal static func screenWitlyInboxReconnecting(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_reconnecting", String(describing: p1))
@@ -351,6 +399,20 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxSetupUnfinishedMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_setup_unfinished_message") }
     /// Show all chats
     internal static var screenWitlyInboxShowAll: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_show_all") }
+    /// New messages aren’t arriving.
+    internal static var screenWitlyInboxStoppedMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_stopped_message") }
+    /// %1$d apps stopped
+    internal static func screenWitlyInboxStoppedSeveralTitle(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_stopped_several_title", p1)
+    }
+    /// %1$@, %2$@ and %3$@
+    internal static func screenWitlyInboxStoppedThreeApps(_ p1: Any, _ p2: Any, _ p3: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_stopped_three_apps", String(describing: p1), String(describing: p2), String(describing: p3))
+    }
+    /// %1$@ and %2$@
+    internal static func screenWitlyInboxStoppedTwoApps(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_stopped_two_apps", String(describing: p1), String(describing: p2))
+    }
     /// We can't check your apps right now.
     internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unknown_message") }
     /// Answer

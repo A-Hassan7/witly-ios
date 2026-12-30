@@ -385,7 +385,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                                                          appSettings: flowParameters.appSettings,
                                                          analyticsService: flowParameters.analytics,
                                                          notificationManager: flowParameters.notificationManager,
-                                                         userIndicatorController: flowParameters.userIndicatorController)
+                                                         userIndicatorController: flowParameters.userIndicatorController,
+                                                         witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher) // WITLY SEAM (no-signal)
         let coordinator = HomeScreenCoordinator(parameters: parameters)
         
         coordinator.actions
@@ -410,10 +411,13 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     }
                 case .presentSettingsScreen:
                     actionsSubject.send(.showSettings)
-                case .presentAskWitly: // WITLY SEAM (assistant)
+                case .presentAskWitly(let question): // WITLY SEAM (assistant)
+                    if let question {
+                        flowParameters.witlyAssistant.conversation(for: .inbox).text = question
+                    }
                     flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
-                case .presentWitlyConnectedApps: // WITLY SEAM (empty-inbox)
-                    flowParameters.witlyAssistant.actions.send(.showConnectedApps)
+                case .presentWitlyConnectedApps(let step): // WITLY SEAM (empty-inbox)
+                    flowParameters.witlyAssistant.actions.send(.showConnectedApps(opening: step))
                 case .presentWitlyRequests(let coordinator): // WITLY SEAM (requests)
                     sidebarNavigationStackCoordinator.push(coordinator)
                 case .presentFeedbackScreen:

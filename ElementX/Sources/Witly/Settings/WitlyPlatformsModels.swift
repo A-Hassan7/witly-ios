@@ -30,6 +30,15 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         }
     }
     
+    /// The same app as the chats name it.
+    var identity: WitlyPlatformIdentity {
+        switch self {
+        case .whatsapp: .whatsapp
+        case .instagram: .instagram
+        case .slack: .slack
+        }
+    }
+    
     var service: BridgeService {
         switch self {
         case .whatsapp: .whatsapp

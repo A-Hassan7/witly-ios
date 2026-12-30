@@ -5,7 +5,7 @@
 
 import XCTest
 
-/// "Show all chats" in the new inbox with the largest text, where it starts below the end of the screen.
+/// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, and the search tab.
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
     func testShowAllChatsCanBeReachedAboveTheBar() {
@@ -32,14 +32,65 @@ final class WitlyInboxUITests: XCTestCase {
         checkShowAll(in: app, hasBar: true, name: "app-Bar")
     }
     
+    /// From iOS 26 search is a tab of its own. Before, the field is at the top of Chats.
+    func testSearchTabFindsChatsByName() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("There is no search tab") }
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        let tab = app.buttons["Search chats"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20))
+        tab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        attach(app, "Find-All")
+        
+        field.tap()
+        field.typeText("karoke")
+        XCTAssertTrue(app.staticTexts["No “karoke”"].waitForExistence(timeout: 10))
+        attach(app, "Find-Nothing")
+        app.buttons["witly-inbox-ask_instead"].firstMatch.tap()
+        let isTyped = NSPredicate(format: "value == %@", "karoke")
+        let question = app.textViews.matching(isTyped).firstMatch
+        let isThere = question.waitForExistence(timeout: 10) || app.textFields.matching(isTyped).firstMatch.exists
+        attach(app, "Find-Ask")
+        XCTAssertTrue(isThere)
+    }
+    
+    /// A chat that was found opens in Chats, and Back leads to all chats there.
+    func testAChatThatWasFoundOpensInChats() throws {
+        guard #available(iOS 26, *) else { throw XCTSkip("There is no search tab") }
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        let tab = app.buttons["Search chats"].firstMatch
+        XCTAssertTrue(tab.waitForExistence(timeout: 20))
+        tab.tap()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("kofi")
+        let kofi = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Kofi")).firstMatch
+        XCTAssertTrue(kofi.waitForExistence(timeout: 10))
+        attach(app, "Find-Kofi")
+        kofi.tap()
+        
+        let back = app.navigationBars.buttons.firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        attach(app, "Find-Chat")
+        back.tap()
+        XCTAssertTrue(app.buttons["Unread"].firstMatch.waitForExistence(timeout: 10))
+        // Not only the one that was found.
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Priya")).firstMatch.waitForExistence(timeout: 10))
+        attach(app, "Find-Back")
+    }
+    
     // MARK: - Helpers
     
-    private func launch(_ screen: String, hasBar: Bool) -> XCUIApplication {
+    private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_INBOX": "1", "WITLY_BAR": hasBar ? "1" : "0"]
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        if hasLargeText {
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         return app
     }

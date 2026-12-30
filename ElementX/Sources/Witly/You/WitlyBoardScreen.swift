@@ -395,14 +395,6 @@ private extension WitlyPlatform {
         case .slack: .slack
         }
     }
-    
-    var identity: WitlyPlatformIdentity {
-        switch self {
-        case .whatsapp: .whatsapp
-        case .instagram: .instagram
-        case .slack: .slack
-        }
-    }
 }
 
 // MARK: - Previews

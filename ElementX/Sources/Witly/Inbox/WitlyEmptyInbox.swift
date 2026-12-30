@@ -91,17 +91,20 @@ struct WitlyEmptyInboxState: Hashable {
     }
 }
 
-/// Asks the backend about the user's apps while the inbox has no chats, and only then.
+/// Asks the backend about the user's apps: in today's inbox only while it has no chats, in that of the redesign always.
 @Observable
 final class WitlyEmptyInbox {
     /// Nil until the first answer is in, so that nobody with an app is asked to connect their first one.
     private(set) var state: WitlyEmptyInboxState?
+    /// The same answer for the inbox of the redesign.
+    private(set) var report: WitlyAppsReport?
     private(set) var isRetrying = false
     
     @ObservationIgnored private let service: any WitlyPlatformsService
     @ObservationIgnored private let connectable: Set<WitlyPlatform>
     @ObservationIgnored private let recentConnections: WitlyRecentConnections
     @ObservationIgnored private let interval: Duration
+    @ObservationIgnored private let calmInterval: Duration
     /// Only the newest load may say something.
     @ObservationIgnored private var loadCount = 0
     
@@ -109,12 +112,25 @@ final class WitlyEmptyInbox {
          state: WitlyEmptyInboxState? = nil,
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
          recentConnections: WitlyRecentConnections = .shared,
-         interval: Duration = .seconds(10)) {
+         interval: Duration = .seconds(10),
+         calmInterval: Duration = .seconds(60)) {
         self.service = service
         self.state = state
         connectable = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         self.recentConnections = recentConnections
         self.interval = interval
+        self.calmInterval = calmInterval
+    }
+    
+    /// Asks now and from time to time, until the task is cancelled: an app can stop at any moment, also while there are chats.
+    func watch() async {
+        await load()
+        while !Task.isCancelled {
+            try? await Task.sleep(for: report?.isAboutToChange == true ? interval : calmInterval)
+            if !Task.isCancelled {
+                await load()
+            }
+        }
     }
     
     /// Asks now, and again while something is in progress, until the task is cancelled.
@@ -132,16 +148,21 @@ final class WitlyEmptyInbox {
     func load() async {
         loadCount += 1
         let count = loadCount
-        var statuses: [WitlyPlatform: WitlyPlatformStatus]?
+        var list: WitlyBridgeList?
         do {
-            statuses = try await service.bridgeList().statuses()
+            list = try await service.bridgeList()
         } catch {
-            WitlyLog.warning("Couldn't load the apps for the empty inbox")
+            WitlyLog.warning("Couldn't load the apps for the inbox")
         }
-        guard count == loadCount, !Task.isCancelled, statuses != nil || state == nil else { return }
+        guard count == loadCount, !Task.isCancelled, list != nil || state == nil else { return }
         
-        let current = (statuses ?? [:]).map { ($0, recentConnections.apply(to: $1, of: $0)) }
-        state = .init(statuses: .init(uniqueKeysWithValues: current), connectable: connectable)
+        let current = (list?.statuses() ?? [:]).map { ($0, recentConnections.apply(to: $1, of: $0)) }
+        let statuses = Dictionary(uniqueKeysWithValues: current)
+        state = .init(statuses: statuses, connectable: connectable)
+        let newReport = WitlyAppsReport(statuses: statuses, retryable: list?.retryableSetupPlatforms() ?? [], connectable: connectable)
+        if newReport != report {
+            report = newReport
+        }
     }
     
     func retry() async {
@@ -154,6 +175,7 @@ final class WitlyEmptyInbox {
     func reset() {
         loadCount += 1
         state = nil
+        report = nil
     }
 }
 
@@ -164,14 +186,16 @@ extension Notification.Name {
 
 extension View {
     /// Keeps `emptyInbox` current for as long as this view shows an inbox without chats.
-    func witlyEmptyInbox(_ emptyInbox: WitlyEmptyInbox, isEmpty: Bool) -> some View {
-        modifier(WitlyEmptyInboxUpdates(emptyInbox: emptyInbox, isEmpty: isEmpty))
+    /// - Parameter isAlwaysCurrent: also while there are chats, for as long as this view shows.
+    func witlyEmptyInbox(_ emptyInbox: WitlyEmptyInbox, isEmpty: Bool, isAlwaysCurrent: Bool = false) -> some View {
+        modifier(WitlyEmptyInboxUpdates(emptyInbox: emptyInbox, isEmpty: isEmpty, isAlwaysCurrent: isAlwaysCurrent))
     }
 }
 
 private struct WitlyEmptyInboxUpdates: ViewModifier {
     let emptyInbox: WitlyEmptyInbox
     let isEmpty: Bool
+    let isAlwaysCurrent: Bool
     
     private let reasonsToAsk = NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
         .merge(with: NotificationCenter.default.publisher(for: .witlyConnectedAppsClosed))
@@ -179,14 +203,16 @@ private struct WitlyEmptyInboxUpdates: ViewModifier {
     func body(content: Content) -> some View {
         content
             .task(id: isEmpty) {
-                if isEmpty {
+                if isAlwaysCurrent {
+                    await emptyInbox.watch()
+                } else if isEmpty {
                     await emptyInbox.keepCurrent()
                 } else {
                     emptyInbox.reset()
                 }
             }
             .onReceive(reasonsToAsk) { _ in
-                guard isEmpty else { return }
+                guard isEmpty || isAlwaysCurrent else { return }
                 Task { await emptyInbox.load() }
             }
             // Once, not with every check.

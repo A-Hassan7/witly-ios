@@ -6,8 +6,8 @@
 import Compound
 import SwiftUI
 
-/// The frame of the bottom bar: Apple's own tab bar, which floats on iOS 26 and newer and is plain before. Only Chats has
-/// anything in it so far.
+/// The frame of the bottom bar: Apple's own tab bar, which floats on iOS 26 and newer and is plain before. Only Chats and the
+/// search have anything in them so far.
 ///
 /// Search is a tab of its own where the bar floats. Before iOS 26 it is the field at the top of Chats, which the inbox has.
 struct WitlyBarView<Chats: View>: View {
@@ -20,11 +20,21 @@ struct WitlyBarView<Chats: View>: View {
     
     @Environment(\.witlyAccent) private var accent
     @State private var selection = Item.chats
-    @State private var query = ""
+    @State private var find: WitlyFindChat
     
     /// Hidden while a chat is open.
-    let visibility: Visibility
-    let chats: Chats
+    private let visibility: Visibility
+    private let chats: Chats
+    private let opensSearch: Bool
+    
+    /// - Parameters:
+    ///   - opensSearch: for pictures, as is `query`.
+    init(visibility: Visibility, chats: Chats, opensSearch: Bool = false, query: String = "") {
+        self.visibility = visibility
+        self.chats = chats
+        self.opensSearch = opensSearch
+        _find = .init(initialValue: .init(query: query))
+    }
     
     private var hasSearchTab: Bool {
         if #available(iOS 26, *) {
@@ -37,7 +47,9 @@ struct WitlyBarView<Chats: View>: View {
     var body: some View {
         TabView(selection: $selection) {
             Tab(value: Item.chats) {
-                chats.toolbar(visibility, for: .tabBar)
+                chats
+                    .environment(\.witlyFindChat, hasSearchTab ? find : nil)
+                    .toolbar(visibility, for: .tabBar)
             } label: {
                 Label { Text(L10n.screenHomeTabChats) } icon: { CompoundIcon(selection == .chats ? \.chatSolid : \.chat) }
             }
@@ -53,8 +65,8 @@ struct WitlyBarView<Chats: View>: View {
             }
             if hasSearchTab {
                 Tab(value: Item.search, role: .search) {
-                    emptyTab(UntranslatedL10n.screenRoomlistSearchPrompt)
-                        .searchable(text: $query, prompt: UntranslatedL10n.screenRoomlistSearchPrompt)
+                    // A chat always opens in Chats, and Back leads there.
+                    WitlyFindChatScreen(find: find) { selection = .chats }
                 } label: {
                     Label { Text(UntranslatedL10n.screenRoomlistSearchPrompt) } icon: { CompoundIcon(\.search) }
                 }
@@ -62,6 +74,24 @@ struct WitlyBarView<Chats: View>: View {
         }
         .tint(accent.text)
         .witlySearchTabOnItsOwn()
+        .onChange(of: selection) { _, selection in
+            if selection == .search {
+                find.open()
+            } else {
+                find.close()
+            }
+        }
+        .onChange(of: visibility) { _, visibility in
+            // A chat was opened from elsewhere, such as a notification.
+            if visibility == .hidden {
+                selection = .chats
+            }
+        }
+        .onChange(of: find.inbox != nil) {
+            if opensSearch, hasSearchTab {
+                selection = .search
+            }
+        }
     }
     
     private func emptyTab(_ title: String) -> some View {

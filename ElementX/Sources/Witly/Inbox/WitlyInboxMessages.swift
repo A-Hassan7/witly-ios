@@ -1,0 +1,223 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import SwiftUI
+
+/// The mascot, what is going on, and what to do about it, in the middle of a list without chats.
+struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let title: String
+    let message: String
+    @ViewBuilder let picture: Picture
+    @ViewBuilder let buttons: Buttons
+    
+    var body: some View {
+        VStack(spacing: 10) {
+            picture
+            Text(title)
+                .font(WitlyTokens.Fonts.message)
+                .foregroundStyle(WitlyTokens.ink)
+                .accessibilityAddTraits(.isHeader)
+            Text(message)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.muted)
+            VStack(spacing: 4) {
+                buttons
+            }
+            // As wide as their words. Large ones need all the room there is, and more than one line.
+            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+            .padding(.top, 12)
+        }
+        .multilineTextAlignment(.center)
+        // Large text would be cut off otherwise.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 30)
+        .padding(.top, 20)
+        .padding(.bottom, 14)
+    }
+}
+
+/// No chat fits the filters.
+struct WitlyInboxNoMatchView: View {
+    let reason: WitlyInboxNoMatch
+    let onShowAll: () -> Void
+    
+    var body: some View {
+        WitlyInboxMessage(title: reason.title, message: reason.message) {
+            WitlyMascotView(reason.mascot, size: 98, isAnimated: true)
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxShowAll, action: onShowAll)
+                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.showAll)
+        }
+    }
+}
+
+/// No chat has a name like that.
+struct WitlyInboxNoHitsView: View {
+    let query: String
+    let onAskWitly: (String) -> Void
+    let onClear: () -> Void
+    
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    var body: some View {
+        WitlyInboxMessage(title: UntranslatedL10n.screenWitlyInboxNoHitsTitle(trimmedQuery), message: UntranslatedL10n.screenWitlyInboxNoHitsMessage) {
+            WitlyMascotView(.none, size: 98, isAnimated: true)
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxNoHitsAsk) { onAskWitly(trimmedQuery) }
+                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.askInstead)
+            WitlyTextButton(title: L10n.actionClear, action: onClear)
+                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.clearSearch)
+        }
+    }
+}
+
+/// There are no chats at all, and the user's apps say why.
+struct WitlyEmptyInboxPageView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let page: WitlyEmptyInboxPage
+    var isRetrying = false
+    let onAction: (WitlyAppsAction) -> Void
+    
+    var body: some View {
+        WitlyInboxMessage(title: page.title, message: page.message) {
+            if page == .connectFirst {
+                welcome
+            } else {
+                WitlyMascotView(page.mascot, size: 98, isAnimated: true)
+            }
+        } buttons: {
+            if let button = page.button {
+                if button.isQuiet {
+                    WitlyTextButton(title: button.title) { onAction(button.action) }
+                        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.appsAction)
+                } else {
+                    WitlyMainButton(title: button.title, isBusy: isRetrying) { onAction(button.action) }
+                        .disabled(isRetrying)
+                        .frame(width: page == .connectFirst && !dynamicTypeSize.isAccessibilitySize ? 240 : nil)
+                        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.appsAction)
+                }
+            }
+        }
+    }
+    
+    /// The three apps around the mascot, each a little turned.
+    private var welcome: some View {
+        ZStack {
+            logo(.whatsapp, angle: -12, x: 20, y: 44)
+            WitlyMascotView(page.mascot, size: 96, isAnimated: true)
+                .position(x: 98, y: 75)
+            logo(.instagram, angle: 11, x: 176, y: 28)
+            logo(.slack, angle: -7, x: 160, y: 130)
+        }
+        .frame(width: 196, height: 150)
+        .accessibilityHidden(true)
+    }
+    
+    private func logo(_ app: WitlyPlatformIdentity, angle: Double, x: CGFloat, y: CGFloat) -> some View {
+        WitlyAppLogo(platform: app, size: 40)
+            .rotationEffect(.degrees(angle))
+            .shadow(color: .black.opacity(0.07), radius: 6, y: 4)
+            .position(x: x, y: y)
+    }
+}
+
+/// Above the chats, for as long as an app doesn't bring in messages. All of it is one button.
+struct WitlyStoppedAppsNotice: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let stopped: WitlyStoppedApps
+    let onAction: (WitlyAppsAction) -> Void
+    
+    var body: some View {
+        // With large text the word goes below the lines.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        return Button { onAction(stopped.action) } label: {
+            layout {
+                HStack(spacing: 10) {
+                    logos
+                    lines
+                }
+                reconnect
+            }
+            .padding(.vertical, 12)
+            .padding(.horizontal, 11)
+            .frame(minHeight: 54)
+            .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+            .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.stopped)
+    }
+    
+    private var logos: some View {
+        HStack(spacing: -8) {
+            ForEach(stopped.apps) { app in
+                WitlyAppLogo(platform: app.identity, size: 34)
+                    .background { Circle().fill(accent.tint).padding(-2) }
+            }
+        }
+    }
+    
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(stopped.title)
+                .font(WitlyTokens.Fonts.bodyStrong)
+            Text(stopped.message)
+                .font(WitlyTokens.Fonts.note)
+        }
+        .foregroundStyle(WitlyTokens.ink)
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    private var reconnect: some View {
+        Text(stopped.buttonTitle)
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(accent.onFill)
+            .lineLimit(1)
+            .padding(.horizontal, 12)
+            .frame(minHeight: WitlyTokens.tapSize)
+            .background(accent.fill, in: .capsule)
+            .fixedSize()
+    }
+}
+
+/// At the top of Chats while the iPhone has no connection, in place of Requests.
+struct WitlyNoSignalLabel: View {
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        HStack(spacing: 8) {
+            WitlyMascotView(.off, size: 28)
+            Text(UntranslatedL10n.screenWitlyInboxNoSignal)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(accent.text)
+                .lineLimit(1)
+        }
+        .padding(.vertical, 5)
+        .padding(.leading, 8)
+        .padding(.trailing, 13)
+        .frame(minHeight: WitlyTokens.tapSize)
+        .background(accent.tint, in: .capsule)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.noSignal)
+    }
+}
+
+enum WitlyNoSignal {
+    /// While Chats is on the screen it says so itself, and Element's message over the app would say it twice.
+    static let isShownByInbox = CurrentValueSubject<Bool, Never>(false)
+}

@@ -112,6 +112,30 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready, news: .none) == .nothingHere)
     }
     
+    /// From the state of the apps. Only when no other filter could be the reason.
+    @Test
+    func anAppWithoutChatsIsNotTheFiltersFault() {
+        func reason(_ selection: WitlyInboxSelection, _ status: WitlyPlatformStatus?, index: WitlyPlatformIndexSnapshot.Status = .ready) -> WitlyInboxNoMatch? {
+            .reason(selection, isAnswered: true, indexStatus: index, news: .none, appStatus: status)
+        }
+        let slack = WitlyInboxSelection(app: .slack)
+        #expect(reason(slack, .connected) == .noChatsOfAppYet)
+        #expect(reason(slack, .interrupted) == .noChatsOfAppYet)
+        #expect(reason(slack, .connectedImportingHistory) == .bringingInChatsOfApp)
+        #expect(reason(slack, .disconnected) == .nothingHere)
+        #expect(reason(slack, nil) == .nothingHere)
+        // Some of its chats may not have been recognised.
+        #expect(reason(slack, .connected, index: .partial(unresolvedRooms: 1)) == .nothingHere)
+        #expect(reason(.init(filters: [.rooms], app: .slack), .connected) == .nothingHere)
+        #expect(reason(.init(filters: [.unreads], app: .slack), .connected) == .allReadHere)
+    }
+    
+    @Test
+    func anAnswerToOtherTextIsNone() {
+        #expect(WitlyInboxRequest(search: "kar") != .init(search: "karoke"))
+        #expect(WitlyInboxRequest(search: "kar") != .init())
+    }
+    
     /// An app that is chosen while the index still looks for its chats: the list is asked again once there are some.
     @Test
     func anAnswerFromBeforeTheIndexKnewTheAppIsNone() {
@@ -275,6 +299,30 @@ struct WitlyInboxScreenTests {
         #expect(viewModel.context.witlySelection == selection)
         try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySearch = "" }
         #expect(viewModel.context.witlySelection == selection)
+    }
+    
+    /// The search tab shows the chats of the same view model as the inbox.
+    @Test
+    func theSearchTabPutsTheFiltersAsideAndBack() async throws {
+        let viewModel = try await makeViewModel()
+        let find = WitlyFindChat()
+        // Before the inbox is there, nothing happens.
+        find.open()
+        #expect(!find.isOpen)
+        find.attach(.init(context: viewModel.context, requests: .inert(), listUpdates: Empty().eraseToAnyPublisher()) { _ in })
+        
+        let selection = WitlyInboxSelection(filters: [.rooms], app: .whatsapp)
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySelection = selection }
+        // All chats, until something is typed.
+        try await expect(WitlyMadeUp.chats.map(\.name), in: viewModel) { _ in find.open() }
+        try await expect(["Kofi"], in: viewModel) { _ in find.query = "kofi" }
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { _ in find.close() }
+        #expect(viewModel.context.witlySelection == selection)
+        
+        // The text stays, and doesn't search Chats meanwhile.
+        #expect(find.query == "kofi")
+        #expect(viewModel.context.witlySearch.isEmpty)
+        try await expect(["Kofi"], in: viewModel) { _ in find.open() }
     }
     
     /// Without Witly's own inbox, the search stays in the chosen app.

@@ -136,6 +136,42 @@ struct WitlyEmptyInboxTests {
         await updates.value
     }
     
+    /// In the inbox of the redesign: an app can stop while there are chats.
+    @Test(.timeLimit(.minutes(1)))
+    func itKeepsAskingAlsoWhenNothingIsInProgress() async {
+        let service = StandInService([.success(list(.whatsapp)), .success(stopped(.whatsapp)), .success(list(.whatsapp))])
+        let emptyInbox = WitlyEmptyInbox(service: service, isSlackLoginEnabled: false, recentConnections: .init(),
+                                         interval: .milliseconds(5), calmInterval: .milliseconds(5))
+        
+        let updates = Task { await emptyInbox.watch() }
+        while await service.askCount < 4 {
+            await Task.yield()
+        }
+        updates.cancel()
+        await updates.value
+        
+        #expect(emptyInbox.report?.stoppedApps == nil)
+        #expect(emptyInbox.report?.connectedApps == [.whatsapp])
+    }
+    
+    /// A stopped app is asked about often, so that the notice goes soon after the user has signed in again.
+    @Test(.timeLimit(.minutes(1)))
+    func aStoppedAppIsAskedAboutMoreOften() async {
+        let service = StandInService([.success(stopped(.whatsapp)), .success(list(.whatsapp))])
+        let emptyInbox = WitlyEmptyInbox(service: service, isSlackLoginEnabled: false, recentConnections: .init(),
+                                         interval: .milliseconds(5), calmInterval: .seconds(600))
+        
+        let updates = Task { await emptyInbox.watch() }
+        while emptyInbox.report?.connectedApps != [.whatsapp] {
+            await Task.yield()
+        }
+        try? await Task.sleep(for: .milliseconds(100))
+        #expect(await service.askCount == 2)
+        
+        updates.cancel()
+        await updates.value
+    }
+    
     @Test
     func anAnswerThatComesAfterTheFirstChatIsDropped() async {
         let service = StandInService([.success(list())])
@@ -149,6 +185,7 @@ struct WitlyEmptyInboxTests {
         await load.value
         
         #expect(emptyInbox.state == nil)
+        #expect(emptyInbox.report == nil)
     }
     
     // MARK: - Connected apps
@@ -169,6 +206,19 @@ struct WitlyEmptyInboxTests {
         stackCoordinator.push(BlankCoordinator())
         flowCoordinator.connectEnded(.connected)
         #expect(closeCount == 1)
+    }
+    
+    /// "Reconnect" in the inbox. Back leads to the list.
+    @Test
+    func aStepOpensAtOnceOverTheList() {
+        for (step, count) in [(WitlyConnectedAppsStep.reconnect(.whatsapp), 1), (.retrySetup(.instagram), 1), (nil, 0)] {
+            let stackCoordinator = NavigationStackCoordinator()
+            let flowCoordinator = makeFlowCoordinator(stackCoordinator)
+            flowCoordinator.startAsRoot(opening: step) { }
+            #expect(stackCoordinator.rootCoordinator is WitlyPlatformsCoordinator)
+            #expect(stackCoordinator.stackCoordinators.count == count)
+            #expect(stackCoordinator.stackCoordinators.allSatisfy { $0 is WitlyOnboardingConnectCoordinator })
+        }
     }
     
     @Test
@@ -226,6 +276,10 @@ struct WitlyEmptyInboxTests {
             .platform($0, .init(deploy: .ready, registration: .registered, login: .connected, remote: .connected,
                                 statusStale: false, backfilling: isBackfilling))
         })
+    }
+    
+    private func stopped(_ platform: WitlyPlatform) -> WitlyBridgeList {
+        .init(entries: [.platform(platform, .init(deploy: .ready, registration: .registered, login: .loggedOut, remote: .badCredentials, statusStale: false))])
     }
     
     private func makeInbox(_ service: StandInService, recentConnections: WitlyRecentConnections = .init()) -> WitlyEmptyInbox {
