@@ -61,9 +61,9 @@ struct WitlyStatusScreen: View {
     var body: some View {
         WitlyPage(title: WitlySetting.status.title) {
             WitlyBoardFoot(text: UntranslatedL10n.screenWitlySettingsStatusFoot)
-            WitlyBoardGroup(hasIcons: false) {
+            WitlyBoardGroup {
                 ForEach(WitlyStatus.presets, id: \.self) { preset in
-                    WitlyChoiceRow(title: preset.witlyText, isSelected: status == preset) { newStatus = preset }
+                    WitlyChoiceRow(title: preset.text, emoji: String(preset.emoji), isSelected: status == preset) { newStatus = preset }
                 }
                 WitlyBoardRow(icon: .compound(\.edit), title: UntranslatedL10n.screenWitlySettingsStatusWrite,
                               value: status.flatMap { WitlyStatus.presets.contains($0) ? nil : $0.witlyText }, leads: false) {

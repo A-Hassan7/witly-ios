@@ -55,7 +55,7 @@ struct WitlyReportScreen: View {
         .toolbar {
             if hasDraft {
                 ToolbarItem(placement: .navigation) {
-                    Button { isLeaving = true } label: { CompoundIcon(\.chevronLeft) }
+                    Button { isLeaving = true } label: { WitlyPageBackIcon() }
                         .accessibilityLabel(L10n.actionBack)
                 }
             }

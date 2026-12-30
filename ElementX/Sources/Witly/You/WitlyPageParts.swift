@@ -4,6 +4,7 @@
 //
 
 import Compound
+import SFSafeSymbols
 import SwiftUI
 
 /// The frame of a page behind the Board: its title in the bar, and its groups below each other.
@@ -24,6 +25,15 @@ struct WitlyPage<Content: View>: View {
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// For a page that asks before it is left. Its own back button then looks like the one of the system, which it replaces once
+/// there is something to lose.
+struct WitlyPageBackIcon: View {
+    var body: some View {
+        Image(systemSymbol: .chevronBackward)
+            .fontWeight(.semibold)
     }
 }
 
@@ -136,13 +146,31 @@ private struct WitlyToggleRowStyle: ToggleStyle {
 struct WitlyChoiceRow: View {
     @Environment(\.witlyAccent) private var accent
     
+    private var iconWidth = WitlyBoardIconWidth()
+    
     let title: String
+    let emoji: String?
     let isSelected: Bool
     let action: () -> Void
+    
+    /// - Parameter emoji: where other rows have their icon.
+    init(title: String, emoji: String? = nil, isSelected: Bool, action: @escaping () -> Void) {
+        self.title = title
+        self.emoji = emoji
+        self.isSelected = isSelected
+        self.action = action
+    }
     
     var body: some View {
         Button(action: action) {
             HStack(spacing: WitlyBoardRow.iconSpacing) {
+                if let emoji {
+                    Text(emoji)
+                        .font(WitlyTokens.Fonts.body)
+                        .fixedSize()
+                        .frame(width: iconWidth.value)
+                        .accessibilityHidden(true)
+                }
                 Text(title)
                     .font(WitlyTokens.Fonts.body)
                     .multilineTextAlignment(.leading)

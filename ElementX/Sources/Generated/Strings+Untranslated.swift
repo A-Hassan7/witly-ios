@@ -1521,7 +1521,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsAlertsBlockedIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_iphone") }
     /// Continuing will reset all chats to all messages on every device.
     internal static var screenWitlySettingsAlertsDifferentMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_message") }
-    /// Your rules don’t match
+    /// Your notifications don’t match
     internal static var screenWitlySettingsAlertsDifferentTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_title") }
     /// Some encrypted chats can’t send alerts just for mentions and replies.
     internal static var screenWitlySettingsAlertsEncryptedFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_encrypted_foot") }
