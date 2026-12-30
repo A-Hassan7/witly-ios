@@ -45,6 +45,7 @@ struct WitlyIdeaCardArea: View {
             }
         }
         .frame(maxWidth: .infinity)
+        .modifier(WitlyIdeaPeek(viewModel: viewModel))
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
     }

@@ -433,9 +433,10 @@ struct WitlyCreationNote: View {
 
 extension WitlyCreationProblem {
     /// What the new screens say about one that wasn't made. Today's have words of their own.
-    var newTexts: (title: String, message: String) {
+    var newTexts: (title: String, message: String?) {
         switch self {
         case .failed, .modelError: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
+        case .ideaGone: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, nil)
         case .tookTooLong: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, message)
         default: (title.withCurlyApostrophes, message.withCurlyApostrophes)
         }
@@ -447,7 +448,7 @@ struct WitlyCreationMessage<Actions: View>: View {
     let mascot: WitlyMascotState
     var isAnimated = false
     let title: String
-    let message: String
+    let message: String?
     @ViewBuilder var actions: () -> Actions
     
     var body: some View {
@@ -458,11 +459,13 @@ struct WitlyCreationMessage<Actions: View>: View {
                 .foregroundStyle(WitlyTokens.ink)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.top, 12)
-            Text(message)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-                .padding(.top, 6)
-                .padding(.bottom, 18)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .padding(.top, 6)
+            }
+            Color.clear.frame(height: 18)
             actions()
         }
         .multilineTextAlignment(.center)
@@ -498,7 +501,7 @@ struct WitlyCreationFailedView: View {
                     if let onEdit {
                         WitlyMainButton(title: suggestion == nil ? editTitle : UntranslatedL10n.screenWitlyCreateRefusedByModelUse) { onEdit(suggestion) }
                     }
-                } else if let onEdit, problem != .expired {
+                } else if let onEdit, problem != .expired, problem != .ideaGone {
                     WitlyMainButton(title: editTitle) { onEdit(nil) }
                 }
             }

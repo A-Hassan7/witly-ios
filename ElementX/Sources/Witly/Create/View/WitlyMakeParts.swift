@@ -239,7 +239,7 @@ struct WitlyMakeNotice: View {
     static func texts(of notice: WitlyMakeForm.Notice, kind: WitlyCreationKind = .image) -> (title: String, message: String?) {
         switch notice {
         case .problem(.failed), .problem(.modelError): (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
-        case .problem(.stillUploading): (UntranslatedL10n.screenWitlyCreateSheetBusyTitle, UntranslatedL10n.screenWitlyCreateSheetBusyMessage)
+        case .problem(.stillUploading), .problem(.notNow): (UntranslatedL10n.screenWitlyCreateSheetBusyTitle, UntranslatedL10n.screenWitlyCreateSheetBusyMessage)
         case .problem(.unavailable): (WitlyCreationProblem.unavailable.title, UntranslatedL10n.screenWitlyCreateSheetUnavailableMessage)
         case .problem(let problem): (problem.title, problem.message(for: kind))
         case .noSignal: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)

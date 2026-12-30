@@ -52,6 +52,17 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// The idea in the Make sheet. When the sheet closes without making it, the round's other one comes to the front.
+    @Published var ideaToMake: WitlyIdea? {
+        didSet {
+            sheetsChanged()
+            if ideaToMake == nil, let index = latestRound.ideas.firstIndex(where: { $0.id == oldValue?.id }) {
+                let putBack = latestRound.ideas.remove(at: index)
+                latestRound.ideas.append(putBack)
+            }
+        }
+    }
+    
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     
@@ -177,6 +188,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 guard let self else { return }
                 isPanelPresented = false
                 photoToMakeFrom = nil
+                ideaToMake = nil
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
@@ -194,6 +206,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func stop() {
         isPanelPresented = false
         photoToMakeFrom = nil
+        ideaToMake = nil
         replacedDraftTask?.cancel()
         if !isMakingWayForSource {
             assistant.forgetOpenedSource(in: roomID)
@@ -348,6 +361,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         photoToMakeFrom = .init(id: item.id.uniqueID.value) { [mediaProvider] in
             try? await mediaProvider?.loadImageDataFromSource(item.content.source).get()
         }
+    }
+    
+    /// It is being made, or it has gone.
+    func removeIdea(_ id: WitlyIdea.ID) {
+        latestRound.ideas.removeAll { $0.id == id }
     }
     
     /// Goes back from a message in this chat to the answer it belongs to.
@@ -513,7 +531,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || isCreationPresented
+        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || ideaToMake != nil || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in

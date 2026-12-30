@@ -165,6 +165,27 @@ struct WitlyMadeUpTests {
         #expect(isDone)
     }
     
+    @Test("The app can read the made-up stickers, and what Make starts from each")
+    func theStickersAreReadAsTheAppReadsThem() throws {
+        let answers = WitlyMadeUpStickersScreen().answers
+        let stream = try #require(answers["GET /ai/stream/made-up-stickers"])
+        let ideas = stream.json.components(separatedBy: "\n\n").compactMap { event -> WitlyIdea? in
+            let lines = event.components(separatedBy: "\n")
+            guard lines.count == 2 else { return nil }
+            return WitlyIdea(.init(name: String(lines[0].dropFirst("event: ".count)), data: Data(lines[1].dropFirst("data: ".count).utf8)))
+        }
+        #expect(ideas.map(\.words) == WitlyMadeUp.ideas.map(\.words))
+        #expect(ideas.map(\.prompt) == WitlyMadeUp.ideas.map(\.prompt))
+        for idea in ideas {
+            #expect(idea.expiresAt != nil)
+            let answer = try #require(answers["POST /create/ideas/\(idea.id)"])
+            let creation = try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: Data(answer.json.utf8))
+            #expect(creation.ideaID == idea.id)
+            #expect(creation.isInProgress)
+            #expect(answers["GET /create/\(creation.id)"] != nil)
+        }
+    }
+    
     @Test
     func theScreensAreFoundAndHaveNamesOfTheirOwn() {
         let names = WitlyMadeUpScreen.all.map(\.name)

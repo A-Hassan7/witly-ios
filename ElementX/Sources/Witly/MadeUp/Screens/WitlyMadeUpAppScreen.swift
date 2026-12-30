@@ -75,6 +75,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         }
         switch assistantAction {
         case .showKnows(let destination): assistant.openKnows(destination)
+        case .showIdeas(let roomID): assistant.showIdeas(in: roomID)
         case .some(let action): assistant.actions.send(action)
         case nil: break
         }
@@ -171,6 +172,7 @@ extension WitlyMadeUp {
         object["credits"] = creation.credits
         object["aspect_ratio"] = creation.aspectRatio
         object["room_id"] = creation.roomID
+        object["idea_id"] = creation.ideaID
         object["finished_at"] = creation.finishedAt?.formatted(.iso8601)
         if let refusal = creation.refusal {
             var words = ["said": refusal.said]

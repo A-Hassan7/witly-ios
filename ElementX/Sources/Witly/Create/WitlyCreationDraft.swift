@@ -21,6 +21,8 @@ final class WitlyCreationDraft: Identifiable {
     let scope: WitlyAskScope
     /// The answer of Ask Witly that opened this.
     let requestID: String?
+    /// The idea of Witly that is filled in. Only the Make sheet can order one.
+    let idea: WitlyIdea?
     /// It is about a photo, so a description alone isn't enough.
     let needsPhoto: Bool
     var kind: WitlyCreationKind {
@@ -77,9 +79,11 @@ final class WitlyCreationDraft: Identifiable {
     }
     
     init(scope: WitlyAskScope, kind: WitlyCreationKind = .image, prompt: String = "", lettering: String = "",
-         photos: [WitlyCreationPhoto] = [], aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, requestID: String? = nil) {
+         photos: [WitlyCreationPhoto] = [], aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, requestID: String? = nil,
+         idea: WitlyIdea? = nil) {
         self.scope = scope
         self.requestID = requestID
+        self.idea = idea
         self.needsPhoto = needsPhoto
         self.kind = kind
         self.prompt = prompt
@@ -92,6 +96,10 @@ final class WitlyCreationDraft: Identifiable {
     convenience init(request: WitlyCreationRequest, scope: WitlyAskScope, photos: [WitlyCreationPhoto] = [], requestID: String? = nil) {
         self.init(scope: scope, kind: request.kind, prompt: request.prompt, photos: photos,
                   aspectRatio: request.aspectRatio, seconds: request.seconds, requestID: requestID)
+    }
+    
+    convenience init(idea: WitlyIdea, scope: WitlyAskScope) {
+        self.init(scope: scope, kind: idea.format.kind, prompt: idea.prompt, lettering: idea.lettering, idea: idea)
     }
     
     func addPhoto(_ photo: WitlyCreationPhoto) {

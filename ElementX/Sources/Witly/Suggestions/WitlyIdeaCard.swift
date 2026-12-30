@@ -46,6 +46,11 @@ final class WitlyIdeaCard {
     private(set) var note: Note?
     private(set) var isFieldFree = true
     private(set) var isFieldFocused = false
+    /// Whether ideas for pictures peek out beside the card. Only with the Make sheet: today's tool has no field for the words of a meme.
+    var offersMaking = WitlyRedesign.showsMakeSheet
+    /// A warning about someone's identity shows above the message field. A joke next to it would make it look like one. Set by
+    /// `WitlyIdeaStickersContainer`.
+    var hasWarning = false
     /// Not in a chat that is only for reading, and not while messages are selected. Set by `witlyMessageField(_:isShown:)`.
     var isFieldShown = true
     /// The heights of the chat with all that is below it, and of the message field. Set by `WitlyIdeaStickersContainer` and
