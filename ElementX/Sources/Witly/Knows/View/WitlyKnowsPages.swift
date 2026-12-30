@@ -416,6 +416,8 @@ struct WitlyKnowsEditorPage: View {
     let onCancel: () -> Void
     let onSave: () -> Void
     let onGenerate: () -> Void
+    /// What a first draft is made from.
+    let draftNote: String
     let problemText: (WitlyKnowsEditor.DraftProblem) -> String
     
     @Environment(\.witlyKnowsLook) private var look
@@ -435,7 +437,7 @@ struct WitlyKnowsEditorPage: View {
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 12)
             notices
-            if editor.canGenerate, editor.draftProblem == nil || editor.draftProblem?.canRetry == true || editor.hasDraft {
+            if editor.offersDraft || editor.offersStartBlank {
                 draftRows
             }
             WitlyMainButton(title: L10n.actionSave, action: onSave)
@@ -484,11 +486,13 @@ struct WitlyKnowsEditorPage: View {
         case .failed: notice(UntranslatedL10n.screenWitlyKnowsSaveFailed, color: WitlyTokens.danger)
         case .addedElsewhere: notice(UntranslatedL10n.screenWitlyKnowsAddedElsewhere)
         }
-        if editor.hasDraft {
-            notice(UntranslatedL10n.screenWitlyKnowsDraftNote)
-        }
-        if let problem = editor.draftProblem {
-            notice(problemText(problem))
+        if editor.showsDrafts {
+            if editor.hasDraft {
+                notice(UntranslatedL10n.screenWitlyKnowsDraftNote)
+            }
+            if let problem = editor.draftProblem {
+                notice(problemText(problem))
+            }
         }
     }
     
@@ -505,21 +509,23 @@ struct WitlyKnowsEditorPage: View {
     }
     
     private var draftRows: some View {
-        WitlyKnowsGroup {
-            WitlyKnowsPageRow(title: generateTitle, subtitle: UntranslatedL10n.screenWitlyKnowsPageGenerateCredits,
-                              action: onGenerate) {
-                // The pencil of the other places to write something.
-                CompoundIcon(\.edit, size: .small, relativeTo: .compound.bodyLG)
-                    .foregroundStyle(look.accentText)
-                    .frame(width: iconWidth)
-                    .accessibilityHidden(true)
-            } details: {
-                if editor.isGenerating {
-                    ProgressView()
-                        .tint(look.accentText)
+        WitlyKnowsGroup(footer: editor.hasDraft || editor.draftProblem != nil ? nil : draftNote) {
+            if editor.offersDraft {
+                WitlyKnowsPageRow(title: generateTitle, subtitle: UntranslatedL10n.screenWitlyKnowsPageGenerateCredits,
+                                  action: onGenerate) {
+                    // The pencil of the other places to write something.
+                    CompoundIcon(\.edit, size: .small, relativeTo: .compound.bodyLG)
+                        .foregroundStyle(look.accentText)
+                        .frame(width: iconWidth)
+                        .accessibilityHidden(true)
+                } details: {
+                    if editor.isGenerating {
+                        ProgressView()
+                            .tint(look.accentText)
+                    }
                 }
             }
-            if editor.hasDraft {
+            if editor.offersStartBlank {
                 WitlyKnowsPageRow(title: UntranslatedL10n.screenWitlyKnowsStartBlank, systemImage: "xmark", iconColor: look.accentText,
                                   action: { editor.startBlank() }, details: { })
             }

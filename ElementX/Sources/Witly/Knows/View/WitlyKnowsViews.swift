@@ -99,6 +99,7 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         content
+            .environment(\.witlyKnowsIsCovered, isCovered)
             .accessibilityHidden(isCovered)
             .overlay {
                 if isCovered {
@@ -152,12 +153,13 @@ struct WitlyKnowsSetPINScreen: View {
                 VStack(spacing: 16) {
                     if look.isNew {
                         WitlyMainButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                        WitlyKnowsTextButton(title: L10n.actionNotNow, action: onCancel)
                     } else {
                         WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                        Button(L10n.actionNotNow, action: onCancel)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundStyle(look.accentText)
                     }
-                    Button(L10n.actionNotNow, action: onCancel)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundStyle(look.accentText)
                 }
             }
             .padding(24)
