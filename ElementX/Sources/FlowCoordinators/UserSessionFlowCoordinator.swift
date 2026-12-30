@@ -549,7 +549,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         
-        guard isLastDevice else {
+        // WITLY SEAM (own-devices): another device may never have been confirmed, so it only counts with a working backup.
+        guard isLastDevice || secureBackupController.recoveryState.value != .enabled || secureBackupController.keyBackupState.value != .enabled else {
             // WITLY SEAM: customer logout wording instead of "Remove this device".
             navigationRootCoordinator.alertInfo = .init(id: .init(),
                                                         title: UntranslatedL10n.screenWitlyLogoutConfirmTitle,

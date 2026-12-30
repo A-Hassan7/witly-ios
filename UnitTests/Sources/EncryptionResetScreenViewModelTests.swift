@@ -102,6 +102,7 @@ struct EncryptionResetScreenViewModelTests {
     private func makeViewModel(mode: EncryptionResetScreenMode, clientProxy: ClientProxyMock = ClientProxyMock(.init())) -> EncryptionResetScreenViewModel {
         EncryptionResetScreenViewModel(clientProxy: clientProxy,
                                        mode: mode,
-                                       userIndicatorController: UserIndicatorControllerMock())
+                                       userIndicatorController: UserIndicatorControllerMock(),
+                                       witlyMayStart: { true }) // WITLY SEAM (identity-reset)
     }
 }

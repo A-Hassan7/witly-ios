@@ -11,27 +11,48 @@ import Foundation
 @MainActor
 final class WitlyLogoutCheck {
     weak var clientProxy: ClientProxyProtocol?
+    private let backupTimeout: Duration
     
-    /// Whether the user can't get their messages back after a logout. Also `true` while that isn't known.
-    private func losesMessages() async -> Bool {
-        guard let clientProxy else { return true }
-        if case .success(false) = await clientProxy.isOnlyDeviceLeft() {
-            return false
-        }
-        let backup = clientProxy.secureBackupController
+    init(backupTimeout: Duration = .seconds(10)) {
+        self.backupTimeout = backupTimeout
+    }
+    
+    /// Whether the user can't get their messages back after a logout. Also `true` while that isn't known. Other devices don't
+    /// count: one that was never confirmed holds no messages.
+    private var losesMessages: Bool {
+        guard let backup = clientProxy?.secureBackupController else { return true }
         return backup.recoveryState.value != .enabled || backup.keyBackupState.value != .enabled
     }
     
-    /// What to show before the logout, with the words of the usual warning. `nil` when no messages would be lost.
+    /// Whether the keys of the newest messages are on the server. With none left to send that is known at once, also offline.
+    private func isBackedUp() async -> Bool {
+        let wait = ExpiringTaskRunner { @MainActor [weak self] in
+            await self?.clientProxy?.secureBackupController.waitForKeyBackupUpload(uploadStateSubject: .init(.waiting))
+        }
+        guard case .success? = try? await wait.run(timeout: backupTimeout) else { return false }
+        return true
+    }
+    
+    /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
     /// It has no Settings button, as Settings can't be opened from a locked app.
     func warning<ID: Hashable>(id: ID, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
-        guard await losesMessages() else { return nil }
+        let title, message: String
+        if losesMessages {
+            title = L10n.screenSignoutRecoveryDisabledTitle
+            message = L10n.screenSignoutRecoveryDisabledSubtitle
+        } else if await !isBackedUp() {
+            let isOffline = clientProxy?.homeserverReachabilityPublisher.value != .reachable
+            title = isOffline ? L10n.screenSignoutKeyBackupOfflineTitle : L10n.screenSignoutKeyBackupOngoingTitle
+            message = isOffline ? L10n.screenSignoutKeyBackupOfflineSubtitle : L10n.screenSignoutKeyBackupOngoingSubtitle
+        } else {
+            return nil
+        }
         
         // Otherwise SwiftUI dismisses it together with the alert that asked.
         try? await Task.sleep(for: .milliseconds(500))
         return .init(id: id,
-                     title: L10n.screenSignoutRecoveryDisabledTitle,
-                     message: L10n.screenSignoutRecoveryDisabledSubtitle,
+                     title: title,
+                     message: message,
                      primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive, action: logOut),
                      secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
     }

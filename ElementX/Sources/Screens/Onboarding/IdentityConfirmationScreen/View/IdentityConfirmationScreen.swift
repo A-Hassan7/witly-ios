@@ -93,10 +93,17 @@ struct IdentityConfirmationScreen: View {
                     .buttonStyle(.compound(.primary))
                 }
                 
-                Button(L10n.screenIdentityConfirmationCannotConfirm) {
-                    context.send(viewAction: .reset)
+                if context.viewState.witlyOffersReset { // WITLY SEAM (identity-reset)
+                    Button(L10n.screenIdentityConfirmationCannotConfirm) {
+                        context.send(viewAction: .reset)
+                    }
+                    .buttonStyle(.compound(availableActions.isEmpty ? .primary : .secondary))
+                } else if context.viewState.witlyOffersCheckAgain {
+                    Button(L10n.actionTryAgain) {
+                        context.send(viewAction: .witlyCheckAgain)
+                    }
+                    .buttonStyle(.compound(.primary))
                 }
-                .buttonStyle(.compound(availableActions.isEmpty ? .primary : .secondary))
             } else {
                 Button { /* Placeholder button, there is no action */ } label: {
                     Label {

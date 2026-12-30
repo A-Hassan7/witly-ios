@@ -55,7 +55,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
     }
     
     var secondaryButton: AnnouncementView.ButtonDetails? {
-        guard state == .recoveryOutOfSync else { return nil }
+        guard state == .recoveryOutOfSync, WitlyIdentityReset.isOffered else { return nil } // WITLY SEAM (identity-reset)
         return .init(title: L10n.confirmRecoveryKeyBannerSecondaryButtonTitle) { context.send(viewAction: .resetEncryption) }
     }
     

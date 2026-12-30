@@ -36,7 +36,8 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
     init(parameters: IdentityConfirmationScreenCoordinatorParameters) {
         viewModel = IdentityConfirmationScreenViewModel(userSession: parameters.userSession,
                                                         userSettings: parameters.userSettings,
-                                                        witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy)) // WITLY SEAM (saved-code)
+                                                        witlySavedCode: WitlySavedRecoveryCode(clientProxy: parameters.userSession.clientProxy), // WITLY SEAM (saved-code)
+                                                        witlyReplaceMissingIdentity: { await WitlyMissingIdentity.replace(for: parameters.userSession.clientProxy) }) // WITLY SEAM (identity-reset)
     }
     
     func start() {

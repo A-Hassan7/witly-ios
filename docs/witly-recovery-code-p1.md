@@ -47,7 +47,42 @@ The same gap after a reset that was finished on this phone is covered by the sam
 | This phone's identity and no backup, because the SDK lost the connection when it tried | Let the SDK make one first, unless the phone remembers one or backups were switched off (`m.key_backup`) |
 | Another identity, a backup without one of the two signatures, or an unclear answer | Set nothing up, or leave the warning and save no code |
 
+The app doesn't offer Element's reset for now (`WitlyIdentityReset`, `Witly/AGENTS.md`), so "Can't confirm?" and "Yes, reset now" are gone, with one exception (next section). An earlier build or another client may still have begun one.
+
 A few seconds stay open: another phone can still reset the identity between this check and the last request of the setup. The second check then only notices it.
+
+### An account without an identity
+
+The SDK uploads the identity right after it made it, at the sign-up, tries three times within about two seconds, and never again. If the connection is lost in that moment, the phone keeps an identity that the homeserver doesn't have, and a message backup signed with it. Whether the SDK takes the device for confirmed depends on which of its uploads came last. So the user is either stuck on "Confirm your digital identity" or sees nothing at all, and recovery can't be set up in both cases.
+
+`WitlyMissingIdentityRepair` then makes a new identity, with the SDK's reset. The homeserver takes it without a password, as it has none. The reset also deletes every version of the message backup and empties the default key, so it runs only if:
+
+- the SDK is done with its own uploads (its recovery state is known);
+- the homeserver lists this device and none of an identity's three keys, asked again before every step that deletes something;
+- it has no default key;
+- it has no backup, or only ones that this device made: the one that the SDK uses may hold keys, any other one must be empty. The SDK then puts the phone's keys into the new backup.
+
+The homeserver only shows the newest version of the backup. An older one by another phone can lie under it: the SDK makes a backup only if it sees none, but two phones can look in the same moment. So the repair doesn't leave that to the reset. It first has the SDK delete the one version that it uses, and asks again. An own empty one that is left goes by its number. If one shows up that this phone can't open, it stops there. That one stays and is the account's backup again, and the keys of the deleted one are still on this phone.
+
+**The SDK has to know that its backup is gone.** It stores on the phone which backup it uses and which keys are in it, also across restarts, and looks at the server only when it has a key to upload. If the app deleted that backup itself, the SDK would go on believing in it: a recovery key made then would open nothing, and a log-out wouldn't warn. So the SDK deletes it (`disableRecovery()`, the only call for that) and counts all keys as not backed up in the same step. The call also switches backups off for the whole account, which `WitlyOwnKeys.switchBackupsOn()` takes back at once.
+
+**The SDK doesn't make a new one by itself afterwards.** It makes one at a start of the app only if it has never stored one. A deleted one stays stored: at each start the SDK reports it again, tries to upload the keys, notices that it is gone and leaves it at that. The same happens when anybody else deletes the backup. So if the repair ends without a new identity, `WitlyMissingIdentityRepair` has the SDK make a new backup. `WitlyBackupLetGo` remembers from before the deletion until then that this is still to be done. If the app is closed or offline meanwhile, the next start does it, also on a phone that isn't confirmed.
+
+| The homeserver says | Then |
+|---|---|
+| All of that | A new identity, and the set-up goes on |
+| No identity, and a backup that this phone can't open | No new identity by itself. The page offers "Can't confirm?", as only the user can decide that |
+| No identity, but a default key | Nothing by itself. The page offers to enter the recovery key and doesn't look for the identity, so it doesn't offer "Can't confirm?" either |
+| An identity, or no clear answer | Nothing, and the reset stays closed |
+
+The page only looks if it has no other way to offer: no other device and no recovery to confirm with. When "Can't confirm?" is tapped it looks again, and the reset itself asks once more after "Yes, reset now", right before it starts. If the account has an identity by then, or the answer isn't clear, nothing is reset: Element's short message for an unknown error shows, and the user is back on the page.
+
+A few cases stay open:
+
+- If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that the phone may not be confirmed with. The same can happen at any sign-up.
+- Another phone can still upload an identity, or make a backup, in the moment between the last question and the reset. With an identity the homeserver wants a password, and the app leaves it at that, but the backup is gone by then.
+- **Another phone's backup shows up and this phone's own is deleted by then.** This phone has no backup until the user confirms it or taps "Can't confirm?". The SDK counts its keys as not backed up, so a log-out warns.
+- **The app was closed or offline in the very moment of the deletion, and a second phone signs in before the next start.** The account had no identity, so the second phone makes one, and its own backup. This phone goes on believing in the deleted backup then, until it has a new key to upload or is confirmed. It opens on "Confirm your digital identity" and can't make a recovery key there, so none is made that opens nothing. No way is known in which messages are lost, unless the user removes this device on that page. The app doesn't correct it: the call would also empty the recovery that the second phone may have set up.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 
@@ -92,7 +127,7 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 ## Checks before shipping
 
 - Build the complete app with Xcode and exercise the fresh-account first-device path. Check whether SDK verification/backup states settle in time and whether the banner clears only when storage is confirmed.
-- Reset the identity on a second phone while the first one's set-up is unfinished and its app is closed. Open the first one again: it sets nothing up, and the server still has no default key.
+- While the first phone's set-up is unfinished and its app is closed, do on the server what a reset on another phone does first: delete the backup, empty the default key, and make a backup signed by another session. Open the app again: it sets nothing up, and the server still has no default key.
 - Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A launch may set recovery up only on the first device, and only while the homeserver has no default key and still uses this phone's identity and backup: with a new recovery credential if the set-up never started, with the staged one if it was cut off.
 - Sign up with the homeserver's answers delayed, so that verification takes longer than 3 seconds: the recovery code exists afterwards, without a restart and after a force-quit in between. Repeat it several times: the set-up and the SDK's own backup start at the same moment.
 - Close the app after the homeserver made the message backup and before the SDK stored its key. The next start replaces the backup and finishes the set-up. With a key in the backup, or after a reset that was begun and not finished, nothing is deleted.
@@ -101,3 +136,5 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
 - Confirm subsequent devices cannot generate or replace a code by themselves. Verifying iCloud sync and restoring historical chats on a second device are separate tests.
+- Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?".
+- Cut the connection for two seconds when the identity is uploaded at a sign-up, and open the app again: the server has an identity, a new backup and a recovery key afterwards, and nobody was asked anything.

@@ -38,6 +38,14 @@ struct IdentityConfirmationScreenViewState: BindableState {
     let learnMoreURL: URL
     
     var userProfile: UserProfile
+    
+    /// WITLY SEAM (identity-reset): "Can't confirm?"
+    var witlyOffersReset = WitlyIdentityReset.isOffered
+    
+    /// WITLY SEAM (identity-reset): there is no other way on, besides signing out.
+    var witlyOffersCheckAgain: Bool {
+        !witlyOffersReset && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
+    }
 }
 
 enum IdentityConfirmationScreenViewAction {
@@ -45,6 +53,8 @@ enum IdentityConfirmationScreenViewAction {
     case recoveryKey
     /// WITLY SEAM (saved-code)
     case witlyRetrySavedCode
+    /// WITLY SEAM (identity-reset)
+    case witlyCheckAgain
     /// Only possible in debug builds.
     case skip
     case reset

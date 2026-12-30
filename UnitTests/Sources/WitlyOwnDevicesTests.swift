@@ -107,10 +107,25 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func aSecondDeviceOfTheUserOnlyAsksForConfirmation() async {
-        for recovery in [SecureBackupRecoveryState.disabled, .enabled] {
-            let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice, "instother"], backup: .init(recoveryState: recovery))
+        let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice, "instother"], backup: .init())
+        await flow.coordinator.runLogoutFlow()
+        #expect(flow.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(!flow.showsRecoveryKeyWarning)
+    }
+    
+    /// It may be stuck on "Confirm your digital identity", and then it can't read anything.
+    @Test
+    func aSecondDeviceDoesNotReplaceAWorkingBackup() async {
+        let cases: [(SecureBackupControllerMock.Configuration, String)] = [
+            (.init(recoveryState: .disabled), L10n.screenSignoutRecoveryDisabledTitle),
+            (.init(recoveryState: .incomplete), L10n.screenSignoutRecoveryDisabledTitle),
+            (.init(recoveryState: .unknown), L10n.screenSignoutRecoveryDisabledTitle),
+            (.init(keyBackupState: .unknown), L10n.screenSignoutKeyBackupDisabledTitle)
+        ]
+        for (backup, title) in cases {
+            let flow = Flow(deviceIDs: [Self.ownDevice, "instother"], backup: backup)
             await flow.coordinator.runLogoutFlow()
-            #expect(flow.root.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+            #expect(flow.root.alertInfo?.title == title, "\(backup)")
             #expect(!flow.showsRecoveryKeyWarning)
         }
     }
@@ -119,22 +134,48 @@ struct WitlyOwnDevicesTests {
     
     @Test
     func forgotPINWarnsWhenTheMessagesWouldBeLost() async {
-        let cases: [(Result<Bool, ClientProxyError>, SecureBackupControllerMock.Configuration, Bool)] = [
-            (.success(true), .init(recoveryState: .disabled), true),
-            (.success(true), .init(recoveryState: .incomplete), true),
-            (.success(true), .init(keyBackupState: .unknown), true),
-            (.failure(.sdkError(URLError(.unknown))), .init(recoveryState: .disabled), true),
-            (.success(true), .init(), false),
-            (.success(false), .init(recoveryState: .disabled), false)
+        let cases: [(SecureBackupControllerMock.Configuration, Bool)] = [
+            (.init(recoveryState: .disabled), true),
+            (.init(recoveryState: .incomplete), true),
+            (.init(keyBackupState: .unknown), true),
+            (.init(), false)
         ]
-        for (isOnlyDevice, backup, isLost) in cases {
-            let client = ClientProxyMock(.init(userID: Self.session.userId))
-            client.isOnlyDeviceLeftReturnValue = isOnlyDevice
-            client.secureBackupController = SecureBackupControllerMock(backup)
-            let check = WitlyLogoutCheck()
-            check.clientProxy = client
-            #expect(await (check.warning(id: 0) { } != nil) == isLost, "\(isOnlyDevice) \(backup)")
+        // Another device of the user makes no difference.
+        for (backup, isLost) in cases {
+            for isOnlyDevice in [true, false] {
+                let client = ClientProxyMock(.init(userID: Self.session.userId))
+                client.isOnlyDeviceLeftReturnValue = .success(isOnlyDevice)
+                client.secureBackupController = SecureBackupControllerMock(backup)
+                let check = WitlyLogoutCheck()
+                check.clientProxy = client
+                let warning = await check.warning(id: 0) { }
+                #expect(warning?.title == (isLost ? L10n.screenSignoutRecoveryDisabledTitle : nil), "\(isOnlyDevice) \(backup)")
+            }
         }
+    }
+    
+    @Test
+    func forgotPINWaitsForTheKeysOfTheNewestMessages() async {
+        let backup = SecureBackupControllerMock(.init())
+        let client = ClientProxyMock(.init(userID: Self.session.userId))
+        client.secureBackupController = backup
+        let check = WitlyLogoutCheck(backupTimeout: .milliseconds(100))
+        check.clientProxy = client
+        
+        backup.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        client.homeserverReachabilityPublisher = CurrentValueSubject<HomeserverReachability, Never>(.unreachable).asCurrentValuePublisher()
+        #expect(await check.warning(id: 0) { }?.message == L10n.screenSignoutKeyBackupOfflineSubtitle)
+        
+        // It takes too long.
+        client.homeserverReachabilityPublisher = CurrentValueSubject<HomeserverReachability, Never>(.reachable).asCurrentValuePublisher()
+        backup.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            try? await Task.sleep(for: .seconds(2))
+            return .success(())
+        }
+        #expect(await check.warning(id: 0) { }?.message == L10n.screenSignoutKeyBackupOngoingSubtitle)
+        
+        backup.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in .success(()) }
+        #expect(await check.warning(id: 0) { } == nil)
     }
     
     @Test

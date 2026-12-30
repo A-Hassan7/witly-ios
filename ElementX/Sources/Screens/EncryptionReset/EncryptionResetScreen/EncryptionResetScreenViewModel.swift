@@ -15,6 +15,7 @@ typealias EncryptionResetScreenViewModelType = StateStoreViewModelV2<EncryptionR
 class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, EncryptionResetScreenViewModelProtocol {
     private let clientProxy: ClientProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let witlyMayStart: () async -> Bool // WITLY SEAM (identity-reset)
     
     private let actionsSubject: PassthroughSubject<EncryptionResetScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<EncryptionResetScreenViewModelAction, Never> {
@@ -26,9 +27,11 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
     
     init(clientProxy: ClientProxyProtocol,
          mode: EncryptionResetScreenMode = .hasConfirmationOptions,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyMayStart: @escaping () async -> Bool = { false }) {
         self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
+        self.witlyMayStart = witlyMayStart
         
         super.init(initialViewState: EncryptionResetScreenViewState(mode: mode, bindings: .init()))
     }
@@ -68,6 +71,13 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
         
         defer {
             hideLoadingIndicator()
+        }
+        
+        // WITLY SEAM (identity-reset): back to the page, which looks again when it is tapped there.
+        guard await witlyMayStart() else {
+            showErrorToast()
+            actionsSubject.send(.cancel)
+            return
         }
         
         switch await clientProxy.resetIdentity() {

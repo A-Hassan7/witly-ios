@@ -109,7 +109,8 @@ struct IdentityConfirmationScreenViewModelTests {
     
     @Test
     mutating func resetWithoutOptions() async throws {
-        setupViewModel(hasDevicesToVerifyAgainst: false)
+        // WITLY SEAM (identity-reset): only offered for an account without an identity.
+        setupViewModel(hasDevicesToVerifyAgainst: false, witlyReplaceMissingIdentity: { .needsReset })
         
         let loaded = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 != nil }
         securityStateSubject.send(.init(verificationState: .unverified, recoveryState: .disabled))
@@ -128,14 +129,16 @@ struct IdentityConfirmationScreenViewModelTests {
         securityStateSubject.send(.init(verificationState: .unverified, recoveryState: .enabled))
         try await loaded.fulfill()
         
-        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .reset(hasConfirmationOptions: true) }
+        // WITLY SEAM (identity-reset): Element offers it here, too.
+        let deferred = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { $0 == .reset(hasConfirmationOptions: true) }
         context.send(viewAction: .reset)
         try await deferred.fulfill()
     }
     
     // MARK: - Private
     
-    mutating func setupViewModel(verificationState: SessionVerificationState = .unverified, hasDevicesToVerifyAgainst: Bool = true) {
+    mutating func setupViewModel(verificationState: SessionVerificationState = .unverified, hasDevicesToVerifyAgainst: Bool = true,
+                                 witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) {
         let initialState = SessionSecurityState(verificationState: verificationState, recoveryState: .unknown)
         securityStateSubject = CurrentValueSubject<SessionSecurityState, Never>(initialState)
         
@@ -144,6 +147,7 @@ struct IdentityConfirmationScreenViewModelTests {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = securityStateSubject.asCurrentValuePublisher()
         
-        viewModel = IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock())
+        viewModel = IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
+                                                        witlyReplaceMissingIdentity: witlyReplaceMissingIdentity)
     }
 }
