@@ -102,7 +102,7 @@ class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
 }
 
 /// Unread on, and new messages only in a muted chat.
-final class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
+class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_only_muted"
     }
@@ -131,6 +131,17 @@ final class WitlyMadeUpInboxRequestsScreen: WitlyMadeUpInboxScreen {
 final class WitlyMadeUpInboxOnlyRequestsScreen: WitlyMadeUpInboxAllReadScreen {
     override class var name: String {
         "inbox_only_requests"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
+    }
+}
+
+/// The same with new messages in a muted chat.
+final class WitlyMadeUpInboxOnlyRequestsAndMutedScreen: WitlyMadeUpInboxOnlyMutedScreen {
+    override class var name: String {
+        "inbox_only_requests_muted"
     }
     
     override var waiting: [RoomSummary] {

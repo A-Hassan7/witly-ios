@@ -177,9 +177,12 @@ struct WitlyRequestsTests {
         #expect(WitlyInboxNews([request], requestIDs: [Self.ines]) == .none)
         
         let unread = WitlyInboxSelection(filters: [.unreads])
-        for news in [WitlyInboxNews.none, .onlyQuiet] {
-            #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: news, requests: 3) == .onlyRequests(3))
+        for selection in [unread, .init(filters: [.unreads, .rooms])] {
+            #expect(WitlyInboxNoMatch.reason(selection, isAnswered: true, indexStatus: .ready, news: .none, requests: 3) == .onlyRequests(3))
+            #expect(WitlyInboxNoMatch.reason(selection, isAnswered: true, indexStatus: .ready, news: .onlyQuiet, requests: 3) == .onlyRequestsAndQuiet(3))
         }
+        // An unread chat that only the other filter leaves out.
+        #expect(WitlyInboxNoMatch.reason(.init(filters: [.unreads, .rooms]), isAnswered: true, indexStatus: .ready, news: .notifying, requests: 3) == .nothingHere)
         #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .notifying, requests: 3) == nil)
         #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .unknown, requests: 3) == nil)
         // They aren't what the other filters are about.
@@ -188,6 +191,9 @@ struct WitlyRequestsTests {
         #expect(WitlyInboxNoMatch.onlyRequests(1).title == "No unread chats")
         #expect(WitlyInboxNoMatch.onlyRequests(1).message == "1 request to answer")
         #expect(WitlyInboxNoMatch.onlyRequests(3).message == "3 requests to answer")
+        #expect(WitlyInboxNoMatch.onlyRequestsAndQuiet(1).title == "1 request to answer")
+        #expect(WitlyInboxNoMatch.onlyRequestsAndQuiet(3).title == "3 requests to answer")
+        #expect(WitlyInboxNoMatch.onlyRequestsAndQuiet(3).message == "New messages are only in chats that don’t notify you.")
     }
     
     // MARK: - Declining

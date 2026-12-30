@@ -159,8 +159,10 @@ enum WitlyInboxNoMatch: Equatable {
     case onlyQuiet
     /// No chat is unread that the other filters leave.
     case allReadHere
-    /// No unread chat fits, but requests or invitations wait for an answer.
+    /// No chat has new messages, but requests or invitations wait for an answer.
     case onlyRequests(Int)
+    /// The same, and chats that don't notify have new messages.
+    case onlyRequestsAndQuiet(Int)
     case nothingHere
     
     /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
@@ -174,7 +176,10 @@ enum WitlyInboxNoMatch: Equatable {
         return switch news {
         case .unknown: nil
         case .notifying where selection == .init(filters: [.unreads]): nil
-        case _ where requests > 0: .onlyRequests(requests)
+        // While something waits, not all is read.
+        case .none where requests > 0: .onlyRequests(requests)
+        case .onlyQuiet where requests > 0: .onlyRequestsAndQuiet(requests)
+        case .notifying where requests > 0: .nothingHere
         case _ where selection != .init(filters: [.unreads]): .allReadHere
         case .none: .allRead
         case .onlyQuiet: .onlyQuiet
@@ -191,7 +196,7 @@ enum WitlyInboxNoMatch: Equatable {
     var mascot: WitlyMascotState {
         switch self {
         case .allRead, .onlyQuiet, .allReadHere: .read
-        case .onlyRequests, .nothingHere: .none
+        case .onlyRequests, .onlyRequestsAndQuiet, .nothingHere: .none
         }
     }
     
@@ -199,6 +204,7 @@ enum WitlyInboxNoMatch: Equatable {
         switch self {
         case .allRead, .onlyQuiet, .allReadHere: UntranslatedL10n.screenWitlyInboxAllReadTitle
         case .onlyRequests: UntranslatedL10n.screenWitlyInboxOnlyRequestsTitle
+        case .onlyRequestsAndQuiet(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchTitle
         }
     }
@@ -206,7 +212,7 @@ enum WitlyInboxNoMatch: Equatable {
     var message: String {
         switch self {
         case .allRead: UntranslatedL10n.screenWitlyInboxAllReadMessage
-        case .onlyQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
+        case .onlyQuiet, .onlyRequestsAndQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
         case .onlyRequests(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
         }
