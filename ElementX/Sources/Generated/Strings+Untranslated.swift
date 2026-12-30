@@ -1489,6 +1489,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlySettingsNeedsBoth(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_both", String(describing: p1), String(describing: p2))
     }
+    /// Check recovery code
+    internal static var screenWitlySettingsNeedsCheckCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_check_code") }
+    /// Witly hasn’t confirmed that it’s saved.
+    internal static var screenWitlySettingsNeedsCheckCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_check_code_note") }
     /// Save recovery code
     internal static var screenWitlySettingsNeedsCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code") }
     /// Open old chats on a new phone.
