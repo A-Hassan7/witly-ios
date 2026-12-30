@@ -113,6 +113,21 @@ final class WitlyKnowsEditor: Identifiable {
         draft != nil
     }
     
+    /// Whether the box says anything about drafts. Once Witly is off in the chat, only because the last try found that out.
+    var showsDrafts: Bool {
+        canGenerate || draftProblem == .off
+    }
+    
+    /// Whether to offer a draft, the first one or another.
+    var offersDraft: Bool {
+        canGenerate && draftProblem?.canRetry != false
+    }
+    
+    /// Also when there can't be another draft: what Witly wrote can always be taken out.
+    var offersStartBlank: Bool {
+        showsDrafts && hasDraft
+    }
+    
     /// Adds a draft below what is in the box. Another one takes the place of the last, as long as the user left that as it was.
     func generate() async {
         guard canGenerate, !isGenerating, !isSaving else { return }
