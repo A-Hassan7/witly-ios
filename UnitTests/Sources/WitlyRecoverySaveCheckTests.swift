@@ -92,7 +92,9 @@ final class WitlyRecoverySaveCheckTests {
     /// The key that the user entered is saved only after Matrix has taken it.
     @Test
     func theBannerGoesOnceAnEnteredKeyIsSaved() async throws {
-        let controller = SecureBackupController(encryption: EncryptionSDKMock(.init())) { [storage] _ in
+        let encryption = EncryptionSDKMock(.init())
+        encryption.backupStateReturnValue = .enabled
+        let controller = SecureBackupController(encryption: encryption) { [storage] _ in
             storage.isPending = false
         }
         controller.recoveryState
