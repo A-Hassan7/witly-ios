@@ -7,25 +7,10 @@ import Compound
 import SwiftUI
 
 extension WitlyRoomSuggestionsViewModel {
-    /// The ideas for pictures that peek out beside the idea card, in the order of the round. They come and go with the card.
+    /// The ideas for pictures that peek out beside the idea card, in the order of the round. They come and go with the card, and
+    /// never stand there without it. So once a reply was used and sent, they are over with its card.
     var peekingIdeas: [WitlyIdea] {
-        isIdeaShowing || isShowingOnlyPictures ? offeredIdeas : []
-    }
-    
-    /// The reply was used and sent, so its card doesn't come back. The ideas for pictures are as good as before: until they end,
-    /// have gone, or a new round begins.
-    var hasOnlyPictures: Bool {
-        ideaCard?.isDone == true && !offeredIdeas.isEmpty
-    }
-    
-    /// They peek out without a card, after a tap on the mascot.
-    var isShowingOnlyPictures: Bool {
-        guard let ideaCard else { return false }
-        return ideaCard.isOpen && ideaCard.canTakeIdea && hasOnlyPictures
-    }
-    
-    private var offeredIdeas: [WitlyIdea] {
-        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !isOff else { return [] }
+        guard let ideaCard, isIdeaShowing, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
         // Not one of a kind that the server is known not to make now.
         guard let kinds = assistant.creations.makeKinds else { return state.ideas }
         return state.ideas.filter { idea in kinds.contains { $0.id == idea.format.kind } }
@@ -117,8 +102,6 @@ struct WitlyIdeaPeekButton: View {
     static let size = CGSize(width: 58, height: 60)
     /// The rest is behind the message field.
     static let visibleHeight: CGFloat = 44
-    /// What they need above the field without a card, so that they don't cover the last message.
-    static let heightWithoutCard: CGFloat = visibleHeight + 8
     
     let ideas: [WitlyIdea]
     let front: WitlyIdea
@@ -177,7 +160,7 @@ private struct WitlyIdeaStickerStack: View, Animatable {
             ForEach(Array(ideas.enumerated()), id: \.element.id) { index, idea in
                 // 0 in front, 1 behind.
                 let depth = min(1, abs(Double(index) - position))
-                sticker(idea, at: index, depth: depth)
+                sticker(idea, depth: depth)
                     .rotationEffect(.degrees(-4 + 9 * depth))
                     .offset(x: 6 + 3 * depth, y: 6 - 5 * depth + (index == frontIndex ? 0 : dive))
                     .zIndex(-depth)
@@ -191,15 +174,16 @@ private struct WitlyIdeaStickerStack: View, Animatable {
         WitlyIdeaPeekButton.visibleHeight * sin(.pi * position)
     }
     
-    private func sticker(_ idea: WitlyIdea, at index: Int, depth: Double) -> some View {
-        picture(of: idea)
+    private func sticker(_ idea: WitlyIdea, depth: Double) -> some View {
+        let colors = WitlyIdeaSticker.colors(at: idea.place)
+        return picture(of: idea)
             // The one behind is blank.
             .opacity(1 - depth)
-            .foregroundStyle(WitlyIdeaSticker.colors(at: index).words)
+            .foregroundStyle(colors.words)
             .frame(width: 42, height: 54)
             .background {
                 RoundedRectangle(cornerRadius: 11)
-                    .fill(WitlyIdeaSticker.colors(at: index).background)
+                    .fill(colors.background)
                     .strokeBorder(.white, lineWidth: 3)
                     .compositingGroup() // Or the border throws its shadow on the colour.
                     .shadow(color: .black.opacity(0.27), radius: 4, y: 2)
@@ -242,7 +226,7 @@ struct WitlyIdeaGoneNotice: View {
 
 struct WitlyIdeaPeek_Previews: PreviewProvider, TestablePreview {
     static let meme = WitlyIdea(id: "meme", format: .meme, emoji: "🎤", words: "JUST ONE SONG…")
-    static let video = WitlyIdea(id: "video", format: .video, words: "A red cape flies up in the spotlight")
+    static let video = WitlyIdea(id: "video", format: .video, words: "A red cape flies up in the spotlight", place: 1)
     
     static var previews: some View {
         peek([meme, video], front: meme)

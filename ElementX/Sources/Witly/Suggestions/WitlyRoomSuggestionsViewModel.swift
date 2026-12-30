@@ -237,8 +237,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard target != replyTarget else { return }
         if latestRound.replyTo != nil {
             cancelRound()
-            // The replies were for that message only. The ideas for pictures can still be made once one of them was sent.
-            latestRound = .init(ideas: ideaCard == nil ? [] : latestRound.ideas)
+            latestRound = .idle
         }
         replyTarget = target
         ideaCard?.close()
@@ -520,9 +519,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Quiet, and without asking for new ones, as that costs credits. Runs again when the next card ends.
     private func hideEndedCards() {
         endOfCardsTask?.cancel()
-        // Without replies the ideas are what is left of a round, see `composerReplyChanged(eventID:)`.
-        let isOnlyIdeas = latestRound.phase == .idle && !latestRound.ideas.isEmpty
-        guard latestRound.phase == .ready || isOnlyIdeas else { return }
+        guard latestRound.phase == .ready else { return }
         let now = now()
         let first = latestRound.suggestions.first?.id
         latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
@@ -531,7 +528,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // Another idea must not take its place while the user reads it.
             ideaCard?.close()
         }
-        guard !latestRound.suggestions.isEmpty || isOnlyIdeas else {
+        guard !latestRound.suggestions.isEmpty else {
             latestRound = .init(replyTo: latestRound.replyTo)
             return
         }

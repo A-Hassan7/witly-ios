@@ -395,71 +395,41 @@ struct WitlyIdeasTests {
         #expect(viewModel.frontIdea == nil)
     }
     
-    @Test("After a reply was used and sent, a tap on the mascot brings the ideas for pictures back, without the reply")
+    @Test("They never stand there without the card: once a reply was used and sent, both are over until the next round")
     func stickersAfterSending() async throws {
         let viewModel = try await roundWithCard()
         try viewModel.insertSuggestion(#require(viewModel.idea))
         #expect(viewModel.peekingIdeas.isEmpty)
         viewModel.ideaCard?.userAnswered()
-        #expect(viewModel.peekingIdeas.isEmpty, "Not by themselves")
         #expect(viewModel.fieldMascot == .rest)
         
         viewModel.fieldMascotTapped()
-        #expect(viewModel.isShowingOnlyPictures)
         #expect(!viewModel.isIdeaShowing)
-        #expect(!viewModel.isPanelPresented)
-        #expect(viewModel.fieldMascot == .idea)
-        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
-        try viewModel.openIdea(#require(viewModel.frontIdea))
-        #expect(viewModel.ideaToMake?.id == "i1")
-        viewModel.ideaToMake = nil
-        
-        viewModel.fieldMascotTapped()
         #expect(viewModel.peekingIdeas.isEmpty)
-        #expect(!viewModel.isPanelPresented)
-        viewModel.fieldMascotTapped()
-        #expect(!viewModel.peekingIdeas.isEmpty)
+        #expect(viewModel.isPanelPresented, "Without a card the mascot opens the panel")
+        viewModel.isPanelPresented = false
         
-        // The last of them is gone, so there is nothing to show any more.
-        viewModel.removeIdea("i1")
-        viewModel.removeIdea("i2")
-        #expect(viewModel.fieldMascot == .rest)
-        viewModel.fieldMascotTapped()
-        #expect(viewModel.isPanelPresented)
-    }
-    
-    @Test("After sending, a new round takes the old ideas away")
-    func newRoundAfterSending() async throws {
-        let viewModel = try await roundWithCard()
-        try viewModel.insertSuggestion(#require(viewModel.idea))
-        viewModel.ideaCard?.userAnswered()
-        #expect(viewModel.hasOnlyPictures)
-        
-        IdeasURLProtocol.server.ideasStatus = 204
+        IdeasURLProtocol.server.ideas = [Self.meme("i3")]
         viewModel.generate()
-        #expect(!viewModel.hasOnlyPictures)
-        #expect(viewModel.peekingIdeas.isEmpty)
+        try await waitUntil { viewModel.state.phase == .ready && !viewModel.state.ideas.isEmpty }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i3"])
     }
     
-    @Test("After sending, they are there until they end")
-    func stickersEndAfterSending() async throws {
-        let clock = Clock(now: end.addingTimeInterval(-60))
-        let viewModel = try await roundWithCard([Self.meme("i1")], clock: clock)
-        try viewModel.insertSuggestion(#require(viewModel.idea))
+    @Test("After a message of the user's own words, a tap on the mascot brings both back")
+    func stickersAfterOwnWords() async throws {
+        let viewModel = try await roundWithCard()
         viewModel.ideaCard?.userAnswered()
-        #expect(viewModel.hasOnlyPictures)
-        
-        clock.now = end
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
-        #expect(!viewModel.hasOnlyPictures)
-        #expect(viewModel.state.ideas.isEmpty)
+        #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
     }
     
-    @Test("They outlast a reply to one message too, and end like the others")
+    @Test("They go with the reply to one message")
     func stickersAfterAnsweringOneMessage() async throws {
-        let clock = Clock(now: end.addingTimeInterval(-60))
         let timeline = TimelineControllerMock(.init(timelineItems: [message("$1", at: 50)]))
-        let viewModel = makeViewModelWithCard(clock: clock, timelineController: timeline)
+        let viewModel = makeViewModelWithCard(timelineController: timeline)
         IdeasURLProtocol.server.ideas = [Self.meme("i1")]
         viewModel.suggestReply(toEventID: "$1")
         try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == 1 }
@@ -468,15 +438,30 @@ struct WitlyIdeasTests {
         
         // Sending ends the reply first.
         viewModel.composerReplyChanged(eventID: nil)
-        #expect(viewModel.state.suggestions.isEmpty)
         viewModel.ideaCard?.userAnswered()
-        viewModel.fieldMascotTapped()
-        #expect(viewModel.peekingIdeas.map(\.id) == ["i1"])
-        
-        clock.now = end
-        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         #expect(viewModel.state == .idle)
+        viewModel.fieldMascotTapped()
         #expect(viewModel.peekingIdeas.isEmpty)
+    }
+    
+    @Test("The first idea has the first colour and the second the other, and each keeps its own until it goes")
+    func colourOfSticker() async throws {
+        let viewModel = try await roundWithCard()
+        #expect(viewModel.peekingIdeas.map(\.place) == [0, 1])
+        
+        try viewModel.openIdea(#require(viewModel.frontIdea))
+        viewModel.ideaToMake = nil
+        viewModel.ideaSheetClosed()
+        #expect(viewModel.frontIdea?.place == 1, "In front")
+        viewModel.removeIdea("i1")
+        #expect(viewModel.frontIdea?.place == 1, "And alone")
+        
+        // Also when the first one has gone before the second one comes.
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        state.add(.init(id: "i1", format: .image, words: "A cat"))
+        state.ideas.removeAll()
+        state.add(.init(id: "i2", format: .image, words: "A dog"))
+        #expect(state.ideas.map(\.place) == [1])
     }
     
     @Test("Nothing peeks out beside a warning about somebody's identity, or without the Make sheet")

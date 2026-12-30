@@ -186,6 +186,17 @@ struct WitlyMadeUpTests {
         }
     }
     
+    @Test("Make starts the kind that was ordered", arguments: WitlyCreationKind.allCases)
+    func theOrderedKindIsMade(kind: WitlyCreationKind) throws {
+        let answers = WitlyMadeUpStickersScreen().answers
+        let order = Data(#"{"kind": "\#(kind.rawValue)", "prompt": "A cat"}"#.utf8)
+        let started = try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: #require(answers["POST /create"]).data(for: order))
+        #expect(started.kind == kind)
+        
+        let later = try #require(answers["GET /create/\(started.id)"])
+        #expect(try AGChatAPIClient.jsonDecoder.decode(WitlyCreation.self, from: later.data(for: nil)).kind == kind)
+    }
+    
     @Test
     func theScreensAreFoundAndHaveNamesOfTheirOwn() {
         let names = WitlyMadeUpScreen.all.map(\.name)

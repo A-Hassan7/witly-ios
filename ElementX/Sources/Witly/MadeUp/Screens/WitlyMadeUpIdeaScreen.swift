@@ -30,7 +30,7 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         case reply
         case edit
         case voice
-        /// Two ideas for pictures without the card, as after a reply was used and sent and the mascot tapped.
+        /// The card with two ideas for pictures beside it.
         case pictures
         /// Witly is off in this chat.
         case off
@@ -158,15 +158,6 @@ private final class OpenChat {
         case .pictures:
             suggestions.ideaCard?.offersMaking = true
             suggestions.generate()
-            while suggestions.idea == nil || suggestions.state.ideas.count < 2, !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            guard let idea = suggestions.idea else { return }
-            suggestions.insertSuggestion(idea)
-            composer.process(timelineAction: .clear)
-            composer.context.composerFocused = false
-            suggestions.ideaCard?.userAnswered()
-            suggestions.fieldMascotTapped()
         case .off:
             suggestions.assistant.knows.loader.chatsOff.changed(suggestions.roomID, isOff: true)
         }

@@ -40,8 +40,6 @@ struct WitlyIdeaCardArea: View {
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .padding(.bottom, 13)
                 .transition(transition)
-            } else if viewModel.isShowingOnlyPictures {
-                Color.clear.frame(height: WitlyIdeaPeekButton.heightWithoutCard)
             } else if let note = card.note, card.canTakeIdea, !viewModel.isOff {
                 WitlyIdeaNote(note: note, onTryAgain: viewModel.regenerate, onOpenCredits: viewModel.openCredits)
             }

@@ -26,6 +26,8 @@ nonisolated struct WitlyIdea: Identifiable, Equatable, Sendable {
     var expiresAt: Date?
     /// What is to be seen, in full, as Witly describes it to the model that makes it.
     var scene: String?
+    /// Which one of its round it is, from 0. Its sticker beside the idea card has its colour by this, and keeps it when another one goes.
+    var place = 0
     
     /// What the Make sheet says for it. A meme has its words besides.
     var prompt: String {
