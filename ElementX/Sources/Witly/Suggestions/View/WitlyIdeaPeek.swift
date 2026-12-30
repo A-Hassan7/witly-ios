@@ -31,7 +31,7 @@ extension WitlyRoomSuggestionsViewModel {
 }
 
 /// Lets the ideas for pictures peek out from behind the message field, at the left of the idea card, and opens the Make sheet
-/// for them. For the area above the field: whatever is lower than its bottom edge is hidden.
+/// for them. For what is above the field and the quiet line: whatever is lower than its bottom edge is hidden.
 struct WitlyIdeaPeek: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel

@@ -8,7 +8,8 @@ import Combine
 import SwiftUI
 
 /// Priya's chat with an idea in each of several moods, whatever the switch says. `WITLY_MOODS` is how many: 0, 1, 3, 5 (without it
-/// as well) or 8. `WITLY_IDEA=long` makes the first idea a long one. `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
+/// as well) or 8. `WITLY_IDEA=long` makes the first idea a long one, and `WITLY_IDEA=pictures` puts two ideas for pictures beside the card.
+/// `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
 final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     enum Case: String {
         /// The first mood is chosen.
@@ -33,6 +34,7 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     }
     
     fileprivate static let unknownMood = WitlyMood(id: "brand_new", name: "Brand new", emoji: "🪩")
+    fileprivate static let hasPictures = ProcessInfo.witlySetting("WITLY_IDEA") == "pictures"
     
     private let shown = ProcessInfo.witlySetting("WITLY_MOOD").flatMap(Case.init) ?? .first
     private let count = ProcessInfo.witlySetting("WITLY_MOODS").flatMap(Int.init) ?? 5
@@ -42,7 +44,8 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(roundAnswers) { $1 }
+        let answers = super.answers.merging(roundAnswers) { $1 }
+        return Self.hasPictures ? answers.merging(WitlyMadeUp.stickerAnswers(WitlyMadeUp.ideas)) { $1 } : answers
     }
     
     override var view: AnyView {
@@ -109,6 +112,9 @@ private struct WitlyMadeUpMoodView: View {
             if mood != nil {
                 number += 1
             }
+        }
+        if WitlyMadeUpMoodScreen.hasPictures {
+            suggestions.ideaCard?.offersMaking = true
         }
         guard shown != .menuEmpty else { return suggestions.openMascotMenu() }
         suggestions.generate()

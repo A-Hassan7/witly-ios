@@ -506,6 +506,34 @@ struct WitlyIdeasTests {
         #expect(state.ideas.map(\.place) == [1])
     }
     
+    @Test("A quiet line under the card doesn't cover the stickers", arguments: [WitlyIdeaCard.Note.failed, .outOfCredits, .nothing])
+    func stickersAboveNote(note: WitlyIdeaCard.Note) async throws {
+        let viewModel = try await roundWithCard()
+        let card = try #require(viewModel.ideaCard)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.white
+            WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            Color.white.frame(height: 60)
+        }
+        .ignoresSafeArea())
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let fieldTop = Int(window.bounds.height) - 60
+        try await waitUntil { abs(frontStickerEnd(in: window) - fieldTop) <= 2 }
+        
+        card.expectIdea()
+        card.roundEnded(with: note)
+        try await waitUntil { card.rowHeights[.note, default: 0] > 20 }
+        #expect(viewModel.isIdeaShowing)
+        let noteTop = try fieldTop - Int(#require(card.rowHeights[.note]))
+        try await waitUntil { abs(frontStickerEnd(in: window) - noteTop) <= 2 }
+        
+        card.clearNote()
+        try await waitUntil { abs(frontStickerEnd(in: window) - fieldTop) <= 2 }
+    }
+    
     @Test("Nothing peeks out beside a warning about somebody's identity, or without the Make sheet")
     func noStickers() async throws {
         #expect(!WitlyIdeaCard(composer: composer.context).offersMaking)
@@ -723,6 +751,29 @@ struct WitlyIdeasTests {
                        loadCredits: { throw CancellationError() },
                        sources: WitlyPreviewSourceLoader(),
                        ideaCounts: counts)
+    }
+    
+    /// Where the yellow of the sticker in front ends, from the top of the window. 0 without one.
+    private func frontStickerEnd(in window: UIWindow) -> Int {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        // Left of its emoji, and of the card.
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 10, height: window.bounds.height), format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: -26, dy: 0), afterScreenUpdates: true)
+        }
+        return image.cgImage.map(Self.yellowEnd) ?? 0
+    }
+    
+    private static func yellowEnd(_ picture: CGImage) -> Int {
+        var pixels = [UInt8](repeating: 0, count: picture.width * picture.height * 4)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
+                      space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        let last = Array(stride(from: 0, to: pixels.count, by: 4)).last { pixels[$0] > 230 && 190..<235 ~= pixels[$0 + 1] && pixels[$0 + 2] < 130 }
+        return last.map { $0 / 4 / picture.width + 1 } ?? 0
     }
     
     /// Whether the dark pill is there, 8 from the top and in the middle.
