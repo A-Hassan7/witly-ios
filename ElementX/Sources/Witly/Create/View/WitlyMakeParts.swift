@@ -276,7 +276,7 @@ struct WitlyMakeChoices<Value: Hashable>: View {
                 // A long one takes the room that the others don't need.
                 .fixedSize()
                 .foregroundStyle(isSelected ? WitlyTokens.ink : WitlyTokens.muted)
-                .padding(.horizontal, 5)
+                .padding(.horizontal, 9)
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
                 .background {
                     if isSelected {

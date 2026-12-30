@@ -23,6 +23,8 @@ struct WitlyMakeSheet: View {
     let onPopular: (() -> Void)?
     let onMade: (WitlyCreation) -> Void
     
+    private static let grabberHeight: CGFloat = 16
+    
     @State private var form: WitlyMakeForm
     @State private var showsOptions: Bool
     @State private var height: CGFloat = 420
@@ -54,11 +56,13 @@ struct WitlyMakeSheet: View {
                 WitlyFormScrollView {
                     compact
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.top, 26)
+                        .padding(.top, 26 - Self.grabberHeight)
                         .padding(.bottom, 6)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
                 }
                 .scrollBounceBehavior(.basedOnSize)
+                // Nothing scrolls under the grabber.
+                .padding(.top, Self.grabberHeight)
             }
         }
         .background(WitlyTokens.paper)
@@ -289,11 +293,23 @@ private struct WitlyMakeCompactView: View {
     
     private func letteringBox(_ box: WitlyMakeKind.Box) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            TextField(UntranslatedL10n.screenWitlyCreateSheetLettering, text: $form.content.lettering, axis: dynamicTypeSize.isAccessibilitySize ? .vertical : .horizontal)
+            TextField(UntranslatedL10n.screenWitlyCreateSheetLettering, text: $form.content.lettering, axis: .vertical)
                 .font(WitlyTokens.Fonts.preview)
                 .foregroundStyle(WitlyTokens.ink)
+                // Large text needs two lines for the placeholder.
+                .lineLimit((dynamicTypeSize.isAccessibilitySize ? 2 : 1)...6)
                 .focused($focus, equals: .lettering)
                 .submitLabel(.done)
+                // The model chooses where lines break, so the return key ends typing.
+                .onChange(of: form.content.lettering) { old, new in
+                    guard new.contains(where: \.isNewline) else { return }
+                    if new.count == old.count + 1 {
+                        form.content.lettering = old
+                        focus = nil
+                    } else {
+                        form.content.lettering = new.split(whereSeparator: \.isNewline).joined(separator: " ")
+                    }
+                }
                 .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetLettering)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
