@@ -42,7 +42,6 @@ struct WitlyIdeaPeek: ViewModifier {
         content
             // Behind the card, so that they can never cover its words.
             .background(alignment: .bottomLeading) { stickers }
-            .overlay(alignment: .top) { notice }
             .sensoryFeedback(.impact(weight: .light), trigger: taps)
             .onChange(of: viewModel.frontIdea, initial: true) { _, front in
                 // The one behind it can't be seen yet.
@@ -71,20 +70,24 @@ struct WitlyIdeaPeek: ViewModifier {
         .padding(.leading, 16)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: ideas)
     }
+}
+
+/// The notice at the top of the chat, where it covers neither the newest message nor the card. For `WitlyBackToAnswerContainer`,
+/// which is there already.
+struct WitlyIdeaGoneArea: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
-    /// Over the chat, which stays where it is: a line without a height, with the notice standing on it.
-    private var notice: some View {
-        Color.clear
-            .frame(height: 0)
-            .overlay(alignment: .bottom) {
-                if viewModel.saysIdeaIsGone {
-                    WitlyIdeaGoneNotice()
-                        .padding(.bottom, 8)
-                        .transition(.opacity)
-                }
+    var body: some View {
+        ZStack {
+            if viewModel.saysIdeaIsGone {
+                WitlyIdeaGoneNotice()
+                    .padding(.top, 8)
+                    .transition(.opacity)
             }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
-            .allowsHitTesting(false)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
+        .allowsHitTesting(false)
     }
 }
 
@@ -218,7 +221,12 @@ struct WitlyIdeaGoneNotice: View {
             .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
             .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreateSheetIdeaGone).post() }
+            .onAppear {
+                // The sheet has just closed, and VoiceOver would drop it for what it reads next.
+                var announcement = AttributedString(UntranslatedL10n.screenWitlyCreateSheetIdeaGone)
+                announcement.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(announcement).post()
+            }
     }
 }
 

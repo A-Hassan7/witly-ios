@@ -65,5 +65,7 @@ struct WitlyBackToAnswerContainer: View {
                 .padding(.top, 10)
                 .transition(.move(edge: .top).combined(with: .opacity))
         }
+        // Only with the idea card.
+        WitlyIdeaGoneArea(viewModel: viewModel)
     }
 }
