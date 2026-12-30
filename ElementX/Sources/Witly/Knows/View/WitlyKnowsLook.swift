@@ -247,7 +247,7 @@ struct WitlyKnowsGroup<Content: View>: View {
                     ForEach(rows) { row in
                         row.overlay(alignment: .top) {
                             if row.id != rows.first?.id {
-                                WitlyKnowsRowLine(inset: lineInset, hasPictures: hasPictures)
+                                WitlyKnowsRowLine(inset: lineInset, hasPictures: hasPictures && !row.containerValues.witlyKnowsHasWordsOnly)
                             }
                         }
                     }
@@ -260,6 +260,11 @@ struct WitlyKnowsGroup<Content: View>: View {
         }
         .padding(.top, WitlyTokens.Space.betweenGroups)
     }
+}
+
+extension ContainerValues {
+    /// For a row without a picture in a `WitlyKnowsGroup` that has them.
+    @Entry var witlyKnowsHasWordsOnly = false
 }
 
 struct WitlyKnowsRowLine: View {
@@ -386,13 +391,36 @@ struct WitlyKnowsRowIcon: View {
 
 struct WitlyKnowsChevron: View {
     var systemImage = "chevron.right"
-    var color = WitlyTokens.muted
     
     var body: some View {
         Image(systemName: systemImage)
             .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(color)
+            .foregroundStyle(WitlyTokens.muted)
             .accessibilityHidden(true)
+    }
+}
+
+/// What leads to several things, at the accessibility text sizes: how many and the arrow at the top right, and the words below over the
+/// whole width, as in `WitlyBoardRowLayout`.
+struct WitlyKnowsLargeCountRow<Words: View, Icon: View>: View {
+    let count: Int
+    /// The words for VoiceOver, which says them before the number.
+    let label: String
+    @ViewBuilder let words: Words
+    @ViewBuilder let icon: Icon
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                icon
+                Spacer(minLength: 0)
+                WitlyKnowsCount(count: count)
+                WitlyKnowsChevron()
+            }
+            words
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([label, WitlyKnowsTrace.things(count)].joined(separator: ", "))
     }
 }
 

@@ -322,22 +322,17 @@ private struct WitlyKnowsPageTopicRow: View {
         Button(action: action) {
             Group {
                 if dynamicTypeSize.isAccessibilitySize {
-                    // Beside the icon there is no room for large words, see `WitlyBoardRowLayout`.
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 12) {
-                            icon
-                            Spacer(minLength: 0)
-                            end
-                        }
+                    WitlyKnowsLargeCountRow(count: topic.lines.count, label: [title, topic.preview].filter { !$0.isEmpty }.joined(separator: ", ")) {
                         words
-                            // VoiceOver says the title before the number.
-                            .accessibilitySortPriority(1)
+                    } icon: {
+                        icon
                     }
                 } else {
                     HStack(spacing: 12) {
                         icon
                         words
-                        end
+                        WitlyKnowsCount(count: topic.lines.count)
+                        WitlyKnowsChevron()
                     }
                 }
             }
@@ -354,15 +349,13 @@ private struct WitlyKnowsPageTopicRow: View {
         WitlyKnowsTopicIcon(style: look.style(of: topic.kind))
     }
     
-    @ViewBuilder
-    private var end: some View {
-        WitlyKnowsCount(count: topic.lines.count)
-        WitlyKnowsChevron()
+    private var title: String {
+        look.title(of: topic.kind, for: chat)
     }
     
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(look.title(of: topic.kind, for: chat))
+            Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(WitlyTokens.ink)
             if !topic.preview.isEmpty {
@@ -447,6 +440,7 @@ struct WitlyKnowsTopicPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
                         .padding(.vertical, ListRowPadding.vertical)
+                        .containerValue(\.witlyKnowsHasWordsOnly, true)
                 }
             }
         }
