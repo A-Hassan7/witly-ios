@@ -6,7 +6,7 @@
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
-import SDKMocks
+import MatrixRustSDKMocks
 import Testing
 
 @MainActor
