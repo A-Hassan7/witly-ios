@@ -576,7 +576,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                         primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
                                                             self?.actionsSubject.send(.logout)
                                                         }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
-                                                            self?.chatsTabFlowCoordinator.handleAppRoute(.chatBackupSettings, animated: true)
+                                                            self?.handleAppRoute(.chatBackupSettings, animated: true)
                                                         })
             return
         }
@@ -588,7 +588,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                         primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive) { [weak self] in
                                                             self?.actionsSubject.send(.logout)
                                                         }, secondaryButton: .init(title: L10n.commonSettings, role: .cancel) { [weak self] in
-                                                            self?.chatsTabFlowCoordinator.handleAppRoute(.chatBackupSettings, animated: true)
+                                                            self?.handleAppRoute(.chatBackupSettings, animated: true)
                                                         })
             return
         }
