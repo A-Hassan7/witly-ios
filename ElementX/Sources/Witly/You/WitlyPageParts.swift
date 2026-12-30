@@ -176,7 +176,7 @@ struct WitlyChoiceRow: View {
                         check
                     }
                 } else {
-                    HStack(spacing: WitlyBoardIconWidth.spacing) {
+                    HStack(spacing: WitlyBoardRow.iconSpacing) {
                         text
                         check
                     }

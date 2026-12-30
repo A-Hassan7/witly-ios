@@ -19,9 +19,6 @@ enum WitlyBoardIcon {
 /// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place. At the accessibility
 /// sizes that is below the icon, see `WitlyBoardRowLayout`.
 struct WitlyBoardIconWidth: DynamicProperty {
-    /// Between an icon and the text beside it.
-    static let spacing: CGFloat = 10
-    
     @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 24
     
     var value: CGFloat {
@@ -76,7 +73,7 @@ struct WitlyBoardGroup<Content: View>: View {
     
     private var lineInset: CGFloat {
         let isAfterIcon = hasIcons && !dynamicTypeSize.isAccessibilitySize
-        return WitlyTokens.Space.insideRowHorizontal + (isAfterIcon ? iconWidth.value + WitlyBoardIconWidth.spacing : 0)
+        return WitlyTokens.Space.insideRowHorizontal + (isAfterIcon ? iconWidth.value + WitlyBoardRow.iconSpacing : 0)
     }
     
     var body: some View {
@@ -157,13 +154,13 @@ struct WitlyBoardRowLayout<Icon: View, Label: View, End: View>: View {
                     HStack(spacing: 0) {
                         icon
                             .frame(width: iconWidth.value, alignment: .leading)
-                        Spacer(minLength: WitlyBoardIconWidth.spacing)
+                        Spacer(minLength: WitlyBoardRow.iconSpacing)
                         end
                     }
                     label
                 }
             } else {
-                HStack(spacing: WitlyBoardIconWidth.spacing) {
+                HStack(spacing: WitlyBoardRow.iconSpacing) {
                     icon
                         .frame(width: iconWidth.value)
                     label
@@ -177,6 +174,9 @@ struct WitlyBoardRowLayout<Icon: View, Label: View, End: View>: View {
 
 /// An icon, a title, and what is set at the end. With the largest text sizes that goes under the title.
 struct WitlyBoardRow: View {
+    /// Between an icon and the text beside it.
+    static let iconSpacing: CGFloat = 10
+    
     let icon: WitlyBoardIcon
     let title: String
     var note: String?
