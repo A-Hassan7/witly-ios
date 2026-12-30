@@ -455,6 +455,15 @@ struct WitlyKnowsTests {
         #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
     }
     
+    @Test("The words of the lock make room only for a list of chats that lies over the page")
+    func wordsClearOfTheList() {
+        #expect(WitlyKnowsLockCover.hiddenWidth(listWidth: 320, edge: 0) == 320, "Over the page")
+        #expect(WitlyKnowsLockCover.hiddenWidth(listWidth: 320, edge: 320) == 0, "Beside the page")
+        #expect(WitlyKnowsLockCover.hiddenWidth(listWidth: 320, edge: 330) == 0, "Beside the page, with a gap")
+        #expect(WitlyKnowsLockCover.hiddenWidth(listWidth: 0, edge: 0) == 0, "Closed")
+        #expect(WitlyKnowsLockCover.hiddenWidth(listWidth: 320, edge: nil) == 0, "Not known yet")
+    }
+    
     @Test("Putting away one window closes the lock and its screens, also when the app is inactive for a moment", arguments: [false, true])
     func windowPutAway(isAppInactive: Bool) async throws {
         let flow = makeFlow(.verified)

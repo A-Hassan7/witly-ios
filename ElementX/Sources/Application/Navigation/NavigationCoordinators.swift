@@ -338,6 +338,7 @@ private struct NavigationSplitCoordinatorView: View {
     @Environment(\.scenePhase) private var scenePhase
     
     @Bindable var navigationSplitCoordinator: NavigationSplitCoordinator
+    @State private var witlySidebarWidth: CGFloat = 0 // WITLY SEAM (knows)
     
     var body: some View {
         Group {
@@ -394,6 +395,7 @@ private struct NavigationSplitCoordinatorView: View {
                 }
             }
             .environment(\.isInSidebar, true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { witlySidebarWidth = $0 } // WITLY SEAM (knows)
             // The tab rail's background tracks the detail module, so exclude the sidebar's background value.
             .transformPreference(CompoundBackgroundPreferenceKey.self) { $0 = nil }
             .overlay(alignment: .trailing) { NavigationSidebarDivider() }
@@ -407,6 +409,7 @@ private struct NavigationSplitCoordinatorView: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .environment(\.witlyChatListWidth, navigationSplitCoordinator.columnVisibility == .detailOnly ? 0 : witlySidebarWidth) // WITLY SEAM (knows)
         .navigationDestination(for: NavigationModule.self) { module in
             module.coordinator?.toPresentable()
                 .id(module.id)
