@@ -422,6 +422,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessageLink: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_link") }
     /// Only opens for you.
     internal static var screenWitlyMessageLinkNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_link_note") }
+    /// %1$d min left
+    internal static func screenWitlyMessageMinutes(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_minutes", p1)
+    }
     /// Photo
     internal static var screenWitlyMessagePhoto: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_photo") }
     /// Only you can see this in Witly.
@@ -1188,7 +1192,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateOutOfCreditsTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_out_of_credits_title") }
     /// Photos are kept for 24 hours. Add it again.
     internal static var screenWitlyCreatePhotoGone: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_photo_gone") }
-    /// This photo can't be used
+    /// This photo can’t be used
     internal static var screenWitlyCreatePhotoProblemTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_photo_problem_title") }
     /// That photo is over 20 MB. Choose a smaller one.
     internal static var screenWitlyCreatePhotoTooLarge: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_photo_too_large") }

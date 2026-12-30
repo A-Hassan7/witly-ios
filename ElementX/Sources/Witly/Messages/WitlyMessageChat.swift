@@ -11,10 +11,12 @@ struct WitlyMessageChat {
     let platform: () -> WitlyPlatformIdentity
     /// How often the user edited a message. Nil if that isn't known.
     let editCount: (_ eventID: String) async -> Int?
+    /// Sends again what couldn't be sent. Nil if there is nothing to send any more.
+    let retry: (_ itemID: TimelineItemIdentifier) -> (() -> Void)?
 }
 
 extension WitlyMessageChat {
-    init(roomID: String, clientProxy: ClientProxyProtocol) {
+    init(roomID: String, clientProxy: ClientProxyProtocol, timelineController: TimelineControllerProtocol) {
         platform = { clientProxy.roomSummaryForIdentifier(roomID)?.platform ?? .unknown }
         editCount = { eventID in
             guard let room = clientProxy.roomSummaryForIdentifier(roomID)?.room else { return nil }
@@ -28,6 +30,13 @@ extension WitlyMessageChat {
             } catch {
                 WitlyLog.warning("messages: couldn't count the edits: \(type(of: error))")
                 return nil
+            }
+        }
+        // As "Retry" after a tap on the red sign beside the message.
+        retry = { itemID in
+            guard let target = timelineController.pendingSendTarget(for: itemID) else { return nil }
+            return {
+                Task { await timelineController.retrySend(itemID, target: target) }
             }
         }
     }

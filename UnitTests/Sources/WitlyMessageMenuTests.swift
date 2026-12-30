@@ -64,17 +64,35 @@ struct WitlyMessageMenuTests {
         #expect(try WitlyMessageMenu.editLine(left, for: plan(for: text(isOutgoing: true), canEdit: false)) == nil)
     }
     
-    @Test("The rule of the app is under the rows of the user's own messages, and in Slack under all")
+    @Test("A row that edits says the time in its second line, and no other row does")
+    func editNote() {
+        let left = WitlyEditLimit.Left(minutes: 12, edits: nil)
+        #expect(WitlyMessageMenu.editNote(left, for: .addCaption) == "12 min left")
+        #expect(WitlyMessageMenu.editNote(left, for: .editCaption) == "12 min left")
+        #expect(WitlyMessageMenu.editNote(.init(minutes: 12, edits: 5), for: .addCaption) == "12 min left · 5 edits left")
+        #expect(WitlyMessageMenu.editNote(left, for: .removeCaption) == nil)
+        #expect(WitlyMessageMenu.editNote(left, for: .makeSomething) == nil)
+    }
+    
+    @Test("The rule of the app is only there once editing is over, and in Slack always")
     func rules() {
         let own = text(isOutgoing: true)
-        #expect(WitlyMessageMenu.rule(for: own, on: .whatsapp) == "Edits are available for 15 minutes.")
-        #expect(WitlyMessageMenu.rule(for: own, on: .instagram) == "Edits are available for 15 minutes. Five edits at most.")
-        #expect(WitlyMessageMenu.rule(for: own, on: .slack) == "Editing and deleting depend on your Slack workspace.")
-        #expect(WitlyMessageMenu.rule(for: own, on: .unknown) == nil)
-        #expect(WitlyMessageMenu.rule(for: text(), on: .whatsapp) == nil)
-        #expect(WitlyMessageMenu.rule(for: text(), on: .slack) != nil)
+        #expect(WitlyMessageMenu.rule(for: own, on: .whatsapp, isEditOver: false) == nil)
+        #expect(WitlyMessageMenu.rule(for: own, on: .instagram, isEditOver: false) == nil)
+        #expect(WitlyMessageMenu.rule(for: own, on: .whatsapp, isEditOver: true) == "Edits are available for 15 minutes.")
+        #expect(WitlyMessageMenu.rule(for: own, on: .instagram, isEditOver: true) == "Edits are available for 15 minutes. Five edits at most.")
+        #expect(WitlyMessageMenu.rule(for: own, on: .slack, isEditOver: false) == "Editing and deleting depend on your Slack workspace.")
+        #expect(WitlyMessageMenu.rule(for: text(), on: .slack, isEditOver: false) != nil)
         // It isn't in the app yet.
-        #expect(WitlyMessageMenu.rule(for: failedText, on: .whatsapp) == nil)
+        #expect(WitlyMessageMenu.rule(for: failedText, on: .slack, isEditOver: false) == nil)
+    }
+    
+    @Test("Editing is over only for what could be edited before")
+    func editOver() throws {
+        #expect(try plan(for: text(isOutgoing: true), canEdit: false).isEditOver)
+        #expect(try plan(for: photo(isOutgoing: true), canEdit: false).isEditOver)
+        #expect(try !plan(for: text(isOutgoing: true)).isEditOver)
+        #expect(try !plan(for: text(), canEdit: false).isEditOver)
     }
     
     // MARK: - Counting edits
@@ -171,17 +189,39 @@ struct WitlyMessageMenuTests {
     
     @Test("A message that failed to send can be copied, edited and removed")
     func failedToSend() throws {
-        // "View source" isn't there, also for a developer.
-        let plan = try plan(for: failedText, isViewSourceEnabled: true)
+        let plan = try plan(for: failedText)
         #expect(plan.quick.isEmpty)
         #expect(plan.rows == [.copy, .edit, .redact(isMedia: false)])
         #expect(plan.rows.map { WitlyMessageMenuEntry($0, item: failedText).title } == ["Copy", "Edit", "Remove"])
     }
     
-    @Test("For a developer View source is the last row of a message that was sent")
-    func viewSource() throws {
+    @Test("What deletes is the last row, also for a developer")
+    func redRows() throws {
+        #expect(try plan(for: text(isOutgoing: true), isViewSourceEnabled: true).rows.suffix(2) == [.viewSource, .redact(isMedia: false)])
+        #expect(try plan(for: failedText, isViewSourceEnabled: true).rows == [.copy, .edit, .viewSource, .redact(isMedia: false)])
         #expect(try plan(for: text(), isViewSourceEnabled: true).rows.last == .viewSource)
-        #expect(try plan(for: text(isOutgoing: true), isViewSourceEnabled: true).rows.last == .viewSource)
+        
+        let photo = photo(caption: "The stage", isOutgoing: true)
+        let isRed = try plan(for: photo, isViewSourceEnabled: true).rows.map { WitlyMessageMenuEntry($0, item: photo).isDanger }
+        #expect(isRed.suffix(3) == [false, true, true])
+        #expect(isRed.count(where: \.self) == 2)
+    }
+    
+    @Test("Try again sends what couldn't be sent, and isn't there without anything to send")
+    func tryAgain() async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: [failedText]))
+        let chat = WitlyMessageChat(roomID: "!a:b", clientProxy: ClientProxyMock(.init()), timelineController: timelineController)
+        #expect(chat.retry(failedText.id) == nil)
+        
+        timelineController.pendingSendTargetForReturnValue = .event
+        let retry = try #require(chat.retry(failedText.id))
+        #expect(!timelineController.retrySendTargetCalled)
+        await waitForConfirmation { confirmation in
+            timelineController.retrySendTargetClosure = { _, _ in confirmation() }
+            retry()
+        }
+        #expect(timelineController.retrySendTargetReceivedArguments?.itemID == failedText.id)
+        #expect(timelineController.retrySendTargetReceivedArguments?.target == .event)
     }
     
     @Test("What is deleted for everyone says so, and what a group's admin removes doesn't")
@@ -412,6 +452,13 @@ struct WitlyMessageMenuTests {
         #expect(WitlySeenBySheet.name(of: "@whatsapp_lid-8812:example.com", in: members) == UntranslatedL10n.screenWitlySettingsBlockedUnknown)
     }
     
+    @Test("Somebody without a name has the sign for a person, not the first letter of what stands there")
+    func personSign() {
+        #expect(WitlyMessagePersonSign.hasLetter("Priya"))
+        #expect(!WitlyMessagePersonSign.hasLetter("+44 7700 900142"))
+        #expect(!WitlyMessagePersonSign.hasLetter(UntranslatedL10n.screenWitlySettingsBlockedUnknown))
+    }
+    
     @Test("At the accessibility text sizes a picture is as large as in Chats",
           arguments: [(.large, 34), (.xxxLarge, 34), (.accessibility1, 54), (.accessibility5, 54)] as [(DynamicTypeSize, CGFloat)])
     func pictureSize(dynamicTypeSize: DynamicTypeSize, size: CGFloat) {
@@ -500,7 +547,7 @@ struct WitlyMessageMenuTests {
     private func makeChat(_ summary: RoomSummary?) -> WitlyMessageChat {
         let clientProxy = ClientProxyMock(.init())
         clientProxy.roomSummaryForIdentifierClosure = { _ in summary }
-        return .init(roomID: "!a:b", clientProxy: clientProxy)
+        return .init(roomID: "!a:b", clientProxy: clientProxy, timelineController: TimelineControllerMock(.init(timelineItems: [])))
     }
     
     private func event(from userID: String) -> TimelineEventSDKMock {

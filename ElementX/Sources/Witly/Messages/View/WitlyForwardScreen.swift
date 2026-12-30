@@ -75,7 +75,7 @@ struct WitlyForwardScreen: View {
         let isFull = context.viewState.isAtRoomSelectionLimit && !isChosen
         return Button { context.send(viewAction: .selectRoom(roomID: room.id)) } label: {
             HStack(alignment: picture.alignment, spacing: picture.spacing) {
-                RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(picture.size), mediaProvider: context.mediaProvider)
+                roomPicture(room)
                     .overlay(alignment: .bottomTrailing) {
                         if room.platform != .unknown {
                             WitlyAppLogo(platform: room.platform, size: picture.logoSize)
@@ -101,6 +101,24 @@ struct WitlyForwardScreen: View {
         .disabled(isFull)
         .opacity(isFull ? 0.5 : 1)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+    
+    @ViewBuilder
+    private func roomPicture(_ room: MessageForwardingRoom) -> some View {
+        if !room.avatar.hasURL, !WitlyMessagePersonSign.hasLetter(room.title) {
+            WitlyMessagePersonSign(contentID: Self.contentID(of: room), size: picture.size)
+        } else {
+            RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(picture.size), mediaProvider: context.mediaProvider)
+        }
+    }
+    
+    /// What `RoomAvatarImage` takes the colour from.
+    private static func contentID(of room: MessageForwardingRoom) -> String {
+        if case .heroes(let people) = room.avatar, let person = people.first {
+            person.id
+        } else {
+            room.id
+        }
     }
     
     private func loadMoreIfNeeded() {

@@ -15,6 +15,8 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
     enum Case: String {
         /// Somebody else's words.
         case theirs
+        /// The same, with the user's own reaction.
+        case reacted
         /// The user's own on WhatsApp, for 12 more minutes.
         case own
         /// On Instagram, which also counts edits.
@@ -28,6 +30,10 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         case slack
         case photo
         case ownPhoto
+        /// On Instagram, and on WhatsApp when it is too late for a caption.
+        case ownPhotoInstagram
+        case ownPhotoLate
+        /// "Try again" sends it.
         case failed
         /// Witly is off in the chat.
         case off
@@ -39,7 +45,7 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         
         var chat: WitlyMadeUp.Chat {
             switch self {
-            case .instagram, .edited, .editedOut: WitlyMadeUp.chats[2]
+            case .instagram, .edited, .editedOut, .ownPhotoInstagram: WitlyMadeUp.chats[2]
             case .slack: WitlyMadeUp.chats[5]
             case .seen: WitlyMadeUp.chats[1]
             default: WitlyMadeUp.chats[0]
@@ -48,13 +54,17 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         
         var isOwn: Bool {
             switch self {
-            case .theirs, .photo, .off, .make, .makePhoto: false
+            case .theirs, .reacted, .photo, .off, .make, .makePhoto: false
             default: true
             }
         }
         
         var isPhoto: Bool {
-            [.photo, .ownPhoto, .makePhoto].contains(self)
+            [.photo, .ownPhoto, .ownPhotoInstagram, .ownPhotoLate, .makePhoto].contains(self)
+        }
+        
+        var isLate: Bool {
+            [.late, .ownPhotoLate].contains(self)
         }
         
         var editCount: Int {
@@ -98,6 +108,15 @@ private struct WitlyMadeUpForwardView: View {
         }
     }
     
+    /// The fourth is with somebody of whom only the number is known, an invented one.
+    private static let chats: [WitlyMadeUp.Chat] = {
+        let number = "+44 7700 900142"
+        let withNumber = WitlyMadeUp.Chat(id: "!number:example.com", name: number, platform: .whatsapp, people: [.init(name: number)], messages: [])
+        var chats = WitlyMadeUp.chats
+        chats.insert(withNumber, at: 3)
+        return chats
+    }()
+    
     private static func makeViewModel() -> MessageForwardingScreenViewModel {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.recentlyVisitedRoomIDsReturnValue = .success([])
@@ -105,7 +124,7 @@ private struct WitlyMadeUpForwardView: View {
                                                contents: [RoomMessageEventContentWithoutRelationSDKMock()])
         let viewModel = MessageForwardingScreenViewModel(forwardingPayload: payload,
                                                          userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                                         roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(WitlyMadeUp.chats.map(\.summary)))),
+                                                         roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(chats.map(\.summary)))),
                                                          userIndicatorController: UserIndicatorControllerMock())
         let setting = ProcessInfo.witlySetting("WITLY_MESSAGE")
         if setting == "chosen" || setting == "sending" {
@@ -168,6 +187,13 @@ private final class HeldChat {
         timelineController.toggleReactionToClosure = { [weak timelineController] key, id in
             guard let timelineController else { return }
             Self.toggle(key, on: id, in: timelineController)
+        }
+        if shown == .failed {
+            timelineController.pendingSendTargetForReturnValue = .event
+            timelineController.retrySendTargetClosure = { [weak timelineController] _, _ in
+                guard let timelineController else { return }
+                Self.sendLast(in: timelineController)
+            }
         }
         // The mock's own is an icon, too small to make something from.
         (userSession.mediaProvider as? MediaProviderMock)?.loadImageDataFromSourceClosure = { _ in
@@ -240,6 +266,14 @@ private final class HeldChat {
         timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
     }
     
+    /// The held message, which is the last, isn't marked as failed any more.
+    private static func sendLast(in timelineController: TimelineControllerMock) {
+        guard var item = timelineController.timelineItems.last as? TextRoomTimelineItem else { return }
+        item.properties.deliveryStatus = .sent
+        timelineController.timelineItems[timelineController.timelineItems.count - 1] = item
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
+    }
+    
     private static func toggle(_ key: String, in properties: inout RoomTimelineItemProperties) {
         if let index = properties.reactions.firstIndex(where: { $0.key == key }) {
             properties.reactions.remove(at: index)
@@ -251,12 +285,15 @@ private final class HeldChat {
     private static func heldItem(_ shown: WitlyMadeUpMessageScreen.Case) -> EventBasedTimelineItemProtocol {
         let id = TimelineItemIdentifier.event(uniqueID: .init("held"), eventOrTransactionID: shown == .failed ? .transactionID("held") : .eventID("$held"))
         // 12 minutes are left of 15.
-        let sentAt = Date.now.addingTimeInterval(shown == .late ? -20 * 60 : -200)
+        let sentAt = Date.now.addingTimeInterval(shown.isLate ? -20 * 60 : -200)
         let person = shown.isOwn ? WitlyMadeUp.me : WitlyMadeUp.priya
         let sender = TimelineItemSender(id: person.id, displayName: person.name)
         var properties = RoomTimelineItemProperties(isEdited: shown.editCount > 0)
         if shown == .failed {
             properties.deliveryStatus = .sendingFailed(.unknown(reason: nil))
+        }
+        if shown == .reacted {
+            toggle(WitlyMessageMenu.reactions[0], in: &properties)
         }
         if shown == .seen {
             properties.orderedReadReceipts = [(WitlyMadeUp.priya.id, "18:44"), (WitlyMadeUp.kofi.id, "18:45"), (WitlyMadeUp.leila.id, "18:50"),

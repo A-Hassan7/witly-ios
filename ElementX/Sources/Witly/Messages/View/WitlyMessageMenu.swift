@@ -27,11 +27,16 @@ struct WitlyMessageMenu: View {
     @State private var editCount: Int?
     @State private var isChosen = false
     @State private var height: CGFloat = 560
-    /// Grows as the icons beside it do.
-    @ScaledMetric(relativeTo: .footnote) private var mascotSize: CGFloat = 26
+    /// That of the icons in the buttons, which grow with their words.
+    @ScaledMetric(relativeTo: .footnote) private var iconSize: CGFloat = CompoundIcon.Size.medium.value
     
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
+    }
+    
+    /// An icon has space around it and the mascot has none. Below each other, both look equally large.
+    private var mascotSize: CGFloat {
+        isLargeText ? iconSize * 5 / 6 : iconSize * 13 / 12
     }
     
     private var platform: WitlyPlatformIdentity {
@@ -88,9 +93,14 @@ struct WitlyMessageMenu: View {
                 quickButtons(plan.quick)
             }
             if !plan.rows.isEmpty {
-                WitlyBoardGroup(foot: Self.rule(for: item, on: platform)) {
+                WitlyBoardGroup(foot: Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)) {
+                    if let retry {
+                        WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false) {
+                            tryAgain(retry)
+                        }
+                    }
                     ForEach(plan.rows) { action in
-                        row(action)
+                        row(action, left: left)
                     }
                 }
             }
@@ -156,6 +166,19 @@ struct WitlyMessageMenu: View {
     
     // MARK: - What is wrong with it
     
+    /// Sends the message again. Not if somebody has to be verified first: the row above the others leads to that.
+    private var retry: (() -> Void)? {
+        guard case .sendingFailed(.unknown) = item.properties.deliveryStatus else { return nil }
+        return context.viewState.witlyMessageChat?.retry(item.id)
+    }
+    
+    private func tryAgain(_ retry: () -> Void) {
+        guard !isChosen else { return }
+        isChosen = true
+        dismiss()
+        retry()
+    }
+    
     /// What Element says about the message in the same place.
     @ViewBuilder
     private var problem: some View {
@@ -212,8 +235,8 @@ struct WitlyMessageMenu: View {
                             .foregroundStyle(accent.text)
                     }
                 }
-                // The words beside them start in one line.
-                .frame(minWidth: mascotSize, minHeight: mascotSize)
+                // The same for all: the words start in one line, and the buttons are equally high.
+                .frame(width: max(iconSize, mascotSize), height: max(iconSize, mascotSize))
                 .accessibilityHidden(true)
                 Text(entry.title)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
@@ -230,9 +253,10 @@ struct WitlyMessageMenu: View {
         .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
-    private func row(_ action: TimelineItemMenuAction) -> some View {
+    private func row(_ action: TimelineItemMenuAction, left: WitlyEditLimit.Left?) -> some View {
         let entry = WitlyMessageMenuEntry(action, item: item)
-        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: entry.note, isDanger: entry.isDanger, leads: false) {
+        let note = entry.note ?? left.flatMap { Self.editNote($0, for: action) }?.witlyParts(at: dynamicTypeSize)
+        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: note, isDanger: entry.isDanger, leads: false) {
             choose(action)
         }
         .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
@@ -277,24 +301,34 @@ extension WitlyMessageMenu {
             .joined(separator: ", ")
     }
     
-    /// The line above the button Edit. Without that button, such as for a photo's caption, only the rule below the rows says it.
+    /// The line above the button Edit. Without that button, such as for a photo's caption, the row that edits says it.
     static func editLine(_ left: WitlyEditLimit.Left, for plan: WitlyMessageMenuPlan) -> String? {
         plan.quick.contains(.edit) ? text(of: left) : nil
     }
     
-    /// Such as "Edit · 12 min left · 4 edits left".
-    static func text(of left: WitlyEditLimit.Left) -> String {
-        let edits = left.edits.map { $0 == 1 ? UntranslatedL10n.screenWitlyMessageEditCountOne : UntranslatedL10n.screenWitlyMessageEditCountMany($0) }
-        return [UntranslatedL10n.screenWitlyMessageEditMinutes(left.minutes), edits].compactMap(\.self).joined(separator: " · ")
+    /// The second line of a row that edits, such as "12 min left · 5 edits left" for "Add caption".
+    static func editNote(_ left: WitlyEditLimit.Left, for action: TimelineItemMenuAction) -> String? {
+        guard action.witlyIsEdit, action != .removeCaption else { return nil }
+        return joined(UntranslatedL10n.screenWitlyMessageMinutes(left.minutes), left)
     }
     
-    /// What the app allows, under the rows. Nil if there is nothing to say.
-    static func rule(for item: EventBasedTimelineItemProtocol, on platform: WitlyPlatformIdentity) -> String? {
+    /// Such as "Edit · 12 min left · 4 edits left".
+    static func text(of left: WitlyEditLimit.Left) -> String {
+        joined(UntranslatedL10n.screenWitlyMessageEditMinutes(left.minutes), left)
+    }
+    
+    private static func joined(_ minutes: String, _ left: WitlyEditLimit.Left) -> String {
+        let edits = left.edits.map { $0 == 1 ? UntranslatedL10n.screenWitlyMessageEditCountOne : UntranslatedL10n.screenWitlyMessageEditCountMany($0) }
+        return [minutes, edits].compactMap(\.self).joined(separator: " · ")
+    }
+    
+    /// What the app allows, under the rows: why there is no Edit, and in Slack always. Nil if there is nothing to say.
+    static func rule(for item: EventBasedTimelineItemProtocol, on platform: WitlyPlatformIdentity, isEditOver: Bool) -> String? {
         guard item.isRemoteMessage, !item.isRedacted else { return nil }
         if platform == .slack {
             return UntranslatedL10n.screenWitlyMessageEditRuleSlack
         }
-        guard item.isOutgoing, let limit = WitlyEditLimit(platform: platform) else { return nil }
+        guard isEditOver, let limit = WitlyEditLimit(platform: platform) else { return nil }
         return [UntranslatedL10n.screenWitlyMessageEditRule(limit.minutes), limit.edits == 5 ? UntranslatedL10n.screenWitlyMessageEditRuleFive : nil]
             .compactMap(\.self).joined(separator: " ")
     }

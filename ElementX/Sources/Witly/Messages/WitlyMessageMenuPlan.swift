@@ -7,21 +7,25 @@ import Compound
 import SwiftUI
 
 /// Where the menu of a held message puts Element's actions. Every one that Element offers is there once, as it is, except
-/// editing when the app doesn't allow it any more, and "View source" of a message that wasn't sent.
+/// editing when the app doesn't allow it any more.
 struct WitlyMessageMenuPlan: Equatable {
     /// The buttons beside each other.
     let quick: [TimelineItemMenuAction]
-    /// Below them.
+    /// Below them. What deletes is the last.
     let rows: [TimelineItemMenuAction]
+    /// Whether an edit is missing because the app doesn't allow it any more.
+    let isEditOver: Bool
     
     /// - Parameters:
     ///   - actions: what Element offers.
     ///   - hasFailedToSend: whether the message wasn't sent. It has rows alone.
     ///   - canEdit: whether the app still allows an edit.
     init(actions: TimelineItemMenuActions, hasFailedToSend: Bool, canEdit: Bool) {
-        let offered = (actions.actions + actions.secondaryActions)
-            .filter { (canEdit || !$0.witlyIsEdit) && !(hasFailedToSend && $0 == .viewSource) }
+        let all = actions.actions + actions.secondaryActions
+        let offered = all
+            .filter { canEdit || !$0.witlyIsEdit }
             .sorted { $0.witlyPlace < $1.witlyPlace }
+        isEditOver = !canEdit && all.contains(where: \.witlyIsEdit)
         quick = hasFailedToSend ? [] : offered.filter(\.witlyIsQuick)
         // Without the buttons "Copy" comes first.
         rows = hasFailedToSend ? offered.filter { $0 == .copy } + offered.filter { $0 != .copy } : offered.filter { !$0.witlyIsQuick }
@@ -59,18 +63,19 @@ extension TimelineItemMenuAction {
         case .addCaption: 9
         case .editCaption: 10
         case .copyCaption: 11
-        case .removeCaption: 12
-        case .makeSomething: 13
-        case .translate: 14
-        case .downloadMedia: 15
-        case .pin: 16
-        case .unpin: 17
-        case .copyPermalink: 18
-        case .react: 19
-        case .toggleReaction: 20
-        case .report: 21
-        case .redact: 22
-        case .viewSource: 23
+        case .makeSomething: 12
+        case .translate: 13
+        case .downloadMedia: 14
+        case .pin: 15
+        case .unpin: 16
+        case .copyPermalink: 17
+        case .react: 18
+        case .toggleReaction: 19
+        case .report: 20
+        case .viewSource: 21
+        // The red ones are last.
+        case .removeCaption: 22
+        case .redact: 23
         }
     }
 }

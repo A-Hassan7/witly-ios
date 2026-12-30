@@ -118,6 +118,7 @@
 "screen_witly_message_report" = "Report message";
 "screen_witly_message_photo" = "Photo";
 "screen_witly_message_edit_minutes" = "Edit · %1$d min left";
+"screen_witly_message_minutes" = "%1$d min left";
 "screen_witly_message_edit_count_one" = "1 edit left";
 "screen_witly_message_edit_count_many" = "%1$d edits left";
 "screen_witly_message_edit_rule" = "Edits are available for %1$d minutes.";
