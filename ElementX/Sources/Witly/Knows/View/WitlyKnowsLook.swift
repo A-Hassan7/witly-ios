@@ -413,7 +413,7 @@ struct WitlyKnowsPageStatus<Value>: View {
         switch state {
         case .loading:
             VStack(spacing: WitlyTokens.Space.betweenTiles) {
-                ForEach([[0.4, 0.7], [0.5, 0.9], [0.4, 0.6]], id: \.self) { widths in
+                ForEach([[0.4, 0.7], [0.5, 0.9], [0.4, 0.6]] as [[CGFloat]], id: \.self) { widths in
                     WitlySkeletonLines(widths: widths)
                         .padding(16)
                         .background(surface.group, in: .rect(cornerRadius: WitlyTokens.Radius.group))
