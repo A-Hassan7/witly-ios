@@ -160,6 +160,7 @@ struct WitlyInboxScreen: View {
                     hold(nil)
                 }
             }
+            .onChange(of: heldChat != nil) { _, isMenuShown in swipe.isMenuShown = isMenuShown }
             .overlay(alignment: .bottom) { notice }
             .sensoryFeedback(.impact(weight: .light), trigger: swipe.ticks)
             // The page Requests shows them while it is open: a screen that isn't on top can't.

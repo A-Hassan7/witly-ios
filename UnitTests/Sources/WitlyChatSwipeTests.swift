@@ -177,6 +177,51 @@ struct WitlyChatSwipeTests {
         #expect(swipe.tapped("kofi"))
     }
     
+    /// Lifting the finger must not open the chat, as that tells its sender that it was read.
+    @Test
+    func aHoldIsNeitherATapNorASwipe() async {
+        let swipe = WitlyChatSwipe()
+        #expect(swipe.held("kofi"))
+        #expect(swipe.isHolding)
+        #expect(!swipe.tapped("kofi"))
+        swipe.began("kofi")
+        swipe.moved("kofi", by: 100)
+        #expect(swipe.read == 0)
+        #expect(!swipe.ended("kofi", by: 100))
+        
+        // The tap may also come late, when the menu is there.
+        swipe.isMenuShown = true
+        swipe.released("kofi")
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        #expect(!swipe.isHolding)
+        #expect(!swipe.tapped("kofi"))
+        
+        swipe.isMenuShown = false
+        #expect(swipe.tapped("kofi"))
+    }
+    
+    @Test
+    func theNextChatCanBeHeldAlsoIfTheLiftWasMissed() {
+        let swipe = WitlyChatSwipe()
+        swipe.held("kofi")
+        swipe.isMenuShown = true
+        swipe.isMenuShown = false
+        #expect(swipe.tapped("kofi"))
+        #expect(swipe.held("priya"))
+    }
+    
+    @Test
+    func aFingerThatSwipesDoesNotOpenTheMenu() {
+        let swipe = WitlyChatSwipe()
+        swipe.began("kofi")
+        swipe.moved("kofi", by: -20)
+        #expect(!swipe.held("kofi"))
+        #expect(!swipe.isHolding)
+        #expect(swipe.buttons == 20)
+    }
+    
     @Test
     func scrollingAndTheWayBackComeFirst() {
         #expect(WitlyChatSwipe.isSideways(.init(x: -300, y: 40)))
