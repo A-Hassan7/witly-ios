@@ -8,43 +8,53 @@ import SwiftUI
 extension View {
     /// Lets a swipe that starts here do its own thing instead of leaving the chat, which since iOS 26 a swipe from anywhere does.
     /// The one from the edge of the screen isn't touched, so nothing that uses this may reach that edge.
-    /// - Parameter onChange: What the swipe does. Without it what is inside, such as something that scrolls, goes on as always.
-    func witlySwipeBeforeBack(onChange: ((UIPanGestureRecognizer) -> Void)? = nil) -> some View {
-        gesture(WitlySwipeBeforeBack(onChange: onChange))
+    /// - Parameters:
+    ///   - isExclusive: Whether nothing else happens during the swipe. Else what is inside, such as something that scrolls, goes on as always.
+    ///   - onTouch: A finger comes down here.
+    ///   - onChange: What the swipe does.
+    func witlySwipeBeforeBack(isExclusive: Bool, onTouch: (() -> Void)? = nil, onChange: @escaping (UIPanGestureRecognizer) -> Void) -> some View {
+        gesture(WitlySwipeBeforeBack(isExclusive: isExclusive, onTouch: onTouch, onChange: onChange))
     }
 }
 
 /// UIKit's recognizer, as a `DragGesture` can't be put before the navigation controller's.
 struct WitlySwipeBeforeBack: UIGestureRecognizerRepresentable {
-    let onChange: ((UIPanGestureRecognizer) -> Void)?
+    let isExclusive: Bool
+    let onTouch: (() -> Void)?
+    let onChange: (UIPanGestureRecognizer) -> Void
     
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        .init(isExclusive: onChange != nil)
+        .init(isExclusive: isExclusive, onTouch: onTouch)
     }
     
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
         recognizer.delegate = context.coordinator
-        recognizer.cancelsTouchesInView = context.coordinator.isExclusive
+        recognizer.cancelsTouchesInView = isExclusive
         return recognizer
     }
     
     func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
-        onChange?(recognizer)
+        onChange(recognizer)
     }
     
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// Whether nothing else happens during the swipe.
         let isExclusive: Bool
+        private let onTouch: (() -> Void)?
         /// What scrolls under the finger, as a very long idea does inside its card.
         weak var scrollView: UIScrollView?
         
-        init(isExclusive: Bool) {
+        init(isExclusive: Bool, onTouch: (() -> Void)? = nil) {
             self.isExclusive = isExclusive
+            self.onTouch = onTouch
         }
         
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             scrollView = sequence(first: touch.view, next: { $0?.superview }).lazy.compactMap { $0 as? UIScrollView }.first
+            // Not for a second finger during a swipe.
+            if gestureRecognizer.numberOfTouches == 0 {
+                onTouch?()
+            }
             return true
         }
         

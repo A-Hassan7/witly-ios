@@ -10,6 +10,9 @@ struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric private var emojiSize = WitlyIdeaCardView.emojiSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and every swipe.
@@ -21,27 +24,20 @@ struct WitlyIdeaCardArea: View {
             Color.clear
                 .frame(height: 0)
                 .overlay(alignment: .bottom) {
-                    VStack(spacing: 0) {
-                        if card.saysUsesCredits {
-                            WitlyUsesCreditsNotice()
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.bottom, 8)
-                                .transition(.opacity)
-                        }
-                        if hasNotice {
-                            WitlyDraftReplacedNotice(onUndo: card.undo)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .padding(.bottom, 8)
-                                .transition(.opacity)
-                        }
+                    if hasNotice {
+                        WitlyDraftReplacedNotice(onUndo: card.undo)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
                     }
                 }
             
             if viewModel.isIdeaShowing, let idea = viewModel.idea {
                 let round = viewModel.state
                 let cards = round.cards
-                let hasMoods = round.moods.count > 1 && card.hasRoomForMoods
-                WitlyIdeaCardView(text: idea.text, maxHeight: hasMoods ? card.maxHeightAboveMoods : card.maxHeight,
+                let hasMoods = round.moods.count > 1 && card.hasRoomForMoods(isOnSide: isOnSide)
+                WitlyIdeaCardView(text: idea.text,
+                                  maxHeight: hasMoods ? card.maxHeightAboveMoods(isOnSide: isOnSide) : card.maxHeight(isOnSide: isOnSide),
                                   place: .init(id: idea.id, number: (cards.firstIndex(of: idea) ?? 0) + 1, count: cards.count,
                                                isAfterLast: round.deck.movesForward)) {
                     touches += 1
@@ -53,9 +49,9 @@ struct WitlyIdeaCardArea: View {
                     touches += 1
                     viewModel.stepIdea(by: direction)
                 }
-                .padding(.top, 8)
+                .padding(.top, WitlyIdeaCard.spaceAbove)
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                .padding(.bottom, 13)
+                .padding(.bottom, WitlyIdeaCard.spaceBelow)
                 .transition(transition(hasMoods: hasMoods))
                 
                 if hasMoods {
@@ -68,14 +64,32 @@ struct WitlyIdeaCardArea: View {
             }
             
             // Also under the card, when one more idea was asked for and there is none.
-            if let note = card.note, card.canTakeIdea, !viewModel.isOff {
-                WitlyIdeaNote(note: note, onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
+            Group {
+                if let note = card.note, card.canTakeIdea, !viewModel.isOff {
+                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight(hasCard: viewModel.isIdeaShowing),
+                                  onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
+                }
             }
         }
         .frame(maxWidth: .infinity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: card.saysUsesCredits)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
+        .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
+        .onChange(of: viewModel.isIdeaShowing, initial: true) {
+            if viewModel.isIdeaShowing {
+                viewModel.cardIsThere()
+            }
+        }
+    }
+    
+    private var isOnSide: Bool {
+        verticalSizeClass == .compact
+    }
+    
+    /// The same for the whole round, so that the moods don't come and go from one idea to the next.
+    private var leastHeight: CGFloat {
+        viewModel.state.cards.map { WitlyIdeaCardView.leastHeight(for: $0.text, dynamicTypeSize: dynamicTypeSize, emojiSize: emojiSize) }.max()
+            ?? WitlyIdeaCardView.leastHeight(for: "a", dynamicTypeSize: dynamicTypeSize, emojiSize: emojiSize)
     }
     
     /// Undo would change a field that is used for something else.
@@ -90,9 +104,25 @@ struct WitlyIdeaCardArea: View {
     }
 }
 
+extension View {
+    /// Leaves the idea card less room by the height of this row, which may be empty. In a chat without the card nothing changes.
+    @ViewBuilder
+    func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
+        if let card {
+            // The stack is there without a row in it too, and then has no height.
+            VStack(spacing: 0) { self }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.rowHeights[row] = $0 }
+        } else {
+            self
+        }
+    }
+}
+
 /// One quiet line for somebody who asked for an idea and gets none.
 struct WitlyIdeaNote: View {
     let note: WitlyIdeaCard.Note
+    /// It scrolls when it is higher. Nil for as high as it needs.
+    var maxHeight: CGFloat?
     let onTryAgain: () -> Void
     let onOpenCredits: () -> Void
     
@@ -106,9 +136,22 @@ struct WitlyIdeaNote: View {
     }
     
     var body: some View {
+        WitlyAtMostHigh(maxHeight: maxHeight) {
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }
+        }
+        // Part of the message field, and not of the chat as the card is.
+        .background(WitlyTokens.Chat.paper)
+        .onAppear { AccessibilityNotification.Announcement(text).post() }
+    }
+    
+    private var content: some View {
         VStack(spacing: 0) {
             Text(text)
                 .foregroundStyle(note == .outOfCredits ? WitlyTokens.ink : WitlyTokens.muted)
+                .fixedSize(horizontal: false, vertical: true)
             switch note {
             case .nothing, .moodGone:
                 EmptyView()
@@ -117,6 +160,7 @@ struct WitlyIdeaNote: View {
             case .outOfCredits:
                 Text(UntranslatedL10n.screenWitlyCreateSheetNoCreditsMessage)
                     .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyCreditsAction, isSmall: true, action: onOpenCredits)
             }
         }
@@ -126,9 +170,20 @@ struct WitlyIdeaNote: View {
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .padding(.top, 8)
         .padding(.bottom, note == .nothing || note == .moodGone ? 8 : 0)
-        // Part of the message field, and not of the chat as the card is.
-        .background(WitlyTokens.Chat.paper)
-        .onAppear { AccessibilityNotification.Announcement(text).post() }
+    }
+}
+
+/// As high as its view, up to a limit. A frame with a limit would take all of it.
+struct WitlyAtMostHigh: Layout {
+    /// Nil for no limit.
+    let maxHeight: CGFloat?
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(.init(width: proposal.width, height: maxHeight)) ?? .zero
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: bounds.width, height: maxHeight))
     }
 }
 
@@ -159,7 +214,7 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
-/// After every tap that costs credits.
+/// After every tap that costs credits. `WitlyIdeaStickersContainer` has it at the top of the chat, away from the newest message.
 struct WitlyUsesCreditsNotice: View {
     var body: some View {
         Text(UntranslatedL10n.screenWitlyIdeasNew)

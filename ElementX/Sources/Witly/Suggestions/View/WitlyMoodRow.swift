@@ -22,6 +22,7 @@ struct WitlyMoodRow: View {
     let onTap: (WitlyMood) -> Void
     
     @State private var width: CGFloat?
+    @State private var touch = WitlyMoodTouch()
     
     var body: some View {
         ScrollViewReader { scroller in
@@ -29,7 +30,7 @@ struct WitlyMoodRow: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 4) {
                         ForEach(moods) { mood in
-                            WitlyMoodButton(mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
+                            WitlyMoodButton(touch: touch, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
                                             isInProgress: mood.id == moodInProgress,
                                             maxWidth: width.map { WitlyMoodRowLayout.maxWidth(in: $0) - WitlyMoodButton.roomBeside }) { onTap(mood) }
                                 .id(mood.id)
@@ -44,7 +45,7 @@ struct WitlyMoodRow: View {
                 .background(WitlyTokens.Chat.paper, in: shape)
                 .clipShape(shape)
                 .contentShape(shape)
-                .witlySwipeBeforeBack()
+                .witlySwipeBeforeBack(isExclusive: false, onTouch: touch.began) { touch.swiped($0.state) }
                 .overlay { shape.stroke(Color(white: 0.53).opacity(0.27), lineWidth: 0.5) }
                 .background { shape.fill(WitlyTokens.Chat.paper).shadow(color: .black.opacity(0.13), radius: 2.5, y: 1) }
             }
@@ -68,6 +69,43 @@ struct WitlyMoodRow: View {
     }
 }
 
+/// Tells a tap on a mood from a swipe that ends near where it began. A button takes a finger that has moved 60 or even 100 points for a tap,
+/// and one more idea costs credits.
+@Observable final class WitlyMoodTouch {
+    /// The finger has moved further than in a tap, which is about 10 points. It stays a swipe wherever the finger goes after that.
+    private(set) var isSwipe = false
+    @ObservationIgnored private var endedAt: Date?
+    
+    func began() {
+        endedAt = nil
+        if isSwipe {
+            isSwipe = false
+        }
+    }
+    
+    /// - Parameter state: Of the recognizer for swipes over the row.
+    func swiped(_ state: UIGestureRecognizer.State, at date: Date = .now) {
+        switch state {
+        case .began, .changed:
+            endedAt = nil
+            if !isSwipe {
+                isSwipe = true
+            }
+        case .ended:
+            endedAt = date
+        default:
+            break
+        }
+    }
+    
+    /// Whether a button that is triggered now is meant. The one under the finger is triggered at the end of the swipe. Later it can be
+    /// VoiceOver, which triggers it without a finger.
+    func isTap(at date: Date = .now) -> Bool {
+        guard isSwipe else { return true }
+        return endedAt.map { date.timeIntervalSince($0) > 0.3 } ?? false
+    }
+}
+
 private struct WitlyMoodButton: View {
     /// So that there is always some of the next mood to see.
     static let roomBeside: CGFloat = 62
@@ -75,6 +113,7 @@ private struct WitlyMoodButton: View {
     @Environment(\.witlyAccent) private var accent
     @ScaledMetric(relativeTo: .body) private var emojiSize: CGFloat = 23
     
+    let touch: WitlyMoodTouch
     let mood: WitlyMood
     let isChosen: Bool
     let canMakeMore: Bool
@@ -87,7 +126,11 @@ private struct WitlyMoodButton: View {
     }
     
     var body: some View {
-        Button(action: action) {
+        Button {
+            if touch.isTap() {
+                action()
+            }
+        } label: {
             WitlyAtMostWide(maxWidth: maxWidth) {
                 HStack(spacing: 6) {
                     Text(mood.emoji)
@@ -111,12 +154,21 @@ private struct WitlyMoodButton: View {
             .background(isChosen ? accent.tint : .clear, in: .rect(cornerRadius: WitlyTokens.tapSize / 2))
             .contentShape(.rect(cornerRadius: WitlyTokens.tapSize / 2))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(WitlyMoodButtonStyle(isSwipe: touch.isSwipe))
         .accessibilityLabel(asksForMore ? UntranslatedL10n.screenWitlyIdeasMoodMore(mood.name) : mood.name)
         .accessibilityValue(isInProgress ? UntranslatedL10n.screenWitlyAskStepThinking : "")
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .accessibilityShowsLargeContentViewer { Text("\(mood.emoji) \(mood.name)") }
         .accessibilityIdentifier("witly-mood-\(mood.id)")
+    }
+}
+
+private struct WitlyMoodButtonStyle: ButtonStyle {
+    /// The finger only moves over it, though the button counts as pressed.
+    let isSwipe: Bool
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed && !isSwipe ? 0.6 : 1)
     }
 }
 

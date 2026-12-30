@@ -12,6 +12,7 @@ import SwiftUI
 final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIGestureRecognizerDelegate, NSLayoutManagerDelegate {
     var timelineContext: TimelineViewModel.Context?
     var updateClosure: (() -> Void)?
+    let witlyKeepsAddresses = WitlyRedesign.chatAccent() != nil // WITLY SEAM (chat look)
     
     override func addGestureRecognizer(_ gestureRecognizer: UIGestureRecognizer) {
         // We don't need to change the behaviour on MacOS
@@ -52,6 +53,11 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
     nonisolated func layoutManager(_ layoutManager: NSLayoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt charIndex: Int) -> Bool {
         guard let textStorage = layoutManager.textStorage, charIndex < textStorage.length else {
             return true
+        }
+        
+        // WITLY SEAM (chat look): links and addresses are verbatim as well.
+        if witlyKeepsAddresses, !WitlyLineEnds.allowsHyphen(in: textStorage.string as NSString, at: charIndex) {
+            return false
         }
         
         let isCode = textStorage.attribute(.InlineCode, at: charIndex, effectiveRange: nil) != nil

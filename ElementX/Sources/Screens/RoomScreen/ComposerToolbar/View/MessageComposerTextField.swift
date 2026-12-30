@@ -97,6 +97,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
     }
     
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        let maxHeight = min(maxHeight, context.environment.witlyFieldTextHeight(in: proposal.height)) // WITLY SEAM (large text)
         // Note: Coalescing a width of zero here returns a size for the view with 1 line of text visible.
         let newSize = uiView.sizeThatFits(CGSize(width: proposal.width ?? .zero, height: maxHeight))
         let width = proposal.width ?? newSize.width
@@ -106,6 +107,8 @@ private struct UITextViewWrapper: UIViewRepresentable {
     }
     
     func updateUIView(_ textView: UITextView, context: UIViewRepresentableContext<UITextViewWrapper>) {
+        (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyHasLargeText // WITLY SEAM (large text)
+        
         // Prevent the textView from inheriting attributes from mention pills, keeping the current paragraph's direction.
         textView.typingAttributes = [.font: font,
                                      .foregroundColor: UIColor.compound.textPrimary,
@@ -194,6 +197,12 @@ private struct UITextViewWrapper: UIViewRepresentable {
             pasteHandler(providers)
         }
         
+        // WITLY SEAM (large text): it scrolls line by line.
+        func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
+            guard let textView = scrollView as? ElementTextView, textView.witlyShowsWholeLines else { return }
+            targetContentOffset.pointee.y = textView.witlyWholeLine(at: targetContentOffset.pointee.y)
+        }
+        
         func textViewDidChangeSelection(_ textView: UITextView) {
             DispatchQueue.main.async {
                 if self.selectedRange.wrappedValue != textView.selectedRange {
@@ -232,6 +241,24 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError()
+    }
+    
+    // WITLY SEAM (large text)
+    var witlyShowsWholeLines = false {
+        didSet {
+            guard witlyShowsWholeLines, !oldValue else { return }
+            // Reading it makes this a TextKit 1 view for good. Better now than while somebody types or scrolls.
+            _ = layoutManager
+        }
+    }
+    
+    private var witlyHeight: CGFloat = 0
+    
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard witlyShowsWholeLines, witlyHeight != bounds.height else { return }
+        witlyHeight = bounds.height
+        witlyShowCursorLine()
     }
     
     override var keyCommands: [UIKeyCommand]? {

@@ -547,6 +547,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
     }
     
+    /// Also when it comes back once the keyboard is gone.
+    func cardIsThere() {
+        topCardSince = now()
+        ideaCard?.forgetWaiting()
+    }
+    
     private func topCardChanged() {
         topCardSince = now()
         ideaCard?.clearNote()
@@ -727,7 +733,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Always something, where an idea can go: the idea, that one is being made, or why there is none.
     private func show(on card: WitlyIdeaCard) {
         if idea != nil {
-            card.open()
+            card.openWithRoom()
         } else if state.phase == .generating {
             // Asked for during the reply, so it is for the reply too.
             roundReplyID = replyID

@@ -255,6 +255,48 @@ struct WitlySwipeBeforeBackTests {
             .gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: scrollView.panGestureRecognizer))
     }
     
+    @Test("After a swipe over the moods the one under the finger isn't tapped, wherever the finger comes up")
+    func swipeIsNoTap() {
+        let touch = WitlyMoodTouch()
+        let end = Date.now
+        touch.began()
+        #expect(touch.isTap(at: end), "the finger hasn't moved")
+        
+        touch.swiped(.began, at: end)
+        touch.swiped(.changed, at: end)
+        #expect(touch.isSwipe)
+        #expect(!touch.isTap(at: end.addingTimeInterval(60)), "the finger rests, and is still down")
+        touch.swiped(.ended, at: end)
+        #expect(!touch.isTap(at: end))
+        #expect(!touch.isTap(at: end.addingTimeInterval(0.2)))
+        // VoiceOver taps without a finger.
+        #expect(touch.isTap(at: end.addingTimeInterval(1)))
+        
+        touch.began()
+        #expect(!touch.isSwipe)
+        #expect(touch.isTap(at: end))
+    }
+    
+    @Test("When something else takes over the swipe, it still is no tap until the next touch")
+    func cancelledSwipeIsNoTap() {
+        let touch = WitlyMoodTouch()
+        let end = Date.now
+        touch.began()
+        touch.swiped(.began, at: end)
+        touch.swiped(.cancelled, at: end)
+        #expect(!touch.isTap(at: end.addingTimeInterval(60)))
+        touch.began()
+        #expect(touch.isTap(at: end))
+    }
+    
+    @Test("A finger that comes down begins a new touch")
+    func touchBegins() {
+        var count = 0
+        let coordinator = WitlySwipeBeforeBack.Coordinator(isExclusive: false) { count += 1 }
+        #expect(coordinator.gestureRecognizer(recognizer, shouldReceive: UITouch()))
+        #expect(count == 1)
+    }
+    
     @Test("A long idea scrolls up and down, and the card takes a swipe to the side or down from its start",
           arguments: [(CGPoint(x: 200, y: 20), 50, true), (CGPoint(x: -200, y: 20), 0, true), (CGPoint(x: 0, y: 200), 0, true),
                       (CGPoint(x: 0, y: 200), 50, false), (CGPoint(x: 0, y: -200), 0, false)] as [(CGPoint, CGFloat, Bool)])
@@ -343,6 +385,55 @@ struct WitlyMoodTests {
         viewModel.moodTapped(Self.mood("dry"))
         #expect(viewModel.moodInProgress == "dry")
         viewModel.stop()
+    }
+    
+    @Test("Where the keyboard leaves no room for a line, the idea waits, and a tap on the mascot puts the keyboard away")
+    func noRoomBesideTheKeyboard() async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.composerFocused = true
+        // An iPhone on its side.
+        card.roomHeight = 115
+        card.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!composer.context.composerFocused)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.hasWaitingIdea)
+        
+        // The user goes back to the field with the card open.
+        composer.context.composerFocused = true
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        composer.context.composerFocused = false
+        #expect(viewModel.isIdeaShowing)
+        clock.now += 1
+        viewModel.cardIsThere()
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil, "the tap was meant for what was there before")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("An idea that had no room goes on waiting when the user types")
+    func typingWithoutRoom() async throws {
+        let viewModel = makeViewModel()
+        composer.context.composerFocused = true
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        composer.context.plainComposerText = .init(string: "My own words")
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.plainComposerText.string == "My own words")
     }
     
     @Test("A tap that costs credits says so at once, for a moment")

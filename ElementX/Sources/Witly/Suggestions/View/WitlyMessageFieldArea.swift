@@ -7,23 +7,26 @@ import Compound
 import SwiftUI
 
 /// Witly's part of the message field: everything between the chat and Element's own composer, which follows below it.
-/// `RoomScreen` stacks it, so it has no stack of its own.
+/// `RoomScreen` stacks it.
 struct WitlyMessageFieldArea: View {
     let viewModel: WitlyRoomSuggestionsViewModel
     let isRoomEncrypted: Bool
     
     var body: some View {
-        WitlyIdeasRoom(viewModel: viewModel)
-        
-        if WitlyRedesign.showsCreations {
-            WitlyDeliveryContainer(viewModel: viewModel)
+        Group {
+            WitlyIdeasRoom(viewModel: viewModel)
+            
+            if WitlyRedesign.showsCreations {
+                WitlyDeliveryContainer(viewModel: viewModel)
+            }
+            
+            // Up here and not in the composer, so that it doesn't separate the suggestions from the composer beneath them.
+            if !isRoomEncrypted {
+                notEncryptedNotice
+                    .witlyIdeasEdge()
+            }
         }
-        
-        // Up here and not in the composer, so that it doesn't separate the suggestions from the composer beneath them.
-        if !isRoomEncrypted {
-            notEncryptedNotice
-                .witlyIdeasEdge()
-        }
+        .witlyRowAboveCard(.notices, viewModel.ideaCard)
         
         WitlySuggestionsBarContainer(viewModel: viewModel)
             .witlyIdeasEdge()

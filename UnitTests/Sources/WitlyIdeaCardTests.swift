@@ -418,26 +418,125 @@ struct WitlyIdeaCardLayoutTests {
     @Test("A long idea gets 60% of the room above the field, and a low room still shows a line")
     func maxHeight() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
-        #expect(card.maxHeight == nil)
+        #expect(card.maxHeight(isOnSide: false) == nil)
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.maxHeight == 384)
+        #expect(card.maxHeight(isOnSide: false) == 384)
         card.roomHeight = 100
-        #expect(card.maxHeight == 48)
+        #expect(card.maxHeight(isOnSide: false) == 48)
     }
     
-    @Test("With the moods under it a card takes no more room than by itself, and where both don't fit there are no moods")
+    @Test("On an iPhone on its side an idea may go up to the top bar, with the space around the card")
+    func maxHeightOnSide() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeight(isOnSide: true) == nil)
+        card.roomHeight = 304
+        card.fieldHeight = 105
+        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 8 - 13)
+        
+        // A warning and "Not encrypted" take their part of the room.
+        card.rowHeights = [.warning: 40, .notices: 24]
+        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 40 - 24 - 8 - 13)
+        card.rowHeights[.warning] = 0
+        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 24 - 8 - 13)
+        
+        card.roomHeight = 101
+        #expect(card.maxHeight(isOnSide: true) == 48)
+    }
+    
+    @Test("The rows above the card say how high they are, also when there is none")
+    func rowsAboveCard() async throws {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.red.frame(height: 40).witlyRowAboveCard(.warning, card)
+            EmptyView().witlyRowAboveCard(.notices, card)
+        })
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { card.rowHeights[.warning] == 40 }
+        #expect(card.rowHeights[.notices, default: 0] == 0)
+    }
+    
+    @Test("With the moods under it a card takes no more room than by itself, upright and on its side")
     func maxHeightAboveMoods() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
-        #expect(card.maxHeightAboveMoods == nil)
-        #expect(card.hasRoomForMoods)
+        #expect(card.maxHeightAboveMoods(isOnSide: false) == nil)
+        #expect(card.hasRoomForMoods(isOnSide: false))
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.maxHeightAboveMoods == 326)
-        #expect(card.hasRoomForMoods)
-        card.roomHeight = 200
-        #expect(!card.hasRoomForMoods)
-        #expect(card.maxHeight == 84)
+        #expect(card.maxHeightAboveMoods(isOnSide: false) == 384 - 58)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        card.roomHeight = 304
+        #expect(card.maxHeightAboveMoods(isOnSide: true) == 304 - 60 - 21 - 58)
+        #expect(card.hasRoomForMoods(isOnSide: true))
+    }
+    
+    @Test("The moods go where one whole line and the row don't both fit, and the line stays whole")
+    func noRoomForMoods() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        // A small iPhone with the keyboard open.
+        card.roomHeight = 257
+        card.fieldHeight = 80
+        card.leastHeight = 48
+        #expect(card.hasRoomForMoods(isOnSide: false), "48 and 58 are just 60% of 177")
+        // With the largest text.
+        card.leastHeight = 83
+        #expect(!card.hasRoomForMoods(isOnSide: false))
+        #expect(card.maxHeight(isOnSide: false) == 177 * 0.6)
+        card.leastHeight = 120
+        #expect(card.maxHeight(isOnSide: false) == 120)
+    }
+    
+    @Test("With the keyboard open the card needs room for a whole line and what is around it. Without the keyboard it is always there")
+    func room() {
+        let composer = ComposerToolbarViewModel.mock()
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.roomHeight = 115
+        card.fieldHeight = 60
+        #expect(card.hasRoom)
+        composer.context.composerFocused = true
+        #expect(!card.hasRoom)
+        card.roomHeight = 60 + 48 + 21
+        #expect(card.hasRoom)
+        card.rowHeights[.notices] = 24
+        #expect(!card.hasRoom)
+        composer.context.composerFocused = false
+        #expect(card.hasRoom)
+    }
+    
+    @Test("What there is to say takes its part of the room, and has a limit itself")
+    func note() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxNoteHeight(hasCard: false) == nil)
+        card.roomHeight = 400
+        card.fieldHeight = 100
+        card.rowHeights = [.note: 100]
+        #expect(card.maxHeight(isOnSide: false) == 120)
+        #expect(card.maxNoteHeight(hasCard: false) == 300)
+        #expect(card.maxNoteHeight(hasCard: true) == 300 - 48 - 21)
+        card.roomHeight = 150
+        #expect(card.maxNoteHeight(hasCard: true) == 72)
+    }
+    
+    @Test("The least height has room for one whole line, whatever the idea is made of", arguments: ["six minutes", "💀"])
+    func leastHeight(text: String) {
+        #expect(WitlyIdeaCardView.leastHeight(for: text, dynamicTypeSize: .large, emojiSize: 38) >= 48)
+        let line = text == "💀" ? UIFont.systemFont(ofSize: 110).lineHeight
+            : UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)).lineHeight
+        #expect(WitlyIdeaCardView.leastHeight(for: text, dynamicTypeSize: .accessibility5, emojiSize: 110) >= line + 8)
+    }
+    
+    @Test("A note is as high as it needs, and no higher than its room", arguments: [(40, 40), (500, 150)] as [(CGFloat, CGFloat)])
+    func noteHeight(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        render(WitlyAtMostHigh(maxHeight: 150) {
+            ScrollingText(neededHeight: needed, measured: measured) { Color.red }
+        }
+        .frame(width: 400, height: 600))
+        #expect(measured.withLock { $0 } == CGSize(width: 400, height: shown))
     }
     
     @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])

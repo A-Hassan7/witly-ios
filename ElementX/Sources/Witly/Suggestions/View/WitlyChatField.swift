@@ -19,7 +19,8 @@ extension View {
     @ViewBuilder
     func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, hasField: Bool, isShown: Bool) -> some View {
         if let ideaCard = viewModel.ideaCard {
-            background(WitlyTokens.Chat.paper.ignoresSafeArea())
+            frame(maxWidth: .infinity)
+                .background(WitlyTokens.Chat.paper.ignoresSafeArea())
                 .environment(\.witlyMessageField, viewModel)
                 .onChange(of: hasField, initial: true) { ideaCard.hasField = hasField }
                 .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
@@ -35,6 +36,27 @@ extension View {
     ///   - hint: What an empty field says.
     func witlyMessageFieldStyle(header: some View, hint: String) -> some View {
         modifier(WitlyMessageFieldStyle(header: header, hint: hint))
+    }
+}
+
+/// What stands in place of the message field in a chat that is only for reading. Without the idea card it is Element's.
+struct WitlyNoFieldText: View {
+    @Environment(\.witlyMessageField) private var viewModel
+    
+    var body: some View {
+        if viewModel?.ideaCard == nil {
+            ComposerDisabledView()
+        } else {
+            Text(UntranslatedL10n.screenWitlyChatNoPermissionToPost)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 22)
+        }
     }
 }
 
@@ -58,6 +80,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
     @Environment(\.witlyHasButtonRow) private var hasButtonRow
+    @Environment(\.witlyHasLargeText) private var hasLargeText
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     let hint: String
@@ -94,6 +117,8 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 
                 if hasMascot {
                     WitlyFieldMascotButton(viewModel: viewModel, card: card)
+                        // Its middle is on one line with those of the buttons beside the field, which are higher with large text.
+                        .padding(.bottom, hasLargeText ? (WitlyFieldMascotButton.sizeInRow - WitlyTokens.tapSize) / 2 : 0)
                 }
             }
             .padding(.leading, 15)

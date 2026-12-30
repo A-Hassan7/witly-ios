@@ -37,7 +37,7 @@ struct RoomHeaderView: View {
                 // the Button styling results in a view that is slightly taller than a bar item should be.
                 .padding(witlyChat == nil ? 6 : 2)
                 .padding(.trailing, 6)
-                .glassEffect(.regular.interactive())
+                .witlyTitleGlass(isBehind: witlyChat != nil) // WITLY SEAM (chat look)
                 .roomHeaderAction(action)
         } else {
             // On iOS 18 and lower, the editor role causes an animation glitch with the back button whenever
