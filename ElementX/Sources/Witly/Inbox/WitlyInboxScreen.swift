@@ -185,7 +185,7 @@ struct WitlyInboxScreen: View {
                 chatActions.inboxDisappeared(inboxID)
                 WitlyNoSignal.inboxes.remove(inboxID)
             }
-            .onChange(of: [isCovered, isOffline]) {
+            .onChange(of: isCovered) {
                 if isOnScreen {
                     updateNoSignal()
                 }
@@ -443,7 +443,7 @@ struct WitlyInboxScreen: View {
         if isCovered {
             WitlyNoSignal.inboxes.remove(inboxID)
         } else {
-            WitlyNoSignal.inboxes.update(inboxID, at: place, isOffline: isOffline)
+            WitlyNoSignal.inboxes.add(inboxID, at: place)
         }
     }
     

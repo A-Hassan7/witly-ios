@@ -14,10 +14,17 @@ final class WitlyInboxesOnScreen {
     private struct Inbox {
         weak var place: WitlyInboxPlace?
         let appeared: ContinuousClock.Instant
-        var isOffline: Bool
     }
     
     let isShown = CurrentValueSubject<Bool, Never>(false)
+    /// Not told by the inbox: SwiftUI may put off what a hidden one hears.
+    var isOffline = false {
+        didSet {
+            if isOffline != oldValue {
+                look()
+            }
+        }
+    }
     
     private let pause: Duration
     private var inboxes: [UUID: Inbox] = [:]
@@ -30,8 +37,8 @@ final class WitlyInboxesOnScreen {
     }
     
     /// Nothing covers this inbox, as far as it knows.
-    func update(_ id: UUID, at place: WitlyInboxPlace, isOffline: Bool) {
-        inboxes[id] = .init(place: place, appeared: inboxes[id]?.appeared ?? .now, isOffline: isOffline)
+    func add(_ id: UUID, at place: WitlyInboxPlace) {
+        inboxes[id] = .init(place: place, appeared: inboxes[id]?.appeared ?? .now)
         look()
     }
     
@@ -48,7 +55,7 @@ final class WitlyInboxesOnScreen {
             isShown.send(isShownNow)
         }
         
-        if !inboxes.values.contains(where: \.isOffline) {
+        if !isOffline || inboxes.isEmpty {
             looking?.cancel()
             looking = nil
         } else if looking == nil {

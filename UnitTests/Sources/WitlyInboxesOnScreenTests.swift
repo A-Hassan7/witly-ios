@@ -20,11 +20,12 @@ struct WitlyInboxesOnScreenTests {
         window.isHidden = false
         column.frame = CGRect(x: 0, y: 0, width: 300, height: 400)
         window.addSubview(column)
+        inboxes.isOffline = true
     }
     
     @Test
     func aColumnThatIsHiddenDoesNotCount() async throws {
-        inboxes.update(UUID(), at: addInbox(to: column), isOffline: true)
+        inboxes.add(UUID(), at: addInbox(to: column))
         #expect(inboxes.isShown.value)
         try await settle()
         #expect(inboxes.isShown.value)
@@ -47,10 +48,10 @@ struct WitlyInboxesOnScreenTests {
     @Test
     func aHiddenInboxThatTakesTheOldOnesPlaceDoesNotCount() async throws {
         let old = UUID()
-        inboxes.update(old, at: addInbox(to: window), isOffline: true)
+        inboxes.add(old, at: addInbox(to: window))
         
         column.frame.origin.x = -300
-        inboxes.update(UUID(), at: addInbox(to: column), isOffline: true)
+        inboxes.add(UUID(), at: addInbox(to: column))
         inboxes.remove(old)
         try await waitUntil(isShown: false)
     }
@@ -59,25 +60,28 @@ struct WitlyInboxesOnScreenTests {
     @Test
     func anInboxThatTakesTheOldOnesPlaceCounts() async throws {
         let old = UUID()
-        inboxes.update(old, at: addInbox(to: column), isOffline: true)
-        inboxes.update(UUID(), at: addInbox(to: window), isOffline: true)
+        inboxes.add(old, at: addInbox(to: column))
+        inboxes.add(UUID(), at: addInbox(to: window))
         inboxes.remove(old)
         try await settle()
         #expect(inboxes.isShown.value)
     }
     
-    /// Nobody looks while there is a connection, so losing it has to look at once.
+    /// The inbox doesn't have to say anything for that: SwiftUI may put off what a hidden one hears.
     @Test
-    func losingTheConnectionLooksAtOnce() async throws {
-        let id = UUID()
-        let place = addInbox(to: column)
-        inboxes.update(id, at: place, isOffline: false)
+    func losingTheConnectionAfterTheColumnWasHiddenLooksAtOnce() async throws {
+        inboxes.isOffline = false
+        inboxes.add(UUID(), at: addInbox(to: column))
         column.frame.origin.x = -300
         try await settle()
+        // Nobody looks while there is a connection.
         #expect(inboxes.isShown.value)
         
-        inboxes.update(id, at: place, isOffline: true)
+        inboxes.isOffline = true
         #expect(!inboxes.isShown.value)
+        
+        column.frame.origin.x = 0
+        try await waitUntil(isShown: true)
     }
     
     // MARK: - Helpers
