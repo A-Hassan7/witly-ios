@@ -70,37 +70,67 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
                 }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in scroll() }
+            .task(id: isFocused && isTooHigh ? text : nil) { await followCursor() }
+    }
+    
+    /// Then the line that is typed in has to be in sight, and not the whole field.
+    private var isTooHigh: Bool {
+        height + Self.gap > room
     }
     
     private func scroll() {
         guard isFocused else { return }
-        guard height + Self.gap > room else {
+        guard isTooHigh else {
             withAnimation(.easeOut(duration: 0.2)) { scrollTo(id) }
             return
         }
-        // It doesn't fit as a whole, so the line that is typed in has to be in sight. SwiftUI doesn't say where that is.
-        Task { UIApplication.shared.witlyScrollToCursor(in: text, gap: Self.gap) }
+        Task { UITextView.witlyFocused(with: text)?.witlyScrollToCursor(gap: Self.gap) }
+    }
+    
+    /// The arrow keys, or a finger on the space bar, move the cursor without typing. iOS scrolls along to the left and right, but not
+    /// up and down. SwiftUI's field says nothing about it, so this looks. It starts anew with each other text.
+    private func followCursor() async {
+        guard isFocused, isTooHigh else { return }
+        var field: UITextView?
+        var last = NSRange()
+        while !Task.isCancelled {
+            if let field {
+                let selection = field.selectedRange
+                if selection != last, field.isFirstResponder {
+                    // Of a selection, the end that moved.
+                    field.witlyScrollToCursor(atStart: selection.location != last.location && selection.upperBound == last.upperBound, gap: Self.gap)
+                    last = selection
+                }
+            } else {
+                field = UITextView.witlyFocused(with: text)
+                last = field?.selectedRange ?? last
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 }
 
-private extension UIApplication {
-    /// Scrolls what is around the field that is typed in, and not at all if the cursor is in sight already.
-    /// - Parameter text: what is in the field. Another window can have a field with a cursor too.
-    func witlyScrollToCursor(in text: String, gap: CGFloat) {
-        let windows = connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let field = windows.flatMap(textViews).first(where: { $0.isFirstResponder && $0.text == text }),
-              let selection = field.selectedTextRange else { return }
-        let cursor = field.caretRect(for: selection.end)
+private extension UITextView {
+    /// The one with the cursor. Another window can have one too, so it also has to have this text.
+    static func witlyFocused(with text: String) -> UITextView? {
+        UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).flatMap(textViews)
+            .first { $0.isFirstResponder && $0.text == text }
+    }
+    
+    /// Scrolls the form around it, and not at all if the cursor is in sight already.
+    func witlyScrollToCursor(atStart: Bool = false, gap: CGFloat) {
+        guard let selection = selectedTextRange else { return }
+        let cursor = caretRect(for: atStart ? selection.start : selection.end)
         guard !cursor.isNull, !cursor.isInfinite else { return }
-        var around = field.superview
+        var around = superview
         while let view = around, !(view is UIScrollView) {
             around = view.superview
         }
         guard let form = around as? UIScrollView else { return }
-        form.scrollRectToVisible(field.convert(cursor.insetBy(dx: 0, dy: -gap), to: form), animated: true)
+        form.scrollRectToVisible(convert(cursor.insetBy(dx: 0, dy: -gap), to: form), animated: true)
     }
     
-    func textViews(in view: UIView) -> [UITextView] {
+    private static func textViews(in view: UIView) -> [UITextView] {
         [view as? UITextView].compactMap(\.self) + view.subviews.flatMap(textViews)
     }
 }
