@@ -611,7 +611,7 @@ struct WitlyBarTests {
     @Test("SwiftUI can say that the page is gone while it is in front")
     func theSearchStaysWhileItsTabIsShown() async throws {
         var isSelected = true
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { isSelected })
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))) { isSelected }
         search.appeared()
         try await waitUntil { !search.chats.isEmpty }
         search.typed = "Foundation"
@@ -1278,7 +1278,7 @@ extension WitlyBarTests {
     func watchingTheSearchDoesNotKeepIt() {
         weak var weakSearch: WitlyChatSearch?
         do {
-            let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { true })
+            let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))) { true }
             search.endWhenLeft()
             weakSearch = search
         }
