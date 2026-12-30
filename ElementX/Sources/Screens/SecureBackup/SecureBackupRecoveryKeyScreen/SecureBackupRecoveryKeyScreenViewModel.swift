@@ -59,6 +59,9 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                 showLoadingIndicator()
                 
                 switch await secureBackupController.confirmRecoveryKey(state.bindings.confirmationRecoveryKey) {
+                case .success where state.presentationContext == .deviceRemoval:
+                    // WITLY SEAM (log-out question): the finished page asks. Element goes on to remove the device at once.
+                    state.isCompleted = true
                 case .success:
                     showSuccessIndicator(title: L10n.screenRecoveryKeyConfirmSuccess)
                     actionsSubject.send(.complete)
@@ -82,7 +85,14 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                                              },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
         case .complete:
-            actionsSubject.send(.complete)
+            // WITLY SEAM (log-out question): Element goes on to remove the device at once.
+            guard state.presentationContext == .deviceRemoval else {
+                actionsSubject.send(.complete)
+                return
+            }
+            state.bindings.alertInfo = .witlyLogOut(id: .init()) { [weak self] in
+                self?.actionsSubject.send(.complete)
+            }
         case .checkedKeyChanged:
             // Whatever was entered before is no longer what is being checked.
             keyCheckTask = nil
