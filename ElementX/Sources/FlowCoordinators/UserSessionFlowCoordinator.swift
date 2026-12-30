@@ -292,6 +292,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     func clearRoute(animated: Bool) {
         guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        witlyTabs?.leaveSearchWithFoundChat() // WITLY SEAM (tabs)
         clearPresentedSheets(animated: animated)
         chatsTabFlowCoordinator.clearRoute(animated: animated)
     }

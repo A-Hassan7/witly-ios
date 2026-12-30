@@ -770,6 +770,33 @@ struct WitlyBarTests {
         #expect(app.flow.isDisplayingRoomScreen(withRoomID: "1"))
     }
     
+    /// The chat picker of a share opens over the tabs. A search that starts anew behind it would bring the keyboard over it.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test(arguments: [Tab.chats, .ask, .you])
+    func clearingTheRouteEndsTheSearchBehindAFoundChat(tab: Tab) async throws {
+        let app = App()
+        let window = try app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = homeTab(tab)
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        try await app.openFoundChat("1")
+        
+        app.flow.clearRoute(animated: true)
+        
+        #expect(app.tabs.selectedTab == homeTab(tab))
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+        // The page behind the chat could still appear for a moment.
+        try await Task.sleep(for: .seconds(1))
+        #expect(!search.isShown)
+        #expect(app.tabs.selectedTab == homeTab(tab))
+        
+        // It opens as always the next time.
+        app.tabs.selectedTab = .search
+        try await waitUntil { search.isShown }
+    }
+    
     /// A chat only goes onto the stack once it has loaded.
     @available(iOS 26, *) // There is no such tab before.
     @Test
