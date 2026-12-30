@@ -3610,6 +3610,7 @@
                   "kind": "group",
                   "path": "Brand",
                   "children": [
+                    { "path": "WitlyAppLogo.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyColorScheme.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyCompoundHook.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLook.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3717,6 +3718,10 @@
                   "children": [
                     { "path": "WitlyEmptyInbox.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEmptyInboxView.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInboxFilterBar.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInboxModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInboxRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -3769,6 +3774,7 @@
                     { "path": "WitlyMadeUp.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUp+Account.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUp+Element.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyMadeUp+Inbox.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUp+Make.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUp+Replies.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMadeUpScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3779,6 +3785,7 @@
                       "children": [
                         { "path": "WitlyMadeUpAppScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpChatScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyMadeUpInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpLookScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpMascotsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpPartsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4738,6 +4745,7 @@
             { "path": "WitlyFirstInstallVerificationSignalTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdeasTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdentityResetTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyInboxScreenTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInboxTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInstagramLoginTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyInstallationSessionResponseTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
