@@ -24,7 +24,6 @@ struct WitlyChatTitle: View {
                     Text(name)
                         .font(WitlyTokens.Fonts.bodyStrong)
                         .foregroundStyle(WitlyTokens.ink)
-                        .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
                     if let statusEmoji = details.statusEmoji {
                         Text(String(statusEmoji))
                             .font(WitlyTokens.Fonts.body)
@@ -45,8 +44,14 @@ struct WitlyChatTitle: View {
             }
             .lineLimit(1)
         }
-        // The bar doesn't grow with the text.
+        // The bar doesn't grow with the text, so holding it shows the text large.
         .dynamicTypeSize(.large)
+        .accessibilityShowsLargeContentViewer {
+            Text(viewModel.platform.displayName.map { "\(name)\n\($0)" } ?? name)
+        }
+        // One stop for VoiceOver, with the name and the app.
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
     }
 }
 

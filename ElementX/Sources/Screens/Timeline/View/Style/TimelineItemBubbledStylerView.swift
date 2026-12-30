@@ -120,7 +120,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         messageBubbleWithReactions
                             .witlyNewestBubble(timelineItem, in: context) // WITLY SEAM (ideas)
                     }
-                    .padding(timelineItem.isOutgoing ? .leading : .trailing, WitlyBubble.farSide ?? 48) // Additional padding to differentiate alignment.
+                    .padding(timelineItem.isOutgoing ? .leading : .trailing, WitlyBubble.farSide(isOutgoing: timelineItem.isOutgoing) ?? 48) // Additional padding to differentiate alignment.
                     
                     HStack(spacing: 0) {
                         if !timelineItem.isOutgoing {

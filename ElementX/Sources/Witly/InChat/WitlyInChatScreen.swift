@@ -10,11 +10,12 @@ import SwiftUI
 struct WitlyInChatScreen: View {
     let model: WitlyInChatModel
     @ObservedObject var styleControls: WitlyStyleControlsStore
-    let onShowIdeas: () -> Void
+    /// Nil while an idea has nowhere to go in the chat, such as in one that is only for reading.
+    let onShowIdeas: (() -> Void)?
     let onOpenKnows: () -> Void
     let onOpenWhy: () -> Void
     
-    init(model: WitlyInChatModel, onShowIdeas: @escaping () -> Void = { }, onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
+    init(model: WitlyInChatModel, onShowIdeas: (() -> Void)? = { }, onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
         self.model = model
         styleControls = model.styleControls
         self.onShowIdeas = onShowIdeas
@@ -32,7 +33,8 @@ struct WitlyInChatScreen: View {
             if chatSwitch.isOn {
                 switches
                 WitlyRowGroup {
-                    WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas)
+                    WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas ?? { })
+                        .disabled(onShowIdeas == nil)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
                     WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: model.ask)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)

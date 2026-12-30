@@ -19,7 +19,7 @@ struct WitlyChatLookTests {
     func otherThemes() {
         #expect(WitlyBubble(isOutgoing: true) == nil)
         #expect(WitlyBubble.spacing == nil)
-        #expect(WitlyBubble.farSide == nil)
+        #expect(WitlyBubble.farSide(isOutgoing: true) == nil)
         #expect(WitlyBubble.dateColor == nil)
         #expect(AttributedString("Hello").witlyStyled(for: nil) == AttributedString("Hello"))
     }
@@ -44,7 +44,30 @@ struct WitlyChatLookTests {
         #expect(width(of: Color.red.frame(width: 80, height: 20), in: 1000) == 80)
     }
     
+    @Test("With the 12 at the edge, 72 stay free on the other side")
+    func farSide() {
+        #expect(WitlyBubble.farSide(isOutgoing: false, showsLook: true) == 60)
+        // Element's `Spacer` takes 8.
+        #expect(WitlyBubble.farSide(isOutgoing: true, showsLook: true) == 52)
+    }
+    
     // MARK: - Text
+    
+    @Test("The same text in the same bubble counts as equal, so it isn't made again", arguments: [true, false])
+    func sameText(isOutgoing: Bool) {
+        let text = AttributedString("Hello")
+        let first = text.witlyStyled(for: .init(accent: .coral, isOutgoing: isOutgoing))
+        #expect(first == text.witlyStyled(for: .init(accent: .coral, isOutgoing: isOutgoing)))
+    }
+    
+    @Test("A quote in the user's own bubble can be read", arguments: WitlyAccent.allCases)
+    func quote(accent: WitlyAccent) throws {
+        let quote = try #require(WitlyBubble(accent: accent, isOutgoing: true).quoteColor)
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(contrast(quote, on: UIColor(accent.bubble), style: style) >= 4.5)
+        }
+        #expect(WitlyBubble(accent: accent, isOutgoing: false).quoteColor == nil)
+    }
     
     @Test("A link has the colour of the text in the user's own bubble, and the accent's in the others")
     func linkColour() {
@@ -72,10 +95,17 @@ struct WitlyChatLookTests {
     
     @Test("A message that wasn't sent says so in place of its time")
     func notSent() {
-        #expect(message(.sendingFailed(.unknown(reason: nil))).witlyNotSent(showsLook: true) == "Not sent")
-        #expect(message(.sendingFailed(.unknown(reason: nil))).witlyNotSent(showsLook: false) == nil)
-        #expect(message(.sending).witlyNotSent(showsLook: true) == nil)
-        #expect(message(nil).witlyNotSent(showsLook: true) == nil)
+        #expect(message(.sendingFailed(.unknown(reason: nil))).properties.deliveryStatus.witlyNotSent(showsLook: true) == "Not sent")
+        #expect(message(.sendingFailed(.unknown(reason: nil))).properties.deliveryStatus.witlyNotSent(showsLook: false) == nil)
+        #expect(message(.sending).properties.deliveryStatus.witlyNotSent(showsLook: true) == nil)
+        #expect(message(nil).properties.deliveryStatus.witlyNotSent(showsLook: true) == nil)
+    }
+    
+    @Test("The words wait with the sign after a retry that failed at once")
+    func notSentAfterRetry() {
+        let item = message(.sendingFailed(.unknown(reason: nil)))
+        #expect(item.localizedSendInfo(for: .sending) == item.timestamp.formattedTime())
+        #expect(item.localizedSendInfo == item.localizedSendInfo(for: item.properties.deliveryStatus))
     }
     
     // MARK: - The top bar
@@ -118,6 +148,30 @@ struct WitlyChatLookTests {
     /// In light and in dark.
     private func resolved(_ color: Color) -> [UIColor] {
         [.light, .dark].map { UIColor(color).resolvedColor(with: .init(userInterfaceStyle: $0)) }
+    }
+    
+    private func contrast(_ color: UIColor, on background: UIColor, style: UIUserInterfaceStyle) -> CGFloat {
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        let below = components(background.resolvedColor(with: traits))
+        let above = components(color.resolvedColor(with: traits))
+        let mixed = zip(above, below).map { $0 * above[3] + $1 * (1 - above[3]) }
+        let lights = [luminance(mixed), luminance(below)].sorted()
+        return (lights[1] + 0.05) / (lights[0] + 0.05)
+    }
+    
+    /// Red, green, blue and alpha.
+    private func components(_ color: UIColor) -> [CGFloat] {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return [red, green, blue, alpha]
+    }
+    
+    private func luminance(_ color: [CGFloat]) -> CGFloat {
+        let linear = color.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
     }
     
     private func underlined(_ text: NSAttributedString) -> [String] {

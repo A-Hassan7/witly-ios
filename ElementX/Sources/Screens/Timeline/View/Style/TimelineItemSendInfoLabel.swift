@@ -174,7 +174,7 @@ private extension TimelineItemSendInfo {
          ownUserID: String,
          isBridgedRoom: Bool) {
         itemID = timelineItem.id
-        localizedString = timelineItem.localizedSendInfo
+        localizedString = timelineItem.localizedSendInfo(for: adjustedDeliveryStatus) // WITLY SEAM (chat look)
         
         status =
             if case .sendingFailed = adjustedDeliveryStatus {

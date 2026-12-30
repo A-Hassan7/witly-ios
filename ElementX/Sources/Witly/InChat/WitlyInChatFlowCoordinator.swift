@@ -12,11 +12,12 @@ final class WitlyInChatFlowCoordinator {
     private let mediaProvider: MediaProviderProtocol?
     private let apiClient: AGChatAPIClient
     private let knowsFlowCoordinator: WitlyKnowsFlowCoordinator
-    private let onShowIdeas: (String) -> Void
+    private let onShowIdeas: ((String) -> Void)?
     
     /// - Parameter onShowIdeas: brings the user to the chat with this ID and shows its reply ideas. What this opened is gone by then.
+    /// Nil while an idea has nowhere to go there.
     init(navigationStackCoordinator: NavigationStackCoordinator, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?,
-         apiClient: AGChatAPIClient = .init(session: WitlySession()), onShowIdeas: @escaping (String) -> Void) {
+         apiClient: AGChatAPIClient = .init(session: WitlySession()), onShowIdeas: ((String) -> Void)?) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.assistant = assistant
         self.mediaProvider = mediaProvider
@@ -49,13 +50,16 @@ final class WitlyInChatFlowCoordinator {
     
     private func openChat(roomID: String, from previous: CoordinatorProtocol?) {
         let model = WitlyInChatModel(roomID: roomID, assistant: assistant, apiClient: apiClient)
-        push(WitlyInChatScreen(model: model) { [weak self, weak previous] in
-            guard let self else { return }
-            if let previous {
-                navigationStackCoordinator.pop(to: previous)
+        let showIdeas: (() -> Void)? = onShowIdeas.map { onShowIdeas in
+            { [weak self, weak previous] in
+                guard let self else { return }
+                if let previous {
+                    navigationStackCoordinator.pop(to: previous)
+                }
+                onShowIdeas(roomID)
             }
-            onShowIdeas(roomID)
-        } onOpenKnows: { [weak self] in
+        }
+        push(WitlyInChatScreen(model: model, onShowIdeas: showIdeas) { [weak self] in
             self?.knowsFlowCoordinator.open(.card(.chat(roomID: roomID)))
         } onOpenWhy: { [weak self] in
             self?.knowsFlowCoordinator.open(.trace(.replies(roomID: roomID)))

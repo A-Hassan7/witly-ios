@@ -27,6 +27,21 @@ struct WitlyBubble: Equatable {
         isOutgoing ? accent.onBubble : WitlyTokens.ink
     }
     
+    /// `text` for an attributed string, and always the same object: a new one counts as another colour, and Element would then
+    /// make the whole text again.
+    var textColor: UIColor {
+        isOutgoing ? Self.ownTextColor : Self.theirTextColor
+    }
+    
+    /// Of a quote. Nil where Element's grey is dark enough.
+    var quoteColor: UIColor? {
+        isOutgoing ? Self.ownQuoteColor : nil
+    }
+    
+    private static let ownTextColor = UIColor(WitlyTokens.onBubble)
+    private static let theirTextColor = UIColor(WitlyTokens.ink)
+    private static let ownQuoteColor = UIColor(WitlyTokens.onBubbleQuiet)
+    
     /// Always underlined as well, as in the user's own bubble it has the colour of the text.
     var link: Color {
         isOutgoing ? accent.onBubble : accent.text
@@ -61,9 +76,11 @@ struct WitlyBubble: Equatable {
     /// On an iPad or in a wide window.
     static let maxWidth: CGFloat = 560
     
-    /// What stays free on the other side. With it a bubble takes at most 81% on the phones that most people have.
-    static var farSide: CGFloat? {
-        WitlyBrand.colorScheme.redesign == nil ? nil : 72
+    /// What stays free on the other side: 72, together with the 12 at the edge and, for the user's own, the 8 that Element's
+    /// `Spacer` takes at least. With it a bubble takes at most 81% on an iPhone.
+    static func farSide(isOutgoing: Bool, showsLook: Bool = WitlyBrand.colorScheme.redesign != nil) -> CGFloat? {
+        guard showsLook else { return nil }
+        return 72 - WitlyTokens.Space.chatEdge - (isOutgoing ? 8 : 0)
     }
     
     /// Of the date between two days. On the wallpaper it is quieter than the messages.
@@ -130,7 +147,7 @@ extension AttributedString {
             styled[range].uiKit.underlineStyle = .single
         }
         var container = AttributeContainer()
-        container.uiKit.foregroundColor = UIColor(bubble.text)
+        container.uiKit.foregroundColor = bubble.textColor
         return styled.mergingAttributes(container, mergePolicy: .keepCurrent)
     }
 }
@@ -167,9 +184,9 @@ struct WitlySendInfo: View {
     }
 }
 
-nonisolated extension EventBasedTimelineItemProtocol {
+nonisolated extension TimelineItemDeliveryStatus? {
     /// Takes the place of the time in the redesign, for the eye and for VoiceOver.
     func witlyNotSent(showsLook: Bool = WitlyRedesign.showsLook) -> String? {
-        hasFailedToSend && showsLook ? UntranslatedL10n.screenWitlyChatNotSent : nil
+        self?.isSendingFailed == true && showsLook ? UntranslatedL10n.screenWitlyChatNotSent : nil
     }
 }
