@@ -117,9 +117,12 @@ struct WitlyEmptyInboxPageView: View {
     
     let page: WitlyEmptyInboxPage
     var isRetrying = false
+    /// Whether Witly can take reports.
+    var canReport = true
     let onAction: (WitlyAppsAction) -> Void
     
     var body: some View {
+        let pageButtons = page.buttons(canReport: canReport)
         WitlyInboxMessage(title: page.title, message: page.message) {
             if page == .connectFirst {
                 welcome
@@ -127,7 +130,7 @@ struct WitlyEmptyInboxPageView: View {
                 WitlyMascotView(page.mascot, size: 98, isAnimated: true)
             }
         } buttons: {
-            if let button = page.button {
+            if let button = pageButtons.first {
                 if button.isQuiet {
                     WitlyTextButton(title: button.title) { onAction(button.action) }
                         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.appsAction)
@@ -138,7 +141,7 @@ struct WitlyEmptyInboxPageView: View {
                         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.appsAction)
                 }
             }
-            if let button = page.secondButton {
+            if pageButtons.count > 1, let button = pageButtons.last {
                 WitlyTextButton(title: button.title) { onAction(button.action) }
             }
         }

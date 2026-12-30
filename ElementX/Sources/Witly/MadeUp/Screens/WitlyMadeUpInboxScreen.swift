@@ -43,6 +43,11 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// Whether Witly can take reports.
+    var canReport: Bool {
+        true
+    }
+    
     /// What is typed into the field at the top.
     var search: String {
         ""
@@ -54,7 +59,7 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
-                                     search: search, isOffline: isOffline,
+                                     search: search, isOffline: isOffline, canReport: canReport,
                                      emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
     }
 }
@@ -332,13 +337,24 @@ final class WitlyMadeUpInboxEmptySetupScreen: WitlyMadeUpInboxFirstScreen {
 }
 
 /// Slack is never set up again from the app.
-final class WitlyMadeUpInboxEmptySetupStuckScreen: WitlyMadeUpInboxFirstScreen {
+class WitlyMadeUpInboxEmptySetupStuckScreen: WitlyMadeUpInboxFirstScreen {
     override class var name: String {
         "inbox_empty_setup_stuck"
     }
     
     override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
         [.slack: .unfinished]
+    }
+}
+
+/// The same where Witly can't take reports.
+final class WitlyMadeUpInboxEmptySetupStuckNoReportScreen: WitlyMadeUpInboxEmptySetupStuckScreen {
+    override class var name: String {
+        "inbox_empty_setup_stuck_no_report"
+    }
+    
+    override var canReport: Bool {
+        false
     }
 }
 
@@ -434,15 +450,18 @@ private struct WitlyMadeUpInboxView: View {
     private let requests: WitlyRequests
     private let opensAppsMenu: Bool
     private let search: String
+    private let canReport: Bool
     private let isOfflineUpdates: AnyPublisher<Bool, Never>
     @State private var emptyInbox: WitlyEmptyInbox
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
-         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, emptyInbox: WitlyEmptyInbox = .inert()) {
+         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, canReport: Bool = true,
+         emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         self.search = search
+        self.canReport = canReport
         isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
         _emptyInbox = .init(initialValue: emptyInbox)
         
@@ -477,7 +496,8 @@ private struct WitlyMadeUpInboxView: View {
                              emptyInbox: emptyInbox,
                              isOfflineUpdates: isOfflineUpdates,
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
-                             opensAppsMenu: opensAppsMenu)
+                             opensAppsMenu: opensAppsMenu,
+                             onReportProblem: canReport ? { } : nil)
         }
         // Only with `WITLY_BAR=1`.
         .witlyBar(visibility: .visible)
