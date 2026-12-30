@@ -466,6 +466,9 @@ the user's devices, as in Element.
   most 1 hour old (`maxAgeToSendAgain`). An older one stays "not sent" with Retry, as the user may have written it in WhatsApp meanwhile. The SDK
   sends a chat's messages in their order, so what was written after it waits until the user sends it again or deletes it. The device comes first,
   so that it can read what goes out.
+- **What waits behind an old message has no limit of its own.** Once the user sends the old one again or removes it, everything behind it in that
+  chat goes out at once, however old it is, and with the time of sending. "Remove message" doesn't ask first, as in Element for any message that
+  isn't sent yet.
 
 "Send message anyway" (`ResolveVerifiedUserSendFailureScreen`) is only offered because of other people: never for a device of the user, and
 never when the user's own identity changed. Then the sheet has only its title and Retry, as Element's text under the title offers to send anyway.
