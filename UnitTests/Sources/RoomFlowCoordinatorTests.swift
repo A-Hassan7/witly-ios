@@ -113,6 +113,36 @@ final class RoomFlowCoordinatorTests {
         #expect(navigationStackCoordinator.stackCoordinators.count == 1, "It opens again once the page is gone")
     }
     
+    /// WITLY SEAM (quick taps)
+    @Test("After Invite or Group details, a quick tap on another row of chat info opens nothing more, and the rows work once the sheet is gone",
+          arguments: [false, true])
+    func anotherRowTappedUnderASheet(isInvite: Bool) async throws {
+        setupRoomFlowCoordinator()
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        let context = detailsCoordinator.viewModel.context
+        #expect(navigationStackCoordinator.sheetCoordinator == nil)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        
+        context.send(viewAction: isInvite ? .processTapInvite : .processTapEdit)
+        let sheetCoordinator = try #require(navigationStackCoordinator.sheetCoordinator)
+        context.send(viewAction: .processTapPeople)
+        context.send(viewAction: .processTapRequestsToJoin)
+        context.send(viewAction: .processTapInvite)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        #expect(navigationStackCoordinator.sheetCoordinator === sheetCoordinator)
+        
+        navigationStackCoordinator.setSheetCoordinator(nil)
+        context.send(viewAction: .processTapPeople)
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(navigationStackCoordinator.stackCoordinators.last is RoomMembersListScreenCoordinator)
+        
+        navigationStackCoordinator.pop(animated: false)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        context.send(viewAction: .processTapNotifications)
+        #expect(navigationStackCoordinator.stackCoordinators.last is RoomNotificationSettingsScreenCoordinator)
+    }
+    
     @Test
     func noOp() async throws {
         setupRoomFlowCoordinator()

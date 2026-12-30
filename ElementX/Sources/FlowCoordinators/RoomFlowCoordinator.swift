@@ -1002,6 +1002,13 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }
             
+            // WITLY SEAM (quick taps): a second quick tap, on another row. Some events can start from any state, and from that of a sheet
+            // they would come back to it after the sheet is gone, where most rows do nothing.
+            switch action {
+            case .leftRoom, .transferOwnership, .presentWitlyKnows: break
+            default: guard case .roomDetails = stateMachine.state else { return }
+            }
+            
             switch action {
             case .leftRoom:
                 stateMachine.tryEvent(.dismissFlow)
