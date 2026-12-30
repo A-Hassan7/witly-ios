@@ -1118,6 +1118,9 @@ class ClientProxy: ClientProxyProtocol {
             Task { await self?.updateVerificationState(verificationState) }
         })
         
+        // WITLY SEAM (waiting-messages): before anything can be sent.
+        client.setSendQueueMaxWaitingAge(maxAge: WitlyAIDeviceKeeper.maxAgeToSendAgain)
+        
         sendQueueStatusListenerTaskHandle = client.subscribeToSendQueueStatus(listener: SDKListener.onMainActor { [weak self] roomID, error in
             MXLog.error("Send queue failed in room: \(roomID) with error: \(error)")
             self?.sendQueueStatusSubject.send(false)

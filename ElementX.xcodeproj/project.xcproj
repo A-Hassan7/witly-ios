@@ -3702,6 +3702,7 @@
                     { "path": "WitlySessionRestorer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUnfinishedRecovery.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyVerificationState.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyWaitingMessages.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -4638,6 +4639,7 @@
             { "path": "WitlyServiceRoomTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyWaitingMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             {
               "kind": "group",
               "path": "AppLock",

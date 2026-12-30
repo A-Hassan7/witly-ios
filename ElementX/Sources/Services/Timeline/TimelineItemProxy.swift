@@ -65,7 +65,8 @@ nonisolated enum TimelineItemSendFailure: Hashable {
     }
     
     case verifiedUser(VerifiedUser)
-    case unknown(reason: String?)
+    /// WITLY SEAM (waiting-messages): `witlyIsTemporary` when the SDK sends it by itself later, for example once there is a network.
+    case unknown(reason: String?, witlyIsTemporary: Bool = false)
 }
 
 /// A light wrapper around event timeline items returned from Rust.
@@ -89,14 +90,17 @@ final nonisolated class EventTimelineItemProxy: Sendable {
         }
         
         switch pendingSend.state {
-        case .sendingFailed(let error, _):
+        case .sendingFailed(let error, let isRecoverable):
             switch error {
             case .identityViolations(let users):
                 return .sendingFailed(.verifiedUser(.changedIdentity(users: users)))
             case .insecureDevices(let userDeviceMap):
                 return .sendingFailed(.verifiedUser(.hasUnsignedDevice(devices: userDeviceMap)))
             case .genericApiError(let message):
-                return .sendingFailed(.unknown(reason: message))
+                // WITLY SEAM (waiting-messages): there is no reason when it only failed with an earlier one.
+                return .sendingFailed(.unknown(reason: message.isEmpty ? nil : message, witlyIsTemporary: isRecoverable))
+            case .expiredAccessToken:
+                return .sendingFailed(.unknown(reason: nil, witlyIsTemporary: true)) // WITLY SEAM (waiting-messages)
             default:
                 return .sendingFailed(.unknown(reason: nil))
             }
