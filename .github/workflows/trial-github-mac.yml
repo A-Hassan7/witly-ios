@@ -4,15 +4,20 @@ name: Trial - Witly Dev unit tests on a GitHub Mac
 on:
   push:
     branches: [ci-trial-github-mac]
+    paths: [.github/workflows/trial-github-mac.yml]
 
 permissions: {}
 
 jobs:
   unit-tests:
-    name: Witly Dev unit tests
+    name: Witly Dev unit tests ${{ matrix.copy }}
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3] # To see whether several really run at the same time.
     # The standard runner, which is free for public repositories. Labels ending in -large or -xlarge are paid.
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 75
     permissions:
       contents: read # To check out the code.
 
@@ -82,13 +87,56 @@ jobs:
             COMPILATION_CACHE_ENABLE_CACHING=YES COMPILATION_CACHE_CAS_PATH="$HOME/CompilationCache.noindex" \
             | xcbeautify -q --disable-logging --is-ci
 
-      - name: Run the unit tests
+      - name: Save Swift packages
+        if: ${{ steps.packages.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/SourcePackages
+          key: trial-packages-${{ hashFiles('ElementX.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+
+      - name: Save compilation cache
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/CompilationCache.noindex
+          key: trial-compilation-${{ github.sha }}
+
+      - name: Start the simulator
+        timeout-minutes: 15
         run: |
-          set -o pipefail
+          xcrun simctl bootstatus "iPhone 17" -b || true
+          xcrun simctl list devices booted
+          tail -1 "$RUNNER_TEMP/samples.txt"
+
+      - name: Run the unit tests
+        timeout-minutes: 35
+        run: |
+          log="$RUNNER_TEMP/tests.log"
           xcodebuild test-without-building -project ElementX.xcodeproj -scheme UnitTests -destination "$DESTINATION" \
             -clonedSourcePackagesDirPath ~/SourcePackages -derivedDataPath ~/DerivedData \
-            -enableCodeCoverage NO -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" \
-            | xcbeautify -q --disable-logging --is-ci
+            -parallel-testing-enabled NO -enableCodeCoverage NO \
+            -resultBundlePath "$RUNNER_TEMP/UnitTests.xcresult" > "$log" 2>&1 &
+          pid=$!
+          # Stops a run that has printed nothing for 5 minutes, and shows what it was doing.
+          while kill -0 $pid 2>/dev/null; do
+            sleep 5
+            quiet=$(( $(date +%s) - $(stat -f %m "$log") ))
+            if [ $quiet -gt 300 ]; then
+              echo "::error::No output from the tests for 5 minutes."
+              tail -40 "$log"
+              top -l 1 -o mem -n 15 -stats pid,command,cpu,mem,state
+              app=$(pgrep -f 'CoreSimulator.*ElementX.app/ElementX' | head -1)
+              if [ -n "$app" ]; then sample "$app" 3 -mayDie 2>/dev/null | sed -n '1,120p' || true; fi
+              kill $pid; sleep 10; kill -9 $pid 2>/dev/null || true
+              exit 1
+            fi
+          done
+          code=0; wait $pid || code=$?
+          grep -c ' passed (\| passed after' "$log" || true
+          grep -E '✘|error:|failed' "$log" | head -60 || true
+          tail -15 "$log"
+          exit $code
 
       - name: Summarise
         if: ${{ !cancelled() }}
@@ -111,17 +159,3 @@ jobs:
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
           awk 'NR%12==1' "$RUNNER_TEMP/samples.txt"
-
-      - name: Save Swift packages
-        if: ${{ !cancelled() && steps.packages.outputs.cache-hit != 'true' }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/SourcePackages
-          key: trial-packages-${{ hashFiles('ElementX.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-
-      - name: Save compilation cache
-        if: ${{ !cancelled() }}
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/CompilationCache.noindex
-          key: trial-compilation-${{ github.sha }}
