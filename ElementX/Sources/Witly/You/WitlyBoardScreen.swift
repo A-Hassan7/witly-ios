@@ -121,6 +121,8 @@ struct WitlyBoardScreen: View {
     private var needsButton: some View {
         let needs = model.needs
         let isPair = needs.count == 2
+        // Here an app is named before the code, as "Slack and your recovery code".
+        let named = isPair ? needs.filter { $0.setting != .recovery } + needs.filter { $0.setting == .recovery } : [needs[0]]
         return Button {
             if isPair {
                 areNeedsPresented = true
@@ -130,7 +132,7 @@ struct WitlyBoardScreen: View {
         } label: {
             HStack(spacing: 11) {
                 HStack(spacing: 7) {
-                    ForEach(isPair ? needs : [needs[0]]) { need in
+                    ForEach(named) { need in
                         WitlyBoardIconView(icon: need.setting.icon)
                     }
                 }
@@ -139,7 +141,7 @@ struct WitlyBoardScreen: View {
                         .font(WitlyTokens.Fonts.bodyStrong)
                         .foregroundStyle(accent.text)
                     if isPair {
-                        Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(needs[0].shortName, needs[1].shortName))
+                        Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(named[0].shortName, named[1].shortName))
                             .font(WitlyTokens.Fonts.note)
                             .foregroundStyle(WitlyTokens.ink)
                     }
@@ -334,16 +336,16 @@ extension WitlyBoardModel.Need {
         case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnect(app.name)
         case .finishSetup(let app): UntranslatedL10n.screenWitlySettingsNeedsSetup(app.name)
         case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCode
-        case .enterCode: L10n.screenChatBackupRecoveryActionConfirm
+        case .enterCode: UntranslatedL10n.screenWitlySettingsNeedsEnterCode
         }
     }
     
-    var note: String? {
+    var note: String {
         switch self {
         case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnectNote(app.name)
         case .finishSetup: UntranslatedL10n.screenWitlySettingsNeedsSetupNote
         case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCodeNote
-        case .enterCode: nil
+        case .enterCode: UntranslatedL10n.screenWitlySettingsNeedsEnterCodeNote
         }
     }
     

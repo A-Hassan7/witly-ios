@@ -457,7 +457,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 
 Plurals go into a `.stringsdict` of the same name.
 
-**You, the Board.** A value that isn't known is left out, never guessed: no answer about an app is neither "connected" nor "stopped". `WitlyBoardModel.needs` is what shows at the top: apps that stopped, then those whose setup didn't finish, then the recovery code, and that one only if this phone is confirmed.
+**You, the Board.** A value that isn't known is left out, never guessed: no answer about an app is neither "connected" nor "stopped". `WitlyBoardModel.needs` is what shows at the top: the recovery code, then apps that stopped, then those whose setup didn't finish. With two, a sheet lists both; with more, the first shows and the next once it is done. The code shows only if this phone is confirmed: "Save" when there is none yet, "Enter" when there is one that this phone doesn't have.
 
 - **A new setting, or one that moves,** needs a case in `WitlySetting`: its title, the page it is on, and in `otherWords` what people may call it and what is on its page. `WitlyBoardCoordinator.open` says where it leads. `WitlySettingSearchTests` checks that everything from the old settings is still found.
 - The search holds names of settings only: never a chat, a person, or anything Witly knows.

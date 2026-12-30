@@ -1413,6 +1413,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsNeedsCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code") }
     /// Open old chats on a new phone.
     internal static var screenWitlySettingsNeedsCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code_note") }
+    /// Enter recovery code
+    internal static var screenWitlySettingsNeedsEnterCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_enter_code") }
+    /// Open your old chats on this phone.
+    internal static var screenWitlySettingsNeedsEnterCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_enter_code_note") }
     /// Reconnect %1$@
     internal static func screenWitlySettingsNeedsReconnect(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_reconnect", String(describing: p1))

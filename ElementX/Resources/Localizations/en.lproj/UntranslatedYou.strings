@@ -191,6 +191,8 @@
 "screen_witly_settings_needs_setup_note" = "Setup didn’t finish.";
 "screen_witly_settings_needs_code" = "Save recovery code";
 "screen_witly_settings_needs_code_note" = "Open old chats on a new phone.";
+"screen_witly_settings_needs_enter_code" = "Enter recovery code";
+"screen_witly_settings_needs_enter_code_note" = "Open your old chats on this phone.";
 "screen_witly_settings_find_try" = "Try a word";
 "screen_witly_settings_find_word_mute" = "Mute";
 "screen_witly_settings_find_word_dark" = "Dark";

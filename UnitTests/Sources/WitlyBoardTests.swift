@@ -27,15 +27,15 @@ struct WitlyBoardTests {
     }
     
     @Test
-    func stoppedAppsComeBeforeTheRecoveryCode() async {
+    func theRecoveryCodeComesBeforeStoppedApps() async {
         let model = makeModel(platforms: .init(["whatsapp": "FAILED", "slack": "DISCONNECTED"]), recoveryState: .disabled)
         await model.refresh()
         
-        #expect(model.needs == [.reconnect(.slack), .finishSetup(.whatsapp), .saveCode])
+        #expect(model.needs == [.saveCode, .reconnect(.slack), .finishSetup(.whatsapp)])
         #expect(model.appsText == "Slack stopped")
         #expect(model.privacyText == "Face ID · Code needed")
-        #expect(model.needs.map(\.setting) == [.slack, .whatsapp, .recovery])
-        #expect(model.needs.map(\.title) == ["Reconnect Slack", "Finish WhatsApp setup", "Save recovery code"])
+        #expect(model.needs.map(\.setting) == [.recovery, .slack, .whatsapp])
+        #expect(model.needs.map(\.title) == ["Save recovery code", "Reconnect Slack", "Finish WhatsApp setup"])
     }
     
     @Test
@@ -115,7 +115,7 @@ struct WitlyBoardTests {
         let model = makeModel(recoveryState: .incomplete)
         
         #expect(model.needs == [.enterCode])
-        #expect(model.needs.map(\.title) == ["Enter recovery key"])
+        #expect(model.needs.map(\.title) == ["Enter recovery code"])
         #expect(model.needs.map(\.setting) == [.recovery])
         #expect(model.privacyText == "Face ID · Code needed")
     }

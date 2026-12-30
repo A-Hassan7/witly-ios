@@ -88,15 +88,15 @@ final class WitlyBoardModel {
     
     // MARK: - What needs the user
     
-    /// Stopped apps first, as messages are missing there.
+    /// The recovery code first, then apps that stopped, then those that never finished. The backend doesn't say how long an
+    /// app has been stopped, so several of them are in the order that apps always have.
     var needs: [Need] {
-        var needs = platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
-        switch recoveryCode {
-        case .missing: needs.append(.saveCode)
-        case .notOnThisPhone: needs.append(.enterCode)
-        case .saved, .unknown: break
+        let code: [Need] = switch recoveryCode {
+        case .missing: [.saveCode]
+        case .notOnThisPhone: [.enterCode]
+        case .saved, .unknown: []
         }
-        return needs
+        return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
     }
     
     // MARK: - The tiles
