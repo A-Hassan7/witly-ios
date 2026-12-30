@@ -14,10 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: # Three, to see whether several really run at the same time.
-          - { copy: 1, ios: "27.2" }
-          - { copy: 2, ios: "27.2" }
-          - { copy: 3, ios: "27.0" }
+        copy: [1, 2, 3, 4, 5] # The most Mac jobs a free account may run at once.
+        ios: ["27.2"]
     # The standard runner, which is free for public repositories. Labels ending in -large or -xlarge are paid.
     runs-on: xcode-27
     timeout-minutes: 75
@@ -113,7 +111,15 @@ jobs:
           # By its ID, because the runner has an iPhone 17 for each iOS version.
           id=$(xcrun simctl list devices "iOS $IOS" available -j | jq -r '[.devices[][] | select(.name == "iPhone 17")][0].udid')
           echo "DESTINATION=platform=iOS Simulator,id=$id" >> "$GITHUB_ENV"
-          xcrun simctl bootstatus "$id" -b
+          xcrun simctl bootstatus "$id" -b > "$RUNNER_TEMP/boot.txt" 2>&1 &
+          boot=$!
+          for _ in $(seq 72); do kill -0 $boot 2>/dev/null || break; sleep 10; done
+          tail -5 "$RUNNER_TEMP/boot.txt"
+          if kill -0 $boot 2>/dev/null; then
+            echo "::error::The simulator hasn't started after 12 minutes or more."
+            tail -30 "$RUNNER_TEMP/samples.txt"
+            exit 1
+          fi
           # A new simulator keeps the CPU busy for a while after it has started.
           for _ in $(seq 60); do
             load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
@@ -147,8 +153,10 @@ jobs:
 
       - name: Summarise
         if: ${{ !cancelled() }}
+        timeout-minutes: 8
         run: |
-          xcrun simctl shutdown all || true
+          pkill -9 launchd_sim || true
+          awk 'NR%6==1' "$RUNNER_TEMP/samples.txt"
           {
             echo '### Unit tests'
             for bundle in "$RUNNER_TEMP"/*.xcresult; do
@@ -164,4 +172,3 @@ jobs:
             ls /Library/Logs/DiagnosticReports ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i jetsam || echo 'No out-of-memory (Jetsam) reports.'
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          awk 'NR%6==1' "$RUNNER_TEMP/samples.txt"
