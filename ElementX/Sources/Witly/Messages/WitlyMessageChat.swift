@@ -11,7 +11,7 @@ struct WitlyMessageChat {
     let platform: () -> WitlyPlatformIdentity
     /// How often the user edited a message. Nil if that isn't known.
     let editCount: (_ eventID: String) async -> Int?
-    /// Sends again what couldn't be sent. Nil if there is nothing to send any more.
+    /// Sends again what couldn't be sent: the message, or an edit or a reaction. Nil if there is nothing to send any more.
     let retry: (_ itemID: TimelineItemIdentifier) -> (() -> Void)?
 }
 

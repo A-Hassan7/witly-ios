@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension View {
-    /// For a scroll view above something that stays, such as "Cancel": it fades at its end while there is more below.
+    /// For a scroll view above something that stays, such as "Cancel", or in a sheet that can be lower than what is in it: it fades at its end while there is more below.
     func witlyFadesWhereCut(height: CGFloat) -> some View {
         modifier(WitlyFadeWhereCut(height: height))
     }
@@ -45,6 +45,14 @@ struct WitlyGrabberStrip: ViewModifier {
     }
 }
 
+nonisolated extension ScrollGeometry {
+    /// Whether something of the content is below what is shown. The room for the home indicator doesn't count: it is in the insets, but
+    /// not in the size of the container. The offset starts below zero where there is an inset at the top.
+    var witlyHasMoreBelow: Bool {
+        contentOffset.y + contentInsets.top + containerSize.height < contentSize.height - 1
+    }
+}
+
 private struct WitlyFadeWhereCut: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
@@ -54,9 +62,7 @@ private struct WitlyFadeWhereCut: ViewModifier {
     
     func body(content: Content) -> some View {
         content
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height + geometry.contentInsets.bottom - 1
-            } action: { _, isMoreBelow in
+            .onScrollGeometryChange(for: Bool.self) { $0.witlyHasMoreBelow } action: { _, isMoreBelow in
                 withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreBelow = isMoreBelow }
             }
             .mask {

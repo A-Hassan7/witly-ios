@@ -74,11 +74,12 @@ struct WitlyPlusSheet: View {
                 }
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
             }
-            .padding(.top, 24)
+            .padding(.top, 24 - WitlyGrabberStrip.height)
             .padding(.bottom, 16)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .witlyScrollsBelowGrabber(on: WitlyTokens.Chat.paper)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)

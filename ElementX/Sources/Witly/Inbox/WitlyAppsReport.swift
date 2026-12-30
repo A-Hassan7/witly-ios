@@ -91,6 +91,12 @@ struct WitlyStoppedApps: Equatable {
     var action: WitlyAppsAction {
         apps.count == 1 ? .reconnect(apps[0]) : .openConnectedApps
     }
+    
+    /// The same for another page with one button for all of them: what it opens on top of Connected apps, if anything.
+    var step: WitlyConnectedAppsStep? {
+        guard case .reconnect(let app) = action else { return nil }
+        return .reconnect(app)
+    }
 }
 
 /// Apps that worked before and don't now, through no fault of the user. Signing in again wouldn't help, so there is no button.

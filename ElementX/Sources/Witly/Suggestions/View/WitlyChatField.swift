@@ -39,28 +39,38 @@ extension View {
     }
     
     /// On the x of the message that is replied to or changed: it can be tapped on 44 by 44, however small the sign is.
-    func witlyHeaderCloseArea() -> some View {
-        modifier(WitlyHeaderCloseArea())
+    /// - Parameter isInCorner: Whether the sign is in the corner of a quoted message, and not on a line with other words.
+    func witlyHeaderCloseArea(isInCorner: Bool = false) -> some View {
+        modifier(WitlyHeaderCloseArea(isInCorner: isInCorner))
     }
 }
 
 private struct WitlyHeaderCloseArea: ViewModifier {
     @Environment(\.witlyMessageField) private var viewModel
     
+    let isInCorner: Bool
+    
     func body(content: Content) -> some View {
         if viewModel?.ideaCard == nil {
             content
         } else {
-            content.contentShape(WitlyHeaderCloseShape())
+            // The button itself is that large. With only a larger shape, taps to the left of the sign didn't reach it.
+            content
+                .frame(minWidth: WitlyTokens.tapSize,
+                       minHeight: isInCorner ? WitlyTokens.tapSize : WitlyHeaderCloseShape.lineHeight,
+                       alignment: isInCorner ? .topTrailing : .trailing)
+                .contentShape(WitlyHeaderCloseShape())
         }
     }
 }
 
-/// From the sign's top corner at the trailing side, which is the field's own corner, down and to the leading side.
+/// All of the button, and at least 44 high.
 nonisolated struct WitlyHeaderCloseShape: Shape {
+    /// Of a line above the text. The text starts 5 below it, where the area ends, and would take the taps from there on.
+    static let lineHeight = WitlyTokens.tapSize - 5
+    
     func path(in rect: CGRect) -> Path {
-        let width = max(WitlyTokens.tapSize, rect.width)
-        return Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: max(WitlyTokens.tapSize, rect.height)))
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(WitlyTokens.tapSize, rect.height)))
     }
 }
 
@@ -138,22 +148,25 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 // Beside the text the field's own edge is space enough.
                 .padding(.vertical, hasHeaderBeside ? -6 : 0)
                 .frame(maxWidth: hasHeaderBeside ? 230 : nil)
-                // The text would take the taps on the lower edge of the x.
-                .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
-                ZStack(alignment: .topLeading) {
-                    if card.needsHint {
-                        hintText
-                            .font(WitlyTokens.Fonts.body)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                ZStack(alignment: .leading) {
+                    // Not a frame with a least height, in which the field would get lower than its line where there is little room.
+                    Color.clear.frame(width: 0, height: WitlyTokens.tapSize)
+                    
+                    ZStack(alignment: .topLeading) {
+                        if card.needsHint {
+                            hintText
+                                .font(WitlyTokens.Fonts.body)
+                                .foregroundStyle(WitlyTokens.muted)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                        text.tint(accent.text)
                     }
-                    text.tint(accent.text)
+                    .padding(.vertical, 11)
                 }
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 
                 if hasMascot {
                     WitlyFieldMascotButton(viewModel: viewModel, card: card)
@@ -201,11 +214,6 @@ struct WitlyFieldMascotButton: View {
         viewModel.fieldMascot
     }
     
-    /// There is an idea, but not on a card yet.
-    private var isWaiting: Bool {
-        viewModel.hasWaitingIdea
-    }
-    
     var body: some View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
@@ -216,17 +224,17 @@ struct WitlyFieldMascotButton: View {
                 .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
+            .accessibilityLabel(viewModel.fieldMascotLabel)
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
-            .accessibilityAction(named: "Witly", viewModel.fieldMascotHeld)
+            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)
     }
     
     private var value: String {
-        if isWaiting {
-            UntranslatedL10n.screenWitlyIdeasReady
+        if state == .think {
+            UntranslatedL10n.screenWitlyAskStepThinking
         } else {
-            state == .think ? UntranslatedL10n.screenWitlyAskStepThinking : ""
+            viewModel.hasWaitingIdea ? UntranslatedL10n.screenWitlyIdeasReady : ""
         }
     }
 }

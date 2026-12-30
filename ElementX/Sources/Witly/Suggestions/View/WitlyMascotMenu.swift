@@ -1,0 +1,205 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// What the user picked in the menu of the mascot.
+enum WitlyMascotMenuChoice: Equatable {
+    case row(WitlyMascotMenuRow)
+    /// An idea that says this.
+    case hint(String)
+}
+
+/// The rows of the menu, in this order. A new one, such as popular memes and GIFs after `idea`, needs its words here and what it
+/// does in `mascotMenuClosed()`.
+enum WitlyMascotMenuRow: CaseIterable, Identifiable {
+    case idea
+    case chat
+    case ask
+    
+    var id: Self {
+        self
+    }
+    
+    fileprivate func title(hasIdea: Bool) -> String {
+        switch self {
+        case .idea: hasIdea ? UntranslatedL10n.screenWitlyIdeasRefresh : UntranslatedL10n.screenWitlyIdeasGet
+        case .chat: UntranslatedL10n.screenWitlyOffSwitchTitle
+        case .ask: UntranslatedL10n.screenWitlyAskTitle
+        }
+    }
+    
+    fileprivate var subtitle: String? {
+        self == .idea ? UntranslatedL10n.screenWitlyIdeasUsesCredits : nil
+    }
+    
+    fileprivate var icon: CompoundIcon {
+        switch self {
+        case .idea: CompoundIcon(\.restart)
+        case .chat: CompoundIcon(customImage: Image(asset: Asset.witlyTune))
+        case .ask: CompoundIcon(\.search)
+        }
+    }
+    
+    /// It opens another page.
+    fileprivate var leads: Bool {
+        self == .chat
+    }
+}
+
+extension WitlyRoomSuggestionsViewModel {
+    /// Holding the mascot in the message field, or tapping it without an idea.
+    func openMascotMenu() {
+        mascotMenuChoice = nil
+        mascotMenuIdea = idea
+        isMascotMenuPresented = true
+    }
+    
+    /// Only the first tap counts: the menu can still be tapped while it goes away, and an idea costs credits.
+    func choose(_ choice: WitlyMascotMenuChoice) {
+        guard isMascotMenuPresented, mascotMenuChoice == nil else { return }
+        mascotMenuChoice = choice
+        isMascotMenuPresented = false
+    }
+    
+    /// Not before, as a choice can lead to another page or sheet.
+    func mascotMenuClosed() {
+        let choice = mascotMenuChoice
+        mascotMenuChoice = nil
+        switch choice {
+        case .row(.idea):
+            // Another idea that came meanwhile is the one to show, and costs nothing more.
+            if let mascotMenuIdea, mascotMenuIdea == idea {
+                refreshIdea()
+            } else {
+                getIdea()
+            }
+        case .row(.chat): onMenuItem?(.witly)
+        case .row(.ask): onMenuItem?(.ask)
+        case .hint(let hint): generate(customIntent: hint)
+        case nil: break
+        }
+    }
+}
+
+/// "Reply ideas", the menu of the mascot in the message field.
+struct WitlyMascotMenu: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    /// There is an idea already, for one more like it.
+    let hasIdea: Bool
+    let onChoose: (WitlyMascotMenuChoice) -> Void
+    
+    @State private var hint = ""
+    @State private var height: CGFloat = 420
+    
+    private var writtenHint: String {
+        hint.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(UntranslatedL10n.screenWitlyIdeasMascot)
+                    .font(WitlyTokens.Fonts.dialogTitle)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 4)
+                    .padding(.bottom, 12)
+                // With large text the icon stands above the words, so the lines start where the rows do.
+                WitlyRowGroup(lines: dynamicTypeSize.isAccessibilitySize ? .wholeRow : .afterIcon) {
+                    ForEach(WitlyMascotMenuRow.allCases) { row in
+                        WitlyMascotMenuButton(row: row, hasIdea: hasIdea) { onChoose(.row(row)) }
+                    }
+                }
+                WitlyPageField(hint: UntranslatedL10n.screenWitlySuggestionsPlaceholder, text: $hint, isMultiline: true)
+                    .lineLimit(1...4)
+                    .padding(.top, 14)
+                WitlyMainButton(title: UntranslatedL10n.screenWitlySuggestionsReplyAction) { onChoose(.hint(writtenHint)) }
+                    .disabled(writtenHint.isEmpty)
+                    .padding(.top, 12)
+                Text(UntranslatedL10n.screenWitlyIdeasHintNote)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 4)
+                    .padding(.top, 10)
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.top, 26)
+            .padding(.bottom, 12)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(WitlyTokens.Radius.sheet)
+        .presentationBackground(WitlyTokens.Chat.paper)
+    }
+}
+
+private struct WitlyMascotMenuButton: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let row: WitlyMascotMenuRow
+    let hasIdea: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 0) {
+                        icon
+                        Spacer(minLength: 8)
+                        chevron
+                    }
+                    words
+                }
+                .modifier(WitlyRowFrame())
+            } else {
+                HStack(spacing: 11) {
+                    icon
+                    words
+                    chevron
+                }
+                .modifier(WitlyRowFrame())
+            }
+        }
+        .buttonStyle(.plain)
+    }
+    
+    private var icon: some View {
+        row.icon
+            .foregroundStyle(accent.text)
+            .accessibilityHidden(true)
+    }
+    
+    private var words: some View {
+        WitlyRowText(title: row.title(hasIdea: hasIdea), subtitle: row.subtitle)
+            .foregroundStyle(WitlyTokens.ink)
+    }
+    
+    @ViewBuilder
+    private var chevron: some View {
+        if row.leads {
+            WitlyBoardChevron()
+        }
+    }
+}
+
+// MARK: - Previews
+
+struct WitlyMascotMenu_Previews: PreviewProvider {
+    static var previews: some View {
+        WitlyMascotMenu(hasIdea: true) { _ in }
+            .previewDisplayName("With an idea")
+        WitlyMascotMenu(hasIdea: false) { _ in }
+            .previewDisplayName("Without an idea")
+    }
+}

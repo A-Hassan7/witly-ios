@@ -17,7 +17,7 @@ struct WitlyFlirtingScreen: View {
     let model: WitlyFlirtingModel
     @ObservedObject var styleControls: WitlyStyleControlsStore
     let mediaProvider: MediaProviderProtocol?
-    let onConnectApp: () -> Void
+    let onConnectApp: (WitlyConnectedAppsStep?) -> Void
     let onChoose: (WitlyKnowsChat) -> Void
     
     private var flirting: WitlyStyleControl? {
@@ -65,7 +65,7 @@ struct WitlyFlirtingScreen: View {
             WitlyMascotView(mascot, size: 96, isAnimated: true)
         } buttons: {
             if let actionTitle {
-                WitlyMainButton(title: actionTitle, action: onConnectApp)
+                WitlyMainButton(title: actionTitle) { onConnectApp(empty.step) }
                     // With the largest text a word needs all of the width.
                     .frame(width: isLarge ? nil : 240)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.connectApp)

@@ -214,7 +214,7 @@ nonisolated enum WitlyTokens {
         /// The card goes from the accent to the colour of the page meanwhile.
         static let cardColour = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.75).delay(cardDelay)
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
-        static let nextIdea = Animation.timingCurve(0.3, 1.2, 0.5, 1, duration: 0.3)
+        static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
         /// The card shrinks into the mascot.
         static let putAway = Animation.easeIn(duration: 0.24)

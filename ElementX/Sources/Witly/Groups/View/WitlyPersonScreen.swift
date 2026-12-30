@@ -30,9 +30,14 @@ struct WitlyPersonScreen: View {
                     witlyRows(model.witly, name: person.witlyName)
                         // Again each time, so that the dot goes once the user has looked.
                         .task(id: model.witly) { await loadNews(model.witly) }
-                    if !model.isBetweenTwo {
+                    if !model.isBetweenTwo || model.otherApp != nil {
                         WitlyBoardGroup {
-                            messageRow(model.witly)
+                            if !model.isBetweenTwo {
+                                messageRow(model.witly)
+                            }
+                            if let otherApp = model.otherApp {
+                                openAppRow(otherApp)
+                            }
                             if let manage = model.manage?.context {
                                 manageRows(manage)
                             }
@@ -171,6 +176,13 @@ struct WitlyPersonScreen: View {
             }
         }
         .accessibilityIdentifier(WitlyGroupsA11yIdentifiers.message)
+    }
+    
+    private func openAppRow(_ otherApp: WitlyOtherAppLink) -> some View {
+        WitlyBoardRow(icon: .compound(\.arrowUpRight), title: otherApp.title, note: otherApp.note, leads: false) {
+            Task { await otherApp.open() }
+        }
+        .accessibilityIdentifier(WitlyGroupsA11yIdentifiers.openApp)
     }
     
     @ViewBuilder

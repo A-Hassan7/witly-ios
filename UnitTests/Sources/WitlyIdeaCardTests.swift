@@ -461,6 +461,179 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.rowHeights[.notices, default: 0] == 0)
     }
     
+    @Test("The line under the card says how high it is, so that the card gives way to it")
+    func noteUnderCard() async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                      timelineController: TimelineControllerMock(.init()),
+                                                      apiClient: AGChatAPIClient(session: WitlySession()),
+                                                      styleControlsStore: assistant.styleControls,
+                                                      assistant: assistant)
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        viewModel.ideaCard = card
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        card.roomHeight = 600
+        card.fieldHeight = 60
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        try await waitUntil { card.rowHeights[.note, default: 0] > 40 }
+        let maxHeight = try #require(card.maxHeight(isOnSide: true))
+        let noteHeight = try #require(card.rowHeights[.note])
+        // 8 above the card and 13 below it.
+        let whole = maxHeight + noteHeight + 21
+        #expect(abs(whole - 540) < 1, "the two together have the room above the field")
+        
+        card.clearNote()
+        try await waitUntil { card.rowHeights[.note] == 0 }
+    }
+    
+    @Test("With the moods under it a card takes no more room than by itself, upright and on its side")
+    func maxHeightAboveMoods() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeightAboveMoods(isOnSide: false) == nil)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        card.roomHeight = 700
+        card.fieldHeight = 60
+        #expect(card.maxHeightAboveMoods(isOnSide: false) == 326)
+        #expect(card.hasRoomForMoods(isOnSide: false))
+        card.roomHeight = 304
+        #expect(card.maxHeightAboveMoods(isOnSide: true) == 165)
+        #expect(card.hasRoomForMoods(isOnSide: true))
+    }
+    
+    @Test("The moods go where one whole line and the row don't both fit, and the line stays whole")
+    func noRoomForMoods() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        // A small iPhone with the keyboard open.
+        card.roomHeight = 257
+        card.fieldHeight = 80
+        card.leastHeight = 48
+        #expect(card.hasRoomForMoods(isOnSide: false), "48 and 58 are just 60% of 177")
+        // With the largest text.
+        card.leastHeight = 83
+        #expect(!card.hasRoomForMoods(isOnSide: false))
+        let share: CGFloat = 177 * 0.6
+        #expect(card.maxHeight(isOnSide: false) == share)
+        card.leastHeight = 120
+        #expect(card.maxHeight(isOnSide: false) == 120)
+    }
+    
+    @Test("The card needs room for a whole line and what is around it, and only an open keyboard can still make some")
+    func room() {
+        let composer = ComposerToolbarViewModel.mock()
+        let card = WitlyIdeaCard(composer: composer.context)
+        #expect(card.hasRoom)
+        card.roomHeight = 115
+        card.fieldHeight = 60
+        #expect(!card.hasRoom)
+        #expect(!card.canGetRoom)
+        composer.context.composerFocused = true
+        #expect(!card.hasRoom)
+        #expect(card.canGetRoom)
+        // 60, 48 and 21.
+        card.roomHeight = 129
+        #expect(card.hasRoom)
+        card.rowHeights[.notices] = 24
+        #expect(!card.hasRoom)
+    }
+    
+    @Test("What there is to say comes before the card, and only the message field before that")
+    func note() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxNoteHeight == nil)
+        card.roomHeight = 400
+        card.fieldHeight = 100
+        card.rowHeights = [.note: 100]
+        #expect(card.maxHeight(isOnSide: false) == 180, "without a note its last height doesn't count")
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        #expect(card.maxHeight(isOnSide: false) == 120)
+        #expect(card.maxNoteHeight == 300)
+        #expect(card.hasRoom)
+        
+        card.rowHeights = [.note: 240]
+        #expect(card.maxNoteHeight == 300)
+        #expect(!card.hasRoom)
+        #expect(card.canGetRoom, "a tap takes the note away")
+        
+        // An iPhone on its side with the keyboard open.
+        card.roomHeight = 171
+        #expect(!card.hasRoomForNote)
+        card.roomHeight = 172
+        #expect(card.hasRoomForNote)
+    }
+    
+    @Test("The least height of a note has a line and its button, and on an iPhone on its side its text stops growing")
+    func leastNoteHeight() {
+        for note in [WitlyIdeaCard.Note.nothing, .failed, .outOfCredits, .moodGone] {
+            let upright = WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .accessibility5, isOnSide: false)
+            let onSide = WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .accessibility5, isOnSide: true)
+            #expect(onSide < upright)
+            #expect(onSide == WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .accessibility3, isOnSide: true))
+            let usual = WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: .large, isOnSide: true)
+            #expect(usual > (note == .failed || note == .outOfCredits ? 60 : 30))
+        }
+    }
+    
+    @Test("The buttons of a note can be tapped on 44 at every text size", arguments: [DynamicTypeSize.xSmall, .large, .accessibility3, .accessibility5])
+    func noteButton(textSize: DynamicTypeSize) {
+        for title in ["See credits", "Try again"] {
+            let controller = UIHostingController(rootView: WitlyTextButton(title: title, isSmall: true) { }.dynamicTypeSize(textSize))
+            #expect(controller.sizeThatFits(in: .init(width: 340, height: 1000)).height >= 44)
+        }
+    }
+    
+    @Test("The room doesn't grow with a chat that doesn't fit, and its lower end stays in sight",
+          arguments: [(50, 315), (400, 315), (50, 110), (300, 110)] as [(CGFloat, CGFloat)])
+    func roomOfAChatThatDoesNotFit(content: CGFloat, room: CGFloat) async throws {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        let field = OSAllocatedUnfairLock<CGRect?>(initialState: nil)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Color.red
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    Color.green.frame(height: content)
+                    Color.blue.frame(height: 60)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("room")) } action: { frame in field.withLock { $0 = frame } }
+                }
+            }
+            .witlyRoomForCard(card)
+            .frame(width: 300, height: room)
+            .coordinateSpace(.named("room")))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { card.roomHeight != nil && field.withLock { $0 } != nil }
+        #expect(card.roomHeight == room)
+        let end = try #require(field.withLock { $0?.maxY })
+        // Places are rounded to pixels.
+        #expect(abs(end - room) < 0.5)
+    }
+    
+    @Test("The least height has room for one whole line, whatever the idea is made of", arguments: ["six minutes", "💀"])
+    func leastHeight(text: String) {
+        #expect(WitlyIdeaCardView.leastHeight(for: text, dynamicTypeSize: .large, emojiSize: 38) >= 48)
+        let line = text == "💀" ? UIFont.systemFont(ofSize: 110).lineHeight
+            : UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)).lineHeight
+        #expect(WitlyIdeaCardView.leastHeight(for: text, dynamicTypeSize: .accessibility5, emojiSize: 110) >= line + 8)
+    }
+    
+    @Test("A note is as high as it needs, and no higher than its room", arguments: [(40, 40), (500, 150)] as [(CGFloat, CGFloat)])
+    func noteHeight(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        render(WitlyAtMostHigh(maxHeight: 150) {
+            ScrollingText(neededHeight: needed, measured: measured) { Color.red }
+        }
+        .frame(width: 400, height: 600))
+        #expect(measured.withLock { $0 } == CGSize(width: 400, height: shown))
+    }
+    
     @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])
     func height(needed: CGFloat, shown: CGFloat) {
         let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
@@ -575,18 +748,18 @@ struct WitlyIdeaCardRoundTests {
         #expect(!viewModel.isIdeaShowing)
     }
     
-    @Test("Tapping the mascot without an idea opens the panel and asks for nothing")
+    @Test("Tapping the mascot without an idea opens its menu and asks for nothing")
     func tapMascotWithoutIdea() {
         viewModel.fieldMascotTapped()
-        #expect(viewModel.isPanelPresented)
-        #expect(viewModel.panelTab == .suggestions)
+        #expect(viewModel.isMascotMenuPresented)
+        #expect(!viewModel.isPanelPresented)
         #expect(viewModel.state.phase == .idle)
     }
     
-    @Test("Holding the mascot opens the panel and asks for nothing")
+    @Test("Holding the mascot opens its menu and asks for nothing")
     func holdMascot() {
         viewModel.fieldMascotHeld()
-        #expect(viewModel.isPanelPresented)
+        #expect(viewModel.isMascotMenuPresented)
         #expect(viewModel.state.phase == .idle)
     }
     

@@ -12,11 +12,11 @@ final class WitlyInChatFlowCoordinator {
     private let mediaProvider: MediaProviderProtocol?
     private let apiClient: AGChatAPIClient
     private let knowsFlowCoordinator: WitlyKnowsFlowCoordinator
-    private let onConnectApp: () -> Void
+    private let onConnectApp: (WitlyConnectedAppsStep?) -> Void
     private let onAsk: (String) -> Void
     private let onShowIdeas: ((String) -> Void)?
     private let hasField: Bool
-    private let findField: ((String) async -> Bool)?
+    let findField: ((String) async -> Bool)? // Not private, for the tests.
     private var openPages = 0
     
     /// Whether a page it opened is still on the stack. Then it has to be kept, as the page needs it for its rows.
@@ -25,7 +25,7 @@ final class WitlyInChatFlowCoordinator {
     }
     
     /// - Parameters:
-    ///   - onConnectApp: shows Connected apps. Over the app if nil, which doesn't work over another sheet.
+    ///   - onConnectApp: shows Connected apps, with the step on top if there is one. Over the app if nil, which doesn't work over another sheet.
     ///   - onAsk: shows Ask Witly for the chat with this ID. The same if nil.
     ///   - onShowIdeas: brings the user to the chat with this ID and shows its reply ideas. What this opened is gone by then.
     ///     Nil while an idea has nowhere to go there.
@@ -33,13 +33,13 @@ final class WitlyInChatFlowCoordinator {
     ///   - findField: finds that out for the chat with this ID.
     init(navigationStackCoordinator: NavigationStackCoordinator, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?,
          apiClient: AGChatAPIClient = .init(session: WitlySession()),
-         onConnectApp: (() -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: ((String) -> Void)?,
+         onConnectApp: ((WitlyConnectedAppsStep?) -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: ((String) -> Void)?,
          hasField: Bool = true, findField: ((String) async -> Bool)? = nil) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.assistant = assistant
         self.mediaProvider = mediaProvider
         self.apiClient = apiClient
-        self.onConnectApp = onConnectApp ?? { assistant.actions.send(.showConnectedApps()) }
+        self.onConnectApp = onConnectApp ?? { assistant.actions.send(.showConnectedApps(opening: $0)) }
         self.onAsk = onAsk ?? { assistant.actions.send(.showConversation(.room(id: $0))) }
         self.onShowIdeas = onShowIdeas
         self.hasField = hasField
@@ -56,8 +56,8 @@ final class WitlyInChatFlowCoordinator {
         let previous = currentCoordinator
         Task { await assistant.styleControls.loadSwitches(from: apiClient) }
         let model = WitlyFlirtingModel(chats: chats, apps: .init(service: apiClient))
-        push(WitlyFlirtingScreen(model: model, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [onConnectApp] in
-            onConnectApp()
+        push(WitlyFlirtingScreen(model: model, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [onConnectApp] step in
+            onConnectApp(step)
         } onChoose: { [weak self] chat in
             self?.openChat(roomID: chat.id, from: previous)
         })

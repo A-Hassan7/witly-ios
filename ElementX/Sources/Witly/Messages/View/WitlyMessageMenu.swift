@@ -12,8 +12,6 @@ struct WitlyMessageMenu: View {
     /// Those of the drawing. The key of the thumb and of the heart is the one that Element sends.
     static let reactions = ["😂", "❤️", "😭", "👍️", "🔥"]
     
-    private static let grabberHeight: CGFloat = 16
-    
     let item: EventBasedTimelineItemProtocol
     let actions: TimelineItemMenuActions
     
@@ -29,6 +27,9 @@ struct WitlyMessageMenu: View {
     @State private var height: CGFloat = 560
     /// That of the icons in the buttons, which grow with their words.
     @ScaledMetric(relativeTo: .footnote) private var iconSize: CGFloat = CompoundIcon.Size.medium.value
+    
+    /// About one and a half of the buttons, as wherever a list is cut. So the fade always lies over one, and not only over the gap between two.
+    @ScaledMetric(relativeTo: .footnote) private var fadeHeight: CGFloat = WitlyTokens.tapSize
     
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
@@ -57,11 +58,16 @@ struct WitlyMessageMenu: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 10)
             .padding(.bottom, 8)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+            // For a fault of SwiftUI since iOS 18, Apple's FB18927179: in a sheet, a scroll that starts on a button also presses it
+            // when the finger lifts over it. A tap gesture around the buttons is what others use against that, though Apple doesn't
+            // say why it helps. `WitlyMessageMenuUITests` shows whether it is still needed.
+            .simultaneousGesture(TapGesture())
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
-        // Nothing scrolls under the grabber.
-        .padding(.top, Self.grabberHeight)
+        // An iPad's sheet is lower than the menu with large text, and can end right between two buttons.
+        .witlyFadesWhereCut(height: fadeHeight)
+        .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
         .presentationDetents([.height(height)])
@@ -166,10 +172,9 @@ struct WitlyMessageMenu: View {
     
     // MARK: - What is wrong with it
     
-    /// Sends the message again. Not if somebody has to be verified first: the row above the others leads to that.
+    /// Sends again what failed.
     private var retry: (() -> Void)? {
-        guard case .sendingFailed(.unknown) = item.properties.deliveryStatus else { return nil }
-        return context.viewState.witlyMessageChat?.retry(item.id)
+        Self.canTryAgain(item) ? context.viewState.witlyMessageChat?.retry(item.id) : nil
     }
     
     private func tryAgain(_ retry: () -> Void) {
@@ -282,6 +287,15 @@ extension WitlyMessageMenu {
     /// What Element's own menu sends for the same action.
     static func viewAction(for action: TimelineItemMenuAction, on item: EventBasedTimelineItemProtocol) -> TimelineViewAction {
         .handleTimelineItemMenuAction(itemID: item.id, action: action)
+    }
+    
+    /// Not if somebody has to be verified first: the row above the others leads to that.
+    static func canTryAgain(_ item: EventBasedTimelineItemProtocol) -> Bool {
+        if case .sendingFailed(.unknown) = item.properties.deliveryStatus {
+            true
+        } else {
+            false
+        }
     }
     
     /// Whether it matters how many edits are left and has to be asked, which can go to the homeserver. One that wasn't edited has all

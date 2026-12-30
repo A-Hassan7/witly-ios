@@ -195,6 +195,19 @@ struct WitlyMessageMenuTests {
         #expect(plan.rows.map { WitlyMessageMenuEntry($0, item: failedText).title } == ["Copy", "Edit", "Remove"])
     }
     
+    @Test("Try again is only for what failed, and not when somebody has to be verified first")
+    func canTryAgain() {
+        var item = failedText
+        #expect(WitlyMessageMenu.canTryAgain(item))
+        item.properties.deliveryStatus = .sendingFailed(.verifiedUser(.hasUnsignedDevice(devices: ["@priya:example.com": ["DEVICE"]])))
+        #expect(!WitlyMessageMenu.canTryAgain(item))
+        item.properties.deliveryStatus = .sendingFailed(.verifiedUser(.changedIdentity(users: ["@priya:example.com"])))
+        #expect(!WitlyMessageMenu.canTryAgain(item))
+        item.properties.deliveryStatus = .sending
+        #expect(!WitlyMessageMenu.canTryAgain(item))
+        #expect(!WitlyMessageMenu.canTryAgain(text(isOutgoing: true)))
+    }
+    
     @Test("What deletes is the last row, also for a developer")
     func redRows() throws {
         #expect(try plan(for: text(isOutgoing: true), isViewSourceEnabled: true).rows.suffix(2) == [.viewSource, .redact(isMedia: false)])
@@ -207,13 +220,14 @@ struct WitlyMessageMenuTests {
         #expect(isRed.count(where: \.self) == 2)
     }
     
-    @Test("Try again sends what couldn't be sent, and isn't there without anything to send")
-    func tryAgain() async throws {
+    @Test("Try again sends what couldn't be sent, and isn't there without anything to send",
+          arguments: [SendTarget.event, .edit, .reaction(key: "👍")])
+    func tryAgain(target: SendTarget) async throws {
         let timelineController = TimelineControllerMock(.init(timelineItems: [failedText]))
         let chat = WitlyMessageChat(roomID: "!a:b", clientProxy: ClientProxyMock(.init()), timelineController: timelineController)
         #expect(chat.retry(failedText.id) == nil)
         
-        timelineController.pendingSendTargetForReturnValue = .event
+        timelineController.pendingSendTargetForReturnValue = target
         let retry = try #require(chat.retry(failedText.id))
         #expect(!timelineController.retrySendTargetCalled)
         await waitForConfirmation { confirmation in
@@ -221,13 +235,111 @@ struct WitlyMessageMenuTests {
             retry()
         }
         #expect(timelineController.retrySendTargetReceivedArguments?.itemID == failedText.id)
-        #expect(timelineController.retrySendTargetReceivedArguments?.target == .event)
+        #expect(timelineController.retrySendTargetReceivedArguments?.target == target)
     }
     
     @Test("What is deleted for everyone says so, and what a group's admin removes doesn't")
     func deleteWords() {
         #expect(WitlyMessageMenuEntry(.redact(isMedia: false), item: text(isOutgoing: true)).title == "Delete for everyone")
         #expect(WitlyMessageMenuEntry(.redact(isMedia: false), item: text()).title == L10n.actionRemoveMessage)
+    }
+    
+    /// An iPad's sheet can be lower than the menu. The gap between two buttons is smaller than the difference of these heights, so
+    /// without the fade at least one of them would end within a button.
+    @Test("With the largest text the menu fades where it goes on, wherever the sheet ends", arguments: [500, 520] as [CGFloat])
+    func fadesWhereCut(sheetHeight: CGFloat) async throws {
+        let item = text()
+        let menu = try WitlyMessageMenu(item: item, actions: #require(makeActions(for: item)))
+            .environmentObject(TimelineViewModel.mock(timelineKind: .live).context)
+            .environment(\.dynamicTypeSize, .accessibility5)
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: sheetHeight)
+        window.rootViewController = UIHostingController(rootView: menu)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        // The menu is there, and nothing of it reaches the end of the sheet.
+        try await waitUntil { contrast(in: window, rows: 100..<sheetHeight) > 40 }
+        try await waitUntil { contrast(in: window, rows: (sheetHeight - 2)..<sheetHeight) < 5 }
+    }
+    
+    @Test("There is more below only if something of the content is, whatever the room at the edges")
+    func hasMoreBelow() {
+        let hasMore = { (offset: CGFloat, shown: CGFloat, top: CGFloat, bottom: CGFloat) in
+            ScrollGeometry(contentOffset: .init(x: 0, y: offset), contentSize: .init(width: 390, height: 559),
+                           contentInsets: .init(top: top, leading: 0, bottom: bottom, trailing: 0), containerSize: .init(width: 390, height: shown)).witlyHasMoreBelow
+        }
+        // Measured in the sheet of an iPhone: as it comes up, and once it is there, above the home indicator.
+        #expect(hasMore(0, 544, 0, 0))
+        #expect(!hasMore(0, 559, 0, 34))
+        // A list that scrolls: its start, on the way and its end.
+        #expect(hasMore(0, 400, 0, 34))
+        #expect(hasMore(100, 400, 0, 34))
+        #expect(!hasMore(159, 400, 0, 34))
+        // Below a bar.
+        #expect(hasMore(-50, 500, 50, 34))
+        #expect(!hasMore(-50, 559, 50, 34))
+    }
+    
+    @Test("Above the home indicator nothing fades where all is in sight or the end is reached",
+          arguments: [(300, false), (600, false), (600, true)] as [(CGFloat, Bool)])
+    func fadesAboveHomeIndicator(contentHeight: CGFloat, isAtEnd: Bool) async throws {
+        let list = ScrollView {
+            Color.black.frame(height: contentHeight)
+        }
+        .defaultScrollAnchor(isAtEnd ? .bottom : .top)
+        .witlyFadesWhereCut(height: 44)
+        let controller = UIHostingController(rootView: list)
+        controller.additionalSafeAreaInsets.bottom = 34
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.overrideUserInterfaceStyle = .light
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        
+        // 300 points of the list are shown.
+        let insets = controller.view.safeAreaInsets
+        try #require(insets.bottom >= 34)
+        window.frame.size.height = insets.top + 300 + insets.bottom
+        try await waitUntil { contrast(in: window, rows: 0..<window.bounds.height) > 200 }
+        // A fade that comes, or doesn't go, is there by then.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let end = insets.top + 300
+        let difference = contrast(in: window, rows: (end - 30)..<(end - 1))
+        let fades = contentHeight > 300 && !isAtEnd
+        #expect(fades ? difference > 100 : difference < 5)
+    }
+    
+    @Test("Nothing gets under the grabber, and the list fades below it only while it is scrolled, also with the fade at its end", arguments: [false, true])
+    func fadesBelowGrabber(isScrolled: Bool) async throws {
+        let list = ScrollView {
+            Color.black.frame(height: 600)
+        }
+        .defaultScrollAnchor(isScrolled ? .bottom : .top)
+        .witlyFadesWhereCut(height: 44)
+        .witlyScrollsBelowGrabber(on: .white)
+        .background(.white)
+        let controller = UIHostingController(rootView: list)
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.overrideUserInterfaceStyle = .light
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        
+        try await waitUntil { contrast(in: window, rows: 0..<window.bounds.height) > 200 }
+        // A fade that comes, or doesn't go, is there by then.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let top = controller.view.safeAreaInsets.top
+        let start = top + WitlyGrabberStrip.height
+        #expect(contrast(in: window, rows: top..<(start - 1)) < 5)
+        let difference = contrast(in: window, rows: (start + 1)..<(start + 30))
+        #expect(isScrolled ? difference > 100 : difference < 5)
     }
     
     // MARK: - What an action does
@@ -452,13 +564,6 @@ struct WitlyMessageMenuTests {
         #expect(WitlySeenBySheet.name(of: "@whatsapp_lid-8812:example.com", in: members) == UntranslatedL10n.screenWitlySettingsBlockedUnknown)
     }
     
-    @Test("Somebody without a name has the sign for a person, not the first letter of what stands there")
-    func personSign() {
-        #expect(WitlyMessagePersonSign.hasLetter("Priya"))
-        #expect(!WitlyMessagePersonSign.hasLetter("+44 7700 900142"))
-        #expect(!WitlyMessagePersonSign.hasLetter(UntranslatedL10n.screenWitlySettingsBlockedUnknown))
-    }
-    
     @Test("At the accessibility text sizes a picture is as large as in Chats",
           arguments: [(.large, 34), (.xxxLarge, 34), (.accessibility1, 54), (.accessibility5, 54)] as [(DynamicTypeSize, CGFloat)])
     func pictureSize(dynamicTypeSize: DynamicTypeSize, size: CGFloat) {
@@ -528,6 +633,24 @@ struct WitlyMessageMenuTests {
         defer { cancellable.cancel() }
         handler.handleTimelineItemMenuAction(action, itemID: item.id)
         return handled
+    }
+    
+    /// Between the darkest and the lightest place in these rows of the window, of 255.
+    private func contrast(in window: UIWindow, rows: Range<CGFloat>) -> Int {
+        let size = CGSize(width: window.bounds.width, height: rows.upperBound - rows.lowerBound)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: 0, dy: -rows.lowerBound), afterScreenUpdates: true)
+        }
+        guard let picture = image.cgImage else { return 0 }
+        var pixels = [UInt8](repeating: 0, count: picture.width * picture.height)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        return Int(pixels.max() ?? 0) - Int(pixels.min() ?? 0)
     }
     
     private func makeForwarding(clientProxy: ClientProxyMock, sendsOnce: Bool = true) -> MessageForwardingScreenViewModel {
