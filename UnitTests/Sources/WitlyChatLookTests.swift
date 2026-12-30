@@ -37,6 +37,13 @@ struct WitlyChatLookTests {
         #expect(own.insets(poll) == poll)
     }
     
+    @Test("A bubble is never wider than 560, and only as wide as it needs to be")
+    func width() {
+        #expect(width(of: Color.red.frame(height: 20), in: 1000) == 560)
+        #expect(width(of: Color.red.frame(height: 20), in: 300) == 300)
+        #expect(width(of: Color.red.frame(width: 80, height: 20), in: 1000) == 80)
+    }
+    
     // MARK: - Text
     
     @Test("A link has the colour of the text in the user's own bubble, and the accent's in the others")
@@ -100,6 +107,12 @@ struct WitlyChatLookTests {
         func rooms() -> [WitlyPlatformRoomSource] {
             [.init(id: evidence.id) { [evidence] in evidence }]
         }
+    }
+    
+    /// Inside a bubble's limit, without its insets.
+    private func width(of content: some View, in available: CGFloat) -> CGFloat {
+        UIHostingController(rootView: content.witlyWidthLimit(WitlyBubble.maxWidth))
+            .sizeThatFits(in: CGSize(width: available, height: 500)).width
     }
     
     /// In light and in dark.

@@ -58,6 +58,9 @@ struct WitlyBubble: Equatable {
         return EdgeInsets(top: between, leading: side, bottom: between, trailing: side)
     }
     
+    /// On an iPad or in a wide window.
+    static let maxWidth: CGFloat = 560
+    
     /// What stays free on the other side. With it a bubble takes at most 81% on the phones that most people have.
     static var farSide: CGFloat? {
         WitlyBrand.colorScheme.redesign == nil ? nil : 72
@@ -92,6 +95,28 @@ extension View {
                     bubble.shape.stroke(borderColor)
                 }
             }
+            .witlyWidthLimit(WitlyBubble.maxWidth)
+    }
+    
+    /// Never wider than this, and otherwise as wide as without it. A `maxWidth` in a frame would take up all of it.
+    func witlyWidthLimit(_ limit: CGFloat) -> some View {
+        WitlyWidthLimit(limit: limit) { self }
+    }
+}
+
+private struct WitlyWidthLimit: Layout {
+    let limit: CGFloat
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(limited(proposal)) ?? .zero
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: limited(proposal))
+    }
+    
+    private func limited(_ proposal: ProposedViewSize) -> ProposedViewSize {
+        ProposedViewSize(width: proposal.width.map { min($0, limit) }, height: proposal.height)
     }
 }
 
