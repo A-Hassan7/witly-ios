@@ -7,6 +7,7 @@
 @testable import ElementX
 import Foundation
 import Testing
+import UIKit
 
 /// Pictures of the made-up app are public, so nothing of the account that the simulator is signed in with may show in it.
 @Suite(.serialized)
@@ -92,6 +93,49 @@ struct WitlyMadeUpTests {
         let (data, response) = try await urlSession.data(from: #require(URL(string: "https://api.example.com/nothing/here")))
         #expect((response as? HTTPURLResponse)?.statusCode == 404)
         #expect(String(decoding: data, as: UTF8.self).contains("made-up"))
+    }
+    
+    @Test
+    func whatWitlyMadeAndKnowsIsReadAsTheAppReadsIt() async throws {
+        let answers = WitlyMadeUpServer.answers.withLock { answers in
+            let before = answers
+            answers = WitlyMadeUpAppScreen().answers
+            return before
+        }
+        defer { WitlyMadeUpServer.answers.withLock { $0 = answers } }
+        let (_, client) = signedIn()
+        
+        let creations = WitlyCreationService(apiClient: client)
+        let list = try await creations.creations()
+        #expect(list.creations.map(\.id) == WitlyMadeUp.creations.map(\.id))
+        #expect(list.makeKinds == WitlyMadeUp.kinds)
+        for creation in list.creations {
+            #expect(try await creations.creation(id: creation.id).status == creation.status)
+        }
+        #expect(try await UIImage(data: creations.file(id: "file-done")) != nil)
+        
+        let context = WitlyContextService(apiClient: client)
+        #expect(try await context.notes().count == 3)
+        #expect(try await !context.summary().sections.isEmpty)
+        #expect(try await context.brief(roomID: "!mum:example.com").sections["now"]?.count == 1)
+        #expect(try await context.brief(roomID: "!kofi:example.com").sections.isEmpty, "Each chat has its own page")
+        
+        let history = WitlyAskHistoryService(apiClient: client)
+        for conversation in try await history.conversations(roomID: nil, before: nil).conversations {
+            #expect(try await history.entries(id: conversation.id).count == 2)
+        }
+        let stream = WitlyAskService(apiClient: client, streamClient: WitlyAIStreamClient(urlSession: urlSession)).ask("Who tells Jonah?", roomID: nil, history: [], area: nil)
+        var events: [WitlyAskEvent] = []
+        for try await event in stream {
+            events.append(event)
+        }
+        guard case .answer(let answer) = events.last else {
+            Issue.record("There is no answer")
+            return
+        }
+        // Behind each number is a message that the app can open.
+        let messages = WitlyMadeUp.chats.flatMap(\.messages).map(\.id)
+        #expect(answer.sources.count == 2 && answer.sources.allSatisfy { messages.contains($0.eventID) })
     }
     
     // MARK: - The screens

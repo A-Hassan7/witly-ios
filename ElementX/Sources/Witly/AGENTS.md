@@ -463,6 +463,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
+- Ask Witly, Make and What Witly knows are the app's own in `app`, `chat` and `settings`, on `WitlyMadeUp.assistantAnswers`. To open one of them at once, give a subclass of `WitlyMadeUpAppScreen` an `assistantAction`, such as `.showConversation(.inbox)` or `.showKnows(.list)`. Forgetting something and switching Witly off in a chat have no answers yet.
 - **It never uses the account that the simulator is signed in with,** as the pictures are public. `WitlySession()` holds `WitlyMadeUp.account`, and `WitlyMadeUpServer` answers every request through `URLSession.witly`. Keep both: use no other `URLSession` for Witly's services, and make a `KeychainWitlySessionPersistence` nowhere else. What has no answer is a 404. Add one in `answers` of your screen, such as `"POST /create": .init(json, status: 409)`.
 - Movements work, except `Animation.elementDefault`, which Element turns off in its UI test mode.
 - Light or dark: `xcrun simctl ui <simulator> appearance dark`.
