@@ -14,9 +14,9 @@
 "screen_witly_knows_empty_title" = "Witly doesn't know you yet.";
 "screen_witly_knows_empty_message" = "Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.";
 "screen_witly_knows_empty_people" = "People show up here as you chat.";
-"screen_witly_knows_offline_title" = "You're offline.";
+"screen_witly_knows_offline_title" = "You’re offline.";
 "screen_witly_knows_offline_message" = "This needs a connection.";
-"screen_witly_knows_failed_title" = "Couldn't load this.";
+"screen_witly_knows_failed_title" = "Couldn’t load this.";
 "screen_witly_knows_rules_you" = "When replying for you";
 "screen_witly_knows_rules_you_footer" = "These apply in every chat.";
 /* On a line that Witly worked out by itself. */
@@ -29,7 +29,7 @@
 "screen_witly_knows_got_this_from" = "Witly got this from";
 "screen_witly_knows_saved" = "Saved.";
 "screen_witly_knows_removed" = "Removed.";
-"screen_witly_knows_save_failed" = "Couldn't save. Try again.";
+"screen_witly_knows_save_failed" = "Couldn’t save. Try again.";
 /* A person's name. Localazy: change %x$@ -> %x$s */
 "screen_witly_knows_describe_person" = "Describe %1$@";
 "screen_witly_knows_describe_yourself" = "Describe yourself";
@@ -84,7 +84,7 @@
 "screen_witly_knows_draft_nothing_to_add" = "Witly has nothing to add to what you wrote yet.";
 "screen_witly_knows_draft_unavailable" = "Witly can't write this for you yet. A few words from you are a good start.";
 "screen_witly_knows_draft_failed" = "Witly couldn't write a draft.";
-"screen_witly_knows_added_elsewhere" = "You added something on another device. It's in the text now. Check it, then save.";
+"screen_witly_knows_added_elsewhere" = "You added something on another device. It’s in the text now. Check it, then save.";
 "screen_witly_knows_forget_this" = "Forget this";
 "screen_witly_knows_forget_chat" = "Forget everything from this chat";
 "screen_witly_knows_forget_title" = "Forget this?";

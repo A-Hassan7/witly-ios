@@ -18,6 +18,8 @@ nonisolated enum WitlyKnowsDestination: Hashable, Sendable {
     case card(WitlyKnowsSubject)
     /// "Why these replies?"
     case trace(WitlyKnowsTraceSubject)
+    /// "Your rules", from the Board.
+    case rules
 }
 
 /// One thing Witly worked out.

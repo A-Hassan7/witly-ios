@@ -35,6 +35,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Klipy/` | Popular memes and GIFs (§7.9): `WitlyKlipyClient` (search, trending, "shared", "report"), `WitlyKlipyModels`. |
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
 | `Redesign/` | What the redesign has ready but doesn't show yet (§13): `WitlyRedesign` (the switches), `WitlyBarView` (the bottom bar). |
+| `You/` | The new page for settings, not shown yet (§13): `WitlyBoardCoordinator` (which page each setting opens), `WitlyBoardModel`, `WitlySetting` (every setting that the search finds), and the pages Find a setting, AI credits and Your rules. |
 | `MadeUp/` | Invented chats, people, ideas and creations, to show a screen without a server (§13). Debug builds only. |
 | `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. The inbox of the redesign (§8.3): `WitlyInboxScreen`, `WitlyInboxRow`, `WitlyInboxFilterBar` with the apps menu, `WitlyInboxModels` (its rules, without views). |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyLookScreen*` (what takes its place, off so far, §13), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
@@ -377,6 +378,7 @@ Sign in with an email and password: Google and Apple sign-in are not set up in t
 | A page | `witly-knows-forget_chat`, `witly-knows-turn_off`, `witly-knows-turn_on` |
 | Off | `witly-panel-witly_switch`, `witly-chat_info-witly_switch`, `witly-chat-off_note`, `witly-turn_on-try_again`, `witly-turn_on-close` |
 | Inbox without chats (`WitlyEmptyInboxA11yIdentifiers`) | `witly-inbox-connect_app`, `witly-inbox-open_connected_apps`, `witly-inbox-connect_another_app`, `witly-inbox-try_again`; `witly-connected_apps-close` on the page it opens |
+| You, not shown yet (`WitlyBoardA11yIdentifiers`) | `witly-board-needs`, `witly-board-find`, `witly-board-search`, `witly-board-rules_text`, `witly-board-save_rules`, and `witly-board-<setting>` for every tile and row, such as `witly-board-connectedApps` |
 | The check | `witly-off-confirm`, `-keep`, `-try_again`, `-show_all`, and the same with `witly-forget-` |
 
 Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (bridge logins, platforms and platform index, inbox, account management and deletion, scoped logout and deleted-account detection, onboarding diagnostics). They use synthetic transports only: nothing talks to a real Supabase project or bridge, so they prove the app's handling, not live behaviour. View-level coverage uses the Element X pattern: `PreviewProvider` + `TestablePreview` previews are picked up by the Sourcery build phases into `PreviewTests/Sources/GeneratedPreviewTests.swift` and `AccessibilityTests/Sources/GeneratedAccessibilityTests.swift`.
@@ -455,6 +457,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
 | Inbox | `Inbox/WitlyInboxScreen.swift`, §8.3. Start a debug build with `WITLY_INBOX=1`, alone or with the bar. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
+| You | `You/WitlyBoardScreen.swift`, with seam #72. Start a debug build with `WITLY_BOARD=1` to see it in place of the settings. Its rows, groups and wide buttons are in `WitlyBoardParts.swift`. |
 | A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |
 
 **Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change.
@@ -472,6 +475,14 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 
 Plurals go into a `.stringsdict` of the same name.
 
+**You, the Board.** A value that isn't known is left out, never guessed: no answer about an app is neither "connected" nor "stopped". `WitlyBoardModel.needs` is what shows at the top: the recovery code, then apps that stopped, then those whose setup didn't finish. With several, the row counts them and names the first two, and a sheet lists them all. The code shows only if this phone is confirmed: "Save" when there is none yet, "Enter" when there is one that this phone doesn't have. While Witly could not make sure that the code it made is saved (`WitlyRecoveryStoragePendingIndicatorStore`), the tile says "Code not confirmed" and nothing is asked for, whatever Matrix says about recovery: setting it up again could replace a key that works.
+
+**Switch `showsBoard` on only together with the tabs, step 8 and Look** (`showsLook`). Without them the Board has no way to close it, status, the version and the taps for developer options can't be reached, and some rows open one of today's pages that doesn't have what they promise.
+
+- **A new setting, or one that moves,** needs a case in `WitlySetting`: its title, the page it is on, and in `otherWords` what people may call it and what is on its page. `WitlyBoardCoordinator.open` says where it leads. `WitlySettingSearchTests` checks that everything from the old settings is still found.
+- The search holds names of settings only: never a chat, a person, or anything Witly knows.
+- **Your rules** is a page of What Witly knows (`WitlyKnowsDestination.rules`), so it is behind the same lock (§7.8). Open it with `WitlyKnowsFlowCoordinator`, never directly.
+
 **Made-up data** is `WitlyMadeUp`: `chats`, `moods`, `replies`, `styleControls`, `ideas`, `kinds`, `creations`, and `clientProxy` for Element's screens. Put data for a new area into a file of its own, `WitlyMadeUp+<Area>.swift`. It is invented, and stays so: never put anything of a real person there. To show a screen with it, start a debug build in the simulator:
 
 ```sh
@@ -480,6 +491,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 ```
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds, `look` the Look page, `mascots` every state of every mascot.
+- `board`, `boardEnd` (scrolled down, for the largest text), `boardNeeds` and `boardNeedsMore` (two and three things need the user), `boardNeedsSheet` and `boardNeedsMoreSheet`, `boardNotConfirmed` (the recovery code may not be saved), `credits`, `find`, `findResults`, `findNothing`, `rules` and `rulesEmpty` are You.
 - `inbox` is the new inbox by itself, `inbox_apps` with the apps menu open, `inbox_many_apps` that menu with twelve apps, `inbox_groups`, `inbox_favourites`, `inbox_all_read` and `inbox_only_muted` with filters on, `inbox_unread_loading` with Unread on before all chats are there, `inbox_many_chats` with 1,000 chats.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
 - Ask Witly, Make and What Witly knows are the app's own in `app`, `chat` and `settings`, on `WitlyMadeUp.assistantAnswers`. To open one of them at once, give a subclass of `WitlyMadeUpAppScreen` an `assistantAction`, such as `.showConversation(.inbox)` or `.showKnows(.list)`. Forgetting something and switching Witly off in a chat have no answers yet. Forget even looks as if it worked, because the app takes a 404 for "already gone", so don't take a picture of it before your screen has answers for it.
