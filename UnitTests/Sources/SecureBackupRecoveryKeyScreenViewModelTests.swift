@@ -74,6 +74,41 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         #expect(deviceRemoval.context.viewState.completionButtonTitle == L10n.screenSignoutSaveRecoveryKeyActionContinue)
     }
     
+    /// WITLY SEAM (log-out question): Element goes on to remove the device at once, and has no way back.
+    @Test(arguments: [true, false])
+    func removingTheDeviceAsksFirstAndHasAWayBack(isCheckingKey: Bool) async throws {
+        let (viewModel, _) = makeViewModel(isCheckingKey: isCheckingKey, presentationContext: .deviceRemoval)
+        if isCheckingKey {
+            let checked = deferFulfillment(viewModel.context.observe(\.viewState.isCompleted)) { $0 }
+            viewModel.context.confirmationRecoveryKey = recoveryKey
+            viewModel.context.send(viewAction: .submitCheckedKey)
+            try await checked.fulfill()
+        } else {
+            try await confirmKeyIsSaved(on: viewModel)
+        }
+        #expect(!viewModel.context.viewState.hidesBackButton)
+        
+        let notYet = deferFailure(viewModel.actions, timeout: .milliseconds(300)) { _ in true }
+        viewModel.context.send(viewAction: .complete)
+        try await notYet.fulfill()
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(alert.secondaryButton?.role == .cancel)
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0 == .complete }
+        alert.primaryButton.action?()
+        try await deferred.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question)
+    @Test
+    func outsideOfALogoutTheFinishedPageOnlyHasItsButton() async throws {
+        let (viewModel, _) = makeViewModel()
+        #expect(!viewModel.context.viewState.hidesBackButton)
+        try await confirmKeyIsSaved(on: viewModel)
+        #expect(viewModel.context.viewState.hidesBackButton)
+    }
+    
     @Test(arguments: [SecureBackupRecoveryState.disabled, .enabled])
     func keyIsGeneratedStraightAway(recoveryState: SecureBackupRecoveryState) {
         let (viewModel, secureBackupController) = makeViewModel(recoveryState: recoveryState)

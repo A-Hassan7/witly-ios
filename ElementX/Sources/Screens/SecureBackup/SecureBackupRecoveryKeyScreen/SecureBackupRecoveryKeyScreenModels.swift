@@ -66,6 +66,11 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         }
     }
     
+    /// WITLY SEAM (log-out question): Element always hides it once the key is active, which leaves removing the device as the only way on.
+    var hidesBackButton: Bool {
+        isCompleted && presentationContext != .deviceRemoval
+    }
+    
     var icon: KeyPath<CompoundIcons, Image> {
         isCompleted ? \.checkCircleSolid : \.keySolid
     }
