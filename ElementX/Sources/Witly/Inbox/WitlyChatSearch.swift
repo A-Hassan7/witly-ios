@@ -49,6 +49,11 @@ final class WitlyChatSearch {
         !isShown && isSelected() && !isChatOpen()
     }
     
+    /// Whether another tab is in front and the search hasn't ended yet.
+    var isLeft: Bool {
+        isShown && !isSelected() && !isChatOpen()
+    }
+    
     /// Whether the chats are those for the words in the field, or still those from before.
     @ObservationIgnored let answer: WitlyChatSearchAnswer
     
@@ -129,6 +134,23 @@ final class WitlyChatSearch {
             wasCovered = true
         } else if !isSelected() {
             forget()
+        }
+    }
+    
+    /// Ends the search from now on as soon as another tab is in front. `onDisappear` alone isn't enough: when something
+    /// covers the whole app first, such as the lock, it comes only then, while the search is still the selected tab.
+    func endWhenLeft() {
+        withObservationTracking {
+            _ = isLeft
+        } onChange: {
+            // Called right before the change.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if isLeft {
+                    forget()
+                }
+                endWhenLeft()
+            }
         }
     }
     
@@ -229,6 +251,7 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
          onAskWitly: @escaping (_ question: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
                                  hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen, isSelected: isSelected)
+        search.endWhenLeft()
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onAskWitly = onAskWitly

@@ -1231,6 +1231,63 @@ struct WitlyBarTests {
     }
 }
 
+// MARK: - Leaving the search
+
+extension WitlyBarTests {
+    /// The app's lock covers everything, so SwiftUI says that the page is gone. Behind it a notification opens another tab.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test(arguments: Way.allCases)
+    func aSearchThatIsLeftBehindTheLockEnds(way: Way) async throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        search.appeared()
+        try await waitUntil { !search.chats.isEmpty }
+        search.typed = "Foundation"
+        search.disappeared()
+        // Unlocked again without a notification, everything is as it was.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(search.isShown)
+        #expect(search.typed == "Foundation")
+        
+        app.flow.handleAppRoute(route(way), animated: false)
+        
+        #expect(app.tabs.selectedTab == .chats)
+        try await waitUntil { !search.isShown }
+        #expect(search.typed.isEmpty)
+        #expect(search.chats.isEmpty)
+    }
+    
+    /// Behind a chat the words stay, whichever tab is in front. Such as on an iPad, where the bar stays on every page.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func theSearchBehindAChatStaysWhenItsTabIsLeft() async throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        search.appeared()
+        search.typed = "Room"
+        try await app.openFoundChat("1")
+        
+        app.tabs.selectedTab = .witlyYou
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(search.isShown)
+        #expect(search.typed == "Room")
+    }
+    
+    /// Such as after the sign-out.
+    @Test
+    func watchingTheSearchDoesNotKeepIt() {
+        weak var weakSearch: WitlyChatSearch?
+        do {
+            let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { true })
+            search.endWhenLeft()
+            weakSearch = search
+        }
+        #expect(weakSearch == nil)
+    }
+}
+
 /// The signed-in app on invented chats.
 private final class App {
     let root = NavigationRootCoordinator()
