@@ -41,6 +41,12 @@ final class WitlyAskConversation {
         roomID.map { .room(id: $0) } ?? scope
     }
     
+    /// The chat that "Your creations" is limited to: the one Ask Witly is open in. A past question about a chat that was
+    /// opened over the inbox has everything there.
+    var creationsRoomID: String? {
+        scope.roomID
+    }
+    
     private(set) var entries: [Entry] = []
     private(set) var isAnswering = false
     /// The answer takes longer than most.

@@ -10,6 +10,14 @@ import Foundation
 @MainActor extension WitlyMadeUp {
     /// The one Witly is switched off in.
     static let offChat = chat("Design team")
+    /// With the largest text they are longer than the screen.
+    static let longOffWords = """
+    We share a studio on Thursdays.
+    Everyone has an opinion about the kettle.
+    Keep it short, nobody reads the long ones.
+    No jokes about the blue poster, it is still a sore point.
+    Plans change until the last minute, so never promise a time.
+    """
     
     static func chat(_ name: String) -> Chat {
         guard let chat = chats.first(where: { $0.name == name }) else { fatalError("There is no made-up chat \(name)") }
@@ -17,14 +25,19 @@ import Foundation
     }
     
     /// Behind a lock that is open, or that waits for Face ID.
-    static func knows(isEmpty: Bool = false, isOpen: Bool = true) -> WitlyKnows {
+    /// - Parameter offWords: What the user wrote about the chat that Witly is off in.
+    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil) -> WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         // It never answers, so that the locked screen stays.
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
             try? await Task.sleep(for: .seconds(3600))
             return .cancelled
         }
-        let loader = WitlyKnowsLoader(service: isEmpty ? WitlyPreviewContextService() : knowsService, directory: knowsDirectory)
+        var service = isEmpty ? WitlyPreviewContextService() : knowsService
+        if let offWords {
+            service.notes.append(.init(kind: .chat, roomID: offChat.id, text: offWords))
+        }
+        let loader = WitlyKnowsLoader(service: service, directory: knowsDirectory)
         if !isEmpty {
             loader.chatsOff.changed(offChat.id, isOff: true)
         }
