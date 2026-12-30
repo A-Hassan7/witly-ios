@@ -126,6 +126,13 @@ final class WitlyIdeaCard {
         isDone = false
     }
     
+    /// The user asks for an idea while the round that brings it is under way.
+    func expectIdea() {
+        note = nil
+        isExpected = true
+        isAnswered = false
+    }
+    
     /// The user wrote back, or sent a photo or anything else. An idea they haven't seen comes too late, though a tap on the
     /// mascot still shows it.
     func userAnswered() {
@@ -137,10 +144,11 @@ final class WitlyIdeaCard {
     
     /// The first idea of a round is there. The card comes up by itself only for somebody who asked, or for a message that came
     /// in before their eyes, at the end of the chat and without a draft.
-    func ideaArrived() {
+    /// - Parameter isForField: false when the user has begun or ended a reply since the round started.
+    func ideaArrived(isForField: Bool = true) {
         guard !isAnswered else { return }
         movesForIdea = field.isEmpty
-        if canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
+        if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
             open()
         } else {
             isWaiting = true
@@ -190,8 +198,10 @@ final class WitlyIdeaCard {
     
     /// Puts the idea into the field, to change or send. A reply stays a reply. While a sent message is changed nothing happens,
     /// as the idea would take the place of the edit.
-    func use(_ text: String) {
-        guard field.isFree else { return }
+    /// - Returns: whether it is in the field now.
+    @discardableResult
+    func use(_ text: String) -> Bool {
+        guard field.isFree else { return false }
         // Trying one idea after another keeps the user's own words.
         let draft = field.text == insertedText ? replacedDraft : currentDraft
         if field.isFormatted {
@@ -202,6 +212,7 @@ final class WitlyIdeaCard {
         insertedText = field.text
         hasUsedIdea = true
         offerUndo(draft)
+        return true
     }
     
     func undo() {

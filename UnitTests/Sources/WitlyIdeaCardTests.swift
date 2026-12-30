@@ -212,6 +212,31 @@ struct WitlyIdeaCardTests {
         #expect(!card.isWaiting)
     }
     
+    @Test("An idea about the chat waits while the user replies to one message, also one they asked for")
+    func ideaForSomethingElse() {
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived(isForField: false)
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+    }
+    
+    @Test("Asking during a round that nobody asked for brings its idea up")
+    func askDuringRound() {
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.expectIdea()
+        card.ideaArrived()
+        #expect(card.isOpen)
+    }
+    
+    @Test("Asking after an answer brings the idea up, though it would come too late by itself")
+    func askAfterAnswer() {
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.userAnswered()
+        card.expectIdea()
+        card.ideaArrived()
+        #expect(card.isOpen)
+    }
+    
     @Test("Only a swipe down puts the card away", arguments: [(CGSize(width: 0, height: 60), true),
                                                               (CGSize(width: 30, height: 60), true),
                                                               (CGSize(width: 0, height: 15), false),
@@ -370,7 +395,7 @@ struct WitlyIdeaCardTests {
     func useIdeaDuringEdit() {
         composer.process(timelineAction: .setMode(mode: edit))
         composer.process(timelineAction: .setText(plainText: "Already sent", htmlText: nil))
-        card.use("An idea")
+        #expect(!card.use("An idea"))
         #expect(composer.state.composerMode == edit)
         #expect(text == "Already sent")
         #expect(!card.hasReplacedDraft)
@@ -425,6 +450,14 @@ struct WitlyIdeaCardRoundTests {
         viewModel.fieldMascotHeld()
         #expect(viewModel.isPanelPresented)
         #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Asking for ideas without credits says so, and asks the server for nothing")
+    func askWithoutCredits() {
+        assistant.credits.requestWasRefused()
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .outOfCredits)
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
     }
     
     @Test("An idea from the panel offers the same Undo")

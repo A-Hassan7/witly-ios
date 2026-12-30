@@ -71,6 +71,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let now: () -> Date
     /// Since when the chat is in front of the user.
     private var openedAt: Date
+    /// The newest message came in before the user's eyes. It goes by when the phone got it, as the message's own time is from
+    /// another clock.
+    private var hasNews = false
+    /// What the phone gets right after the opening was sent before that.
+    private static let catchingUp: TimeInterval = 3
     private let sendsOnlySwitches: Bool
     private var generationTask: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
@@ -136,8 +141,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .store(in: &cancellables)
         
         watcher.onNewInboundMessage = { [weak self] in
+            guard let self else { return }
+            hasNews = self.now().timeIntervalSince(openedAt) >= Self.catchingUp
             // Invalidate immediately — don't wait for the debounce to also clear stale cards.
-            self?.invalidateForNewMessage()
+            invalidateForNewMessage()
         }
         watcher.onNewOwnMessage = { [weak self] in
             self?.ideaCard?.userAnswered()
@@ -152,6 +159,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 openedAt = self.now()
+                hasNews = false
                 hideEndedCards()
             }
             .store(in: &cancellables)
@@ -219,7 +227,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
-        if [.idle, .failed].contains(state.phase) {
+        if let ideaCard {
+            show(on: ideaCard)
+        } else if [.idle, .failed].contains(state.phase) {
             generate()
         }
     }
@@ -244,7 +254,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
-        ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: watcher.latestInboundDate > openedAt)
+        ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: hasNews)
         
         let context = watcher.recentContext()
         let draftText = customIntent ?? composerDraftTextProvider?()
@@ -289,11 +299,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
-        WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
         if let ideaCard {
-            ideaCard.use(suggestion.text)
+            let isUsed = ideaCard.use(suggestion.text)
+            WitlyLog.info("suggestions: \(isUsed ? "inserted" : "can't insert") suggestion \(suggestion.id)")
             return
         }
+        WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
         let draft = composerDraftTextProvider?() ?? ""
         // Trying one suggestion after another keeps the user's own words.
         let ownDraft = draft == insertedText ? replacedDraft : draft
@@ -399,6 +410,20 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     // MARK: - Private
     
+    /// Always something: the idea, that one is being made, or why there is none.
+    private func show(on card: WitlyIdeaCard) {
+        if idea != nil {
+            card.open()
+        } else if state.phase == .generating {
+            card.expectIdea()
+        } else if state.phase == .outOfCredits {
+            card.expectIdea()
+            card.roundEnded(with: .outOfCredits)
+        } else {
+            generate()
+        }
+    }
+    
     private func cancelRound() {
         generationTask?.cancel()
         ideasTask?.cancel()
@@ -428,7 +453,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             let isFirst = latestRound.suggestions.isEmpty
             latestRound.add(suggestion)
             if isFirst {
-                ideaCard?.ideaArrived()
+                ideaCard?.ideaArrived(isForField: latestRound.replyTo == replyTarget)
             }
         case .skippedSuggestion(let format):
             WitlyLog.info("suggestions: skipped a card with the unknown format \(format)")

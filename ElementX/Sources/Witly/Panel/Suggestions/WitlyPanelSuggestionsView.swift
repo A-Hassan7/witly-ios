@@ -131,6 +131,8 @@ struct WitlyPanelSuggestionsView: View {
                 .witlySuggestionCardBackground()
         }
         .buttonStyle(.plain)
+        // While a sent message is changed or a voice note is recorded, an idea has nowhere to go.
+        .disabled(viewModel.ideaCard?.isFieldFree == false)
         .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
     }
     
