@@ -48,8 +48,9 @@ struct WitlyChatInfoScreen: View {
                 identity
                 topic
                 quickButtons
-                openAppPart
+                openAppNote
                 WitlyChatPageFoot(text: WitlyFavouriteWords.onlyWitly)
+                openAppRow
                 tiles
                 moreRows
                 peopleRows
@@ -173,19 +174,24 @@ struct WitlyChatInfoScreen: View {
         .fixedSize(horizontal: false, vertical: true)
     }
     
-    /// Under the quick button of a chat between two. A group has "Invite" there, so its button is a row with the line in it.
+    /// Under the quick button of a chat between two.
     @ViewBuilder
-    private var openAppPart: some View {
-        if let otherApp {
-            if state.witlyIsGroup {
-                WitlyBoardGroup {
-                    WitlyBoardRow(icon: .compound(\.arrowUpRight), title: otherApp.title, note: otherApp.note, leads: false) {
-                        Task { await otherApp.open() }
-                    }
-                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+    private var openAppNote: some View {
+        if !state.witlyIsGroup, let otherApp {
+            WitlyChatPageFoot(text: otherApp.note)
+        }
+    }
+    
+    /// A group has "Invite" beside its quick buttons, so there it is a row. It stands after the line about Mute and Favourite,
+    /// which isn't about it.
+    @ViewBuilder
+    private var openAppRow: some View {
+        if state.witlyIsGroup, let otherApp {
+            WitlyBoardGroup {
+                WitlyBoardRow(icon: .compound(\.arrowUpRight), title: otherApp.title, note: otherApp.note, leads: false) {
+                    Task { await otherApp.open() }
                 }
-            } else {
-                WitlyChatPageFoot(text: otherApp.note)
+                .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
             }
         }
     }
