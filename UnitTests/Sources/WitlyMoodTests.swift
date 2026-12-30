@@ -559,6 +559,18 @@ struct WitlyMoodTests {
         let rows = card.rowHeights.values.reduce(0, +)
         #expect(rows == 0 || rows + card.fieldHeight <= room + 1, "nothing is higher than the room")
         try checkField(in: window, phone)
+        
+        guard phone.isOnSide, phone.hasRoom else { return }
+        // The keyboard comes and goes, with the note as high as the view makes it.
+        let noteHeight = try #require(card.rowHeights[.note])
+        controller.additionalSafeAreaInsets.bottom = 230
+        try await waitUntil { card.rowHeights[.note] == 0 }
+        #expect(!viewModel.isIdeaShowing)
+        controller.additionalSafeAreaInsets.bottom = phone.keyboard
+        try await waitUntil { card.rowHeights[.note] == noteHeight }
+        #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote)
+        #expect(viewModel.fieldMascot == .idea)
+        try checkField(in: window, phone)
     }
     
     private func checkField(in window: UIWindow, _ phone: Phone) throws {
@@ -716,6 +728,8 @@ struct WitlyMoodTests {
         #expect(viewModel.isIdeaShowing == fitsBoth)
         
         openKeyboard(card)
+        // The note isn't there, and so has no height.
+        card.rowHeights[.note] = 0
         if isTyping {
             composer.context.plainComposerText = .init(string: "My own words")
         }
@@ -727,6 +741,8 @@ struct WitlyMoodTests {
         card.roomHeight = 280
         #expect(card.note == .outOfCredits)
         #expect(card.hasRoomForNote)
+        #expect(viewModel.isIdeaShowing == fitsBoth, "also before the note is measured again, so that the card doesn't flash up")
+        card.rowHeights[.note] = noteHeight
         #expect(viewModel.isIdeaShowing == fitsBoth)
         guard !fitsBoth else { return }
         

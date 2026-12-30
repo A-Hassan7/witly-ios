@@ -97,16 +97,26 @@ final class WitlyMoodUITests: XCTestCase {
                 let app = launch(moods: 5, mood: mood, hasLargeText: hasLargeText)
                 XCUIDevice.shared.orientation = .landscapeLeft
                 XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 20), place)
+                // While the phone turns.
+                Thread.sleep(forTimeInterval: 1.5)
+                // Whether both fit depends on the line, the text size and the phone.
+                let fitsBoth = idea(1, of: 5, in: app).exists
+                if !hasLargeText {
+                    XCTAssertTrue(fitsBoth, place)
+                }
                 openKeyboard(in: app)
                 XCTAssertFalse(app.buttons[button].exists, place)
+                XCTAssertFalse(idea(1, of: 5, in: app).exists, place)
                 
                 app.buttons["Show reply ideas"].tap()
                 XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 5), place)
                 XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), place)
                 checkNothingIsCovered(in: app, place, note: button)
-                // With large text only one of them fits.
-                XCTAssertEqual(idea(1, of: 5, in: app).exists, !hasLargeText, place)
-                if hasLargeText {
+                XCTAssertEqual(idea(1, of: 5, in: app).exists, fitsBoth, place + ", as before the field was tapped")
+                if fitsBoth {
+                    app.buttons["Put away"].tap()
+                    XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5), place)
+                } else {
                     app.buttons["Show reply ideas"].tap()
                     XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 5), place)
                     XCTAssertFalse(app.buttons[button].exists, place)
@@ -123,14 +133,24 @@ final class WitlyMoodUITests: XCTestCase {
             let app = launch(moods: 5, mood: mood)
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+            let credits = app.buttons["See credits"]
+            if mood == "credits" {
+                XCTAssertTrue(credits.waitForExistence(timeout: 10))
+            }
+            // While the phone turns.
+            Thread.sleep(forTimeInterval: 1.5)
+            // So that the line at the end is the new one.
+            app.buttons["Put away"].tap()
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5))
+            XCTAssertTrue(credits.waitForNonExistence(timeout: 5))
             openKeyboard(in: app)
             field(in: app).typeText("ok")
             
-            app.buttons["Show reply ideas"].press(forDuration: 1)
+            app.buttons["Reply ideas"].press(forDuration: 1)
             let refresh = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Refresh this idea")).firstMatch
             XCTAssertTrue(refresh.waitForExistence(timeout: 5))
             refresh.tap()
-            let answer = mood == "first" ? idea(2, of: 6, in: app) : app.buttons["See credits"]
+            let answer = mood == "first" ? idea(2, of: 6, in: app) : credits
             XCTAssertTrue(answer.waitForExistence(timeout: 10), mood)
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), mood)
             XCTAssertEqual((field(in: app).value as? String)?.lowercased(), "ok", "what was typed stays")

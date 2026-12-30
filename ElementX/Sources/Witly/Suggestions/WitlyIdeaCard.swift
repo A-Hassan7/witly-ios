@@ -76,7 +76,17 @@ final class WitlyIdeaCard {
     /// leaves the field no more. But the field may stay at one line until the card closes.
     var fieldHeight: CGFloat = 0
     /// Set by `witlyRowAboveCard(_:_:)`.
-    var rowHeights: [Row: CGFloat] = [:]
+    var rowHeights: [Row: CGFloat] = [:] {
+        didSet {
+            if let note, let height = rowHeights[.note], height > 0, height != oldValue[.note] {
+                knownNoteHeights[note] = height
+            }
+        }
+    }
+    
+    /// Of the notes that have shown, for the moment in which one comes back and isn't measured yet. Without it a card without room would
+    /// show for that long.
+    @ObservationIgnored private var knownNoteHeights: [Note: CGFloat] = [:]
     /// Of a card with one whole line of any idea of the round. Set by `WitlyIdeaCardArea`, as it depends on the text size.
     var leastHeight: CGFloat = 48
     /// Of each note with one whole line and its button. Set by `WitlyIdeaCardArea` too.
@@ -139,7 +149,11 @@ final class WitlyIdeaCard {
     }
     
     private var noteHeight: CGFloat {
-        note == nil || !hasRoomForNote ? 0 : rowHeights[.note, default: 0]
+        guard let note, hasRoomForNote else { return 0 }
+        if let height = rowHeights[.note], height > 0 {
+            return height
+        }
+        return knownNoteHeights[note] ?? leastNoteHeights[note, default: 0]
     }
     
     private var roomWithoutNote: CGFloat? {
