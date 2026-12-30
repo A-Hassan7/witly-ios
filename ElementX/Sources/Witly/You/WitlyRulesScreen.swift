@@ -154,6 +154,7 @@ private struct WitlyRulesForm: View {
             }
             TextField(UntranslatedL10n.screenWitlySettingsRulesPlaceholder, text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical)
                 .foregroundStyle(WitlyTokens.ink)
+                .accessibilityLabel(UntranslatedL10n.screenWitlySettingsRulesPlaceholder)
                 .focused($isFocused)
                 .disabled(editor.isSaving)
                 .accessibilityIdentifier(WitlyBoardA11yIdentifiers.rulesText)

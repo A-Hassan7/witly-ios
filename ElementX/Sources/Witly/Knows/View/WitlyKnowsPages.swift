@@ -509,6 +509,7 @@ struct WitlyKnowsEditorPage: View {
             TextField(text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical) {
                 Text(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
             }
+            .accessibilityLabel(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
         }
         .font(WitlyTokens.Fonts.body)
         .foregroundStyle(WitlyTokens.ink)

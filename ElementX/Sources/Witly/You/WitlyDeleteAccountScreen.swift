@@ -245,6 +245,7 @@ struct WitlyDeleteAccountScreen: View {
         func body(content: Content) -> some View {
             content
                 .foregroundStyle(WitlyTokens.ink)
+                .accessibilityLabel(hint)
                 .background(alignment: .leading) {
                     if isEmpty {
                         Text(hint)
