@@ -370,6 +370,27 @@ struct WitlyGroupTests {
         #expect(stack.stackCoordinators.count == 1)
     }
     
+    @Test("Witly in a chat, opened from a person, offers reply ideas only where the user can write", arguments: [true, false])
+    mutating func personsChatOnlyForReading(canWrite: Bool) async throws {
+        let madeUp = WitlyMadeUpGroup()
+        madeUp.clientProxy.roomForIdentifierClosure = { [priyasChat] id in
+            // The group, below the person, is the other way round.
+            .joined(JoinedRoomProxyMock(.init(id: id, powerLevelsConfiguration: .init(canUserSendMessage: (id == priyasChat.id) == canWrite))))
+        }
+        setupFlow(group: madeUp)
+        flow.witlyShowsIdeaCard = true
+        let findField = try #require(flow.witlyInChatFlowCoordinator.findField)
+        #expect(await findField(priyasChat.id) == canWrite)
+        #expect(await findField(group.id) == !canWrite)
+    }
+    
+    @Test("Without the idea card there is nothing to find out, as its row shows in every chat")
+    mutating func personsChatWithoutIdeaCard() {
+        setupFlow()
+        flow.witlyShowsIdeaCard = false
+        #expect(flow.witlyInChatFlowCoordinator.findField == nil)
+    }
+    
     @Test("Two quick taps on people of the list open the page of the first one only")
     mutating func personTappedTwice() async throws {
         setupFlow()
@@ -504,11 +525,11 @@ struct WitlyGroupTests {
     }
     
     /// The flow of a group's people with our pages, as with the switch on.
-    private mutating func setupFlow(isAdmin: Bool = false, assistant: WitlyAssistant = .inert()) {
+    private mutating func setupFlow(isAdmin: Bool = false, group: WitlyMadeUpGroup? = nil, assistant: WitlyAssistant = .inert()) {
         stack = NavigationStackCoordinator()
         stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
         stateMachineFactory = PublishedStateMachineFactory()
-        let group = WitlyMadeUpGroup(isAdmin: isAdmin)
+        let group = group ?? WitlyMadeUpGroup(isAdmin: isAdmin)
         let userSession = UserSessionMock(.init(clientProxy: group.clientProxy))
         let parameters = CommonFlowParameters(userSession: userSession,
                                               availableSessionsPublisher: .init([.init(userSession: userSession)]),

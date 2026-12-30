@@ -158,6 +158,15 @@ final class WitlyIdeaCard {
         return room.successor == nil && room.powerLevels?.canOwnUserSendMessage(isEncrypted: room.isEncrypted) != false
     }
     
+    /// Finds that out for the chat with an ID, which may have to be built for it. Nil without the new look, where there is nothing to find out.
+    static func findField(clientProxy: ClientProxyProtocol, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard) -> ((String) async -> Bool)? {
+        guard showsIdeaCard else { return nil }
+        return { roomID in
+            guard case .joined(let room) = await clientProxy.roomForIdentifier(roomID) else { return true }
+            return canTakeIdea(in: room.infoPublisher.value, showsIdeaCard: showsIdeaCard)
+        }
+    }
+    
     // MARK: - The round
     
     func roundStarted(isAsked: Bool, isForNews: Bool) {
