@@ -27,7 +27,7 @@ enum RoomMemberDetailsScreenCoordinatorAction {
 
 final class RoomMemberDetailsScreenCoordinator: CoordinatorProtocol {
     private var viewModel: RoomMemberDetailsScreenViewModelProtocol
-    private let witlyPerson: WitlyPersonModel? // WITLY SEAM (groups)
+    let witlyPerson: WitlyPersonModel? // WITLY SEAM (groups): not private, for the tests.
     
     private let actionsSubject: PassthroughSubject<RoomMemberDetailsScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()

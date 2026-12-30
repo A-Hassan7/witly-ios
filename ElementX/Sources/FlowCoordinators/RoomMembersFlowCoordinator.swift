@@ -70,6 +70,8 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
     
     private var childFlowCoordinator: FlowCoordinatorProtocol?
     
+    /// WITLY SEAM (groups): whether our pages show, from which a second quick tap comes through.
+    lazy var witlyShowsGroups = WitlyRedesign.showsGroups(in: roomProxy) // Not private, for the tests.
     /// WITLY SEAM (groups): its pages stay in the state of the person's page, as nothing else can start from there.
     private lazy var witlyInChatFlowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                                              assistant: flowParameters.witlyAssistant,
@@ -227,6 +229,8 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
             case .invite:
                 stateMachine.tryEvent(.presentInviteUsersScreen)
             case .selectedMember(let member):
+                // WITLY SEAM (groups): not twice, and not under the sheet to invite people, from which there is no way back to a person.
+                if witlyShowsGroups, stateMachine.state != .roomMembersList { return }
                 stateMachine.tryEvent(.presentRoomMemberDetails(userID: member.userID))
             }
         }
@@ -244,7 +248,7 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
                                                                   analytics: flowParameters.analytics,
                                                                   userIndicatorController: flowParameters.userIndicatorController)
         // WITLY SEAM (groups)
-        if WitlyRedesign.showsGroups(in: roomProxy) {
+        if witlyShowsGroups {
             params.witlyLinks = makeWitlyLinks()
         }
         let coordinator = RoomMemberDetailsScreenCoordinator(parameters: params)
@@ -255,6 +259,7 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
             case .openUserProfile:
                 stateMachine.tryEvent(.presentUserProfile(userID: userID))
             case .openDirectChat(let roomID):
+                if witlyShowsGroups { guard case .roomMemberDetails = stateMachine.state else { return } } // WITLY SEAM (groups): not twice.
                 stateMachine.tryEvent(.startRoomFlow(roomID: roomID, via: [], eventID: nil))
             case .verifyUser(let userID):
                 actionsSubject.send(.verifyUser(userID: userID))

@@ -26,12 +26,11 @@ struct WitlyPersonScreen: View {
                     withdrawVerification(person)
                 }
                 if !state.isOwnMemberDetails {
-                    let witly = model.witly(dmRoomID: state.dmRoomID)
-                    witlyRows(witly, name: person.witlyName)
+                    witlyRows(model.witly, name: person.witlyName)
                         // Again each time, so that the dot goes once the user has looked.
-                        .task(id: witly) { await loadNews(witly) }
+                        .task(id: model.witly) { await loadNews(model.witly) }
                     WitlyBoardGroup {
-                        messageRow(witly)
+                        messageRow(model.witly)
                         if let manage = model.manage?.context {
                             manageRows(manage)
                         }
@@ -50,7 +49,10 @@ struct WitlyPersonScreen: View {
             }
         }
         .track(screen: .User)
-        .onAppear { oneTap.appeared() }
+        .onAppear {
+            oneTap.appeared()
+            model.appeared()
+        }
     }
     
     private func identity(_ person: RoomMemberDetails) -> some View {
@@ -221,7 +223,8 @@ private struct WitlyPersonQuestions: ViewModifier {
             }
             .alert(item: $context.alertInfo)
             .sheet(item: $context.inviteConfirmationUser) { user in
-                SendInviteConfirmationView(userToInvite: user, mediaProvider: context.mediaProvider) { context.send(viewAction: .createDirectChat) }
+                SendInviteConfirmationView(userToInvite: user, mediaProvider: context.mediaProvider,
+                                           witlyName: user.user.witlyName) { context.send(viewAction: .createDirectChat) }
             }
             .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
     }

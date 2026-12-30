@@ -11,7 +11,6 @@ struct WitlyPeopleScreen: View {
     @ObservedObject var context: RoomMembersListScreenViewModel.Context
     
     @State private var query: String
-    @State private var oneTap = WitlyOneTap()
     
     init(context: RoomMembersListScreenViewModel.Context, query: String = "") {
         self.context = context
@@ -36,7 +35,6 @@ struct WitlyPeopleScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .alert(item: $context.alertInfo)
         .track(screen: .RoomMembers)
-        .onAppear { oneTap.appeared() }
     }
     
     @ViewBuilder
@@ -68,12 +66,11 @@ struct WitlyPeopleScreen: View {
         .accessibilityIdentifier(WitlyGroupsA11yIdentifiers.person)
     }
     
+    /// The flow lets only the first of several quick taps through. `WitlyOneTap` would miss the end of the sheet to invite people.
     private func open(_ member: RoomMemberDetails) {
-        oneTap.open {
-            context.send(viewAction: .selectMember(member))
-            // Element shows a sheet first, for everybody but the user. This is its "View profile".
-            context.manageMemeberViewModel?.context.send(viewAction: .displayDetails)
-        }
+        context.send(viewAction: .selectMember(member))
+        // Element shows a sheet first, for everybody but the user. This is its "View profile".
+        context.manageMemeberViewModel?.context.send(viewAction: .displayDetails)
     }
 }
 

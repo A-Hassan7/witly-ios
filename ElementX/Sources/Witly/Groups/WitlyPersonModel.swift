@@ -41,15 +41,17 @@ final class WitlyPersonModel {
     let links: WitlyPersonLinks
     /// Opens a chat.
     let openChat: (String) -> Void
+    /// Of several private chats the most recent, which stays the same while the page is open, so that every row leads to the same one.
+    private(set) var witly: Witly
     /// Asks before it removes or bans, as Element's sheet does, and does it. Nil where the user can't.
     private(set) var manage: ManageRoomMemberSheetViewModel?
     
     @ObservationIgnored private let userID: String
     @ObservationIgnored private let roomProxy: JoinedRoomProxyProtocol
+    @ObservationIgnored private let clientProxy: ClientProxyProtocol
     @ObservationIgnored private let directory: WitlyKnowsDirectoryProtocol
     @ObservationIgnored private let makeManage: (RoomMemberDetails, ManageRoomMemberPermissions) -> ManageRoomMemberSheetViewModel
     @ObservationIgnored private let close: () -> Void
-    @ObservationIgnored private var privateRoomID: String?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     /// - Parameters:
@@ -59,6 +61,7 @@ final class WitlyPersonModel {
     init(parameters: RoomMemberDetailsScreenCoordinatorParameters, links: WitlyPersonLinks, directory: WitlyKnowsDirectoryProtocol? = nil,
          openChat: @escaping (String) -> Void, close: @escaping () -> Void) {
         let clientProxy = parameters.userSession.clientProxy
+        self.clientProxy = clientProxy
         userID = parameters.userID
         roomProxy = parameters.roomProxy
         platform = clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
@@ -66,6 +69,7 @@ final class WitlyPersonModel {
         self.directory = directory ?? WitlyKnowsDirectory(clientProxy: clientProxy)
         self.openChat = openChat
         self.close = close
+        witly = .groupOnly(roomID: parameters.roomProxy.id)
         makeManage = { member, permissions in
             .init(memberDetails: .memberDetails(roomMember: member),
                   permissions: permissions,
@@ -74,16 +78,16 @@ final class WitlyPersonModel {
                   analyticsService: parameters.analytics,
                   mediaProvider: parameters.userSession.mediaProvider)
         }
+        appeared()
     }
     
-    /// - Parameter dmRoomID: the chat that Element would open. It counts only if there is no better one.
-    func witly(dmRoomID: String?) -> Witly {
+    /// The page is in front, perhaps again: the user may have started the chat between the two meanwhile.
+    func appeared() {
         if !isGroup {
-            return .thisChat(roomID: roomProxy.id)
+            witly = .thisChat(roomID: roomProxy.id)
+        } else if witly.privateRoomID == nil {
+            witly = privateChat().map { .privateChat(roomID: $0) } ?? .groupOnly(roomID: roomProxy.id)
         }
-        // Found once, so that every row leads to the same chat, also when a message moves another one up meanwhile.
-        privateRoomID = privateRoomID ?? privateChat(dmRoomID: dmRoomID)
-        return privateRoomID.map { .privateChat(roomID: $0) } ?? .groupOnly(roomID: roomProxy.id)
     }
     
     /// Finds out what the user may do with the person.
@@ -102,10 +106,13 @@ final class WitlyPersonModel {
         !roomProxy.infoPublisher.value.isDM && directory.chat(roomID: roomProxy.id)?.contactID != userID
     }
     
-    /// With several, the most recent.
-    private func privateChat(dmRoomID: String?) -> String? {
-        directory.chats.first { !$0.isGroup && $0.contactID == userID }?.id
-            ?? dmRoomID.flatMap { directory.chat(roomID: $0) }.flatMap { $0.isGroup ? nil : $0.id }
+    /// Element's own answer counts only if there is no better one, as it may be an older chat.
+    private func privateChat() -> String? {
+        if let chat = directory.chats.first(where: { !$0.isGroup && $0.contactID == userID }) {
+            return chat.id
+        }
+        guard case .success(let roomID?) = clientProxy.directRoomForUserID(userID), let chat = directory.chat(roomID: roomID), !chat.isGroup else { return nil }
+        return chat.id
     }
 }
 

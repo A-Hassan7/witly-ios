@@ -398,19 +398,20 @@ A chat's page in the look of the Board, with its pages for notifications, pins, 
 
 ### 8.6 Groups and people (`Groups/`)
 
-The pages behind the rows of a group's chat info: People, a person, roles and permissions, group details, and requests to join. They come with chat info and have its switch, `WITLY_CHAT_INFO` (seam #91). A space keeps Element's pages.
+The pages behind the rows of a group's chat info: People, a person, roles and permissions, group details, and requests to join. They come with chat info and have its switch, `WITLY_CHAT_INFO` (seam #91). A space keeps Element's pages. Only what stands for a name on them, and the bot that isn't listed, follow the switch there too.
 
 - **Element's view models do the work,** as in §8.5. Removing, banning and blocking ask and do what they do today: the questions are those of `ManageRoomMemberSheetViewModel` and `RoomMemberDetailsScreenViewModel`. The page of a person closes once they are removed, banned or unbanned.
-- **"Witly in your chat with …"** shows only if the user has a private chat with the person. `WitlyPersonModel.witly` finds it in `WitlyKnowsDirectory`, by the ID of the one other person in it. **Of several, the most recent counts,** and the page keeps that one while it is open, so that all its rows lead to the same chat. Element's own answer counts only if the directory has none, as Element may pick an older one. Without a private chat the page says so and leads to Witly in the group.
+- **"Witly in your chat with …"** shows only if the user has a private chat with the person. `WitlyPersonModel.witly` finds it in `WitlyKnowsDirectory`, by the ID of the one other person in it. **Of several, the most recent counts,** and the page keeps that one while it is open, so that all its rows lead to the same chat. While there is none, the page looks again each time it is in front. Element's own answer counts only if the directory has none, as Element may pick an older one. Without a private chat the page says so and leads to Witly in the group.
 - **Opened from the chat between the two,** the page says "Witly in this chat" and leads to that very chat.
 - **Nothing that Witly knows is said outside its lock.** The row What Witly knows says "Locked", with a dot if there is something new. In a group without a private chat it isn't there.
-- **Nobody is shown by an ID.** `witlyName` is the name, else the phone number, else "Unknown person". The search looks in what the page shows, and so not in IDs as Element's does. The rule also reaches the header of Element's profile and of its sheet for a member (`AvatarHeaderView`), the pages that change roles, and the question before declining a request.
+- **Nobody is shown by an ID.** `witlyName` is the name, else the phone number, else "Unknown person". The search looks in what the page shows, and so not in IDs as Element's does. The rule also reaches the header of Element's profile and of its sheet for a member (`AvatarHeaderView`), the pages that change roles with their search and the picked people above it, the question before declining a request, and the one before a new private chat, if it comes from a person's page. That question keeps the ID on Element's profile and where the user starts a chat, as an ID can be what they typed.
 - **The bridge's bot is nobody:** it is in no list and no count.
 - **"Group admin":** the bridges give the admins of a group in another app the level of Element's moderators, so that is what they are called there. In a group of Witly's own a moderator is a "Moderator".
 - **A ban counts in Witly only,** as the bridges don't pass it on; the row says so. Removing somebody does go to the other app.
 - **Roles count in Witly only,** which the page says first, except in a group of Witly's own.
 - **Group details** leave out what the app doesn't have: a picture in Slack, a topic on Instagram.
-- **A second quick tap opens nothing** (`WitlyOneTap`), until the page with the rows is back.
+- **A second quick tap opens nothing.** Who stops it depends on the page: `WitlyChatInfoModel.open` for the rows of chat info whose page Element would open twice, `RoomMembersFlowCoordinator` for the people of the list and for "Message", by its state, and `WitlyOneTap` for the other rows of a person and for the roles. Never put a row that opens a sheet behind `WitlyOneTap` or `open`: the page doesn't appear again after a sheet, so its rows would stay dead.
+- **Known, on WhatsApp:** "You have no private chat with …" can be untrue in a group that WhatsApp still lists by phone number. There the bridge gives a person the ID of their number, and in the private chat a hidden one (`whatsapp_lid-…`). The app can't tell from the two that they are one person; only the bridge can.
 - **Element's pages stay** behind the rows of roles and permissions, and for inviting people.
 
 ## 9. What landed when

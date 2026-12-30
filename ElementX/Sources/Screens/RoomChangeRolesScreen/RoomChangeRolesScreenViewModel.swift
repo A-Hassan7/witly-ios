@@ -15,6 +15,7 @@ class RoomChangeRolesScreenViewModel: RoomChangeRolesScreenViewModelType, RoomCh
     private let roomProxy: JoinedRoomProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let analytics: AnalyticsServiceProtocol
+    private let witlyHidesBots: Bool // WITLY SEAM (groups)
     
     private let actionsSubject: PassthroughSubject<RoomChangeRolesScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<RoomChangeRolesScreenViewModelAction, Never> {
@@ -25,12 +26,14 @@ class RoomChangeRolesScreenViewModel: RoomChangeRolesScreenViewModelType, RoomCh
          roomProxy: JoinedRoomProxyProtocol,
          mediaProvider: MediaProviderProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
-         analytics: AnalyticsServiceProtocol) {
+         analytics: AnalyticsServiceProtocol,
+         witlyHidesBots: Bool = WitlyRedesign.showsChatInfo) { // WITLY SEAM (groups)
         guard mode != .user || mode != .creator else { fatalError("Invalid screen configuration: \(mode)") }
         
         self.roomProxy = roomProxy
         self.userIndicatorController = userIndicatorController
         self.analytics = analytics
+        self.witlyHidesBots = witlyHidesBots // WITLY SEAM (groups)
         
         super.init(initialViewState: RoomChangeRolesScreenViewState(mode: mode,
                                                                     ownRole: roomProxy.membersPublisher.value.first { $0.userID == roomProxy.id }?.role ?? .administrator),
@@ -75,7 +78,7 @@ class RoomChangeRolesScreenViewModel: RoomChangeRolesScreenViewModelType, RoomCh
     // MARK: - Private
     
     private func updateMembers(_ members: [RoomMemberProxyProtocol]) {
-        let members = WitlyRedesign.showsChatInfo ? members.withoutWitlyBots : members // WITLY SEAM (groups)
+        let members = witlyHidesBots ? members.withoutWitlyBots : members // WITLY SEAM (groups)
         var owners = [RoomMemberDetails]()
         var administrators = [RoomMemberDetails]()
         var moderators = [RoomMemberDetails]()

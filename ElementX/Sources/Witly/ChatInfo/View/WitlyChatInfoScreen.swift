@@ -376,11 +376,11 @@ struct WitlyChatInfoScreen: View {
     private var peopleRows: some View {
         if state.dmRecipientInfo != nil {
             WitlyBoardGroup {
-                row(\.userProfile, L10n.screenRoomDetailsProfileRowTitle, .processTapRecipientProfile)
+                pageRow(\.userProfile, L10n.screenRoomDetailsProfileRowTitle, .processTapRecipientProfile)
             }
         } else if state.witlyIsGroup {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyChatInfoGroup) {
-                row(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
+                pageRow(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
                     .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.people)
                 if state.canEditBaseInfo {
                     row(\.edit, UntranslatedL10n.screenWitlyChatInfoGroupDetails, .processTapEdit)
@@ -389,8 +389,8 @@ struct WitlyChatInfoScreen: View {
                     row(\.admin, UntranslatedL10n.screenWitlyChatInfoRoles, .processTapRolesAndPermissions)
                 }
                 if state.canSeeKnockingRequests {
-                    row(\.askToJoin, L10n.screenRoomDetailsRequestsToJoinTitle, value: state.knockRequestsCount > 0 ? "\(state.knockRequestsCount)" : nil,
-                        .processTapRequestsToJoin)
+                    pageRow(\.askToJoin, L10n.screenRoomDetailsRequestsToJoinTitle, value: state.knockRequestsCount > 0 ? "\(state.knockRequestsCount)" : nil,
+                            .processTapRequestsToJoin)
                 }
             }
         }
@@ -414,6 +414,11 @@ struct WitlyChatInfoScreen: View {
     
     private func row(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, value: String? = nil, _ action: RoomDetailsScreenViewAction) -> some View {
         WitlyBoardRow(icon: .compound(icon), title: title, value: value) { context.send(viewAction: action) }
+    }
+    
+    /// One whose page would open twice after two quick taps.
+    private func pageRow(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, value: String? = nil, _ action: RoomDetailsScreenViewAction) -> some View {
+        WitlyBoardRow(icon: .compound(icon), title: title, value: value) { model.open(action, context: context) }
     }
     
     /// One that does something here, so it has no arrow.

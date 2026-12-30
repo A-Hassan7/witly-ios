@@ -22,7 +22,7 @@ enum RoomMembersListScreenCoordinatorAction {
 }
 
 final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
-    private var viewModel: RoomMembersListScreenViewModelProtocol
+    private(set) var viewModel: RoomMembersListScreenViewModelProtocol // WITLY SEAM (groups): read by a test.
     private let witlyShowsPeople: Bool // WITLY SEAM (groups)
     
     private let actionsSubject: PassthroughSubject<RoomMembersListScreenCoordinatorAction, Never> = .init()

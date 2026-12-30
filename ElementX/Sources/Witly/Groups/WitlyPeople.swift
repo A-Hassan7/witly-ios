@@ -43,6 +43,13 @@ extension RoomMemberDetails {
         UserProfile(userID: id, displayName: name).witlyName
     }
     
+    /// Whether a search finds them by what a page shows, and so not by their ID, as `matches` does.
+    func witlyMatches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A number also without its spaces.
+        return query.isEmpty || witlyName.localizedStandardContains(query) || witlyName.filter { !$0.isWhitespace }.localizedStandardContains(query)
+    }
+    
     /// What a member is besides a member. The bridges give the admins of a group in another app the level of Element's moderators.
     func witlyRole(isFromAnotherApp: Bool) -> String? {
         switch role {
@@ -80,14 +87,8 @@ struct WitlyPeopleList {
     
     /// - Parameter query: is looked for in what the page shows, and so not in IDs, as Element does.
     init(state: RoomMembersListScreenViewState, query: String = "") {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         let shown = { (entries: [RoomMemberListScreenEntry]) in
-            entries.map(\.member).filter { member in
-                guard !WitlyBridgeIdentity.isBridgeBot(userID: member.id) else { return false }
-                let name = member.witlyName
-                // A number also without its spaces.
-                return query.isEmpty || name.localizedStandardContains(query) || name.filter { !$0.isWhitespace }.localizedStandardContains(query)
-            }
+            entries.map(\.member).filter { !WitlyBridgeIdentity.isBridgeBot(userID: $0.id) && $0.witlyMatches(query) }
         }
         joined = shown(state.visibleJoinedMembers)
         invited = shown(state.visibleInvitedMembers)

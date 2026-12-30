@@ -56,22 +56,27 @@ struct RoomChangeRolesScreenViewState: BindableState {
     }
     
     var visibleOwners: [RoomMemberDetails] {
-        owners.filter { $0.matches(searchQuery: bindings.searchQuery) }
+        owners.filter(isVisible) // WITLY SEAM (groups)
     }
     
     /// The visible admins in the screen (after searching).
     var visibleAdministrators: [RoomMemberDetails] {
-        administrators.filter { $0.matches(searchQuery: bindings.searchQuery) }
+        administrators.filter(isVisible) // WITLY SEAM (groups)
     }
     
     /// The visible mods in the screen (after searching).
     var visibleModerators: [RoomMemberDetails] {
-        moderators.filter { $0.matches(searchQuery: bindings.searchQuery) }
+        moderators.filter(isVisible) // WITLY SEAM (groups)
     }
     
     /// The visible regular users in the screen (after searching).
     var visibleUsers: [RoomMemberDetails] {
-        users.filter { $0.matches(searchQuery: bindings.searchQuery) }
+        users.filter(isVisible) // WITLY SEAM (groups)
+    }
+    
+    /// WITLY SEAM (groups): with the switch on the search finds names and numbers, but no IDs.
+    private func isVisible(_ member: RoomMemberDetails) -> Bool {
+        WitlyRedesign.showsChatInfo ? member.witlyMatches(bindings.searchQuery) : member.matches(searchQuery: bindings.searchQuery)
     }
     
     /// All of the members who will gain/keep this screen's role after saving any changes.
