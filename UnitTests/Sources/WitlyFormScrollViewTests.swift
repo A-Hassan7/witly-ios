@@ -21,6 +21,26 @@ struct WitlyFormScrollViewTests {
         }
     }
     
+    /// As with Left and Right held down, or a finger on the space bar: many small steps, past the edge of what is shown.
+    @Test(arguments: [-15, 15])
+    func theFormFollowsACursorThatMovesInSmallSteps(step: Int) async throws {
+        let shown = try await Shown()
+        defer { shown.close() }
+        var position = step < 0 ? shown.length : 0
+        shown.field.selectedRange = .init(location: position, length: 0)
+        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        // The scrolling ends first.
+        try await Task.sleep(for: .seconds(1))
+        let offset = shown.form.contentOffset.y
+        for _ in 0..<80 {
+            position += step
+            shown.field.selectedRange = .init(location: position, length: 0)
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        #expect(step < 0 ? shown.form.contentOffset.y < offset : shown.form.contentOffset.y > offset)
+    }
+    
     @Test
     func theFormFollowsTheEndOfTheSelectionThatMoves() async throws {
         let shown = try await Shown()
