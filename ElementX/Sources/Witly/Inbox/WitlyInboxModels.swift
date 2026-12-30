@@ -114,31 +114,37 @@ enum WitlyInboxNews: Equatable {
     /// Not all chats are there yet. They come a little later than the list.
     case unknown
     
-    init(_ allChats: [RoomSummary]) {
+    /// - Parameter requestIDs: the requests, which aren't in the list.
+    init(_ allChats: [RoomSummary], requestIDs: Set<String> = []) {
         let withNews = allChats.witlyCustomerRooms.filter {
-            $0.joinRequestType == nil && !$0.isSpace && ($0.hasUnreadMessages || $0.hasUnreadNotifications || $0.hasUnreadMentions || $0.isMarkedUnread)
+            $0.joinRequestType == nil && !$0.isSpace && !requestIDs.contains($0.id)
+                && ($0.hasUnreadMessages || $0.hasUnreadNotifications || $0.hasUnreadMentions || $0.isMarkedUnread)
         }
         self = if allChats.isEmpty {
             .unknown
-        } else if withNews.isEmpty {
-            .none
         } else if withNews.contains(where: { $0.hasUnreadNotifications || $0.isMarkedUnread }) {
             .notifying
-        } else {
+        } else if withNews.contains(where: { $0.isMuted || $0.notificationMode == .mentionsAndKeywordsOnly }) {
             .onlyQuiet
+        } else {
+            // In a chat that notifies, what didn't is only a notice, such as one of the bridge.
+            .none
         }
     }
 }
 
 extension StaticRoomSummaryProviderProtocol {
     /// For the provider with all chats, `staticRoomSummaryProvider`.
-    /// - Parameter index: it is done once no more chats were added for a second. After a sign-in they come in several parts.
-    func witlyNews(index: some Publisher<WitlyPlatformIndexSnapshot, Never>) -> AnyPublisher<WitlyInboxNews, Never> {
+    /// - Parameters:
+    ///   - index: it is done once no more chats were added for a second. After a sign-in they come in several parts.
+    ///   - requestIDs: the requests, as `WitlyRequests` knows them.
+    func witlyNews(index: some Publisher<WitlyPlatformIndexSnapshot, Never>,
+                   requestIDs: some Publisher<Set<String>, Never> = Just([])) -> AnyPublisher<WitlyInboxNews, Never> {
         // It starts again with every new chat, which doesn't matter any more then.
         let hasAllChats = index.map { $0.status != .indexing }.scan(false) { $0 || $1 }.removeDuplicates()
         return roomListPublisher
-            .combineLatest(hasAllChats)
-            .map { chats, hasAllChats in hasAllChats ? WitlyInboxNews(chats) : .unknown }
+            .combineLatest(hasAllChats, requestIDs)
+            .map { chats, hasAllChats, requestIDs in hasAllChats ? WitlyInboxNews(chats, requestIDs: requestIDs) : .unknown }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()
@@ -159,11 +165,15 @@ enum WitlyInboxNoMatch: Equatable {
     static func reason(_ selection: WitlyInboxSelection,
                        isAnswered: Bool,
                        indexStatus: WitlyPlatformIndexSnapshot.Status,
-                       news: WitlyInboxNews) -> WitlyInboxNoMatch? {
+                       news: WitlyInboxNews,
+                       hasRequests: Bool = false) -> WitlyInboxNoMatch? {
         guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
         guard selection.filters.contains(.unreads) else { return .nothingHere }
         return switch news {
         case .unknown: nil
+        case .notifying where selection == .init(filters: [.unreads]): nil
+        // They wait for the user, so not all is done.
+        case _ where hasRequests: .nothingHere
         case _ where selection != .init(filters: [.unreads]): .allReadHere
         case .none: .allRead
         case .onlyQuiet: .onlyQuiet

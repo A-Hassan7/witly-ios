@@ -347,6 +347,46 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxShowAll: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_show_all") }
     /// We can't check your apps right now.
     internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unknown_message") }
+    /// Answer
+    internal static var screenWitlyRequestsAnswer: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer") }
+    /// A reply accepts the request on %1$@.
+    internal static func screenWitlyRequestsAnswerMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer_message", String(describing: p1))
+    }
+    /// Answer this request?
+    internal static var screenWitlyRequestsAnswerTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_answer_title") }
+    /// Decline and block in Witly
+    internal static var screenWitlyRequestsDeclineAndBlock: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_decline_and_block") }
+    /// New requests appear here.
+    internal static var screenWitlyRequestsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_empty_message") }
+    /// No requests
+    internal static var screenWitlyRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_empty_title") }
+    /// Replying accepts the request on %1$@.
+    internal static func screenWitlyRequestsFootnote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_footnote", String(describing: p1))
+    }
+    /// Invitation
+    internal static var screenWitlyRequestsInvitation: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invitation") }
+    /// %1$@ invited you
+    internal static func screenWitlyRequestsInvitedYou(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_invited_you", String(describing: p1))
+    }
+    /// Invitation from %1$@.
+    internal static func screenWitlyRequestsJoinMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_join_message", String(describing: p1))
+    }
+    /// Join %1$@?
+    internal static func screenWitlyRequestsJoinTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_join_title", String(describing: p1))
+    }
+    /// Review
+    internal static var screenWitlyRequestsReview: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_review") }
+    /// Requests
+    internal static var screenWitlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title") }
+    /// Requests · %1$d
+    internal static func screenWitlyRequestsTitleCount(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_requests_title_count", p1)
+    }
     /// This takes a few minutes. You can carry on while it finishes.
     internal static var screenWitlySyncingConnectedMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_syncing_connected_message") }
     /// This takes a few minutes

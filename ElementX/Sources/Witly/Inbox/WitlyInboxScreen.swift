@@ -27,21 +27,27 @@ enum WitlyInboxA11yIdentifiers {
     static let addApp = "witly-inbox-add_app"
     static let search = "witly-inbox-search"
     static let showAll = "witly-inbox-show_all"
+    static let requests = "witly-inbox-requests"
 }
 
 /// Chats: Witly's own list, on the chats, filters and actions of Element's `HomeScreenViewModel`.
 struct WitlyInboxScreen: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
     /// `witlyListUpdates` of the room list.
     let listUpdates: AnyPublisher<Void, Never>
     /// `witlyNews(index:)` of all chats.
     let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
+    @ObservedObject var requests: WitlyRequests
     var emptyInbox = WitlyEmptyInbox.inert()
     /// Before iOS 26 the bottom bar has no search, so it is here.
     var hasSearchField = !WitlyRedesign.hasSearchTab
     /// For pictures.
     var opensAppsMenu = false
+    var onShowRequests: () -> Void = { }
     var onConnectApp: () -> Void = { }
     
     @State private var platforms: Set<WitlyPlatformIdentity> = []
@@ -57,6 +63,11 @@ struct WitlyInboxScreen: View {
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
+    }
+    
+    /// Requests and invitations are on a page of their own.
+    private var rows: [HomeScreenRoom] {
+        rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching)
     }
     
     private var isSearching: Bool {
@@ -82,6 +93,7 @@ struct WitlyInboxScreen: View {
             .scrollDisabled(context.viewState.roomListMode == .skeletons)
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty)
             .animation(.none, value: rooms)
+            .animation(.none, value: requests.requestIDs)
             // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
             .overlay(alignment: .top) {
                 Color.clear.frame(height: 0).background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
@@ -96,7 +108,8 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
-            .alert(item: $context.alertInfo)
+            // The page Requests shows them while it is open: a screen below another can't.
+            .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .track(screen: .Home)
             .onAppear {
                 listAnswered()
@@ -130,6 +143,7 @@ struct WitlyInboxScreen: View {
         }
         .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
         .onChange(of: rooms, initial: true) { roomsChanged() }
+        .onChange(of: requests.requestIDs) { roomsChanged() }
         .onReceive(listUpdates) { listAnswered() }
         .task(id: request) {
             // The list doesn't answer when a change makes no difference to it.
@@ -146,16 +160,11 @@ struct WitlyInboxScreen: View {
     
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title)
-                .font(WitlyTokens.Fonts.pageTitle)
-                .foregroundStyle(WitlyTokens.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .frame(minHeight: WitlyTokens.tapSize)
-                .padding(.horizontal, WitlyTokens.Space.screenEdge + 2)
+            top
+                .padding(.leading, WitlyTokens.Space.screenEdge + 2)
+                .padding(.trailing, WitlyTokens.Space.screenEdge)
                 .padding(.top, 6)
                 .padding(.bottom, 10)
-                .accessibilityAddTraits(.isHeader)
             
             if context.viewState.roomListMode == .rooms {
                 if hasSearchField {
@@ -172,6 +181,39 @@ struct WitlyInboxScreen: View {
             indexStatus
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    private var top: some View {
+        // With large text the button goes below the title.
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 12))
+        return layout {
+            Text(title)
+                .font(WitlyTokens.Fonts.pageTitle)
+                .foregroundStyle(WitlyTokens.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            if context.viewState.roomListMode == .rooms, !isSearching {
+                requestsButton
+            }
+        }
+    }
+    
+    private var requestsButton: some View {
+        Button(action: onShowRequests) {
+            Text(requests.count > 0 ? UntranslatedL10n.screenWitlyRequestsTitleCount(requests.count) : UntranslatedL10n.screenWitlyRequestsTitle)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(accent.text)
+                .lineLimit(1)
+                .padding(.horizontal, 15)
+                .frame(minHeight: WitlyTokens.tapSize)
+                .background(accent.tint, in: .capsule)
+                .contentShape(.capsule)
+                .fixedSize()
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.requests)
     }
     
     /// Element's own, until the redesign has them.
@@ -209,16 +251,17 @@ struct WitlyInboxScreen: View {
             HomeScreenEmptyStateView(emptyInbox: emptyInbox, onConnectApp: onConnectApp)
                 .frame(maxWidth: .infinity, minHeight: max(0, height - headerHeight))
         case .rooms:
-            ForEach(rooms) { row($0) }
+            ForEach(rows) { row($0) }
             if !isSearching {
-                if !rooms.isEmpty {
+                if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {
                     footnote
                 } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
                     placeholders
                 } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
                                                                 isAnswered: answeredRequest == request,
                                                                 indexStatus: context.viewState.platformIndexStatus,
-                                                                news: news) {
+                                                                news: news,
+                                                                hasRequests: requests.count > 0) {
                     WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
                 }
             }
@@ -333,11 +376,14 @@ struct WitlyInboxScreen: View {
     /// Also while searching, as more chats can be found than are loaded at once. The room list slows it down.
     private func reportVisibleRows() {
         guard let scrollView = scroll.scrollView else { return }
-        let range = WitlyInboxVisibleRows.range(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
-                                                viewport: scrollView.bounds.height,
-                                                content: scrollView.contentSize.height,
-                                                header: headerHeight,
-                                                count: rooms.count)
+        let rows = rows
+        let visible = WitlyInboxVisibleRows.range(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
+                                                  viewport: scrollView.bounds.height,
+                                                  content: scrollView.contentSize.height,
+                                                  header: headerHeight,
+                                                  count: rows.count)
+        // Also when no row is left, further chats have to come.
+        let range = rows.isEmpty ? rooms.indices : rooms.witlyRange(of: visible, in: rows)
         if !range.isEmpty {
             context.send(viewAction: .updateVisibleItemRange(range))
         }

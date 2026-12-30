@@ -544,7 +544,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     }
     
     private func showDeclineInviteConfirmationAlert(roomID: String) async {
-        guard let room = state.rooms.first(where: { $0.id == roomID }) else {
+        guard let room = state.rooms.first(where: { $0.id == roomID })
+            ?? userSession.clientProxy.staticRoomSummaryProvider.witlyRoom(roomID) else { // WITLY SEAM (requests): a filter can keep it from the list
             displayError()
             return
         }

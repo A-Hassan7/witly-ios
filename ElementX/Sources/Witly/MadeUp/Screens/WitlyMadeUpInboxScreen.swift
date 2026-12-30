@@ -29,8 +29,13 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         true
     }
     
+    /// Requests and invitations.
+    var waiting: [RoomSummary] {
+        []
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpInboxView(chats: chats, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats))
+        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats))
     }
 }
 
@@ -111,6 +116,17 @@ final class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+/// Two requests and an invitation, which are not among the chats.
+final class WitlyMadeUpInboxRequestsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
+    }
+}
+
 /// Unread on right after the start, before all chats are there.
 final class WitlyMadeUpInboxUnreadLoadingScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
@@ -149,10 +165,12 @@ private struct WitlyMadeUpInboxView: View {
     private let index: WitlyPlatformIndex
     private let listUpdates: AnyPublisher<Void, Never>
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
+    private let requests: WitlyRequests
     private let opensAppsMenu: Bool
     
-    init(chats: [WitlyMadeUp.Chat], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false, hasAllChats: Bool = true) {
-        let summaries = chats.map(\.summary)
+    init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
+         hasAllChats: Bool = true) {
+        let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         
@@ -161,7 +179,8 @@ private struct WitlyMadeUpInboxView: View {
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
-        newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher)
+        requests = WitlyMadeUp.requests(in: summaries)
+        newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher, requestIDs: requests.$requestIDs)
         let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                             selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                             appSettings: .volatile(),
@@ -179,6 +198,7 @@ private struct WitlyMadeUpInboxView: View {
                              platformIndex: index.snapshotPublisher,
                              listUpdates: listUpdates,
                              newsUpdates: newsUpdates,
+                             requests: requests,
                              opensAppsMenu: opensAppsMenu)
         }
     }
