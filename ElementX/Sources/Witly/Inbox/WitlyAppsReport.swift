@@ -13,9 +13,12 @@ struct WitlyAppsReport: Equatable {
     var retryable: Set<WitlyPlatform> = []
     var connectable = Set(WitlyPlatform.allCases)
     
-    /// Worth asking again soon, as is an answer that never came.
+    /// Worth asking again soon, as is an answer that never came. An app is unknown for a moment also when its sign-in was
+    /// started and left.
     var isAboutToChange: Bool {
-        statuses.isEmpty || statuses.values.contains { [.connectedImportingHistory, .interrupted, .disconnected].contains($0) }
+        statuses.isEmpty || statuses.values.contains {
+            [.connectedImportingHistory, .interrupted, .disconnected, .unknown, .settingUp, .removing].contains($0)
+        }
     }
     
     /// The apps that are certainly connected, also those without a chat yet.
@@ -23,8 +26,12 @@ struct WitlyAppsReport: Equatable {
         Set(apps { $0.isConnected || $0 == .interrupted }.map(\.identity))
     }
     
-    var stoppedApps: WitlyStoppedApps? {
-        .init(apps { $0 == .disconnected })
+    /// - Parameter appsWithChats: once an account is gone completely, the server says the same as before a first sign-in. With
+    ///   chats of the app on the phone, it was signed in before.
+    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {
+        .init(WitlyPlatform.allCases.filter { app in
+            statuses[app] == .disconnected || (statuses[app] == .readyToLink && appsWithChats.contains(app.identity))
+        })
     }
     
     func status(of app: WitlyPlatformIdentity) -> WitlyPlatformStatus? {
@@ -97,7 +104,7 @@ enum WitlyEmptyInboxPage: Equatable {
             report.apps { $0 == status }.first
         }
         
-        self = if let stopped = report.stoppedApps {
+        self = if let stopped = report.stoppedApps() {
             .stopped(stopped)
         } else if let app = first(.needsAttention) {
             .setupUnfinished(app, canRetry: report.retryable.contains(app) && report.connectable.contains(app))

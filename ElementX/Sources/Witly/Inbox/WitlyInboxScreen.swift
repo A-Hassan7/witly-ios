@@ -68,6 +68,7 @@ struct WitlyInboxScreen: View {
     @State private var isAppsMenuShown = false
     @State private var isAddingApp = false
     @State private var isOffline = false
+    @State private var searchAnswer = WitlyChatSearchAnswer()
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -139,7 +140,11 @@ struct WitlyInboxScreen: View {
             updatePlatforms(platformIndex.value)
             updateNewestPlatforms()
         }
-        .onReceive(listUpdates) { listAnswered() }
+        .onChange(of: context.witlySearch, initial: true) { searchAnswer.ask(for: context.witlySearch) }
+        .onReceive(listUpdates) {
+            listAnswered()
+            searchAnswer.listUpdated()
+        }
         .task(id: request) {
             // The list doesn't answer when a change makes no difference to it.
             try? await Task.sleep(for: .seconds(2))
@@ -222,7 +227,7 @@ struct WitlyInboxScreen: View {
     
     @ViewBuilder
     private var stoppedNotice: some View {
-        if let stopped = emptyInbox.report?.stoppedApps {
+        if let stopped = emptyInbox.report?.stoppedApps(appsWithChats: platforms) {
             WitlyStoppedAppsNotice(stopped: stopped, onAction: act)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, 8)
@@ -268,7 +273,10 @@ struct WitlyInboxScreen: View {
         case .rooms:
             ForEach(rows) { WitlyInboxListRow(room: $0, context: context) }
             if isSearching {
-                if rows.isEmpty, answeredRequest == request {
+                if rows.isEmpty, news == .unknown {
+                    // Not all chats are there yet, so it can't be said that none has this name.
+                    WitlyInboxPlaceholders()
+                } else if searchAnswer.isNothing(rows, for: context.witlySearch) {
                     WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
                 }
             } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty) {

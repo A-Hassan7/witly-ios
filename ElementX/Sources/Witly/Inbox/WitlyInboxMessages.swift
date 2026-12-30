@@ -25,11 +25,10 @@ struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
             Text(message)
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.muted)
-            VStack(spacing: 4) {
+            // Large words need all the room there is, and more than one line.
+            WitlyInboxMessageButtons(isWide: dynamicTypeSize.isAccessibilitySize) {
                 buttons
             }
-            // As wide as their words. Large ones need all the room there is, and more than one line.
-            .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
             .padding(.top, 12)
         }
         .multilineTextAlignment(.center)
@@ -39,6 +38,37 @@ struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
         .padding(.horizontal, 30)
         .padding(.top, 20)
         .padding(.bottom, 14)
+    }
+}
+
+/// Buttons below each other, all as wide as the words of the widest, but not too small.
+private struct WitlyInboxMessageButtons: Layout {
+    let isWide: Bool
+    
+    private let spacing: CGFloat = 4
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard !subviews.isEmpty else { return .zero }
+        let width = width(proposal, subviews)
+        return .init(width: width, height: heights(subviews, width: width).reduce(0, +) + spacing * CGFloat(subviews.count - 1))
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for (subview, height) in zip(subviews, heights(subviews, width: bounds.width)) {
+            subview.place(at: .init(x: bounds.midX, y: y), anchor: .top, proposal: .init(width: bounds.width, height: height))
+            y += height + spacing
+        }
+    }
+    
+    private func width(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGFloat {
+        let words = max(155, subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0)
+        guard let available = proposal.width, available.isFinite else { return words }
+        return isWide ? available : min(words, available)
+    }
+    
+    private func heights(_ subviews: Subviews, width: CGFloat) -> [CGFloat] {
+        subviews.map { $0.sizeThatFits(.init(width: width, height: nil)).height }
     }
 }
 
@@ -142,15 +172,13 @@ struct WitlyStoppedAppsNotice: View {
     let onAction: (WitlyAppsAction) -> Void
     
     var body: some View {
-        // With large text the word goes below the lines.
+        // With large text everything goes below each other, so that no word is split.
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
         return Button { onAction(stopped.action) } label: {
             layout {
-                HStack(spacing: 10) {
-                    logos
-                    lines
-                }
+                logos
+                lines
                 reconnect
             }
             .padding(.vertical, 12)

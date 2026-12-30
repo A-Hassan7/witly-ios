@@ -433,6 +433,8 @@ private struct WitlyMadeUpInboxView: View {
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
                              opensAppsMenu: opensAppsMenu)
         }
+        // Only with `WITLY_BAR=1`.
+        .witlyBar(visibility: .visible)
     }
 }
 
