@@ -352,6 +352,18 @@ struct WitlyInboxScreenTests {
         #expect(answer.isNothing([], for: "karoke"))
     }
     
+    /// Chats that are still coming in may keep the list from ever being quiet.
+    @Test(.timeLimit(.minutes(1)))
+    func aSearchEndsAlsoIfTheListNeverRests() async throws {
+        let answer = WitlyChatSearchAnswer(pause: .seconds(600), patience: .milliseconds(100))
+        answer.ask(for: "karoke")
+        while answer.name == nil {
+            answer.listUpdated()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(answer.isNothing([], for: "karoke"))
+    }
+    
     private func waitForAnswer(_ answer: WitlyChatSearchAnswer) async {
         while answer.name == nil {
             await Task.yield()
