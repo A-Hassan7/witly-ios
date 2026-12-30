@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension View {
-    /// For a scroll view above something that stays, such as "Cancel": it fades at its end while there is more below.
+    /// For a scroll view above something that stays, such as "Cancel", or in a sheet that can be lower than what is in it: it fades at its end while there is more below.
     func witlyFadesWhereCut(height: CGFloat) -> some View {
         modifier(WitlyFadeWhereCut(height: height))
     }
