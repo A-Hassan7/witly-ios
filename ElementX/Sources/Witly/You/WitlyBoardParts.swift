@@ -14,18 +14,32 @@ enum WitlyBoardIcon {
     case app(WitlyPlatformIdentity)
 }
 
+/// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place.
+private struct WitlyBoardIconWidth: DynamicProperty {
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 24
+    
+    var value: CGFloat {
+        max(26, scaled)
+    }
+}
+
 struct WitlyBoardIconView: View {
     @Environment(\.witlyAccent) private var accent
     @ScaledMetric(relativeTo: .body) private var systemSize: CGFloat = 20
+    private var width = WitlyBoardIconWidth()
     
     let icon: WitlyBoardIcon
+    
+    init(icon: WitlyBoardIcon) {
+        self.icon = icon
+    }
     
     var body: some View {
         Group {
             switch icon {
             case .compound(let icon): CompoundIcon(icon)
             case .system(let symbol): Image(systemSymbol: symbol).font(.system(size: systemSize))
-            case .app(let platform): WitlyAppLogo(platform: platform, size: 27)
+            case .app(let platform): WitlyAppLogo(platform: platform, size: width.value + 1)
             }
         }
         .foregroundStyle(accent.text)
@@ -35,8 +49,15 @@ struct WitlyBoardIconView: View {
 
 /// Rows on one card, with lines between them that begin where the text does.
 struct WitlyBoardGroup<Content: View>: View {
-    var title: String?
-    @ViewBuilder let content: Content
+    private var iconWidth = WitlyBoardIconWidth()
+    
+    private let title: String?
+    private let content: Content
+    
+    init(title: String? = nil, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -50,7 +71,7 @@ struct WitlyBoardGroup<Content: View>: View {
                             if row.id != rows.first?.id {
                                 WitlyTokens.edge
                                     .frame(height: 1)
-                                    .padding(.leading, WitlyBoardRow.textStart)
+                                    .padding(.leading, WitlyTokens.Space.insideRowHorizontal + iconWidth.value + WitlyBoardRow.iconSpacing)
                                     .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
                             }
                         }
@@ -78,11 +99,10 @@ struct WitlyBoardHeading: View {
 
 /// An icon, a title, and what is set at the end. With the largest text sizes that goes under the title.
 struct WitlyBoardRow: View {
-    static let textStart: CGFloat = WitlyTokens.Space.insideRowHorizontal + iconWidth + iconSpacing
-    private static let iconWidth: CGFloat = 26
-    private static let iconSpacing: CGFloat = 10
+    static let iconSpacing: CGFloat = 10
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var iconWidth = WitlyBoardIconWidth()
     
     let icon: WitlyBoardIcon
     let title: String
@@ -90,6 +110,14 @@ struct WitlyBoardRow: View {
     var value: String?
     /// Nil for a row that only tells something.
     var action: (() -> Void)?
+    
+    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, action: (() -> Void)? = nil) {
+        self.icon = icon
+        self.title = title
+        self.note = note
+        self.value = value
+        self.action = action
+    }
     
     var body: some View {
         if let action {
@@ -103,7 +131,7 @@ struct WitlyBoardRow: View {
     private var content: some View {
         HStack(spacing: Self.iconSpacing) {
             WitlyBoardIconView(icon: icon)
-                .frame(minWidth: Self.iconWidth)
+                .frame(width: iconWidth.value)
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                 : AnyLayout(HStackLayout(spacing: 8))

@@ -146,8 +146,11 @@ final class WitlyBoardModel {
         return Self.joined(lockName, code)
     }
     
+    /// Between the two things a tile says.
+    static let separator = " · "
+    
     static func joined(_ parts: String?...) -> String {
-        parts.compactMap(\.self).joined(separator: " · ")
+        parts.compactMap(\.self).joined(separator: separator)
     }
     
     // MARK: - The rows

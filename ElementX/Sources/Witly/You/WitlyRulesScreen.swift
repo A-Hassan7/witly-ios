@@ -90,6 +90,7 @@ private struct WitlyRulesForm: View {
                 Text(UntranslatedL10n.screenWitlySettingsRulesSubtitle)
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
+                    .multilineTextAlignment(.center)
                 field
                 VStack(alignment: .leading, spacing: 4) {
                     Text(UntranslatedL10n.screenWitlySettingsRulesFooter)
@@ -141,19 +142,27 @@ private struct WitlyRulesForm: View {
     }
     
     private var field: some View {
-        TextField(UntranslatedL10n.screenWitlySettingsRulesPlaceholder, text: $editor.text,
-                  prompt: Text(UntranslatedL10n.screenWitlySettingsRulesPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical)
-            .font(WitlyTokens.Fonts.body)
-            .foregroundStyle(WitlyTokens.ink)
-            .focused($isFocused)
-            .disabled(editor.isSaving)
-            .padding(.vertical, 12)
-            .padding(.horizontal, 14)
-            .frame(maxWidth: .infinity, minHeight: 156, alignment: .topLeading)
-            .background(WitlyTokens.field, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.textBox))
-            .contentShape(.rect)
-            .onTapGesture { isFocused = true }
-            .accessibilityIdentifier(WitlyBoardA11yIdentifiers.rulesText)
+        ZStack(alignment: .topLeading) {
+            // A text field's own hint stays on one line and is cut there.
+            if editor.text.isEmpty {
+                Text(UntranslatedL10n.screenWitlySettingsRulesPlaceholder)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+            TextField(UntranslatedL10n.screenWitlySettingsRulesPlaceholder, text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical)
+                .foregroundStyle(WitlyTokens.ink)
+                .focused($isFocused)
+                .disabled(editor.isSaving)
+                .accessibilityIdentifier(WitlyBoardA11yIdentifiers.rulesText)
+        }
+        .font(WitlyTokens.Fonts.body)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: 156, alignment: .topLeading)
+        .background(WitlyTokens.field, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.textBox))
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
     }
     
     @ViewBuilder

@@ -63,7 +63,7 @@ struct WitlyBoardScreen: View {
             HStack(spacing: 12) {
                 title.lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
-                findButton
+                findButton()
                 profileButton
             }
             VStack(alignment: .leading, spacing: 6) {
@@ -72,7 +72,7 @@ struct WitlyBoardScreen: View {
                     Spacer(minLength: 0)
                     profileButton
                 }
-                findButton
+                findButton(isWide: true)
             }
         }
     }
@@ -84,17 +84,20 @@ struct WitlyBoardScreen: View {
             .accessibilityAddTraits(.isHeader)
     }
     
-    private var findButton: some View {
+    /// On a line of its own it is as wide as the page, and its text can go on in a second line.
+    private func findButton(isWide: Bool = false) -> some View {
         Button(action: onFind) {
             HStack(spacing: 8) {
                 CompoundIcon(\.search, size: .small, relativeTo: WitlyTokens.Fonts.preview)
                     .accessibilityHidden(true)
                 Text(UntranslatedL10n.screenWitlySettingsFind)
                     .font(WitlyTokens.Fonts.preview)
-                    .lineLimit(1)
+                    .lineLimit(isWide ? nil : 1)
+                    .multilineTextAlignment(.leading)
             }
             .foregroundStyle(WitlyTokens.muted)
             .padding(.horizontal, 14)
+            .frame(maxWidth: isWide ? .infinity : nil, alignment: .leading)
             .frame(minHeight: WitlyTokens.tapSize)
             .background(WitlyTokens.field, in: .capsule)
             .contentShape(.capsule)
@@ -123,6 +126,10 @@ struct WitlyBoardScreen: View {
         let isPair = needs.count == 2
         // Here an app is named before the code, as "Slack and your recovery code".
         let named = isPair ? needs.filter { $0.setting != .recovery } + needs.filter { $0.setting == .recovery } : [needs[0]]
+        // With the largest text sizes the words go under the icons.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 11))
         return Button {
             if isPair {
                 areNeedsPresented = true
@@ -131,23 +138,25 @@ struct WitlyBoardScreen: View {
             }
         } label: {
             HStack(spacing: 11) {
-                HStack(spacing: 7) {
-                    ForEach(named) { need in
-                        WitlyBoardIconView(icon: need.setting.icon)
+                layout {
+                    HStack(spacing: 7) {
+                        ForEach(named) { need in
+                            WitlyBoardIconView(icon: need.setting.icon)
+                        }
                     }
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(isPair ? UntranslatedL10n.screenWitlySettingsNeedsTwo : needs[0].title)
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .foregroundStyle(accent.text)
-                    if isPair {
-                        Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(named[0].shortName, named[1].shortName))
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.ink)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(isPair ? UntranslatedL10n.screenWitlySettingsNeedsTwo : needs[0].title)
+                            .font(WitlyTokens.Fonts.bodyStrong)
+                            .foregroundStyle(accent.text)
+                        if isPair {
+                            Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(named[0].shortName, named[1].shortName))
+                                .font(WitlyTokens.Fonts.note)
+                                .foregroundStyle(WitlyTokens.ink)
+                        }
                     }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
                 WitlyBoardChevron(color: accent.text)
             }
             .padding(.vertical, 8)
@@ -250,19 +259,23 @@ struct WitlyBoardScreen: View {
                 HStack(spacing: 4, content: art)
                     .frame(minHeight: 30)
                     .accessibilityHidden(true)
-                Spacer(minLength: 0)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(setting.title)
                         .font(WitlyTokens.Fonts.bodyStrong)
                         .foregroundStyle(WitlyTokens.ink)
-                    Text(text)
-                        .font(WitlyTokens.Fonts.preview)
-                        .foregroundStyle(WitlyTokens.muted)
+                    // Where both parts don't fit in one line, each has its own, so that none ends with the dot.
+                    ViewThatFits(in: .horizontal) {
+                        Text(text)
+                            .lineLimit(1)
+                        Text(text.replacing(WitlyBoardModel.separator, with: "\n"))
+                    }
+                    .font(WitlyTokens.Fonts.preview)
+                    .foregroundStyle(WitlyTokens.muted)
                 }
                 .multilineTextAlignment(.leading)
             }
             .padding(WitlyTokens.Space.insideTile)
-            .frame(maxWidth: .infinity, minHeight: 106, maxHeight: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 106, maxHeight: .infinity, alignment: .topLeading)
             .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.tile))
             .contentShape(.rect)
         }
