@@ -797,6 +797,77 @@ struct WitlyBarTests {
         try await waitUntil { search.isShown }
     }
     
+    /// Such as on an iPad, where the bar stays on every page.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func theTabBehindAFoundChatStaysAsItWasLeft() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        app.flow.clearRoute(animated: true)
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.you.stackCoordinators.count == 1)
+        
+        app.tabs.selectedTab = .witlyAsk
+        let visit = app.ask.visit.id
+        app.tabs.selectedTab = .search
+        try await app.openFoundChat("1")
+        app.flow.clearRoute(animated: true)
+        #expect(app.tabs.selectedTab == .witlyAsk)
+        #expect(app.ask.visit.id == visit)
+    }
+    
+    /// First the sheet goes, then the root flow asks again, and the chat goes once the picker opens.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func aSheetOverAFoundChatMakesRoomForTheChatPicker() async throws {
+        let app = App()
+        let window = try app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        try await waitUntil { search.isShown }
+        try await app.openFoundChat("1")
+        app.assistant.actions.send(.showConversation(.room(id: "1")))
+        #expect(app.tabs.sheetCoordinator is WitlyAssistantSheetCoordinator)
+        
+        #expect(app.flow.witlyMakeRoom(animated: true))
+        #expect(app.tabs.sheetCoordinator == nil)
+        #expect(app.flow.isDisplayingRoomScreen(withRoomID: "1"))
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(!app.flow.witlyMakeRoom(animated: true))
+        
+        app.flow.clearRoute(animated: true)
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.you.stackCoordinators.count == 1)
+        // The page behind the chat could still appear for a moment.
+        try await Task.sleep(for: .seconds(1))
+        #expect(!search.isShown)
+        #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
+    /// Nothing tells the search yet that it is covered.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func clearingTheRouteEndsTheSearchWhileItsChatLoads() throws {
+        let app = App()
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        search.appeared()
+        search.typed = "Room"
+        try app.searchCoordinator().onOpen("1")
+        
+        app.flow.clearRoute(animated: true)
+        
+        #expect(app.tabs.selectedTab == .chats)
+        #expect(!search.isShown)
+        #expect(search.typed.isEmpty)
+    }
+    
     /// A chat only goes onto the stack once it has loaded.
     @available(iOS 26, *) // There is no such tab before.
     @Test
