@@ -26,7 +26,7 @@ final class WitlyChatSearch {
     var typed: String {
         get { query }
         set {
-            if !(newValue.isEmpty && isBehindChat) {
+            if !(newValue.isEmpty && isBehindChat && !isFieldTouched) {
                 query = newValue
             }
         }
@@ -39,6 +39,9 @@ final class WitlyChatSearch {
     
     /// Until the page is left. A chat that was opened from here only covers it.
     @ObservationIgnored private(set) var isShown = false
+    
+    /// Whether the last touch on the screen was on the field. Then what the field does is the user's, and not the system's.
+    @ObservationIgnored var isFieldTouched = false
     
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hasGivenUpCursor = false
@@ -101,9 +104,10 @@ final class WitlyChatSearch {
         hasGivenUpCursor = false
     }
     
-    /// Asked when the field gets the cursor. After a chat the system puts it back by itself, but only once: the next time it was the user.
+    /// Asked when the field gets the cursor. After a chat the system puts it back by itself, but never after a touch on the field, and
+    /// only once: without a touch, such as with VoiceOver, the next time it was the user.
     func shouldGiveUpCursor() -> Bool {
-        guard isBehindChat else { return false }
+        guard isBehindChat, !isFieldTouched else { return false }
         guard !isChatOpen() else { return true }
         guard !hasGivenUpCursor else { return false }
         hasGivenUpCursor = true
@@ -214,6 +218,7 @@ struct WitlyChatSearchScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .background(WitlyTokens.paper)
         .background { WitlySearchFieldObserver(onClose: onCancel) }
+        .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }
         .searchable(text: $search.typed, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
         .searchFocused($isFocused)
         .autocorrectionDisabled()
@@ -223,7 +228,9 @@ struct WitlyChatSearchScreen: View {
         .onAppear {
             // Back from a chat, the words and the chats are still there, without the keyboard.
             guard !search.isShown else {
-                isFocused = false
+                if !search.isFieldTouched {
+                    isFocused = false
+                }
                 return
             }
             search.appeared()
@@ -239,6 +246,7 @@ struct WitlyChatSearchScreen: View {
     }
     
     private func open(_ chat: HomeScreenRoom) {
+        search.isFieldTouched = false
         onOpen(chat.id)
         // After that, as the search would end without a chat to open.
         isFocused = false

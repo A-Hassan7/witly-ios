@@ -574,6 +574,72 @@ struct WitlyBarTests {
         #expect(!search.shouldGiveUpCursor())
     }
     
+    /// However soon after Back it comes, also while the chat is still sliding out.
+    @Test
+    func aTouchOnTheFieldAfterAChatIsNeverTakenForTheSystem() {
+        var isChatOpen = false
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        search.appeared()
+        search.typed = "Room"
+        
+        // The first cursor after Back is the user's.
+        search.chatClosed()
+        search.isFieldTouched = true
+        #expect(!search.shouldGiveUpCursor())
+        search.typed = "" // With the button in the field.
+        #expect(search.query.isEmpty)
+        
+        // The first is the system's, and the user's comes right after it.
+        search.typed = "Room"
+        search.isFieldTouched = false
+        search.chatClosed()
+        #expect(search.shouldGiveUpCursor())
+        search.isFieldTouched = true
+        #expect(!search.shouldGiveUpCursor())
+        
+        // The app doesn't know yet that the chat is closed.
+        isChatOpen = true
+        #expect(!search.shouldGiveUpCursor())
+        isChatOpen = false
+        search.chatClosed()
+        #expect(!search.shouldGiveUpCursor())
+        
+        // A touch anywhere else says nothing about the cursor.
+        search.isFieldTouched = false
+        #expect(search.shouldGiveUpCursor())
+        search.typed = ""
+        #expect(search.query == "Room")
+    }
+    
+    @Test
+    func aTouchOnTheSearchFieldIsFoundByItsPlace() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 400, height: 800)
+        let bar = UIView(frame: .init(x: 0, y: 50, width: 400, height: 60))
+        let field = UISearchTextField(frame: .init(x: 20, y: 10, width: 300, height: 40))
+        bar.addSubview(field)
+        // Covers the bar, as a chat that slides out does. A message field isn't the one for searching.
+        let chat = UIView(frame: window.bounds)
+        chat.addSubview(UITextField(frame: .init(x: 0, y: 700, width: 400, height: 40)))
+        window.addSubview(bar)
+        window.addSubview(chat)
+        
+        #expect(window.witlyHasSearchField(at: .init(x: 30, y: 70)))
+        #expect(!window.witlyHasSearchField(at: .init(x: 350, y: 70)))
+        #expect(!window.witlyHasSearchField(at: .init(x: 30, y: 200)))
+        #expect(!window.witlyHasSearchField(at: .init(x: 30, y: 710)))
+        bar.isHidden = true
+        #expect(!window.witlyHasSearchField(at: .init(x: 30, y: 70)))
+        
+        // It listens only while the page is there.
+        let view = WitlySearchFieldTouches.WindowView()
+        window.addSubview(view)
+        #expect(window.gestureRecognizers?.contains(view.recognizer) == true)
+        view.removeFromSuperview()
+        #expect(window.gestureRecognizers?.contains(view.recognizer) != true)
+    }
+    
     @available(iOS 26, *) // There is no such tab before.
     @Test
     func backFromAFoundChatLeadsToTheSearch() async throws {

@@ -3771,6 +3771,7 @@
                     { "path": "WitlyInboxModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlySearchFieldTouches.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
