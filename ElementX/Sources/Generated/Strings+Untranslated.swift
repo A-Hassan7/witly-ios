@@ -392,6 +392,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Mood
     internal static var screenWitlyIdeasMoods: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_moods") }
+    /// New idea · Uses AI credits
+    internal static var screenWitlyIdeasNew: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_new") }
     /// Got nothing. This one’s all you.
     internal static var screenWitlyIdeasNothing: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_nothing") }
     /// Witly has 1 idea

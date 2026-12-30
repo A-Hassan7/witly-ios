@@ -59,8 +59,22 @@ final class WitlyIdeaCard {
     var fieldHeight: CGFloat = 0
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight.
     var maxHeight: CGFloat? {
-        roomHeight.map { max(48, ($0 - fieldHeight) * 0.6) }
+        roomHeight.map { max(Self.leastHeight, ($0 - fieldHeight) * 0.6) }
     }
+    
+    /// The same with the row of moods under it, so that the two take no more room than a card by itself.
+    var maxHeightAboveMoods: CGFloat? {
+        roomHeight.map { max(Self.leastHeight, ($0 - fieldHeight) * 0.6 - Self.moodsHeight) }
+    }
+    
+    /// Not on an iPhone on its side with the keyboard open, for example. The swipe and the menu of the mascot are there all the same.
+    var hasRoomForMoods: Bool {
+        roomHeight.map { ($0 - fieldHeight) * 0.6 >= Self.leastHeight + Self.moodsHeight } ?? true
+    }
+    
+    /// Of a card with one line.
+    private static let leastHeight: CGFloat = 48
+    private static let moodsHeight = WitlyMoodRow.height + WitlyMoodRow.spaceBelow
     
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
     var canTakeIdea: Bool {
@@ -81,6 +95,12 @@ final class WitlyIdeaCard {
     /// The user has sent something after using an idea of this round, so the card has no more to offer. The panel still has them.
     private(set) var isDone = false
     
+    /// "New idea · Uses AI credits", for a moment after a tap that costs some.
+    private(set) var saysUsesCredits = false
+    
+    /// The card comes up, by itself or after a tap.
+    @ObservationIgnored var onOpen: (() -> Void)?
+    
     /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
     @ObservationIgnored var isChatAtBottom = true
     
@@ -99,16 +119,21 @@ final class WitlyIdeaCard {
     @ObservationIgnored private var isInserting = false
     @ObservationIgnored private let composer: ComposerToolbarViewModelType.Context
     @ObservationIgnored private let undoStay: Duration
+    @ObservationIgnored private let creditsStay: Duration
+    @ObservationIgnored private var creditsTask: Task<Void, Never>?
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     /// - Parameters:
     ///   - composer: Of the chat.
     ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
-    init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
+    ///   - creditsStay: How long it says that a new idea uses credits.
+    init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
+         creditsStay: Duration = WitlyTokens.Stay.shortMessage) {
         self.composer = composer
         self.hasField = hasField
         self.undoStay = undoStay
+        self.creditsStay = creditsStay
         
         composer.$viewState
             .sink { [weak self] state in
@@ -199,6 +224,23 @@ final class WitlyIdeaCard {
         }
     }
     
+    /// The user tapped something that costs credits.
+    func creditsAreUsed() {
+        creditsTask?.cancel()
+        saysUsesCredits = true
+        creditsTask = Task { [weak self, creditsStay] in
+            try? await Task.sleep(for: creditsStay)
+            guard !Task.isCancelled else { return }
+            self?.saysUsesCredits = false
+        }
+    }
+    
+    /// The server refused, and took none.
+    func creditsAreNotUsed() {
+        creditsTask?.cancel()
+        saysUsesCredits = false
+    }
+    
     /// The user looks at another idea.
     func clearNote() {
         if note != nil {
@@ -230,6 +272,7 @@ final class WitlyIdeaCard {
         note = nil
         forgetWaiting()
         movesForIdea = field.isEmpty
+        onOpen?()
         withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.25)) { isOpen = true }
     }
     

@@ -20,6 +20,8 @@ nonisolated struct WitlySuggestionsService: Sendable {
     struct Round: Sendable {
         /// Names the round when asking for ideas beside it.
         let requestID: String
+        /// For `events(streamKey:)`. Whoever has it can read the replies, so it is never logged.
+        let streamKey: String
         let events: AsyncThrowingStream<WitlyAIStreamEvent, Error>
     }
     
@@ -66,6 +68,11 @@ nonisolated struct WitlySuggestionsService: Sendable {
         let response = try await apiClient.postSuggestions(feature: Self.feature, variables: variables, roomId: roomID,
                                                            styleControls: styleControls.isEmpty ? nil : styleControls,
                                                            oneMore: oneMore)
-        return .init(requestID: response.requestId, events: streamClient.stream(streamKey: response.streamKey))
+        return .init(requestID: response.requestId, streamKey: response.streamKey, events: events(streamKey: response.streamKey))
+    }
+    
+    /// The replies of a round once more, from the first. The server keeps them for 5 minutes, and only making them costs credits.
+    func events(streamKey: String) -> AsyncThrowingStream<WitlyAIStreamEvent, Error> {
+        streamClient.stream(streamKey: streamKey)
     }
 }

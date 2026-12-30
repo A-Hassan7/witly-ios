@@ -58,6 +58,8 @@
 "screen_witly_ideas_get" = "Get an idea";
 "screen_witly_ideas_refresh" = "Refresh this idea";
 "screen_witly_ideas_uses_credits" = "Uses AI credits";
+/* For a moment after a tap that asks for one more idea. */
+"screen_witly_ideas_new" = "New idea · Uses AI credits";
 "screen_witly_ideas_hint_note" = "Only Witly sees your hint. Asking for a new idea uses AI credits.";
 "screen_witly_ideas_moods" = "Mood";
 /* For VoiceOver: the chosen mood. Localazy: change %x$@ -> %x$s */

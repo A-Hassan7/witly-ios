@@ -54,6 +54,7 @@ extension WitlyRoomSuggestionsViewModel {
     /// Holding the mascot in the message field, or tapping it without an idea.
     func openMascotMenu() {
         mascotMenuChoice = nil
+        mascotMenuIdea = idea
         isMascotMenuPresented = true
     }
     
@@ -69,7 +70,13 @@ extension WitlyRoomSuggestionsViewModel {
         let choice = mascotMenuChoice
         mascotMenuChoice = nil
         switch choice {
-        case .row(.idea): refreshIdea()
+        case .row(.idea):
+            // Another idea that came meanwhile is the one to show, and costs nothing more.
+            if let mascotMenuIdea, mascotMenuIdea == idea {
+                refreshIdea()
+            } else {
+                getIdea()
+            }
         case .row(.chat): onMenuItem?(.witly)
         case .row(.ask): onMenuItem?(.ask)
         case .hint(let hint): generate(customIntent: hint)

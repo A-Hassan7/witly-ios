@@ -426,6 +426,20 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.maxHeight == 48)
     }
     
+    @Test("With the moods under it a card takes no more room than by itself, and where both don't fit there are no moods")
+    func maxHeightAboveMoods() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeightAboveMoods == nil)
+        #expect(card.hasRoomForMoods)
+        card.roomHeight = 700
+        card.fieldHeight = 60
+        #expect(card.maxHeightAboveMoods == 326)
+        #expect(card.hasRoomForMoods)
+        card.roomHeight = 200
+        #expect(!card.hasRoomForMoods)
+        #expect(card.maxHeight == 84)
+    }
+    
     @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])
     func height(needed: CGFloat, shown: CGFloat) {
         let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)

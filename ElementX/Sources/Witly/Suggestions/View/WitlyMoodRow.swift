@@ -129,7 +129,7 @@ struct WitlyMoodRowLayout: Layout {
     
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let row = subviews.first else { return .zero }
-        let size = row.sizeThatFits(proposal(for: row, in: proposal.width))
+        let size = row.sizeThatFits(self.proposal(for: row, in: proposal.width))
         return .init(width: proposal.width ?? size.width, height: size.height)
     }
     

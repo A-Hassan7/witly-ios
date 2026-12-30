@@ -21,18 +21,27 @@ struct WitlyIdeaCardArea: View {
             Color.clear
                 .frame(height: 0)
                 .overlay(alignment: .bottom) {
-                    if hasNotice {
-                        WitlyDraftReplacedNotice(onUndo: card.undo)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .padding(.bottom, 8)
-                            .transition(.opacity)
+                    VStack(spacing: 0) {
+                        if card.saysUsesCredits {
+                            WitlyUsesCreditsNotice()
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.bottom, 8)
+                                .transition(.opacity)
+                        }
+                        if hasNotice {
+                            WitlyDraftReplacedNotice(onUndo: card.undo)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .padding(.bottom, 8)
+                                .transition(.opacity)
+                        }
                     }
                 }
             
             if viewModel.isIdeaShowing, let idea = viewModel.idea {
                 let round = viewModel.state
                 let cards = round.cards
-                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight,
+                let hasMoods = round.moods.count > 1 && card.hasRoomForMoods
+                WitlyIdeaCardView(text: idea.text, maxHeight: hasMoods ? card.maxHeightAboveMoods : card.maxHeight,
                                   place: .init(id: idea.id, number: (cards.firstIndex(of: idea) ?? 0) + 1, count: cards.count,
                                                isAfterLast: round.deck.movesForward)) {
                     touches += 1
@@ -47,9 +56,9 @@ struct WitlyIdeaCardArea: View {
                 .padding(.top, 8)
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .padding(.bottom, 13)
-                .transition(transition(hasMoods: round.moods.count > 1))
+                .transition(transition(hasMoods: hasMoods))
                 
-                if round.moods.count > 1 {
+                if hasMoods {
                     WitlyMoodRow(moods: round.moods, chosen: idea.mood?.id, endedMoods: round.deck.endedMoods,
                                  moodInProgress: viewModel.moodInProgress, onTap: viewModel.moodTapped)
                         .padding(.horizontal, WitlyTokens.Space.chatEdge)
@@ -65,6 +74,7 @@ struct WitlyIdeaCardArea: View {
         }
         .frame(maxWidth: .infinity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: card.saysUsesCredits)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
     }
     
@@ -149,6 +159,24 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
+/// After every tap that costs credits.
+struct WitlyUsesCreditsNotice: View {
+    var body: some View {
+        Text(UntranslatedL10n.screenWitlyIdeasNew)
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(WitlyTokens.paper)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            // It stands over the chat, which can still be scrolled there.
+            .allowsHitTesting(false)
+            .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyIdeasNew).post() }
+    }
+}
+
 // MARK: - Previews
 
 struct WitlyIdeaCardArea_Previews: PreviewProvider, TestablePreview {
@@ -163,6 +191,10 @@ struct WitlyIdeaCardArea_Previews: PreviewProvider, TestablePreview {
             .padding()
             .previewLayout(.sizeThatFits)
             .previewDisplayName("One of several")
+        WitlyUsesCreditsNotice()
+            .padding()
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("Uses credits")
         note(.nothing)
             .previewDisplayName("Nothing")
         note(.moodGone)
