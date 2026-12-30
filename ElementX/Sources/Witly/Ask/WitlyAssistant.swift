@@ -14,12 +14,14 @@ enum WitlyAssistantAction {
     /// Shows everything made, opened at one of them.
     case showCreation(WitlyCreation.ID)
     case openMessage(roomID: String, eventID: String)
+    /// Opens a chat for its reply ideas. Send it with `WitlyAssistant.showIdeas(in:)`.
+    case showIdeas(roomID: String)
     /// Opens the media preview of a chat, or asks which chat first. Nothing is sent until the user presses send there.
     case send(file: URL, roomID: String?)
     case showCredits
     /// Shows a screen of What Witly knows, covered until the lock is open.
     case showKnows(WitlyKnowsDestination)
-    case showConnectedApps
+    case showConnectedApps(opening: WitlyConnectedAppsStep? = nil)
 }
 
 /// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.
@@ -49,6 +51,8 @@ final class WitlyAssistant {
     @ObservationIgnored var shownScopes: Set<WitlyAskScope> = []
     /// A chat shows one of Witly's sheets, which has to go before another can be shown.
     @ObservationIgnored var isPanelPresented = false
+    /// The open chats that show themselves when something for them is ready.
+    @ObservationIgnored var chatsWithDelivery: Set<String> = []
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
@@ -66,6 +70,8 @@ final class WitlyAssistant {
          answeredMessages: WitlyAnsweredMessages = WitlyAnsweredMessages(),
          thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader(),
          creationPollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval,
+         creationMemory: WitlyCreationMemory = .init(),
+         ideaCounts: WitlyIdeaCounts = .init(),
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
@@ -78,7 +84,8 @@ final class WitlyAssistant {
         self.styleControls = styleControls
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
-        creations = WitlyCreationStore(service: creationService, pollingInterval: creationPollingInterval)
+        creations = WitlyCreationStore(service: creationService, memory: creationMemory, counts: ideaCounts,
+                                       pollingInterval: creationPollingInterval)
         knows.openMessage = { [actions] source in
             actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
         }
@@ -107,6 +114,8 @@ final class WitlyAssistant {
                   styleControls: WitlyStyleControlsStore(clientProxy: clientProxy),
                   area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
+                  creationMemory: WitlyRedesign.showsCreations ? .init(userID: clientProxy.userID, defaults: .standard) : .init(),
+                  ideaCounts: WitlyRedesign.showsCreations ? .init(apiClient: apiClient) : .init(),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
@@ -130,6 +139,32 @@ final class WitlyAssistant {
         let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area)
         conversations[scope] = conversation
         return conversation
+    }
+    
+    /// Opens Ask Witly about all chats with this in its field, not sent. It takes the place of a draft.
+    func ask(_ question: String) {
+        conversation(for: .inbox).text = question
+        actions.send(.showConversation(.inbox))
+    }
+    
+    // MARK: - Reply ideas
+    
+    /// Long enough to open a chat. After that the user has given up on it, and wouldn't expect it to spend credits.
+    private static let ideasRequestLifetime: TimeInterval = 30
+    /// The chat that is being opened for its reply ideas.
+    @ObservationIgnored private var ideasRequest: (roomID: String, date: Date)?
+    
+    /// Opens the chat and asks for replies there, unless it has some.
+    func showIdeas(in roomID: String, now: Date = .now) {
+        ideasRequest = (roomID, now)
+        actions.send(.showIdeas(roomID: roomID))
+    }
+    
+    /// Whether this chat was opened for its reply ideas. Only once, and another chat ends it too: replies cost credits.
+    func takeIdeasRequest(for roomID: String, now: Date = .now) -> Bool {
+        defer { ideasRequest = nil }
+        guard let request = ideasRequest, request.roomID == roomID else { return false }
+        return now.timeIntervalSince(request.date) < Self.ideasRequestLifetime
     }
     
     // MARK: - History
@@ -187,6 +222,12 @@ final class WitlyAssistant {
     func offersAnotherChat(for creation: WitlyCreation, shownIn place: Destination) -> Bool {
         guard let roomID = creations.roomID(of: creation) else { return false }
         return destination(of: creation, shownIn: place).roomID == roomID
+    }
+    
+    /// Whether its chat is open and shows it above the message field, so that nothing else has to tell that it is ready.
+    func isShownInItsChat(_ creation: WitlyCreation) -> Bool {
+        guard let roomID = creations.roomID(of: creation), chatsWithDelivery.contains(roomID) else { return false }
+        return creations.delivery(in: roomID)?.id == creation.id
     }
     
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {

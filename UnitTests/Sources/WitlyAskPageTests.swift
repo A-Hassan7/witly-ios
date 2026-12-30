@@ -206,6 +206,60 @@ struct WitlyAskPageTests {
         #expect(page(assistant).fieldDisabledReason == nil)
     }
     
+    // MARK: - Scrolling to "No signal"
+    
+    @Test
+    func scrollsUntilTheNoticeIsInView() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        // Without its height the end only seems to be in view, and a scroll that is still going on isn't disturbed.
+        let withoutHeight = scroll.shouldScroll(hasNoticeHeight: false, isEndHidden: false, isIdle: true)
+        #expect(!withoutHeight)
+        let whileScrolling = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: false)
+        #expect(!whileScrolling)
+        // It stopped too early.
+        let stoppedEarly = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(stoppedEarly)
+        let stoppedEarlyAgain = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(stoppedEarlyAgain)
+    }
+    
+    @Test
+    func onceTheNoticeWasInViewTheUserScrolls() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        let whenInView = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: false, isIdle: true)
+        #expect(!whenInView)
+        // VoiceOver, or a tap on the top of the screen, moved away from it.
+        let afterMovingAway = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(!afterMovingAway)
+        
+        // The next time it comes the page scrolls again.
+        scroll.start()
+        let theNextTime = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(theNextTime)
+    }
+    
+    @Test
+    func aTouchEndsTheScrolling() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        scroll.stop()
+        let afterTouch = scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true)
+        #expect(!afterTouch)
+    }
+    
+    @Test
+    func scrollingToTheNoticeHasALimit() {
+        var scroll = WitlyAskNoticeScroll()
+        scroll.start()
+        var tries = 0
+        for _ in 0..<20 where scroll.shouldScroll(hasNoticeHeight: true, isEndHidden: true, isIdle: true) {
+            tries += 1
+        }
+        #expect(tries == WitlyAskNoticeScroll.maxTries)
+    }
+    
     // MARK: - Sources
     
     @Test

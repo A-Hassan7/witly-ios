@@ -149,15 +149,17 @@ struct WitlyKnowsCardPage: View {
             header
                 .padding(.vertical, 14)
             if model.state.value != nil {
+                if model.isOff {
+                    // First, so that "Turn on" is in view however long the words are.
+                    offNotice
+                }
                 VStack(spacing: WitlyTokens.Space.betweenTiles) {
                     words
                     if !model.isOff, !isForgotten {
                         known
                     }
                 }
-                if model.isOff {
-                    offNotice
-                } else if isForgotten {
+                if !model.isOff, isForgotten {
                     nothingElse
                 }
                 actions
@@ -202,7 +204,12 @@ struct WitlyKnowsCardPage: View {
         if model.card.words.isEmpty {
             WitlyKnowsDescribeButton(title: look.describeTitle(for: model.chat)) { model.edit(note) }
         } else {
-            WitlyKnowsWordsBox(text: model.card.words) { model.edit(note) }
+            VStack(spacing: 0) {
+                WitlyKnowsWordsBox(text: model.card.words) { model.edit(note) }
+                if model.hasUnusedWords {
+                    WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyOffWordsStay, inset: WitlyKnowsWordsBox.padding)
+                }
+            }
         }
     }
     
@@ -426,15 +433,10 @@ struct WitlyKnowsEditorPage: View {
     /// As wide as the icons of the other rows.
     @ScaledMetric private var iconWidth = 24.0
     
-    /// How much fits, and what it is for.
-    private var footer: String {
-        editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
-    }
-    
     var body: some View {
         WitlyKnowsPage(surface: .paper) {
             box
-            WitlyKnowsGroupFooter(text: footer)
+            WitlyKnowsGroupFooter(text: look.footer(for: editor))
             WitlyKnowsLengthLabel(length: editor.length)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 12)
