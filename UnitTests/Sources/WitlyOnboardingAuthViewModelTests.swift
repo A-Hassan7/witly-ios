@@ -4,6 +4,7 @@
 //
 
 @testable import ElementX
+import os
 import Testing
 import UIKit
 
@@ -130,6 +131,117 @@ struct WitlyOnboardingAuthViewModelTests {
         #expect(makeViewModel(intent: .signUp).state.intent == .signUp)
         #expect(makeViewModel(intent: .signIn).state.intent == .signIn)
     }
+}
+
+/// What the page says when signing in with a password or a code fails.
+@MainActor
+@Suite(.serialized)
+struct WitlySignInFailureTests {
+    private static let wrongPassword = "Incorrect email or password."
+    private static let wrongCode = "That code didn't work. Please try again."
+    private static let failed = "Sign-in failed. Please try again."
+    
+    nonisolated enum Way: CaseIterable {
+        case password, emailCode, phoneCode
+    }
+    
+    @Test
+    func aRefusedPasswordIsCalledWrong() async throws {
+        #expect(try await message(.password, after: .answer(400, errorCode: "invalid_credentials")) == Self.wrongPassword)
+        // Without a code, as older servers answer.
+        #expect(try await message(.password, after: .answer(400, errorCode: nil)) == Self.wrongPassword)
+    }
+    
+    /// The server says so before it looks at the password, so other words would tell that the email has an account.
+    @Test
+    func aBlockedAccountLooksLikeAWrongPassword() async throws {
+        #expect(try await message(.password, after: .answer(400, errorCode: "user_banned")) == Self.wrongPassword)
+    }
+    
+    @Test(arguments: [Way.emailCode, .phoneCode])
+    func aRefusedCodeIsCalledWrong(way: Way) async throws {
+        #expect(try await message(way, after: .answer(403, errorCode: "otp_expired")) == Self.wrongCode)
+        // An empty one.
+        #expect(try await message(way, after: .answer(400, errorCode: "validation_failed")) == Self.wrongCode)
+    }
+    
+    @Test(arguments: Way.allCases)
+    func withoutInternetItSaysSo(way: Way) async throws {
+        #expect(try await message(way, after: .noAnswer(.notConnectedToInternet)) == UntranslatedL10n.screenWitlyDevicesOffline)
+        #expect(try await message(way, after: .noAnswer(.networkConnectionLost)) == UntranslatedL10n.screenWitlyDevicesOffline)
+    }
+    
+    @Test(arguments: Way.allCases)
+    func aFaultBlamesNeitherThePasswordNorTheCode(way: Way) async throws {
+        #expect(try await message(way, after: .answer(500, errorCode: nil)) == Self.failed)
+        #expect(try await message(way, after: .answer(429, errorCode: "over_request_rate_limit")) == Self.failed)
+        // From something in between, not from Supabase itself.
+        #expect(try await message(way, after: .answer(403, errorCode: nil)) == Self.failed)
+        #expect(try await message(way, after: .noAnswer(.timedOut)) == Self.failed)
+        // An answer that can't be read.
+        #expect(try await message(way, after: .answer(200, errorCode: nil)) == Self.failed)
+    }
+    
+    // MARK: - Helpers
+    
+    private func message(_ way: Way, after outcome: SignInURLProtocol.Outcome) async throws -> String? {
+        SignInURLProtocol.outcome.withLock { $0 = outcome }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SignInURLProtocol.self]
+        let viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(), presentationAnchor: UIWindow(), intent: .signIn,
+                                                     authService: SupabaseAuthService(urlSession: URLSession(configuration: configuration)))
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.errorMessage)) { $0 != nil }
+        
+        switch way {
+        case .password:
+            viewModel.state.mode = .emailPassword
+            viewModel.state.bindings.emailAddress = "user@example.com"
+            viewModel.state.bindings.password = "password"
+            viewModel.process(viewAction: .submitEmailPassword)
+        case .emailCode:
+            viewModel.state.mode = .emailCode(email: "user@example.com")
+            viewModel.state.bindings.code = "123456"
+            viewModel.process(viewAction: .verifyEmailCode)
+        case .phoneCode:
+            viewModel.state.mode = .phoneCode(phone: "+15555555555")
+            viewModel.state.bindings.code = "123456"
+            viewModel.process(viewAction: .verifyPhoneCode)
+        }
+        
+        try await deferred.fulfill()
+        return viewModel.state.errorMessage
+    }
+}
+
+private final nonisolated class SignInURLProtocol: URLProtocol {
+    enum Outcome {
+        case answer(Int, errorCode: String?)
+        case noAnswer(URLError.Code)
+    }
+    
+    static let outcome = OSAllocatedUnfairLock(initialState: Outcome.answer(500, errorCode: nil))
+    
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        switch Self.outcome.withLock({ $0 }) {
+        case .answer(let status, let errorCode):
+            guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data((errorCode.map { #"{"error_code":"\#($0)"}"# } ?? "{}").utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        case .noAnswer(let code):
+            client?.urlProtocol(self, didFailWithError: URLError(code))
+        }
+    }
+    
+    override func stopLoading() { }
 }
 
 /// Pins the exact Supabase provider IDs/scopes `WitlySupportedOAuthProvider` maps to — these are the
