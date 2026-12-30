@@ -230,13 +230,17 @@ extension WitlyRequests {
 struct WitlyInvitation {
     let room: HomeScreenRoom
     
+    private var inviterName: String? {
+        room.inviter.flatMap { WitlyBridgeIdentity.knownName($0.displayName, of: $0.id) }
+    }
+    
     var name: String {
-        room.isDirect ? room.inviter?.displayName ?? room.name : room.name
+        room.isDirect ? inviterName ?? room.name : room.name
     }
     
     /// Nil if the inviter has no name. Their ID isn't shown instead.
     var message: String? {
-        room.isDirect ? UntranslatedL10n.screenWitlyRequestsInvitedYouToChat : room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsInvitedYou)
+        room.isDirect ? UntranslatedL10n.screenWitlyRequestsInvitedYouToChat : inviterName.map(UntranslatedL10n.screenWitlyRequestsInvitedYou)
     }
     
     var question: String {
@@ -244,7 +248,7 @@ struct WitlyInvitation {
     }
     
     var inviter: String? {
-        room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsJoinMessage)
+        inviterName.map(UntranslatedL10n.screenWitlyRequestsJoinMessage)
     }
     
     /// As a chat in a list, with the invitation in the place of the last message.

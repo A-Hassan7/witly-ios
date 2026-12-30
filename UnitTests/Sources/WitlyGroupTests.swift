@@ -244,14 +244,23 @@ struct WitlyGroupTests {
         // An ID can also be where the name should be.
         #expect(UserProfile(userID: "@ines:example.com", displayName: "@ines:example.com").witlyName == "Unknown person")
         #expect(UserProfile(userID: "@ines:example.com", displayName: " ").witlyName == "Unknown person")
+        #expect(UserProfile(userID: "@instagram_1001:example.com", displayName: "Unknown user").witlyName == "Unknown person")
         #expect(KnockRequestProxyMock(.init(eventID: "$1", userID: "@ines:example.com")).witlyName == "Unknown person")
     }
     
     @Test("Only a name gives a letter for the picture; a number and somebody unknown get the sign for a person", arguments: [
-        ("Priya", true), ("Unknown", true), ("+44 7700 900142", false), ("Unknown person", false)
+        ("Priya", true), ("Unknown", true), ("+44 7700 900142", false), ("Unknown person", false), ("Unknown user", false)
     ])
     func pictureWithoutName(name: String, hasLetter: Bool) {
         #expect(WitlyPersonPicture.hasLetter(name) == hasLetter)
+    }
+    
+    @Test("In the new look every picture of somebody without a name is the sign for a person, and today's app keeps the letter")
+    func pictureOfTheNameless() {
+        #expect(WitlyNamelessPicture.stands(for: "Unknown user", showsLook: true))
+        #expect(!WitlyNamelessPicture.stands(for: "Unknown user", showsLook: false))
+        #expect(!WitlyNamelessPicture.stands(for: "Priya", showsLook: true))
+        #expect(!WitlyNamelessPicture.stands(for: nil, showsLook: true))
     }
     
     @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [

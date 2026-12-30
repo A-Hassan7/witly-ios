@@ -72,9 +72,34 @@ struct WitlyPersonPicture: View {
         }
     }
     
-    /// Not for a phone number or "Unknown person", where a letter would say nothing.
+    /// Not for a phone number or somebody unknown, where a letter would say nothing.
     static func hasLetter(_ name: String) -> Bool {
-        !name.hasPrefix("+") && name != UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        !name.hasPrefix("+") && name != UntranslatedL10n.screenWitlySettingsBlockedUnknown && !WitlyBridgeIdentity.isPlaceholderName(name)
+    }
+}
+
+/// The sign for a person where Element's pictures would show the "U" of a bridge's "Unknown user". It fills the picture.
+struct WitlyNamelessPicture: View {
+    /// Of the person or the chat, for the colour.
+    let contentID: String
+    
+    /// Only in the new look. Today's app keeps the letter.
+    static func stands(for name: String?, showsLook: Bool = WitlyRedesign.showsLook) -> Bool {
+        showsLook && WitlyBridgeIdentity.isPlaceholderName(name)
+    }
+    
+    var body: some View {
+        let color = Color.compound.decorativeColor(for: contentID)
+        GeometryReader { geometry in
+            Image.compound.userProfileSolid
+                .resizable()
+                .scaledToFit()
+                .frame(width: geometry.size.width * 0.6)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(color.text)
+        .background(color.background)
+        .aspectRatio(1, contentMode: .fill)
     }
 }
 
