@@ -142,7 +142,7 @@ final class WitlyChatSearch {
     func endWhenLeft() {
         withObservationTracking {
             _ = isLeft
-        } onChange: {
+        } onChange: { [weak self] in // Weak here too, as the search itself keeps this until then.
             // Called right before the change.
             Task { @MainActor [weak self] in
                 guard let self else { return }

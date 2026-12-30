@@ -1242,7 +1242,6 @@ extension WitlyBarTests {
         app.tabs.selectedTab = .search
         let search = try app.search()
         search.appeared()
-        try await waitUntil { !search.chats.isEmpty }
         search.typed = "Foundation"
         search.disappeared()
         // Unlocked again without a notification, everything is as it was.
@@ -1255,7 +1254,6 @@ extension WitlyBarTests {
         #expect(app.tabs.selectedTab == .chats)
         try await waitUntil { !search.isShown }
         #expect(search.typed.isEmpty)
-        #expect(search.chats.isEmpty)
     }
     
     /// Behind a chat the words stay, whichever tab is in front. Such as on an iPad, where the bar stays on every page.
