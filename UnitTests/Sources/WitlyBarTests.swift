@@ -611,6 +611,45 @@ struct WitlyBarTests {
         #expect(search.query == "Room")
     }
     
+    /// On an iPad the system closes the field with it, which must not lead out of the search.
+    @Test(arguments: [true, false])
+    func theButtonInTheFieldOnlyClearsTheWords(hasTabsInView: Bool) {
+        var isChatOpen = false
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        search.appeared()
+        search.typed = "Room"
+        search.isFieldTouched = true
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) == .startsOver)
+        #expect(search.query.isEmpty)
+        #expect(search.isShown)
+        
+        // Long after the touch, such as with a key, it wasn't that button.
+        let closed: WitlyChatSearch.ClosedField = hasTabsInView ? .staysOnPage : .leavesSearch
+        search.typed = "Room"
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView, now: .now + .seconds(2)) == closed)
+        
+        // The button beside the field, on an iPhone.
+        search.isFieldTouched = true
+        search.isFieldTouched = false
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) == closed)
+        
+        // Behind a chat the words stay.
+        search.isFieldTouched = true
+        isChatOpen = true
+        #expect(search.fieldClosed(hasTabsInView: hasTabsInView) == closed)
+        #expect(search.query == "Room")
+    }
+    
+    #if DEBUG
+    @Test
+    func whatIsTypedInAMadeUpChatIsSaved() async throws {
+        let roomProxy = try #require(WitlyMadeUp.chats.first).roomProxy
+        let draft = ComposerDraftProxy(plainText: "Hello", htmlText: nil, draftType: .newMessage)
+        let result = await roomProxy.saveDraft(draft.toRust, threadRootEventID: nil)
+        #expect(throws: Never.self) { try result.get() }
+    }
+    #endif
+    
     @Test
     func aTouchOnTheFieldWhileAChatLoadsDoesNotCountAfterIt() {
         var isChatOpen = false

@@ -72,6 +72,8 @@ extension WitlyMadeUp.Chat {
                                                   ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
         let pins = SignallingTimelineItemProviderMock(itemProxies: pinned.map { .mockOwnMessage($0.text) })
+        // Element's mock has no answer for it, and stops the app once something is typed.
+        roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())
         roomProxy.pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
         let photos = SignallingTimelineItemProviderMock(itemProxies: hasPhotos ? WitlyMadeUp.photoMessages : [],
                                                         paginationState: .init(backward: .endReached, forward: .endReached))

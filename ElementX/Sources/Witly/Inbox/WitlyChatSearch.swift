@@ -44,8 +44,19 @@ final class WitlyChatSearch {
     @ObservationIgnored let answer: WitlyChatSearchAnswer
     
     /// Whether the last touch on the screen was on the field. Then what the field does is the user's, and not the system's.
-    @ObservationIgnored var isFieldTouched = false
+    @ObservationIgnored var isFieldTouched = false {
+        didSet { fieldTouchedAt = isFieldTouched ? .now : nil }
+    }
     
+    /// What the page does once the system has closed the field.
+    enum ClosedField {
+        case leavesSearch
+        case staysOnPage
+        /// The x in the field was tapped: the words go, and the cursor stays.
+        case startsOver
+    }
+    
+    @ObservationIgnored private var fieldTouchedAt: ContinuousClock.Instant?
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
     @ObservationIgnored private var hasGivenUpCursor = false
     
@@ -120,6 +131,17 @@ final class WitlyChatSearch {
         // Giving it up can close the field a moment later, which must not end the search either.
         chatClosedAt = .now
         return true
+    }
+    
+    /// On an iPhone the x in the field only empties it, and the one beside it closes it, to leave the search. On an iPad there is only
+    /// the one in the field, which closes it too, and the tabs stay in view to leave the search with.
+    /// - Parameter hasTabsInView: whether the tabs are there while the field has the cursor.
+    func fieldClosed(hasTabsInView: Bool, now: ContinuousClock.Instant = .now) -> ClosedField {
+        if isShown, !isChatOpen(), let fieldTouchedAt, now - fieldTouchedAt < .seconds(1) {
+            query = ""
+            return .startsOver
+        }
+        return hasTabsInView ? .staysOnPage : .leavesSearch
     }
     
     func forget() {
@@ -204,6 +226,7 @@ struct WitlyChatSearchScreen: View {
     let onCancel: () -> Void
     
     @FocusState private var isFocused: Bool
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     
     var body: some View {
         ScrollView {
@@ -223,7 +246,7 @@ struct WitlyChatSearchScreen: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(WitlyTokens.paper)
-        .background { WitlySearchFieldObserver(onClose: onCancel) }
+        .background { WitlySearchFieldObserver(onClose: fieldClosed) }
         .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }
         .searchable(text: $search.typed, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
         .searchFocused($isFocused)
@@ -248,6 +271,20 @@ struct WitlyChatSearchScreen: View {
             if isFocused, search.shouldGiveUpCursor() {
                 self.isFocused = false
             }
+        }
+    }
+    
+    private func fieldClosed() {
+        // In a narrow window an iPad has the bar of an iPhone.
+        switch search.fieldClosed(hasTabsInView: !UIDevice.current.isPhone && horizontalSizeClass == .regular) {
+        case .leavesSearch:
+            onCancel()
+        case .staysOnPage:
+            break
+        case .startsOver:
+            // A moment later, as the system is still taking the cursor away.
+            isFocused = false
+            Task { isFocused = true }
         }
     }
     
