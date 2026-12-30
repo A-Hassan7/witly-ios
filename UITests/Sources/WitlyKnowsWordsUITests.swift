@@ -63,6 +63,29 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
     
+    /// Where Witly is off, the page says so before the words, and that they aren't used after them.
+    func testAChatThatIsOffExplainsItself() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsOffLong"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        
+        let turnOn = app.buttons["witly-knows-turn_on"].firstMatch
+        let words = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'In your words'")).firstMatch
+        let note = app.staticTexts["What you wrote in “In your words” stays, but isn’t used."].firstMatch
+        XCTAssertTrue(turnOn.waitForExistence(timeout: 10))
+        XCTAssertLessThan(turnOn.frame.maxY, words.frame.minY)
+        XCTAssertGreaterThanOrEqual(note.frame.minY, words.frame.maxY - 1)
+        
+        for _ in 0..<12 where note.frame.maxY > app.frame.maxY - 40 {
+            drag(app, from: 0.7, to: 0.3)
+        }
+        attach(app, "Off-Long-End")
+        XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY)
+        XCTAssertGreaterThan(note.frame.minY, app.navigationBars.firstMatch.frame.maxY, "All of it fits on the screen.")
+    }
+    
     // MARK: - Helpers
     
     /// From a person's page, as in the app, so that it is a sheet.
