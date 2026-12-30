@@ -233,26 +233,6 @@ struct WitlyAskQuietButton: View {
     }
 }
 
-/// A button that is only text in the user's colour.
-struct WitlyTextButton: View {
-    @Environment(\.witlyAccent) private var accent
-    
-    let title: String
-    var isSmall = false
-    let action: () -> Void
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(isSmall ? WitlyTokens.Fonts.note.weight(.semibold) : WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(accent.text)
-                .frame(minHeight: WitlyTokens.tapSize)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// The mascot and a few words in place of an answer or of a list, with at most one thing to do about it.
 struct WitlyQuietState: View {
     @Environment(\.witlyAccent) private var accent

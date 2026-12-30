@@ -22,6 +22,23 @@ extension WitlyMadeUp {
                                                          website(2, "Karaoke rooms by the hour", "https://example.org/karaoke")],
                                             searches: ["karaoke room friday"])
     
+    /// Fills the screen.
+    static let longAnswer = WitlyAskAnswer(text: """
+    Quite a lot, as it turns out.
+    
+    Priya wants karaoke on Friday. Jonah has told everyone that he is doing Bohemian Rhapsody, and not half of it: the whole thing. Nobody has told him how long that is.
+    
+    In the flat, the bins are out, which made you a hero for about a minute. Tess is missing her oat milk and says that she knows who took it. She hasn’t said who.
+    
+    Mum expects you for dinner. You told her that you would be home by eight, so Friday and dinner don’t get in each other’s way.
+    
+    On Sunday there is five-a-side. They are still short of players, and Jonah is asking around. If he sings on Friday the way he says he will, he may have no voice left for that.
+    
+    Nobody has booked a room for the karaoke yet, and nobody has picked a time. Priya asked who is telling Jonah, and there is no answer to that either.
+    
+    So there are two things to do: book a room, and have a quiet word with Jonah.
+    """, sources: answer.sources)
+    
     static let generalAnswer = WitlyAskAnswer(text: "How about “I can’t do Friday, but I’d love to join next time”?")
     static let areaAnswer = WitlyAskAnswer(text: "Which neighbourhood should I look in? You can also share your general area.", found: false, wantsArea: true)
     static let makeAnswer = WitlyAskAnswer(text: "You’ll see a preview here. You choose whether to send it.",
@@ -37,9 +54,9 @@ extension WitlyMadeUp {
     
     /// Everything behind Ask Witly, without a server. Every question gets the same `events`, and then stays without an end
     /// if `isEndless`.
-    static func askAssistant(events: [WitlyAskEvent] = [], error: WitlyAskError? = nil, isEndless: Bool = false,
+    static func askAssistant(events: [WitlyAskEvent] = [], error: WitlyAskError? = nil, followUpError: WitlyAskError? = nil, isEndless: Bool = false,
                              past: [WitlyPreviewAskHistoryService.Saved] = [], credits: Int = 1_981_816) -> WitlyAssistant {
-        WitlyAssistant(askService: MadeUpAskService(events: events, error: error, isEndless: isEndless),
+        WitlyAssistant(askService: MadeUpAskService(events: events, error: error, followUpError: followUpError, isEndless: isEndless),
                        creationService: WitlyPreviewCreationService(creations: []),
                        historyService: WitlyPreviewAskHistoryService(saved: past),
                        loadCredits: { .init(tokensRemaining: credits, tokensAllocated: 2_000_000,
@@ -58,10 +75,16 @@ extension WitlyMadeUp {
 private nonisolated struct MadeUpAskService: WitlyAskServiceProtocol {
     let events: [WitlyAskEvent]
     let error: WitlyAskError?
+    /// What every question after the first gets.
+    let followUpError: WitlyAskError?
     let isEndless: Bool
     
     func ask(_ question: String, roomID: String?, history: [WitlyAskTurn], area: WitlyArea?) -> AsyncThrowingStream<WitlyAskEvent, Error> {
         AsyncThrowingStream { continuation in
+            if let followUpError, !history.isEmpty {
+                continuation.finish(throwing: followUpError)
+                return
+            }
             events.forEach { continuation.yield($0) }
             if !isEndless {
                 continuation.finish(throwing: error)

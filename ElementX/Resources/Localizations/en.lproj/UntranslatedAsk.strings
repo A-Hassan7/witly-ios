@@ -66,8 +66,6 @@
 "screen_witly_ask_sources" = "Sources";
 "screen_witly_ask_sources_messages" = "Messages";
 "screen_witly_ask_sources_websites" = "Websites";
-"screen_witly_ask_wait_title" = "Witly is busy";
-"screen_witly_ask_wait_message" = "Wait a few seconds and try again. No credits were used.";
 "screen_witly_ask_offline" = "No signal";
 "screen_witly_ask_no_credits_title" = "Out of AI credits";
 "screen_witly_ask_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";

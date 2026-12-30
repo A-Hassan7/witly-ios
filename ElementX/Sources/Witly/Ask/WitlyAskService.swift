@@ -15,6 +15,8 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     /// An answer may take 150 seconds, during which the stream can be silent.
     private static let idleTimeout: TimeInterval = 170
     private static let maxConnections = 4
+    /// Without `networkConnectionLost`, unlike `isWitlyOffline`: the question may have been taken by then, and asking it again
+    /// would cost credits twice.
     private static let offlineCodes: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
     
     private let apiClient: AGChatAPIClient

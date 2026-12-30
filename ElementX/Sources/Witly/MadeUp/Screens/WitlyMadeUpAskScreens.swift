@@ -81,7 +81,7 @@ final class WitlyMadeUpAskAreaScreen: WitlyMadeUpAskScreen {
     }
 }
 
-/// The answer opens today's Make sheet by itself. Closed, it leaves "Edit idea" under the answer.
+/// Witly suggests something to make: "Edit idea" under the answer opens the Make sheet.
 final class WitlyMadeUpAskMakeScreen: WitlyMadeUpAskScreen {
     override class var name: String {
         "ask-make"
@@ -162,6 +162,17 @@ final class WitlyMadeUpAskNoCreditsScreen: WitlyMadeUpAskScreen {
     }
 }
 
+/// A second question without a connection, below an answer that fills the screen.
+final class WitlyMadeUpAskOfflineLaterScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-offline-later"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .offlineLater
+    }
+}
+
 // MARK: - Scrolled to the end, for the largest text
 
 final class WitlyMadeUpAskAnswerEndScreen: WitlyMadeUpAskScreen {
@@ -206,7 +217,7 @@ final class WitlyMadeUpAskFailedEndScreen: WitlyMadeUpAskScreen {
 
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, chat, thinking, answer, sources, general, area, make, past, noPast, busy, failed, notReady, offline, noCredits
+        case empty, chat, thinking, answer, sources, general, area, make, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits
         case answerEnd, areaEnd, pastEnd, failedEnd
         
         var showsEnd: Bool {
@@ -241,12 +252,14 @@ private struct WitlyMadeUpAskView: View {
         case .failed, .failedEnd: WitlyMadeUp.askAssistant(error: .failed)
         case .notReady: WitlyMadeUp.askAssistant(error: .unavailable)
         case .offline: WitlyMadeUp.askAssistant(error: .offline)
+        case .offlineLater: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.longAnswer)], followUpError: .offline)
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
         }
         let question: String? = switch state {
         case .empty, .chat, .past, .pastEnd, .noPast, .noCredits: nil
         case .general: "Help me say no politely"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
+        case .offlineLater: "What did I miss this week?"
         case .make: "Make me a picture of Jonah in a cape at karaoke"
         default: WitlyMadeUp.question
         }
@@ -268,6 +281,10 @@ private struct WitlyMadeUpAskView: View {
             WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: assistant.sources, mediaProvider: nil) { _ in }
         }
         .task {
+            if state == .offlineLater {
+                try? await Task.sleep(for: .seconds(1))
+                conversation.ask("Who could book the room?")
+            }
             guard state.showsEnd else { return }
             // Once the answer is there and the page has scrolled to its start.
             try? await Task.sleep(for: .seconds(1.5))

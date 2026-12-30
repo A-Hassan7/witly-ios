@@ -183,8 +183,8 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
   - It needs a navigation stack around it, as it pushes the past questions, and it hides the navigation bar on itself. `room` and `onBack` are only for a chat.
   - After `openMessage`, "Back to answer" still sends `showConversation`, which shows today's sheet. Send it to this page once the tab is there.
   - A question chip only fills the field in, so a tap costs nothing. The chips are today's.
-  - `error == .offline` means that the question never left the phone. The page then puts it back into the field (`takeBackUnsentQuestion()`). Losing the connection later is `.failed`, as asking again costs credits again. Today's screens show both the same way.
-  - The Make sheet is opened in one place, `sheetView(_:)`, which still shows today's `WitlyCreateScreen`. When Witly suggests something to make, it opens by itself if the page is on the screen, and "Edit idea" under the answer opens it again.
+  - `error == .offline` means that the question never left the phone. The page then puts it back into the field (`takeBackUnsentQuestion()`). Losing the connection later is `.failed`, as asking again costs credits again. Today's screens show both the same way. "No signal" goes once the field is empty, as there is nothing left to try again.
+  - The Make sheet is opened in one place, `sheetView(_:)`, which still shows today's `WitlyCreateScreen`. When Witly suggests something to make, it only opens on a tap on "Edit idea" under the answer. **This differs from the drawing on purpose,** which opens it by itself: text in a chat can lead the model to suggest something the user didn't ask for. The owner decides whether that may change.
   - Photos can't be added to a question here.
 
 ### 7.7 Images and videos (`Create/`)
@@ -448,6 +448,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | Making something | `WitlyCreationStore.make`, with the price on the screen as `agreedCredits` and, for a meme, `lettering`. One of Witly's ideas: `WitlyCreationService.make(ideaID:agreedCredits:)`. If the price changed nothing is made, and `WitlyCreationProblem.priceFirst` brings the new one. |
 | Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
 | Ask Witly | `Ask/View/WitlyAskPage.swift` (§7.6), in a navigation stack. |
+| A button that is only text | `WitlyTextButton`, in `Common/WitlyTextButton.swift`. As wide as what it stands in, or `isSmall` among text. |
 | A quiet page or state: the mascot, a few words, one button | `WitlyQuietState(.think, title: …)`, in `Ask/View/WitlyAskPageEntries.swift`. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
 | A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |

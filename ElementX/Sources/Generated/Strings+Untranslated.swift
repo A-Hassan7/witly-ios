@@ -231,10 +231,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_message") }
     /// Ask Witly isn't ready yet
     internal static var screenWitlyAskUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_title") }
-    /// Wait a few seconds and try again. No credits were used.
-    internal static var screenWitlyAskWaitMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_wait_message") }
-    /// Witly is busy
-    internal static var screenWitlyAskWaitTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_wait_title") }
     /// Why this answer?
     internal static var screenWitlyAskWhyThisAnswer: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_why_this_answer") }
     /// This chat is a continuation of another chat

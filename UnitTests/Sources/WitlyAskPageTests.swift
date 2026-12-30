@@ -73,6 +73,45 @@ struct WitlyAskPageTests {
         #expect(conversation.entries.count == 2)
     }
     
+    @Test
+    func anEmptyFieldHasNothingToTryAgain() async throws {
+        let assistant = makeAssistant(SwitchableAskService(error: .offline))
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        conversation.takeBackUnsentQuestion()
+        #expect(page(assistant).chips.isEmpty)
+        
+        conversation.text = "When does Sam"
+        #expect(conversation.isOffline)
+        conversation.text = " "
+        #expect(!conversation.isOffline)
+        #expect(!page(assistant).chips.isEmpty)
+        
+        // Typing something else doesn't bring it back.
+        conversation.text = "And Priya?"
+        #expect(!conversation.isOffline)
+    }
+    
+    @Test
+    func onlyOneMascotMoves() async throws {
+        let service = SwitchableAskService(error: .failed)
+        let assistant = makeAssistant(service)
+        let conversation = assistant.conversation(for: .inbox)
+        #expect(page(assistant).isNoticeAnimated)
+        
+        conversation.ask(question)
+        #expect(!page(assistant).isNoticeAnimated)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(!page(assistant).isNoticeAnimated)
+        
+        // It shows only as the notice itself.
+        service.error = .outOfCredits
+        conversation.tryAgain(conversation.entries[1].id)
+        try await waitUntil { !conversation.isAnswering }
+        #expect(page(assistant).isNoticeAnimated)
+    }
+    
     // MARK: - Make
     
     @Test
@@ -82,15 +121,14 @@ struct WitlyAskPageTests {
         conversation.ask("Make a picture of a boat")
         try await waitUntil { !conversation.isAnswering }
         
-        let tool = try #require(conversation.latestTool)
+        let tool = try #require(conversation.tool(after: conversation.entries[1].id))
         #expect(tool.draft.prompt == "A boat")
-        #expect(conversation.tool(after: conversation.entries[1].id)?.id == tool.id)
+        #expect(conversation.entries.last?.id == tool.id)
         #expect(conversation.tool(after: conversation.entries[0].id) == nil)
         #expect(!conversation.isToolOnItsOwn(tool.id))
         
         // Once something was made, there is nothing left to edit.
         conversation.toolMade(.init(id: "1", kind: .image, status: .queued, prompt: "A boat", createdAt: .now), in: tool.id)
-        #expect(conversation.latestTool == nil)
         #expect(conversation.tool(after: conversation.entries[1].id) == nil)
     }
     
@@ -100,7 +138,11 @@ struct WitlyAskPageTests {
         conversation.photo = .preview(.systemTeal)
         conversation.send()
         
-        let tool = try #require(conversation.latestTool)
+        let tool = try #require(conversation.entries.last)
+        guard case .tool = tool.content else {
+            Issue.record("The last entry isn't a tool")
+            return
+        }
         #expect(conversation.isToolOnItsOwn(tool.id))
     }
     
@@ -154,6 +196,21 @@ struct WitlyAskPageTests {
         #expect(assistant.openedSource == .init(scope: .inbox, roomID: "!trip:example.com"))
     }
     
+    @Test
+    func aNumberInTheTextListsOnlyItsOwnMessage() {
+        let website = WitlyAskWebSource(number: 1, title: "A page", url: "https://example.com", site: "example.com")
+        let answer = WitlyAskAnswer(text: "Yes [1], and no [2].", sources: [.init(number: 1, roomID: "!a:b", eventID: "$1"), .init(number: 2, roomID: "!a:b", eventID: "$2")],
+                                    webSources: [website])
+        func sheet(_ references: WitlyAskReferences) -> WitlyAskSourcesSheet {
+            WitlyAskSourcesSheet(answer: answer, references: references, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
+        }
+        
+        #expect(sheet(.all).messages.map(\.eventID) == ["$1", "$2"])
+        #expect(sheet(.all).websites.map(\.site) == ["example.com"])
+        #expect(sheet(.one(2)).messages.map(\.eventID) == ["$2"])
+        #expect(sheet(.one(2)).websites.isEmpty)
+    }
+    
     #if DEBUG
     @Test
     func everyMadeUpSourceIsAMessageOfAMadeUpChat() async {
@@ -178,7 +235,8 @@ struct WitlyAskPageTests {
         #expect(WitlyAskDate.day(of: thisYear) == thisYear.formatted(.dateTime.day().month(.abbreviated)))
         #expect(!WitlyAskDate.day(of: thisYear).contains(String(year)))
         #expect(WitlyAskDate.day(of: lastYear).contains(String(year - 1)))
-        #expect(!WitlyAskDate.day(of: .now).contains(where: \.isNumber))
+        let hasNumber = WitlyAskDate.day(of: .now).contains { $0.isNumber }
+        #expect(!hasNumber)
         for date in [Date.now, thisYear, lastYear] {
             #expect(!WitlyAskDate.day(of: date).contains(":"))
         }

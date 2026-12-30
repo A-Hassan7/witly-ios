@@ -25,6 +25,8 @@ struct WitlyAskPage: View {
         }
     }
     
+    private static let noticesID = "notices"
+    
     @Bindable var conversation: WitlyAskConversation
     let assistant: WitlyAssistant
     /// The chat it is about.
@@ -50,6 +52,15 @@ struct WitlyAskPage: View {
         return WitlyAskIntroduction.examples(for: room)
     }
     
+    /// Only one mascot moves at a time: the one that is working, or says what went wrong, stands above the notice.
+    var isNoticeAnimated: Bool {
+        guard !conversation.isAnswering else { return false }
+        return switch conversation.entries.last?.content {
+        case .problem(let error): error == .outOfCredits
+        default: true
+        }
+    }
+    
     var body: some View {
         VStack(spacing: 0) {
             header
@@ -71,7 +82,12 @@ struct WitlyAskPage: View {
         .onDisappear { assistant.shownScopes.remove(conversation.scope) }
         .onChange(of: conversation.isAnswering) { _, isAnswering in
             guard !isAnswering else { return }
-            answered()
+            conversation.takeBackUnsentQuestion()
+        }
+        .onChange(of: conversation.isOffline) { _, isOffline in
+            // The question left the conversation, which nothing else tells VoiceOver.
+            guard isOffline else { return }
+            AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyAskOffline).post()
         }
         .onChange(of: sheet?.id) { assistant.isPanelPresented = sheet != nil }
         // What it asks for shows outside of this page, so the sheets make room.
@@ -131,7 +147,6 @@ struct WitlyAskPage: View {
                 VStack(alignment: .leading, spacing: 18) {
                     if let room, let onBack {
                         WitlyTextButton(title: UntranslatedL10n.screenWitlyAskBackToChat(room.name), action: onBack)
-                            .frame(maxWidth: .infinity)
                     }
                     if conversation.isEmpty {
                         beginning
@@ -142,6 +157,7 @@ struct WitlyAskPage: View {
                                 .id(entry.id)
                         }
                         notices
+                            .id(Self.noticesID)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -163,11 +179,21 @@ struct WitlyAskPage: View {
                 guard !isAnswering else { return }
                 withAnimation { showLatest(proxy) }
             }
+            .onChange(of: conversation.isOffline) { _, isOffline in
+                // Not when it goes, as the user is typing then.
+                guard isOffline else { return }
+                withAnimation { showLatest(proxy) }
+            }
         }
     }
     
     /// The start of an answer stays in view, as long ones are read from there.
     private func showLatest(_ proxy: ScrollViewProxy) {
+        // It stands below the last answer, which may fill the screen.
+        guard !conversation.isOffline else {
+            proxy.scrollTo(Self.noticesID, anchor: .bottom)
+            return
+        }
         // A tool is only a button under its answer.
         let shown = conversation.entries.last { entry in
             if case .tool = entry.content {
@@ -201,12 +227,13 @@ struct WitlyAskPage: View {
     @ViewBuilder
     private var notices: some View {
         if conversation.isOffline {
-            WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, actionTitle: L10n.actionTryAgain, action: conversation.send)
+            WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isNoticeAnimated,
+                            actionTitle: L10n.actionTryAgain, action: conversation.send)
         } else if assistant.credits.isUsedUp {
             WitlyQuietState(.doze, title: UntranslatedL10n.screenWitlyAskNoCreditsTitle,
                             message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyAskNoCreditsMessageDate($0) }
                                 ?? UntranslatedL10n.screenWitlyAskNoCreditsMessage,
-                            actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
+                            isAnimated: isNoticeAnimated, actionTitle: UntranslatedL10n.screenWitlyCreditsAction) { assistant.actions.send(.showCredits) }
         } else if assistant.credits.isNearlyUsedUp, !conversation.isAnswering {
             WitlyAskNote(title: UntranslatedL10n.screenWitlyCreditsNearlyUsedUpTitle,
                          message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyCreditsNearlyUsedUpMessage($0) })
@@ -237,6 +264,7 @@ struct WitlyAskPage: View {
         }
     }
     
+    /// What Witly suggests to make only opens on a tap: a message in a chat could have led it there.
     private func reply(_ answer: WitlyAskAnswer, in id: WitlyAskConversation.Entry.ID) -> some View {
         WitlyAskReply(answer: answer, thumbnails: assistant.thumbnails, area: area(under: id),
                       onEditIdea: conversation.tool(after: id).map { tool in { sheet = .make(tool.draft, entryID: tool.id) } },
@@ -260,34 +288,26 @@ struct WitlyAskPage: View {
     
     @ViewBuilder
     private func problem(_ error: WitlyAskError, in id: WitlyAskConversation.Entry.ID) -> some View {
-        let isLatest = conversation.entries.last?.id == id
+        let isAnimated = conversation.entries.last?.id == id && !conversation.isAnswering
         switch error {
         case .failed:
             WitlyQuietState(.none, title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
-                            isAnimated: isLatest, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
+                            isAnimated: isAnimated, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
         case .busy:
-            WitlyQuietState(.think, title: UntranslatedL10n.screenWitlyAskWaitTitle, message: UntranslatedL10n.screenWitlyAskWaitMessage,
-                            isAnimated: isLatest, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
+            WitlyQuietState(.think, title: UntranslatedL10n.screenWitlyAskBusyTitle, message: UntranslatedL10n.screenWitlyAskBusyMessage,
+                            isAnimated: isAnimated, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
         case .unavailable:
             // The server doesn't say why, and it may work a moment later.
             WitlyQuietState(.think, title: UntranslatedL10n.screenWitlyAskUnavailableTitle, message: UntranslatedL10n.screenWitlyAskUnavailableMessage,
-                            isAnimated: isLatest, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
+                            isAnimated: isAnimated, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("witlyAskRefusal")
         case .offline:
-            WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isLatest,
+            WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isAnimated,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
         case .outOfCredits:
             // Shown below, for as long as it is so.
             EmptyView()
-        }
-    }
-    
-    private func answered() {
-        conversation.takeBackUnsentQuestion()
-        // The user asked for a picture or a video. Not while they are elsewhere: the button under the answer opens it too.
-        if sheet == nil, assistant.shownScopes.contains(conversation.scope), let tool = conversation.latestTool {
-            sheet = .make(tool.draft, entryID: tool.id)
         }
     }
     

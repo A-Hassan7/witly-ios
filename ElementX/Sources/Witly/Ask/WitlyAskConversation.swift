@@ -53,7 +53,15 @@ final class WitlyAskConversation {
     var references: [Entry.ID: WitlyAskReferences] = [:]
     /// The one answer under which the user is asked for their general area, once per conversation.
     private(set) var areaPrompt: Entry.ID?
-    var text = ""
+    var text = "" {
+        didSet {
+            // "Try again" would have nothing to send.
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                isOffline = false
+            }
+        }
+    }
+    
     var photo: WitlyCreationPhoto?
     private(set) var photoProblem: WitlyCreationProblem?
     
@@ -153,15 +161,10 @@ final class WitlyAskConversation {
         entries.removeLast(2)
         text = question
         isOffline = true
+        save()
     }
     
-    /// The Make sheet that Witly suggested in its latest answer, until something was made with it.
-    var latestTool: (id: Entry.ID, draft: WitlyCreationDraft)? {
-        guard let entry = entries.last, case let .tool(draft) = entry.content else { return nil }
-        return (entry.id, draft)
-    }
-    
-    /// The Make sheet that belongs to this answer.
+    /// The Make sheet that belongs to this answer, until something was made with it.
     func tool(after id: Entry.ID) -> (id: Entry.ID, draft: WitlyCreationDraft)? {
         guard let index = entries.firstIndex(where: { $0.id == id }), entries.indices.contains(index + 1),
               case .answer = entries[index].content, case let .tool(draft) = entries[index + 1].content else { return nil }

@@ -20,11 +20,11 @@ struct WitlyAskSourcesSheet: View {
     
     @State private var height: CGFloat = 240
     
-    private var messages: [WitlyAskSource] {
+    var messages: [WitlyAskSource] {
         answer.sources.filter { references.shows($0.number) }
     }
     
-    private var websites: [WitlyAskWebSource] {
+    var websites: [WitlyAskWebSource] {
         references == .all ? answer.webSources : []
     }
     
@@ -47,7 +47,6 @@ struct WitlyAskSourcesSheet: View {
                     }
                 }
                 WitlyTextButton(title: L10n.actionCancel) { dismiss() }
-                    .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 28)
@@ -166,6 +165,7 @@ private struct WitlyAskWebsiteRows: View {
     let websites: [WitlyAskWebSource]
     
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -203,7 +203,7 @@ private struct WitlyAskWebsiteRows: View {
                 Text(website.title.isEmpty ? website.site : website.title)
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(2)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                 if !website.title.isEmpty {
                     Text(website.site)
                         .font(WitlyTokens.Fonts.note)
