@@ -441,6 +441,10 @@ private actor FakeCreationService: WitlyCreationServiceProtocol {
         throw AGChatAPIError(status: 404, detail: "", code: "idea_gone")
     }
     
+    func cancel(id: String) async throws -> WitlyCreation {
+        try await creation(id: id)
+    }
+    
     func delete(id: String) async throws {
         made.removeAll { $0.id == id }
     }

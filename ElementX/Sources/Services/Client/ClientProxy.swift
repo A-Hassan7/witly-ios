@@ -391,6 +391,12 @@ class ClientProxy: ClientProxyProtocol {
     /// WITLY SEAM (own-devices)
     var witlyOwnDevices = WitlyOwnDevices()
     
+    /// WITLY SEAM (requests)
+    func witlyBridgeNotes(of roomIDs: [String]) async -> [String: WitlyBridgeNote] {
+        guard let session = try? client.session() else { return [:] }
+        return await WitlyBridgeNotes().notes(of: roomIDs, session: session)
+    }
+    
     func isOnlyDeviceLeft() async -> Result<Bool, ClientProxyError> {
         do {
             let result = try await client.encryption().isLastDevice()

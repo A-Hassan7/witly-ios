@@ -29,8 +29,13 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         true
     }
     
+    /// Requests and invitations.
+    var waiting: [RoomSummary] {
+        []
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpInboxView(chats: chats, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats))
+        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats))
     }
 }
 
@@ -82,7 +87,7 @@ final class WitlyMadeUpInboxFavouritesScreen: WitlyMadeUpInboxScreen {
     }
 }
 
-final class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
+class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_all_read"
     }
@@ -97,7 +102,7 @@ final class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
 }
 
 /// Unread on, and new messages only in a muted chat.
-final class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
+class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_only_muted"
     }
@@ -108,6 +113,39 @@ final class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
     
     override var selection: WitlyInboxSelection {
         .init(filters: [.unreads])
+    }
+}
+
+/// Two requests and an invitation, which are not among the chats.
+final class WitlyMadeUpInboxRequestsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_requests"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
+    }
+}
+
+/// Unread on, every chat read, and three that wait.
+final class WitlyMadeUpInboxOnlyRequestsScreen: WitlyMadeUpInboxAllReadScreen {
+    override class var name: String {
+        "inbox_only_requests"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
+    }
+}
+
+/// The same with new messages in a muted chat.
+final class WitlyMadeUpInboxOnlyRequestsAndMutedScreen: WitlyMadeUpInboxOnlyMutedScreen {
+    override class var name: String {
+        "inbox_only_requests_muted"
+    }
+    
+    override var waiting: [RoomSummary] {
+        WitlyMadeUp.waiting
     }
 }
 
@@ -149,10 +187,12 @@ private struct WitlyMadeUpInboxView: View {
     private let index: WitlyPlatformIndex
     private let listUpdates: AnyPublisher<Void, Never>
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
+    private let requests: WitlyRequests
     private let opensAppsMenu: Bool
     
-    init(chats: [WitlyMadeUp.Chat], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false, hasAllChats: Bool = true) {
-        let summaries = chats.map(\.summary)
+    init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
+         hasAllChats: Bool = true) {
+        let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         
@@ -161,7 +201,8 @@ private struct WitlyMadeUpInboxView: View {
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
-        newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher)
+        requests = WitlyMadeUp.requests(in: summaries)
+        newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher, requestIDs: requests.$requestIDs)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         let viewModel = HomeScreenViewModel(userSession: userSession,
                                             availableSessionsPublisher: .init([.init(userSession: userSession)]),
@@ -179,6 +220,7 @@ private struct WitlyMadeUpInboxView: View {
                              platformIndex: index.snapshotPublisher,
                              listUpdates: listUpdates,
                              newsUpdates: newsUpdates,
+                             requests: requests,
                              opensAppsMenu: opensAppsMenu)
         }
     }

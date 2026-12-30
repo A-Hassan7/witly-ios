@@ -230,13 +230,16 @@ struct WitlyCreationsScreen: View {
     }
     
     let assistant: WitlyAssistant
+    /// The chat it was opened in.
+    let roomID: String?
     let onClose: () -> Void
     
     @State private var path: [Page]
     @State private var draft: WitlyCreationDraft?
     
-    init(assistant: WitlyAssistant, openedID: WitlyCreation.ID? = nil, onClose: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String? = nil, openedID: WitlyCreation.ID? = nil, onClose: @escaping () -> Void) {
         self.assistant = assistant
+        self.roomID = roomID
         self.onClose = onClose
         _path = State(initialValue: openedID.map { [.creation($0)] } ?? [])
     }
@@ -244,12 +247,12 @@ struct WitlyCreationsScreen: View {
     var body: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
-            WitlyCreationsGrid(store: assistant.creations, onClose: onClose, onOpen: { path.append(.creation($0)) },
-                               onMakeOne: { draft = .init(scope: .inbox) })
+            WitlyCreationsGrid(store: assistant.creations, roomID: roomID, onClose: onClose, onOpen: { path.append(.creation($0)) },
+                               onMakeOne: { draft = .init(scope: roomID.map { .room(id: $0) } ?? .inbox) })
                 .navigationDestination(for: Page.self) { page in
                     switch page {
                     case .creation(let id):
-                        WitlyCreationDetailView(id: id, assistant: assistant, onClose: { path = [] }, onOpenTool: { draft = $0 })
+                        WitlyCreationDetailView(id: id, assistant: assistant, roomID: roomID, onClose: { path = [] }, onOpenTool: { draft = $0 })
                     }
                 }
         }

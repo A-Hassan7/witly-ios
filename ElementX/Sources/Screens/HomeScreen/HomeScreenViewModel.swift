@@ -239,6 +239,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     
     // MARK: - Public
     
+    // swiftlint:disable:next function_body_length - WITLY SEAM (requests): its one case is two lines over
     override func process(viewAction: HomeScreenViewAction) {
         switch viewAction {
         case .selectRoom(let roomIdentifier):
@@ -345,6 +346,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             }
         case .declineInvite(let roomIdentifier):
             Task { await showDeclineInviteConfirmationAlert(roomID: roomIdentifier) }
+        case .witlyDeclineInviteAtOnce(let roomIdentifier): // WITLY SEAM (requests): its sheet has asked already
+            Task { await declineInvite(roomID: roomIdentifier) }
         }
     }
     

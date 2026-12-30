@@ -400,6 +400,8 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
                 case .presentWitlyConnectedApps: // WITLY SEAM (empty-inbox)
                     flowParameters.witlyAssistant.actions.send(.showConnectedApps)
+                case .presentWitlyRequests(let coordinator): // WITLY SEAM (requests)
+                    sidebarNavigationStackCoordinator.push(coordinator)
                 case .presentFeedbackScreen:
                     stateMachine.processEvent(.feedbackScreen)
                 case .presentRecoveryKeyScreen:
