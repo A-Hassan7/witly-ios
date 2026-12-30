@@ -341,8 +341,8 @@ another device or a recovery to confirm with. A device that is confirmed meanwhi
 **An account without an identity gets a new one by itself** (`WitlyFirstDeviceRecovery.replaceMissingIdentity()`): that is
 what a connection lost during the sign-up leaves behind, see `docs/witly-recovery-code-p1.md`. The page looks for it once
 when it opens and with every "Try again", and the first device's recovery set-up before it starts. Only if a message backup
-or recovery would go that this phone can't open, the page offers "Can't confirm?" after all, and asks the homeserver again
-when it is tapped.
+would go that this phone can't open, the page offers "Can't confirm?" after all. The homeserver is asked again when that
+is tapped, and once more right before the reset. With recovery set up the page offers the recovery key instead and doesn't look.
 
 Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
 between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as

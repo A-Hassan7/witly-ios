@@ -8,6 +8,16 @@
 /// Witly's own replaces this: delete the type, and the compiler shows every place that closed a way in.
 nonisolated enum WitlyIdentityReset {
     static let isOffered = false
+    
+    /// Asked once "Yes, reset now" is tapped, as the reset begins with deleting the backup and can't be finished if the
+    /// account has an identity by then. `false` too when the homeserver doesn't say.
+    @MainActor
+    static func mayStart(for clientProxy: ClientProxyProtocol) async -> Bool {
+        if isOffered {
+            return true
+        }
+        return await (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery?.isIdentityMissing() ?? false
+    }
 }
 
 /// What `WitlyFirstDeviceRecovery.replaceMissingIdentity()` found and did.
@@ -17,6 +27,7 @@ nonisolated enum WitlyMissingIdentity {
     /// The SDK reports the device as confirmed soon after.
     case replaced
     /// There is none, but a message backup or recovery would go that this phone can't open. Only the user can decide that.
+    /// The page never gets here with recovery set up: it offers the recovery key and doesn't look.
     /// Element's reset works here, as the homeserver only asks for a password when it has an identity.
     case needsReset
 }

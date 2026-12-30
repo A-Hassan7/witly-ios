@@ -170,7 +170,51 @@ struct WitlyIdentityResetTests {
         #expect(page.context.viewState.availableActions == [.interactiveVerification])
     }
     
+    // MARK: "Yes, reset now"
+    
+    @Test
+    func theResetStartsWhileTheIdentityIsMissing() async throws {
+        let reset = resetScreen(mayStart: true)
+        clientProxy.resetIdentityReturnValue = .success(nil)
+        let deferred = deferFulfillment(reset.actionsPublisher) {
+            if case .resetFinished = $0 {
+                true
+            } else {
+                false
+            }
+        }
+        try confirm(reset)
+        try await deferred.fulfill()
+        #expect(clientProxy.resetIdentityCallsCount == 1)
+    }
+    
+    /// Also what the homeserver doesn't say: `mayStart` is only true for a clear answer.
+    @Test
+    func theResetStopsWhenTheAccountHasAnIdentityByThen() async throws {
+        let reset = resetScreen(mayStart: false)
+        let deferred = deferFulfillment(reset.actionsPublisher) {
+            if case .cancel = $0 {
+                true
+            } else {
+                false
+            }
+        }
+        try confirm(reset)
+        try await deferred.fulfill()
+        #expect(!clientProxy.resetIdentityCalled)
+        #expect(await !WitlyIdentityReset.mayStart(for: clientProxy), "Nothing is known about this one.")
+    }
+    
     // MARK: - Private
+    
+    private func resetScreen(mayStart: Bool) -> EncryptionResetScreenViewModel {
+        EncryptionResetScreenViewModel(clientProxy: clientProxy, userIndicatorController: UserIndicatorControllerMock(), witlyMayStart: { mayStart })
+    }
+    
+    private func confirm(_ reset: EncryptionResetScreenViewModel) throws {
+        reset.context.send(viewAction: .reset)
+        try #require(reset.context.alertInfo).primaryButton.action?()
+    }
     
     private var userSession: UserSessionMock {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))

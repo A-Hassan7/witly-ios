@@ -114,29 +114,48 @@ struct WitlyFirstDeviceRecovery {
     /// that nobody else knows. The device may count as confirmed or not, and recovery can't be set up. While the homeserver has
     /// no identity it takes a new one without a password. The SDK's reset is the only call that uploads one.
     ///
-    /// The reset also deletes the message backup and empties the default key. So it only runs without a default key, and if the
-    /// backup is this phone's own and either empty or open to it, as the phone then puts its keys into the new one. An unclear answer changes nothing.
+    /// The reset also empties the default key and deletes every version of the message backup. So it only runs without a default
+    /// key, and when no backup is left: this phone's own goes first, if it is empty or open to it, as the phone then puts its
+    /// keys into the new one. The homeserver only shows the newest version, so only then one shows that another phone made.
+    /// An unclear answer ends the repair.
     func replaceMissingIdentity() async -> WitlyMissingIdentity {
         await encryption.waitForE2eeInitializationTasks()
         // Until then the SDK's own first upload may still be on its way.
         guard encryption.recoveryState() != .unknown, await isIdentityMissing() else { return .notMissing }
         
-        async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
-        async let backup = stores.ownKeys.backupOrigin(for: session)
-        guard await defaultKey != .indeterminate, let backup = await backup else { return .notMissing }
-        // After a reset that was cut off, the SDK forgets until the next start that it has the key.
-        let losesNothing = switch backup {
-        case .noBackup, .thisDevice(isEmpty: true): true
-        case .thisDevice(isEmpty: false): encryption.backupState() == .enabled
+        var deletedVersions = [String]()
+        while true {
+            async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
+            async let backup = stores.ownKeys.backupOrigin(for: session)
+            guard await defaultKey != .indeterminate, let backup = await backup else { return .notMissing }
+            guard await defaultKey == .absent, canReplace(backup, isNewest: deletedVersions.isEmpty) else {
+                WitlyLog.warning("The account has no identity, but there is a message backup or recovery that this phone can't open")
+                return .needsReset
+            }
+            // Another phone can have made one meanwhile.
+            guard await isIdentityMissing() else { return .notMissing }
+            
+            guard case .thisDevice(let version, _) = backup else { break }
+            guard !deletedVersions.contains(version), await stores.ownKeys.deleteBackup(version, for: session) else {
+                WitlyLog.error("The homeserver didn't confirm that the message backup of \(deviceID) is deleted")
+                return .notMissing
+            }
+            deletedVersions.append(version)
+        }
+        return await makeNewIdentity()
+    }
+    
+    /// Whether nothing is lost with it.
+    private func canReplace(_ backup: WitlyOwnKeys.BackupOrigin, isNewest: Bool) -> Bool {
+        switch backup {
+        case .noBackup, .thisDevice(_, isEmpty: true): true
+        // The SDK has the key of one version only. After a reset that was cut off, it forgets until the next start that it has it.
+        case .thisDevice(_, isEmpty: false): isNewest && encryption.backupState() == .enabled
         case .elsewhere: false
         }
-        guard await defaultKey == .absent, losesNothing else {
-            WitlyLog.warning("The account has no identity, but there is a message backup or recovery that this phone can't open")
-            return .needsReset
-        }
-        
-        // Another phone can have made one meanwhile.
-        guard await isIdentityMissing() else { return .notMissing }
+    }
+    
+    private func makeNewIdentity() async -> WitlyMissingIdentity {
         do {
             if let handle = try await encryption.resetIdentity() {
                 await handle.cancel()

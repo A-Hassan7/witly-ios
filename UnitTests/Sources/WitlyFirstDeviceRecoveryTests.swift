@@ -399,6 +399,56 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(await recovery().replaceMissingIdentity() == .replaced)
     }
     
+    @Test
+    func theKeysInTheOwnBackupComeIntoTheNewOne() async {
+        server.state.withLock {
+            $0.hasIdentity = false
+            $0.backup = .enabled
+            $0.keysOnThisPhone = 3
+            $0.backupCount = 3
+        }
+        #expect(await recovery().replaceMissingIdentity() == .replaced)
+        #expect(server.deletedVersions == ["7"])
+        server.state.withLock {
+            #expect($0.backupVersion == 8)
+            #expect($0.backupCount == 3)
+        }
+    }
+    
+    /// The homeserver shows them only once the newer one is gone.
+    @Test(arguments: [(OlderBackup(device: "SECOND", count: 1), WitlyMissingIdentity.needsReset),
+                      (OlderBackup(device: "SECOND", count: 0), .needsReset),
+                      (OlderBackup(device: "FIRST", count: 1), .needsReset),
+                      (OlderBackup(device: "FIRST", count: 0), .replaced)])
+    func anOlderBackupOnlyGoesIfItIsThisPhonesAndEmpty(older: OlderBackup, outcome: WitlyMissingIdentity) async {
+        server.state.withLock {
+            $0.hasIdentity = false
+            $0.backup = .enabled
+            $0.keysOnThisPhone = 3
+            $0.backupCount = 3
+            $0.olderBackup = older
+        }
+        #expect(await recovery().replaceMissingIdentity() == outcome)
+        #expect(server.deletedVersions == (outcome == .replaced ? ["7", "6"] : ["7"]))
+        #expect(server.resetCalls == (outcome == .replaced ? 1 : 0))
+    }
+    
+    @Test
+    func aDeletionThatIsNotConfirmedEndsTheRepairAndTheNextTryGoesOn() async {
+        server.state.withLock {
+            $0.hasIdentity = false
+            $0.backup = .enabled
+            $0.keysOnThisPhone = 3
+            $0.backupCount = 3
+            $0.afterDeletion = .answerIsLost
+        }
+        #expect(await recovery().replaceMissingIdentity() == .notMissing)
+        #expect(server.resetCalls == 0)
+        #expect(await recovery().replaceMissingIdentity() == .replaced)
+        #expect(server.deletedVersions == ["7"])
+        #expect(server.state.withLock { $0.backupCount } == 3)
+    }
+    
     enum NoRepair: CaseIterable {
         case identityThere, identityUnclear, identityThereByNow, firstUploadStillRunning, defaultKeyUnclear, backupUnclear
         case defaultKeyThere, backupMadeElsewhere, ownBackupWithKeysThatIsLocked
@@ -421,6 +471,7 @@ final class WitlyFirstDeviceRecoveryTests {
         let needsReset = [.defaultKeyThere, .backupMadeElsewhere, .ownBackupWithKeysThatIsLocked].contains(why)
         #expect(await recovery().replaceMissingIdentity() == (needsReset ? .needsReset : .notMissing))
         #expect(server.resetCalls == 0)
+        #expect(server.deleteCalls == 0)
     }
     
     @Test(arguments: [true, false])
@@ -574,6 +625,11 @@ final class WitlyFirstDeviceRecoveryTests {
     
     // MARK: - Private
     
+    struct OlderBackup {
+        let device: String
+        let count: Int
+    }
+    
     /// The account's homeserver, and what the SDK makes of it.
     private final nonisolated class Server: WitlyMatrix4SDefaultKeyProbing, Sendable {
         struct State {
@@ -599,6 +655,13 @@ final class WitlyFirstDeviceRecoveryTests {
             var afterDeletion: AfterDeletion?
             var isOfflineAfterDeletion = false
             var backupCount = 0
+            var backupVersion = 7
+            var deletedVersions = [String]()
+            /// Version 6.
+            var olderBackup: OlderBackup?
+            /// The SDK hasn't noticed yet.
+            var isBackupDeleted = false
+            var keysOnThisPhone = 0
             var backup = BackupState.unknown
             /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
             var isBackupHeld = false
@@ -642,6 +705,10 @@ final class WitlyFirstDeviceRecoveryTests {
             state.withLock { $0.deleteCalls }
         }
         
+        var deletedVersions: [String] {
+            state.withLock { $0.deletedVersions }
+        }
+        
         var probeCalls: Int {
             state.withLock { $0.probeCalls }
         }
@@ -658,7 +725,12 @@ final class WitlyFirstDeviceRecoveryTests {
             let (status, body): (Int, String) = try state.withLock {
                 if request.httpMethod == "DELETE" {
                     $0.deleteCalls += 1
+                    $0.deletedVersions.append(url.lastPathComponent)
                     $0.isBackupLocked = [.anotherPhoneMadeABackup, .olderBackupWithKeys].contains($0.afterDeletion)
+                    $0.isBackupDeleted = !$0.isBackupLocked && $0.olderBackup == nil
+                    if let older = $0.olderBackup {
+                        ($0.backupDevice, $0.backupCount, $0.backupVersion, $0.olderBackup) = (older.device, older.count, 6, nil)
+                    }
                     switch $0.afterDeletion {
                     case .answerIsLost: throw URLError(.networkConnectionLost)
                     case .anotherPhoneMadeABackup: $0.backupDevice = "SECOND"
@@ -675,8 +747,8 @@ final class WitlyFirstDeviceRecoveryTests {
                     let identity = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}"# : ""
                     $0.hasIdentity = $0.hasIdentity || $0.isIdentityThereByNow
                     return (200, #"{"device_keys":{"\#($0.userID)":{"FIRST":{}}},"master_keys":{\#(identity)}}"#)
-                case "version" where ($0.backup != .unknown || $0.isBackupLocked) && $0.backupDevice != nil:
-                    return (200, #"{"version":"7","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                case "version" where !$0.isBackupDeleted && ($0.backup != .unknown || $0.isBackupLocked) && $0.backupDevice != nil:
+                    return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
                     return (404, #"{"errcode":"M_NOT_FOUND"}"#)
                 }
@@ -715,13 +787,17 @@ final class WitlyFirstDeviceRecoveryTests {
                     guard !$0.isResetCutOff else { throw ClientError.Generic(msg: "cut off", details: nil) }
                     $0.hasIdentity = !$0.isResetWantingPassword
                     $0.backup = $0.isResetWantingPassword ? .unknown : .enabled
+                    guard !$0.isResetWantingPassword else { return }
+                    // The SDK deletes every version, makes a new one and puts all of the phone's keys into it.
+                    ($0.backupDevice, $0.backupCount, $0.backupVersion, $0.olderBackup) = ("FIRST", $0.keysOnThisPhone, 8, nil)
+                    ($0.isBackupDeleted, $0.isBackupLocked) = (false, false)
                 }
                 guard self.state.withLock({ $0.isResetWantingPassword }) else { return nil }
                 let handle = IdentityResetHandleSDKMock(.init())
                 handle.cancelClosure = { self.state.withLock { $0.resetCancelCalls += 1 } }
                 return handle
             }
-            encryption.enableBackupsClosure = { self.state.withLock { $0.backup = .enabled } }
+            encryption.enableBackupsClosure = { self.state.withLock { ($0.backup, $0.isBackupDeleted) = (.enabled, false) } }
             encryption.recoverRecoveryKeyClosure = { key in
                 try self.state.withLock {
                     $0.recoverCalls += 1

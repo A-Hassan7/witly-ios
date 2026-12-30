@@ -81,7 +81,9 @@ nonisolated struct WitlyOwnKeysTests {
     
     /// Also an answer without this device, as the homeserver leaves out what it can't look up.
     @Test(arguments: [(0, ""), (200, ""), (200, "{}"), (200, #"{"device_keys":{}}"#), (200, #"{"device_keys":{"\#(user)":{"SECOND":{}}}}"#), (404, notFound.1), (502, notFound.1),
-                      (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}},"master_keys":{"\#(user)":{}}}"#), identity("mine"), identity("other")])
+                      (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}},"master_keys":{"\#(user)":{}}}"#),
+                      (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}},"self_signing_keys":{"\#(user)":{}}}"#),
+                      (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}},"user_signing_keys":{"\#(user)":{}}}"#), identity("mine"), identity("other")])
     func anIdentityOrAnUnclearAnswerIsNotAMissingOne(answer: (Int, String)) async {
         #expect(await !ownKeys(identity: answer, backup: mine).isIdentityMissing(for: session))
     }
@@ -90,12 +92,13 @@ nonisolated struct WitlyOwnKeysTests {
     func theOriginOfTheBackupIsTold() async {
         // Without a number it may hold some.
         for (count, isEmpty) in [(#""count":0,"#, true), (#""count":1,"#, false), ("", false)] {
-            let backup = (200, #"{\#(count)"auth_data":{"signatures":{"\#(user)":{"ed25519:FIRST":"x"}}}}"#)
-            #expect(await ownKeys(backup: backup).backupOrigin(for: session) == .thisDevice(isEmpty: isEmpty))
+            let backup = (200, #"{"version":"7",\#(count)"auth_data":{"signatures":{"\#(user)":{"ed25519:FIRST":"x"}}}}"#)
+            #expect(await ownKeys(backup: backup).backupOrigin(for: session) == .thisDevice(version: "7", isEmpty: isEmpty))
         }
         #expect(await ownKeys(backup: backup(signedBy: ["SECOND"])).backupOrigin(for: session) == .elsewhere)
         #expect(await ownKeys(backup: notFound).backupOrigin(for: session) == .noBackup)
         #expect(await ownKeys(backup: (200, "{}")).backupOrigin(for: session) == nil)
+        #expect(await ownKeys(backup: backup(signedBy: ["FIRST"], version: "7/../8")).backupOrigin(for: session) == nil)
         #expect(await ownKeys(backup: (502, "")).backupOrigin(for: session) == nil)
     }
     
