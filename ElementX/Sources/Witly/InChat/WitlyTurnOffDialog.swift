@@ -49,8 +49,10 @@ struct WitlyTurnOffDialog: View {
                 // Only text that is too large for the screen scrolls. The buttons always show.
                 ViewThatFits(in: .vertical) {
                     question
-                    ScrollView { question }
+                    ScrollView { question.padding(.top, 12).padding(.bottom, 28) }
                         .scrollIndicatorsFlash(onAppear: true)
+                        .mask { fade }
+                        .padding(.top, -12)
                 }
                 buttons
             }
@@ -66,6 +68,15 @@ struct WitlyTurnOffDialog: View {
             if model.outcome == .turnedOff {
                 onClose()
             }
+        }
+    }
+    
+    /// Shows that the text goes on.
+    private var fade: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
+            Color.black
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
         }
     }
     
