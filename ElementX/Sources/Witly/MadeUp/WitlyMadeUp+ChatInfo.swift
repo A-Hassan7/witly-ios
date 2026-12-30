@@ -43,7 +43,16 @@ extension WitlyMadeUp {
     
     static var fileItems: [RoomTimelineItemProtocol] {
         [separator("files", daysAgo: 0),
-         file("Rehearsal notes.txt", size: 4000), file("Band expenses.csv", size: 18000), file("Friday set list.pdf", size: 312_000)]
+         file("Rehearsal notes.txt", size: 4000), file("Band expenses.csv", size: 18000), file("Friday set list.pdf", size: 312_000),
+         voice("files-voice", seconds: 42)]
+    }
+    
+    /// Priya's chat, which ends with a file and a voice message on both sides.
+    static var messagesWithFiles: [RoomTimelineItemProtocol] {
+        let date = Message(id: "", sender: nil, text: "", time: "18:50").date
+        return chats[0].timelineItems + [file("Friday set list.pdf", size: 312_000, date: date), voice("voice", seconds: 42, date: date),
+                                         file("Tickets.pdf", size: 88000, date: date, isOutgoing: true),
+                                         voice("own-voice", seconds: 8, date: date, isOutgoing: true)]
     }
     
     /// Three messages of the chat.
@@ -84,10 +93,19 @@ extension WitlyMadeUp {
                      content: .init(filename: "karaoke-\(index).jpg", source: source, imageInfo: .mockImage(withThumbnail: false)))
     }
     
-    private static func file(_ name: String, size: UInt) -> FileRoomTimelineItem {
-        .init(id: .event(uniqueID: .init(name), eventOrTransactionID: .eventID("$\(name)")), timestamp: .now,
-              isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: priya.id, displayName: priya.name),
-              content: .init(filename: name, source: try? .init(url: .mockMXCFile, mimeType: nil), fileSize: size, thumbnailSource: nil, contentType: nil))
+    private static func file(_ name: String, size: UInt, date: Date = .now, isOutgoing: Bool = false) -> FileRoomTimelineItem {
+        let sender = isOutgoing ? me : priya
+        return .init(id: .event(uniqueID: .init(name), eventOrTransactionID: .eventID("$\(name)")), timestamp: date,
+                     isOutgoing: isOutgoing, isEditable: false, canBeRepliedTo: true, sender: .init(id: sender.id, displayName: sender.name),
+                     content: .init(filename: name, source: try? .init(url: .mockMXCFile, mimeType: nil), fileSize: size, thumbnailSource: nil, contentType: nil))
+    }
+    
+    private static func voice(_ id: String, seconds: TimeInterval, date: Date = .now, isOutgoing: Bool = false) -> VoiceMessageRoomTimelineItem {
+        let sender = isOutgoing ? me : priya
+        return .init(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID("$\(id)")), timestamp: date,
+                     isOutgoing: isOutgoing, isEditable: false, canBeRepliedTo: true, sender: .init(id: sender.id, displayName: sender.name),
+                     content: .init(filename: "voice.ogg", duration: seconds, waveform: .mockWaveform,
+                                    source: try? .init(url: .mockMXCAudio, mimeType: nil), fileSize: nil, contentType: nil))
     }
     
     private static func separator(_ id: String, daysAgo: Int) -> SeparatorRoomTimelineItem {

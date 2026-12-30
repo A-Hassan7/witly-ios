@@ -10,6 +10,8 @@ import Compound
 import SwiftUI
 
 struct FormattedBodyText: View {
+    @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
+    
     private let attributedString: AttributedString
     private let trailingReservedSize: CGSize
     private let boostFontSize: Bool
@@ -23,7 +25,7 @@ struct FormattedBodyText: View {
     }()
     
     private var attributedComponents: [AttributedStringBuilderComponent] {
-        var adjustedAttributedString = attributedString
+        var adjustedAttributedString = attributedString.witlyStyled(for: witlyBubble)
         
         // Required to allow the underlying TextView to use  body font when no font is specified in the AttributedString.
         adjustedAttributedString.mergeAttributes(defaultAttributesContainer, mergePolicy: .keepCurrent)
@@ -58,7 +60,7 @@ struct FormattedBodyText: View {
     
     var body: some View {
         layout
-            .tint(.compound.textLinkExternal)
+            .tint(witlyBubble?.link ?? .compound.textLinkExternal)
             .accessibilityElement(children: containsDetails ? .contain : .ignore)
             .accessibilityLabel(Text(attributedString))
     }
@@ -135,6 +137,8 @@ struct FormattedBodyText: View {
     /// - `.rendering`: The view has a greedy width that, in combination with the custom layout,
     /// will fill any available space, whilst remaining constrained by the bubble's calculated width.
     struct BlockquoteView: View {
+        @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
+        
         let attributedString: AttributedString
         let mode: TimelineBubbleLayout.Size.BubbleWidthMode
         
@@ -161,7 +165,7 @@ struct FormattedBodyText: View {
             var container = AttributeContainer([.paragraphStyle: NSParagraphStyle.default])
             // Sadly setting SwiftUI fonts do not work so we would need UIFont equivalents for compound, this one is bodyMD
             container.font = UIFont.preferredFont(forTextStyle: .subheadline)
-            container.foregroundColor = UIColor.compound.textSecondary
+            container.foregroundColor = witlyBubble?.quoteColor ?? UIColor.compound.textSecondary // WITLY SEAM (chat look)
             
             return container
         }

@@ -14,7 +14,7 @@ final class WitlyInChatFlowCoordinator {
     private let knowsFlowCoordinator: WitlyKnowsFlowCoordinator
     private let onConnectApp: () -> Void
     private let onAsk: (String) -> Void
-    private let onShowIdeas: (String) -> Void
+    private let onShowIdeas: ((String) -> Void)?
     private var openPages = 0
     
     /// Whether a page it opened is still on the stack. Then it has to be kept, as the page needs it for its rows.
@@ -26,9 +26,10 @@ final class WitlyInChatFlowCoordinator {
     ///   - onConnectApp: shows Connected apps. Over the app if nil, which doesn't work over another sheet.
     ///   - onAsk: shows Ask Witly for the chat with this ID. The same if nil.
     ///   - onShowIdeas: brings the user to the chat with this ID and shows its reply ideas. What this opened is gone by then.
+    ///     Nil while an idea has nowhere to go there.
     init(navigationStackCoordinator: NavigationStackCoordinator, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?,
          apiClient: AGChatAPIClient = .init(session: WitlySession()),
-         onConnectApp: (() -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: @escaping (String) -> Void) {
+         onConnectApp: (() -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: ((String) -> Void)?) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.assistant = assistant
         self.mediaProvider = mediaProvider
@@ -69,13 +70,16 @@ final class WitlyInChatFlowCoordinator {
     
     private func openChat(roomID: String, from previous: CoordinatorProtocol?) {
         let model = WitlyInChatModel(roomID: roomID, assistant: assistant, apiClient: apiClient)
-        push(WitlyInChatScreen(model: model) { [weak self, weak previous] in
-            guard let self else { return }
-            if let previous {
-                navigationStackCoordinator.pop(to: previous)
+        let showIdeas: (() -> Void)? = onShowIdeas.map { onShowIdeas in
+            { [weak self, weak previous] in
+                guard let self else { return }
+                if let previous {
+                    navigationStackCoordinator.pop(to: previous)
+                }
+                onShowIdeas(roomID)
             }
-            onShowIdeas(roomID)
-        } onAsk: { [onAsk] in
+        }
+        push(WitlyInChatScreen(model: model, onShowIdeas: showIdeas) { [onAsk] in
             onAsk(roomID)
         } onOpenKnows: { [weak self] in
             self?.openKnows(.card(.chat(roomID: roomID)))

@@ -187,13 +187,24 @@ class WitlyMadeUpChatMediaScreen: WitlyMadeUpChatInfoScreen {
     }
 }
 
-final class WitlyMadeUpChatFilesScreen: WitlyMadeUpChatMediaScreen {
+class WitlyMadeUpChatFilesScreen: WitlyMadeUpChatMediaScreen {
     override class var name: String {
         "chatFiles"
     }
     
     override var mode: MediaEventsTimelineScreenMode {
         .files
+    }
+}
+
+/// Element's own page, which the app has without `WITLY_CHAT_INFO`. Its bubbles are those of a chat.
+final class WitlyMadeUpElementFilesScreen: WitlyMadeUpChatFilesScreen {
+    override class var name: String {
+        "chatFilesElement"
+    }
+    
+    override var view: AnyView {
+        Self.page(info.elementMedia(mode: mode))
     }
 }
 
@@ -341,17 +352,27 @@ struct WitlyMadeUpChatInfo {
     }
     
     func media(mode: MediaEventsTimelineScreenMode) -> some View {
+        let media = mediaViewModel(mode: mode)
+        return WitlyChatMediaScreen(context: media.context)
+            .modifier(WitlyMadeUpKept(objects: [media]))
+    }
+    
+    func elementMedia(mode: MediaEventsTimelineScreenMode) -> some View {
+        let media = mediaViewModel(mode: mode)
+        return MediaEventsTimelineScreen(context: media.context)
+            .modifier(WitlyMadeUpKept(objects: [media]))
+    }
+    
+    private func mediaViewModel(mode: MediaEventsTimelineScreenMode) -> MediaEventsTimelineScreenViewModel {
         let timeline = { (items: [RoomTimelineItemProtocol]) in
             WitlyMadeUp.timelineViewModel(kind: .media(.mediaFilesScreen), items: isEmpty ? [] : items, roomProxy: roomProxy)
         }
-        let media = MediaEventsTimelineScreenViewModel(mediaTimelineViewModel: timeline(WitlyMadeUp.mediaItems),
-                                                       filesTimelineViewModel: timeline(WitlyMadeUp.fileItems),
-                                                       initialScreenMode: mode,
-                                                       mediaProvider: MediaProviderMock(.init()),
-                                                       userIndicatorController: UserIndicatorControllerMock(),
-                                                       appMediator: AppMediatorMock())
-        return WitlyChatMediaScreen(context: media.context)
-            .modifier(WitlyMadeUpKept(objects: [media]))
+        return MediaEventsTimelineScreenViewModel(mediaTimelineViewModel: timeline(WitlyMadeUp.mediaItems),
+                                                  filesTimelineViewModel: timeline(WitlyMadeUp.fileItems),
+                                                  initialScreenMode: mode,
+                                                  mediaProvider: MediaProviderMock(.init()),
+                                                  userIndicatorController: UserIndicatorControllerMock(),
+                                                  appMediator: AppMediatorMock())
     }
 }
 

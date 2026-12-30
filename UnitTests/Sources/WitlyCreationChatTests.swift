@@ -146,7 +146,7 @@ struct WitlyCreationChatTests {
             routes = []
             assistant.actions.send(.send(file: file, roomID: roomID))
             try await waitUntil { !routes.isEmpty }
-            // Without a chat this opens the picker, see `UserSessionFlowCoordinatorTests.shareMediaRouteWithoutRoom`.
+            // Without a chat this opens the picker, see `WitlySignOutFlowTests.sendingWithoutAChatOpensTheChatPicker`.
             #expect(routes == [.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))])
         }
     }

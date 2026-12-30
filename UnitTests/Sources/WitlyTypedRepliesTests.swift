@@ -200,6 +200,84 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.fieldMascot == .rest)
     }
     
+    @Test("Asking for ideas shows the one that is there, and asks for no other")
+    func askForAnIdeaThatIsThere() async throws {
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: end), composer: .mock(), isAutomatic: true)
+        #expect(!viewModel.isIdeaShowing)
+        
+        viewModel.showIdeas()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.phase == .ready)
+        #expect(RepliesURLProtocol.requestCount == 2)
+    }
+    
+    @Test("Asking for ideas after one was used and sent makes new ones")
+    func askAfterSendingAnIdea() async throws {
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: end), composer: .mock())
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.idea == nil)
+        
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.isIdeaShowing }
+    }
+    
+    @Test("Only a message that comes in before the user's eyes brings the card up", arguments: [(1, false), (60, true)] as [(TimeInterval, Bool)])
+    func messageAfterOpening(secondsAfterOpening: TimeInterval, isShowing: Bool) async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        
+        clock.now = end.addingTimeInterval(secondsAfterOpening)
+        // Its own time is from another clock, and doesn't count.
+        receive(at: .distantFuture, in: timelineController)
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing == isShowing)
+        #expect(viewModel.hasWaitingIdea == !isShowing)
+        viewModel.stop()
+    }
+    
+    @Test("An idea about the chat waits while the user replies to a message of their own, unless they asked for it then")
+    func replyToOwnMessage() async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        clock.now = end.addingTimeInterval(60)
+        receive(at: .distantFuture, in: timelineController)
+        viewModel.generate(isAutomatic: true)
+        // Like one of their own, it has no reply target.
+        viewModel.composerReplyChanged(eventID: "$own")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.stop()
+    }
+    
+    @Test("Coming back to the app counts as opening the chat")
+    func messageAfterReturning() async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        
+        clock.now = end.addingTimeInterval(60)
+        receive(at: .distantFuture, in: timelineController)
+        clock.now = end.addingTimeInterval(600)
+        returnFromBackground()
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.stop()
+    }
+    
     @Test("A round without any card is no failure for the idea card")
     func ideaCardWithoutCards() async throws {
         let viewModel = try await finishedRound([], clock: .init(now: end), composer: .mock())
@@ -243,17 +321,31 @@ struct WitlyTypedRepliesTests {
     
     private func finishedRound(_ cards: [String], clock: Clock,
                                composer: ComposerToolbarViewModel? = nil, isAutomatic: Bool = false) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(cards, clock: clock, composer: composer)
+        viewModel.generate(isAutomatic: isAutomatic)
+        try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
+        return viewModel
+    }
+    
+    /// Somebody writes to the chat.
+    private func receive(at date: Date, in timelineController: TimelineControllerMock) {
+        let item = TextRoomTimelineItem(id: .event(uniqueID: .init("$1"), eventOrTransactionID: .eventID("$1")), timestamp: date,
+                                        isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: "@sam:b"),
+                                        content: .init(body: "Keys?"))
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: [item], isSwitchingTimelines: false))
+    }
+    
+    private func makeViewModel(_ cards: [String], clock: Clock, composer: ComposerToolbarViewModel?,
+                               timelineController: TimelineControllerMock = .init(.init())) -> WitlyRoomSuggestionsViewModel {
         let urlSession = makeSession(cards)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                                      timelineController: TimelineControllerMock(.init()),
+                                                      timelineController: timelineController,
                                                       apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                                       streamClient: .init(urlSession: urlSession),
                                                       styleControlsStore: WitlyStyleControlsStore(),
                                                       now: { clock.now })
         viewModel.ideaCard = composer.map { WitlyIdeaCard(composer: $0.context) }
-        viewModel.generate(isAutomatic: isAutomatic)
-        try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
         return viewModel
     }
     

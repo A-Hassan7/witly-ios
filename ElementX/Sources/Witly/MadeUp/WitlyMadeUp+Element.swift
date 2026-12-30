@@ -105,8 +105,10 @@ extension WitlyMadeUp {
     static var timelineControllerFactory: TimelineControllerFactoryMock {
         let factory = TimelineControllerFactoryMock(.init())
         factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _, _ in
-            TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: chats.first { $0.id == roomProxy.id }?.timelineItems ?? [],
-                                         paginationState: .init(backward: .endReached, forward: .endReached)))
+            let hasFiles = roomProxy.id == chats[0].id && ProcessInfo.witlySetting("WITLY_CHAT") == "files"
+            let items = hasFiles ? messagesWithFiles : chats.first { $0.id == roomProxy.id }?.timelineItems ?? []
+            return TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items,
+                                                paginationState: .init(backward: .endReached, forward: .endReached)))
         }
         factory.buildPinnedEventsTimelineControllerRoomProxyTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _ in
             let items = chats.first { $0.id == roomProxy.id }.map(pinnedItems) ?? []

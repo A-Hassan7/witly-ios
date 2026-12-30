@@ -49,7 +49,7 @@ enum RoomScreenCoordinatorAction {
     case presentThreadList
     case presentThread(threadRootEventID: String, focussedEventID: String?)
     case presentRoom(roomID: String, via: [String])
-    case presentWitlyMenuItem(WitlyChatMenuItem, showIdeas: () -> Void) // WITLY SEAM (in-chat)
+    case presentWitlyMenuItem(WitlyChatMenuItem, showIdeas: (() -> Void)?) // WITLY SEAM (in-chat)
 }
 
 final class RoomScreenCoordinator: CoordinatorProtocol {
@@ -109,6 +109,10 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                          imagePackProvider: parameters.userSession.clientProxy.imagePackProvider(roomID: parameters.roomProxy.id))
         self.composerViewModel = composerViewModel
         
+        // WITLY SEAM (message field): a chat that is only for reading can be opened for its reply ideas too.
+        let ideaCard: WitlyIdeaCard? = WitlyRedesign.showsIdeaCard ? .init(composer: composerViewModel.context,
+                                                                           hasField: WitlyIdeaCard.canTakeIdea(in: parameters.roomProxy.infoPublisher.value)) : nil
+        
         // WITLY SEAM: independent of the composer/timeline view models above — see
         // ElementX/Sources/Witly/AGENTS.md and PATCHES.md for why this reuses `timelineController`
         // and `shareText(_:)` rather than adding further core seams.
@@ -117,18 +121,17 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                                   apiClient: AGChatAPIClient(session: WitlySession()),
                                                                   styleControlsStore: parameters.witlyAssistant.styleControls, // WITLY SEAM (in-chat)
                                                                   assistant: parameters.witlyAssistant,
-                                                                  mediaProvider: parameters.userSession.mediaProvider) { [roomProxy = parameters.roomProxy] in
+                                                                  mediaProvider: parameters.userSession.mediaProvider,
+                                                                  ideaCard: ideaCard) { [roomProxy = parameters.roomProxy] in
             let info = roomProxy.infoPublisher.value
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
-        if WitlyRedesign.showsIdeaCard {
-            witlySuggestionsViewModel.ideaCard = .init(composer: composerViewModel.context)
-        }
+        witlySuggestionsViewModel.followPlatform(in: parameters.userSession.clientProxy.platformIndex)
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         // WITLY SEAM (in-chat)
         witlySuggestionsViewModel.onMenuItem = { [weak self] item in
-            self?.actionsSubject.send(.presentWitlyMenuItem(item) { self?.witlySuggestionsViewModel.showIdeas() })
+            self?.actionsSubject.send(.presentWitlyMenuItem(item, showIdeas: self?.witlySuggestionsViewModel.ideasAction))
         }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in
             composerViewModel?.context.plainComposerText.string ?? ""
