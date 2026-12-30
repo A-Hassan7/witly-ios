@@ -1,0 +1,233 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import Foundation
+import Observation
+
+extension WitlyRedesign {
+    /// Chat info in the new look, with its pages. Off in every build. A debug build can be started with `WITLY_CHAT_INFO=1`.
+    static let showsChatInfo = isOn("WITLY_CHAT_INFO")
+}
+
+enum WitlyChatInfoA11yIdentifiers {
+    static let topic = "witly-chat_info-topic"
+    static let mute = "witly-chat_info-mute"
+    static let favourite = "witly-chat_info-favourite"
+    static let invite = "witly-chat_info-invite"
+    static let media = "witly-chat_info-media"
+    static let witly = "witly-chat_info-witly"
+    static let notifications = "witly-chat_info-notifications"
+    static let pins = "witly-chat_info-pins"
+    static let security = "witly-chat_info-security"
+    static let undo = "witly-chat_info-undo"
+}
+
+/// Witly's own texts are in British English for everybody, but these two show beside Element's "Favourite", which has an
+/// American spelling.
+enum WitlyFavouriteWords {
+    static var unfavourite: String {
+        isAmerican ? UntranslatedL10n.screenWitlyChatInfoUnfavouriteUs : UntranslatedL10n.screenWitlyChatInfoUnfavourite
+    }
+    
+    /// "Mute and favourite only change Witly."
+    static var onlyWitly: String {
+        isAmerican ? UntranslatedL10n.screenWitlyChatInfoOnlyWitlyUs : UntranslatedL10n.screenWitlyChatInfoOnlyWitly
+    }
+    
+    /// As `L10n` chooses its language.
+    private static var isAmerican: Bool {
+        (Bundle.overrideLocalizations ?? Bundle.app.preferredLocalizations).first == "en-US"
+    }
+}
+
+/// One of the pictures on the tile "Photos and files".
+struct WitlyChatPhoto: Identifiable, Equatable {
+    let id: String
+    let source: MediaSourceProxy
+    var blurhash: String?
+    var size: CGSize?
+    
+    /// The newest three, the newest first.
+    static func latest(in items: [RoomTimelineItemProtocol]) -> [WitlyChatPhoto] {
+        Array(items.reversed().compactMap { $0 as? ImageRoomTimelineItem }.prefix(3)).map { item in
+            let info = item.content.imageInfo
+            return .init(id: item.id.uniqueID.value, source: info.thumbnailSource ?? item.content.source,
+                         blurhash: info.blurhash, size: info.thumbnailInfo?.size ?? info.size)
+        }
+    }
+}
+
+/// What chat info shows besides the state of Element's `RoomDetailsScreenViewModel`.
+@Observable
+final class WitlyChatInfoModel {
+    let platform: WitlyPlatformIdentity
+    let alerts: WitlyChatAlerts
+    /// Only says whether Witly is on. It is turned on and off on the page "Witly in this chat".
+    let chatSwitch: WitlyChatSwitch?
+    /// Whether What Witly knows has something that the user hasn't seen.
+    let hasNews: (() async -> Bool)?
+    
+    /// The bridge's own accounts in the chat, which are nobody.
+    private(set) var botCount = 0
+    private(set) var photos = [WitlyChatPhoto]()
+    /// Whether the server said, when "Security and privacy" last opened, if Witly is on.
+    private var isSwitchConfirmed = false
+    
+    @ObservationIgnored private let roomProxy: JoinedRoomProxyProtocol
+    @ObservationIgnored private let userSession: UserSessionProtocol
+    @ObservationIgnored private let push: (CoordinatorProtocol) -> Void
+    @ObservationIgnored private let openInChat: () -> Void
+    @ObservationIgnored private var isOpeningPage = false
+    @ObservationIgnored private var photoTimeline: TimelineProxyProtocol?
+    @ObservationIgnored private var isLoadingPhotos = false
+    @ObservationIgnored private var cancellables = Set<AnyCancellable>()
+    
+    /// The user may have pictures hidden, everywhere or in public chats. A picture that has yet to be scanned isn't shown either.
+    private var canShowPhotos: Bool {
+        guard userSession.contentScannerService == nil else { return false }
+        return switch userSession.clientProxy.timelineMediaVisibilityPublisher.value {
+        case .always: true
+        case .privateOnly: roomProxy.infoPublisher.value.isPrivate ?? false
+        case .never: false
+        }
+    }
+    
+    /// A bridge's bot gives it away while the app itself isn't known.
+    private var isFromAnotherApp: Bool {
+        platform != .unknown || botCount > 0
+    }
+    
+    /// Whether a poll that is made here arrives. The same rule is for "New poll" in the + menu (step 21 of the redesign).
+    /// Slack's bridge has no polls. Instagram's takes them only in groups, and only after its Android sign-in, which Witly doesn't use.
+    var takesPolls: Bool {
+        platform == .whatsapp || !isFromAnotherApp
+    }
+    
+    /// Who can read the chat, for "Security and privacy".
+    var readers: [String] {
+        // PLACEHOLDERS, NOT APPROVED: all of these texts wait for the owner's review of what Witly tells its users. They say
+        // less than Witly's help does. Don't switch chat info on before.
+        let servers = platform.displayName.map { UntranslatedL10n.screenWitlyChatSecurityServers($0) } ?? UntranslatedL10n.screenWitlyChatSecurityServersNoApp
+        // Left out only when the server has said that Witly is off: another device may have switched it on since.
+        let isOff = isSwitchConfirmed && chatSwitch?.isOn == false
+        return isOff ? [servers] : [servers, UntranslatedL10n.screenWitlyChatSecurityAi]
+    }
+    
+    init(parameters: RoomDetailsScreenCoordinatorParameters) {
+        roomProxy = parameters.roomProxy
+        userSession = parameters.userSession
+        platform = parameters.userSession.clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
+        alerts = .init(roomProxy: parameters.roomProxy, settings: parameters.notificationSettings)
+        chatSwitch = parameters.witlyChatSwitch
+        hasNews = parameters.witlyHasKnowsNews
+        push = parameters.witlyPush ?? { _ in }
+        openInChat = parameters.witlyOpenInChat ?? { }
+        
+        roomProxy.membersPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] members in
+                self?.botCount = members.count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+            }
+            .store(in: &cancellables)
+    }
+    
+    /// "Security and privacy", which Element doesn't have.
+    func openSecurity(context: RoomDetailsScreenViewModel.Context) {
+        openPage { push(WitlyChatSecurityCoordinator(context: context, model: self)) }
+    }
+    
+    /// For `readers`, each time "Security and privacy" shows.
+    func confirmSwitch() async {
+        isSwitchConfirmed = await chatSwitch?.refresh() ?? false
+    }
+    
+    /// "Witly in this chat".
+    func openWitlyInChat() {
+        openPage(openInChat)
+    }
+    
+    /// Chat info, or a page that leads on from it, is in front again.
+    func pageAppeared() {
+        isOpeningPage = false
+    }
+    
+    /// Element's state machine stops a second quick tap for its own pages, but doesn't know ours.
+    private func openPage(_ page: () -> Void) {
+        guard !isOpeningPage else { return }
+        isOpeningPage = true
+        page()
+    }
+    
+    /// Who may join, and the chat's own stickers. In a chat from another app this would change only Witly's side of it.
+    func canChangeAccess(_ state: RoomDetailsScreenViewState) -> Bool {
+        state.witlyIsGroup && state.canSeeSecurityAndPrivacy && !isFromAnotherApp
+    }
+    
+    /// Only looks at the messages that are on the phone, and loads no older ones for it.
+    func loadPhotos() async {
+        guard canShowPhotos, photoTimeline == nil, !isLoadingPhotos else { return }
+        isLoadingPhotos = true
+        defer { isLoadingPhotos = false }
+        
+        guard case .success(let timeline) = await roomProxy.messageFilteredTimeline(focus: .live, allowedMessageTypes: [.image],
+                                                                                    presentation: .mediaFilesScreen) else { return }
+        photoTimeline = timeline
+        
+        let factory = RoomTimelineItemFactory(userID: roomProxy.ownUserID,
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
+                                                                                               permalinkBuilder: PermalinkBuilder(userSettings: userSession.userSettings)),
+                                              stateEventStringBuilder: RoomStateEventStringBuilder(userID: roomProxy.ownUserID))
+        let isDM = roomProxy.infoPublisher.value.isDM
+        let show: ([TimelineItemProxy]) -> Void = { [weak self] proxies in
+            self?.photos = WitlyChatPhoto.latest(in: proxies.compactMap { proxy in
+                guard case .event(let event) = proxy else { return nil }
+                return factory.buildTimelineItem(for: event, isDM: isDM)
+            })
+        }
+        timeline.timelineItemProvider.updatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { items, _ in show(items) }
+            .store(in: &cancellables)
+        show(timeline.timelineItemProvider.itemProxies)
+    }
+}
+
+// MARK: - What Element's state says
+
+extension RoomDetailsScreenViewState {
+    /// A chat between two is one from the start. Only once its members are known can it turn out to have more people.
+    var witlyIsGroup: Bool {
+        dmRecipientInfo == nil && (!isDirect || accountOwner != nil)
+    }
+    
+    /// What the tile "Notifications" says.
+    var witlyAlertsText: String {
+        guard case .loaded(let settings) = notificationSettingsState else { return notificationSettingsState.label }
+        return settings.mode.witlyName
+    }
+    
+    var witlyPinsText: String {
+        switch pinnedEventsActionState {
+        case .loading: L10n.commonLoading
+        case .loaded(let count): UntranslatedL10n.screenWitlyChatInfoPinsCount(count)
+        }
+    }
+    
+    /// Only that of a group: a bridge writes one of its own into a chat between two, such as "WhatsApp private chat".
+    var witlyTopic: AttributedString? {
+        guard witlyIsGroup, let topic, topic.characters.contains(where: { !$0.isWhitespace }) else { return nil }
+        return topic
+    }
+    
+    /// The link to a group. In a chat between two, Element's is one to the person, with their ID in it.
+    var witlySharedLink: URL? {
+        guard witlyIsGroup else { return nil }
+        for case .share(let link) in shortcuts {
+            return link
+        }
+        return nil
+    }
+}
