@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Για να μοιραστεί την τρέχουσα τοποθεσία σας, το Element X χρειάζεται πρόσβαση στην τοποθεσία όταν η εφαρμογή βρίσκεται στο παρασκήνιο.";
 "NSLocationWhenInUseUsageDescription" = "Αυτό σας επιτρέπει να στέλνετε την τρέχουσα τοποθεσία σας ή κοντινά μέρη σε συνομιλίες.";
 "NSMicrophoneUsageDescription" = "Για να καταγράψεις και να στείλεις μηνύματα με ήχο, το Element X πρέπει να έχει πρόσβαση στο μικρόφωνο.";
-"NSPhotoLibraryUsageDescription" = "Αυτό σού επιτρέπει να αποθηκεύεις εικόνες και βίντεο στη συλλογή σου.";

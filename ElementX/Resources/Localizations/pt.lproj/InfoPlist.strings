@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
 "NSLocationWhenInUseUsageDescription" = "Conceder permissão à localização para que a Element X possa partilhar a tua localização.";
 "NSMicrophoneUsageDescription" = "Para gravar e enviar mensagens com áudio, a Element X precisa de aceder ao microfone.";
-"NSPhotoLibraryUsageDescription" = "Permite-te guardar fotografias e vídeos na tua biblioteca.";

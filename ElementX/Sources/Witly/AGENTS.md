@@ -38,6 +38,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `You/` | The new page for settings, not shown yet (§13): `WitlyBoardCoordinator` (which page each setting opens), `WitlyBoardModel`, `WitlySetting` (every setting that the search finds), and the pages Find a setting, AI credits and Your rules. `WitlyYouPages` opens the pages behind it that have the redesign's look. |
 | `InChat/` | "Witly in this chat", "Flirting" and ⋯ in a chat (§13.1): `WitlyInChatModel`, `WitlyInChatFlowCoordinator` (the way in), `WitlyInChatScreen`, `WitlyFlirtingScreen` with `WitlyFlirtingModel`, `WitlyChatMenu`, `WitlyRows` (groups, rows and switch of these pages). Off so far. |
 | `MadeUp/` | Invented chats, people, ideas and creations, to show a screen without a server (§13). Debug builds only. |
+| `Plus/` | The + menu and the bar for a voice message of the redesign (§7.10): `WitlyPlusMenu` (the switch, and what each app is offered), `WitlyRecentPhotos` (access to the photos, and the newest ones), `View/`. |
 | `Requests/` | Message requests and invitations (§8.4): `WitlyRequests` (what waits), `WitlyRequestsScreen` (the page and its questions). |
 | `ChatInfo/` | Chat info of the redesign (§8.5): `WitlyChatInfoModel` (the photos, the bridge's bots, and the way to our pages), `WitlyChatAlerts` (the usual rule, and Undo after muting), `View/`. |
 | `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. The inbox of the redesign (§8.3): `WitlyInboxScreen`, `WitlyInboxRow`, `WitlyInboxFilterBar` with the apps menu, `WitlyInboxModels` (its rules, without views). |
@@ -295,6 +296,30 @@ screens to come share one per signed-in user, not one each. What KLIPY gets, and
   address. The log says only `klipy: 200 for gifs/search`.
 - **Every call has the filter our server gave.** Without one KLIPY isn't asked. `customer_id` is never sent, and advertisements are left out.
 - **For the screens:** the search field says "Search KLIPY", results keep their order, and pictures load from KLIPY's own addresses, unchanged.
+
+### 7.10 The + menu and a voice message (`Plus/`)
+
+The + beside the message field opens a sheet instead of Element's menu: the camera and the newest photos on top, then the choices as a grid. A voice message is recorded, listened to and sent in a bar where the message field is, never on a page. Off: start a debug build with `WITLY_PLUS=1` (seam #90). Threads have both too.
+
+- **Each choice does what it does in Element's menu** (`WitlyPlusPick.viewAction`), once the sheet is gone. Only the first tap counts. The pages behind them (poll, location, Apple's pickers, the look before sending, the bar for text formatting) are still Element's.
+- **What an app doesn't take isn't offered** (`WitlyPlusChoice.offered`). While it isn't known which app a chat is from, a bridge's bot gives it away, and then only what all of them take is there.
+
+| | WhatsApp | Instagram | Slack | Witly's own |
+|---|---|---|---|---|
+| Photos and videos, camera, text formatting | yes | yes | yes | yes |
+| Sticker, if there are packs | yes | yes, as a picture | yes, as a picture | yes |
+| File | yes | no | yes | yes |
+| Location, if there is a map | yes | no | no | yes |
+| Poll | yes | no | no | yes |
+
+  This is read from the code of the bridges we run (WhatsApp and Slack 26.11, Instagram 26.12, with its web sign-in), and **was not tried with real accounts**. Look again when a bridge is updated. Chat info has the same rule for polls (`takesPolls`, §8.5).
+- **Recent photos** (`WitlyRecentPhotos`): iOS asks for access the first time that this menu opens, and nowhere else. Only the newest 30 pictures are read, as small copies that are gone with the menu. Nothing about them is logged. The whole photo is read when it is tapped, from iCloud if it has to be, and goes the way of a pasted one: to the page where it is looked at before it is sent. No videos, as that way reads a file into memory as a whole; they are behind "Photos and videos".
+- **Without access** "Photos are off" stands beside the camera and opens a page that leads to Settings. The other choices work without, as Apple's picker needs no access. If the user picked only some photos, those show; iOS itself offers to change them, once each time the app starts.
+- **Saving a photo asks only for adding one,** as before (`PhotoLibraryManager`): without saying so it could ask for all photos, now that the app has a text for that.
+- **`WitlyRecentPhotosStrip` knows the photos only through `WitlyPhotoLibraryProtocol`,** and the sheet knows only the strip.
+- **The bar for a voice message** (`WitlyVoiceBar`) stands over Element's, which stays there unseen, as it keeps the keyboard open. Send works while it records: `WitlyVoiceSending` stops the recording first and sends it once it can be sent. After the bin or a failure nothing is sent.
+- **Texts that wait for the owner's approval:** the sentence in iOS' question (`NSPhotoLibraryUsageDescription`), and all in `screen_witly_chat_plus`, `_photos` and `_voice`, which are the drawing's. On an iPad "Photos are off" still says iPhone Settings.
+- **Pictures:** `plus` (WhatsApp), `plus-instagram`, `plus-slack` (with a long name), `plus-own` (with stickers), `plus-asking` (while iOS asks), `plus-off`, `plus-no-photos`, `photos-off`, `voice-recording`, `voice-review`, `voice-playing`, `voice-sending` and `voice-reply`. They need no switch. To tap through it, `chat` with `WITLY_PLUS=1`, where the photos are the simulator's own.
 
 ## 8. Bridge-ghost crypto/verification noise suppression (`Element/Witly{BridgeIdentity,EncryptionAuthenticity,VerificationState}.swift`)
 
@@ -563,6 +588,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | A finished creation | `WitlyCreationStore.delivery(in:)` for a chat, `WitlyCreationCard`, `WitlyFinishedSheet` and `WitlyCreationPage`. See "The finished creation" below. |
 | Counting what happens with an idea | `WitlyCreationStore.counts`: `shown(_:)` and `tapped(_:)`. What happens with a creation, the store counts by itself. |
 | Message field | Between the chat and the field: `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. The field itself, with the mascot: `WitlyChatField.swift` in the same folder. Both: §7.0. Start a debug build with `WITLY_IDEA_CARD=1`. |
+| + menu and voice message | `Plus/`, §7.10. Start a debug build with `WITLY_PLUS=1`. |
 | Ask Witly | `Ask/View/WitlyAskPage.swift` (§7.6), in a navigation stack. |
 | A quiet page or state: the mascot, a few words, one button | `WitlyQuietState(.think, title: …)`, in `Ask/View/WitlyAskPageEntries.swift`. |
 | Inbox | `Inbox/WitlyInboxScreen.swift`, §8.3. Start a debug build with `WITLY_INBOX=1`, alone or with the bar. |
@@ -646,6 +672,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 - `inbox` is the new inbox by itself, `inbox_apps` with the apps menu open, `inbox_many_apps` that menu with twelve apps, `inbox_groups`, `inbox_favourites`, `inbox_all_read` and `inbox_only_muted` with filters on, `inbox_unread_loading` with Unread on before all chats are there, `inbox_requests` with three that wait, `inbox_only_requests` with Unread on and nothing else unread, `inbox_only_requests_muted` the same with news in a muted chat, `inbox_many_chats` with 1,000 chats. How the apps are doing: `inbox_stopped`, `inbox_stopped_two`, `inbox_stopped_three`, `inbox_not_working`, `inbox_not_working_two` (and one that stopped), `inbox_offline` and `inbox_offline_many_chats` with chats, `inbox_new_app` and `inbox_new_app_bringing_in` with an app chosen that has none, and without any chat `inbox_first` (nothing connected), `inbox_empty_stopped`, `inbox_empty_stopped_two`, `inbox_empty_not_working`, `inbox_empty_setup`, `inbox_empty_setup_stuck`, `inbox_empty_reconnecting`, `inbox_empty_bringing_in`, `inbox_empty_connected` and `inbox_empty_unknown`. Search: `inbox_no_hits`, in the field at the top. With `WITLY_BAR=1` they are in the bottom bar. `WitlyInboxUITests` scrolls to "Show all chats" with the largest text, with the bar and without it, and asks Witly after a search without a match. It isn't among the tests CI runs on a pull request.
 - `chat-idea` is a chat with the idea card and the new message field. `WITLY_IDEA` says what they show: `idea` (without it as well), `long`, `emoji`, `resting`, `thinking`, `waiting`, `waitingTyping`, `nothing`, `failed`, `credits`, `replaced`, `typing`, `reply`, `edit`, `voice` or `off`. With `WITLY_IDEA_CARD=1`, `chat` has them in the whole app, and the panel's "Suggest replies" has an answer there.
 - With `WITLY_BAR=1`, `app` is Chats, `settings` You, `askTab` Ask Witly, `searchTab` Find a chat (from iOS 26), `youPage` a page inside You and `chat` a chat, the last two without the bar.
+- `plus`, `photos-off` and `voice-recording`, with their other states, are the + menu and the bar for a voice message (§7.10).
 - `requests` is the page of requests and invitations, `requests_empty` the same without any, `requests_unknown` without an answer from the homeserver, `requests_incomplete` the same with an invitation, `requests_invitations` with two invitations, and `requests_answer`, `requests_join` and `requests_chat` with a question open.
 - `chatInfo` is chat info between two people, `chatInfoGroup` in a group whose admin the user is, `chatInfoEnd` and `chatInfoGroupEnd` the same scrolled down, `chatInfoOff` with Witly off, `chatInfoMuted` with the notice about muting, which goes after five seconds. Its pages are `chatSecurity`, `chatSecurityOff`, `chatSecurityGroup` (a group of Witly's own, with the link to share and "Access"), `chatAlerts`, `chatAlertsUseless`, `chatMedia`, `chatFiles`, `chatMediaEmpty`, `chatPins` and `chatPinsEmpty`. `chatInfoApp` and `chatInfoGroupApp` are the whole app with chat info open, so that every row can be tapped; they need `WITLY_CHAT_INFO=1`, and there What Witly knows shows its lock for five seconds before the made-up Face ID passes. `WITLY_SCROLL=0.2` starts any of these but the last two a fifth of the way down, for the largest text.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.

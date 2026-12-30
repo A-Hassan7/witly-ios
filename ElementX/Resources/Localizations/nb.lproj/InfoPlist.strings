@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "For å dele lokasjonen din live i chatter, må appen ha tilgang til lokasjonsdata når den kjører i bakgrunnen.";
 "NSLocationWhenInUseUsageDescription" = "Dette lar deg sende din nåværende lokasjon eller steder i nærheten i chatter.";
 "NSMicrophoneUsageDescription" = "For å ta opp og sende meldinger med lyd, må Element X ha tilgang til mikrofonen.";
-"NSPhotoLibraryUsageDescription" = "Dette lar deg lagre bilder og videoer i bildebiblioteket ditt.";

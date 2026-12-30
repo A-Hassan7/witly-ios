@@ -109,3 +109,19 @@
 "screen_witly_chat_flirting_no_chats_message" = "They’ll appear here as they arrive.";
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
+"screen_witly_chat_plus_action" = "Add attachment";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_plus_title" = "Send to %1$@";
+"screen_witly_chat_plus_camera" = "Camera";
+"screen_witly_chat_plus_file" = "File";
+"screen_witly_chat_plus_location" = "Location";
+"screen_witly_chat_plus_poll" = "Poll";
+"screen_witly_chat_plus_formatting" = "Text formatting";
+"screen_witly_chat_photos_title" = "Photos";
+"screen_witly_chat_photos_off_title" = "Photos are off";
+"screen_witly_chat_photos_off_message" = "Allow photo access in iPhone Settings, then try again.";
+"screen_witly_chat_voice_discard" = "Discard recording";
+"screen_witly_chat_voice_stop" = "Stop and review recording";
+"screen_witly_chat_voice_play" = "Listen before sending";
+"screen_witly_chat_voice_pause" = "Pause playback";
+"screen_witly_chat_voice_send" = "Send voice message";
