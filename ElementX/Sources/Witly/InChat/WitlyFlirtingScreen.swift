@@ -40,26 +40,42 @@ struct WitlyFlirtingScreen: View {
         }
         .task { await styleControls.load() }
         .task { await model.waitForChats() }
-        .task { await model.loadApps() }
+        .task { await model.keepAppsCurrent() }
         .onReceive(NotificationCenter.default.publisher(for: .witlyConnectedAppsClosed)) { _ in
             Task { await model.loadApps() }
         }
     }
     
     private func emptyPage(_ empty: WitlyFlirtingModel.Empty) -> some View {
-        let isFirst = empty == .connectFirst
+        let (title, message, actionTitle): (String, String?, String?) = switch empty {
+        case .connectFirst:
+            (UntranslatedL10n.screenWitlyChatFlirtingConnectTitle, UntranslatedL10n.screenWitlyChatFlirtingConnectMessage, UntranslatedL10n.screenWitlyInboxConnectApp)
+        case .stopped(let apps):
+            (apps.count == 1 ? UntranslatedL10n.screenWitlySettingsAppStopped(apps[0].name) : UntranslatedL10n.screenWitlyChatFlirtingStoppedSeveral(apps.count),
+             apps.count == 1 ? UntranslatedL10n.screenWitlyChatFlirtingStoppedMessage : Self.names(apps), UntranslatedL10n.screenWitlyChatFlirtingReconnect)
+        case .noChats(let willArrive):
+            (UntranslatedL10n.screenWitlyInboxNoChats, willArrive ? UntranslatedL10n.screenWitlyChatFlirtingNoChatsMessage : nil, nil)
+        }
+        let mascot: WitlyMascotState = switch empty {
+        case .connectFirst: .idea
+        case .stopped: .off
+        case .noChats: .rest
+        }
         return VStack(spacing: 10) {
-            WitlyMascotView(isFirst ? .idea : .rest, size: 96, isAnimated: true)
-            Text(isFirst ? UntranslatedL10n.screenWitlyChatFlirtingConnectTitle : UntranslatedL10n.screenWitlyInboxNoChats)
+            WitlyMascotView(mascot, size: 96, isAnimated: true)
+            Text(title)
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(isFirst ? UntranslatedL10n.screenWitlyChatFlirtingConnectMessage : UntranslatedL10n.screenWitlyChatFlirtingNoChatsMessage)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-            if isFirst {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxConnectApp, action: onConnectApp)
-                    .frame(maxWidth: 240)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(WitlyTokens.muted)
+            }
+            if let actionTitle {
+                WitlyMainButton(title: actionTitle, action: onConnectApp)
+                    // With the largest text a word needs all of the width.
+                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 240)
                     .padding(.top, 12)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.connectApp)
             }
@@ -67,7 +83,13 @@ struct WitlyFlirtingScreen: View {
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 18)
-        .padding(.top, 60)
+        // With the largest text the button needs this room.
+        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 0 : 60)
+    }
+    
+    /// "WhatsApp, Instagram and Slack", in British spelling as everywhere.
+    static func names(_ apps: [WitlyPlatform]) -> String {
+        apps.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
     }
     
     private func row(_ chat: WitlyKnowsChat) -> some View {

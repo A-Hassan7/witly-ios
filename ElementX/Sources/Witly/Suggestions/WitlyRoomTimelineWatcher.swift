@@ -36,6 +36,8 @@ final class WitlyRoomTimelineWatcher {
     private let debounce: Duration
     
     private var cancellable: AnyCancellable?
+    /// What waits for the chat's first message, and since when.
+    private var onLoaded: (since: Date, action: () -> Void)?
     private var debounceTask: Task<Void, Never>?
     private var lastFireDate: Date?
     /// The date of the newest message from someone else so far. An older one never counts as new: it can be from history that
@@ -58,19 +60,35 @@ final class WitlyRoomTimelineWatcher {
         latestInboundDate = answered.date(for: roomID)
         
         cancellable = timelineController.callbacks.sink { [weak self] callback in
-            guard case .updatedTimelineItems(let items, _) = callback else { return }
-            self?.processUpdate(items: items)
+            guard let self, case .updatedTimelineItems(let items, _) = callback else { return }
+            processUpdate(items: items)
+            // Not in a sink of its own, which would run first: these messages can look new, and then they end a round.
+            finishLoading()
         }
+    }
+    
+    /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet.
+    func whenLoaded(_ action: @escaping () -> Void) {
+        guard newestMessage == nil else { return action() }
+        onLoaded = (.now, action)
     }
     
     func stop() {
         cancellable?.cancel()
+        onLoaded = nil
         debounceTask?.cancel()
     }
     
-    /// Suggestions about the chat as it is now are being made, so the messages in it need no others.
+    /// Suggestions about the chat as it is now are being made, so none of the messages in it may start another round. Also not
+    /// one that is there already but has not come in as an update yet.
     func answeredNewestMessage() {
         cancelPendingGeneration()
+        latestInboundDate = timelineController.timelineItems.lazy
+            .filter { !($0 is StateRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .filter { !$0.isOutgoing }
+            .map(\.timestamp)
+            .reduce(latestInboundDate, max)
         answered.answered(latestInboundDate, in: roomID)
     }
     
@@ -135,6 +153,22 @@ final class WitlyRoomTimelineWatcher {
             onNewInboundMessage?()
             scheduleGeneration()
         }
+    }
+    
+    /// Something that can be answered: not who joined, and nothing that can't be read (yet).
+    private var newestMessage: EventBasedTimelineItemProtocol? {
+        timelineController.timelineItems.reversed().lazy
+            .filter { !($0 is StateRoomTimelineItem || $0 is EncryptedRoomTimelineItem || $0 is RedactedRoomTimelineItem || $0 is UnsupportedRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .first { !$0.body.isEmpty }
+    }
+    
+    private func finishLoading() {
+        guard let onLoaded, let newestMessage else { return }
+        self.onLoaded = nil
+        // The user wrote it while the chat was empty, so there is nothing to answer.
+        guard !newestMessage.isOutgoing || newestMessage.timestamp <= onLoaded.since else { return }
+        onLoaded.action()
     }
     
     private func scheduleGeneration() {
