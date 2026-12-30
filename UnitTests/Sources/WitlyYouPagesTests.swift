@@ -170,7 +170,7 @@ struct WitlyYouPagesTests {
         #expect(actions == 0)
         #expect(parameters.navigationStackCoordinator.stackCoordinators.count == own.count)
         
-        // What deletes, signs out or locks still opens today's page.
+        // The others are opened by today's coordinators, which show them in the new look.
         for setting in [WitlySetting.account, .deleteAccount, .devices, .lock, .recovery, .blocked, .connectedApps, .profile, .report] {
             board.open(setting)
         }
