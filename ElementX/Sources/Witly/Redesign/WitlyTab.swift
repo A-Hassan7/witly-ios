@@ -18,6 +18,8 @@ struct WitlyTab {
     }
     
     var icon = Icon.compound
+    /// From iOS 26 the bar shrinks while the user scrolls down. Not where something stands right above it.
+    var shrinksBar = true
     /// Whether the tab shows more than its first page. The bar is only there on that one.
     var hasPushedPages: () -> Bool = { false }
 }
@@ -37,6 +39,18 @@ extension View {
     /// Colours the selected tab as the user chose under Look.
     func witlyBarTint(isOn: Bool) -> some View {
         modifier(WitlyBarTint(isOn: isOn))
+    }
+}
+
+extension View {
+    /// Element's `backportTabBarMinimizeBehaviorOnScrollDown`, which a tab can turn off.
+    @ViewBuilder
+    func witlyBarShrinks(_ shrinks: Bool) -> some View {
+        if #available(iOS 26, *) {
+            tabBarMinimizeBehavior(shrinks ? .onScrollDown : .never)
+        } else {
+            self
+        }
     }
 }
 

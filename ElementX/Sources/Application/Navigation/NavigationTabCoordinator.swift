@@ -111,6 +111,11 @@ import SwiftUI
         tabModules.count == 1 ? tabModules.first : nil
     }
     
+    /// WITLY SEAM (bar)
+    fileprivate var selectedTabDetails: TabDetails? {
+        tabModules.first { $0.details.tag == selectedTab }?.details
+    }
+    
     /// The currently selected tab's tag.
     var selectedTab: Tag? {
         didSet {
@@ -333,7 +338,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
             }
         }
         .witlyBarTint(isOn: navigationTabCoordinator.tabModules.contains { $0.details.witly != nil }) // WITLY SEAM (bar)
-        .backportTabBarMinimizeBehaviorOnScrollDown()
+        .witlyBarShrinks(navigationTabCoordinator.selectedTabDetails?.witly?.shrinksBar != false) // WITLY SEAM (bar)
         .backportTabViewSearchActivationOnSearchTabSelection()
         .introspect(.tabView, on: .supportedVersions, customize: configureAppearance)
     }

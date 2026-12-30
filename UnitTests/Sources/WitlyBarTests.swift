@@ -33,6 +33,8 @@ struct WitlyBarTests {
                                                    details: .init(tag: .chats, title: "Chats", icon: \.chat, selectedIcon: \.chatSolid)))
             #expect(tabs.map(\.details.tag) == [.chats, .witlyAsk, .witlyYou] + (hasSearch ? [.search] : []))
             #expect(tabs.map(\.details.title) == ["Chats", "Ask Witly", "You"] + (hasSearch ? ["Search chats"] : []))
+            // The message field of Ask Witly is right above the bar.
+            #expect(tabs.filter { $0.details.witly?.shrinksBar == false }.map(\.details.tag) == [.witlyAsk])
             #expect(tabs.map(\.details.isSearch) == [false, false, false] + (hasSearch ? [true] : []))
         }
     }

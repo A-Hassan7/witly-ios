@@ -62,7 +62,7 @@ final class WitlyTabs {
         let askDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyAsk, title: UntranslatedL10n.screenWitlyAskTitle,
                                                                       icon: \.chat, selectedIcon: \.chatSolid,
                                                                       accessibilityIdentifier: WitlyTabsA11yIdentifiers.ask)
-        askDetails.witly = WitlyTab(icon: .dub)
+        askDetails.witly = WitlyTab(icon: .dub, shrinksBar: false) // The message field is right above it.
         
         let youDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyYou, title: L10n.commonYou,
                                                                       icon: \.userProfile, selectedIcon: \.userProfileSolid,
