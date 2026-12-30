@@ -79,6 +79,11 @@ nonisolated extension ProcessInfo {
     }
     
     // WITLY SEAM (made-up data)
+    /// Whether the app shows made-up chats, whose people are its own and not those of Element's previews.
+    static var showsWitlyMadeUp: Bool {
+        testScreenID == .witlyMadeUp
+    }
+    
     #if DEBUG
     /// A setting for made-up data, from the environment. In a simulator also from a launch argument `NAME=value`, because
     /// a simulator in the cloud takes no environment. Arguments count only together with `UI_TESTS_SCREEN=witlyMadeUp`,

@@ -36,6 +36,7 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
             guard value != nil else {
                 return
             }
+            self.layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil) // WITLY SEAM (chat look): the width may have changed.
             self.layoutManager.invalidateDisplay(forCharacterRange: range)
             updateClosure?()
         }

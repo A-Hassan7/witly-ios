@@ -114,7 +114,7 @@ private struct TimelineItemSendInfoLabel: View {
         // WITLY SEAM (chat look)
         if let witlyBubble {
             WitlySendInfo(text: sendInfo.localizedString, icon: statusIcon, iconLabel: statusIconAccessibilityLabel,
-                          isWarning: sendInfo.isWarning, isFailed: sendInfo.isFailed,
+                          isWarning: sendInfo.isWarning, isFailed: sendInfo.isFailed, isOverText: sendInfo.isOverText,
                           bubble: sendInfo.isOnPicture ? nil : witlyBubble)
         } else {
             HStack(spacing: 4) {
@@ -238,6 +238,10 @@ private extension TimelineItemSendInfo {
     
     var isOnPicture: Bool {
         if case .overlay(capsuleStyle: true) = layoutType { true } else { false }
+    }
+    
+    var isOverText: Bool {
+        if case .overlay(capsuleStyle: false) = layoutType { true } else { false }
     }
 }
 

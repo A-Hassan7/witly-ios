@@ -6,24 +6,28 @@
 #if DEBUG
 import SwiftUI
 
-/// The look of a chat, with what rarely happens in one. Start it with `WITLY_LOOK=1`, and `WITLY_CHAT=group` for a group.
+/// The look of a chat, with what rarely happens in one. Start it with `WITLY_LOOK=1`, and `WITLY_IN_CHAT=1` for ⋯.
+/// `WITLY_CHAT=group` is a group, and `WITLY_CHAT=files` a chat with a file and voice messages.
 final class WitlyMadeUpChatLookScreen: WitlyMadeUpScreen {
     override class var name: String {
         "chat-look"
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpChatLookView(isGroup: ProcessInfo.witlySetting("WITLY_CHAT") == "group"))
+        AnyView(WitlyMadeUpChatLookView(kind: ProcessInfo.witlySetting("WITLY_CHAT")))
     }
 }
 
 private struct WitlyMadeUpChatLookView: View {
     @State private var chat: WitlyMadeUpOpenChat
     
-    init(isGroup: Bool) {
-        _chat = State(initialValue: isGroup
-            ? WitlyMadeUpOpenChat(WitlyMadeUp.chats[1], items: WitlyMadeUp.groupMessages)
-            : WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: WitlyMadeUp.messagesOfEveryKind))
+    init(kind: String?) {
+        let chat = switch kind {
+        case "group": WitlyMadeUpOpenChat(WitlyMadeUp.chats[1], items: WitlyMadeUp.groupMessages)
+        case "files": WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: WitlyMadeUp.messagesWithFiles)
+        default: WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: WitlyMadeUp.messagesOfEveryKind)
+        }
+        _chat = State(initialValue: chat)
     }
     
     var body: some View {

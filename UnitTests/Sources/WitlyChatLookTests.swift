@@ -91,6 +91,36 @@ struct WitlyChatLookTests {
         #expect(underlined(NSAttributedString(text.witlyStyled(for: theirs))).isEmpty)
     }
     
+    // MARK: - The time
+    
+    @Test("With the largest text the time stays on one line, so it never lies on the text")
+    func timeOnOneLine() {
+        #expect(size(of: time(isOverText: true), in: 200).height <= size(of: time(isOverText: true), in: 2000).height)
+        #expect(size(of: time(isOverText: true), in: 200).width <= 200)
+        // Elsewhere it has the room for a second one.
+        #expect(size(of: time(isOverText: false), in: 200).height > size(of: time(isOverText: false), in: 2000).height)
+    }
+    
+    @Test("A time that is wider than the bubble gets a line of its own below the text")
+    func timeBelowText() {
+        let text = size(of: FormattedBodyText(text: "booked it"), in: 250)
+        let withTime = size(of: FormattedBodyText(text: "booked it", trailingReservedSize: CGSize(width: 400, height: 50)), in: 250)
+        #expect(withTime.height >= text.height + 50)
+    }
+    
+    @Test("A mention takes the room that its new name needs")
+    func mentionChanges() {
+        let attachment = Attachment()
+        let textView = MessageTextView(usingTextLayoutManager: false)
+        textView.frame = CGRect(x: 0, y: 0, width: 400, height: 100)
+        textView.attributedText = NSAttributedString(attachment: attachment)
+        #expect(usedWidth(of: textView) >= 200)
+        
+        attachment.width = 50
+        textView.invalidateTextAttachmentsDisplay()
+        #expect(usedWidth(of: textView) < 100)
+    }
+    
     // MARK: - Not sent
     
     @Test("A message that wasn't sent says so in place of its time")
@@ -139,10 +169,32 @@ struct WitlyChatLookTests {
         }
     }
     
+    private final nonisolated class Attachment: NSTextAttachment {
+        var width: CGFloat = 200
+        
+        override func attachmentBounds(for textContainer: NSTextContainer?, proposedLineFragment lineFrag: CGRect,
+                                       glyphPosition position: CGPoint, characterIndex charIndex: Int) -> CGRect {
+            CGRect(x: 0, y: 0, width: width, height: 20)
+        }
+    }
+    
+    private func usedWidth(of textView: MessageTextView) -> CGFloat {
+        textView.layoutManager.ensureLayout(for: textView.textContainer)
+        return textView.layoutManager.usedRect(for: textView.textContainer).width
+    }
+    
+    private func time(isOverText: Bool) -> some View {
+        WitlySendInfo(text: "(edited) 6:44 PM", icon: nil, iconLabel: nil, isWarning: false, isFailed: false, isOverText: isOverText, bubble: own)
+            .dynamicTypeSize(.accessibility5)
+    }
+    
     /// Inside a bubble's limit, without its insets.
     private func width(of content: some View, in available: CGFloat) -> CGFloat {
-        UIHostingController(rootView: content.witlyWidthLimit(WitlyBubble.maxWidth))
-            .sizeThatFits(in: CGSize(width: available, height: 500)).width
+        size(of: content.witlyWidthLimit(WitlyBubble.maxWidth), in: available).width
+    }
+    
+    private func size(of content: some View, in available: CGFloat) -> CGSize {
+        UIHostingController(rootView: content).sizeThatFits(in: CGSize(width: available, height: 500))
     }
     
     /// In light and in dark.
