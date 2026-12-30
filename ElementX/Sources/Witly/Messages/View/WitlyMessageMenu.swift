@@ -24,6 +24,7 @@ struct WitlyMessageMenu: View {
     /// Nil until they are counted.
     @State private var editCount: Int?
     @State private var isChosen = false
+    @State private var finger = WitlyFinger()
     @State private var height: CGFloat = 560
     /// That of the icons in the buttons, which grow with their words.
     @ScaledMetric(relativeTo: .footnote) private var iconSize: CGFloat = CompoundIcon.Size.medium.value
@@ -60,8 +61,10 @@ struct WitlyMessageMenu: View {
             .padding(.bottom, 8)
             // For a fault of SwiftUI since iOS 18, Apple's FB18927179: in a sheet, a scroll that starts on a button also presses it
             // when the finger lifts over it. A tap gesture around the buttons is what others use against that, though Apple doesn't
-            // say why it helps. `WitlyMessageMenuUITests` shows whether it is still needed.
+            // say why it helps. After half a second of rest it doesn't, so what a button does also asks `finger`.
+            // `WitlyMessageMenuUITests` shows whether both are still needed.
             .simultaneousGesture(TapGesture())
+            .background { WitlyFingerWatch(finger: finger) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
@@ -140,7 +143,7 @@ struct WitlyMessageMenu: View {
     private func reactionButton(_ emoji: String) -> some View {
         let mine = Self.ownReaction(emoji, in: item.properties.reactions)
         return Button {
-            guard !isChosen else { return }
+            guard canChoose else { return }
             isChosen = true
             UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
             dismiss()
@@ -178,7 +181,7 @@ struct WitlyMessageMenu: View {
     }
     
     private func tryAgain(_ retry: () -> Void) {
-        guard !isChosen else { return }
+        guard canChoose else { return }
         isChosen = true
         dismiss()
         retry()
@@ -267,13 +270,18 @@ struct WitlyMessageMenu: View {
         .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
+    /// Every button asks this first. Only the first tap counts: a second one would open a page twice. And one that ends a scroll
+    /// isn't a tap.
+    private var canChoose: Bool {
+        !isChosen && !finger.isScrolling()
+    }
+    
     private func choose(_ action: TimelineItemMenuAction) {
         choose(Self.viewAction(for: action, on: item))
     }
     
-    /// Only the first tap counts: a second one would open a page twice.
     private func choose(_ action: TimelineViewAction) {
-        guard !isChosen else { return }
+        guard canChoose else { return }
         isChosen = true
         dismiss()
         // Otherwise we might get errors that a sheet is already presented
