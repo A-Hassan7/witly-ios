@@ -112,23 +112,29 @@ struct WitlyKnowsPadlock: View {
 struct WitlyKnowsLockCover: View {
     let pose: WitlyKnowsPadlock.Pose
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
-        VStack(spacing: 8) {
-            WitlyKnowsPadlock(pose: pose)
+        VStack(spacing: look.isNew ? 16 : 8) {
+            if look.isNew {
+                WitlyMascotView(.lock, size: 98, isAnimated: true)
+            } else {
+                WitlyKnowsPadlock(pose: pose)
+            }
             VStack(spacing: 6) {
                 Text(UntranslatedL10n.screenWitlyKnowsLockTitle)
                     .font(.compound.headingMDBold)
-                    .foregroundStyle(.compound.textPrimary)
+                    .foregroundStyle(look.ink)
                 Text(UntranslatedL10n.screenWitlyKnowsLockMessage)
                     .font(.compound.bodyLG)
-                    .foregroundStyle(.compound.textSecondary)
+                    .foregroundStyle(look.muted)
             }
             .multilineTextAlignment(.center)
             .accessibilityElement(children: .combine)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.compound.bgSubtleSecondaryLevel0)
+        .background(look.isNew ? WitlyTokens.paper : .compound.bgSubtleSecondaryLevel0)
         .ignoresSafeArea()
     }
 }

@@ -58,6 +58,8 @@ struct WitlyInChatScreen: View {
         }
         .task { await model.load() }
         .witlyChatSwitch(chatSwitch)
+        // The check looks like this page, also while What Witly knows still has its old look.
+        .environment(\.witlyShowsNewKnows, true)
         .alert(L10n.errorUnknown, isPresented: .init { model.saveFailed } set: { model.saveFailed = $0 }) {
             Button(L10n.actionOk) { }
         }
