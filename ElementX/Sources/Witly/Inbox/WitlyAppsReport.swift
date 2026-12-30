@@ -92,7 +92,7 @@ struct WitlyStoppedApps: Equatable {
         apps.count == 1 ? .reconnect(apps[0]) : .openConnectedApps
     }
     
-    /// The same for a page that opens Connected apps itself: what lies on top of the list, if anything does.
+    /// The same for another page with one button for all of them: what it opens on top of Connected apps, if anything.
     var step: WitlyConnectedAppsStep? {
         guard case .reconnect(let app) = action else { return nil }
         return .reconnect(app)

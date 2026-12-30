@@ -352,6 +352,12 @@ extension WitlyBoardModel.Need {
         }
     }
     
+    /// What opens on top of Connected apps. Also when several apps stopped, as each has a row here that names it.
+    var step: WitlyConnectedAppsStep? {
+        guard case .reconnect(let app) = self else { return nil }
+        return .reconnect(app)
+    }
+    
     var title: String {
         switch self {
         case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnect(app.name)

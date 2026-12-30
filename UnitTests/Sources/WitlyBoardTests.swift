@@ -251,37 +251,27 @@ struct WitlyBoardTests {
         }
     }
     
-    /// "Reconnect Slack", as the notice on Chats.
+    /// Each row names one app, so it leads there also when several stopped.
     @Test
-    func reconnectOpensTheSignInOfTheOneAppThatStopped() async {
-        let one = await opened(.reconnect(.slack), .init([.whatsapp: .unfinished, .instagram: .connected, .slack: .stopped]))
-        #expect(one == [.reconnect(.slack)])
-        // Each has its own button in Connected apps.
-        let several = await opened(.reconnect(.slack), .init([.whatsapp: .stopped, .slack: .stopped]))
-        #expect(several == [nil])
-        let setup = await opened(.finishSetup(.whatsapp), .init([.whatsapp: .unfinished, .slack: .stopped]))
-        #expect(setup == [nil])
-    }
-    
-    /// What lies on top of Connected apps, for each time that it was opened.
-    private func opened(_ need: WitlyBoardModel.Need, _ platforms: FakePlatforms) async -> [WitlyConnectedAppsStep?] {
-        var parameters = WitlyMadeUp.boardParameters()
-        parameters.platformsService = platforms
-        // Neither asks a real server.
-        parameters.accountService = FakeAccount(result: .success(.unavailable))
-        parameters.devicesService = FakeDevices(result: .success([]))
-        let board = WitlyBoardCoordinator(parameters: parameters)
-        await board.model.refresh()
-        #expect(board.model.needs.contains(need))
+    func reconnectOpensTheSignInOfTheAppItNames() async {
+        let model = makeModel(platforms: .init([.whatsapp: .stopped, .instagram: .unfinished, .slack: .stopped]))
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.whatsapp), .reconnect(.slack), .finishSetup(.instagram)])
+        
+        let board = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters())
         var steps = [WitlyConnectedAppsStep?]()
         let cancellable = board.actions.sink { action in
             if case .witlyPlatforms(let step) = action {
                 steps.append(step)
             }
         }
-        board.openNeed(need)
+        for need in model.needs {
+            board.openNeed(need)
+        }
+        
+        // Setup is finished from the list.
+        #expect(steps == [.reconnect(.whatsapp), .reconnect(.slack), nil])
         cancellable.cancel()
-        return steps
     }
     
     @Test

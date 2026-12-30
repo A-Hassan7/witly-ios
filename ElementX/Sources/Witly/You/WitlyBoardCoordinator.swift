@@ -35,7 +35,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     private static let sheetDismissal = Duration.milliseconds(600)
     
     private let parameters: WitlyBoardCoordinatorParameters
-    let model: WitlyBoardModel
+    private let model: WitlyBoardModel
     private lazy var pages = WitlyYouPages(parameters: parameters, model: model) { [weak self] in self?.open($0) }
     // periphery:ignore - retaining purpose
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
@@ -77,7 +77,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     func openNeed(_ need: WitlyBoardModel.Need) {
-        if let step = model.step(for: need) {
+        if let step = need.step {
             actionsSubject.send(.witlyPlatforms(opening: step))
         } else {
             open(need.setting)
