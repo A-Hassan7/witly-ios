@@ -112,6 +112,30 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready, news: .none) == .nothingHere)
     }
     
+    /// From the state of the apps. Only when no other filter could be the reason.
+    @Test
+    func anAppWithoutChatsIsNotTheFiltersFault() {
+        func reason(_ selection: WitlyInboxSelection, _ status: WitlyPlatformStatus?, index: WitlyPlatformIndexSnapshot.Status = .ready) -> WitlyInboxNoMatch? {
+            .reason(selection, isAnswered: true, indexStatus: index, news: .none, appStatus: status)
+        }
+        let slack = WitlyInboxSelection(app: .slack)
+        #expect(reason(slack, .connected) == .noChatsOfAppYet)
+        #expect(reason(slack, .interrupted) == .noChatsOfAppYet)
+        #expect(reason(slack, .connectedImportingHistory) == .bringingInChatsOfApp)
+        #expect(reason(slack, .disconnected) == .nothingHere)
+        #expect(reason(slack, nil) == .nothingHere)
+        // Some of its chats may not have been recognised.
+        #expect(reason(slack, .connected, index: .partial(unresolvedRooms: 1)) == .nothingHere)
+        #expect(reason(.init(filters: [.rooms], app: .slack), .connected) == .nothingHere)
+        #expect(reason(.init(filters: [.unreads], app: .slack), .connected) == .allReadHere)
+    }
+    
+    @Test
+    func anAnswerToOtherTextIsNone() {
+        #expect(WitlyInboxRequest(search: "kar") != .init(search: "karoke"))
+        #expect(WitlyInboxRequest(search: "kar") != .init())
+    }
+    
     /// An app that is chosen while the index still looks for its chats: the list is asked again once there are some.
     @Test
     func anAnswerFromBeforeTheIndexKnewTheAppIsNone() {
@@ -275,6 +299,93 @@ struct WitlyInboxScreenTests {
         #expect(viewModel.context.witlySelection == selection)
         try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySearch = "" }
         #expect(viewModel.context.witlySelection == selection)
+    }
+    
+    /// For the search of the inbox and for the page behind the bar's search button.
+    @Test(.timeLimit(.minutes(1)))
+    func nothingIsFoundOnlyOnceTheListHasAnswered() async {
+        let updates = PassthroughSubject<Void, Never>()
+        let answer = WitlyChatSearchAnswer(listUpdates: updates.eraseToAnyPublisher(), pause: .milliseconds(10), patience: .seconds(600))
+        #expect(!answer.isNothing([], for: ""))
+        
+        answer.ask(for: "karoke")
+        updates.send()
+        #expect(!answer.isNothing([], for: "karoke"))
+        await waitForAnswer(answer)
+        #expect(answer.isNothing([], for: "karoke"))
+        #expect(!answer.isNothing(WitlyMadeUp.chats.map { HomeScreenRoom(summary: $0.summary) }, for: "karoke"))
+        // A space makes no difference to the list, so nothing new is on its way.
+        answer.ask(for: "karoke ")
+        #expect(answer.isNothing([], for: "karoke "))
+        
+        // Another word waits for its own answer.
+        answer.ask(for: "kofi")
+        #expect(!answer.isNothing([], for: "kofi"))
+        updates.send()
+        await waitForAnswer(answer)
+        #expect(answer.isNothing([], for: "kofi"))
+        
+        answer.ask(for: "")
+        updates.send()
+        await waitForAnswer(answer)
+        #expect(!answer.isNothing([], for: ""))
+    }
+    
+    /// What the list still says about the chats from before must not count for the new word.
+    @Test
+    func anUpdateFromBeforeIsNotTheAnswerToANewWord() async throws {
+        let answer = WitlyChatSearchAnswer(pause: .milliseconds(20), patience: .seconds(600))
+        answer.ask(for: "karoke")
+        answer.listUpdated()
+        answer.ask(for: "kofi")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(answer.name == nil)
+    }
+    
+    /// The list stays silent when a name makes no difference to it.
+    @Test(.timeLimit(.minutes(1)))
+    func aListThatDoesNotAnswerCountsAsOneAfterAWhile() async {
+        let answer = WitlyChatSearchAnswer(patience: .milliseconds(10))
+        answer.ask(for: "karoke")
+        #expect(!answer.isNothing([], for: "karoke"))
+        await waitForAnswer(answer)
+        #expect(answer.isNothing([], for: "karoke"))
+    }
+    
+    /// Chats that are still coming in may keep the list from ever being quiet.
+    @Test(.timeLimit(.minutes(1)))
+    func aSearchEndsAlsoIfTheListNeverRests() async throws {
+        let answer = WitlyChatSearchAnswer(pause: .seconds(600), patience: .milliseconds(100))
+        answer.ask(for: "karoke")
+        while answer.name == nil {
+            answer.listUpdated()
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(answer.isNothing([], for: "karoke"))
+    }
+    
+    private func waitForAnswer(_ answer: WitlyChatSearchAnswer) async {
+        while answer.name == nil {
+            await Task.yield()
+        }
+    }
+    
+    @Test
+    func askWitlyInsteadPutsTheWordsIntoItsFieldAndDoesNotSendThem() async throws {
+        let assistant = WitlyAssistant.inert()
+        assistant.conversation(for: .inbox).text = "A draft"
+        let shown = deferFulfillment(assistant.actions) { action in
+            if case .showConversation(.inbox) = action {
+                true
+            } else {
+                false
+            }
+        }
+        assistant.ask("karoke")
+        try await shown.fulfill()
+        #expect(assistant.conversation(for: .inbox).text == "karoke")
+        #expect(assistant.conversation(for: .inbox).entries.isEmpty)
+        #expect(assistant.conversation(for: .inbox).replacedDraft == "A draft")
     }
     
     /// Without Witly's own inbox, the search stays in the chosen app.

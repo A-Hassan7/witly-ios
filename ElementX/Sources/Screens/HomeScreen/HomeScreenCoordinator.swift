@@ -17,6 +17,7 @@ struct HomeScreenCoordinatorParameters {
     let analyticsService: AnalyticsServiceProtocol
     let notificationManager: NotificationManagerProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> // WITLY SEAM (no-signal)
 }
 
 enum HomeScreenCoordinatorAction {
@@ -35,9 +36,9 @@ enum HomeScreenCoordinatorAction {
     case presentEncryptionResetScreen
     case presentStartChatScreen
     // WITLY SEAM (assistant)
-    case presentAskWitly
+    case presentAskWitly(question: String? = nil)
     // WITLY SEAM (empty-inbox)
-    case presentWitlyConnectedApps
+    case presentWitlyConnectedApps(opening: WitlyConnectedAppsStep? = nil)
     // WITLY SEAM (requests)
     case presentWitlyRequests(CoordinatorProtocol)
     case logout
@@ -50,6 +51,8 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     private let witlyListUpdates: AnyPublisher<Void, Never> // WITLY SEAM (inbox-screen)
     private let witlyNewsUpdates: AnyPublisher<WitlyInboxNews, Never> // WITLY SEAM (inbox-screen)
     private let witlyRequests: WitlyRequests // WITLY SEAM (requests)
+    private let witlyIsOffline: AnyPublisher<Bool, Never> // WITLY SEAM (no-signal)
+    private let witlyChatActions: WitlyChatActions // WITLY SEAM (inbox-screen)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -63,6 +66,8 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
         witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy, openChat: parameters.selectedRoomPublisher) : .inert() // WITLY SEAM (requests)
         witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
         witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
+        witlyIsOffline = parameters.witlyNetwork.map { $0 == .unreachable }.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher() // WITLY SEAM (no-signal)
+        witlyChatActions = WitlyChatActions(clientProxy: parameters.userSession.clientProxy) // WITLY SEAM (inbox-screen)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,
                                         selectedRoomPublisher: parameters.selectedRoomPublisher,
                                         appSettings: parameters.appSettings,
@@ -122,15 +127,19 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                             newsUpdates: witlyNewsUpdates,
                                             requests: witlyRequests,
                                             emptyInbox: witlyEmptyInbox,
+                                            chatActions: witlyChatActions,
+                                            isOfflineUpdates: witlyIsOffline,
                                             onShowRequests: { [weak self] in self?.showWitlyRequests() },
-                                            onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
+                                            onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps(opening: $0)) },
+                                            onReportProblem: { [weak self] in self?.actionsSubject.send(.presentFeedbackScreen) },
+                                            onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly(question: $0)) }))
         }
         
         // WITLY SEAM (assistant, empty-inbox)
         return AnyView(HomeScreen(context: viewModel.context,
-                                  onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly) },
+                                  onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly()) },
                                   emptyInbox: witlyEmptyInbox,
-                                  onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
+                                  onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps()) }))
     }
     
     /// WITLY SEAM (requests)

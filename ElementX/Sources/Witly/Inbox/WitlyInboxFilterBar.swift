@@ -107,7 +107,6 @@ private extension View {
 struct WitlyInboxAppsSheet: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @Binding var app: WitlyPlatformIdentity?
     let apps: [WitlyInboxApp]
@@ -116,7 +115,6 @@ struct WitlyInboxAppsSheet: View {
     @State private var titleHeight: CGFloat = 54
     @State private var choicesHeight: CGFloat = 290
     @State private var cancelHeight: CGFloat = 56
-    @State private var hasMoreBelow = false
     
     var body: some View {
         VStack(spacing: 0) {
@@ -128,18 +126,7 @@ struct WitlyInboxAppsSheet: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height + geometry.contentInsets.bottom - 1
-            } action: { _, isMoreBelow in
-                withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreBelow = isMoreBelow }
-            }
-            .mask {
-                VStack(spacing: 0) {
-                    Rectangle()
-                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(maxHeight: hasMoreBelow ? fadeHeight : 0)
-                }
-            }
+            .witlyFadesWhereCut(height: fadeHeight)
             cancel
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cancelHeight = $0 }
         }

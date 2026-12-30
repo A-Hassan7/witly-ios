@@ -221,7 +221,7 @@ struct WitlyPlatformRemovalQuestion: ViewModifier {
                     context.send(viewAction: .cancelRemoval)
                 }
             } message: { platform in
-                Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren't affected.")
+                Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren’t affected.")
             }
     }
     
