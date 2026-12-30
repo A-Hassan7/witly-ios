@@ -412,6 +412,7 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | Staged recovery passphrase, its markers and the pending warning | Go if the passphrase was never used or is the saved recovery code. Otherwise they stay, as it may be the only key to the message backup, and the next sign-in tries it | Go, also those of earlier sign-ins |
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
   | Up to which message each chat had suggested replies (`WitlyAnsweredMessages`, §7) | Goes | Goes |
+  | That the repair of a missing identity deleted this device's backup and has to finish (`WitlyBackupLetGo`, `docs/witly-recovery-code-p1.md`) | Goes, for the device that leaves | Goes, for the device that leaves |
   | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10). A recovery key that the user changed or typed replaces it once it has worked (`WitlyRecoveryCodeKeeper`), and Settings shows it on any confirmed device unless it is outdated (`WitlyRecoveryCodeReveal`) | Goes, on all the user's devices |
 
   "Deleted" has to be certain: the deletion screen reached its end, or Supabase says `user_not_found`. A sign-in that was only rejected (`WitlyAccountPresence.gone`) counts as a passing failure. The app lock's "forgot PIN" keeps the Witly sign-in too.
