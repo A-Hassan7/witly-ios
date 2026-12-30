@@ -798,10 +798,7 @@ struct WitlySignOutFlowTests {
     @Test
     func sendingWithoutAChatOpensTheChatPicker() async throws {
         assistant.actions.send(.send(file: URL(filePath: "/moon.jpg"), roomID: nil))
-        try await waitUntil { navigationRootCoordinator.sheetCoordinator != nil }
-        
-        let sheet = try #require(navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)
-        #expect(sheet.rootCoordinator is RoomSelectionScreenCoordinator)
+        try await waitUntil { isChatPickerShown }
     }
     
     // MARK: Routes that wait
@@ -904,8 +901,8 @@ struct WitlySignOutFlowTests {
         try finishFirstPages { #expect(chats.detailCoordinator == nil) }
         
         if isSameAccount {
-            try await waitUntil { chats.detailCoordinator != nil }
-            #expect((chats.detailCoordinator as? NavigationStackCoordinator)?.rootCoordinator is RoomScreenCoordinator)
+            // The room's stack is there first, still empty.
+            try await waitUntil { (chats.detailCoordinator as? NavigationStackCoordinator)?.rootCoordinator is RoomScreenCoordinator }
         } else {
             try await Task.sleep(for: .seconds(1)) // Longer than it takes to open a route after the first pages.
             #expect(chats.detailCoordinator == nil)
