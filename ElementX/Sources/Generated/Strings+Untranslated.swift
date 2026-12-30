@@ -1351,21 +1351,21 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionErrorChallengeUnavailable: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_challenge_unavailable") }
     /// That sign-in belongs to a different account. Use the sign-in method for this account. Nothing was changed.
     internal static var screenWitlyAccountDeletionErrorDifferentAccount: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_different_account") }
-    /// We need a fresh sign-in to continue. Confirm it's you again.
+    /// We need a fresh sign-in to continue. Confirm it’s you again.
     internal static var screenWitlyAccountDeletionErrorFreshAuthRequired: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_fresh_auth_required") }
-    /// That sign-in couldn't be used to confirm this deletion. Confirm it's you again.
+    /// That sign-in couldn’t be used to confirm this deletion. Confirm it’s you again.
     internal static var screenWitlyAccountDeletionErrorInvalidSessionClaims: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_invalid_session_claims") }
-    /// We couldn't reach Witly. Nothing was changed. Try again.
+    /// We couldn’t reach Witly. Nothing was changed. Try again.
     internal static var screenWitlyAccountDeletionErrorNetwork: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_network") }
     /// Your session has expired. Sign in again to continue. Nothing was changed.
     internal static var screenWitlyAccountDeletionErrorNotSignedIn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_not_signed_in") }
-    /// That didn't work. Check your details and try again.
+    /// That didn’t work. Check your details and try again.
     internal static var screenWitlyAccountDeletionErrorReauthFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_reauth_failed") }
-    /// We can't confirm your identity in the app for this account, so it can't be deleted here. Nothing was changed.
+    /// We can’t confirm your identity in the app for this account, so it can’t be deleted here. Nothing was changed.
     internal static var screenWitlyAccountDeletionErrorReauthUnavailable: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_reauth_unavailable") }
-    /// Witly couldn't delete your account. Nothing was changed.
+    /// Witly couldn’t delete your account. Nothing was changed.
     internal static var screenWitlyAccountDeletionErrorRejected: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_rejected") }
-    /// Account deletion isn't available in this version yet. Nothing was changed.
+    /// Account deletion isn’t available in this version yet. Nothing was changed.
     internal static var screenWitlyAccountDeletionErrorUnavailable: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_error_unavailable") }
     /// Continue with Apple
     internal static var screenWitlyAccountDeletionMethodApple: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_method_apple") }
@@ -1379,13 +1379,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionMethodPassword: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_method_password") }
     /// Text me a code
     internal static var screenWitlyAccountDeletionMethodPhoneCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_method_phone_code") }
-    /// We didn't get a confirmation, so your account may or may not have been deleted. We won't try again automatically. Close this screen, then check later by opening Witly; if you can still sign in, try again.
+    /// We didn’t get a confirmation, so your account may or may not have been deleted. We won’t try again automatically. Close this screen, then check later by opening Witly; if you can still sign in, try again.
     internal static var screenWitlyAccountDeletionOutcomeUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_outcome_unknown_message") }
-    /// We couldn't confirm the deletion
+    /// We couldn’t confirm the deletion
     internal static var screenWitlyAccountDeletionOutcomeUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_outcome_unknown_title") }
     /// Password
     internal static var screenWitlyAccountDeletionPassword: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_password") }
-    /// This is taking longer than usual. We're still working on it, so you don't need to ask again. Check back later.
+    /// This is taking longer than usual. We’re still working on it, so you don’t need to ask again. Check back later.
     internal static var screenWitlyAccountDeletionPendingMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_pending_message") }
     /// Deletion in progress
     internal static var screenWitlyAccountDeletionPendingTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_pending_title") }
@@ -1399,7 +1399,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionVerify: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify") }
     /// Verify identity
     internal static var screenWitlyAccountDeletionVerifyButton: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_button") }
-    /// Check it's you
+    /// Check it’s you
     internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_header") }
     /// Sign in again to carry on. Nothing is deleted yet.
     internal static var screenWitlyAccountDeletionVerifyMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_message") }
@@ -1417,7 +1417,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionWarningKnows: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_knows") }
     /// Some operational records may be retained.
     internal static var screenWitlyAccountDeletionWarningNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_note") }
-    /// This can't be undone
+    /// This can’t be undone
     internal static var screenWitlyAccountDeletionWarningTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_warning_title") }
     /// Email
     internal static var screenWitlyAccountIdentityEmail: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_identity_email") }
@@ -1599,6 +1599,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPlatformsDescriptionReconnect: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_description_reconnect") }
     /// We can’t check this right now.
     internal static var screenWitlyPlatformsDescriptionUnknown: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_description_unknown") }
+    /// %1$@ couldn’t be set up.
+    internal static func screenWitlyPlatformsFailed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_failed", String(describing: p1))
+    }
     /// Chats from these apps appear in your inbox.
     internal static var screenWitlyPlatformsIntro: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_intro") }
     /// Not connected

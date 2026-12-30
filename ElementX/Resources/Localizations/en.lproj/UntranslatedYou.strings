@@ -16,33 +16,33 @@
 "screen_witly_account_deletion_deleting_message" = "This can take a minute.";
 "screen_witly_account_deletion_error_challenge_expired" = "This confirmation expired or is no longer valid. Nothing was deleted. Start again to continue.";
 "screen_witly_account_deletion_error_different_account" = "That sign-in belongs to a different account. Use the sign-in method for this account. Nothing was changed.";
-"screen_witly_account_deletion_error_fresh_auth_required" = "We need a fresh sign-in to continue. Confirm it's you again.";
-"screen_witly_account_deletion_error_invalid_session_claims" = "That sign-in couldn't be used to confirm this deletion. Confirm it's you again.";
+"screen_witly_account_deletion_error_fresh_auth_required" = "We need a fresh sign-in to continue. Confirm it’s you again.";
+"screen_witly_account_deletion_error_invalid_session_claims" = "That sign-in couldn’t be used to confirm this deletion. Confirm it’s you again.";
 "screen_witly_account_deletion_error_challenge_unavailable" = "Account deletion checks are temporarily unavailable. Nothing was changed. Try again later.";
-"screen_witly_account_deletion_error_network" = "We couldn't reach Witly. Nothing was changed. Try again.";
+"screen_witly_account_deletion_error_network" = "We couldn’t reach Witly. Nothing was changed. Try again.";
 "screen_witly_account_deletion_error_not_signed_in" = "Your session has expired. Sign in again to continue. Nothing was changed.";
-"screen_witly_account_deletion_error_reauth_failed" = "That didn't work. Check your details and try again.";
-"screen_witly_account_deletion_error_reauth_unavailable" = "We can't confirm your identity in the app for this account, so it can't be deleted here. Nothing was changed.";
-"screen_witly_account_deletion_error_rejected" = "Witly couldn't delete your account. Nothing was changed.";
-"screen_witly_account_deletion_error_unavailable" = "Account deletion isn't available in this version yet. Nothing was changed.";
+"screen_witly_account_deletion_error_reauth_failed" = "That didn’t work. Check your details and try again.";
+"screen_witly_account_deletion_error_reauth_unavailable" = "We can’t confirm your identity in the app for this account, so it can’t be deleted here. Nothing was changed.";
+"screen_witly_account_deletion_error_rejected" = "Witly couldn’t delete your account. Nothing was changed.";
+"screen_witly_account_deletion_error_unavailable" = "Account deletion isn’t available in this version yet. Nothing was changed.";
 "screen_witly_account_deletion_method_apple" = "Continue with Apple";
 "screen_witly_account_deletion_method_email_code" = "Email me a code";
 "screen_witly_account_deletion_method_google" = "Continue with Google";
 "screen_witly_account_deletion_method_microsoft" = "Continue with Microsoft";
 "screen_witly_account_deletion_method_password" = "Use my password";
 "screen_witly_account_deletion_method_phone_code" = "Text me a code";
-"screen_witly_account_deletion_outcome_unknown_message" = "We didn't get a confirmation, so your account may or may not have been deleted. We won't try again automatically. Close this screen, then check later by opening Witly; if you can still sign in, try again.";
-"screen_witly_account_deletion_outcome_unknown_title" = "We couldn't confirm the deletion";
+"screen_witly_account_deletion_outcome_unknown_message" = "We didn’t get a confirmation, so your account may or may not have been deleted. We won’t try again automatically. Close this screen, then check later by opening Witly; if you can still sign in, try again.";
+"screen_witly_account_deletion_outcome_unknown_title" = "We couldn’t confirm the deletion";
 "screen_witly_account_deletion_password" = "Password";
-"screen_witly_account_deletion_pending_message" = "This is taking longer than usual. We're still working on it, so you don't need to ask again. Check back later.";
+"screen_witly_account_deletion_pending_message" = "This is taking longer than usual. We’re still working on it, so you don’t need to ask again. Check back later.";
 "screen_witly_account_deletion_pending_title" = "Deletion in progress";
 "screen_witly_account_deletion_send_code" = "Send code";
 "screen_witly_account_deletion_verify" = "Verify";
 "screen_witly_account_deletion_verify_button" = "Verify identity";
-"screen_witly_account_deletion_verify_header" = "Check it's you";
+"screen_witly_account_deletion_verify_header" = "Check it’s you";
 "screen_witly_account_deletion_verify_message" = "Sign in again to carry on. Nothing is deleted yet.";
 "screen_witly_account_deletion_warning_note" = "Some operational records may be retained.";
-"screen_witly_account_deletion_warning_title" = "This can't be undone";
+"screen_witly_account_deletion_warning_title" = "This can’t be undone";
 "screen_witly_account_identity_email" = "Email";
 "screen_witly_account_identity_phone" = "Phone";
 "screen_witly_account_identity_provider" = "Signed up with";
@@ -306,6 +306,8 @@
 "screen_witly_platforms_unfinished" = "Setup didn’t finish";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_unfinished_message" = "Try setting up %1$@ again.";
+/* The setup failed and must not be started again. %1$@ is an app. */
+"screen_witly_platforms_failed" = "%1$@ couldn’t be set up.";
 "screen_witly_platforms_check_again" = "Check again";
 /* After "Check again". */
 "screen_witly_platforms_checked" = "Checked just now";

@@ -36,7 +36,12 @@ struct WitlyYouSafetyPagesTests {
         let failed = summary(.needsAttention, platform: .slack)
         #expect(failed.value == nil)
         #expect(failed.action == nil)
-        #expect(failed.message == "Slack couldn't be set up. You can report this in Settings.")
+        #expect(failed.isBeyondRetry)
+        #expect(failed.canReport)
+        #expect(failed.note == "Slack couldn’t be set up.")
+        #expect(failed.message == "Slack couldn’t be set up.")
+        #expect(!summary(.needsAttention, canRetry: true).isBeyondRetry)
+        #expect(!summary(.needsAttention, removal: .queued, platform: .slack).isBeyondRetry)
         
         let unavailable = summary(.notConfigured, platform: .slack, isConnectable: false)
         #expect(unavailable.value == nil)

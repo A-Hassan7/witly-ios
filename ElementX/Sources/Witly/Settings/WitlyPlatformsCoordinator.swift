@@ -16,6 +16,7 @@ enum WitlyPlatformsCoordinatorAction {
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
     private let onClose: (() -> Void)?
+    private let canReport: Bool
     private let userIndicatorController: UserIndicatorControllerProtocol?
     
     var context: WitlyPlatformsViewModelType.Context {
@@ -29,9 +30,13 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    /// - Parameter onClose: set where the page is a sheet of its own, which then has a close button.
-    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, onClose: (() -> Void)? = nil) {
+    /// - Parameters:
+    ///   - canReport: whether "Report a problem" can be opened from here.
+    ///   - onClose: set where the page is a sheet of its own, which then has a close button.
+    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, canReport: Bool = false,
+         onClose: (() -> Void)? = nil) {
         self.onClose = onClose
+        self.canReport = canReport
         self.userIndicatorController = userIndicatorController
         viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
@@ -59,7 +64,8 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         let context = viewModel.context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, onCheckAgain: { [weak self] in Task { await self?.checkAgain() } },
+            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, canReport: canReport,
+                                      onCheckAgain: { [weak self] in Task { await self?.checkAgain() } },
                                       onOpen: { context.send(viewAction: .openPage($0)) }))
             : AnyView(WitlyPlatformsScreen(context: context, onClose: onClose))
         // Reloads on every appearance, so returning from a connect login shows the new status.
@@ -142,7 +148,7 @@ final class WitlyPlatformsFlowCoordinator {
     // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, canReport: onReport != nil, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {

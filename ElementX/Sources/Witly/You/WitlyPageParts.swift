@@ -121,8 +121,11 @@ private struct WitlyToggleRowStyle: ToggleStyle {
     
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
-            HStack(spacing: 0) {
-                WitlyBoardRow(icon: icon, title: title, note: note)
+            WitlyBoardRowLayout {
+                WitlyBoardRowText(title: title, note: note)
+            } icon: {
+                WitlyBoardIconView(icon: icon)
+            } end: {
                 Circle()
                     .fill(.white)
                     .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
@@ -131,9 +134,8 @@ private struct WitlyToggleRowStyle: ToggleStyle {
                     .background(configuration.isOn ? accent.text : WitlyTokens.switchOff, in: .capsule)
                     .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: configuration.isOn)
                     .opacity(isEnabled ? 1 : 0.4)
-                    .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
+                    .padding(.leading, 4)
             }
-            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation {
@@ -145,8 +147,6 @@ private struct WitlyToggleRowStyle: ToggleStyle {
 /// One of several to choose from. In a group without icons.
 struct WitlyChoiceRow: View {
     @Environment(\.witlyAccent) private var accent
-    
-    private var iconWidth = WitlyBoardIconWidth()
     
     let title: String
     let emoji: String?
@@ -163,32 +163,46 @@ struct WitlyChoiceRow: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: WitlyBoardRow.iconSpacing) {
+            Group {
                 if let emoji {
-                    Text(emoji)
-                        .font(WitlyTokens.Fonts.body)
-                        .fixedSize()
-                        .frame(width: iconWidth.value)
-                        .accessibilityHidden(true)
-                }
-                Text(title)
-                    .font(WitlyTokens.Fonts.body)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if isSelected {
-                    CompoundIcon(\.check, size: .medium, relativeTo: WitlyTokens.Fonts.body)
-                        // The row says itself that it is selected.
-                        .accessibilityHidden(true)
+                    WitlyBoardRowLayout {
+                        text
+                    } icon: {
+                        Text(emoji)
+                            .font(WitlyTokens.Fonts.body)
+                            .fixedSize()
+                            .accessibilityHidden(true)
+                    } end: {
+                        check
+                    }
+                } else {
+                    HStack(spacing: WitlyBoardIconWidth.spacing) {
+                        text
+                        check
+                    }
+                    .modifier(WitlyRowFrame())
                 }
             }
             .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .frame(minHeight: WitlyTokens.rowHeight)
-            .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+    
+    private var text: some View {
+        Text(title)
+            .font(WitlyTokens.Fonts.body)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    @ViewBuilder
+    private var check: some View {
+        if isSelected {
+            CompoundIcon(\.check, size: .medium, relativeTo: WitlyTokens.Fonts.body)
+                // The row says itself that it is selected.
+                .accessibilityHidden(true)
+        }
     }
 }
 
