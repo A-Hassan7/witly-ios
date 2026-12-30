@@ -139,6 +139,23 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(undo.isHittable)
     }
     
+    func testAfterAFailedUndoItCanBeTriedAgain() {
+        let app = launch("inbox_failing", hasBar: true, hasLargeText: false)
+        drag(row("Kofi", in: app), from: 0.8, to: 0.3)
+        let mute = app.buttons["witly-inbox-swipe_mute"].firstMatch
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        mute.tap()
+        let undo = app.buttons["witly-undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        let failed = app.staticTexts["That didn’t work. Try again."].firstMatch
+        XCTAssertTrue(failed.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Failed-Bar")
+        XCTAssertTrue(failed.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(undo.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Muted in Witly"].firstMatch.exists)
+    }
+    
     func testASwipeToTheRightDoesNotOpenTheChat() {
         let app = launch("app", hasBar: true, hasLargeText: false)
         drag(row("Kofi", in: app), from: 0.3, to: 0.8)

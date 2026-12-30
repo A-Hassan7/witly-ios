@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Combine
 import Foundation
 
 /// What a chat in the inbox offers when it is swiped or held, and to VoiceOver. All of it is only about Witly.
@@ -55,10 +54,38 @@ final class WitlyChatActions {
         let previousMode: RoomNotificationModeProxy?
     }
     
-    /// The chat that was just muted, for the notice with "Undo".
-    private(set) var muted: Muted?
-    /// Says what didn't work.
-    @ObservationIgnored let failures = PassthroughSubject<String, Never>()
+    struct Failure: Equatable {
+        var id = UUID()
+        /// Offered again once this was said: only that still knows what the user had chosen, and "Unmute" would give the
+        /// chat the usual notifications.
+        var muted: Muted?
+    }
+    
+    /// What is said for a moment at the bottom.
+    enum Notice: Equatable {
+        /// With "Undo".
+        case muted(Muted)
+        case failed(Failure)
+        
+        var id: UUID {
+            switch self {
+            case .muted(let muted): muted.id
+            case .failed(let failure): failure.id
+            }
+        }
+        
+        /// The mute that can still be undone, now or after the failure.
+        var muted: Muted? {
+            switch self {
+            case .muted(let muted): muted
+            case .failed(let failure): failure.muted
+            }
+        }
+    }
+    
+    private(set) var notice: Notice?
+    /// A request can take a while to fail, and the user may have left the inbox by then.
+    @ObservationIgnored private var isInboxShown = true
     
     @ObservationIgnored private let clientProxy: ClientProxyProtocol
     /// Chats whose notifications are being changed. A second tap meanwhile would take that for what the user had before.
@@ -71,58 +98,73 @@ final class WitlyChatActions {
     /// Those that open a page aren't done here.
     func perform(_ action: WitlyChatAction, roomID: String) async {
         switch action {
-        case .markAsRead: await sayIfFailed(markAsRead(roomID))
-        case .markAsUnread: await sayIfFailed(markAsUnread(roomID))
-        case .favourite(let isFavourite): await sayIfFailed(setFavourite(isFavourite, roomID))
+        case .markAsRead: await failUnless(markAsRead(roomID))
+        case .markAsUnread: await failUnless(markAsUnread(roomID))
+        case .favourite(let isFavourite): await failUnless(setFavourite(isFavourite, roomID))
         case .mute(true): await mute(roomID)
         case .mute(false): await unmute(roomID)
         case .showInfo, .report: break
         }
     }
     
-    /// Gives the chat the notifications it had before. If that fails, the notice is back for another try: only it still knows
-    /// them, and "Unmute" would give the chat the usual ones.
+    /// Gives the chat the notifications it had before.
     func undoMute() async {
-        guard let muted else { return }
-        self.muted = nil
-        let isUndone = await change(muted.roomID, failure: UntranslatedL10n.screenWitlyChatInfoUnmuteError) { settings in
+        guard case .muted(let muted) = notice, !changing.contains(muted.roomID) else { return }
+        notice = nil
+        await change(muted.roomID, undoing: muted) { settings in
             if let mode = muted.previousMode {
                 try await settings.setNotificationMode(roomId: muted.roomID, mode: mode)
             } else {
                 try await settings.restoreDefaultNotificationMode(roomId: muted.roomID)
             }
         }
-        // Another chat may have been muted meanwhile.
-        if !isUndone, self.muted == nil {
-            self.muted = .init(roomID: muted.roomID, previousMode: muted.previousMode)
+    }
+    
+    /// Its time is over. After a failure, "Undo" is there again for as long as the first time.
+    func closeNotice(_ id: UUID) {
+        guard let notice, notice.id == id else { return }
+        if case .failed(let failure) = notice, let muted = failure.muted {
+            self.notice = .muted(.init(roomID: muted.roomID, previousMode: muted.previousMode))
+        } else {
+            self.notice = nil
         }
     }
     
-    /// Another chat may have been muted meanwhile.
-    func closeNotice(_ id: UUID) {
-        if muted?.id == id {
-            muted = nil
-        }
+    func inboxAppeared() {
+        isInboxShown = true
+    }
+    
+    /// "Undo" shouldn't be back later.
+    func inboxDisappeared() {
+        isInboxShown = false
+        notice = nil
     }
     
     // MARK: - Private
     
-    /// The swipe was felt, so it can't fail without a word.
-    private func sayIfFailed(_ isDone: Bool) {
+    /// The swipe was felt, so it can't fail without a word. The row shows only what is saved, so it is as before.
+    private func fail(undoing muted: Muted? = nil) {
+        // Another chat may have been muted meanwhile. Its "Undo" is the newer one.
+        // Away from the inbox only the message waits for the user.
+        notice = .failed(.init(muted: isInboxShown ? notice?.muted ?? muted : nil))
+    }
+    
+    private func failUnless(_ isDone: Bool) {
         if !isDone {
-            failures.send(L10n.commonSomethingWentWrongMessage)
+            fail()
         }
     }
     
     private func markAsRead(_ roomID: String) async -> Bool {
         guard let room = await room(roomID) else { return false }
-        guard case .success = await room.flagAsUnread(false) else {
-            MXLog.error("Failed taking the unread mark off room \(roomID)")
-            return false
-        }
         // Not `.read`: the bridge hands that on, and the sender would see in the other app that it was read.
         if case .failure(let error) = await room.markAsRead(receiptType: .readPrivate) {
             MXLog.error("Failed marking room \(roomID) as read with error: \(error)")
+            return false
+        }
+        // Last, so that a chat that was marked by hand keeps its mark if the receipt fails.
+        guard case .success = await room.flagAsUnread(false) else {
+            MXLog.error("Failed taking the unread mark off room \(roomID)")
             return false
         }
         return true
@@ -147,36 +189,38 @@ final class WitlyChatActions {
     }
     
     private func mute(_ roomID: String) async {
-        await change(roomID, failure: UntranslatedL10n.screenWitlyChatInfoMuteError) { settings in
+        await change(roomID) { settings in
             let previousMode = try await settings.getUserDefinedRoomNotificationMode(roomId: roomID)
             guard previousMode != .mute else { return }
             try await settings.setNotificationMode(roomId: roomID, mode: .mute)
-            muted = .init(roomID: roomID, previousMode: previousMode)
+            if isInboxShown {
+                notice = .muted(.init(roomID: roomID, previousMode: previousMode))
+            }
         }
     }
     
     /// As in Chat info.
     private func unmute(_ roomID: String) async {
-        guard let info = await room(roomID)?.infoPublisher.value else { return }
-        await change(roomID, failure: UntranslatedL10n.screenWitlyChatInfoUnmuteError) { settings in
+        guard let info = await room(roomID)?.infoPublisher.value else { return fail() }
+        await change(roomID) { settings in
             try await settings.unmuteRoom(roomId: roomID, isEncrypted: info.isEncrypted, isOneToOne: info.activeMembersCount == 2)
-            if muted?.roomID == roomID {
-                muted = nil
+            // There is nothing left to undo.
+            guard let notice, notice.muted?.roomID == roomID else { return }
+            switch notice {
+            case .muted: self.notice = nil
+            case .failed(let failure): self.notice = .failed(.init(id: failure.id))
             }
         }
     }
     
-    @discardableResult
-    private func change(_ roomID: String, failure: String, _ change: (NotificationSettingsProxyProtocol) async throws -> Void) async -> Bool {
-        guard changing.insert(roomID).inserted else { return false }
+    private func change(_ roomID: String, undoing muted: Muted? = nil, _ change: (NotificationSettingsProxyProtocol) async throws -> Void) async {
+        guard changing.insert(roomID).inserted else { return }
         defer { changing.remove(roomID) }
         do {
             try await change(clientProxy.notificationSettings)
-            return true
         } catch {
             MXLog.error("Failed changing the notifications of room \(roomID) with error: \(error)")
-            failures.send(failure)
-            return false
+            fail(undoing: muted)
         }
     }
     

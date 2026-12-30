@@ -160,14 +160,14 @@ struct WitlyInboxScreen: View {
                     hold(nil)
                 }
             }
-            .overlay(alignment: .bottom) { undoNotice }
+            .overlay(alignment: .bottom) { notice }
             .sensoryFeedback(.impact(weight: .light), trigger: swipe.ticks)
-            .onReceive(chatActions.failures) { context.alertInfo = .init(id: UUID(), title: L10n.commonError, message: $0) }
             // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .track(screen: .Home)
             .onAppear {
                 isOnScreen = true
+                chatActions.inboxAppeared()
                 WitlyNoSignal.isShownByInbox.send(!isCovered)
                 listAnswered()
                 if opensAppsMenu {
@@ -176,6 +176,7 @@ struct WitlyInboxScreen: View {
             }
             .onDisappear {
                 isOnScreen = false
+                chatActions.inboxDisappeared()
                 WitlyNoSignal.isShownByInbox.send(false)
             }
             .onChange(of: isCovered) {
@@ -375,28 +376,30 @@ struct WitlyInboxScreen: View {
             .padding(.bottom, 12)
     }
     
-    private var undoNotice: some View {
+    private var notice: some View {
         ZStack {
-            if let muted = chatActions.muted {
-                WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxMuted) {
-                    Task { await chatActions.undoMute() }
-                }
-                .padding(.bottom, 16)
-                .id(muted.id)
-                .transition(.opacity)
-                // It lies under the message that "Undo" failed, and its time starts once the user has closed that.
-                .task(id: context.alertInfo == nil) {
-                    guard context.alertInfo == nil else { return }
-                    try? await Task.sleep(for: WitlyTokens.Stay.messageWithUndo)
-                    if !Task.isCancelled {
-                        chatActions.closeNotice(muted.id)
+            // Its time starts once the user can see it.
+            if isOnScreen, let notice = chatActions.notice {
+                Group {
+                    switch notice {
+                    case .muted:
+                        WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxMuted) { Task { await chatActions.undoMute() } }
+                    case .failed:
+                        WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxActionFailed)
                     }
                 }
-                // Also when the user leaves the inbox, as it shouldn't be back later.
-                .onDisappear { chatActions.closeNotice(muted.id) }
+                .padding(.bottom, 16)
+                .id(notice.id)
+                .transition(.opacity)
+                .task {
+                    try? await Task.sleep(for: notice.stay)
+                    if !Task.isCancelled {
+                        chatActions.closeNotice(notice.id)
+                    }
+                }
             }
         }
-        .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.muted)
+        .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.notice)
     }
     
     // MARK: - One chat
@@ -473,6 +476,15 @@ struct WitlyInboxScreen: View {
         if isAddingApp {
             isAddingApp = false
             onConnectApp(nil)
+        }
+    }
+}
+
+private extension WitlyChatActions.Notice {
+    var stay: Duration {
+        switch self {
+        case .muted: WitlyTokens.Stay.messageWithUndo
+        case .failed: WitlyTokens.Stay.shortMessage
         }
     }
 }
