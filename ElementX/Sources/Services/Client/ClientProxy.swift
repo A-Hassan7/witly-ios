@@ -297,6 +297,19 @@ class ClientProxy: ClientProxyProtocol {
         (try? client.session()).map { WitlyFirstDeviceRecovery(encryption: client.encryption(), session: $0) }
     }
     
+    /// WITLY SEAM (left-out-devices)
+    func witlyAIDeviceActions(apiClient: AGChatAPIClient) -> WitlyAIDeviceKeeper.Actions {
+        let (client, encryption) = (client, client.encryption())
+        return .init(askServer: { try await apiClient.witlyAIDevice() },
+                     ownDevices: { [witlyOwnDevices] in
+                         guard let session = try? client.session() else { return nil }
+                         return await witlyOwnDevices.keys(of: session)
+                     },
+                     accept: { try await encryption.acceptOwnDevice(deviceId: $0.deviceID, ed25519Key: $0.ed25519Key) },
+                     clearAccepted: { try await encryption.clearAcceptedOwnDevices() },
+                     retryMessages: { try await encryption.retryMessagesBlockedByOwnDevices() })
+    }
+    
     var deviceID: String? {
         do {
             return try client.deviceId()

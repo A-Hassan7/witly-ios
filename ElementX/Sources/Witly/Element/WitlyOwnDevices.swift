@@ -6,10 +6,11 @@
 import Foundation
 import MatrixRustSDK
 
-/// Whether another device of the user holds message keys, which decides what a logout warns about.
+/// The user's devices with keys, by asking the homeserver, as the SDK gives the app no list of them.
 ///
-/// The SDK counts every device with keys (`isLastDevice`) and has no list of them. That includes the account's
-/// "Witly AI" device, which can't give the user their messages back. So this asks the homeserver for the same devices.
+/// It decides what a logout warns about: the SDK counts every such device (`isLastDevice`), also the account's "Witly AI"
+/// device, which can't give the user their messages back. And it shows when there is a new Witly AI device
+/// (`WitlyAIDeviceKeeper`).
 nonisolated struct WitlyOwnDevices: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         // The request carries the access token, so it only ever goes to the homeserver itself.
@@ -23,15 +24,15 @@ nonisolated struct WitlyOwnDevices: Sendable {
     
     /// Also `true` when the homeserver doesn't say: a warning too many is better than losing messages without one.
     func isOnlyDevice(_ session: Session) async -> Bool {
-        guard let deviceIDs = await deviceIDs(of: session) else {
+        guard let deviceIDs = await keys(of: session)?.keys else {
             WitlyLog.warning("Couldn't ask for the user's devices, so this one counts as the only one")
             return true
         }
         return deviceIDs.allSatisfy { $0 == session.deviceId || Self.isWitlyAIDevice($0) }
     }
     
-    /// The devices with keys.
-    private func deviceIDs(of session: Session) async -> [String]? {
+    /// The Ed25519 key of each device by device ID, empty if it has none. Nil when the homeserver doesn't say.
+    func keys(of session: Session) async -> [String: String]? {
         guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
         
         var request = URLRequest(url: homeserver.appending(path: "_matrix/client/v3/keys/query"))
@@ -44,17 +45,31 @@ nonisolated struct WitlyOwnDevices: Sendable {
         guard let (data, response) = try? await send(request),
               (response as? HTTPURLResponse)?.statusCode == 200,
               let answer = try? JSONDecoder().decode(Answer.self, from: data) else { return nil }
-        return answer.deviceKeys[session.userId].map { Array($0.keys) }
+        guard let devices = answer.deviceKeys[session.userId] else { return nil }
+        return Dictionary(uniqueKeysWithValues: devices.map { deviceID, device in (deviceID, device.keys?["ed25519:\(deviceID)"] ?? "") })
     }
     
     private struct Answer: Decodable {
         /// By user ID and device ID.
-        let deviceKeys: [String: [String: Keys]]
+        let deviceKeys: [String: [String: Device]]
         
-        struct Keys: Decodable { }
+        struct Device: Decodable {
+            /// By algorithm and device ID.
+            let keys: [String: String]?
+        }
         
         enum CodingKeys: String, CodingKey {
             case deviceKeys = "device_keys"
         }
+    }
+}
+
+extension TimelineItemSendFailure.VerifiedUser {
+    /// The failure without the user's own devices, unless there is nothing else in it. "Send message anyway" is about other
+    /// people, and must not accept a device of the user along the way.
+    nonisolated func witlyWithoutOwnDevices(ownUserID: String) -> Self {
+        guard case .hasUnsignedDevice(let devices) = self else { return self }
+        let others = devices.filter { $0.key != ownUserID }
+        return others.isEmpty ? self : .hasUnsignedDevice(devices: others)
     }
 }

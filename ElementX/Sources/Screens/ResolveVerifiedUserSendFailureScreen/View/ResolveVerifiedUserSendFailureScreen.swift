@@ -47,15 +47,17 @@ struct ResolveVerifiedUserSendFailureScreen: View {
     
     var buttons: some View {
         VStack(spacing: 16) {
-            Button(context.viewState.primaryButtonTitle) {
-                context.send(viewAction: .resolveAndResend)
+            if context.viewState.witlyCanResolve { // WITLY SEAM (left-out-devices)
+                Button(context.viewState.primaryButtonTitle) {
+                    context.send(viewAction: .resolveAndResend)
+                }
+                .buttonStyle(.compound(.primary))
             }
-            .buttonStyle(.compound(.primary))
             
             Button(L10n.actionRetry) {
                 context.send(viewAction: .resend)
             }
-            .buttonStyle(.compound(.secondary))
+            .buttonStyle(.compound(context.viewState.witlyCanResolve ? .secondary : .primary))
             
             Button { context.send(viewAction: .cancel) } label: {
                 Text(L10n.actionCancelForNow)
