@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Compound
 import SwiftUI
 import SwiftUIIntrospect
@@ -32,6 +33,8 @@ enum WitlyInboxA11yIdentifiers {
 struct WitlyInboxScreen: View {
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
+    /// `witlyListUpdates` of the room list.
+    let listUpdates: AnyPublisher<Void, Never>
     var emptyInbox = WitlyEmptyInbox.inert()
     /// Before iOS 26 the bottom bar has no search, so it is here.
     var hasSearchField = !WitlyRedesign.hasSearchTab
@@ -40,6 +43,9 @@ struct WitlyInboxScreen: View {
     var onConnectApp: () -> Void = { }
     
     @State private var platforms: Set<WitlyPlatformIdentity> = []
+    @State private var newestPlatforms: [WitlyPlatformIdentity] = []
+    /// What the chats in `rooms` were last filtered by.
+    @State private var answeredRequest: WitlyInboxRequest?
     @State private var isAppsMenuShown = false
     @State private var isAddingApp = false
     @State private var headerHeight: CGFloat = 0
@@ -53,6 +59,10 @@ struct WitlyInboxScreen: View {
         context.isSearchFieldFocused
     }
     
+    private var request: WitlyInboxRequest {
+        .init(selection: context.witlySelection, isSearching: isSearching)
+    }
+    
     private var title: String {
         context.witlySelection.app?.displayName ?? L10n.screenRoomlistMainSpaceTitle
     }
@@ -62,6 +72,36 @@ struct WitlyInboxScreen: View {
     }
     
     var body: some View {
+        list
+            .scrollDismissesKeyboard(.immediately)
+            .scrollDisabled(context.viewState.roomListMode == .skeletons)
+            .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty)
+            .animation(.none, value: rooms)
+            // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
+            .overlay(alignment: .top) {
+                Color.clear.frame(height: 0).background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
+            }
+            .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
+            .toolbar(.hidden, for: .navigationBar)
+            // For the way back from a chat.
+            .navigationTitle(title)
+            .sheet(isPresented: $isAppsMenuShown, onDismiss: appsMenuClosed) {
+                WitlyInboxAppsSheet(app: $context.witlySelection.app, apps: apps) {
+                    isAddingApp = true
+                    isAppsMenuShown = false
+                }
+            }
+            .alert(item: $context.alertInfo)
+            .track(screen: .Home)
+            .onAppear {
+                listAnswered()
+                if opensAppsMenu {
+                    isAppsMenuShown = true
+                }
+            }
+    }
+    
+    private var list: some View {
         GeometryReader { geometry in
             ScrollView {
                 LazyVStack(spacing: 0) {
@@ -75,34 +115,23 @@ struct WitlyInboxScreen: View {
                 scroll.scrollView = scrollView
             }
         }
-        .onReceive(scroll.didScroll) { _ in reportVisibleRows() }
+        .onReceive(scroll.didScroll) { _ in
+            // Not when the list moves by itself, as its height may still be the old one.
+            if isUserScrolling {
+                reportVisibleRows()
+            }
+        }
+        .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
         .onChange(of: rooms, initial: true) { roomsChanged() }
+        .onReceive(listUpdates) { listAnswered() }
+        .task(id: request) {
+            // The list doesn't answer when a change makes no difference to it.
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled {
+                listAnswered()
+            }
+        }
         .onReceive(platformIndex) { updatePlatforms($0) }
-        .scrollDismissesKeyboard(.immediately)
-        .scrollDisabled(context.viewState.roomListMode == .skeletons)
-        .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty)
-        .animation(.none, value: rooms)
-        // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
-        .overlay(alignment: .top) {
-            Color.clear.frame(height: 0).background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
-        }
-        .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
-        .toolbar(.hidden, for: .navigationBar)
-        // For the way back from a chat.
-        .navigationTitle(title)
-        .sheet(isPresented: $isAppsMenuShown, onDismiss: appsMenuClosed) {
-            WitlyInboxAppsSheet(app: $context.witlySelection.app, apps: apps) {
-                isAddingApp = true
-                isAppsMenuShown = false
-            }
-        }
-        .alert(item: $context.alertInfo)
-        .track(screen: .Home)
-        .onAppear {
-            if opensAppsMenu {
-                isAppsMenuShown = true
-            }
-        }
     }
     
     // MARK: - Header
@@ -127,7 +156,7 @@ struct WitlyInboxScreen: View {
                         .padding(.bottom, 16)
                 }
                 if !isSearching {
-                    WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps) { isAppsMenuShown = true }
+                    WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms) { isAppsMenuShown = true }
                         .padding(.bottom, 10)
                 }
             }
@@ -176,9 +205,10 @@ struct WitlyInboxScreen: View {
             if !isSearching {
                 if !rooms.isEmpty {
                     footnote
-                } else if context.witlySelection.app == nil || context.viewState.platformIndexStatus != .indexing {
-                    // Until the index is done, "No chats here" could be wrong.
-                    WitlyInboxNoMatchView(reason: .init(context.witlySelection)) { context.witlySelection = .init() }
+                } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
+                                                                isAnswered: answeredRequest == request,
+                                                                indexStatus: context.viewState.platformIndexStatus) {
+                    WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
                 }
             }
         }
@@ -227,17 +257,30 @@ struct WitlyInboxScreen: View {
     
     private func roomsChanged() {
         updatePlatforms(platformIndex.value)
+        updateNewestPlatforms()
         // The new rows aren't laid out yet.
-        DispatchQueue.main.async {
-            nudge()
-            reportVisibleRows()
-        }
+        DispatchQueue.main.async { nudge() }
+        reportVisibleRowsSoon()
+    }
+    
+    private func listAnswered() {
+        answeredRequest = request
+        updateNewestPlatforms()
     }
     
     private func updatePlatforms(_ index: WitlyPlatformIndexSnapshot) {
         let new = WitlyInboxApp.platforms(known: platforms, index: index, listed: rooms.map(\.platform))
         if new != platforms {
             platforms = new
+        }
+    }
+    
+    /// Only from all chats: a filter leaves out apps with newer ones.
+    private func updateNewestPlatforms() {
+        guard request == .init(selection: .init(), isSearching: false), answeredRequest == request else { return }
+        let new = WitlyInboxApp.newest(rooms.map(\.platform))
+        if new != newestPlatforms {
+            newestPlatforms = new
         }
     }
     
@@ -250,10 +293,24 @@ struct WitlyInboxScreen: View {
         scrollView.setContentOffset(offset, animated: false)
     }
     
-    /// The view model passes it on at most twice a second.
+    private var isUserScrolling: Bool {
+        guard let scrollView = scroll.scrollView else { return false }
+        return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+    }
+    
+    /// Once the list has its new height, which takes a moment, as in Element's inbox.
+    private func reportVisibleRowsSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            // While the user scrolls, that is reported all the time.
+            if !isUserScrolling {
+                reportVisibleRows()
+            }
+        }
+    }
+    
+    /// Also while searching, as more chats can be found than are loaded at once. The room list slows it down.
     private func reportVisibleRows() {
-        // What is found is loaded in full.
-        guard !isSearching, let scrollView = scroll.scrollView else { return }
+        guard let scrollView = scroll.scrollView else { return }
         let range = WitlyInboxVisibleRows.range(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
                                                 viewport: scrollView.bounds.height,
                                                 content: scrollView.contentSize.height,

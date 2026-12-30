@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 
 /// Which chats the inbox shows. A chat has to fit every filter that is on, and the app.
@@ -75,9 +76,28 @@ extension HomeScreenViewStateBindings {
     }
 }
 
+/// What the room list is asked for. It answers a moment later.
+struct WitlyInboxRequest: Equatable {
+    let selection: WitlyInboxSelection
+    let isSearching: Bool
+}
+
+extension RoomSummaryProviderProtocol {
+    /// Whenever the list was brought up to date, also if no chat in it changed, and after the view model has taken it over.
+    var witlyListUpdates: AnyPublisher<Void, Never> {
+        roomListPublisher
+            .dropFirst()
+            .map { _ in () }
+            // The view model takes one turn of the main queue, and may get the list after this.
+            .receive(on: DispatchQueue.main)
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+}
+
 /// What the inbox says when no chat fits.
 enum WitlyInboxNoMatch: Equatable {
-    /// Every chat was looked at, and none is unread.
+    /// No app and no other filter hides an unread chat. Muted chats don't count as unread.
     case allRead
     /// None is unread, of those that the other filters leave.
     case allReadHere
@@ -91,6 +111,12 @@ enum WitlyInboxNoMatch: Equatable {
         } else {
             .nothingHere
         }
+    }
+    
+    /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
+    static func reason(_ selection: WitlyInboxSelection, isAnswered: Bool, indexStatus: WitlyPlatformIndexSnapshot.Status) -> WitlyInboxNoMatch? {
+        guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
+        return .init(selection)
     }
     
     var mascot: WitlyMascotState {
@@ -119,9 +145,25 @@ struct WitlyInboxApp: Identifiable, Equatable {
         WitlyPlatformIdentity.selectable.filter(platforms.contains).map { .init(platform: $0, name: $0.displayName ?? "") }
     }
     
+    /// The apps in a list of chats, which has the newest chat first.
+    static func newest(_ listed: some Sequence<WitlyPlatformIdentity>) -> [WitlyPlatformIdentity] {
+        listed.reduce(into: []) { newest, platform in
+            if platform != .unknown, !newest.contains(platform) {
+                newest.append(platform)
+            }
+        }
+    }
+    
     /// What the button shows: the chosen app, or up to three, as more logos would push the star off the screen. The menu has all.
-    static func onButton(_ apps: [WitlyInboxApp], chosen: WitlyPlatformIdentity?) -> [WitlyInboxApp] {
-        chosen.map { list([$0]) } ?? Array(apps.prefix(3))
+    /// - Parameter newest: the apps by their newest chat. Those three are shown, in the usual order, so that they don't change
+    ///   places with every message.
+    static func onButton(_ apps: [WitlyInboxApp], chosen: WitlyPlatformIdentity?, newest: [WitlyPlatformIdentity]) -> [WitlyInboxApp] {
+        if let chosen {
+            return list([chosen])
+        }
+        let byNewest = newest.compactMap { platform in apps.first { $0.platform == platform } } + apps.filter { !newest.contains($0.platform) }
+        let shown = byNewest.prefix(3).map(\.id)
+        return apps.filter { shown.contains($0.id) }
     }
     
     /// The apps that have chats on the phone. The index knows them all, but only a while after the start, so the chats in the

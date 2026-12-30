@@ -80,6 +80,18 @@ struct WitlyInboxScreenTests {
     }
     
     @Test
+    func nothingIsSaidBeforeTheListHasAnswered() {
+        let unread = WitlyInboxSelection(filters: [.unreads])
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: false, indexStatus: .ready) == nil)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .indexing) == .allRead)
+        // Back to all chats, which are on their way.
+        #expect(WitlyInboxNoMatch.reason(.init(), isAnswered: true, indexStatus: .ready) == nil)
+        // Until the index is done, an app may have chats that it doesn't know.
+        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .indexing) == nil)
+        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready) == .nothingHere)
+    }
+    
+    @Test
     func theRowScrollsToWhatWasTurnedOn() {
         let star = WitlyInboxSelection(filters: [.favourites])
         #expect(WitlyInboxChip.toShow(.init()) == .all)
@@ -94,13 +106,26 @@ struct WitlyInboxScreenTests {
     // MARK: - Apps
     
     @Test
-    func theButtonShowsTheChosenAppOrUpToThree() {
+    func theButtonShowsTheChosenApp() {
         let apps = WitlyInboxApp.list([.whatsapp, .instagram, .slack])
-        #expect(WitlyInboxApp.onButton(apps, chosen: nil) == apps)
-        #expect(WitlyInboxApp.onButton(apps + [.init(platform: .slack, name: "Another")], chosen: nil) == apps)
-        #expect(WitlyInboxApp.onButton(apps, chosen: .instagram).map(\.platform) == [.instagram])
+        #expect(WitlyInboxApp.onButton(apps, chosen: .instagram, newest: [.slack]).map(\.platform) == [.instagram])
         // Before the index knows the app.
-        #expect(WitlyInboxApp.onButton([], chosen: .slack).map(\.platform) == [.slack])
+        #expect(WitlyInboxApp.onButton([], chosen: .slack, newest: []).map(\.platform) == [.slack])
+    }
+    
+    @Test
+    func theButtonShowsTheThreeAppsWithTheNewestChats() {
+        #expect(WitlyInboxApp.newest([.slack, .unknown, .slack, .whatsapp, .slack]) == [.slack, .whatsapp])
+        
+        let three = WitlyInboxApp.list([.whatsapp, .instagram, .slack])
+        #expect(WitlyInboxApp.onButton(three, chosen: nil, newest: [.slack]) == three)
+        
+        // There is no fourth app yet, so the unknown one stands in for it.
+        let four = three + [.init(platform: .unknown, name: "Fourth")]
+        #expect(WitlyInboxApp.onButton(four, chosen: nil, newest: [.unknown, .slack, .whatsapp, .instagram]).map(\.name) == ["WhatsApp", "Slack", "Fourth"])
+        // Apps without a chat in the list come last.
+        #expect(WitlyInboxApp.onButton(four, chosen: nil, newest: [.unknown]).map(\.name) == ["WhatsApp", "Instagram", "Fourth"])
+        #expect(WitlyInboxApp.onButton(four, chosen: nil, newest: []) == three)
     }
     
     @Test
@@ -164,6 +189,19 @@ struct WitlyInboxScreenTests {
         let viewModel = try await makeViewModel()
         try await expect(["Sunday five-a-side"], in: viewModel) { $0.witlySearch = "five" }
         try await expect(WitlyMadeUp.chats.map(\.name), in: viewModel) { $0.witlySearch = "" }
+    }
+    
+    @Test
+    func theListAnswersAlsoWhenNoChatChanged() async throws {
+        let list = WitlyMadeUp.roomList(WitlyMadeUp.chats.map(\.summary))
+        list.setFilter(.excludeAll)
+        // Not what was there before.
+        let early = deferFailure(list.witlyListUpdates, timeout: .milliseconds(200)) { _ in true }
+        try await early.fulfill()
+        
+        let answer = deferFulfillment(list.witlyListUpdates) { _ in true }
+        list.setFilter(.excludeAll)
+        try await answer.fulfill()
     }
     
     // MARK: - Private

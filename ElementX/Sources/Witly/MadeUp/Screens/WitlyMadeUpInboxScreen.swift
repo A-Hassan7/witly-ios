@@ -109,6 +109,7 @@ private struct WitlyMadeUpInboxView: View {
     
     @State private var viewModel: HomeScreenViewModel
     private let index: WitlyPlatformIndex
+    private let listUpdates: AnyPublisher<Void, Never>
     private let opensAppsMenu: Bool
     
     init(chats: [WitlyMadeUp.Chat], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false) {
@@ -119,6 +120,7 @@ private struct WitlyMadeUpInboxView: View {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
+        listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
         let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                             selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                             appSettings: .volatile(),
@@ -132,7 +134,7 @@ private struct WitlyMadeUpInboxView: View {
     
     var body: some View {
         ElementNavigationStack {
-            WitlyInboxScreen(context: viewModel.context, platformIndex: index.snapshotPublisher, opensAppsMenu: opensAppsMenu)
+            WitlyInboxScreen(context: viewModel.context, platformIndex: index.snapshotPublisher, listUpdates: listUpdates, opensAppsMenu: opensAppsMenu)
         }
     }
 }

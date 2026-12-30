@@ -13,6 +13,8 @@ struct WitlyInboxFilterBar: View {
     
     @Binding var selection: WitlyInboxSelection
     let apps: [WitlyInboxApp]
+    /// The apps by their newest chat.
+    let newestPlatforms: [WitlyPlatformIdentity]
     let onShowApps: () -> Void
     
     var body: some View {
@@ -62,7 +64,7 @@ struct WitlyInboxFilterBar: View {
         return Button(action: onShowApps) {
             HStack(spacing: 4) {
                 HStack(spacing: -6) {
-                    ForEach(WitlyInboxApp.onButton(apps, chosen: selection.app)) { app in
+                    ForEach(WitlyInboxApp.onButton(apps, chosen: selection.app, newest: newestPlatforms)) { app in
                         WitlyAppLogo(platform: app.platform, size: 24)
                             .background { Circle().fill(isOn ? accent.tint : WitlyTokens.soft).padding(-2) }
                     }
