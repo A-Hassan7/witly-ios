@@ -62,7 +62,7 @@ struct WitlySessionRestorer {
                               deviceId: credentials.deviceID,
                               homeserverUrl: credentials.homeserverURL,
                               oauthData: nil,
-                              slidingSyncVersion: .native)
+                              slidingSyncVersion: .unstable)
         
         // Reuse the same local crypto identity for a given device ID across repeated onboarding
         // runs (see WitlyCryptoIdentityStore) instead of generating a fresh one every time.

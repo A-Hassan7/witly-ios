@@ -18,7 +18,7 @@ struct WitlyOwnDevicesTests {
     private nonisolated static let aiDevice = "WITLYAIAB12CD34EF"
     private nonisolated static let session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@user:one.example.com",
                                                      deviceId: ownDevice, homeserverUrl: "https://one.example.com",
-                                                     oauthData: nil, slidingSyncVersion: .native)
+                                                     oauthData: nil, slidingSyncVersion: .unstable)
     
     // MARK: Counting
     

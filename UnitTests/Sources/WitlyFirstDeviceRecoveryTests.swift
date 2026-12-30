@@ -27,7 +27,7 @@ final class WitlyFirstDeviceRecoveryTests {
         stores = .init(passphrases: .init(service: "tests.\(id).staged"), pending: .init(service: "tests.\(id).pending"),
                        codes: codes, probe: server, ownKeys: .init(send: server.answer))
         session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@\(id.lowercased()):one.example.com", deviceId: "FIRST",
-                          homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+                          homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
         server.state.withLock { [userID = session.userId] in $0.userID = userID }
     }
     

@@ -14,7 +14,7 @@ private nonisolated let notFound = (404, #"{"errcode":"M_NOT_FOUND","error":"Dat
 
 private nonisolated var session: Session {
     Session(accessToken: "invented-token", refreshToken: nil, userId: user, deviceId: "FIRST",
-            homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+            homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
 }
 
 private nonisolated func identity(_ masterKey: String) -> (Int, String) {
