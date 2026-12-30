@@ -432,6 +432,29 @@ struct WitlyKnowsTests {
         #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 1)
     }
     
+    @Test("A second quick tap in Settings opens nothing more, and the page still goes when the lock closes")
+    func tappedTwiceInSettings() async throws {
+        let service = makeAppLock(.verified)
+        let lock = WitlyKnowsLock(appLockService: service, notificationCenter: center)
+        let stack = NavigationStackCoordinator()
+        let settings = makeSettings(stack: stack, appLockService: service, knows: .init(lock: lock, loader: makeLoader()))
+        settings.handleAppRoute(.settings, animated: false)
+        #expect(stack.rootCoordinator != nil)
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        settings.presentWitlyKnows()
+        settings.presentWitlyKnows()
+        try await waitUntil { lock.isOpen }
+        #expect(stack.stackCoordinators.count == 1)
+        #expect(service.verifyDeviceOwnerReasonCallsCount == 1)
+        
+        lock.events.send(.closeScreens)
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        settings.presentWitlyKnows()
+        #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
     @Test("Putting away one window closes the lock and its screens, also when the app is inactive for a moment", arguments: [false, true])
     func windowPutAway(isAppInactive: Bool) async throws {
         let flow = makeFlow(.verified)
@@ -527,6 +550,23 @@ struct WitlyKnowsTests {
         stack.setRootCoordinator(BlankCoordinator())
         let flow = WitlyKnowsFlowCoordinator(navigationStackCoordinator: stack, knows: .init(lock: lock, loader: makeLoader()), mediaProvider: nil)
         return .init(flow: flow, stack: stack, lock: lock, service: service)
+    }
+    
+    private func makeSettings(stack: NavigationStackCoordinator, appLockService: AppLockServiceProtocol, knows: WitlyKnows) -> SettingsFlowCoordinator {
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@me:example.com"))))
+        let flowParameters = CommonFlowParameters(userSession: userSession,
+                                                  availableSessionsPublisher: .init([.init(userSession: userSession)]),
+                                                  bugReportService: BugReportServiceMock(.init()),
+                                                  timelineControllerFactory: TimelineControllerFactoryMock(.init()),
+                                                  emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                                  linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                                  appMediator: AppMediatorMock(.init()),
+                                                  analytics: AnalyticsServiceMock(.init()),
+                                                  userIndicatorController: UserIndicatorControllerMock(),
+                                                  stateMachineFactory: StateMachineFactory(),
+                                                  witlyAssistant: .inert(knows: knows))
+        return SettingsFlowCoordinator(appLockService: appLockService, isInSecondaryWindow: false,
+                                       navigationStackCoordinator: stack, flowParameters: flowParameters)
     }
     
     private func leaveAndReturn() {
