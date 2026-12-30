@@ -23,9 +23,9 @@ struct WitlyIdeaCardView: View {
                                                bottomTrailingRadius: WitlyTokens.Radius.ideaCardTail,
                                                topTrailingRadius: WitlyTokens.Radius.group)
     
-    /// One or two emoji and nothing else.
+    /// Emoji and nothing else.
     private var isEmoji: Bool {
-        text.count <= 2 && text.allSatisfy { $0.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F } }
+        text.filter { !$0.isWhitespace }.allSatisfy { $0.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F } }
     }
     
     var body: some View {
@@ -69,7 +69,7 @@ struct WitlyIdeaCardView: View {
     private var swipeDown: some Gesture {
         DragGesture(minimumDistance: 12)
             .updating($dragged) { value, dragged, _ in
-                guard value.translation.height > abs(value.translation.width) else { return }
+                guard !reduceMotion, value.translation.height > abs(value.translation.width) else { return }
                 dragged = value.translation.height
             }
             .onEnded { value in

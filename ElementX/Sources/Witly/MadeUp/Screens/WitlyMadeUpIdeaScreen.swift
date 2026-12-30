@@ -108,11 +108,12 @@ private final class OpenChat {
                                      emojiProvider: EmojiProvider(userSettings: .mock()),
                                      linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                      timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
         suggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
                                                     timelineController: timelineController,
                                                     apiClient: AGChatAPIClient(session: WitlySession()),
-                                                    styleControlsStore: WitlyStyleControlsStore(clientProxy: clientProxy),
-                                                    assistant: WitlyMadeUp.assistant(clientProxy: clientProxy))
+                                                    styleControlsStore: assistant.styleControls,
+                                                    assistant: assistant)
         suggestions.ideaCard = .init(composer: composer.context, undoStay: .seconds(3600))
     }
     

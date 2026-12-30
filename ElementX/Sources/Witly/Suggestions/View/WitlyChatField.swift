@@ -12,11 +12,15 @@ extension EnvironmentValues {
 
 extension View {
     /// Gives the composer inside the new look, if this chat has the idea card.
+    /// - Parameters:
+    ///   - viewModel: Of the chat.
+    ///   - isShown: Whether the user can write here now.
     @ViewBuilder
-    func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel) -> some View {
-        if viewModel.ideaCard != nil {
+    func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, isShown: Bool) -> some View {
+        if let ideaCard = viewModel.ideaCard {
             background(WitlyTokens.Chat.paper.ignoresSafeArea())
                 .environment(\.witlyMessageField, viewModel)
+                .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
         } else {
             self
         }
@@ -39,7 +43,7 @@ private struct WitlyMessageFieldStyle<Header: View>: ViewModifier {
     
     func body(content: Content) -> some View {
         if let viewModel, let card = viewModel.ideaCard {
-            WitlyMessageField(viewModel: viewModel, card: card, hint: hint) { header } text: { content }
+            WitlyChatField(viewModel: viewModel, card: card, hint: hint) { header } text: { content }
         } else {
             content.messageComposerStyle(header: header)
         }
@@ -47,7 +51,8 @@ private struct WitlyMessageFieldStyle<Header: View>: ViewModifier {
 }
 
 /// The frame around Element's text, with the mascot in it.
-private struct WitlyMessageField<Header: View, Content: View>: View {
+private struct WitlyChatField<Header: View, Content: View>: View {
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
@@ -57,7 +62,7 @@ private struct WitlyMessageField<Header: View, Content: View>: View {
     
     private let shape = RoundedRectangle(cornerRadius: WitlyTokens.tapSize / 2)
     
-    /// Not while a sent message is changed, where an idea would take its place.
+    /// Not while a sent message is changed, where an idea would take its place, or while nothing can be sent.
     private var hasMascot: Bool {
         !viewModel.isOff && card.isFieldFree
     }
@@ -83,13 +88,13 @@ private struct WitlyMessageField<Header: View, Content: View>: View {
                 if hasMascot {
                     WitlyFieldMascotButton(state: viewModel.fieldMascot, isWaiting: viewModel.hasWaitingIdea,
                                            isAnimated: viewModel.fieldMascot != .idea || card.movesForIdea,
-                                           action: viewModel.fieldMascotTapped)
+                                           onTap: viewModel.fieldMascotTapped, onHold: viewModel.fieldMascotHeld)
                 }
             }
             .padding(.leading, 15)
             .padding(.trailing, hasMascot ? 6 : 15)
         }
-        .background(WitlyTokens.Chat.field, in: shape)
+        .background(isEnabled ? WitlyTokens.Chat.field : WitlyTokens.soft, in: shape)
         .clipShape(shape)
         .overlay {
             if card.isFieldFocused {
@@ -118,17 +123,22 @@ struct WitlyFieldMascotButton: View {
     /// There is an idea, but not on a card yet.
     let isWaiting: Bool
     let isAnimated: Bool
-    let action: () -> Void
+    let onTap: () -> Void
+    let onHold: () -> Void
     
     var body: some View {
-        Button(action: action) {
-            WitlyMascotView(state, size: 28, isAnimated: isAnimated)
-                .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
-        .accessibilityValue(value)
+        // Not a `Button`, which would also take the end of a hold for a tap.
+        WitlyMascotView(state, size: 28, isAnimated: isAnimated)
+            .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
+            .contentShape(.rect)
+            .gesture(LongPressGesture().onEnded { _ in onHold() }
+                .exclusively(before: TapGesture().onEnded(onTap)))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
+            .accessibilityValue(value)
+            .accessibilityAction(.default, onTap)
+            .accessibilityAction(named: "Witly", onHold)
     }
     
     private var value: String {

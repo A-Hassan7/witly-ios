@@ -102,6 +102,17 @@ final class WitlyRoomTimelineWatcherTests {
         #expect(chat.ownMessageCount == 1)
     }
     
+    @Test("When the user deletes their newest message, the one before it is no news")
+    func deletedOwnMessage() async throws {
+        let first = message("Yes!", at: 60, isOwn: true)
+        let chat = try await openChat([message("Dinner?", at: 30), first])
+        #expect(chat.ownMessageCount == 1)
+        try await chat.receive(message("At eight?", at: 90, isOwn: true))
+        #expect(chat.ownMessageCount == 2)
+        try await chat.show(Array(chat.items.dropLast()))
+        #expect(chat.ownMessageCount == 2)
+    }
+    
     @Test
     func leavingBeforeTheRoundLeavesItForTheNextTime() async throws {
         let stored = [message("Dinner?", at: 30)]

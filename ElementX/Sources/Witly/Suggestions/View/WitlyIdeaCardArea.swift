@@ -28,13 +28,13 @@ struct WitlyIdeaCardArea: View {
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .padding(.bottom, 13)
                 .transition(transition)
-            } else if let note = card.note, card.isFieldFree, !viewModel.isOff {
+            } else if let note = card.note, card.canTakeIdea, !viewModel.isOff {
                 WitlyIdeaNote(note: note, onTryAgain: viewModel.regenerate, onOpenCredits: viewModel.openCredits)
             }
         }
         .frame(maxWidth: .infinity)
         .overlay(alignment: .top) {
-            if card.hasReplacedDraft {
+            if hasNotice {
                 // Over the chat, which stays where it is.
                 WitlyDraftReplacedNotice(onUndo: card.undo)
                     .padding(.bottom, 8)
@@ -42,8 +42,13 @@ struct WitlyIdeaCardArea: View {
                     .transition(.opacity)
             }
         }
-        .animation(.elementDefault, value: card.hasReplacedDraft)
+        .animation(.elementDefault, value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
+    }
+    
+    /// Undo would change a field that is used for something else.
+    private var hasNotice: Bool {
+        card.hasReplacedDraft && card.canTakeIdea
     }
     
     private var transition: AnyTransition {

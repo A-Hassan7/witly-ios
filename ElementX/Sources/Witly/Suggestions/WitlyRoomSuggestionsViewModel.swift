@@ -459,8 +459,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         endOfCardsTask?.cancel()
         guard latestRound.phase == .ready else { return }
         let now = now()
+        let first = latestRound.suggestions.first?.id
         latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
         latestRound.ideas.removeAll { $0.hasEnded(at: now) }
+        if latestRound.suggestions.first?.id != first {
+            // Another idea must not take its place while the user reads it.
+            ideaCard?.close()
+        }
         guard !latestRound.suggestions.isEmpty else {
             latestRound = .init(replyTo: latestRound.replyTo)
             return

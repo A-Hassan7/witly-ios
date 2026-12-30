@@ -152,6 +152,55 @@ struct WitlyIdeaCardTests {
         #expect(!card.isWaiting)
     }
     
+    @Test("The card goes once the user has sent something else, such as a photo")
+    func answerWithoutText() {
+        card.open()
+        card.userAnswered()
+        #expect(!card.isOpen)
+        #expect(!card.isDone)
+    }
+    
+    @Test("An idea that was used is over once the message is sent, until the next round")
+    func answerWithTheIdea() {
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        card.use("An idea")
+        #expect(!card.isDone)
+        card.userAnswered()
+        #expect(card.isDone)
+        
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!card.isDone)
+    }
+    
+    @Test("An idea that was taken back with Undo can still be used after an answer")
+    func answerAfterUndo() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        card.undo()
+        card.userAnswered()
+        #expect(!card.isDone)
+    }
+    
+    @Test("An idea waits while the message field isn't there")
+    func ideaWithoutField() {
+        card.isFieldShown = false
+        #expect(!card.canTakeIdea)
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+    }
+    
+    @Test("There is no card while nothing can be sent")
+    func ideaWhileSendingIsBlocked() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock(canSend: false).context)
+        #expect(!card.canTakeIdea)
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+    }
+    
     @Test("A new round takes the place of an idea that waits")
     func newRoundWhileWaiting() {
         card.roundStarted(isAsked: false, isForNews: false)
@@ -315,13 +364,14 @@ struct WitlyIdeaCardTests {
         #expect(!card.hasReplacedDraft)
     }
     
-    @Test("An idea never becomes the edit of a sent message")
+    @Test("An idea takes the place of neither the edit of a sent message nor the draft behind it")
     func useIdeaDuringEdit() {
         composer.process(timelineAction: .setMode(mode: edit))
         composer.process(timelineAction: .setText(plainText: "Already sent", htmlText: nil))
         card.use("An idea")
-        #expect(composer.state.composerMode == .default)
-        #expect(text == "An idea")
+        #expect(composer.state.composerMode == edit)
+        #expect(text == "Already sent")
+        #expect(!card.hasReplacedDraft)
     }
     
     // MARK: - Helpers
@@ -341,7 +391,7 @@ struct WitlyIdeaCardRoundTests {
         viewModel = .init(roomID: "!a:b",
                           timelineController: TimelineControllerMock(.init()),
                           apiClient: AGChatAPIClient(session: WitlySession()),
-                          styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
+                          styleControlsStore: assistant.styleControls,
                           assistant: assistant)
         viewModel.ideaCard = .init(composer: composer.context)
     }
@@ -365,6 +415,13 @@ struct WitlyIdeaCardRoundTests {
         viewModel.fieldMascotTapped()
         #expect(viewModel.isPanelPresented)
         #expect(viewModel.panelTab == .suggestions)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Holding the mascot opens the panel and asks for nothing")
+    func holdMascot() {
+        viewModel.fieldMascotHeld()
+        #expect(viewModel.isPanelPresented)
         #expect(viewModel.state.phase == .idle)
     }
     

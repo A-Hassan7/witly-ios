@@ -160,6 +160,33 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.fieldMascot == .rest)
     }
     
+    @Test("When the idea on the card ends, the card goes, and the next one waits for a tap")
+    func nextIdeaDoesNotTakeThePlace() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-60))
+        let viewModel = try await finishedRound([Self.card(0, "First"), #"{"index":1,"text":"Second"}"#], clock: clock, composer: .mock())
+        #expect(viewModel.isIdeaShowing)
+        
+        clock.now = end
+        returnFromBackground()
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.text == "Second")
+    }
+    
+    @Test("After an idea was used and sent, the mascot offers none, and the panel still has them")
+    func ideaCardAfterSending() async throws {
+        let viewModel = try await finishedRound([Self.card(0, "First"), Self.card(1, "Second")], clock: .init(now: end.addingTimeInterval(-60)), composer: .mock())
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.idea == nil)
+        #expect(viewModel.fieldMascot == .rest)
+        #expect(viewModel.state.suggestions.count == 2)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isPanelPresented)
+    }
+    
     @Test("A round that starts by itself without a message since the opening leaves its idea waiting")
     func ideaCardAfterOpening() async throws {
         let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: .distantFuture), composer: .mock(), isAutomatic: true)

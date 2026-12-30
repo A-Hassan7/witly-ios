@@ -41,7 +41,8 @@ final class WitlyRoomTimelineWatcher {
     /// The date of the newest message from someone else so far. An older one never counts as new: it can be from history that
     /// was just loaded.
     private(set) var latestInboundDate: Date
-    private var latestOwnID: TimelineItemIdentifier.UniqueID?
+    /// The user's newest message so far. When it is deleted, the one before it is no news.
+    private var latestOwn: (id: TimelineItemIdentifier.UniqueID, date: Date)?
     
     /// Fires once the debounce window elapses after new inbound activity — time to generate.
     var onShouldGenerate: (() -> Void)?
@@ -128,8 +129,8 @@ final class WitlyRoomTimelineWatcher {
             .first(where: { $0.isOutgoing || !$0.body.isEmpty }) else { return }
         
         if newest.isOutgoing {
-            if latestOwnID != newest.id.uniqueID {
-                latestOwnID = newest.id.uniqueID
+            if latestOwn.map({ $0.id != newest.id.uniqueID && $0.date < newest.timestamp }) ?? true {
+                latestOwn = (newest.id.uniqueID, newest.timestamp)
                 onNewOwnMessage?()
             }
             guard debounceTask != nil else { return }
