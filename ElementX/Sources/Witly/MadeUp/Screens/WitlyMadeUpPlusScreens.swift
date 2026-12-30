@@ -7,7 +7,7 @@
 import Combine
 import SwiftUI
 
-/// The + menu, open in a WhatsApp chat. The photos are drawn, and nothing that is tapped does anything.
+/// The + menu, open in a WhatsApp chat. The photos are drawn, and what is tapped only closes it.
 class WitlyMadeUpPlusScreen: WitlyMadeUpScreen {
     override class var name: String {
         "plus"
@@ -133,12 +133,14 @@ private struct WitlyMadeUpPlusView: View {
     let hasStickers: Bool
     let photos: WitlyRecentPhotos
     
+    @State private var isPresented = true
+    
     var body: some View {
         WitlyWallpaper(color: WitlyTokens.Chat.wall)
             .ignoresSafeArea()
-            .sheet(isPresented: .constant(true)) {
+            .sheet(isPresented: $isPresented) {
                 WitlyPlusSheet(chat: chat, choices: WitlyPlusChoice.offered(in: chat, takesLocation: true, hasStickers: hasStickers),
-                               photos: photos) { _ in }
+                               photos: photos) { _ in isPresented = false }
             }
     }
 }

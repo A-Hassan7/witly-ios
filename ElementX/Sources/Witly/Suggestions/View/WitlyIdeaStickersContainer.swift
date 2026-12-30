@@ -19,7 +19,6 @@ struct WitlyIdeaStickersContainer: View {
     /// The newest item once its bubble has had the time to say where it is. One without a bubble never does.
     @State private var settledID: TimelineItemIdentifier.UniqueID?
     @Environment(\.layoutDirection) private var layoutDirection
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var isHidden: Bool {
         hasWarning
@@ -54,17 +53,8 @@ struct WitlyIdeaStickersContainer: View {
                     }
             }
         }
-        // At the top of the chat, so that it isn't in the way of the newest message.
-        .overlay(alignment: .top) {
-            if viewModel.ideaCard?.saysUsesCredits == true {
-                WitlyUsesCreditsNotice()
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-                    .transition(.opacity)
-            }
-        }
+        .overlay(alignment: .top) { WitlyTopNotices(viewModel: viewModel) }
         .onChange(of: hasWarning, initial: true) { viewModel.ideaCard?.hasWarning = hasWarning }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.ideaCard?.saysUsesCredits)
         .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
             viewModel.ideaCard?.isChatAtBottom = isAtBottom
         }
@@ -102,6 +92,36 @@ struct WitlyIdeaStickersContainer: View {
     private func setRoom(_ hasRoom: Bool) {
         guard viewModel.ideasHaveRoom != hasRoom else { return }
         withElementAnimation { viewModel.ideasHaveRoom = hasRoom }
+    }
+}
+
+/// The short notices of the idea card, at the top of the chat, so that they aren't in the way of the newest message. They are drawn over
+/// the card, which reaches up to there on an iPhone on its side with large text.
+struct WitlyTopNotices: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
+    
+    var body: some View {
+        let saysUsesCredits = viewModel.ideaCard?.saysUsesCredits == true
+        VStack(spacing: 0) {
+            if viewModel.saysIdeaIsGone {
+                notice(WitlyIdeaGoneNotice())
+            }
+            if saysUsesCredits {
+                notice(WitlyUsesCreditsNotice())
+            }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: saysUsesCredits)
+        // They stand over the chat and the card, which can still be used there.
+        .allowsHitTesting(false)
+    }
+    
+    private func notice(_ notice: some View) -> some View {
+        notice
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 8)
+            .transition(.opacity)
     }
 }
 
