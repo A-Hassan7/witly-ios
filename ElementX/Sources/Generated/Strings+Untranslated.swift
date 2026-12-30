@@ -1243,6 +1243,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreationsCancelTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_title") }
     /// Dismiss preview
     internal static var screenWitlyCreationsCardDismiss: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_dismiss") }
+    /// Tap to edit your description.
+    internal static var screenWitlyCreationsCardEdit: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_edit") }
     /// You can keep chatting.
     internal static var screenWitlyCreationsCardKeepChatting: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_keep_chatting") }
     /// Making your %1$@…

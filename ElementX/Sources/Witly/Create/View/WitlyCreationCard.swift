@@ -83,7 +83,9 @@ struct WitlyCreationCard: View {
         } else {
             Button(action: onOpen) {
                 if let problem = creation.problem {
-                    line(problem.newTexts.title, nil) { WitlyMascotView(.none, size: 36) }
+                    line(problem.newTexts.title, canEditDescription(after: problem) ? UntranslatedL10n.screenWitlyCreationsCardEdit : nil) {
+                        WitlyMascotView(.none, size: 36)
+                    }
                 } else {
                     line(UntranslatedL10n.screenWitlyCreationsCardReady(name), UntranslatedL10n.screenWitlyCreationsCardPreview) {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)
@@ -92,6 +94,11 @@ struct WitlyCreationCard: View {
             }
             .buttonStyle(.plain)
         }
+    }
+    
+    /// Not when the page asks for another photo instead.
+    private func canEditDescription(after problem: WitlyCreationProblem) -> Bool {
+        store.canStartNew && problem != .expired && !(problem.isAboutPhoto && creation.photoIDs?.isEmpty == false)
     }
     
     private func line(_ title: String, _ note: String?, @ViewBuilder picture: () -> some View) -> some View {

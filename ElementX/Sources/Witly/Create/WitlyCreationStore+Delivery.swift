@@ -6,8 +6,8 @@
 import Foundation
 
 extension WitlyRedesign {
-    /// "Ready" in the chat, the finished creation, "Your creations" in the new look, and counting. Change and "Make another"
-    /// open what `showsMakeSheet` says, which has a condition of its own: see there.
+    /// "Ready" in the chat, the finished creation, "Your creations" in the new look, and counting. Whatever starts a new creation
+    /// from there needs `showsMakeSheet` too, which has a condition of its own: see there.
     static let showsCreations = isOn("WITLY_CREATIONS")
 }
 
@@ -47,14 +47,14 @@ extension WitlyCreationStore {
         }
     }
     
-    /// Whether one of this kind can be made now, and filled in again.
-    func canMake(_ kind: WitlyCreationKind) -> Bool {
-        canFillIn(kind) && (WitlyRedesign.showsMakeSheet ? makeKinds?.contains { $0.id == kind } ?? false : kinds.contains(kind))
+    /// Whether the new screens may start another creation. Only with the Make sheet: they never open today's tool.
+    var canStartNew: Bool {
+        WitlyRedesign.showsMakeSheet
     }
     
-    /// Today's tool, which opens while the Make sheet is off, has no memes.
-    func canFillIn(_ kind: WitlyCreationKind) -> Bool {
-        WitlyRedesign.showsMakeSheet || WitlyCreationKind.askable.contains(kind)
+    /// Whether one of this kind can be made now.
+    func canMake(_ kind: WitlyCreationKind) -> Bool {
+        canStartNew && makeKinds?.contains { $0.id == kind } ?? false
     }
     
     func sent(_ creation: WitlyCreation) {

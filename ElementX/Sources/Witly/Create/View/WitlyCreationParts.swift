@@ -404,7 +404,7 @@ extension String {
     /// The same for the quote marks around someone's words. Those inside of them stay as they are.
     nonisolated var withCurlyQuoteMarks: String {
         guard let first = firstIndex(of: "\""), let last = lastIndex(of: "\""), first < last else { return self }
-        return self[..<first] + "“" + self[index(after: first)..<last] + "”" + self[index(after: last)...]
+        return "\(self[..<first])“\(self[index(after: first)..<last])”\(self[index(after: last)...])"
     }
 }
 

@@ -173,6 +173,8 @@
 /* A kind, such as "Meme ready". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_card_ready" = "%1$@ ready";
 "screen_witly_creations_card_preview" = "Tap to preview";
+/* Under "Nothing was made". Waiting for the owner's approval. */
+"screen_witly_creations_card_edit" = "Tap to edit your description.";
 "screen_witly_creations_card_dismiss" = "Dismiss preview";
 /* A kind in small letters, such as "Making your meme…". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_card_making" = "Making your %1$@…";

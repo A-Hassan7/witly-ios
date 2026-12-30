@@ -154,7 +154,7 @@ struct WitlyFinishedSheet: View {
             let destination = assistant.destination(of: creation, shownIn: place)
             if let problem = creation.problem {
                 WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
-                                        onEdit: assistant.creations.canFillIn(creation.kind) ? { prompt in
+                                        onEdit: assistant.creations.canStartNew ? { prompt in
                                             handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
                                         } : nil)
                     .disabled(handler.isBusy)

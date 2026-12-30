@@ -70,7 +70,7 @@ struct WitlyCreationPage: View {
                 making(creation)
             } else if let problem = creation.problem {
                 WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
-                                        onEdit: store.canFillIn(creation.kind) ? { prompt in
+                                        onEdit: store.canStartNew ? { prompt in
                                             handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
                                         } : nil)
                     .padding(.top, 48)
@@ -163,7 +163,7 @@ struct WitlyCreationPage: View {
     }
     
     private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        WitlyBoardGroup {
+        WitlyBoardGroup(hasIcons: !dynamicTypeSize.isAccessibilitySize) {
             if destination.offersAnotherChat {
                 row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.send(creation, to: nil) }
             }
@@ -184,10 +184,14 @@ struct WitlyCreationPage: View {
     
     private func row(_ title: String, note: String? = nil, icon: String, color: Color = WitlyTokens.ink, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: WitlyBoardRow.iconSpacing) {
+            // The icon goes above the text when large text needs the room.
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+                : AnyLayout(HStackLayout(spacing: WitlyBoardRow.iconSpacing))
+            layout {
                 Image(systemName: icon)
                     .font(WitlyTokens.Fonts.body)
-                    .frame(width: iconWidth.value)
+                    .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : iconWidth.value)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(WitlyTokens.Fonts.body)

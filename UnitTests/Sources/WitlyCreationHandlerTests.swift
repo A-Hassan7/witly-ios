@@ -142,13 +142,26 @@ struct WitlyCreationHandlerTests {
     }
     
     @Test
-    func todaysToolHasNoMemes() async {
+    func yourCreationsBelongsToWhereAskWitlyIsOpen() {
+        let assistant = makeAssistant(MakingServer())
+        #expect(assistant.conversation(for: .room(id: sam)).creationsRoomID == sam)
+        let inbox = assistant.conversation(for: .inbox)
+        #expect(inbox.creationsRoomID == nil)
+        // A past question about a chat: everything shows, and new things are for that chat.
+        inbox.open(id: "1", roomID: sam, entries: [])
+        #expect(inbox.creationsRoomID == nil)
+        #expect(inbox.creationScope == .room(id: sam))
+    }
+    
+    @Test
+    func nothingNewStartsWithoutTheMakeSheet() async {
         let assistant = makeAssistant(MakingServer())
         await assistant.creations.refresh()
         #expect(!WitlyRedesign.showsMakeSheet)
-        #expect(assistant.creations.canMake(.image))
-        #expect(!assistant.creations.canMake(.meme))
-        #expect(!assistant.creations.canFillIn(.meme))
+        #expect(!assistant.creations.canStartNew)
+        for kind in [WitlyCreationKind.meme, .image, .video] {
+            #expect(!assistant.creations.canMake(kind))
+        }
     }
     
     @Test

@@ -9,6 +9,7 @@ import SwiftUI
 struct WitlyYourCreationsScreen: View {
     let assistant: WitlyAssistant
     let roomID: String?
+    let isFromAskWitly: Bool
     let onClose: () -> Void
     
     @State private var openedID: WitlyCreation.ID?
@@ -18,9 +19,10 @@ struct WitlyYourCreationsScreen: View {
         assistant.creations
     }
     
-    init(assistant: WitlyAssistant, roomID: String?, openedID: WitlyCreation.ID?, onClose: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String?, isFromAskWitly: Bool = false, openedID: WitlyCreation.ID?, onClose: @escaping () -> Void) {
         self.assistant = assistant
         self.roomID = roomID
+        self.isFromAskWitly = isFromAskWitly
         self.onClose = onClose
         _openedID = State(initialValue: openedID)
     }
@@ -45,7 +47,7 @@ struct WitlyYourCreationsScreen: View {
         }
         .task { await assistant.refresh() }
         .sheet(item: $draft) { draft in
-            WitlyCreateScreen(assistant: assistant, isInChat: roomID != nil, onMade: { openedID = $0.id }, draft: draft)
+            WitlyCreateScreen(assistant: assistant, isInChat: roomID != nil && !isFromAskWitly, onMade: { openedID = $0.id }, draft: draft)
         }
         .presentationDragIndicator(.visible)
     }
@@ -75,7 +77,9 @@ struct WitlyYourCreationsScreen: View {
                         .foregroundStyle(WitlyTokens.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, action: makeOne)
+                    if store.canStartNew {
+                        WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, action: makeOne)
+                    }
                 } else {
                     nothing
                 }
@@ -100,7 +104,9 @@ struct WitlyYourCreationsScreen: View {
         case .loaded:
             WitlyCreationMessage(mascot: .rest, isAnimated: true, title: UntranslatedL10n.screenWitlyCreationsNoneTitle,
                                  message: UntranslatedL10n.screenWitlyCreationsNoneMessage) {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsEmptyAction, action: makeOne)
+                if store.canStartNew {
+                    WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsEmptyAction, action: makeOne)
+                }
             }
             .padding(.top, 48)
         }
