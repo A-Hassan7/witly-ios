@@ -33,7 +33,8 @@ final class EncryptionResetScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: EncryptionResetScreenCoordinatorParameters) {
         viewModel = EncryptionResetScreenViewModel(clientProxy: parameters.clientProxy,
-                                                   userIndicatorController: parameters.userIndicatorController)
+                                                   userIndicatorController: parameters.userIndicatorController,
+                                                   witlyMayStart: { await WitlyIdentityReset.mayStart(for: parameters.clientProxy) }) // WITLY SEAM (identity-reset)
     }
     
     func start() {

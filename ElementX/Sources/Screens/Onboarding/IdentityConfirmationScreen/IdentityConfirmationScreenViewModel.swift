@@ -22,6 +22,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     @CancellableTask private var witlySavedCodeTask: Task<Void, Never>?
     @CancellableTask private var witlySavedCodeTimer: Task<Void, Never>?
     
+    // WITLY SEAM (identity-reset)
+    private let witlyReplaceMissingIdentity: () async -> WitlyMissingIdentity
+    private let witlyReplacedTimeout: Duration
+    private var witlyHasLookedForIdentity = false
+    
     private let actionsSubject: PassthroughSubject<IdentityConfirmationScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<IdentityConfirmationScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -29,11 +34,14 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     
     init(userSession: UserSessionProtocol, appSettings: AppSettings, userIndicatorController: UserIndicatorControllerProtocol,
          witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
-         witlyNotificationCenter: NotificationCenter = .default) {
+         witlyNotificationCenter: NotificationCenter = .default,
+         witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10)) {
         self.userSession = userSession
         self.userIndicatorController = userIndicatorController
         self.witlySavedCode = witlySavedCode
         self.witlySavedCodeTimeout = witlySavedCodeTimeout
+        self.witlyReplaceMissingIdentity = witlyReplaceMissingIdentity
+        self.witlyReplacedTimeout = witlyReplacedTimeout
         
         super.init(initialViewState: IdentityConfirmationScreenViewState(learnMoreURL: appSettings.deviceVerificationURL))
         
@@ -64,8 +72,10 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             witlyTrySavedCode()
         case .skip:
             actionsSubject.send(.skip)
+        case .witlyCheckAgain:
+            witlyCheckAgain()
         case .reset:
-            actionsSubject.send(.reset)
+            witlyReset()
         case .logout:
             confirmLogout()
         }
@@ -108,7 +118,50 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             availableActions.append(.recovery)
         }
         
+        // WITLY SEAM (identity-reset): once by itself, and with every "Try again".
+        if availableActions.isEmpty, !witlyHasLookedForIdentity {
+            witlyHasLookedForIdentity = true
+            await witlyLookForIdentity()
+            guard userSession.sessionSecurityStatePublisher.value.verificationState == .unverified else { return }
+        }
+        
         state.availableActions = availableActions
+    }
+    
+    /// WITLY SEAM (identity-reset): when it made a new identity, the page goes on loading until the flow moves on by itself.
+    private func witlyLookForIdentity() async {
+        let outcome = await witlyReplaceMissingIdentity()
+        state.witlyOffersReset = WitlyIdentityReset.isOffered || outcome == .needsReset
+        if outcome == .replaced {
+            try? await Task.sleep(for: witlyReplacedTimeout)
+        }
+    }
+    
+    /// WITLY SEAM (identity-reset): looks once more first, as the reset is a trap as soon as the homeserver has an identity.
+    private func witlyReset() {
+        guard state.witlyOffersReset, let availableActions = state.availableActions else { return }
+        state.availableActions = nil
+        Task { [weak self] in
+            await self?.witlyLookForIdentity()
+            guard let self, userSession.sessionSecurityStatePublisher.value.verificationState == .unverified else { return }
+            state.availableActions = availableActions
+            if state.witlyOffersReset {
+                actionsSubject.send(.reset)
+            }
+        }
+    }
+    
+    /// WITLY SEAM (identity-reset): asks once more what the page asked when it opened. The button shows "Loading…" for at least
+    /// a second. A device that is confirmed by then moves the flow on by itself.
+    private func witlyCheckAgain() {
+        guard state.witlyOffersCheckAgain else { return }
+        state.availableActions = nil
+        witlyHasLookedForIdentity = false
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self else { return }
+            await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
+        }
     }
     
     /// WITLY SEAM (saved-code): the actions stay hidden meanwhile. When it worked the flow moves on by itself, as it does

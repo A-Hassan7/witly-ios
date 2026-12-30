@@ -127,6 +127,52 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(try store.loadCode(for: account)?.rawValue == "changed-code")
     }
     
+    /// Through a real `ClientProxy`, which connects the two.
+    @Test(arguments: [BackupState.enabled, .unknown])
+    func onlyOpeningRecoveryMakesTheBackupCertainAgain(backup: BackupState) async throws {
+        let userID = "@\(UUID().uuidString.lowercased()):one.example.com"
+        let account = WitlyCanonicalAccount(userID: userID, homeserverURL: "https://one.example.com")
+        let mark = WitlyBackupLetGo.key(userID, "DEVICE")
+        defer {
+            WitlyRecoveryCodeStore().removeCode(for: account)
+            UserDefaults.standard.removeObject(forKey: mark)
+        }
+        let encryption = makeEncryption()
+        encryption.backupStateReturnValue = backup
+        encryption.recoverRecoveryKeyClosure = { [unowned self] key in
+            guard key == currentKey else { throw TestError.refused }
+        }
+        let client = ClientSDKMock(.init(homeserverURL: account.homeserverURL, userID: userID))
+        client.deviceIdReturnValue = "DEVICE"
+        client.encryptionReturnValue = encryption
+        let clientProxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
+                                                appSettings: .volatile(), analyticsService: AnalyticsServiceMock(.init()))
+        let controller = try #require(clientProxy.secureBackupController as? SecureBackupController)
+        let isUncertain = { WitlyBackupLetGo.shared.isBackupUncertain(userID: userID, deviceID: "DEVICE") }
+        
+        UserDefaults.standard.set("7", forKey: mark)
+        _ = await controller.confirmRecoveryKey("first-cod")
+        #expect(await !controller.confirmDevice(withWitlyCode: .init(rawValue: "first-cod")))
+        #expect(isUncertain())
+        
+        _ = await controller.confirmRecoveryKey("first-code")
+        #expect(isUncertain() == (backup != .enabled))
+        
+        UserDefaults.standard.set("7", forKey: mark)
+        #expect(await controller.confirmDevice(withWitlyCode: .init(rawValue: "first-code")))
+        #expect(isUncertain() == (backup != .enabled))
+        
+        // A key made on this phone would hold the old backup's key.
+        UserDefaults.standard.set("7", forKey: mark)
+        _ = await controller.generateRecoveryKey(withPassphrase: nil)
+        #expect(isUncertain())
+        
+        // That a backup has to be made again stays for the repair.
+        UserDefaults.standard.set("", forKey: mark)
+        _ = await controller.confirmRecoveryKey("changed-code")
+        #expect(UserDefaults.standard.string(forKey: mark) == "")
+    }
+    
     // MARK: Showing
     
     @Test
@@ -242,6 +288,7 @@ final class WitlyRecoveryCodeKeptTests {
     /// Stands for the homeserver: a change makes "changed-code" the key, and only the present key is accepted.
     private func makeEncryption() -> EncryptionSDKMock {
         let encryption = EncryptionSDKMock(.init())
+        encryption.backupStateReturnValue = .enabled
         encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { [unowned self] _, _, _ in
             currentKey = "changed-code"
             return "changed-code"

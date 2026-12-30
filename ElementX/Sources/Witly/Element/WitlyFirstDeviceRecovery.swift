@@ -18,6 +18,7 @@ struct WitlyFirstDeviceRecovery {
         var codes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore()
         var probe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe()
         var ownKeys = WitlyOwnKeys()
+        var letGo = WitlyBackupLetGo.shared
     }
     
     let encryption: Encryption
@@ -57,6 +58,9 @@ struct WitlyFirstDeviceRecovery {
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
+        if isUnfinished {
+            _ = await missingIdentity.run()
+        }
         await deleteLockedEmptyBackup()
         await makeMissingBackup()
         
@@ -99,6 +103,20 @@ struct WitlyFirstDeviceRecovery {
             }
         }
         return isSettled
+    }
+    
+    /// At a start of the app, or as soon as the device is verified.
+    func goOn() async -> Bool {
+        if missingIdentity.isUnfinished {
+            _ = await missingIdentity.run()
+        }
+        guard isUnfinished, encryption.verificationState() == .verified else { return !missingIdentity.isUnfinished }
+        return await attempt()
+    }
+    
+    /// Not only for the first device.
+    var missingIdentity: WitlyMissingIdentityRepair {
+        .init(encryption: encryption, session: session, stores: stores)
     }
     
     /// The app was closed before the SDK had stored the key of the backup it made. `enableRecovery` would refuse forever.
@@ -167,10 +185,12 @@ struct WitlyFirstDeviceRecovery {
     }
 }
 
-/// Goes on with an unfinished set-up as soon as the device is verified, for as long as the session lives.
+/// Goes on with an unfinished set-up as soon as the device is verified, for as long as the session lives. An unfinished repair
+/// of a missing identity doesn't wait for that.
 @MainActor
 final class WitlyRecoverySetup {
     private let isUnfinished: () -> Bool
+    private let isRepairUnfinished: () -> Bool
     private let attempt: () async -> Bool
     private let delay: Duration
     private var triesLeft = 5
@@ -184,12 +204,14 @@ final class WitlyRecoverySetup {
     ///   - attempt: Returns whether nothing is left to do.
     ///   - delay: Before the second try. It gets longer each time.
     init(isUnfinished: @escaping () -> Bool,
+         isRepairUnfinished: @escaping () -> Bool = { false },
          attempt: @escaping () async -> Bool,
          securityState: CurrentValuePublisher<SessionSecurityState, Never>,
          reachability: CurrentValuePublisher<HomeserverReachability, Never>,
          notificationCenter: NotificationCenter = .default,
          delay: Duration = .seconds(10)) {
         self.isUnfinished = isUnfinished
+        self.isRepairUnfinished = isRepairUnfinished
         self.attempt = attempt
         self.delay = delay
         
@@ -197,7 +219,7 @@ final class WitlyRecoverySetup {
         cancellable = securityState.combineLatest(reachability, becameActive)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.goOn { securityState.value.verificationState == .verified && reachability.value == .reachable }
+                self?.goOn { (securityState.value.verificationState == .verified || isRepairUnfinished()) && reachability.value == .reachable }
             }
     }
     
@@ -205,16 +227,17 @@ final class WitlyRecoverySetup {
         guard let clientProxy = userSession.clientProxy as? ClientProxy,
               let controller = clientProxy.secureBackupController as? SecureBackupController else { return nil }
         self.init(isUnfinished: { [weak clientProxy] in clientProxy?.witlyFirstDeviceRecovery?.isUnfinished ?? false },
+                  isRepairUnfinished: { [weak clientProxy] in clientProxy?.witlyFirstDeviceRecovery?.missingIdentity.isUnfinished ?? false },
                   attempt: { [weak clientProxy, weak controller] in
                       guard let recovery = clientProxy?.witlyFirstDeviceRecovery, let controller else { return false }
-                      return await controller.witlySetUpRecovery { await recovery.attempt() }
+                      return await controller.witlySetUpRecovery { await recovery.goOn() }
                   },
                   securityState: userSession.sessionSecurityStatePublisher,
                   reachability: clientProxy.homeserverReachabilityPublisher)
     }
     
     private func goOn(isPossible: @escaping () -> Bool) {
-        guard task == nil, triesLeft > 0, isPossible(), isUnfinished() else { return }
+        guard task == nil, triesLeft > 0, isPossible(), isUnfinished() || isRepairUnfinished() else { return }
         task = Task { [weak self, delay] in
             var delay = delay
             while await self?.tryOnce(isPossible: isPossible) == false {
@@ -228,7 +251,7 @@ final class WitlyRecoverySetup {
     
     /// - Returns: `nil` if there is nothing to do now, or no more tries.
     private func tryOnce(isPossible: () -> Bool) async -> Bool? {
-        guard triesLeft > 0, isPossible(), isUnfinished() else { return nil }
+        guard triesLeft > 0, isPossible(), isUnfinished() || isRepairUnfinished() else { return nil }
         triesLeft -= 1
         isRunning = true
         defer { isRunning = false }

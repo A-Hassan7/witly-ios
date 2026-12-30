@@ -95,7 +95,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
                 .accessibilityIdentifier(A11yIdentifiers.homeScreen.recoveryKeyConfirmationBannerContinue)
             }
             
-            if state == .recoveryOutOfSync {
+            if state == .recoveryOutOfSync, WitlyIdentityReset.isOffered { // WITLY SEAM (identity-reset)
                 Button {
                     context.send(viewAction: .resetEncryption)
                 } label: {
