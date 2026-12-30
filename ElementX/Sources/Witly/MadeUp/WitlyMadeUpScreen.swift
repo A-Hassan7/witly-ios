@@ -60,7 +60,7 @@ class WitlyMadeUpScreen {
         // Element's UI test mode turns them off.
         UIView.setAnimationsEnabled(true)
         
-        let name = ProcessInfo.processInfo.environment["WITLY_SCREEN"] ?? WitlyMadeUpAppScreen.name
+        let name = ProcessInfo.witlySetting("WITLY_SCREEN") ?? WitlyMadeUpAppScreen.name
         guard let screen = all.first(where: { $0.name == name })?.init() else {
             return WitlyMadeUpCoordinator(view: AnyView(Text("There is no screen \(name). There are: \(all.map(\.name).joined(separator: ", "))").padding()))
         }

@@ -7,6 +7,7 @@
 @testable import ElementX
 import Foundation
 import Testing
+import UIKit
 
 /// Pictures of the made-up app are public, so nothing of the account that the simulator is signed in with may show in it.
 @Suite(.serialized)
@@ -48,6 +49,25 @@ struct WitlyMadeUpTests {
         #expect(second.load() == nil)
     }
     
+    // MARK: - The switch
+    
+    @Test
+    func aLaunchArgumentCountsOnlyWithMadeUpData() {
+        func setting(_ name: String, _ arguments: [String], environment: [String: String] = [:]) -> String? {
+            ProcessInfo.witlySetting(name, environment: environment, arguments: arguments)
+        }
+        let madeUp = ["App", "UI_TESTS_SCREEN=witlyMadeUp", "WITLY_SCREEN=chat", "WITLY_BAR=1"]
+        #expect(setting("UI_TESTS_SCREEN", madeUp) == "witlyMadeUp")
+        #expect(setting("WITLY_SCREEN", madeUp) == "chat")
+        #expect(setting("WITLY_BAR", madeUp) == "1")
+        #expect(setting("WITLY_SCREEN", madeUp, environment: ["WITLY_SCREEN": "parts"]) == "parts")
+        
+        // The app of somebody who is signed in, and Element's own test screens.
+        #expect(setting("WITLY_BAR", ["App", "WITLY_BAR=1"]) == nil)
+        #expect(setting("UI_TESTS_SCREEN", ["App", "UI_TESTS_SCREEN=userSessionScreen"]) == nil)
+        #expect(setting("WITLY_BAR", ["App", "UI_TESTS_SCREEN=userSessionScreen", "WITLY_BAR=1"]) == nil)
+    }
+    
     // MARK: - The server
     
     @Test
@@ -73,6 +93,50 @@ struct WitlyMadeUpTests {
         let (data, response) = try await urlSession.data(from: #require(URL(string: "https://api.example.com/nothing/here")))
         #expect((response as? HTTPURLResponse)?.statusCode == 404)
         #expect(String(decoding: data, as: UTF8.self).contains("made-up"))
+    }
+    
+    @Test
+    func whatWitlyMadeAndKnowsIsReadAsTheAppReadsIt() async throws {
+        let madeUp = WitlyMadeUpAppScreen().answers
+        let answers = WitlyMadeUpServer.answers.withLock { answers in
+            let before = answers
+            answers = madeUp
+            return before
+        }
+        defer { WitlyMadeUpServer.answers.withLock { $0 = answers } }
+        let (_, client) = signedIn()
+        
+        let creations = WitlyCreationService(apiClient: client)
+        let list = try await creations.creations()
+        #expect(list.creations.map(\.id) == WitlyMadeUp.creations.map(\.id))
+        #expect(list.makeKinds == WitlyMadeUp.kinds)
+        for creation in list.creations {
+            #expect(try await creations.creation(id: creation.id).status == creation.status)
+        }
+        #expect(try await UIImage(data: creations.file(id: "file-done")) != nil)
+        
+        let context = WitlyContextService(apiClient: client)
+        #expect(try await context.notes().count == 3)
+        #expect(try await !context.summary().sections.isEmpty)
+        #expect(try await context.brief(roomID: "!mum:example.com").sections["now"]?.count == 1)
+        #expect(try await context.brief(roomID: "!kofi:example.com").sections.isEmpty, "Each chat has its own page")
+        
+        let history = WitlyAskHistoryService(apiClient: client)
+        for conversation in try await history.conversations(roomID: nil, before: nil).conversations {
+            #expect(try await history.entries(id: conversation.id).count == 2)
+        }
+        let stream = WitlyAskService(apiClient: client, streamClient: WitlyAIStreamClient(urlSession: urlSession)).ask("Who tells Jonah?", roomID: nil, history: [], area: nil)
+        var events: [WitlyAskEvent] = []
+        for try await event in stream {
+            events.append(event)
+        }
+        guard case .answer(let answer) = events.last else {
+            Issue.record("There is no answer")
+            return
+        }
+        // Behind each number is a message that the app can open.
+        let messages = WitlyMadeUp.chats.flatMap(\.messages).map(\.id)
+        #expect(answer.sources.count == 2 && answer.sources.allSatisfy { messages.contains($0.eventID) })
     }
     
     // MARK: - The screens
