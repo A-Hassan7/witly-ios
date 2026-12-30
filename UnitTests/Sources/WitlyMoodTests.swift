@@ -538,8 +538,15 @@ struct WitlyMoodTests {
         
         try await waitUntil { card.roomHeight != nil && card.fieldHeight > 0 && textView(in: window) != nil }
         try await Task.sleep(for: .seconds(1))
+        // The window has the clock of the phone that runs this at its top, 62 on an iPhone 17 and 20 on an iPhone SE. With less there it is
+        // lower by the difference, so that the room is the same on each.
+        let missing = 62 - window.safeAreaInsets.top
+        if missing > 0 {
+            window.frame.size.height -= missing
+            try await Task.sleep(for: .seconds(0.5))
+        }
         let room = try #require(card.roomHeight)
-        #expect(room < phone.size.height - phone.keyboard)
+        #expect(room < window.bounds.height - phone.keyboard)
         try checkField(in: window, phone)
         
         viewModel.generate()
@@ -554,7 +561,7 @@ struct WitlyMoodTests {
         card.roundEnded(with: .outOfCredits)
         try await Task.sleep(for: .seconds(0.5))
         #expect(card.roomHeight == room, "the room is the same with a note")
-        #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote)
+        #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote, "room \(room), field \(card.fieldHeight), rows \(card.rowHeights)")
         #expect(viewModel.fieldMascot == .idea)
         let rows = card.rowHeights.values.reduce(0, +)
         #expect(rows == 0 || rows + card.fieldHeight <= room + 1, "nothing is higher than the room")
@@ -576,7 +583,7 @@ struct WitlyMoodTests {
     private func checkField(in window: UIWindow, _ phone: Phone) throws {
         let text = try #require(textView(in: window))
         let frame = text.convert(text.bounds, to: window)
-        #expect(frame.maxY <= phone.size.height - phone.keyboard, "above the keyboard")
+        #expect(frame.maxY <= window.bounds.height - phone.keyboard, "above the keyboard")
         let line = try #require(text.font).lineHeight
         #expect(frame.height >= line - 1, "a whole line")
     }

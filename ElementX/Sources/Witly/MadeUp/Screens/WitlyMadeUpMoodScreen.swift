@@ -8,7 +8,8 @@ import Combine
 import SwiftUI
 
 /// Priya's chat with an idea in each of several moods, whatever the switch says. `WITLY_MOODS` is how many: 0, 1, 3, 5 (without it
-/// as well) or 8. `WITLY_IDEA=long` makes the first idea a long one, `WITLY_IDEA=short` one of a single line, and `WITLY_IDEA=pictures` puts two ideas for pictures beside the card.
+/// as well), 8, or up to 30 for a row that is full on an iPhone on its side too. `WITLY_IDEA=long` makes the first idea a long one, `WITLY_IDEA=short`
+/// one of a single line, and `WITLY_IDEA=pictures` puts two ideas for pictures beside the card.
 /// `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
 final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     enum Case: String {
@@ -20,6 +21,8 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
         case extra
         /// A mood that isn't in the catalog is chosen, and the ideas have a shape that the app doesn't know.
         case unknown
+        /// The first three moods have names about as long as the server takes, the first of them in one word.
+        case longNames
         /// One more idea is there.
         case more
         /// One more idea is being made, and never comes.
@@ -57,6 +60,10 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
         var ideas = WitlyMadeUp.replies.map(\.text)
         // Without moods a round has three.
         ideas = Array(ideas.prefix(moods.isEmpty ? 3 : moods.count))
+        for number in moods.count..<max(moods.count, min(count, 30)) {
+            moods.append(.init(id: "mood-\(number + 1)", name: "Mood \(number + 1)", emoji: "🎲"))
+            ideas.append("idea \(number + 1)")
+        }
         switch ProcessInfo.witlySetting("WITLY_IDEA") {
         case "long": ideas[0] = WitlyMadeUp.longReply
         case "short": ideas[0] = "deal"
@@ -69,6 +76,11 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
         case .unknown:
             moods.append(Self.unknownMood)
             ideas.append("i’ll hold the cape. that’s my part")
+        case .longNames:
+            let names = ["Overenthusiasticallyandunapologetically", "Straight to the point, but with a wink", "A little nervous and trying to hide it"]
+            for (index, name) in names.enumerated() where index < moods.count {
+                moods[index] = .init(id: moods[index].id, name: name, emoji: moods[index].emoji)
+            }
         default:
             break
         }
@@ -124,7 +136,7 @@ private struct WitlyMadeUpMoodView: View {
             try? await Task.sleep(for: .milliseconds(100))
         }
         switch shown {
-        case .first, .menuEmpty:
+        case .first, .longNames, .menuEmpty:
             break
         case .last, .extra:
             for _ in suggestions.state.cards.dropFirst() {
