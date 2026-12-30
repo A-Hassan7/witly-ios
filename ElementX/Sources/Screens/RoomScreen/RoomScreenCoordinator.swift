@@ -111,7 +111,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         
         // WITLY SEAM (message field): a chat that is only for reading can be opened for its reply ideas too.
         let ideaCard: WitlyIdeaCard? = WitlyRedesign.showsIdeaCard ? .init(composer: composerViewModel.context,
-                                                                           isFieldShown: WitlyIdeaCard.canTakeIdea(in: parameters.roomProxy.infoPublisher.value)) : nil
+                                                                           hasField: WitlyIdeaCard.canTakeIdea(in: parameters.roomProxy.infoPublisher.value)) : nil
         
         // WITLY SEAM: independent of the composer/timeline view models above — see
         // ElementX/Sources/Witly/AGENTS.md and PATCHES.md for why this reuses `timelineController`

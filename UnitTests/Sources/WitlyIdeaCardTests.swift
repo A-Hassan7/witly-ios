@@ -186,6 +186,9 @@ struct WitlyIdeaCardTests {
     
     @Test("An idea waits while the message field isn't there")
     func ideaWithoutField() {
+        card.hasField = false
+        #expect(!card.canTakeIdea)
+        card.hasField = true
         card.isFieldShown = false
         #expect(!card.canTakeIdea)
         card.roundStarted(isAsked: true, isForNews: true)
@@ -592,7 +595,7 @@ struct WitlyIdeaCardRoundTests {
     
     /// Its messages can be there before its screen, which else says that there is no message field.
     @Test("A chat only for reading that was opened for its reply ideas starts no round", arguments: [true, false])
-    func openForIdeasWithoutField(isFieldShown: Bool) {
+    func openForIdeasWithoutField(hasField: Bool) {
         let assistant = WitlyAssistant.inert()
         assistant.showIdeas(in: "!a:b")
         let opened = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
@@ -600,8 +603,8 @@ struct WitlyIdeaCardRoundTests {
                                                    apiClient: AGChatAPIClient(session: WitlySession()),
                                                    styleControlsStore: assistant.styleControls,
                                                    assistant: assistant,
-                                                   ideaCard: .init(composer: composer.context, isFieldShown: isFieldShown))
-        #expect(opened.state.phase == (isFieldShown ? .generating : .idle))
+                                                   ideaCard: .init(composer: composer.context, hasField: hasField))
+        #expect(opened.state.phase == (hasField ? .generating : .idle))
         opened.stop()
     }
     

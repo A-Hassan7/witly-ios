@@ -46,10 +46,13 @@ final class WitlyIdeaCard {
     private(set) var note: Note?
     private(set) var isFieldFree = true
     private(set) var isFieldFocused = false
-    /// Not in a chat that is only for reading, and not while messages are selected. Set by `witlyMessageField(_:isShown:)`.
+    /// Not in a chat that is only for reading or was replaced. No round starts there, as it costs credits and an idea has nowhere
+    /// to go. Set by `witlyMessageField(_:hasField:isShown:)` too, as it can change.
+    var hasField = true
+    /// Not while messages are selected. Set by `witlyMessageField(_:hasField:isShown:)`.
     var isFieldShown = true
     /// The heights of the chat with all that is below it, and of the message field. Set by `WitlyIdeaStickersContainer` and
-    /// `witlyMessageField(_:isShown:)`, and neither changes with the card.
+    /// `witlyMessageField(_:hasField:isShown:)`, and neither changes with the card.
     var roomHeight: CGFloat?
     var fieldHeight: CGFloat = 0
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight.
@@ -59,7 +62,7 @@ final class WitlyIdeaCard {
     
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
     var canTakeIdea: Bool {
-        isFieldFree && isFieldShown
+        isFieldFree && isFieldShown && hasField
     }
     
     /// Whether to show the hint. Element's formatting editor has one of its own.
@@ -98,11 +101,11 @@ final class WitlyIdeaCard {
     
     /// - Parameters:
     ///   - composer: Of the chat.
-    ///   - isFieldShown: Until the screen is there and knows it, as a round can be asked for before that.
+    ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
-    init(composer: ComposerToolbarViewModelType.Context, isFieldShown: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
+    init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
         self.composer = composer
-        self.isFieldShown = isFieldShown
+        self.hasField = hasField
         self.undoStay = undoStay
         
         composer.$viewState

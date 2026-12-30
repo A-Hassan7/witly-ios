@@ -14,12 +14,14 @@ extension View {
     /// Gives the composer inside the new look, if this chat has the idea card.
     /// - Parameters:
     ///   - viewModel: Of the chat.
-    ///   - isShown: Whether the user can write here now.
+    ///   - hasField: Whether the user can write in this chat at all.
+    ///   - isShown: Whether the field is there now.
     @ViewBuilder
-    func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, isShown: Bool) -> some View {
+    func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, hasField: Bool, isShown: Bool) -> some View {
         if let ideaCard = viewModel.ideaCard {
             background(WitlyTokens.Chat.paper.ignoresSafeArea())
                 .environment(\.witlyMessageField, viewModel)
+                .onChange(of: hasField, initial: true) { ideaCard.hasField = hasField }
                 .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { ideaCard.fieldHeight = $0 }
         } else {

@@ -264,6 +264,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
     }
     
+    /// Without a message field no round starts, whoever asks: it would cost credits, and an idea has nowhere to go.
+    var canStartRound: Bool {
+        ideaCard?.hasField != false
+    }
+    
     /// `showIdeas()`, or nil while an idea couldn't go anywhere. It would cost credits, and the user would see nothing.
     var ideasAction: (() -> Void)? {
         guard ideaCard?.canTakeIdea != false else { return nil }
@@ -282,7 +287,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// see `composerDraftTextProvider`).
     /// - Parameter isAutomatic: nobody asked for these. Witly then looks for ideas only now and then.
     func generate(customIntent: String? = nil, isAutomatic: Bool = false) {
-        guard !isOff else { return }
+        guard !isOff, canStartRound else { return }
         cancelRound()
         let replyTo = replyTarget
         roundReplyID = replyID
