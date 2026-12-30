@@ -909,6 +909,101 @@ struct WitlySignOutFlowTests {
         }
     }
     
+    /// The app can learn a moment after its start that this device is unconfirmed, when a share has opened the picker already.
+    @Test
+    func anOpenChatPickerClosesForTheFirstPagesAndComesBackAfterThem() async throws {
+        let (_, state) = try await signInWithOpenChatPicker(for: share)
+        
+        state.send(.init(verificationState: .unverified, recoveryState: .unknown))
+        try await waitUntil {
+            let isCovered = tabCoordinator?.fullScreenCoverCoordinator != nil
+            #expect(!isCovered || navigationRootCoordinator.sheetCoordinator == nil, "iOS shows one of the two at a time.")
+            return isCovered
+        }
+        let pages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(pages.rootCoordinator is IdentityConfirmationScreenCoordinator)
+        
+        state.send(.init(verificationState: .verified, recoveryState: .unknown))
+        try await waitUntil { tabCoordinator?.fullScreenCoverCoordinator == nil }
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        try await waitUntil { isChatPickerShown }
+    }
+    
+    @Test
+    func aChatPickerThatClosedForNothingComesBack() async throws {
+        let (_, state) = try await signInWithOpenChatPicker(for: share)
+        
+        state.send(.init(verificationState: .unverified, recoveryState: .unknown))
+        try await waitUntil { navigationRootCoordinator.sheetCoordinator == nil }
+        state.send(.init(verificationState: .verified, recoveryState: .unknown))
+        try await waitUntil { isChatPickerShown }
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+    }
+    
+    /// Sending goes on without the picker, so the same share would arrive twice.
+    @Test(arguments: [true, false])
+    func aShareThatIsOnItsWayIsNotOfferedAgain(isText: Bool) async throws {
+        let share: AppRoute = isText ? share : .share(.mediaFiles(roomID: nil, mediaFiles: [.init(url: URL(filePath: "/moon.jpg"), suggestedName: nil)]))
+        let (userSession, state) = try await signInWithOpenChatPicker(for: share)
+        
+        // Sending takes until the end of the test.
+        let (end, endContinuation) = AsyncStream<Void>.makeStream()
+        defer { endContinuation.finish() }
+        let rooms = ["1": JoinedRoomProxyMock(.init(id: "1")), "2": JoinedRoomProxyMock(.init(id: "2"))]
+        let clientProxy = try #require(userSession.clientProxy as? ClientProxyMock)
+        clientProxy.roomForIdentifierClosure = { id in rooms[id].map { .joined($0) } }
+        let timeline = try #require(rooms["1"]?.timeline as? TimelineProxyMock)
+        timeline.sendMessageHtmlInReplyToEventIDIntentionalMentionsClosure = { _, _, _, _ in
+            for await _ in end { }
+            return .success(())
+        }
+        timeline.sendMediaCaptionGalleryEnabledClosure = { _, _, _ in
+            for await _ in end { }
+            return .success(1)
+        }
+        
+        let picker = try #require(navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)
+        let pickerScreen = try #require(picker.rootCoordinator)
+        let viewModel = try #require(Mirror(reflecting: pickerScreen).descendant("viewModel") as? RoomSelectionScreenViewModelProtocol)
+        viewModel.context.send(viewAction: .toggleRoom(roomID: "1"))
+        viewModel.context.send(viewAction: .toggleRoom(roomID: "2"))
+        viewModel.context.send(viewAction: .confirm)
+        if isText {
+            try await waitUntil { timeline.sendMessageHtmlInReplyToEventIDIntentionalMentionsCalled }
+        } else {
+            try await waitUntil { picker.sheetCoordinator != nil }
+            let preview = try #require(picker.sheetCoordinator)
+            let senders = try #require(Mirror(reflecting: preview).descendant("viewModel", "mediaSenders") as? [MediaSenderProtocol])
+            #expect(senders.count == 2)
+            Task { await senders.first?.sendMedia([], caption: nil, galleryEnabled: false) }
+            try await waitUntil { timeline.sendMediaCaptionGalleryEnabledCalled }
+        }
+        
+        state.send(.init(verificationState: .unverified, recoveryState: .unknown))
+        try await waitUntil { tabCoordinator?.fullScreenCoverCoordinator != nil }
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        state.send(.init(verificationState: .verified, recoveryState: .unknown))
+        try await waitUntil { tabCoordinator?.fullScreenCoverCoordinator == nil }
+        try await Task.sleep(for: .seconds(1)) // Longer than it takes to open a route after the first pages.
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+    }
+    
+    @Test
+    func mediaThatNoChatGotDoesNotCountAsSent() async {
+        let timeline = TimelineProxyMock(.init())
+        var count = 0
+        let sender = WitlyShareMediaSender(sender: timeline) { count += 1 } onFailure: { count -= 1 }
+        
+        timeline.sendMediaCaptionGalleryEnabledClosure = { _, _, _ in .failure(.sdkError(URLError(.notConnectedToInternet))) }
+        _ = await sender.sendMedia([], caption: nil, galleryEnabled: false)
+        #expect(count == 0)
+        
+        timeline.sendMediaCaptionGalleryEnabledClosure = { _, _, _ in .success(1) }
+        _ = await sender.sendMedia([], caption: nil, galleryEnabled: false)
+        #expect(count == 1)
+    }
+    
     /// Element would open its own sign-in with it. Adding accounts is on here, as the link does nothing without it.
     @Test
     func aLoginLinkIsNotKept() async throws {
@@ -943,6 +1038,7 @@ struct WitlySignOutFlowTests {
     
     private func makeUserSession(userID: String) -> UserSessionMock {
         let clientProxy = ClientProxyMock(.init(userID: userID, roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
+        clientProxy.alternateRoomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))
         return UserSessionMock(.init(clientProxy: clientProxy))
     }
     
@@ -952,7 +1048,9 @@ struct WitlySignOutFlowTests {
     }
     
     @discardableResult
-    private func signIn(userID: String = "@returning:example.com", hasSeenFirstPages: Bool = false) -> UserSessionMock {
+    private func signIn(userID: String = "@returning:example.com",
+                        hasSeenFirstPages: Bool = false,
+                        state: CurrentValueSubject<SessionSecurityState, Never>? = nil) -> UserSessionMock {
         let userSession = makeUserSession(userID: userID)
         if hasSeenFirstPages {
             Self.markFirstPagesAsSeen(in: userSession)
@@ -960,8 +1058,21 @@ struct WitlySignOutFlowTests {
             // A verified session would leave the first page by itself.
             userSession.sessionSecurityStatePublisher = .init(.init(verificationState: .unknown, recoveryState: .unknown))
         }
+        if let state {
+            userSession.sessionSecurityStatePublisher = state.asCurrentValuePublisher()
+        }
         witly.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
         return userSession
+    }
+    
+    /// - Returns: The session, which doesn't know yet whether this device is confirmed, and what tells it.
+    private func signInWithOpenChatPicker(for share: AppRoute) async throws -> (UserSessionMock, CurrentValueSubject<SessionSecurityState, Never>) {
+        try await loseSession(userSession)
+        let state = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unknown, recoveryState: .unknown))
+        let returning = signIn(hasSeenFirstPages: true, state: state)
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        #expect(isChatPickerShown)
+        return (returning, state)
     }
     
     /// Goes through "Confirm your digital identity" and the page about notifications, with a check on each.

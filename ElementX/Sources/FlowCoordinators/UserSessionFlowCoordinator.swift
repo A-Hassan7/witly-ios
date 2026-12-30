@@ -26,6 +26,8 @@ enum UserSessionFlowCoordinatorAction {
     case witlySignOut(WitlyLogoutIntent)
     /// WITLY SEAM (assistant): the root flow has the chat picker. Element's own shares start there.
     case witlyShareWithoutRoom(ShareExtensionPayload)
+    /// WITLY SEAM (onboarding): the first pages are due, and the share sheet is over the tabs that present them.
+    case witlyCoverNeedsRoom
     /// WITLY SEAM (onboarding): what `witlyIsCovered` is about has closed.
     case witlyCoverClosed
 }
@@ -95,8 +97,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (onboarding): the first pages after a sign-in, or a deletion the app goes on with, are over the chats.
     var witlyIsCovered: Bool {
-        navigationTabCoordinator.fullScreenCoverCoordinator != nil
+        navigationTabCoordinator.fullScreenCoverCoordinator != nil || witlyIsMakingRoom
     }
+    
+    /// WITLY SEAM (onboarding): the share sheet is closing, and the first pages come next.
+    private var witlyIsMakingRoom = false
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -445,9 +450,34 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard witlyResumedDeletionCoordinator == nil else { return } // WITLY SEAM (account-deletion)
         
         if onboardingFlowCoordinator.shouldStart {
+            guard !witlyMakeRoomForOnboarding() else { return } // WITLY SEAM (onboarding)
             clearRoute(animated: false)
             onboardingFlowCoordinator.start()
         }
+    }
+    
+    /// WITLY SEAM (onboarding): the app can learn that this device is unconfirmed after a share has opened Element's share
+    /// sheet, which can send. It closes, and the first pages open once it is gone, as iOS shows one of the two at a time.
+    /// - Returns: Whether they have to wait for that.
+    private func witlyMakeRoomForOnboarding() -> Bool {
+        guard !witlyIsMakingRoom else { return true }
+        guard navigationRootCoordinator.sheetCoordinator != nil else { return false }
+        
+        actionsSubject.send(.witlyCoverNeedsRoom)
+        // Any other sheet, such as a verification, stays.
+        guard navigationRootCoordinator.sheetCoordinator == nil else { return false }
+        
+        witlyIsMakingRoom = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600))
+            guard let self else { return }
+            witlyIsMakingRoom = false
+            attemptStartingOnboarding()
+            if !witlyIsCovered {
+                actionsSubject.send(.witlyCoverClosed) // They aren't due any more.
+            }
+        }
+        return true
     }
     
     // MARK: - Account deletion (WITLY SEAM)
