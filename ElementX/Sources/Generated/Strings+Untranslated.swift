@@ -329,6 +329,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxNoMatchMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_message") }
     /// No chats here
     internal static var screenWitlyInboxNoMatchTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_match_title") }
+    /// Only muted chats have new messages.
+    internal static var screenWitlyInboxOnlyMutedMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_muted_message") }
     /// Open Connected apps
     internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_open_connected_apps") }
     /// %1$@ is reconnecting…

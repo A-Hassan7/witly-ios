@@ -6,6 +6,7 @@
 import Combine
 @testable import ElementX
 import Foundation
+import MatrixRustSDKMocks
 import Testing
 
 struct WitlyInboxScreenTests {
@@ -67,13 +68,18 @@ struct WitlyInboxScreenTests {
     
     @Test
     func itSaysAllReadOnlyWhenEveryChatWasLookedAt() {
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads])) == .allRead)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads], app: .slack)) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads, .favourites])) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.favourites])) == .nothingHere)
-        #expect(WitlyInboxNoMatch(.init(app: .slack)) == .nothingHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .none) == .allRead)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .onlyMuted) == .onlyMuted)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .others) == .allReadHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .unknown) == .allReadHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads], app: .slack), news: .none) == .allReadHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads, .favourites]), news: .onlyMuted) == .allReadHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.favourites]), news: .none) == .nothingHere)
+        #expect(WitlyInboxNoMatch(.init(app: .slack), news: .onlyMuted) == .nothingHere)
         
         #expect(WitlyInboxNoMatch.allRead.message == "Go outside 🌤️")
+        #expect(WitlyInboxNoMatch.onlyMuted.title == "All read")
+        #expect(WitlyInboxNoMatch.onlyMuted.message == "Only muted chats have new messages.")
         #expect(WitlyInboxNoMatch.allReadHere.title == "All read")
         #expect(WitlyInboxNoMatch.allReadHere.message == "Try another filter.")
         #expect(WitlyInboxNoMatch.nothingHere.title == "No chats here")
@@ -82,13 +88,27 @@ struct WitlyInboxScreenTests {
     @Test
     func nothingIsSaidBeforeTheListHasAnswered() {
         let unread = WitlyInboxSelection(filters: [.unreads])
-        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: false, indexStatus: .ready) == nil)
-        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .indexing) == .allRead)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: false, indexStatus: .ready, news: .none) == nil)
+        #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .indexing, news: .none) == .allRead)
         // Back to all chats, which are on their way.
-        #expect(WitlyInboxNoMatch.reason(.init(), isAnswered: true, indexStatus: .ready) == nil)
+        #expect(WitlyInboxNoMatch.reason(.init(), isAnswered: true, indexStatus: .ready, news: .none) == nil)
         // Until the index is done, an app may have chats that it doesn't know.
-        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .indexing) == nil)
-        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready) == .nothingHere)
+        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .indexing, news: .none) == nil)
+        #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready, news: .none) == .nothingHere)
+    }
+    
+    @Test
+    func newMessagesAreLookedForInAllChats() {
+        func chat(_ mode: RoomNotificationModeProxy, messages: Bool = false, notifications: Bool = false) -> RoomSummary {
+            .init(room: RoomSDKMock(), id: "!\(mode)\(messages):example.com", settingsMode: mode,
+                  hasUnreadMessages: messages, hasUnreadMentions: false, hasUnreadNotifications: notifications)
+        }
+        #expect(WitlyInboxNews([]) == .unknown)
+        #expect(WitlyInboxNews([chat(.allMessages), chat(.mute)]) == .none)
+        #expect(WitlyInboxNews([chat(.allMessages), chat(.mute, messages: true)]) == .onlyMuted)
+        #expect(WitlyInboxNews([chat(.allMessages, messages: true, notifications: true), chat(.mute, messages: true)]) == .others)
+        // The Unread filter leaves this one out too, but it isn't muted.
+        #expect(WitlyInboxNews([chat(.mentionsAndKeywordsOnly, messages: true)]) == .others)
     }
     
     @Test
@@ -189,6 +209,29 @@ struct WitlyInboxScreenTests {
         let viewModel = try await makeViewModel()
         try await expect(["Sunday five-a-side"], in: viewModel) { $0.witlySearch = "five" }
         try await expect(WitlyMadeUp.chats.map(\.name), in: viewModel) { $0.witlySearch = "" }
+    }
+    
+    @Test
+    func aSearchLeavesTheAppAndTheFiltersAsideAndKeepsThem() async throws {
+        let viewModel = try await makeViewModel()
+        let selection = WitlyInboxSelection(filters: [.rooms], app: .whatsapp)
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySelection = selection }
+        // On Instagram, and not a group.
+        try await expect(["Kofi"], in: viewModel) { $0.witlySearch = "kofi" }
+        #expect(viewModel.context.witlySelection == selection)
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySearch = "" }
+        #expect(viewModel.context.witlySelection == selection)
+    }
+    
+    /// Without Witly's own inbox, the search stays in the chosen app.
+    @Test
+    func todaysInboxSearchesInTheChosenApp() async throws {
+        let viewModel = try await makeViewModel()
+        try await expect(["Kofi", "Leila"], in: viewModel) { $0.selectedPlatforms = [.instagram] }
+        try await expect(["Leila"], in: viewModel) {
+            $0.searchQuery = "l"
+            $0.isSearchFieldFocused = true
+        }
     }
     
     @Test

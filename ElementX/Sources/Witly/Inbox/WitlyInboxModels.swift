@@ -64,12 +64,13 @@ extension HomeScreenViewStateBindings {
     }
     
     /// What is typed into the field at the top. The view model only searches while it takes the field as focused, and
-    /// shows no chats when that is so without any text.
+    /// shows no chats when that is so without any text. All chats are searched, and `witlySelection` is there again afterwards.
     var witlySearch: String {
         get {
             searchQuery
         }
         set {
+            witlySearchesAllPlatforms = true
             searchQuery = newValue
             isSearchFieldFocused = !newValue.trimmingCharacters(in: .whitespaces).isEmpty
         }
@@ -95,28 +96,72 @@ extension RoomSummaryProviderProtocol {
     }
 }
 
+/// Which chats have new messages, of all chats and not only of those in the list. The Unread filter leaves out what doesn't
+/// notify.
+enum WitlyInboxNews: Equatable {
+    case none
+    case onlyMuted
+    /// Also chats that aren't muted. Some of them only notify when the user is mentioned, so Unread can still be empty.
+    case others
+    /// All chats load a little later than the list.
+    case unknown
+    
+    init(_ allChats: [RoomSummary]) {
+        let withNews = allChats.witlyCustomerRooms.filter {
+            $0.joinRequestType == nil && !$0.isSpace && ($0.hasUnreadMessages || $0.hasUnreadNotifications || $0.hasUnreadMentions || $0.isMarkedUnread)
+        }
+        self = if allChats.isEmpty {
+            .unknown
+        } else if withNews.isEmpty {
+            .none
+        } else if withNews.allSatisfy(\.isMuted) {
+            .onlyMuted
+        } else {
+            .others
+        }
+    }
+}
+
+extension StaticRoomSummaryProviderProtocol {
+    /// For the provider with all chats, `staticRoomSummaryProvider`.
+    var witlyNews: AnyPublisher<WitlyInboxNews, Never> {
+        roomListPublisher
+            .map { WitlyInboxNews($0) }
+            .removeDuplicates()
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+}
+
 /// What the inbox says when no chat fits.
 enum WitlyInboxNoMatch: Equatable {
-    /// No app and no other filter hides an unread chat. Muted chats don't count as unread.
+    /// No chat has new messages.
     case allRead
-    /// None is unread, of those that the other filters leave.
+    /// Only muted chats have new messages.
+    case onlyMuted
+    /// No chat is unread that the other filters leave, or it isn't known that there are no new messages elsewhere.
     case allReadHere
     case nothingHere
     
-    init(_ selection: WitlyInboxSelection) {
-        self = if selection == .init(filters: [.unreads]) {
-            .allRead
-        } else if selection.filters.contains(.unreads) {
-            .allReadHere
-        } else {
-            .nothingHere
+    init(_ selection: WitlyInboxSelection, news: WitlyInboxNews) {
+        guard selection.filters.contains(.unreads) else {
+            self = .nothingHere
+            return
+        }
+        self = switch news {
+        case .none where selection == .init(filters: [.unreads]): .allRead
+        case .onlyMuted where selection == .init(filters: [.unreads]): .onlyMuted
+        default: .allReadHere
         }
     }
     
     /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
-    static func reason(_ selection: WitlyInboxSelection, isAnswered: Bool, indexStatus: WitlyPlatformIndexSnapshot.Status) -> WitlyInboxNoMatch? {
+    static func reason(_ selection: WitlyInboxSelection,
+                       isAnswered: Bool,
+                       indexStatus: WitlyPlatformIndexSnapshot.Status,
+                       news: WitlyInboxNews) -> WitlyInboxNoMatch? {
         guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
-        return .init(selection)
+        return .init(selection, news: news)
     }
     
     var mascot: WitlyMascotState {
@@ -128,7 +173,11 @@ enum WitlyInboxNoMatch: Equatable {
     }
     
     var message: String {
-        self == .allRead ? UntranslatedL10n.screenWitlyInboxAllReadMessage : UntranslatedL10n.screenWitlyInboxNoMatchMessage
+        switch self {
+        case .allRead: UntranslatedL10n.screenWitlyInboxAllReadMessage
+        case .onlyMuted: UntranslatedL10n.screenWitlyInboxOnlyMutedMessage
+        case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
+        }
     }
 }
 
