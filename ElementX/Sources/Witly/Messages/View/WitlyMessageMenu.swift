@@ -62,8 +62,7 @@ struct WitlyMessageMenu: View {
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
         .task {
-            // One that wasn't edited has all of them left, and most apps don't count.
-            guard item.properties.isEdited, editLimit?.edits != nil, let eventID = item.id.eventID else { return }
+            guard Self.needsEditCount(for: item, actions: actions, on: platform, at: .now), let eventID = item.id.eventID else { return }
             editCount = await context.viewState.witlyMessageChat?.editCount(eventID)
         }
     }
@@ -78,6 +77,7 @@ struct WitlyMessageMenu: View {
                 reactionButtons
             }
             WitlyMakeQuote(text: item.witlyQuote)
+                .accessibilityLabel(Self.spokenQuote(of: item))
             problem
             if let left, (plan.quick + plan.rows).contains(where: \.witlyIsEdit) {
                 WitlyBoardFoot(text: Self.text(of: left).witlyParts(at: dynamicTypeSize))
@@ -257,7 +257,22 @@ extension WitlyMessageMenu {
         .handleTimelineItemMenuAction(itemID: item.id, action: action)
     }
     
+    /// Whether the menu says how many edits are left and has to ask for it, which can go to the homeserver. One that wasn't edited has
+    /// all of them left, most apps don't count, and once the time is over nothing is said.
+    static func needsEditCount(for item: EventBasedTimelineItemProtocol, actions: TimelineItemMenuActions, on platform: WitlyPlatformIdentity, at date: Date) -> Bool {
+        guard item.isOutgoing, item.isRemoteMessage, item.properties.isEdited, (actions.actions + actions.secondaryActions).contains(where: \.witlyIsEdit),
+              let limit = WitlyEditLimit(platform: platform), limit.edits != nil else { return false }
+        return limit.left(sentAt: item.timestamp, now: date, editCount: nil) != nil
+    }
+    
     // MARK: - Words
+    
+    /// What VoiceOver says for the message: who wrote it and when as well, which the eye finds in the chat behind the menu.
+    static func spokenQuote(of item: EventBasedTimelineItemProtocol) -> String {
+        let name = WitlyBlockedPeopleScreen.name(of: .init(userID: item.sender.id, displayName: item.sender.displayName))
+        return [name ?? (item.isOutgoing ? L10n.commonYou : UntranslatedL10n.screenWitlySettingsBlockedUnknown), item.witlyQuote, item.timestamp.formattedTime()]
+            .joined(separator: ", ")
+    }
     
     /// Such as "Edit · 12 min left · 4 edits left".
     static func text(of left: WitlyEditLimit.Left) -> String {

@@ -96,6 +96,28 @@ struct WitlyMessageMenuTests {
         #expect(unknownChat.platform() == .unknown)
     }
     
+    @Test("Edits are counted only while the number is shown: the user's own edited message, in an app that counts, in time")
+    func needsEditCount() throws {
+        var own = text(isOutgoing: true)
+        own.properties.isEdited = true
+        let actions = try #require(makeActions(for: own))
+        let needsCount = { (item: TextRoomTimelineItem, platform: WitlyPlatformIdentity, secondsAgo: TimeInterval) in
+            WitlyMessageMenu.needsEditCount(for: item, actions: actions, on: platform, at: Self.sentAt.addingTimeInterval(secondsAgo))
+        }
+        #expect(needsCount(own, .instagram, 200))
+        #expect(!needsCount(own, .instagram, 15 * 60))
+        #expect(!needsCount(own, .instagram, 365 * 24 * 3600))
+        #expect(!needsCount(own, .whatsapp, 200))
+        #expect(!needsCount(own, .slack, 200))
+        #expect(!needsCount(text(isOutgoing: true), .instagram, 200))
+        
+        var theirs = text()
+        theirs.properties.isEdited = true
+        #expect(!needsCount(theirs, .instagram, 200))
+        let theirActions = try #require(makeActions(for: theirs))
+        #expect(!WitlyMessageMenu.needsEditCount(for: own, actions: theirActions, on: .instagram, at: Self.sentAt), "Edit isn't offered")
+    }
+    
     // MARK: - Where the actions are
     
     @Test("Every action that Element offers is there once, unchanged", arguments: [TimelineKind.live, .detached, .pinned])
@@ -167,17 +189,25 @@ struct WitlyMessageMenuTests {
         #expect(sent == action)
     }
     
-    @Test("Deleting still asks first, and what never left the phone goes at once")
-    func delete() {
+    @Test("Deleting still asks first, and what never left the phone is removed at once")
+    func delete() async {
         let own = text(isOutgoing: true)
-        #expect(handledActions(of: .redact(isMedia: false), on: own).contains {
+        let ownTimeline = TimelineControllerMock(.init(timelineItems: [own]))
+        #expect(handledActions(of: .redact(isMedia: false), on: own, timelineController: ownTimeline).contains {
             if case .showRedactConfirmation(let id) = $0 {
                 id == own.id
             } else {
                 false
             }
         })
-        #expect(handledActions(of: .redact(isMedia: false), on: failedText).isEmpty)
+        #expect(!ownTimeline.redactReasonCalled)
+        
+        let failedTimeline = TimelineControllerMock(.init(timelineItems: [failedText]))
+        await waitForConfirmation { confirmation in
+            failedTimeline.redactReasonClosure = { _, _ in confirmation() }
+            #expect(handledActions(of: .redact(isMedia: false), on: failedText, timelineController: failedTimeline).isEmpty)
+        }
+        #expect(failedTimeline.redactReasonReceivedArguments?.eventOrTransactionID == .transactionID("failed"))
     }
     
     @Test("Report opens Element's page")
@@ -214,6 +244,68 @@ struct WitlyMessageMenuTests {
                 false
             }
         })
+    }
+    
+    // MARK: - Forwarding
+    
+    @Test("A message is sent once, however long it takes and however often Send is tapped")
+    func forwardSlowly() async throws {
+        let roomProxy = JoinedRoomProxyMock(.init(id: "2"))
+        let clientProxy = ClientProxyMock(.init())
+        let (opened, opening) = AsyncStream.makeStream(of: Void.self)
+        clientProxy.roomForIdentifierClosure = { _ in
+            for await _ in opened { }
+            return .joined(roomProxy)
+        }
+        let viewModel = makeForwarding(clientProxy: clientProxy)
+        let context = viewModel.context
+        context.send(viewAction: .selectRoom(roomID: "2"))
+        #expect(!context.viewState.witlyIsSending)
+        
+        let sent = deferFulfillment(viewModel.actions) { $0.isSent }
+        context.send(viewAction: .send)
+        #expect(context.viewState.witlyIsSending)
+        context.send(viewAction: .send)
+        opening.finish()
+        try await sent.fulfill()
+        
+        // The page is still there while it closes.
+        #expect(context.viewState.witlyIsSending)
+        let sentAgain = deferFailure(viewModel.actions, timeout: .milliseconds(300)) { $0.isSent }
+        context.send(viewAction: .send)
+        try await sentAgain.fulfill()
+        
+        let timeline = try #require(roomProxy.timeline as? TimelineProxyMock)
+        #expect(clientProxy.roomForIdentifierCallsCount == 1)
+        #expect(timeline.sendMessageEventContentCallsCount == 1)
+    }
+    
+    @Test("If no chat could be reached, Send is there again")
+    func forwardFailure() async throws {
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomForIdentifierClosure = { _ in nil }
+        let viewModel = makeForwarding(clientProxy: clientProxy)
+        let context = viewModel.context
+        context.send(viewAction: .selectRoom(roomID: "2"))
+        context.send(viewAction: .send)
+        #expect(context.viewState.witlyIsSending)
+        
+        let ended = deferFulfillment(context.$viewState) { !$0.witlyIsSending }
+        try await ended.fulfill()
+        #expect(context.viewState.selectedRoomIDs == ["2"])
+        
+        context.send(viewAction: .send)
+        #expect(context.viewState.witlyIsSending)
+    }
+    
+    @Test("With the redesign off Send isn't locked, as today")
+    func forwardToday() {
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomForIdentifierClosure = { _ in nil }
+        let context = makeForwarding(clientProxy: clientProxy, sendsOnce: false).context
+        context.send(viewAction: .selectRoom(roomID: "2"))
+        context.send(viewAction: .send)
+        #expect(!context.viewState.witlyIsSending)
     }
     
     // MARK: - Making something from it
@@ -280,6 +372,14 @@ struct WitlyMessageMenuTests {
         #expect(photo(caption: "The stage").witlyQuote == "The stage")
     }
     
+    @Test("VoiceOver says who wrote the message and when, never an ID")
+    func spokenQuote() {
+        let time = Self.sentAt.formattedTime()
+        #expect(WitlyMessageMenu.spokenQuote(of: text(senderName: "Priya")) == "Priya, ok but who's telling him, \(time)")
+        #expect(WitlyMessageMenu.spokenQuote(of: text()) == "\(UntranslatedL10n.screenWitlySettingsBlockedUnknown), ok but who's telling him, \(time)")
+        #expect(WitlyMessageMenu.spokenQuote(of: text(isOutgoing: true)) == "\(L10n.commonYou), ok but who's telling him, \(time)")
+    }
+    
     @Test("The user's own reaction is found whichever form of the emoji the app sent")
     func ownReaction() {
         let mine = AggregatedReaction(accountOwnerID: Self.ownUserID, key: "👍", senders: [.init(id: Self.ownUserID, timestamp: Self.sentAt)])
@@ -305,9 +405,9 @@ struct WitlyMessageMenuTests {
     }
     
     private func text(id: TimelineItemIdentifier = .event(uniqueID: .init("text"), eventOrTransactionID: .eventID("$text")),
-                      body: String = "ok but who's telling him", isOutgoing: Bool = false) -> TextRoomTimelineItem {
+                      body: String = "ok but who's telling him", isOutgoing: Bool = false, senderName: String? = nil) -> TextRoomTimelineItem {
         .init(id: id, timestamp: Self.sentAt, isOutgoing: isOutgoing, isEditable: isOutgoing, canBeRepliedTo: true,
-              sender: .init(id: isOutgoing ? Self.ownUserID : "@priya:example.com"), content: .init(body: body))
+              sender: .init(id: isOutgoing ? Self.ownUserID : "@priya:example.com", displayName: senderName), content: .init(body: body))
     }
     
     private func photo(caption: String? = nil, isOutgoing: Bool = false) -> ImageRoomTimelineItem {
@@ -330,12 +430,13 @@ struct WitlyMessageMenuTests {
     }
     
     /// What Element's handler asks for, besides changes to the message field.
-    private func handledActions(of action: TimelineItemMenuAction, on item: EventBasedTimelineItemProtocol) -> [TimelineInteractionHandlerAction] {
+    private func handledActions(of action: TimelineItemMenuAction, on item: EventBasedTimelineItemProtocol,
+                                timelineController: TimelineControllerMock? = nil) -> [TimelineInteractionHandlerAction] {
         let userSession = UserSessionMock(.init())
         let voiceMessageRecorder = VoiceMessageRecorderMock()
         voiceMessageRecorder.isRecording = false
         let handler = TimelineInteractionHandler(roomProxy: JoinedRoomProxyMock(.init()),
-                                                 timelineController: TimelineControllerMock(.init(timelineItems: [item])),
+                                                 timelineController: timelineController ?? TimelineControllerMock(.init(timelineItems: [item])),
                                                  userSession: userSession,
                                                  mediaPlayerProvider: MediaPlayerProviderMock(),
                                                  voiceMessageRecorder: voiceMessageRecorder,
@@ -357,6 +458,15 @@ struct WitlyMessageMenuTests {
         return handled
     }
     
+    private func makeForwarding(clientProxy: ClientProxyMock, sendsOnce: Bool = true) -> MessageForwardingScreenViewModel {
+        clientProxy.recentlyVisitedRoomIDsReturnValue = .success([])
+        return .init(forwardingPayload: .init(ids: [text().id], roomID: "1", contents: [RoomMessageEventContentWithoutRelationSDKMock()]),
+                     userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                     roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
+                     userIndicatorController: UserIndicatorControllerMock(),
+                     witlySendsOnce: sendsOnce)
+    }
+    
     private func makeSuggestions(assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {
         .init(roomID: "!a:b", timelineController: TimelineControllerMock(.init(timelineItems: [])),
               apiClient: AGChatAPIClient(session: WitlySession()), styleControlsStore: assistant.styleControls, assistant: assistant)
@@ -372,6 +482,16 @@ struct WitlyMessageMenuTests {
         let event = TimelineEventSDKMock()
         event.senderIdReturnValue = userID
         return event
+    }
+}
+
+private extension MessageForwardingScreenViewModelAction {
+    var isSent: Bool {
+        if case .sent = self {
+            true
+        } else {
+            false
+        }
     }
 }
 

@@ -68,7 +68,7 @@ struct WitlySeenBySheet: View {
         .accessibilityElement(children: .combine)
     }
     
-    /// Never an ID.
+    /// The name, else the phone number, else "Unknown person": never an ID.
     static func name(of userID: String, in members: [String: RoomMemberState]) -> String {
         WitlyBlockedPeopleScreen.name(of: .init(userID: userID, displayName: members[userID]?.displayName)) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
     }

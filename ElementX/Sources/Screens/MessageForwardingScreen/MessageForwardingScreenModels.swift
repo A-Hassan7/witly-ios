@@ -20,6 +20,8 @@ struct MessageForwardingScreenViewState: BindableState {
     var rooms: [MessageForwardingRoom] = []
     var selectedRoomIDs: Set<String> = []
     let maxRoomSelectionCount = 5
+    /// Stays on once it is sent, as the page is still there while it closes.
+    var witlyIsSending = false // WITLY SEAM (message-menu)
     var bindings = MessageForwardingScreenViewStateBindings()
     
     var showsSuggestions: Bool {

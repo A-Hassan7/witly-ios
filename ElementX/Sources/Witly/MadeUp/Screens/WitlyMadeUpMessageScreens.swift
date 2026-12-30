@@ -78,7 +78,7 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The chats to forward a message to. With `WITLY_MESSAGE=chosen` two are chosen.
+/// The chats to forward a message to. With `WITLY_MESSAGE=chosen` two are chosen, and with `sending` it goes to them and never ends.
 final class WitlyMadeUpForwardScreen: WitlyMadeUpScreen {
     override class var name: String {
         "message-forward"
@@ -107,8 +107,16 @@ private struct WitlyMadeUpForwardView: View {
                                                          userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                          roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(WitlyMadeUp.chats.map(\.summary)))),
                                                          userIndicatorController: UserIndicatorControllerMock())
-        if ProcessInfo.witlySetting("WITLY_MESSAGE") == "chosen" {
+        let setting = ProcessInfo.witlySetting("WITLY_MESSAGE")
+        if setting == "chosen" || setting == "sending" {
             WitlyMadeUp.chats[1...2].forEach { viewModel.context.send(viewAction: .selectRoom(roomID: $0.id)) }
+        }
+        if setting == "sending" {
+            clientProxy.roomForIdentifierClosure = { _ in
+                try? await Task.sleep(for: .seconds(3600))
+                return nil
+            }
+            viewModel.context.send(viewAction: .send)
         }
         return viewModel
     }

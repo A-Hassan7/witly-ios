@@ -9,14 +9,10 @@ import SwiftUI
 /// "Forward": the chats to send a message to. It is Element's page in the look of the redesign, on the same view model, which
 /// also says how many can be chosen.
 struct WitlyForwardScreen: View {
-    /// How long a second tap on Send is taken for the same one.
-    private static let sendPause = Duration.seconds(1)
-    
     @ObservedObject var context: MessageForwardingScreenViewModel.Context
     
     @Environment(\.witlyAccent) private var accent
     @State private var isAtEnd = false
-    @State private var isPaused = false
     
     private var chosenCount: Int {
         context.viewState.selectedRoomIDs.count
@@ -31,6 +27,8 @@ struct WitlyForwardScreen: View {
                     }
                 }
                 .padding(.top, WitlyTokens.Space.betweenGroups)
+                // One chosen now wouldn't get it any more.
+                .disabled(context.viewState.witlyIsSending)
             }
             // More chats are loaded when the end is in view.
             Color.clear
@@ -44,11 +42,14 @@ struct WitlyForwardScreen: View {
         .onChange(of: context.viewState.rooms.count) { loadMoreIfNeeded() }
         .onAppear { context.send(viewAction: .reachedTop) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            WitlyMainButton(title: chosenCount == 0 ? L10n.actionSend : UntranslatedL10n.screenWitlyMessageForwardSend(chosenCount), action: send)
-                .disabled(chosenCount == 0)
-                .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.vertical, 10)
-                .background(WitlyTokens.paper, ignoresSafeAreaEdges: .bottom)
+            WitlyMainButton(title: chosenCount == 0 ? L10n.actionSend : UntranslatedL10n.screenWitlyMessageForwardSend(chosenCount),
+                            isBusy: context.viewState.witlyIsSending) {
+                context.send(viewAction: .send)
+            }
+            .disabled(chosenCount == 0 || context.viewState.witlyIsSending)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.vertical, 10)
+            .background(WitlyTokens.paper, ignoresSafeAreaEdges: .bottom)
         }
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
@@ -100,16 +101,5 @@ struct WitlyForwardScreen: View {
     private func loadMoreIfNeeded() {
         guard isAtEnd else { return }
         context.send(viewAction: .reachedBottom)
-    }
-    
-    /// The page closes once it is sent, and stays if it couldn't be. A second quick tap would send it twice.
-    private func send() {
-        guard !isPaused else { return }
-        isPaused = true
-        context.send(viewAction: .send)
-        Task {
-            try? await Task.sleep(for: Self.sendPause)
-            isPaused = false
-        }
     }
 }
