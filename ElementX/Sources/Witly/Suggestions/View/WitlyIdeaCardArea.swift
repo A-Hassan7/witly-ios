@@ -20,6 +20,38 @@ struct WitlyIdeaCardArea: View {
     
     var body: some View {
         VStack(spacing: 0) {
+            cardAndMoods
+                // Not around the line too, which would cover them.
+                .modifier(WitlyIdeaPeek(viewModel: viewModel))
+            
+            // Also under the card, when one more idea was asked for and there is none.
+            Group {
+                if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
+                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
+                                  onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
+                }
+            }
+            .witlyRowAboveCard(.note, card)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
+        .sensoryFeedback(.impact(weight: .light), trigger: touches)
+        .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
+        .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
+        .onChange(of: isOnSide, initial: true) { card.isOnSide = isOnSide }
+        .onChange(of: card.noteToSay) {
+            if let note = card.noteToSay {
+                AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
+            }
+        }
+        .onChange(of: viewModel.isIdeaShowing, initial: true) {
+            if viewModel.isIdeaShowing {
+                viewModel.cardIsThere()
+            }
+        }
+    }
+    
+    private var cardAndMoods: some View {
+        VStack(spacing: 0) {
             // Over the chat, which stays where it is: a line without a height, with the notice standing on it.
             Color.clear
                 .frame(height: 0)
@@ -62,33 +94,8 @@ struct WitlyIdeaCardArea: View {
                         .transition(reduceMotion ? .identity : .opacity)
                 }
             }
-            
-            // Also under the card, when one more idea was asked for and there is none.
-            Group {
-                if let note = card.note, card.canTakeIdea, card.hasRoomForNote, !viewModel.isOff {
-                    WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
-                                  onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
-                }
-            }
-            .witlyRowAboveCard(.note, card)
         }
         .frame(maxWidth: .infinity)
-        .modifier(WitlyIdeaPeek(viewModel: viewModel))
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
-        .sensoryFeedback(.impact(weight: .light), trigger: touches)
-        .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
-        .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
-        .onChange(of: isOnSide, initial: true) { card.isOnSide = isOnSide }
-        .onChange(of: card.noteToSay) {
-            if let note = card.noteToSay {
-                AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
-            }
-        }
-        .onChange(of: viewModel.isIdeaShowing, initial: true) {
-            if viewModel.isIdeaShowing {
-                viewModel.cardIsThere()
-            }
-        }
     }
     
     private var isOnSide: Bool {
@@ -294,7 +301,7 @@ struct WitlyDraftReplacedNotice: View {
     }
 }
 
-/// After every tap that costs credits. `WitlyIdeaStickersContainer` has it at the top of the chat, away from the newest message.
+/// After every tap that costs credits. `WitlyTopNotices` has it.
 struct WitlyUsesCreditsNotice: View {
     var body: some View {
         Text(UntranslatedL10n.screenWitlyIdeasNew)
