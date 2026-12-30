@@ -33,6 +33,11 @@ struct WitlyChatInfoScreen: View {
         topicHeight > shortTopicHeight + 1
     }
     
+    /// Only while the app is installed.
+    private var otherApp: WitlyOtherAppLink? {
+        model.otherApp.flatMap { $0.isInstalled ? $0 : nil }
+    }
+    
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
     }
@@ -43,7 +48,9 @@ struct WitlyChatInfoScreen: View {
                 identity
                 topic
                 quickButtons
+                openAppNote
                 WitlyChatPageFoot(text: WitlyFavouriteWords.onlyWitly)
+                openAppRow
                 tiles
                 moreRows
                 peopleRows
@@ -148,7 +155,6 @@ struct WitlyChatInfoScreen: View {
     // MARK: - Quick buttons
     
     /// Three beside each other. With the largest text below each other, each as wide as the page.
-    /// In a chat between two there is room for one that opens the other app (step 24 of the redesign).
     private var quickButtons: some View {
         let layout = isLargeText
             ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
@@ -160,8 +166,34 @@ struct WitlyChatInfoScreen: View {
                 quickButton(L10n.actionInvite, icon: \.userAdd) { context.send(viewAction: .processTapInvite) }
                     .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.invite)
             }
+            if !state.witlyIsGroup, let otherApp {
+                quickButton(otherApp.title, icon: \.arrowUpRight) { Task { await otherApp.open() } }
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    /// Under the quick button of a chat between two.
+    @ViewBuilder
+    private var openAppNote: some View {
+        if !state.witlyIsGroup, let otherApp {
+            WitlyChatPageFoot(text: otherApp.note)
+        }
+    }
+    
+    /// A group has "Invite" beside its quick buttons, so there it is a row. It stands after the line about Mute and Favourite,
+    /// which isn't about it.
+    @ViewBuilder
+    private var openAppRow: some View {
+        if state.witlyIsGroup, let otherApp {
+            WitlyBoardGroup {
+                WitlyBoardRow(icon: .compound(\.arrowUpRight), title: otherApp.title, note: otherApp.note, leads: false) {
+                    Task { await otherApp.open() }
+                }
+                .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.openApp)
+            }
+        }
     }
     
     private var muteButton: some View {

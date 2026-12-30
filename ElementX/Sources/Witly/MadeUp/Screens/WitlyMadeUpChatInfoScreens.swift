@@ -290,8 +290,10 @@ struct WitlyMadeUpChatInfo {
     ///   - platform: the app it comes from, if not that of the chat.
     ///   - rule: how it notifies, if not as the chat does.
     ///   - usualRule: how chats without a rule of their own notify.
+    ///   - opener: which other apps are installed. All of them, if not said otherwise.
     init(chat: WitlyMadeUp.Chat, platform: WitlyPlatformIdentity? = nil, isAdmin: Bool = false, isWitlyOff: Bool = false, hasNews: Bool = false, isEmpty: Bool = false,
-         rule: RoomNotificationModeProxy? = nil, usualRule: RoomNotificationModeProxy = .allMessages, canAlertForMentionsOnly: Bool = true) {
+         rule: RoomNotificationModeProxy? = nil, usualRule: RoomNotificationModeProxy = .allMessages, canAlertForMentionsOnly: Bool = true,
+         opener: WitlyAppOpener = WitlyMadeUp.appOpener) {
         self.chat = chat
         self.isEmpty = isEmpty
         roomProxy = chat.infoRoomProxy(isAdmin: isAdmin, hasPins: !isEmpty, hasPhotos: !isEmpty)
@@ -317,7 +319,7 @@ struct WitlyMadeUpChatInfo {
                                                                 attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), permalinkBuilder: .mock),
                                                                 witlyHasKnowsNews: { hasNews },
                                                                 witlyChatSwitch: .init(roomID: chat.id, loader: loader))
-        model = WitlyChatInfoModel(parameters: parameters)
+        model = WitlyChatInfoModel(parameters: parameters, opener: opener)
         viewModel = RoomDetailsScreenViewModel(roomProxy: roomProxy,
                                                userSession: userSession,
                                                analyticsService: parameters.analyticsService,

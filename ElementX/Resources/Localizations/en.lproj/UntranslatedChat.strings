@@ -151,3 +151,7 @@
 "screen_witly_message_seen_foot" = "Only receipts received from %1$@ appear here.";
 "screen_witly_message_forward_choose" = "Choose chats";
 "screen_witly_message_forward_send" = "Send · %1$d";
+/* The name of an app, such as WhatsApp. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_open_app" = "Open %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_open_app_note" = "Opens %1$@, not this chat.";

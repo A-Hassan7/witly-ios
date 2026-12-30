@@ -314,6 +314,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_no_permission_to_post") }
     /// Not sent
     internal static var screenWitlyChatNotSent: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_not_sent") }
+    /// Open %1$@
+    internal static func screenWitlyChatOpenApp(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_open_app", String(describing: p1))
+    }
+    /// Opens %1$@, not this chat.
+    internal static func screenWitlyChatOpenAppNote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_open_app_note", String(describing: p1))
+    }
     /// Show reply ideas
     internal static var screenWitlyChatPageIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_ideas") }
     /// Locked
