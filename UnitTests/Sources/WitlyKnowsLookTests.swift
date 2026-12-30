@@ -62,6 +62,52 @@ struct WitlyKnowsLookTests {
         #expect(new.describeTitle(for: nil) == "Describe yourself")
     }
     
+    @Test
+    func largeTextIsNotCut() {
+        #expect(new.lineLimit(2, at: .xxxLarge) == 2)
+        #expect(new.lineLimit(2, at: .accessibility1) == nil)
+        #expect(today.lineLimit(2, at: .accessibility5) == 2)
+        #expect(new.subtitle("Close friend · WhatsApp", at: .large) == "Close friend · WhatsApp")
+        #expect(new.subtitle("Close friend · WhatsApp", at: .accessibility5) == "Close friend\nWhatsApp")
+        #expect(today.subtitle("Close friend · WhatsApp", at: .accessibility5) == "Close friend · WhatsApp")
+    }
+    
+    @Test
+    func nobodyIsOnThePageOfAGroupTwice() {
+        func line(_ title: String?) -> WitlyKnowsLine {
+            .init(id: title ?? "none", title: title, text: "Books the pitch")
+        }
+        let jo = WitlyKnowsChat(id: "!jo:example.com", name: "Jo", avatar: .room(id: "!jo:example.com", name: "Jo", avatarURL: nil))
+        let people = WitlyKnowsPeople(talkMost: [.init(chat: priya, firstLine: "")], others: ["Jonah", "Tess Hall", "Tom Reed", "Tom West", "Zoë"])
+        
+        #expect(people.leavingOut(peopleIn: []) == people)
+        #expect(people.leavingOut(peopleIn: [line("Tess"), line("zoe"), line(nil)]).others == ["Jonah", "Tom Reed", "Tom West"])
+        // It could be either.
+        #expect(people.leavingOut(peopleIn: [line("Tom")]) == people)
+        #expect(people.leavingOut(peopleIn: [line("Tom West")]).others == ["Jonah", "Tess Hall", "Tom Reed", "Zoë"])
+        // Two with the same name.
+        let twins = WitlyKnowsPeople(others: ["Tess", "Tess", "Tess Hall"])
+        #expect(twins.leavingOut(peopleIn: [line("Tess")]) == twins)
+        // Those with a page of their own stay, as they lead to it.
+        let withPages = WitlyKnowsPeople(talkMost: [.init(chat: priya, firstLine: "")], alsoHere: [.init(chat: jo, firstLine: "")], others: ["Tess"])
+        let left = withPages.leavingOut(peopleIn: [line("Priya"), line("Jo"), line("Tess")])
+        #expect(left.talkMost == withPages.talkMost)
+        #expect(left.alsoHere == withPages.alsoHere)
+        #expect(left.others.isEmpty)
+    }
+    
+    /// It once compared everybody with everybody for each line, which would take minutes here.
+    @Test
+    func aLargeGroupIsQuick() {
+        let people = WitlyKnowsPeople(others: (0..<5000).map { "Person\($0) Name" })
+        let lines = (0..<500).map { WitlyKnowsLine(id: "\($0)", title: "person\($0)", text: "Books the pitch") }
+        var left = people
+        let duration = ContinuousClock().measure { left = people.leavingOut(peopleIn: lines) }
+        
+        #expect(left.others == Array(people.others.dropFirst(500)))
+        #expect(duration < .seconds(2))
+    }
+    
     /// A chat that isn't in the inbox has none, and "Describe " alone says nothing.
     @Test
     func aChatWithoutANameIsNotNamed() {
@@ -111,6 +157,10 @@ struct WitlyKnowsLookTests {
         let team = await page(.chat(roomID: WitlyMadeUp.chat("Sunday five-a-side").id))
         #expect(team.widgets.map(\.kind) == [.people, .group, .happened])
         #expect(team.everythingCount == 3)
+        #expect(team.peopleBesideLines == nil)
+        await team.loadPeople()
+        #expect(team.people?.others == ["Jonah", "Tess"])
+        #expect(team.peopleBesideLines?.others == ["Jonah"])
         
         #expect(await page(.chat(roomID: WitlyMadeUp.offChat.id)).isOff)
         

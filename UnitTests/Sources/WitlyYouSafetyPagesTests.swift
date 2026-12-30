@@ -97,7 +97,7 @@ struct WitlyYouSafetyPagesTests {
                       (.incomplete, "Enter it", "I already have a code")] as [(SecureBackupRecoveryState, String, String?)])
     func aCodeThatIsNotConfirmed(state: SecureBackupRecoveryState, does: String, action: String?) throws {
         for copy in Self.copies {
-            let summary = try #require(WitlyRecoverySummary(state: state, isNotConfirmed: true, savedCopy: copy))
+            let summary = try #require(WitlyRecoverySummary(state: state, saveState: .notConfirmed, savedCopy: copy))
             #expect(summary.title == "Code not confirmed")
             #expect(summary.message == "Witly hasn’t confirmed that your code is saved. \(does), so you don’t lose your chats if you lose this phone.")
             #expect(summary.action == action)
@@ -108,39 +108,49 @@ struct WitlyYouSafetyPagesTests {
     
     @Test
     func theCodeIsSavedOnlyWhereThisPhoneHasOneThatWorks() throws {
-        let works = try #require(WitlyRecoverySummary(state: .enabled, isNotConfirmed: false, savedCopy: .works))
+        let works = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: .works))
         #expect(works.title == "Code saved")
         #expect(works.canShowCode)
         
-        let missing = try #require(WitlyRecoverySummary(state: .enabled, isNotConfirmed: false, savedCopy: .missing))
+        let missing = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: .missing))
         #expect(missing.title == "Code not on this phone")
         #expect(missing.message == "Use the one you saved to open old messages on a new phone. If you can’t find it, get a new one. The old one then stops working.")
         #expect(missing.hasCode)
         #expect(!missing.canShowCode)
         
-        let unknown = try #require(WitlyRecoverySummary(state: .enabled, isNotConfirmed: false, savedCopy: .unknown))
+        let unknown = try #require(WitlyRecoverySummary(state: .enabled, saveState: .settled, savedCopy: .unknown))
         #expect(unknown.title == nil)
         #expect(unknown.message == works.message)
         #expect(unknown.canShowCode)
         
         for state in Self.states {
             for copy in Self.copies where state != .enabled || copy != .works {
-                #expect(WitlyRecoverySummary(state: state, isNotConfirmed: false, savedCopy: copy)?.title != "Code saved")
+                #expect(WitlyRecoverySummary(state: state, saveState: .settled, savedCopy: copy)?.title != "Code saved")
             }
         }
     }
     
     @Test
     func withoutACodeThePageOffersOne() {
-        let missing = WitlyRecoverySummary(state: .disabled, isNotConfirmed: false, savedCopy: .missing)
+        let missing = WitlyRecoverySummary(state: .disabled, saveState: .settled, savedCopy: .missing)
         #expect(missing?.title == "Save your recovery code")
         #expect(missing?.action == "Get my code")
         #expect(missing?.hasCode == false)
-        let elsewhere = WitlyRecoverySummary(state: .incomplete, isNotConfirmed: false, savedCopy: .missing)
+        let elsewhere = WitlyRecoverySummary(state: .incomplete, saveState: .settled, savedCopy: .missing)
         #expect(elsewhere?.title == "Enter recovery code")
         #expect(elsewhere?.action == "I already have a code")
         for state in [SecureBackupRecoveryState.unknown, .settingUp] {
-            #expect(WitlyRecoverySummary(state: state, isNotConfirmed: true, savedCopy: .works) == nil)
+            #expect(WitlyRecoverySummary(state: state, saveState: .notConfirmed, savedCopy: .works) == nil)
+        }
+    }
+    
+    /// The Board and the inbox say nothing then either.
+    @Test
+    func duringTheFirstTryThePageSaysNothing() {
+        for state in Self.states {
+            for copy in Self.copies {
+                #expect(WitlyRecoverySummary(state: state, saveState: .settingUp, savedCopy: copy) == nil)
+            }
         }
     }
     
@@ -168,7 +178,7 @@ struct WitlyYouSafetyPagesTests {
         let model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                     notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                     accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                    recoveryStorage: parameters.recoveryStorage) { .works }
+                                    recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage)) { .works }
         #expect(model.devicesText == nil)
         await model.refreshDevices()
         #expect(model.devicesText == "2 devices")

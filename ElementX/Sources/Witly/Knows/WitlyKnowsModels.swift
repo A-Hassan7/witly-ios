@@ -126,6 +126,39 @@ struct WitlyKnowsPeople: Equatable {
     var alsoHere: [WitlyKnowsEntry] = []
     /// People that Witly has nothing about.
     var others: [String] = []
+    
+    /// Without the names of those that a line is about, for a page that shows the lines too. Someone with a page of their
+    /// own stays, as this may be the only way there.
+    ///
+    /// A line has a name as its title, often only the first one. It counts when just one person can be meant.
+    func leavingOut(peopleIn lines: [WitlyKnowsLine]) -> Self {
+        let titles = Set(lines.compactMap(\.title).map(Self.key))
+        guard !titles.isEmpty, !others.isEmpty else { return self }
+        
+        // A group can have thousands of people, so every name is looked at once.
+        let names = (talkMost + alsoHere).map(\.chat.name) + others
+        let fullNames = Dictionary(names.map { (Self.key($0), 1) }, uniquingKeysWith: +)
+        let firstNames = Dictionary(names.map { (Self.key(Self.firstName(of: $0)), 1) }, uniquingKeysWith: +)
+        
+        var people = self
+        people.others.removeAll { name in
+            let fullName = Self.key(name)
+            if titles.contains(fullName) {
+                return fullNames[fullName] == 1
+            }
+            let firstName = Self.key(Self.firstName(of: name))
+            return titles.contains(firstName) && fullNames[firstName] == nil && firstNames[firstName] == 1
+        }
+        return people
+    }
+    
+    private static func firstName(of name: String) -> String {
+        String(name.prefix { !$0.isWhitespace })
+    }
+    
+    private static func key(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
 }
 
 enum WitlyKnowsState<Value> {

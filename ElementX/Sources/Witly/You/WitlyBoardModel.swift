@@ -16,6 +16,8 @@ final class WitlyBoardModel {
         case saveCode
         /// There is one, but this phone doesn't have it.
         case enterCode
+        /// Witly made one, but could not make sure that it is saved.
+        case checkCode
         
         var id: Self {
             self
@@ -40,7 +42,6 @@ final class WitlyBoardModel {
         case saved
         case missing
         case notOnThisPhone
-        /// Witly made one, but could not make sure that it is saved on this phone.
         case notConfirmed
     }
     
@@ -65,7 +66,7 @@ final class WitlyBoardModel {
     @ObservationIgnored private let platformsService: WitlyPlatformsService
     @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
     @ObservationIgnored private let devicesService: WitlyDevicesService
-    @ObservationIgnored private let recoveryStorage: WitlyRecoveryStoragePendingIndicating
+    @ObservationIgnored private let recoverySaveCheck: WitlyRecoverySaveCheck
     @ObservationIgnored private let checkSavedCopy: () async -> WitlySavedRecoveryCode.Copy
     @ObservationIgnored private let securityState: CurrentValuePublisher<SessionSecurityState, Never>
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
@@ -73,7 +74,7 @@ final class WitlyBoardModel {
     init(userSession: UserSessionProtocol, appSettings: AppSettings, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
          accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService,
-         recoveryStorage: WitlyRecoveryStoragePendingIndicating, checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
+         recoverySaveCheck: WitlyRecoverySaveCheck, checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
         profile = userSession.clientProxy.userProfilePublisher.value
@@ -83,7 +84,7 @@ final class WitlyBoardModel {
         self.platformsService = platformsService
         self.accountService = accountService
         self.devicesService = devicesService
-        self.recoveryStorage = recoveryStorage
+        self.recoverySaveCheck = recoverySaveCheck
         self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
         updateFromPhone()
@@ -110,8 +111,11 @@ final class WitlyBoardModel {
         let code: [Need] = switch recoveryCode {
         case .missing: [.saveCode]
         case .notOnThisPhone: [.enterCode]
-        // Nothing that the user could do about it, and setting it up again could replace a key that works.
-        case .saved, .unknown, .notConfirmed: []
+        // It leads to the recovery page, where the key can be changed. The inbox offers no way there, so that nobody replaces a
+        // key without meaning to. The Board may: the page is in the settings anyway, Witly's own try is over, and entering or
+        // changing the key there is all that the user can do about it. That key is then saved, which ends the doubt.
+        case .notConfirmed: [.checkCode]
+        case .saved, .unknown: []
         }
         return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
     }
@@ -295,16 +299,14 @@ final class WitlyBoardModel {
     }
     
     private func updateRecoveryCode(_ security: SessionSecurityState) {
-        // Before anything else, as in the inbox: Matrix may call it set up though nobody has the code.
-        if let deviceID = clientProxy.deviceID, recoveryStorage.isStoragePending(for: clientProxy.userID, deviceID: deviceID) {
-            recoveryCode = .notConfirmed
-            return
-        }
-        recoveryCode = switch (security.verificationState, security.recoveryState) {
-        case (_, .enabled): .saved
-        case (.verified, .disabled): .missing
-        case (.verified, .incomplete): .notOnThisPhone
-        default: .unknown
+        // The check goes first, as in the inbox: Matrix may call it set up though nobody has the code.
+        recoveryCode = switch (recoverySaveCheck.state, security.verificationState, security.recoveryState) {
+        case (.notConfirmed, _, _): .notConfirmed
+        case (.settingUp, _, _): .unknown
+        case (.settled, _, .enabled): .saved
+        case (.settled, .verified, .disabled): .missing
+        case (.settled, .verified, .incomplete): .notOnThisPhone
+        case (.settled, _, _): .unknown
         }
     }
 }

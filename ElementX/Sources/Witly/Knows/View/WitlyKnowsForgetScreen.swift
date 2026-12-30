@@ -26,7 +26,17 @@ struct WitlyKnowsForgetScreen: View {
     
     /// The headings of the lists that show everything.
     @State private var openLists: Set<String> = []
+    /// Where the text ends and the buttons start, on the display.
+    @State private var textEnd = CGFloat.zero
+    @State private var buttonsStart = CGFloat.zero
+    /// About a line and a half.
+    @ScaledMetric(relativeTo: .body) private var fadeHeight = 32.0
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    /// The small bar of a sheet is in it.
+    private static let barHeight: CGFloat = 20
     
     private var isWholeChat: Bool {
         model.line == nil
@@ -72,10 +82,25 @@ struct WitlyKnowsForgetScreen: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { textEnd = $0 }
             .padding(24)
+            .padding(.top, look.isNew ? -Self.barHeight : 0)
         }
-        .safeAreaInset(edge: .bottom) { buttons }
-        .background(Color.compound.bgCanvasDefault)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if look.isNew {
+                // Text that is scrolled away ends below the bar.
+                WitlyTokens.paper
+                    .frame(height: Self.barHeight)
+                    .background(WitlyTokens.paper)
+                    .accessibilityHidden(true)
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            buttons
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { buttonsStart = $0 }
+                .overlay(alignment: .top) { fade }
+        }
+        .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isForgetting)
         .modifier(Privacy(lock: lock))
@@ -86,6 +111,19 @@ struct WitlyKnowsForgetScreen: View {
         .onChange(of: model.outcome) { dismiss() }
     }
     
+    /// Over the end of the text while there is more of it behind the buttons.
+    @ViewBuilder
+    private var fade: some View {
+        if look.isNew, textEnd > buttonsStart + 1 {
+            let height = min(fadeHeight, 72)
+            LinearGradient(colors: [WitlyTokens.paper.opacity(0), WitlyTokens.paper], startPoint: .top, endPoint: .bottom)
+                .frame(height: height)
+                .offset(y: -height)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+    
     // MARK: - What goes
     
     @ViewBuilder
@@ -93,26 +131,33 @@ struct WitlyKnowsForgetScreen: View {
         title(model.isTurningOff ? UntranslatedL10n.screenWitlyOffTitle
             : isWholeChat ? wholeChatTitle : UntranslatedL10n.screenWitlyKnowsForgetTitle)
         if let subtitle = model.subtitle {
-            Text(subtitle)
+            Text(look.subtitle(subtitle, at: dynamicTypeSize))
                 .font(.compound.bodyMD)
-                .foregroundStyle(.compound.textSecondary)
+                .foregroundStyle(look.muted)
         }
         if let line = model.line {
             Text(line.text)
                 .font(.compound.bodyLG)
-                .foregroundStyle(.compound.textPrimary)
+                .foregroundStyle(look.ink)
                 .modifier(Box())
         }
         switch model.phase {
         case .ready(let check) where model.isTurningOff, .forgetting(let check) where model.isTurningOff:
-            sentences([UntranslatedL10n.screenWitlyOffStops])
-            if check.things > 0 {
-                sentences([check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)])
+            let stops = UntranslatedL10n.screenWitlyOffStops
+            let learned = check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)
+            let rest = [UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay,
+                        UntranslatedL10n.screenWitlyOffAgain]
+            if check.things > 0, look.isNew {
+                sentences([stops, learned] + rest, important: learned)
             } else {
-                list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true), isShortened: false)
+                sentences([stops])
+                if check.things > 0 {
+                    sentences([learned])
+                } else {
+                    list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true), isShortened: false)
+                }
+                sentences(rest)
             }
-            sentences([UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay,
-                       UntranslatedL10n.screenWitlyOffAgain])
         case .ready(let check), .forgetting(let check):
             list(isWholeChat ? UntranslatedL10n.screenWitlyKnowsForgetThisGoes : UntranslatedL10n.screenWitlyKnowsForgetGoWithIt,
                  rows: check.goes(isWholeChat: isWholeChat), isShortened: !isWholeChat)
@@ -123,17 +168,18 @@ struct WitlyKnowsForgetScreen: View {
                 ProgressView()
                 Text(UntranslatedL10n.screenWitlyKnowsForgetChecking)
                     .font(.compound.bodyMD)
-                    .foregroundStyle(.compound.textSecondary)
+                    .foregroundStyle(look.muted)
             }
         }
     }
     
-    private func sentences(_ sentences: [String]) -> some View {
+    /// The important one says what is deleted.
+    private func sentences(_ sentences: [String], important: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(sentences, id: \.self) { sentence in
                 Text(sentence)
                     .font(.compound.bodyMD)
-                    .foregroundStyle(.compound.textSecondary)
+                    .foregroundStyle(sentence == important ? look.ink : look.muted)
             }
         }
     }
@@ -156,7 +202,9 @@ struct WitlyKnowsForgetScreen: View {
     private func title(_ text: String) -> some View {
         Text(text)
             .font(.compound.headingMDBold)
-            .foregroundStyle(.compound.textPrimary)
+            .foregroundStyle(look.ink)
+            // It is large enough then, and leaves room for what goes.
+            .dynamicTypeSize(look.isNew ? ...DynamicTypeSize.xxxLarge : ...DynamicTypeSize.accessibility5)
             .accessibilityAddTraits(.isHeader)
     }
     
@@ -167,19 +215,19 @@ struct WitlyKnowsForgetScreen: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(heading)
                     .font(.compound.bodyMDSemibold)
-                    .foregroundStyle(.compound.textPrimary)
+                    .foregroundStyle(look.ink)
                     .accessibilityAddTraits(.isHeader)
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(Array(rows.prefix(isShort ? Self.shortListCount : rows.count).enumerated()), id: \.offset) { _, row in
                         Text(row)
                             .font(.compound.bodyLG)
-                            .foregroundStyle(.compound.textPrimary)
+                            .foregroundStyle(look.ink)
                     }
                     if isShort {
                         Button { openLists.insert(heading) } label: {
                             Text(UntranslatedL10n.screenWitlyKnowsForgetShowAll(rows.count))
                                 .font(.compound.bodyMDSemibold)
-                                .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                                .foregroundStyle(look.accentText)
                                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
@@ -193,11 +241,14 @@ struct WitlyKnowsForgetScreen: View {
     }
     
     private struct Box: ViewModifier {
+        @Environment(\.witlyKnowsLook) private var look
+        
         func body(content: Content) -> some View {
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(16)
-                .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 14))
+                .background(look.isNew ? WitlyTokens.soft : .compound.bgSubtleSecondary,
+                            in: RoundedRectangle(cornerRadius: look.isNew ? WitlyTokens.Radius.group : 14))
         }
     }
     
@@ -233,16 +284,14 @@ struct WitlyKnowsForgetScreen: View {
         title(heading)
         Text(message)
             .font(.compound.bodyLG)
-            .foregroundStyle(.compound.textSecondary)
+            .foregroundStyle(look.muted)
     }
     
     private var buttons: some View {
         VStack(spacing: 8) {
             if case .failed = model.phase {
-                WitlyPrimaryButton(title: L10n.actionTryAgain) {
-                    Task { await model.tryAgain() }
-                }
-                .accessibilityIdentifier(identifier("try_again"))
+                tryAgainButton
+                    .accessibilityIdentifier(identifier("try_again"))
             } else {
                 Button(role: deletesNothing ? nil : .destructive) {
                     Task { await model.forget() }
@@ -254,18 +303,74 @@ struct WitlyKnowsForgetScreen: View {
                         Text(confirmTitle)
                     }
                 }
-                .buttonStyle(.compound(.primary))
+                .modifier(ConfirmStyle(deletes: !deletesNothing))
                 .disabled(model.phase == .checking || model.isForgetting)
                 .accessibilityIdentifier(identifier("confirm"))
             }
             Button(dismissTitle) { dismiss() }
-                .buttonStyle(.compound(.tertiary))
+                .modifier(DismissStyle())
                 .disabled(model.isForgetting)
                 .accessibilityIdentifier(identifier("keep"))
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
-        .background(Color.compound.bgCanvasDefault)
+        .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
+    }
+    
+    @ViewBuilder
+    private var tryAgainButton: some View {
+        let tryAgain: () -> Void = { Task { await model.tryAgain() } }
+        if look.isNew {
+            WitlyMainButton(title: L10n.actionTryAgain, action: tryAgain)
+        } else {
+            WitlyPrimaryButton(title: L10n.actionTryAgain, action: tryAgain)
+        }
+    }
+    
+    // MARK: - Button styles
+    
+    /// Only how the button looks. What it does stands with the button.
+    private struct ConfirmStyle: ViewModifier {
+        let deletes: Bool
+        
+        @Environment(\.witlyKnowsLook) private var look
+        
+        func body(content: Content) -> some View {
+            if look.isNew {
+                content.buttonStyle(WitlyMainButtonStyle(isDestructive: deletes))
+            } else {
+                content.buttonStyle(.compound(.primary))
+            }
+        }
+    }
+    
+    private struct DismissStyle: ViewModifier {
+        @Environment(\.witlyKnowsLook) private var look
+        
+        func body(content: Content) -> some View {
+            if look.isNew {
+                content.buttonStyle(WordsStyle(color: look.accentText))
+            } else {
+                content.buttonStyle(.compound(.tertiary))
+            }
+        }
+    }
+    
+    private struct WordsStyle: ButtonStyle {
+        let color: Color
+        
+        @Environment(\.isEnabled) private var isEnabled
+        
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(isEnabled ? color : WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(.capsule)
+                .opacity(configuration.isPressed ? 0.68 : 1)
+        }
     }
 }
 
@@ -296,6 +401,19 @@ struct WitlyKnowsForgetScreen_Previews: PreviewProvider, TestablePreview {
         offScreen(service: .init(error: AGChatAPIError(status: 503, detail: ""))).previewDisplayName("Off failed")
         offScreen(service: .init(forgetError: URLError(.networkConnectionLost))) { await $0.forget() }.previewDisplayName("Off unconfirmed")
         offScreen(service: .init(error: URLError(.notConnectedToInternet))).previewDisplayName("Off, offline")
+        
+        Group {
+            screen(line: line).previewDisplayName("New: one thing")
+            screen().previewDisplayName("New: whole chat")
+            screen(line: line, service: .init(error: AGChatAPIError(status: 503, detail: ""))).previewDisplayName("New: check failed")
+            screen().dynamicTypeSize(.accessibility3).previewDisplayName("New: whole chat, large text")
+            screen(line: line, service: .init(forgetError: URLError(.networkConnectionLost))) { await $0.forget() }
+                .previewDisplayName("New: forgetting unconfirmed")
+            screen(line: line, service: .init(error: URLError(.notConnectedToInternet))).previewDisplayName("New: offline")
+            offScreen().previewDisplayName("New: off")
+            offScreen(service: .init(offCheckResult: .init(code: "1"))).previewDisplayName("New: off, nothing to delete")
+        }
+        .environment(\.witlyShowsNewKnows, true)
     }
     
     static func offScreen(service: WitlyPreviewContextService = .samples,

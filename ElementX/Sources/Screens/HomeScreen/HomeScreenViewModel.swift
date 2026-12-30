@@ -36,7 +36,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
          analyticsService: AnalyticsServiceProtocol,
          bugReportService: BugReportServiceProtocol,
          notificationManager: NotificationManagerProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil) { // WITLY SEAM (first-device)
         self.userSession = userSession
         self.analyticsService = analyticsService
         self.bugReportService = bugReportService
@@ -61,14 +62,23 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .weakAssign(to: \.state.userProfile, on: self)
             .store(in: &cancellables)
         
+        let witlyRecoverySaveCheck = witlyRecoverySaveCheck ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (first-device)
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] securityState in
                 guard let self else { return }
                 
-                let client = userSession.clientProxy
-                if let deviceID = client.deviceID,
-                   WitlyRecoveryStoragePendingIndicatorStore().isStoragePending(for: client.userID, deviceID: deviceID) {
+                // WITLY SEAM (first-device)
+                switch witlyRecoverySaveCheck.state {
+                case .settled:
+                    break
+                case .settingUp:
+                    // Witly is doing it by itself, and another key would compete with it.
+                    if !state.securityBannerMode.isDismissed {
+                        state.securityBannerMode = .none
+                    }
+                    return
+                case .notConfirmed:
                     // An interrupted Witly attempt must not offer paths that could reset or
                     // rotate the remote key, regardless of the SDK's current snapshot.
                     state.securityBannerMode = .show(.witlyStoragePending)

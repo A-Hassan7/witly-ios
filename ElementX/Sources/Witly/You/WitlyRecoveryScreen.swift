@@ -6,7 +6,8 @@
 import Compound
 import SwiftUI
 
-/// What the page of the recovery code says about it, and what its button does. Nil while Matrix doesn't know how recovery is.
+/// What the page of the recovery code says about it, and what its button does. Nil while Matrix doesn't know how recovery is, and
+/// while Witly tries for the first time to set it up: there is nothing to say yet, and a key that the user makes would compete with it.
 struct WitlyRecoverySummary: Equatable {
     /// Nil while nobody can tell whether the code on this phone works.
     let title: String?
@@ -19,9 +20,11 @@ struct WitlyRecoverySummary: Equatable {
     var canShowCode = false
     
     /// - Parameters:
-    ///   - isNotConfirmed: Witly made a code, but could not make sure that it is saved on this phone. Then nothing here says that it is.
+    ///   - saveState: whether the code that Witly made is certainly saved. If not, nothing here says that it is.
     ///   - savedCopy: Matrix also calls recovery set up where this phone has no code that works.
-    init?(state: SecureBackupRecoveryState, isNotConfirmed: Bool, savedCopy: WitlySavedRecoveryCode.Copy) {
+    init?(state: SecureBackupRecoveryState, saveState: WitlyRecoverySaveCheck.State, savedCopy: WitlySavedRecoveryCode.Copy) {
+        guard saveState != .settingUp else { return nil }
+        let isNotConfirmed = saveState == .notConfirmed
         // The text under "Code not confirmed" names only what the button of the same state can do.
         switch state {
         case .enabled:
@@ -60,9 +63,10 @@ struct WitlyRecoveryScreen: View {
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
     var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode(clientProxy: $0)?.copy() ?? .unknown }
     
-    @State private var isNotConfirmed = false
+    @State private var saveState = WitlyRecoverySaveCheck.State.settled
     @State private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
-    /// How often Matrix has said how recovery is. Each time the code may be another one.
+    /// How often `SecureBackupController` has said how recovery is, which it also does once a new code is saved. Each time the
+    /// code may be another one.
     @State private var recoveryNews = 0
     
     private var state: SecureBackupRecoveryState {
@@ -79,26 +83,19 @@ struct WitlyRecoveryScreen: View {
                 backup
             }
         }
-        .onAppear { checkStorage() }
+        .onAppear { checkSaveState() }
         .task {
-            for await state in clientProxy.secureBackupController.recoveryState.values where state != .settingUp {
-                checkStorage()
-                recoveryNews += 1
+            for await state in clientProxy.secureBackupController.recoveryState.values {
+                checkSaveState()
+                if state != .settingUp {
+                    recoveryNews += 1
+                }
             }
         }
         .task(id: recoveryNews) {
-            await refreshSavedCopy()
-            // A new code is saved only a moment after Matrix has it, and until then the one on this phone is the old one.
-            if savedCopy != .works, await (try? Task.sleep(for: .seconds(2))) != nil {
-                await refreshSavedCopy()
-            }
-        }
-        .task(id: isNotConfirmed) {
-            // A new or entered code is saved while its sheet is still open, and nothing tells this page.
-            while isNotConfirmed, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                checkStorage()
-            }
+            let copy = await checkSavedCopy(clientProxy)
+            guard !Task.isCancelled else { return }
+            savedCopy = copy
         }
         .alert(item: $context.alertInfo)
     }
@@ -107,7 +104,7 @@ struct WitlyRecoveryScreen: View {
     
     @ViewBuilder
     private var recovery: some View {
-        if let summary = WitlyRecoverySummary(state: state, isNotConfirmed: isNotConfirmed, savedCopy: savedCopy) {
+        if let summary = WitlyRecoverySummary(state: state, saveState: saveState, savedCopy: savedCopy) {
             hero(summary)
             if summary.hasCode {
                 WitlyBoardGroup(foot: UntranslatedL10n.screenWitlySecurityNewCodeFoot) {
@@ -138,14 +135,8 @@ struct WitlyRecoveryScreen: View {
         }
     }
     
-    private func checkStorage() {
-        isNotConfirmed = clientProxy.deviceID.map { recoveryStorage.isStoragePending(for: clientProxy.userID, deviceID: $0) } ?? false
-    }
-    
-    private func refreshSavedCopy() async {
-        let copy = await checkSavedCopy(clientProxy)
-        guard !Task.isCancelled else { return }
-        savedCopy = copy
+    private func checkSaveState() {
+        saveState = WitlyRecoverySaveCheck(clientProxy: clientProxy, storage: recoveryStorage).state
     }
     
     // MARK: - The backup
