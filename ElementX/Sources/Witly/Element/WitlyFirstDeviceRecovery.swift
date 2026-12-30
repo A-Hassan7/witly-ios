@@ -57,6 +57,7 @@ struct WitlyFirstDeviceRecovery {
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
+        await deleteLockedEmptyBackup()
         await makeMissingBackup()
         
         let coordinator = WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
@@ -98,6 +99,22 @@ struct WitlyFirstDeviceRecovery {
             }
         }
         return isSettled
+    }
+    
+    /// The app was closed before the SDK had stored the key of the backup it made. `enableRecovery` would refuse forever.
+    private func deleteLockedEmptyBackup() async {
+        guard isUnfinished else { return }
+        let (encryption, session, probe) = (encryption, session, stores.probe)
+        let deletion = await stores.ownKeys.deleteLockedEmptyBackup(for: session, masterKey: Self.masterKey(encryption, session), isBackupMissing: {
+            encryption.verificationState() == .verified && encryption.backupState() == .unknown
+        }, hasNoDefaultKey: {
+            await probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken) == .absent
+        })
+        switch deletion {
+        case .notTried: break
+        case .deleted: WitlyLog.info("Deleted the empty message backup that \(deviceID) made and has no key for")
+        case .unconfirmed: WitlyLog.warning("Asked to delete the empty message backup that \(deviceID) made and has no key for, but the homeserver didn't confirm it")
+        }
     }
     
     /// The SDK tries it only once per start, so a lost connection leaves the account without one.

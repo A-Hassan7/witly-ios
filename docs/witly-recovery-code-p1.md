@@ -10,9 +10,28 @@ Once the device is verified, the SDK makes a message backup by itself. Until it 
 
 Three cases stay unfinished:
 
-- The app is closed while the server makes that backup, before the SDK has stored its key. `enableRecovery` then refuses every time. Witly never deletes a backup by itself.
 - Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
 - A reset was begun on this phone and not finished. "Yes, reset now" deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity.
+- A second phone that signed in meanwhile and was never confirmed made the message backup. It lacks the signatures of the first phone and of the identity, so it stays, and nothing is set up.
+
+### An empty backup that nobody can open
+
+If the app is closed after the homeserver has made that backup and before the SDK has stored its key, nobody has the key, and `enableRecovery` refuses every time. Witly then deletes the backup and lets the SDK make a new one. The owner decided on 29 December 2026 that it may do so, only for an empty backup and only if all of this holds at that moment (`WitlyOwnKeys.deleteLockedEmptyBackup`):
+
+| Condition | Asked from |
+|---|---|
+| This is the account's first device, and its own set-up is unfinished | The phone |
+| The device is verified, and the SDK has no backup and isn't making or opening one | The phone |
+| The account still uses this phone's identity | The homeserver |
+| There is no default key (a live `M_NOT_FOUND`) | The homeserver |
+| The backup is signed by this device and by that identity, so no other device made it, and no reset was begun here before it | The homeserver |
+| It holds 0 keys | The homeserver |
+
+All but the first are asked twice, the second time together right before the deletion. Offline, after an error or an unexpected answer, nothing is deleted. The log says when a backup was deleted, and when the homeserver didn't confirm a deletion. **A backup that another device uses is never deleted.** To open one, a device has to have made it or to get its key: from the recovery, which doesn't exist without a default key, or from the device that made it, which is this phone, and it doesn't have the key itself. The deletion names the version that was checked, so a backup that another phone made in the meantime isn't touched.
+
+The same gap after a reset that was finished on this phone is covered by the same conditions. After one that wasn't finished, the backup lacks the identity's signature and stays.
+
+### The steps
 
 1. First persist the Matrix session and confirm it can be read back for the same device. Confirm the SDK reports disabled recovery and Matrix returns a live, authenticated `M_NOT_FOUND` for the secret-storage default key. Every other response starts nothing. What a default key means after a cut-off attempt is in step 4. Then check the identity and backup, as described after step 5.
 2. Stage a random passphrase in device-only Keychain, claim a durable one-attempt marker, then set a durable storage-pending warning before calling the SDK's initial setup. Keep the marker even after success.
@@ -76,6 +95,7 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Reset the identity on a second phone while the first one's set-up is unfinished and its app is closed. Open the first one again: it sets nothing up, and the server still has no default key.
 - Interrupt after the remote setup but before the Keychain save. Relaunch the app with the original signed-in session and verify the existing key is reused. A launch may set recovery up only on the first device, and only while the homeserver has no default key and still uses this phone's identity and backup: with a new recovery credential if the set-up never started, with the staged one if it was cut off.
 - Sign up with the homeserver's answers delayed, so that verification takes longer than 3 seconds: the recovery code exists afterwards, without a restart and after a force-quit in between. Repeat it several times: the set-up and the SDK's own backup start at the same moment.
+- Close the app after the homeserver made the message backup and before the SDK stored its key. The next start replaces the backup and finishes the set-up. With a key in the backup, or after a reset that was begun and not finished, nothing is deleted.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
