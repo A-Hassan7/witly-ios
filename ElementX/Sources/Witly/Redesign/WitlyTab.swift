@@ -20,6 +20,8 @@ struct WitlyTab {
     var icon = Icon.compound
     /// From iOS 26 the bar shrinks while the user scrolls down. Not where something stands right above it.
     var shrinksBar = true
+    /// Whether the page needs a gap below the bar of an upright iPad, which its own buttons would touch.
+    var hasGapBelowBar = false
     /// Whether the tab shows more than its first page. The bar is only there on that one.
     var hasPushedPages: () -> Bool = { false }
 }
@@ -36,7 +38,7 @@ extension NavigationTabCoordinator.TabDetails {
 }
 
 extension View {
-    /// Colours the selected tab as the user chose under Look.
+    /// Colours the selected tab like the rest of the app. The system hands this colour on to plain links on the pages.
     func witlyBarTint(isOn: Bool) -> some View {
         modifier(WitlyBarTint(isOn: isOn))
     }
@@ -55,11 +57,33 @@ extension View {
 }
 
 private struct WitlyBarTint: ViewModifier {
-    @Environment(\.witlyAccent) private var accent
     let isOn: Bool
     
     func body(content: Content) -> some View {
-        content.tint(isOn ? accent.text : nil)
+        content.tint(isOn ? WitlyBrand.colorScheme.accentText : nil)
+    }
+}
+
+extension View {
+    /// Moves the page down a little on an upright iPad, where Apple's bar reaches over the list of chats.
+    @ViewBuilder
+    func witlyGapBelowBar(isOn: Bool) -> some View {
+        if isOn {
+            modifier(WitlyGapBelowBar())
+        } else {
+            self
+        }
+    }
+}
+
+private struct WitlyGapBelowBar: ViewModifier {
+    @Environment(\.tabViewHorizontalSizeClass) private var horizontalSizeClass
+    @State private var isUpright = false
+    
+    func body(content: Content) -> some View {
+        content
+            .safeAreaPadding(.top, horizontalSizeClass == .regular && isUpright ? 8 : 0)
+            .onGeometryChange(for: Bool.self) { $0.size.width < $0.size.height } action: { isUpright = $0 }
     }
 }
 

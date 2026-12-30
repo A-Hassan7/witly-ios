@@ -140,7 +140,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                               assistant: flowParameters.witlyAssistant,
                                               navigationTabCoordinator: navigationTabCoordinator) : nil
         
-        let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
+        let chatsSplitCoordinator = NavigationSplitCoordinator(placeholderCoordinator: witlyShowsBar
+            ? WitlyEmptyChatCoordinator() // WITLY SEAM (tabs)
+            : PlaceholderScreenCoordinator(hideBrandChrome: flowParameters.userSession.userSettings.app.hideBrandChrome))
         chatsTabFlowCoordinator = ChatsTabFlowCoordinator(navigationSplitCoordinator: chatsSplitCoordinator,
                                                           flowParameters: flowParameters)
         chatsTabDetails = .init(tag: HomeTab.chats,
@@ -242,6 +244,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
              .roomDetails, .roomMemberDetails, .userProfile,
              .event, .eventOnRoomAlias, .childEvent, .childEventOnRoomAlias,
              .share, .transferOwnership, .thread:
+            if navigationTabCoordinator.selectedTab == .search, // WITLY SEAM (tabs)
+               witlyTabs?.foundChat?.handleLink(appRoute, animated: animated) == true {
+                return
+            }
             clearPresentedSheets(animated: animated) // Make sure the presented route is visible.
             chatsTabFlowCoordinator.handleAppRoute(appRoute, animated: animated)
             if navigationTabCoordinator.selectedTab != .chats {
@@ -285,6 +291,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     func isDisplayingRoomScreen(withRoomID roomID: String) -> Bool {
+        if navigationTabCoordinator.selectedTab == .search { // WITLY SEAM (tabs)
+            return witlyTabs?.foundChat?.isShowing(roomID: roomID) == true
+        }
         guard navigationTabCoordinator.selectedTab == .chats else { return false }
         return chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID)
     }
@@ -527,8 +536,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         witlyTabs.isPageCovered = { [weak self] in
             self?.flowParameters.windowManager.mainWindow?.rootViewController?.presentedViewController != nil
         }
-        witlyTabs.openChat = { [weak self] roomID in
-            self?.handleAppRoute(.room(roomID: roomID, via: []), animated: true)
+        witlyTabs.startSearch(flowParameters: flowParameters) { [weak self] userID in
+            self?.actionsSubject.send(.verifyUser(userID: userID))
+        } openInChats: { [weak self] route in
+            self?.handleAppRoute(route, animated: true)
         }
     }
     

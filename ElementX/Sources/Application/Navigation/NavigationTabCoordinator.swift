@@ -331,6 +331,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
                         .id(module.id)
                         .toolbar(module.details.barVisibility(in: horizontalSizeClass), for: .tabBar)
                         .tint(nil) // WITLY SEAM (bar): only the bar has our tint.
+                        .witlyGapBelowBar(isOn: module.details.witly?.hasGapBelowBar == true) // WITLY SEAM (bar)
                 } label: {
                     Label {
                         Text(module.details.title)

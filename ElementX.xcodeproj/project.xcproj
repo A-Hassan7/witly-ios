@@ -3730,8 +3730,10 @@
                   "path": "Inbox",
                   "children": [
                     { "path": "WitlyChatSearch.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyEmptyChatCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEmptyInbox.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEmptyInboxView.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyFoundChatFlowCoordinator.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxFilterBar.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxModels.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInboxRow.swift", "target-membership": [ "ElementX/compile-sources" ] },

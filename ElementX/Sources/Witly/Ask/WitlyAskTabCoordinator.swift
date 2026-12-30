@@ -48,7 +48,16 @@ private struct WitlyAskTabView: View {
     let mediaProvider: MediaProviderProtocol?
     
     var body: some View {
-        WitlyAskScreen(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider)
-            .id(visit.id)
+        // Not a group: a navigation stack with an `id` of its own can crash on iOS 26, see `ElementNavigationStack`.
+        VStack(spacing: 0) {
+            if WitlyRedesign.showsAskPage {
+                ElementNavigationStack {
+                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider)
+                }
+            } else {
+                WitlyAskScreen(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider)
+            }
+        }
+        .id(visit.id)
     }
 }
