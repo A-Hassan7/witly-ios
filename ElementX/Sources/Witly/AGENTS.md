@@ -567,6 +567,12 @@ when it opens and with every "Try again", and the first device's recovery set-up
 would go that this phone can't open, the page offers "Can't confirm?" after all. The homeserver is asked again when that
 is tapped, and once more right before the reset. With recovery set up the page offers the recovery key instead and doesn't look.
 
+**If the account has this phone's identity and only the signature of the device is missing**, the page finishes the sign-up
+when it opens and with every "Try again" (`WitlyFirstDeviceRecovery.finishSignUp()`). The first device's own set-up doesn't: it still
+waits for a confirmed device. The page sets recovery up and opens it once with the same code,
+which signs the device. Nothing is reset or deleted. A phone that was already signed out has lost the keys for that and still needs the
+real reset with the one-time pass.
+
 Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
 between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as
 long as a session lives: verified, but recovery incomplete.
@@ -630,7 +636,7 @@ These tests run in Debug, but TestFlight and App Store builds are Release, where
 Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profile · Connected apps ("1 needs you" for disconnected or unfinished ones) and Account · **App**: Appearance, Notifications, Privacy and security (with Ask Witly's "Use my general area", §7.6), Your devices (`Settings/WitlyDevices*`: `GET /devices`, sign out one or all others after one confirmation page, no password step; `device_name` is the iPhone model, sent with the installation session) · **Help**: Report a problem, About Witly, Developer options (the seven-tap gesture on the version text unlocks it). Appearance opens directly (System/Light/Dark and Violet/Midnight). Account (`Settings/WitlyAccountManagementScreen*`) shows the AI credit balance (`GET /ai/credits`; exhausted, with the day there are more, no allocation and unavailable are distinct states), Log out and Delete account. The verified sign-in method and email/phone are shown read-only on the Profile screen (`WitlyProfileIdentitySection`), not here. With the redesign's Board switched on, some of these pages have a new look over the same view models (§13, "The pages behind the Board").
 
 - **Log out.** Reuses Element's confirmation and recovery/backup safeguards (`UserSessionFlowCoordinator.runLogoutFlow`, wording "Log out of Witly?", `PATCHES.md` #44; without finished recovery and backup it warns about the messages, however many devices there are, also if the SDK may be wrong about the backup (`WitlyBackupLetGo`, `docs/witly-recovery-code-p1.md`); with both, it asks for the recovery key only on the last device, where "Witly AI" doesn't count and without an answer from the homeserver this one counts as the only one, `Element/WitlyOwnDevices.swift`, #64), then Matrix logout and local teardown, then `WitlyExplicitLogoutHandler` revokes **only this device's** Supabase session (`scope=local`). Only an explicit customer logout does this; token invalidation, app-lock force logout and account deletion never contact Supabase for a revoke (details: `PATCHES.md` LOG-01). A sign-out from another device counts as the user's own request, see below. Every way of signing out also empties the cache of `URLSession.shared` (`WitlySharedCache`, seam #61), and so does the first start of an installation that hasn't done it yet.
-- **Which sign-outs warn about messages.** The three Log out buttons (inbox, Settings, Account) go through `runLogoutFlow`. "Forgot PIN?" can't, as the app is locked: after its own question, `WitlyLogoutCheck` (`Element/`, seam #64) makes the same check and shows the same warning with Log out / Cancel, but only if the messages would be lost. With recovery set up it waits up to 10 seconds until the keys of the newest messages are backed up, warns if that fails, and logs out without the page about the recovery key. Before the session is there, it warns. Two sign-outs don't check, on purpose: too many wrong PINs, which protects the account and leaves nothing to choose, and "Sign out" on "Confirm your digital identity" and on the page of the reset, where the device isn't confirmed. Those only ask "Log out of Witly?" (seam #76). Usually the device can't read older messages, but what arrived on it since the sign-in may exist only there. After a repair of the identity that was cut off it can read them all and may hold the only copy (`docs/witly-recovery-code-p1.md`). Nothing warns about either.
+- **Which sign-outs warn about messages.** The three Log out buttons (inbox, Settings, Account) go through `runLogoutFlow`. "Forgot PIN?" can't, as the app is locked: after its own question, `WitlyLogoutCheck` (`Element/`, seam #64) makes the same check and shows the same warning with Log out / Cancel, but only if the messages would be lost. With recovery set up it waits up to 10 seconds until the keys of the newest messages are backed up, warns if that fails, and logs out without the page about the recovery key. Before the session is there, it warns. **"Sign out" on "Confirm your digital identity"** makes the same check (seam #76), without a question before it: the warning with Log out / Cancel if messages would be lost, else "Log out of Witly?". The device isn't confirmed there, so it nearly always warns, also right after a new sign-in: what arrived since then may exist only on this device. After a sign-up that was cut off the phone has the only keys of the identity, and after a repair that was cut off it may hold the only copy of all messages (`docs/witly-recovery-code-p1.md`). Two sign-outs don't check: too many wrong PINs, which protects the account and leaves nothing to choose, and "Sign out" on the page of the reset, which only asks "Log out of Witly?".
 - **Signed out from another device.** The homeserver ends the session. `WitlySignOutCleanup` then asks AGChat with the Witly sign-in, and only `403 device_signed_out` means that the user did it: the sign-in is ended as at a logout, and the start page says "You were signed out from another device." Any other answer, or none within 5 seconds, counts as a passing failure and keeps the sign-in.
 - **What stays on the phone.** `WitlySignOutCleanup` (`Services/`, seam #62) is the one place that removes things, after every way of signing out, and only for the account that leaves. A new thing the app keeps for an account belongs there.
 
@@ -643,6 +649,7 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
   | That a deletion was accepted (`WitlyAcceptedDeletion`) | Goes | Goes |
   | Up to which message each chat had suggested replies (`WitlyAnsweredMessages`, §7) | Goes | Goes |
   | That the repair of a missing identity deleted this device's backup and has to finish (`WitlyBackupLetGo`, `docs/witly-recovery-code-p1.md`) | Goes, for the device that leaves | Goes, for the device that leaves |
+  | Which Witly AI device was accepted (`WitlyAIDeviceStore`, §14) | Goes | Goes |
   | Which creations still show in their chat, and Good or Not funny (`WitlyCreationMemory`, §13) | Goes | Goes |
   | Recovery code (`…witly.recoveryCode`, syncs with iCloud Keychain) | **Stays**: the next sign-in confirms its new device with it, which opens the older messages (§10). A recovery key that the user changed or typed replaces it once it has worked (`WitlyRecoveryCodeKeeper`), and Settings shows it on any confirmed device unless it is outdated (`WitlyRecoveryCodeReveal`) | Goes, on all the user's devices |
 
@@ -845,3 +852,42 @@ One page per chat, which replaces the Settings tab of the panel, and "Flirting",
 - **Flirting without chats** (`WitlyFlirtingModel`) says whether an app has to be connected first, from `GET /bridges` as the inbox without chats does (§8.2). An app that stopped comes first and is named, with "Reconnect"; several share one page. The words are those of Chats (`WitlyStoppedApps`), and so is the page (`WitlyInboxMessage`). While an app's state isn't known it asks again every 10 seconds. "They’ll appear here as they arrive" shows only when an app is connected, not when that isn't known or its setup didn't finish. Both buttons open Connected apps through `onConnectApp`, and "Reconnect" for one app opens that app's sign-in on top of it, as on Chats (`WitlyFlirtingModel.Empty.step`). Without `onConnectApp` they use `WitlyAssistant.actions`, which does nothing over another sheet.
 - **"Show reply ideas"** goes back to the chat and only asks for replies if there are none, as they cost credits.
 - **Pictures:** `in-chat`, `in-chat-flirting`, `in-chat-off`, `in-chat-no-switches`, `in-chat-turn-off` (with the check), `flirting`, `flirting-no-app`, `flirting-no-chats`, `flirting-stopped`, `flirting-stopped-several`, `flirting-unknown`, `chat-menu`, and `chat` with `SIMCTL_CHILD_WITLY_IN_CHAT=1` for ⋯. `SIMCTL_CHILD_WITLY_END=1` scrolls them to their end and `SIMCTL_CHILD_WITLY_MIDDLE=1` to the middle, for the largest text.
+
+## 14. The user's own unconfirmed devices (`Element/WitlyAIDevice.swift`)
+
+A device of the user that isn't confirmed, such as a second phone that stopped at "Confirm your digital identity", is left out of new
+messages, and sending goes on. Once it is confirmed it gets the keys of new messages, and older ones from the message backup. Devices of other people are treated as in
+Element. The SDK does this (`ClientFactory`, seam #98). It needs our build of it (`PATCHES.md`, "The Matrix Rust SDK").
+
+**Only a confirmed phone leaves devices out.** A phone that isn't confirmed itself can't tell which devices are, so it sends the keys to all of
+the user's devices, as in Element.
+
+**The Witly AI device is the exception.** Nobody confirms it, and without the keys Witly can't read what the phone sends. So
+`WitlyAIDeviceKeeper` keeps it accepted for as long as a session lives:
+
+- **Which one it is** comes from our server, as ID and key (`GET /devices/witly-ai`, "Which device is Witly's own" in AGChat's
+  `docs/mobile-integration.md`). Always pass both on to the SDK. `isWitlyAIDevice` only decides what is worth asking about, and what a
+  logout counts.
+- **It asks** at the start of a session, and whenever the user's list of devices has one that looks like Witly's and isn't exactly the saved one.
+  It looks at the homeserver's list when the SDK has read the user's devices again, when the app becomes active, and when the homeserver is reachable
+  again. The SDK reads them again whenever they change, and then sends its verification state once more, also an unchanged one. So never put
+  `removeDuplicates` on that.
+- **No answer keeps the one there is.** `null` means none, and the accepted one is taken back. When something is missing (no answer, a device
+  in the list that the server doesn't name yet, one that it names and the homeserver doesn't have, or one whose key doesn't fit) it asks again after
+  5 seconds, 30 seconds and 2 minutes, and then only after a new start or once the list is another one. Never ask again right away: accepting
+  a device can make the SDK read the user's devices again, which leads to the next look.
+- **Only an ID of the form `WITLYAI` plus 10 characters is accepted,** whatever our server names.
+- **The first start after the update** takes every earlier acceptance back before anything else, also without a network (nothing is saved yet,
+  `WitlyAIDeviceStore.record`). Until our server has answered, no unconfirmed device is accepted.
+- **Another device than the saved one:** first every earlier acceptance is taken back, then this one is accepted. A key that stops fitting is taken
+  back too.
+- **Waiting messages:** after each look, messages that waited only because of the user's own devices are sent again, in all chats, if they are at
+  most 1 hour old (`maxAgeToSendAgain`). An older one stays "not sent" with Retry, as the user may have written it in WhatsApp meanwhile. The SDK
+  sends a chat's messages in their order, so what was written after it waits until the user sends it again or deletes it. The device comes first,
+  so that it can read what goes out.
+- **What waits behind an old message has no limit of its own.** Once the user sends the old one again or removes it, everything behind it in that
+  chat goes out at once, however old it is, and with the time of sending. "Remove message" doesn't ask first, as in Element for any message that
+  isn't sent yet.
+
+"Send message anyway" (`ResolveVerifiedUserSendFailureScreen`) is only offered because of other people: never for a device of the user, and
+never when the user's own identity changed. Then the sheet has only its title and Retry, as Element's text under the title offers to send anyway.

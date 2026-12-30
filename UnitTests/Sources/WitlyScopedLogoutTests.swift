@@ -655,6 +655,7 @@ final class WitlySignOutCleanupTests {
                                           pendingIndicator: pending, recoveryCodes: codes, defaults: defaults)
         WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
         for userID in [account.userID, otherAccount.userID] {
+            WitlyAIDeviceStore(userID: userID, defaults: defaults).save(nil)
             WitlyAnsweredMessages(userID: userID, defaults: defaults).answered(.distantFuture, in: "!a:b")
         }
         WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
@@ -671,6 +672,7 @@ final class WitlySignOutCleanupTests {
         #expect(!hasFiles, sourceLocation: sourceLocation)
         #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: account.userID, defaults: defaults).date(for: "!a:b") != .distantFuture, sourceLocation: sourceLocation)
+        #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
         #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
         #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
@@ -685,6 +687,7 @@ final class WitlySignOutCleanupTests {
         #expect(try secrets.secret(forSupabaseUserID: otherUserID) == otherSecret, sourceLocation: sourceLocation)
         #expect(identities.hasLostIdentity(deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: otherAccount.userID, defaults: defaults).date(for: "!a:b") == .distantFuture, sourceLocation: sourceLocation)
+        #expect(WitlyAIDeviceStore(userID: otherAccount.userID, defaults: defaults).record != nil, sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(defaults.string(forKey: WitlyBackupLetGo.key(otherAccount.userID, otherDeviceID)) == "7", sourceLocation: sourceLocation)

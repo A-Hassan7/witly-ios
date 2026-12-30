@@ -46,6 +46,13 @@ struct WitlyOwnDevicesTests {
     }
     
     @Test
+    func theKeyOfEachDeviceIsRead() async {
+        let body = #"{"device_keys":{"@user:one.example.com":{"instown":{"keys":{"curve25519:instown":"c","ed25519:instown":"own-key"}},"WITLYAIAB12CD34EF":{"keys":{"ed25519:OTHER":"x"}},"instother":{}}}}"#
+        let devices = WitlyOwnDevices { try (Data(body.utf8), Self.response(to: $0)) }
+        #expect(await devices.keys(of: Self.session) == [Self.ownDevice: "own-key", Self.aiDevice: "", "instother": ""])
+    }
+    
+    @Test
     func theTokenOnlyGoesToTheHomeserverOverHTTPS() async throws {
         let requests = OSAllocatedUnfairLock(initialState: [URLRequest]())
         let devices = WitlyOwnDevices { request in

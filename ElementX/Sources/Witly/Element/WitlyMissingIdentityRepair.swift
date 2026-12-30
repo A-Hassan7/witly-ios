@@ -12,7 +12,8 @@ import MatrixRustSDK
 /// that nobody else knows. The device may count as confirmed or not, and recovery can't be set up. While the homeserver has
 /// no identity it takes a new one without a password. The SDK's reset is the only call that uploads one.
 ///
-/// The reset also empties the default key and deletes every version of the message backup. So it only runs without a default
+/// Once the homeserver has the new identity, the reset also empties the default key and deletes every version of the message
+/// backup. So it only runs without a default
 /// key, and when no backup is left: this phone's own ones go first. The homeserver only shows the newest version, so only
 /// then one shows that another phone made. An unclear answer ends the repair.
 ///
