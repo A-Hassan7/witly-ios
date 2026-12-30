@@ -49,6 +49,8 @@ private struct WitlyMadeUpColoursView: View {
                         Button("Outlined") { }.buttonStyle(.compound(.secondary))
                         Button("Only text") { }.buttonStyle(.compound(.tertiary))
                     }
+                    WitlyTextButton(title: "Only text, of the redesign") { }
+                    WitlyTextButton(title: "Only text, inactive") { }.disabled(true)
                     WitlyQuietButton(title: "Quiet button") { }
                     WitlyQuietButton(title: "Quiet button, inactive") { }.disabled(true)
                     WitlyQuietButton(title: "Quiet button on a group", isOnSoft: true) { }

@@ -162,7 +162,7 @@ struct WitlyKnowsSetPINScreen: View {
                 VStack(spacing: 16) {
                     if look.isNew {
                         WitlyMainButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
-                        WitlyKnowsTextButton(title: L10n.actionNotNow, action: onCancel)
+                        WitlyTextButton(title: L10n.actionNotNow, action: onCancel)
                     } else {
                         WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
                         Button(L10n.actionNotNow, action: onCancel)
