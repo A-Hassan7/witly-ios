@@ -32,7 +32,7 @@ final class WitlyRoomTimelineWatcher {
     private let timelineController: TimelineControllerProtocol
     
     private var cancellable: AnyCancellable?
-    private var loadedCancellable: AnyCancellable?
+    private var onLoaded: (() -> Void)?
     private var debounceTask: Task<Void, Never>?
     private var lastFireDate: Date?
     private var seenItemIDs: Set<TimelineItemIdentifier>
@@ -59,28 +59,24 @@ final class WitlyRoomTimelineWatcher {
                 ?? .distantPast
         
         cancellable = timelineController.callbacks.sink { [weak self] callback in
-            guard case .updatedTimelineItems(let items, let isSwitchingTimelines) = callback else {
+            guard let self, case .updatedTimelineItems(let items, let isSwitchingTimelines) = callback else {
                 return
             }
-            self?.processUpdate(items: items, isSwitchingTimelines: isSwitchingTimelines)
+            processUpdate(items: items, isSwitchingTimelines: isSwitchingTimelines)
+            // Not in a sink of its own, which would run first: these messages can look new, and then they end a round.
+            finishLoading()
         }
     }
     
     /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet.
     func whenLoaded(_ action: @escaping () -> Void) {
         guard recentContext(limit: 1).isEmpty else { return action() }
-        loadedCancellable = timelineController.callbacks.sink { [weak self] callback in
-            guard let self, case .updatedTimelineItems = callback, !recentContext(limit: 1).isEmpty else { return }
-            loadedCancellable = nil
-            // These messages can look new, and one round is enough.
-            cancelPendingGeneration()
-            action()
-        }
+        onLoaded = action
     }
     
     func stop() {
         cancellable?.cancel()
-        loadedCancellable?.cancel()
+        onLoaded = nil
         debounceTask?.cancel()
     }
     
@@ -158,6 +154,14 @@ final class WitlyRoomTimelineWatcher {
             WitlyLog.info("suggestions: own message sent — cancelling any pending generation")
             cancelPendingGeneration()
         }
+    }
+    
+    private func finishLoading() {
+        guard let onLoaded, !recentContext(limit: 1).isEmpty else { return }
+        self.onLoaded = nil
+        // One round is enough.
+        cancelPendingGeneration()
+        onLoaded()
     }
     
     private func scheduleGeneration() {

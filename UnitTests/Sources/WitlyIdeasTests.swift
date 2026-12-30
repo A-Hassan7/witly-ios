@@ -101,6 +101,7 @@ struct WitlyIdeasTests {
         let viewModel = makeViewModel(assistant: assistant, timelineController: timelineController)
         #expect(viewModel.state.phase == .idle)
         
+        // They look like new messages too, which end a round. That has to come first.
         timelineController.timelineItems = TimelineFixtures.default
         timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
         #expect(viewModel.state.phase == .generating)
