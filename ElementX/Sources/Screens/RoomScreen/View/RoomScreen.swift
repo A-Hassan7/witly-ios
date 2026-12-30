@@ -388,7 +388,7 @@ struct RoomScreen: View {
         }
         
         // WITLY SEAM (in-chat)
-        if WitlyRedesign.showsWitlyInChat {
+        if WitlyRedesign.showsWitlyInChat || witlySuggestionsViewModel.forChatTitle != nil {
             ToolbarItem(placement: .primaryAction) { WitlyChatMenuButton(viewModel: witlySuggestionsViewModel) }
         }
     }

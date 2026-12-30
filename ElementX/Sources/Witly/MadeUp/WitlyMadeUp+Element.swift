@@ -94,6 +94,8 @@ extension WitlyMadeUp {
         clientProxy.alternateRoomSummaryProvider = provider()
         clientProxy.staticRoomSummaryProvider = provider()
         clientProxy.globalSearchSummaryProvider = roomList(chats.map(\.summary))
+        // The mock's own never finishes, as if chats were still coming in.
+        clientProxy.platformIndex = platformIndex(chats.map(\.summary))
         clientProxy.roomForIdentifierClosure = { id in chats.first { $0.id == id }.map { .joined($0.roomProxy) } }
         return clientProxy
     }

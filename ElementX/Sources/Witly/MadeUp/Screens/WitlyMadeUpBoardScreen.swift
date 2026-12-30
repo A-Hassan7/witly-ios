@@ -116,6 +116,17 @@ final class WitlyMadeUpCreditsScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// Flirting, as the search opens it.
+final class WitlyMadeUpBoardFlirtingScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardFlirting"
+    }
+    
+    override var setting: WitlySetting? {
+        .flirting
+    }
+}
+
 /// The Board from its end, for pictures with the largest text.
 final class WitlyMadeUpBoardEndScreen: WitlyMadeUpScreen {
     private let board = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters())
@@ -146,6 +157,16 @@ final class WitlyMadeUpFindResultsScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyFindPreview.view(query: "lock")
+    }
+}
+
+final class WitlyMadeUpFindFlirtingScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "findFlirting"
+    }
+    
+    override var view: AnyView {
+        WitlyFindPreview.view(query: "Flirting")
     }
 }
 

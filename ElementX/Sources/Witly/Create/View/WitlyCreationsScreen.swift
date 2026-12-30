@@ -232,19 +232,36 @@ struct WitlyCreationsScreen: View {
     let assistant: WitlyAssistant
     /// The chat it was opened in.
     let roomID: String?
+    /// The name of that chat, for Send in today's list. The new one looks it up.
+    let recipientName: String?
+    /// Also when that is about a chat, its messages aren't on the screen.
+    let isFromAskWitly: Bool
     let onClose: () -> Void
     
+    private let openedID: WitlyCreation.ID?
     @State private var path: [Page]
     @State private var draft: WitlyCreationDraft?
     
-    init(assistant: WitlyAssistant, roomID: String? = nil, openedID: WitlyCreation.ID? = nil, onClose: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String? = nil, recipientName: String? = nil, isFromAskWitly: Bool = false,
+         openedID: WitlyCreation.ID? = nil, onClose: @escaping () -> Void) {
         self.assistant = assistant
         self.roomID = roomID
+        self.recipientName = recipientName
+        self.isFromAskWitly = isFromAskWitly
         self.onClose = onClose
+        self.openedID = openedID
         _path = State(initialValue: openedID.map { [.creation($0)] } ?? [])
     }
     
     var body: some View {
+        if WitlyRedesign.showsCreations {
+            WitlyYourCreationsScreen(assistant: assistant, roomID: roomID, isFromAskWitly: isFromAskWitly, openedID: openedID, onClose: onClose)
+        } else {
+            today
+        }
+    }
+    
+    private var today: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
             WitlyCreationsGrid(store: assistant.creations, roomID: roomID, onClose: onClose, onOpen: { path.append(.creation($0)) },
@@ -252,7 +269,8 @@ struct WitlyCreationsScreen: View {
                 .navigationDestination(for: Page.self) { page in
                     switch page {
                     case .creation(let id):
-                        WitlyCreationDetailView(id: id, assistant: assistant, roomID: roomID, onClose: { path = [] }, onOpenTool: { draft = $0 })
+                        WitlyCreationDetailView(id: id, assistant: assistant, roomID: roomID, recipientName: recipientName,
+                                                onClose: { path = [] }, onOpenTool: { draft = $0 })
                     }
                 }
         }

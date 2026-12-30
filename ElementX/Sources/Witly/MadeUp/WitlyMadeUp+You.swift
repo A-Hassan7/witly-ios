@@ -66,8 +66,13 @@ extension WitlyMadeUp {
     /// How the backend describes an app, as its health check writes it (`bridge_health.py` in AGChat).
     enum Bridge {
         case connected
+        case bringingIn
+        /// The connection broke, and the bridge is trying again.
+        case reconnecting
         /// The app took the sign-in back.
         case stopped
+        /// It worked before, and fails on the server.
+        case notWorking
         /// It could not be set up.
         case unfinished
         /// Something that only a later version understands.
@@ -79,7 +84,10 @@ extension WitlyMadeUp {
         let rows = bridges.map { platform, bridge in
             let (deploy, registration, login, remote) = switch bridge {
             case .connected: ("READY", "REGISTERED", "CONNECTED", "CONNECTED")
+            case .bringingIn: ("READY", "REGISTERED", "CONNECTED", "BACKFILLING")
+            case .reconnecting: ("READY", "REGISTERED", "CONNECTED", "TRANSIENT_DISCONNECT")
             case .stopped: ("READY", "REGISTERED", "LOGGED_OUT", "BAD_CREDENTIALS")
+            case .notWorking: ("ERROR", "REGISTERED", "CONNECTED", "CONNECTED")
             case .unfinished: ("ERROR", "PENDING", "LOGGED_OUT", "NOT_PROVISIONED")
             case .unheardOf: ("READY", "REGISTERED", "CONNECTED", "SOMETHING_NEW")
             }

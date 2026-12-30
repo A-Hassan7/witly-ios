@@ -232,8 +232,8 @@ struct WitlyBoardTests {
                 #expect(actions.isEmpty, "\(setting)")
                 #expect(pages.count == 1, "\(setting)")
                 #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .credits, "\(setting)")
-            case .rules:
-                // From What Witly knows, so that it is behind the lock.
+            case .rules, .flirting:
+                // Your rules is from What Witly knows, so that it is behind the lock.
                 #expect(actions.isEmpty)
                 #expect(pages.count == 1)
                 #expect(!(pages.first is WitlyBoardPageCoordinator))
@@ -251,12 +251,34 @@ struct WitlyBoardTests {
     }
     
     @Test
+    func askingAboutAChatClosesTheSettingsFirst() async throws {
+        let parameters = WitlyMadeUp.boardParameters()
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        var steps = [String]()
+        let settings = board.actions.sink { steps.append("\($0)") }
+        let assistant = parameters.assistant.actions.sink { action in
+            if case .showConversation(let scope) = action {
+                steps.append(scope == .room(id: "!a:b") ? "ask" : "another chat")
+            }
+        }
+        
+        board.ask(about: "!a:b")
+        #expect(steps == ["dismiss"])
+        try await waitUntil { steps.count > 1 }
+        #expect(steps == ["dismiss", "ask"])
+        settings.cancel()
+        assistant.cancel()
+    }
+    
+    @Test
     func settingsThatTheBuildDoesNotHaveAreHidden() {
         let parameters = WitlyMadeUp.boardParameters()
-        parameters.userSession.userSettings.app.developerOptionsEnabled = false
-        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.developerOptions])
-        parameters.userSession.userSettings.app.developerOptionsEnabled = true
-        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings.isEmpty)
+        let appSettings = parameters.userSession.userSettings.app
+        appSettings.developerOptionsEnabled = false
+        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.developerOptions, .flirting])
+        appSettings.developerOptionsEnabled = true
+        // Until "Witly in this chat" is switched on.
+        #expect(WitlyBoardCoordinator(parameters: parameters).hiddenSettings == [.flirting])
     }
     
     @Test

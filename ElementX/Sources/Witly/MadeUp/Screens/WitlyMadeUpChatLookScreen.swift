@@ -6,7 +6,7 @@
 #if DEBUG
 import SwiftUI
 
-/// The look of a chat, with what rarely happens in one. Start it with `WITLY_LOOK=1`, and `WITLY_IN_CHAT=1` for ⋯.
+/// The look of a chat, with what rarely happens in one. Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`.
 /// `WITLY_CHAT=group` is a group, and `WITLY_CHAT=files` a chat with a file and voice messages.
 final class WitlyMadeUpChatLookScreen: WitlyMadeUpScreen {
     override class var name: String {

@@ -12,13 +12,16 @@ struct WitlyInChatScreen: View {
     @ObservedObject var styleControls: WitlyStyleControlsStore
     /// Nil while an idea has nowhere to go in the chat, such as in one that is only for reading.
     let onShowIdeas: (() -> Void)?
+    let onAsk: () -> Void
     let onOpenKnows: () -> Void
     let onOpenWhy: () -> Void
     
-    init(model: WitlyInChatModel, onShowIdeas: (() -> Void)? = { }, onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
+    init(model: WitlyInChatModel, onShowIdeas: (() -> Void)? = { }, onAsk: @escaping () -> Void = { },
+         onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
         self.model = model
         styleControls = model.styleControls
         self.onShowIdeas = onShowIdeas
+        self.onAsk = onAsk
         self.onOpenKnows = onOpenKnows
         self.onOpenWhy = onOpenWhy
     }
@@ -36,7 +39,7 @@ struct WitlyInChatScreen: View {
                     WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas ?? { })
                         .disabled(onShowIdeas == nil)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
-                    WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: model.ask)
+                    WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: onAsk)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)
                 }
             } else {
@@ -116,7 +119,7 @@ enum WitlyInChatA11yIdentifiers {
     static let why = "witly-in_chat-why"
     static let turnOn = "witly-in_chat-turn_on"
     static let turnOff = "witly-in_chat-turn_off"
-    /// On "Flirting", without an app.
+    /// On "Flirting", without an app or with one that stopped.
     static let connectApp = "witly-flirting-connect_app"
     
     static func control(_ id: String) -> String {

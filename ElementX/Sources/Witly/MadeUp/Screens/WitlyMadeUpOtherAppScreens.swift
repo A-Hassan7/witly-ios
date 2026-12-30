@@ -112,8 +112,8 @@ extension WitlyMadeUp {
 
 // MARK: - A running call
 
-/// A chat in which a call runs, so that its top bar has "Join". `WITLY_CHAT=group` is a group. With `WITLY_LOOK=1` it has the
-/// redesign's top bar, and without it today's.
+/// A chat in which a call runs, so that its top bar has "Join". `WITLY_CHAT=group` is a group. With `WITLY_LOOK=1` and
+/// `WITLY_IDEA_CARD=1` it has the redesign's top bar, and without them today's.
 final class WitlyMadeUpChatCallScreen: WitlyMadeUpScreen {
     override class var name: String {
         "chat-call"
