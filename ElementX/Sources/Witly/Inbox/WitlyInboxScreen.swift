@@ -35,6 +35,8 @@ struct WitlyInboxScreen: View {
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
     /// `witlyListUpdates` of the room list.
     let listUpdates: AnyPublisher<Void, Never>
+    /// `witlyNews(index:)` of all chats.
+    let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     var emptyInbox = WitlyEmptyInbox.inert()
     /// Before iOS 26 the bottom bar has no search, so it is here.
     var hasSearchField = !WitlyRedesign.hasSearchTab
@@ -46,10 +48,12 @@ struct WitlyInboxScreen: View {
     @State private var newestPlatforms: [WitlyPlatformIdentity] = []
     /// What the chats in `rooms` were last filtered by.
     @State private var answeredRequest: WitlyInboxRequest?
+    @State private var news = WitlyInboxNews.unknown
     @State private var isAppsMenuShown = false
     @State private var isAddingApp = false
     @State private var headerHeight: CGFloat = 0
     @State private var scroll = ScrollViewAdapter()
+    @State private var reportAfterScroll: Task<Void, Never>?
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -60,11 +64,12 @@ struct WitlyInboxScreen: View {
     }
     
     private var request: WitlyInboxRequest {
-        .init(selection: context.witlySelection, isSearching: isSearching)
+        .init(selection: context.witlySelection, isSearching: isSearching, index: platformIndex.value)
     }
     
+    /// A search looks through the chats of all apps.
     private var title: String {
-        context.witlySelection.app?.displayName ?? L10n.screenRoomlistMainSpaceTitle
+        (isSearching ? nil : context.witlySelection.app?.displayName) ?? L10n.screenRoomlistMainSpaceTitle
     }
     
     private var apps: [WitlyInboxApp] {
@@ -116,9 +121,11 @@ struct WitlyInboxScreen: View {
             }
         }
         .onReceive(scroll.didScroll) { _ in
-            // Not when the list moves by itself, as its height may still be the old one.
             if isUserScrolling {
                 reportVisibleRows()
+            } else {
+                // VoiceOver or a keyboard moved it, or the list itself, and then its height may still be the old one.
+                reportVisibleRowsAfterScroll()
             }
         }
         .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
@@ -132,6 +139,7 @@ struct WitlyInboxScreen: View {
             }
         }
         .onReceive(platformIndex) { updatePlatforms($0) }
+        .onReceive(newsUpdates) { news = $0 }
     }
     
     // MARK: - Header
@@ -181,7 +189,7 @@ struct WitlyInboxScreen: View {
     /// Says that chats of the chosen app may be missing.
     @ViewBuilder
     private var indexStatus: some View {
-        if context.witlySelection.app != nil, context.viewState.platformIndexStatus != .ready {
+        if !isSearching, context.witlySelection.app != nil, context.viewState.platformIndexStatus != .ready {
             WitlyPlatformIndexStatusView(status: context.viewState.platformIndexStatus)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.bottom, 8)
@@ -205,9 +213,12 @@ struct WitlyInboxScreen: View {
             if !isSearching {
                 if !rooms.isEmpty {
                     footnote
+                } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
+                    placeholders
                 } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
                                                                 isAnswered: answeredRequest == request,
-                                                                indexStatus: context.viewState.platformIndexStatus) {
+                                                                indexStatus: context.viewState.platformIndexStatus,
+                                                                news: news) {
                     WitlyInboxNoMatchView(reason: reason) { context.witlySelection = .init() }
                 }
             }
@@ -277,7 +288,7 @@ struct WitlyInboxScreen: View {
     
     /// Only from all chats: a filter leaves out apps with newer ones.
     private func updateNewestPlatforms() {
-        guard request == .init(selection: .init(), isSearching: false), answeredRequest == request else { return }
+        guard request == .init(), answeredRequest == request else { return }
         let new = WitlyInboxApp.newest(rooms.map(\.platform))
         if new != newestPlatforms {
             newestPlatforms = new
@@ -296,6 +307,17 @@ struct WitlyInboxScreen: View {
     private var isUserScrolling: Bool {
         guard let scrollView = scroll.scrollView else { return false }
         return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+    }
+    
+    /// Once the list stands still.
+    private func reportVisibleRowsAfterScroll() {
+        reportAfterScroll?.cancel()
+        reportAfterScroll = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled, !isUserScrolling {
+                reportVisibleRows()
+            }
+        }
     }
     
     /// Once the list has its new height, which takes a moment, as in Element's inbox.
