@@ -7,6 +7,7 @@ import Compound
 import SwiftUI
 
 enum WitlyRequestsA11yIdentifiers {
+    static let tryAgain = "witly-requests-try_again"
     static let accept = "witly-requests-accept"
     static let decline = "witly-requests-decline"
     static let declineAndBlock = "witly-requests-decline_and_block"
@@ -25,7 +26,6 @@ final class WitlyRequestsCoordinator: CoordinatorProtocol {
     
     func start() {
         requests.isPageOpen = true
-        requests.lookAgain()
     }
     
     func stop() {
@@ -98,6 +98,8 @@ struct WitlyRequestsScreen: View {
             }
         }
         .alert(item: $context.alertInfo)
+        // Also on the way back from a chat.
+        .onAppear { requests.lookAgain() }
     }
     
     private var groups: some View {
@@ -116,6 +118,16 @@ struct WitlyRequestsScreen: View {
                                     button: UntranslatedL10n.screenWitlyRequestsReview, mediaProvider: context.mediaProvider) { question = .join(room) }
                 }
             }
+            if requests.isIncomplete {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(UntranslatedL10n.screenWitlyRequestsIncomplete)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                    WitlyTextButton(title: L10n.actionTryAgain, isSmall: true) { requests.lookAgain() }
+                        .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.tryAgain)
+                }
+                .padding(.horizontal, 12)
+            }
         }
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .padding(.vertical, WitlyTokens.Space.screenEdge)
@@ -126,6 +138,20 @@ struct WitlyRequestsScreen: View {
         if requests.isLooking {
             ProgressView()
                 .accessibilityLabel(L10n.commonLoading)
+        } else if requests.isIncomplete {
+            VStack(spacing: 10) {
+                WitlyMascotView(.off, size: 98, isAnimated: true)
+                Text(UntranslatedL10n.screenWitlyRequestsUnknownTitle)
+                    .font(WitlyTokens.Fonts.message)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .accessibilityAddTraits(.isHeader)
+                WitlyMainButton(title: L10n.actionTryAgain) { requests.lookAgain() }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .padding(.top, 12)
+                    .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.tryAgain)
+            }
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 30)
         } else {
             VStack(spacing: 10) {
                 WitlyMascotView(.read, size: 98, isAnimated: true)
@@ -214,7 +240,7 @@ private struct WitlyRequestsGroup<Row: View>: View {
                             if room.id != rooms.first?.id {
                                 WitlyTokens.edge
                                     .frame(height: 1)
-                                    .padding(.leading, 65)
+                                    .padding(.leading, 50)
                                     .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
                             }
                         }
@@ -247,7 +273,7 @@ private struct WitlyRequestRow: View {
     var body: some View {
         Button(action: action) {
             HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 11) {
-                RoomAvatarImage(avatar: avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
+                RoomAvatarImage(avatar: avatar, avatarSize: .custom(34), mediaProvider: mediaProvider)
                     // The words need the room when they are large.
                     .dynamicTypeSize(.large)
                     .accessibilityHidden(true)
@@ -256,7 +282,7 @@ private struct WitlyRequestRow: View {
                 layout {
                     words
                     Text(button)
-                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .font(WitlyTokens.Fonts.heading)
                         .foregroundStyle(accent.onFill)
                         .padding(.horizontal, 14)
                         .frame(minWidth: 84, minHeight: WitlyTokens.tapSize)

@@ -32,9 +32,11 @@ nonisolated struct WitlyBridgeNotesTests {
     
     @Test
     func aChatWithoutANoteHasAnEmptyOne() async {
+        let bot = #""sender":"\#(Self.bot)""#
         let rooms = #"{"pos":"1","rooms":{"!none:example.com":{},"!empty:example.com":{"required_state":[]},"#
-            + #""!gone:example.com":{"required_state":[{"type":"m.bridge","content":{}}]},"#
-            + #""!other:example.com":{"required_state":[{"type":"m.room.name","content":{"channel":{"com.beeper.message_request":true}}}]}}}"#
+            + #""!gone:example.com":{"required_state":[\#(Self.creation()),{"type":"m.bridge",\#(bot),"content":{}}]},"#
+            + #""!other:example.com":{"required_state":[\#(Self.creation()),{"type":"m.room.name",\#(bot),"#
+            + #""content":{"channel":{"com.beeper.message_request":true}}}]}}}"#
         let ids = ["!none:example.com", "!empty:example.com", "!gone:example.com", "!other:example.com"]
         #expect(await Self.notes(ids, answer: rooms) == Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote()) }))
     }
@@ -47,6 +49,35 @@ nonisolated struct WitlyBridgeNotesTests {
         for events in [[old, new], [new, old]] {
             #expect(await Self.notes(["!a:example.com"], answer: Self.answer(["!a:example.com": events])) == ["!a:example.com": .init()])
         }
+    }
+    
+    // MARK: - Who wrote a note
+    
+    @Test(arguments: ["@user:one.example.com", "@other:one.example.com", "@instagram_12:one.example.com", "@instagrambot-1a2b3c4d:one.example.com",
+                      "@instagrambot:two.example.com"])
+    func aForgedNoteDoesntCountAlsoIfItIsNewer(sender: String) async {
+        let id = "!a:example.com"
+        let request = Self.event(channel: #"{"com.beeper.message_request":true}"#, time: 1)
+        let forged = Self.event(channel: #"{"com.beeper.user_blocked":true}"#, time: 2, sender: sender)
+        #expect(await Self.notes([id], answer: Self.answer([id: [request, forged]])) == [id: .init(isRequest: true)])
+        #expect(await Self.notes([id], answer: Self.answer([id: [forged]])) == [id: .init()])
+    }
+    
+    /// Somebody else can name the bot as another creator, but not make the chat as the bot.
+    @Test(arguments: ["@other:one.example.com", "@instagrambot:two.example.com", nil])
+    func inAChatTheBotDidntMakeNoNoteCounts(creator: String?) async {
+        let id = "!a:example.com"
+        let marks = #"{"com.beeper.message_request":true,"com.beeper.user_blocked":true}"#
+        for sender in [Self.bot, creator ?? Self.bot] {
+            let answer = Self.answer([id: [Self.event(channel: marks, sender: sender)]], creator: creator)
+            #expect(await Self.notes([id], answer: answer) == [id: .init()])
+        }
+    }
+    
+    @Test(arguments: ["@instagrambot-1a2b3c4d:one.example.com", "@whatsappbot-1a2b3c4d:one.example.com"])
+    func theBotOfEachBridgeCounts(bot: String) async {
+        let answer = Self.answer(["!a:example.com": [Self.event(channel: #"{"com.beeper.user_blocked":true}"#, sender: bot)]], creator: bot)
+        #expect(await Self.notes(["!a:example.com"], answer: answer) == ["!a:example.com": .init(isBlocked: true)])
     }
     
     // MARK: - Without an answer
@@ -74,6 +105,17 @@ nonisolated struct WitlyBridgeNotesTests {
         #expect(count.withLock { $0 } == 1)
     }
     
+    @Test
+    func aServerThatNeverFinishesIsNoAnswer() async {
+        let notes = WitlyBridgeNotes(timeLimit: 0.05) { request in
+            try await Task.sleep(for: .seconds(60))
+            return try Self.response(to: request, #"{"rooms":{"!a:example.com":{}}}"#)
+        }
+        let start = ContinuousClock.now
+        #expect(await notes.notes(of: ["!a:example.com"], session: Self.session).isEmpty)
+        #expect(ContinuousClock.now - start < .seconds(30))
+    }
+    
     // MARK: - What is sent
     
     @Test
@@ -85,9 +127,10 @@ nonisolated struct WitlyBridgeNotesTests {
         #expect(request.url?.absoluteString == "https://one.example.com/_matrix/client/unstable/org.matrix.simplified_msc3575/sync?timeout=0")
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer invented-token")
         
-        let body = try #require(JSONSerialization.jsonObject(with: #require(request.httpBody)) as? NSDictionary)
+        let data = try #require(request.httpBody)
+        let body = try #require(JSONSerialization.jsonObject(with: data) as? NSDictionary)
         #expect(body == ["conn_id": "witly-notes",
-                         "room_subscriptions": ["!a:example.com": ["required_state": [["m.bridge", "*"]], "timeline_limit": 0]]] as NSDictionary)
+                         "room_subscriptions": ["!a:example.com": ["required_state": [["m.bridge", "*"], ["m.room.create", ""]], "timeline_limit": 0]]] as NSDictionary)
     }
     
     @Test
@@ -112,13 +155,22 @@ nonisolated struct WitlyBridgeNotesTests {
     
     // MARK: - Private
     
-    private static func event(channel: String, time: Int = 1) -> String {
-        #"{"type":"m.bridge","state_key":"one.example.com/instagram","sender":"@instagrambot:one.example.com","origin_server_ts":\#(time),"#
+    private static let bot = "@instagrambot:one.example.com"
+    
+    private static func event(channel: String, time: Int = 1, sender: String = bot) -> String {
+        #"{"type":"m.bridge","state_key":"one.example.com/instagram","sender":"\#(sender)","origin_server_ts":\#(time),"#
             + #""content":{"bridgebot":"@instagrambot:one.example.com","channel":\#(channel)}}"#
     }
     
-    private static func answer(_ rooms: [String: [String]]) -> String {
-        let rooms = rooms.map { #""\#($0)":{"initial":true,"required_state":[\#($1.joined(separator: ","))]}"# }
+    private static func creation(by creator: String = bot) -> String {
+        #"{"type":"m.room.create","state_key":"","sender":"\#(creator)","origin_server_ts":0,"#
+            + #""content":{"room_version":"12","additional_creators":["\#(bot)"]}}"#
+    }
+    
+    private static func answer(_ rooms: [String: [String]], creator: String? = bot) -> String {
+        let rooms = rooms.map { id, events in
+            #""\#(id)":{"initial":true,"required_state":[\#((events + [creator].compactMap(\.self).map(creation)).joined(separator: ","))]}"#
+        }
         return #"{"pos":"1","rooms":{\#(rooms.joined(separator: ","))}}"#
     }
     

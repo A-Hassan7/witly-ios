@@ -45,3 +45,5 @@
 "screen_witly_requests_decline_and_block" = "Decline and block in Witly";
 "screen_witly_requests_empty_title" = "No requests";
 "screen_witly_requests_empty_message" = "New requests appear here.";
+"screen_witly_requests_unknown_title" = "Couldn’t check for requests";
+"screen_witly_requests_incomplete" = "Some requests may be missing.";

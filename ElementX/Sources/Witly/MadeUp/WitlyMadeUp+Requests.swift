@@ -17,10 +17,10 @@ extension WitlyMadeUp {
          invitation(to: "Park run", from: nina)]
     }
     
-    /// The app's own, with a bridge that takes the two for requests.
-    static func requests(in chats: [RoomSummary]) -> WitlyRequests {
+    /// The app's own, with a bridge that takes the two for requests, or without an answer.
+    static func requests(in chats: [RoomSummary], isAnswered: Bool = true) -> WitlyRequests {
         WitlyRequests(chats: CurrentValueSubject(chats)) { ids in
-            Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote(isRequest: $0.hasPrefix("!request-"))) })
+            !isAnswered ? [:] : Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote(isRequest: $0.hasPrefix("!request-"))) })
         }
     }
     

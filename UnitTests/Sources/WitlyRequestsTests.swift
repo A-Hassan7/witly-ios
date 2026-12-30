@@ -48,9 +48,25 @@ struct WitlyRequestsTests {
         try await expect(requests) { !$0.isLooking }
         #expect(requests.requests.isEmpty)
         #expect(requests.invitations.count == 1)
+        // The page can't say that there are none.
+        #expect(requests.isIncomplete)
         
         bridge.isOffline = false
         try await expect(requests) { $0.requestIDs == [Self.ines] }
+        #expect(!requests.isIncomplete)
+    }
+    
+    @Test
+    func aChatThatWasntAnsweredForLeavesThePageIncomplete() async throws {
+        let bridge = Bridge(requests: [Self.ines])
+        bridge.unanswered = [Self.theo]
+        let requests = bridge.makeRequests(chats: WitlyMadeUp.waiting)
+        try await expect(requests) { $0.requestIDs == [Self.ines] && $0.isIncomplete }
+        
+        bridge.unanswered = []
+        requests.lookAgain()
+        try await expect(requests) { !$0.isIncomplete && !$0.isLooking }
+        #expect(requests.requestIDs == [Self.ines])
     }
     
     @Test
@@ -65,6 +81,24 @@ struct WitlyRequestsTests {
         bridge.isOffline = false
         bridge.returns.send(())
         try await expect(requests) { $0.requestIDs == [Self.ines] }
+    }
+    
+    @Test
+    func afterAnAnswerItTriesAsOftenAgain() async throws {
+        let bridge = Bridge(requests: [Self.ines])
+        bridge.isOffline = true
+        let requests = bridge.makeRequests(chats: WitlyMadeUp.waiting)
+        try await Task.sleep(for: .seconds(3))
+        #expect(bridge.questions.count == 4)
+        
+        bridge.isOffline = false
+        bridge.returns.send(())
+        try await expect(requests) { !$0.isIncomplete && !$0.isLooking }
+        bridge.isOffline = true
+        bridge.chats.send(bridge.chats.value + [WitlyMadeUp.request(from: "Max", saying: "Hi", at: "18:59")])
+        try await expect(requests) { $0.isIncomplete }
+        bridge.isOffline = false
+        try await expect(requests) { !$0.isIncomplete && !$0.isLooking }
     }
     
     // MARK: - Changes
@@ -108,6 +142,36 @@ struct WitlyRequestsTests {
         #expect(bridge.questions.last == [Self.ines])
     }
     
+    /// A reaction accepts a request too, but brings no new message.
+    @Test
+    func leavingARequestAsksAboutItAgain() async throws {
+        let bridge = Bridge(requests: [Self.ines])
+        let requests = bridge.makeRequests(chats: WitlyMadeUp.waiting, delaysAfterAnswer: [.seconds(1)])
+        try await expect(requests) { $0.requestIDs == [Self.ines] }
+        
+        bridge.openChat.send(Self.ines)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(bridge.questions.count == 1)
+        
+        bridge.openChat.send(nil)
+        // The bridge needs a moment, so the first question comes too early.
+        try await wait { bridge.questions.count == 2 }
+        bridge.requests = []
+        try await expect(requests) { $0.requests.isEmpty }
+        #expect(bridge.questions.dropFirst().allSatisfy { $0 == [Self.ines] })
+    }
+    
+    @Test
+    func leavingAnotherChatAsksNothing() async throws {
+        let bridge = Bridge(requests: [Self.ines])
+        let requests = bridge.makeRequests(chats: WitlyMadeUp.waiting)
+        try await expect(requests) { $0.requestIDs == [Self.ines] }
+        bridge.openChat.send(Self.theo)
+        bridge.openChat.send(nil)
+        try await Task.sleep(for: .seconds(1))
+        #expect(bridge.questions.count == 1)
+    }
+    
     /// It can be accepted in Instagram, which brings no message.
     @Test
     func comingBackAsksAboutTheRequestsAgain() async throws {
@@ -132,6 +196,8 @@ struct WitlyRequestsTests {
         try await Task.sleep(for: .seconds(1))
         #expect(bridge.questions.count == 2)
         #expect(requests.requestIDs == [Self.ines])
+        // It is still there, so nothing is missing.
+        #expect(!requests.isIncomplete)
     }
     
     @Test
@@ -244,6 +310,8 @@ struct WitlyRequestsTests {
         #expect(UntranslatedL10n.screenWitlyRequestsTitleCount(3) == "Requests · 3")
         #expect(UntranslatedL10n.screenWitlyRequestsFootnote("Instagram") == "Replying accepts the request on Instagram.")
         #expect(UntranslatedL10n.screenWitlyRequestsAnswerMessage("Instagram") == "A reply accepts the request on Instagram.")
+        #expect(UntranslatedL10n.screenWitlyRequestsUnknownTitle == "Couldn’t check for requests")
+        #expect(UntranslatedL10n.screenWitlyRequestsIncomplete == "Some requests may be missing.")
     }
     
     // MARK: - Private
@@ -279,23 +347,26 @@ struct WitlyRequestsTests {
     /// Stands in for the homeserver and the bridge, with short delays.
     private final class Bridge {
         let chats = CurrentValueSubject<[RoomSummary], Never>([])
+        let openChat = CurrentValueSubject<String?, Never>(nil)
         let returns = PassthroughSubject<Void, Never>()
         var requests: Set<String>
         var isOffline = false
+        var unanswered: Set<String> = []
         private(set) var questions: [[String]] = []
         
         init(requests: Set<String> = []) {
             self.requests = requests
         }
         
-        func makeRequests(chats: [RoomSummary]) -> WitlyRequests {
+        func makeRequests(chats: [RoomSummary], delaysAfterAnswer: [Duration] = [.milliseconds(50), .milliseconds(100)]) -> WitlyRequests {
             self.chats.send(chats)
-            return WitlyRequests(chats: self.chats, returns: returns,
-                                 delaysAfterMessage: [.milliseconds(50), .milliseconds(100)],
+            return WitlyRequests(chats: self.chats, openChat: openChat, returns: returns,
+                                 delaysAfterAnswer: delaysAfterAnswer,
                                  delaysAfterFailure: [.milliseconds(50), .milliseconds(50), .milliseconds(50)]) { [weak self] ids in
                 guard let self else { return [:] }
                 questions.append(ids)
-                return isOffline ? [:] : Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote(isRequest: self.requests.contains($0))) })
+                let answered = isOffline ? [] : ids.filter { !self.unanswered.contains($0) }
+                return Dictionary(uniqueKeysWithValues: answered.map { ($0, WitlyBridgeNote(isRequest: self.requests.contains($0))) })
             }
         }
     }

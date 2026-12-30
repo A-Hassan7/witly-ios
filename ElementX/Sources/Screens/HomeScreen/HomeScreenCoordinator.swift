@@ -60,7 +60,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: HomeScreenCoordinatorParameters) {
         witlyPlatformIndex = parameters.userSession.clientProxy.platformIndex.snapshotPublisher // WITLY SEAM (inbox-screen)
-        witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy) : .inert() // WITLY SEAM (requests)
+        witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy, openChat: parameters.selectedRoomPublisher) : .inert() // WITLY SEAM (requests)
         witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
         witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,

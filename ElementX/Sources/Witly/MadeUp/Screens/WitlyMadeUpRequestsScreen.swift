@@ -21,8 +21,12 @@ class WitlyMadeUpRequestsScreen: WitlyMadeUpScreen {
         nil
     }
     
+    var isAnswered: Bool {
+        true
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpRequestsView(waiting: waiting, question: question))
+        AnyView(WitlyMadeUpRequestsView(waiting: waiting, question: question, isAnswered: isAnswered))
     }
 }
 
@@ -33,6 +37,32 @@ final class WitlyMadeUpRequestsEmptyScreen: WitlyMadeUpRequestsScreen {
     
     override var waiting: [RoomSummary] {
         []
+    }
+}
+
+/// Without an answer from the homeserver, and nothing to show.
+final class WitlyMadeUpRequestsUnknownScreen: WitlyMadeUpRequestsScreen {
+    override class var name: String {
+        "requests_unknown"
+    }
+    
+    override var waiting: [RoomSummary] {
+        []
+    }
+    
+    override var isAnswered: Bool {
+        false
+    }
+}
+
+/// Without an answer from the homeserver, and with an invitation, which needs none.
+final class WitlyMadeUpRequestsIncompleteScreen: WitlyMadeUpRequestsScreen {
+    override class var name: String {
+        "requests_incomplete"
+    }
+    
+    override var isAnswered: Bool {
+        false
     }
 }
 
@@ -85,7 +115,7 @@ private struct WitlyMadeUpRequestsView: View {
     private let requests: WitlyRequests
     private let question: WitlyRequestsScreen.Question?
     
-    init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil) {
+    init(waiting: [RoomSummary], question: WitlyRequestsScreen.Question? = nil, isAnswered: Bool = true) {
         let summaries = waiting + WitlyMadeUp.chats.map(\.summary)
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
@@ -97,7 +127,7 @@ private struct WitlyMadeUpRequestsView: View {
                                                              bugReportService: BugReportServiceMock(.init()),
                                                              notificationManager: NotificationManagerMock(),
                                                              userIndicatorController: UserIndicatorControllerMock()))
-        requests = WitlyMadeUp.requests(in: summaries)
+        requests = WitlyMadeUp.requests(in: summaries, isAnswered: isAnswered)
         self.question = question
     }
     
@@ -118,6 +148,8 @@ struct WitlyRequestsScreen_Previews: PreviewProvider {
         WitlyMadeUpRequestsView(waiting: WitlyMadeUp.waiting).preferredColorScheme(.dark).previewDisplayName("Requests, dark")
         WitlyMadeUpRequestsView(waiting: WitlyMadeUp.waiting).dynamicTypeSize(.accessibility5).previewDisplayName("Requests, largest text")
         WitlyMadeUpRequestsView(waiting: []).previewDisplayName("No requests")
+        WitlyMadeUpRequestsView(waiting: [], isAnswered: false).previewDisplayName("Not checked")
+        WitlyMadeUpRequestsView(waiting: WitlyMadeUp.waiting, isAnswered: false).previewDisplayName("Not all checked")
     }
 }
 #endif

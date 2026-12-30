@@ -9,10 +9,10 @@ import SwiftUI
 /// What waits for the user's yes: message requests on Instagram, and invitations.
 ///
 /// Only the bridge's note tells a request from another chat. An Instagram chat is asked about once, and a request again when
-/// something may have changed it. Without an answer a chat counts as no request. Nothing is stored.
+/// something may have changed it. Without an answer a chat stays with the others, and the page says so. Nothing is stored.
 final class WitlyRequests: ObservableObject {
-    /// For the note to change after a reply, which takes the bridge a moment.
-    nonisolated static let delaysAfterMessage: [Duration] = [.seconds(3), .seconds(10), .seconds(30)]
+    /// For the note to change after a reply or a reaction, which takes the bridge a moment.
+    nonisolated static let delaysAfterAnswer: [Duration] = [.seconds(3), .seconds(10), .seconds(30)]
     nonisolated static let delaysAfterFailure: [Duration] = [.seconds(30), .seconds(120), .seconds(600)]
     
     /// The newest first.
@@ -21,6 +21,8 @@ final class WitlyRequests: ObservableObject {
     @Published private(set) var invitations: [HomeScreenRoom] = []
     /// There may be requests that aren't known yet.
     @Published private(set) var isLooking = true
+    /// There may be requests that couldn't be asked about.
+    @Published private(set) var isIncomplete = false
     /// Also while a chat is open over it.
     @Published var isPageOpen = false
     
@@ -29,13 +31,14 @@ final class WitlyRequests: ObservableObject {
     }
     
     private let read: ([String]) async -> [String: WitlyBridgeNote]
-    private let delaysAfterMessage: [Duration]
+    private let delaysAfterAnswer: [Duration]
     private let delaysAfterFailure: [Duration]
     
     private var chats: [RoomSummary] = []
     /// By chat, as far as the bridge's notes were read.
     private var isRequest: [String: Bool] = [:]
     private var newestMessages: [String: Date] = [:]
+    private var openChat: String?
     private var asked: Set<String> = []
     private var toRead: Set<String> = []
     private var failures = 0
@@ -46,20 +49,26 @@ final class WitlyRequests: ObservableObject {
     
     /// - Parameters:
     ///   - chats: all chats, also those that a filter keeps from the inbox.
+    ///   - openChat: the chat that is open, if any.
     ///   - returns: whenever the user comes back to the app.
     ///   - read: asks for the bridge's notes, and leaves out what it got no answer for.
     init(chats: some Publisher<[RoomSummary], Never>,
+         openChat: some Publisher<String?, Never> = Empty(),
          returns: some Publisher<Void, Never> = Empty(),
-         delaysAfterMessage: [Duration] = WitlyRequests.delaysAfterMessage,
+         delaysAfterAnswer: [Duration] = WitlyRequests.delaysAfterAnswer,
          delaysAfterFailure: [Duration] = WitlyRequests.delaysAfterFailure,
          read: @escaping ([String]) async -> [String: WitlyBridgeNote]) {
         self.read = read
-        self.delaysAfterMessage = delaysAfterMessage
+        self.delaysAfterAnswer = delaysAfterAnswer
         self.delaysAfterFailure = delaysAfterFailure
         
         chats
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.chatsChanged($0) }
+            .store(in: &cancellables)
+        openChat
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.openChatChanged(to: $0) }
             .store(in: &cancellables)
         returns
             .receive(on: DispatchQueue.main)
@@ -100,6 +109,15 @@ final class WitlyRequests: ObservableObject {
         update()
     }
     
+    /// A reaction accepts a request too, and doesn't change the newest message.
+    private func openChatChanged(to id: String?) {
+        if let openChat, openChat != id, isRequest[openChat] == true {
+            look(at: [openChat])
+            follow(openChat)
+        }
+        openChat = id
+    }
+    
     private func update() {
         let requests = instagramChats.filter { isRequest[$0.id] == true }.map { HomeScreenRoom(summary: $0) }
         if requests != self.requests {
@@ -111,9 +129,14 @@ final class WitlyRequests: ObservableObject {
             self.invitations = invitations
         }
         // Before the first chats have come, nothing is known.
-        let isLooking = chats.isEmpty || !toRead.isEmpty || (reading != nil && instagramChats.contains { isRequest[$0.id] == nil })
+        let isUnknown = instagramChats.contains { isRequest[$0.id] == nil }
+        let isLooking = chats.isEmpty || !toRead.isEmpty || (reading != nil && isUnknown)
         if isLooking != self.isLooking {
             self.isLooking = isLooking
+        }
+        let isIncomplete = isUnknown && !isLooking
+        if isIncomplete != self.isIncomplete {
+            self.isIncomplete = isIncomplete
         }
     }
     
@@ -154,6 +177,8 @@ final class WitlyRequests: ObservableObject {
         update()
         if ids.contains(where: { notes[$0] == nil }) {
             tryLater()
+        } else {
+            failures = 0
         }
     }
     
@@ -169,11 +194,11 @@ final class WitlyRequests: ObservableObject {
         }
     }
     
-    /// Asks again some time after a new message in a request, which can be the user's answer.
+    /// Asks again some time after a new message in a request, or after it was open, as the user may have answered.
     private func follow(_ id: String) {
         followUps[id]?.cancel()
-        followUps[id] = Task { [weak self, delaysAfterMessage] in
-            for delay in delaysAfterMessage {
+        followUps[id] = Task { [weak self, delaysAfterAnswer] in
+            for delay in delaysAfterAnswer {
                 try? await Task.sleep(for: delay)
                 guard !Task.isCancelled else { return }
                 self?.look(at: [id])
@@ -184,8 +209,9 @@ final class WitlyRequests: ObservableObject {
 
 extension WitlyRequests {
     /// Those of the user's own homeserver.
-    convenience init(clientProxy: ClientProxyProtocol) {
+    convenience init(clientProxy: ClientProxyProtocol, openChat: some Publisher<String?, Never>) {
         self.init(chats: clientProxy.staticRoomSummaryProvider.roomListPublisher,
+                  openChat: openChat,
                   returns: NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification).map { _ in () }) { [weak clientProxy] ids in
             await (clientProxy as? ClientProxy)?.witlyBridgeNotes(of: ids) ?? [:]
         }
