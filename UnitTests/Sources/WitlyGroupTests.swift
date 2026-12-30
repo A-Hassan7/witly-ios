@@ -272,6 +272,14 @@ struct WitlyGroupTests {
         #expect(WitlyWholeWords.sizes(from: .small) == [.small])
     }
     
+    @Test("What Witly knows has the people of a group by name, else by number, and never by an ID, which VoiceOver would read out")
+    func namesInWhatWitlyKnows() async {
+        let madeUp = WitlyMadeUpGroup()
+        madeUp.clientProxy.roomForIdentifierClosure = { _ in .joined(madeUp.roomProxy) }
+        let members = await WitlyKnowsDirectory(clientProxy: madeUp.clientProxy).members(of: madeUp.chat.id)
+        #expect(members.map(\.name).sorted() == ["+44 7700 900142", "Jonah", "Kofi", "Leila", "Maya", "Priya", "Tess", "Unknown person"])
+    }
+    
     @Test("The bridge's bot is not among the people")
     func bot() {
         let members = WitlyMadeUpGroup().roomProxy.membersPublisher.value
