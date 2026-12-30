@@ -42,6 +42,38 @@ struct WitlyPlatformsScreen: View {
     }
 }
 
+/// What today's page of one app says under its status, which is never repeated here, and the button for what can be done.
+struct WitlyPlatformPageSummary: Equatable {
+    var title: String?
+    var message: String?
+    let action: WitlyPlatformPresentation.Action?
+    
+    /// Nil if there is nothing to add to the status.
+    init?(row: WitlyPlatformRow, presentation: WitlyPlatformPresentation) {
+        let newMessages = "New \(row.platform.name) messages appear in your inbox."
+        action = presentation.action
+        message = presentation.note
+        if row.removal == .idle || row.removal == .removed {
+            switch row.status {
+            case .connected:
+                title = "Your chats are up to date"
+                message = newMessages
+            case .connectedImportingHistory:
+                // The status above already says what is happening.
+                title = UntranslatedL10n.screenWitlySyncingDuration
+                message = "\(UntranslatedL10n.screenWitlySyncingOlderChats) \(newMessages)"
+            case .disconnected where action != nil:
+                message = UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect
+            default:
+                break
+            }
+        }
+        if message == nil, action == nil {
+            return nil
+        }
+    }
+}
+
 /// One app that is connected or stopped: who is logged in, what its chats are doing, and removal.
 struct WitlyPlatformDetailScreen: View {
     let platform: WitlyPlatform
@@ -116,24 +148,8 @@ struct WitlyPlatformDetailScreen: View {
         .frame(maxWidth: .infinity)
     }
     
-    /// A title and a line under it. The status above is never repeated here.
-    private var summary: (title: String?, message: String)? {
-        let newMessages = "New \(platform.name) messages appear in your inbox."
-        if row.removal == .idle || row.removal == .removed {
-            switch row.status {
-            case .connected:
-                return ("Your chats are up to date", newMessages)
-            case .connectedImportingHistory:
-                // The status above already says what is happening.
-                return (UntranslatedL10n.screenWitlySyncingDuration,
-                        "\(UntranslatedL10n.screenWitlySyncingOlderChats) \(newMessages)")
-            case .disconnected where presentation.action != nil:
-                return (nil, UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect)
-            default:
-                break
-            }
-        }
-        return presentation.note.map { (nil, $0) }
+    private var summary: WitlyPlatformPageSummary? {
+        .init(row: row, presentation: presentation)
     }
     
     private func accountRow(_ account: String) -> some View {
@@ -157,22 +173,24 @@ struct WitlyPlatformDetailScreen: View {
         })
     }
     
-    private func summaryRow(_ summary: (title: String?, message: String)) -> some View {
+    private func summaryRow(_ summary: WitlyPlatformPageSummary) -> some View {
         ListRow(kind: .custom {
             VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if let title = summary.title {
-                        Text(title)
-                            .font(.compound.bodyLGSemibold)
-                            .foregroundColor(.compound.textPrimary)
+                if let message = summary.message {
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let title = summary.title {
+                            Text(title)
+                                .font(.compound.bodyLGSemibold)
+                                .foregroundColor(.compound.textPrimary)
+                        }
+                        Text(message)
+                            .font(.compound.bodyMD)
+                            .foregroundColor(.compound.textSecondary)
                     }
-                    Text(summary.message)
-                        .font(.compound.bodyMD)
-                        .foregroundColor(.compound.textSecondary)
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
                 
-                if let action = presentation.action {
+                if let action = summary.action {
                     Button(action.title) { context.send(viewAction: action.viewAction(for: platform)) }
                         .buttonStyle(WitlyPillButtonStyle())
                         .accessibilityLabel("\(action.title) \(platform.name)")

@@ -53,6 +53,27 @@ class WitlyConnectedAppsUITests: XCTestCase {
         }
     }
     
+    /// The page always has a button for what can be done then.
+    func testAfterAFailedRemovalThereIsAlwaysAWayOn() {
+        for (screen, status, button) in [("appsRemoveOffline", "Couldn’t remove Instagram", "Try again"), ("appsRemoveSignedOut", "Not connected", "Connect")] {
+            for isRedesign in [false, true] {
+                let app = launch(screen, isRedesign: isRedesign)
+                openInstagram(in: app)
+                let remove = app.buttons["witlyPlatformRemove.Instagram"].firstMatch
+                XCTAssertTrue(remove.waitForExistence(timeout: 10))
+                remove.tap()
+                let confirm = app.buttons["Remove Instagram"].firstMatch
+                XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+                confirm.tap()
+                
+                XCTAssertTrue(app.staticTexts[status].firstMatch.waitForExistence(timeout: 10), "\(screen), redesign: \(isRedesign)")
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "\(screen)-\(isRedesign ? "New" : "Today")")
+                XCTAssertTrue(app.buttons[isRedesign ? button : "\(button) Instagram"].firstMatch.isHittable, "\(screen), redesign: \(isRedesign)")
+            }
+        }
+    }
+    
     // MARK: - Private
     
     private func openInstagram(in app: XCUIApplication) {

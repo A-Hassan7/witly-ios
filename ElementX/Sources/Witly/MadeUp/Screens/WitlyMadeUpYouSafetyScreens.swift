@@ -30,10 +30,11 @@ private extension WitlyMadeUp {
         .init(service: AGChatAPIClient(session: WitlySession()), isSlackLoginEnabled: true, initialState: .init(rows: rows, accounts: accounts))
     }
     
-    /// What the server says about the apps, all of them connected except one.
-    static func appList(_ platforms: [WitlyPlatform], stopped: WitlyPlatform? = nil) -> String {
+    /// What the server says about the apps, all of them connected except one that stopped or that has no account any more.
+    static func appList(_ platforms: [WitlyPlatform], stopped: WitlyPlatform? = nil, signedOut: WitlyPlatform? = nil) -> String {
         "[" + platforms.map {
             let state = $0 == stopped ? #""login_status": "DISCONNECTED", "remote_state": "BAD_CREDENTIALS""#
+                : $0 == signedOut ? #""login_status": "LOGGED_OUT", "remote_state": "LOGGED_OUT""#
                 : #""login_status": "CONNECTED", "remote_state": "CONNECTED""#
             return #"{"service": "\#($0.service.rawValue)", "deploy_status": "READY", "registration_status": "REGISTERED", \#(state), "status_stale": false}"#
         }.joined(separator: ", ") + "]"
@@ -159,18 +160,24 @@ final class WitlyMadeUpOneAppNotRemovedTodayScreen: WitlyMadeUpOneAppStoppedToda
 
 /// Connected apps with an app that stopped and can be removed: its page closes, and the list says that it isn't connected.
 /// Today's pages, or with `WITLY_BOARD=1` those of the redesign.
-final class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
+class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
     private static var shown: (NavigationStackCoordinator, WitlyPlatformsFlowCoordinator)?
     
     override class var name: String {
         "appsRemove"
     }
     
+    /// The status that answers the removal, and what the server says about the apps from then on.
+    var outcome: (status: Int, apps: WitlyMadeUpAnswer) {
+        (204, .init(WitlyMadeUp.appList([.whatsapp])))
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
-        var removed = WitlyMadeUpAnswer("", status: 204)
-        removed.changes = ["GET /bridges": .init(WitlyMadeUp.appList([.whatsapp]))]
+        let outcome = outcome
+        var removal = WitlyMadeUpAnswer("", status: outcome.status)
+        removal.changes = ["GET /bridges": outcome.apps]
         return super.answers.merging(WitlyMadeUp.stoppedApp(.instagram)) { $1 }
-            .merging(["DELETE /bridges/instagram": removed]) { $1 }
+            .merging(["DELETE /bridges/instagram": removal]) { $1 }
     }
     
     override func start(in context: Context) -> CoordinatorProtocol? {
@@ -181,6 +188,28 @@ final class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
         Self.shown = (stackCoordinator, flowCoordinator)
         flowCoordinator.startAsRoot { }
         return stackCoordinator
+    }
+}
+
+/// The same, but the connection is lost with the removal, so nothing is known about the app after it.
+final class WitlyMadeUpAppsRemoveOfflineScreen: WitlyMadeUpAppsRemoveScreen {
+    override class var name: String {
+        "appsRemoveOffline"
+    }
+    
+    override var outcome: (status: Int, apps: WitlyMadeUpAnswer) {
+        (503, .init("{}", status: 503))
+    }
+}
+
+/// The same, but the removal fails after the account is gone.
+final class WitlyMadeUpAppsRemoveSignedOutScreen: WitlyMadeUpAppsRemoveScreen {
+    override class var name: String {
+        "appsRemoveSignedOut"
+    }
+    
+    override var outcome: (status: Int, apps: WitlyMadeUpAnswer) {
+        (503, .init(WitlyMadeUp.appList([.whatsapp, .instagram], signedOut: .instagram)))
     }
 }
 

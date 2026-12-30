@@ -547,9 +547,69 @@ struct WitlyPlatformsTests {
         #expect(action(.disconnected, isConnectable: false) == nil)
         #expect(action(.disconnected, removal: .removing) == nil)
         #expect(action(.disconnected, removal: .queued) == nil)
-        for status in [WitlyPlatformStatus.connected, .connectedImportingHistory, .interrupted, .needsAttention, .unknown] {
+        for status in [WitlyPlatformStatus.connected, .connectedImportingHistory, .interrupted, .needsAttention] {
             #expect(action(status) == nil)
         }
+    }
+    
+    /// Such as offline, where the check after it fails too. Whether it can be removed or reconnected isn't known then.
+    @Test(arguments: [("CONNECTED", "CONNECTED", nil), ("LOGGED_OUT", "BAD_CREDENTIALS", .reconnect)] as [(String, String, WitlyPlatformPresentation.Action?)])
+    func afterAFailedRemovalAnAppThatCanNotBeCheckedCanBeCheckedAgain(login: String, remote: String, action: WitlyPlatformPresentation.Action?) async {
+        let app = success(bridgeJSON("whatsapp", login: login, remote: remote))
+        let service = FakePlatformsService(loads: [.init(result: app), .init(result: .failure(Outage())), .init(delay: .milliseconds(200), result: app)],
+                                           removals: [.failure(Outage())])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        func presentation() -> WitlyPlatformPresentation {
+            .init(row: row(.whatsapp, in: viewModel), isConnectable: true)
+        }
+        await viewModel.refresh()
+        viewModel.process(viewAction: .openDetail(.whatsapp))
+        
+        await viewModel.remove(.whatsapp)
+        #expect(status(.whatsapp, in: viewModel) == .unknown)
+        #expect(presentation().status == "Couldn’t remove WhatsApp")
+        #expect(presentation().note == "We can’t check this right now.")
+        #expect(presentation().action == .refresh)
+        #expect(WitlyPlatformPageSummary(row: row(.whatsapp, in: viewModel), presentation: presentation())?.action == .refresh)
+        
+        // "Try again" shows that it checks.
+        let check = Task { await viewModel.refresh() }
+        for _ in 0..<100 where status(.whatsapp, in: viewModel) != .checking {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        #expect(presentation().status == UntranslatedL10n.screenWitlyPlatformsDescriptionChecking)
+        #expect(presentation().action == nil)
+        
+        // Then the page has everything again, and still says what happened.
+        await check.value
+        #expect(presentation().status == "Couldn’t remove WhatsApp")
+        #expect(presentation().note == "Please try again.")
+        #expect(presentation().action == action)
+        viewModel.process(viewAction: .requestRemoval(.whatsapp))
+        #expect(viewModel.state.bindings.platformPendingRemoval == .whatsapp)
+    }
+    
+    /// Today's page of an app has every button that its row in the list has.
+    @Test
+    func thePageOfAnAppHasTheButtonOfItsRow() {
+        func summary(_ status: WitlyPlatformStatus, removal: WitlyPlatformRemoval = .idle, canRetry: Bool = false) -> WitlyPlatformPageSummary? {
+            let row = WitlyPlatformRow(platform: .whatsapp, status: status, removal: removal, canRetrySetup: canRetry)
+            return .init(row: row, presentation: .init(row: row, isConnectable: true))
+        }
+        // An app that has no account any more, after a removal that failed.
+        #expect(summary(.readyToLink)?.action == .connect)
+        #expect(summary(.notConfigured)?.action == .connect)
+        #expect(summary(.unknown)?.action == .refresh)
+        #expect(summary(.needsAttention, canRetry: true)?.action == .retrySetup)
+        #expect(summary(.disconnected)?.action == .reconnect)
+        #expect(summary(.disconnected)?.message == UntranslatedL10n.screenWitlyPlatformsDescriptionReconnect)
+        #expect(summary(.disconnected, removal: .failed)?.action == .reconnect)
+        #expect(summary(.disconnected, removal: .failed)?.message == "Please try again.")
+        
+        #expect(summary(.connected)?.title == "Your chats are up to date")
+        #expect(summary(.connected)?.action == nil)
+        #expect(summary(.checking) == nil)
+        #expect(summary(.removing) == nil)
     }
     
     /// The server may need a while.

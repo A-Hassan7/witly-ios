@@ -122,6 +122,12 @@ struct WitlyYouSafetyPagesTests {
         #expect(notRemoved.opens)
         #expect(notRemoved.title == "Couldn’t remove WhatsApp")
         #expect(notRemoved.message == "Please try again.")
+        // Nothing is known about it then, such as offline.
+        let unknown = summary(.unknown, removal: .failed)
+        #expect(unknown.title == "Couldn’t remove WhatsApp")
+        #expect(unknown.message == "We can’t check this right now.")
+        #expect(unknown.action == .refresh)
+        #expect(unknown.canReport)
         for status in [WitlyPlatformStatus.notConfigured, .readyToLink, .needsAttention] {
             #expect(summary(status).canReport)
             #expect(!summary(status).canRemove)
