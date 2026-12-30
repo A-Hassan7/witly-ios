@@ -24,6 +24,7 @@ struct WitlyBoardCoordinatorParameters {
     var platformsService: WitlyPlatformsService = AGChatAPIClient(session: WitlySession())
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
     var accountService: WitlyAccountServiceProtocol = WitlyAccountService(session: WitlySession())
+    var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
 }
 
 /// The Board and the pages of its own: Find a setting, AI credits and Your rules. For every other page it sends the action
@@ -56,7 +57,8 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         self.parameters = parameters
         model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                accountService: parameters.accountService, devicesService: parameters.devicesService)
+                                accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                recoveryStorage: parameters.recoveryStorage)
     }
     
     func toPresentable() -> AnyView {
@@ -93,11 +95,11 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     // MARK: - Private
     
     private func find() {
-        push(WitlyFindSettingScreen(hidden: hiddenSettings) { [weak self] in self?.open($0) })
+        push(.find, WitlyFindSettingScreen(hidden: hiddenSettings) { [weak self] in self?.open($0) })
     }
     
     private func openCredits() {
-        push(WitlyCreditsScreen(model: model, assistant: parameters.assistant))
+        push(.credits, WitlyCreditsScreen(model: model, assistant: parameters.assistant))
     }
     
     private func openRules() {
@@ -110,15 +112,25 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         knowsFlowCoordinator.open(.rules)
     }
     
-    private func push(_ view: some View) {
-        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(view: AnyView(view)))
+    private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View) {
+        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: page, view: AnyView(view)))
     }
 }
 
+/// A page of the Board's own.
 final class WitlyBoardPageCoordinator: CoordinatorProtocol {
+    enum Page: Equatable {
+        case find
+        case credits
+        /// One of `WitlyYouPages`.
+        case setting(WitlySetting)
+    }
+    
+    let page: Page
     private let view: AnyView
     
-    init(view: AnyView) {
+    init(page: Page, view: AnyView) {
+        self.page = page
         self.view = view
     }
     

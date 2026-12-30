@@ -176,16 +176,21 @@ struct WitlyYouPagesTests {
     
     @Test
     func privacySaysWhatIsSaved() {
-        func model(_ state: SecureBackupRecoveryState) -> WitlyBoardModel {
-            let parameters = WitlyMadeUp.boardParameters(recoveryState: state, clientProxy: WitlyMadeUp.accountProxy(status: nil))
+        func model(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true) -> WitlyBoardModel {
+            let parameters = WitlyMadeUp.boardParameters(recoveryState: state, isCodeConfirmed: isCodeConfirmed, clientProxy: WitlyMadeUp.accountProxy(status: nil))
             return WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                    notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
-                                   accountService: parameters.accountService, devicesService: parameters.devicesService)
+                                   accountService: parameters.accountService, devicesService: parameters.devicesService,
+                                   recoveryStorage: parameters.recoveryStorage)
         }
         #expect(model(.enabled).recoveryCodeText == "Saved")
         #expect(model(.disabled).recoveryCodeText == "Not saved")
         #expect(model(.incomplete).recoveryCodeText == "Code needed")
         #expect(model(.unknown).recoveryCodeText == nil)
+        // Matrix may call it set up though nobody has the code.
+        for state in [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .unknown] {
+            #expect(model(state, isCodeConfirmed: false).recoveryCodeText == "Not confirmed")
+        }
         // Not before the server has said so.
         #expect(model(.enabled).blockedText == nil)
     }

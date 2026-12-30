@@ -123,8 +123,11 @@ enum WitlySetting: String, CaseIterable, Identifiable {
                                        "can", "can't", "have", "no", "some", "new", "use", "witly", "witly's",
                                        "change", "turn", "set", "show", "allow", "enable", "get"]
     
+    /// Always the same: a phone set to Turkish would turn the I of Instagram into another letter.
+    private static let searchLocale = Locale(identifier: "en_US_POSIX")
+    
     private static func words(of text: String) -> [String] {
-        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: .current)
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: searchLocale)
             .replacing("’", with: "'")
             .split(whereSeparator: \.isWhitespace)
             .map { $0.trimmingCharacters(in: .init(charactersIn: ".,:;!?…·“”\"()")) }
@@ -138,21 +141,21 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .sound: "notifications silent bell tone ringtone custom import"
         case .allChats: "only notified setting per group groups direct one-to-one mentions replies notifications notify messages @room everyone custom rule"
         case .rules: "rules style reply replies replying tone ideas always never instructions"
-        case .knows: "witly is off this chat own page in-jokes forget memory remember rules reply replying learned describe yourself words people groups guess everything search generate off"
+        case .knows: "witly is off this chat own page in-jokes forget memory remember rules reply replying learned describe yourself words people groups guess everything search generate off ai"
         case .connectedApps: "messages apps link add connect remove reconnect disconnect disconnected try again setup bridge chats inbox"
-        case .slack: "messages account connected app workspace stopped connect reconnect remove setup"
-        case .whatsapp: "messages account connected app phone number linked stopped connect reconnect remove setup"
-        case .instagram: "messages account connected app username stopped connect reconnect remove setup"
+        case .slack: "messages account connected app workspace stopped connect reconnect disconnect add link remove setup"
+        case .whatsapp: "messages account connected app phone number linked stopped connect reconnect disconnect add link remove setup"
+        case .instagram: "messages account connected app username stopped connect reconnect disconnect add link remove setup"
         case .look: "dark light mode same system colour color theme appearance violet blue coral mint midnight mascot bloom kit dub mochi"
         case .privacy: "security analytics general area location share sharing data usage ask"
         case .blocked: "copy users contacts unblock block"
         case .lock: "choose confirm remove forgot screen face touch id pin passcode security code"
         case .recovery: "security key encryption encrypted backup back up key storage restore old chats save show get enter"
         case .credits: "balance renewal left remaining used tokens reply ideas ask"
-        case .account: "logged sign-in sign in google apple email phone details method log out logout"
+        case .account: "logged sign-in sign in google apple email phone details method log out logout password"
         case .devices: "ai access all devices signed sign out logout sessions other this phone tablet ipad iphone"
         case .deleteAccount: "deletion undone verify identity confirm close remove cancel erase"
-        case .profile: "cancel display name picture photo avatar save"
+        case .profile: "cancel display name picture photo avatar save take choose camera"
         case .status: "save cancel emoji clear custom meeting away focus"
         case .help: "about support privacy policy terms version legal copyright acceptable use testing licence"
         case .report: "attach view bug issue screenshot logs contact feedback send describe"

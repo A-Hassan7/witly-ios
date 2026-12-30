@@ -38,7 +38,7 @@ final class WitlyYouPages {
     /// False for a page that isn't here.
     func open(_ setting: WitlySetting) -> Bool {
         guard let page = page(for: setting) else { return false }
-        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(view: page))
+        parameters.navigationStackCoordinator.push(WitlyBoardPageCoordinator(page: .setting(setting), view: page))
         return true
     }
     

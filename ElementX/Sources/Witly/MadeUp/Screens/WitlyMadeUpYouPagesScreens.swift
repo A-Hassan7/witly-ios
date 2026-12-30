@@ -107,6 +107,21 @@ final class WitlyMadeUpPrivacyScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// Witly could not make sure that the recovery code is saved.
+final class WitlyMadeUpPrivacyNotConfirmedScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "privacyNotConfirmed"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        WitlyMadeUp.boardParameters(isCodeConfirmed: false, clientProxy: WitlyMadeUp.accountProxy(status: nil))
+    }
+    
+    override var setting: WitlySetting? {
+        .privacy
+    }
+}
+
 final class WitlyMadeUpStatusScreen: WitlyMadeUpBoardScreen {
     override class var name: String {
         "status"

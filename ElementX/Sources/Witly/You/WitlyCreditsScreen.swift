@@ -81,7 +81,7 @@ struct WitlyCreditsScreen: View {
                 .frame(maxWidth: .infinity, minHeight: 170)
         case .unavailable:
             WitlyBoardMessage(mascot: .off, title: UntranslatedL10n.screenWitlyAccountCreditsUnavailable, actionTitle: L10n.actionTryAgain) {
-                Task { await model.refreshCredits() }
+                Task { await model.retryCredits() }
             }
         case .noAllocation:
             text(UntranslatedL10n.screenWitlyAccountCreditsNoAllocation)

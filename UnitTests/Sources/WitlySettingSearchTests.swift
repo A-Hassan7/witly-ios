@@ -153,6 +153,24 @@ struct WitlySettingSearchTests {
     }
     
     @Test
+    func otherWaysToAskForIt() {
+        let asked: [(words: String, setting: WitlySetting)] = [("add whatsapp", .whatsapp), ("disconnect WhatsApp", .whatsapp), ("password", .account),
+                                                               ("take photo", .profile), ("turn off AI", .knows)]
+        for (words, setting) in asked {
+            #expect(WitlySetting.matching(words).contains(setting), "\(words)")
+        }
+    }
+    
+    @Test
+    func thePlaceUnderAResult() {
+        #expect(WitlySetting.lock.place == "Privacy and lock")
+        #expect(WitlySetting.devices.place == "Account")
+        #expect(WitlySetting.slack.place == "Connected apps")
+        #expect(WitlySetting.credits.place == "You")
+        #expect(WitlySetting.rules.place == "Your rules · Locked")
+    }
+    
+    @Test
     func titlesComeFirst() {
         #expect(WitlySetting.matching("notifications").first == .notifications)
         #expect(WitlySetting.matching("lock").prefix(2) == [.privacy, .lock])

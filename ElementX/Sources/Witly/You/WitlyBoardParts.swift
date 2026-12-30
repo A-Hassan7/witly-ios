@@ -220,33 +220,26 @@ struct WitlyBoardPressedStyle: ButtonStyle {
     }
 }
 
-/// The main button of a page, and the quiet one under it.
-struct WitlyBoardButton: View {
+/// Under the main button of a page, or alone. The main one is `WitlyMainButton`.
+struct WitlyBoardQuietButton: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.isEnabled) private var isEnabled
     
     let title: String
-    var isQuiet = false
     let action: () -> Void
     
     var body: some View {
         Button(action: action) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(isQuiet ? accent.text : accent.onFill)
+                .foregroundStyle(isEnabled ? accent.text : WitlyTokens.muted)
                 .multilineTextAlignment(.center)
                 .padding(.vertical, 9)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, minHeight: 48)
-                .background {
-                    if !isQuiet {
-                        Capsule().fill(accent.fill)
-                    }
-                }
                 .contentShape(.capsule)
         }
         .buttonStyle(WitlyBoardPressedStyle())
-        .opacity(isEnabled ? 1 : 0.4)
     }
 }
 
@@ -275,7 +268,7 @@ struct WitlyBoardMessage: View {
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
-            WitlyBoardButton(title: actionTitle, isQuiet: true, action: action)
+            WitlyBoardQuietButton(title: actionTitle, action: action)
         }
         .padding(.horizontal, 14)
         .padding(.top, 20)
