@@ -254,6 +254,85 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(try savedCode() == server.passphrase)
     }
     
+    // MARK: An identity that never reached the homeserver
+    
+    @Test(arguments: [BackupState.enabled, .unknown])
+    func aMissingIdentityIsMadeAgainAndTheSetUpGoesOn(backup: BackupState) async throws {
+        await signUp()
+        becomeVerified()
+        server.state.withLock {
+            $0.hasIdentity = false
+            $0.backup = backup
+        }
+        #expect(await recovery().attempt())
+        #expect(server.resetCalls == 1)
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == server.passphrase)
+    }
+    
+    @Test
+    func aMissingIdentityOfADeviceThatIsNotConfirmedIsMadeAgain() async {
+        server.state.withLock { $0.hasIdentity = false }
+        #expect(await recovery().replaceMissingIdentity() == .replaced)
+        #expect(await recovery().replaceMissingIdentity() == .notMissing, "It has one now.")
+        #expect(server.resetCalls == 1)
+    }
+    
+    enum NoRepair: CaseIterable {
+        case identityThere, identityUnclear, identityThereByNow, firstUploadStillRunning, defaultKeyUnclear, backupUnclear
+        case defaultKeyThere, backupMadeElsewhere, ownBackupWithoutItsKey
+    }
+    
+    @Test(arguments: NoRepair.allCases)
+    func nothingIsResetUnlessItIsSafe(why: NoRepair) async {
+        server.state.withLock {
+            $0.hasIdentity = why == .identityThere
+            $0.isIdentityUnclear = why == .identityUnclear
+            $0.isIdentityThereByNow = why == .identityThereByNow
+            $0.recovery = why == .firstUploadStillRunning ? .unknown : .disabled
+            $0.remote = why == .defaultKeyUnclear ? .indeterminate : why == .defaultKeyThere ? .present : .absent
+            $0.isBackupUnclear = why == .backupUnclear
+            $0.backup = why == .backupMadeElsewhere ? .enabled : .unknown
+            $0.backupDevice = why == .backupMadeElsewhere ? "SECOND" : "FIRST"
+            $0.isBackupKeyLost = why == .ownBackupWithoutItsKey
+        }
+        let needsReset = [.defaultKeyThere, .backupMadeElsewhere, .ownBackupWithoutItsKey].contains(why)
+        #expect(await recovery().replaceMissingIdentity() == (needsReset ? .needsReset : .notMissing))
+        #expect(server.resetCalls == 0)
+    }
+    
+    @Test(arguments: [true, false])
+    func aRepairThatFailsLeavesTheSetUpForLater(wantsPassword: Bool) async throws {
+        await signUp()
+        becomeVerified()
+        server.state.withLock {
+            $0.hasIdentity = false
+            $0.isResetCutOff = !wantsPassword
+            $0.isResetWantingPassword = wantsPassword
+        }
+        #expect(await !recovery().attempt())
+        #expect(server.resetCalls == 1)
+        #expect(server.resetCancelCalls == (wantsPassword ? 1 : 0))
+        #expect(server.enableCalls == 0)
+        #expect(recovery().isUnfinished)
+        
+        server.state.withLock {
+            $0.isResetCutOff = false
+            $0.isResetWantingPassword = false
+        }
+        #expect(await recovery().attempt())
+        #expect(try savedCode() == server.passphrase)
+    }
+    
+    @Test
+    func aFinishedSetUpNeverLooksForAMissingIdentity() async {
+        becomeVerified()
+        await signUp()
+        server.state.withLock { $0.hasIdentity = false }
+        _ = await recovery().attempt()
+        #expect(server.resetCalls == 0)
+    }
+    
     @Test(arguments: [(RecoveryError.BackupExistsOnServer, "a message backup exists already"),
                       (.SecretStorage(errorMessage: "invented-secret"), "secret storage"),
                       (.Client(source: .MatrixApi(kind: .unknown, code: "M_UNKNOWN", msg: "invented-secret", details: "invented-secret")),
@@ -381,6 +460,17 @@ final class WitlyFirstDeviceRecoveryTests {
             var userID = ""
             var isVerified = false
             var masterKey = "mine"
+            var hasIdentity = true
+            var isIdentityUnclear = false
+            /// Another phone makes one after the first look.
+            var isIdentityThereByNow = false
+            var isBackupUnclear = false
+            /// The homeserver has the backup, and the SDK doesn't have its key.
+            var isBackupKeyLost = false
+            var isResetCutOff = false
+            var isResetWantingPassword = false
+            var resetCalls = 0
+            var resetCancelCalls = 0
             var backupDevice: String? = "FIRST"
             var isBackupSignedByIdentity = true
             var backup = BackupState.unknown
@@ -414,6 +504,14 @@ final class WitlyFirstDeviceRecoveryTests {
             state.withLock { $0.recoverCalls }
         }
         
+        var resetCalls: Int {
+            state.withLock { $0.resetCalls }
+        }
+        
+        var resetCancelCalls: Int {
+            state.withLock { $0.resetCancelCalls }
+        }
+        
         var probeCalls: Int {
             state.withLock { $0.probeCalls }
         }
@@ -427,14 +525,18 @@ final class WitlyFirstDeviceRecoveryTests {
         
         func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
             let url = try #require(request.url)
-            let (status, body) = state.withLock {
+            let (status, body): (Int, String) = state.withLock {
                 switch url.lastPathComponent {
+                case "query" where $0.isIdentityUnclear, "version" where $0.isBackupUnclear:
+                    return (502, "")
                 case "query":
-                    (200, #"{"master_keys":{"\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}}}"#)
-                case "version" where $0.backup != .unknown && $0.backupDevice != nil:
-                    (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
+                    let identity = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}"# : ""
+                    $0.hasIdentity = $0.hasIdentity || $0.isIdentityThereByNow
+                    return (200, #"{"device_keys":{"\#($0.userID)":{"FIRST":{}}},"master_keys":{\#(identity)}}"#)
+                case "version" where ($0.backup != .unknown || $0.isBackupKeyLost) && $0.backupDevice != nil:
+                    return (200, #"{"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
                 default:
-                    (404, #"{"errcode":"M_NOT_FOUND"}"#)
+                    return (404, #"{"errcode":"M_NOT_FOUND"}"#)
                 }
             }
             return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
@@ -464,6 +566,18 @@ final class WitlyFirstDeviceRecoveryTests {
                     $0.recovery = .enabled
                 }
                 return "export-key"
+            }
+            encryption.resetIdentityClosure = {
+                try self.state.withLock {
+                    $0.resetCalls += 1
+                    guard !$0.isResetCutOff else { throw ClientError.Generic(msg: "cut off", details: nil) }
+                    $0.hasIdentity = !$0.isResetWantingPassword
+                    $0.backup = $0.isResetWantingPassword ? .unknown : .enabled
+                }
+                guard self.state.withLock({ $0.isResetWantingPassword }) else { return nil }
+                let handle = IdentityResetHandleSDKMock(.init())
+                handle.cancelClosure = { self.state.withLock { $0.resetCancelCalls += 1 } }
+                return handle
             }
             encryption.enableBackupsClosure = { self.state.withLock { $0.backup = .enabled } }
             encryption.recoverRecoveryKeyClosure = { key in

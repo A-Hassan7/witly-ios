@@ -36,6 +36,28 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return await !isBackupSwitchedOff(session)
     }
     
+    /// Whether the homeserver clearly says that the account has no identity: it knows this device and lists no master key.
+    func isIdentityMissing(for session: Session) async -> Bool {
+        guard case .content(let data) = await answer(session, "keys/query", body: ["device_keys": [session.userId: [String]()]]),
+              let keys = try? JSONDecoder().decode(AccountKeys.self, from: data) else { return false }
+        return keys.deviceKeys[session.userId]?[session.deviceId] != nil && keys.masterKeys?[session.userId] == nil
+    }
+    
+    enum BackupOrigin {
+        case thisDevice, elsewhere, noBackup
+    }
+    
+    /// Who made the account's message backup. Nil when the homeserver doesn't say.
+    func backupOrigin(for session: Session) async -> BackupOrigin? {
+        switch await answer(session, "room_keys/version") {
+        case .content(let data):
+            guard let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return nil }
+            return backup.authData.signatures[session.userId]?["ed25519:\(session.deviceId)"] == nil ? .elsewhere : .thisDevice
+        case .notFound: return .noBackup
+        case nil: return nil
+        }
+    }
+    
     private func isCurrent(_ masterKey: String, _ session: Session) async -> Bool {
         guard case .content(let data) = await answer(session, "keys/query", body: ["device_keys": [session.userId: [String]()]]),
               let identity = try? JSONDecoder().decode(Identity.self, from: data).masterKeys[session.userId] else { return false }
@@ -73,6 +95,19 @@ nonisolated struct WitlyOwnKeys: Sendable {
         case 200: return .content(data)
         case 404: return (try? JSONDecoder().decode(MatrixError.self, from: data).errcode) == "M_NOT_FOUND" ? .notFound : nil
         default: return nil
+        }
+    }
+    
+    private struct AccountKeys: Decodable {
+        /// Both by user ID, the devices also by device ID.
+        let deviceKeys: [String: [String: Key]]
+        let masterKeys: [String: Key]?
+        
+        struct Key: Decodable { }
+        
+        enum CodingKeys: String, CodingKey {
+            case deviceKeys = "device_keys"
+            case masterKeys = "master_keys"
         }
     }
     

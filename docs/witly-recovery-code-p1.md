@@ -10,7 +10,7 @@ Once the device is verified, the SDK makes a message backup by itself. Until it 
 
 Three cases stay unfinished:
 
-- The app is closed while the server makes that backup, before the SDK has stored its key. `enableRecovery` then refuses every time. Witly never deletes a backup by itself.
+- The app is closed while the server makes that backup, before the SDK has stored its key. `enableRecovery` then refuses every time. Witly deletes no backup by itself while the account has an identity.
 - Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
 - A reset was begun on this phone and not finished. "Yes, reset now" deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity.
 
@@ -28,9 +28,28 @@ Three cases stay unfinished:
 | This phone's identity and no backup, because the SDK lost the connection when it tried | Let the SDK make one first, unless the phone remembers one or backups were switched off (`m.key_backup`) |
 | Another identity, a backup without one of the two signatures, or an unclear answer | Set nothing up, or leave the warning and save no code |
 
-The app doesn't offer Element's reset for now (`WitlyIdentityReset`, `Witly/AGENTS.md`), so "Can't confirm?" and "Yes, reset now" are gone. An earlier build or another client may still have begun one.
+The app doesn't offer Element's reset for now (`WitlyIdentityReset`, `Witly/AGENTS.md`), so "Can't confirm?" and "Yes, reset now" are gone, with one exception (next section). An earlier build or another client may still have begun one.
 
 A few seconds stay open: another phone can still reset the identity between this check and the last request of the setup. The second check then only notices it.
+
+### An account without an identity
+
+The SDK uploads the identity right after it made it, at the sign-up, tries three times within about two seconds, and never again. If the connection is lost in that moment, the phone keeps an identity that the homeserver doesn't have, and a message backup signed with it. Whether the SDK takes the device for confirmed depends on which of its uploads came last. So the user is either stuck on "Confirm your digital identity" or sees nothing at all, and recovery can't be set up in both cases.
+
+`WitlyFirstDeviceRecovery.replaceMissingIdentity()` then makes a new identity, with the SDK's reset. The homeserver takes it without a password, as it has none. The reset also deletes the message backup and empties the default key, so it runs only if:
+
+- the SDK is done with its own uploads (its recovery state is known);
+- the homeserver lists this device and no identity, asked twice, the second time right before;
+- it has no default key;
+- it has no backup, or one that this device made and whose key the SDK has. The SDK then puts the phone's keys into the new backup.
+
+| The homeserver says | Then |
+|---|---|
+| All of that | A new identity, and the set-up goes on |
+| No identity, but a default key, or a backup that this phone can't open | Nothing by itself. The page offers "Can't confirm?", as only the user can decide that |
+| An identity, or no clear answer | Nothing, and the reset stays closed |
+
+A few cases stay open. If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that the phone may not be confirmed with. The same can happen at any sign-up. And another phone can still upload an identity between the last look and the reset: the homeserver then wants a password, and the app leaves it at that, but the backup is gone by then, until the SDK makes a new one.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 
@@ -84,3 +103,4 @@ The check only reads. The SDK's `recover` would also sign the device again and r
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.
 - Confirm subsequent devices cannot generate or replace a code by themselves. Verifying iCloud sync and restoring historical chats on a second device are separate tests.
 - Reach "Confirm your digital identity" at a slow sign-up, and on a new device with no other one and no recovery: it offers "Try again" and never "Can't confirm?".
+- Cut the connection for two seconds when the identity is uploaded at a sign-up, and open the app again: the server has an identity, a new backup and a recovery key afterwards, and nobody was asked anything.

@@ -59,6 +59,27 @@ nonisolated struct WitlyOwnKeysTests {
         #expect(await !ownKeys(backup: Self.notFound, setting: answer).isBackupToBeMade(for: Self.session, masterKey: "mine"))
     }
     
+    @Test(arguments: [(200, #"{"device_keys":{"\#(user)":{"FIRST":{}}}}"#), (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}},"master_keys":{}}"#)])
+    func anAccountWithoutAnIdentityIsNoticed(answer: (Int, String)) async {
+        #expect(await ownKeys(identity: answer, backup: Self.mine).isIdentityMissing(for: Self.session))
+    }
+    
+    /// Also an answer without this device, as the homeserver leaves out what it can't look up.
+    @Test(arguments: [(0, ""), (200, ""), (200, "{}"), (200, #"{"device_keys":{}}"#), (200, #"{"device_keys":{"\#(user)":{"SECOND":{}}}}"#), (404, notFound.1), (502, notFound.1),
+                      (200, #"{"device_keys":{"\#(user)":{"FIRST":{}}},"master_keys":{"\#(user)":{}}}"#), identity("mine"), identity("other")])
+    func anIdentityOrAnUnclearAnswerIsNotAMissingOne(answer: (Int, String)) async {
+        #expect(await !ownKeys(identity: answer, backup: Self.mine).isIdentityMissing(for: Self.session))
+    }
+    
+    @Test
+    func theOriginOfTheBackupIsTold() async {
+        #expect(await ownKeys(backup: Self.mine).backupOrigin(for: Self.session) == .thisDevice)
+        #expect(await ownKeys(backup: Self.backup(signedBy: ["SECOND"])).backupOrigin(for: Self.session) == .elsewhere)
+        #expect(await ownKeys(backup: Self.notFound).backupOrigin(for: Self.session) == .noBackup)
+        #expect(await ownKeys(backup: (200, "{}")).backupOrigin(for: Self.session) == nil)
+        #expect(await ownKeys(backup: (502, "")).backupOrigin(for: Self.session) == nil)
+    }
+    
     @Test
     func aPhoneWithoutAnIdentityAsksNothing() async {
         let ownKeys = WitlyOwnKeys { _ in

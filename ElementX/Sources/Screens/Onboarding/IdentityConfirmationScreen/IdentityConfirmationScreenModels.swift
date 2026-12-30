@@ -35,9 +35,12 @@ struct IdentityConfirmationScreenViewState: BindableState {
     var witlySavedCode = WitlySavedCodeState.untried
     let learnMoreURL: URL
     
+    /// WITLY SEAM (identity-reset): "Can't confirm?"
+    var witlyOffersReset = WitlyIdentityReset.isOffered
+    
     /// WITLY SEAM (identity-reset): there is no other way on, besides signing out.
     var witlyOffersCheckAgain: Bool {
-        !WitlyIdentityReset.isOffered && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
+        !witlyOffersReset && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
     }
     
     var bindings = IdentityConfirmationScreenBindings()

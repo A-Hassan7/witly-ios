@@ -8,7 +8,7 @@ import Combine
 import Foundation
 import Testing
 
-/// Nothing leads to Element's reset of the identity, and the page "Confirm your digital identity" still has a way on.
+/// Nothing leads to Element's reset of an identity that the account has, and the page "Confirm your digital identity" still has a way on.
 @MainActor
 struct WitlyIdentityResetTests {
     private let clientProxy = ClientProxyMock(.init())
@@ -86,6 +86,90 @@ struct WitlyIdentityResetTests {
         #expect(!state([], savedCode: .failed).witlyOffersCheckAgain)
     }
     
+    // MARK: An account without an identity
+    
+    @Test
+    func aNewIdentityIsMadeOnceByItselfAndThePageGoesOnLoading() async throws {
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
+        var looks = 0
+        let page = makePage(timeout: .seconds(1)) {
+            looks += 1
+            return .replaced
+        }
+        let shown = deferFailure(page.context.observe(\.viewState.availableActions), timeout: .milliseconds(500)) { $0 != nil }
+        try await shown.fulfill()
+        #expect(looks == 1)
+        
+        // The device is never confirmed.
+        let deferred = deferFulfillment(page.context.observe(\.viewState.witlyOffersCheckAgain)) { $0 }
+        try await deferred.fulfill()
+        security.send(security.value)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(looks == 1)
+        #expect(!page.context.viewState.witlyOffersReset)
+    }
+    
+    @Test
+    func tryAgainLooksForTheIdentityOnceMore() async throws {
+        var outcome = WitlyMissingIdentity.notMissing
+        var looks = 0
+        let page = try await pageWithoutAWayOn {
+            looks += 1
+            return outcome
+        }
+        #expect(looks == 1)
+        
+        outcome = .replaced
+        page.context.send(viewAction: .witlyCheckAgain)
+        try await Task.sleep(for: .milliseconds(1200))
+        #expect(looks == 2)
+        #expect(page.context.viewState.availableActions == nil)
+        security.send(.init(verificationState: .verified, recoveryState: .disabled))
+        let deferred = deferFailure(page.context.observe(\.viewState.availableActions), timeout: .seconds(1)) { $0 != nil }
+        try await deferred.fulfill()
+    }
+    
+    @Test
+    func theResetIsOfferedWhenOnlyTheUserCanDecide() async throws {
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
+        let page = makePage { .needsReset }
+        let offered = deferFulfillment(page.context.observe(\.viewState.availableActions)) { $0 != nil }
+        try await offered.fulfill()
+        #expect(page.context.viewState.witlyOffersReset)
+        #expect(!page.context.viewState.witlyOffersCheckAgain)
+        
+        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .reset }
+        page.context.send(viewAction: .reset)
+        try await deferred.fulfill()
+    }
+    
+    @Test
+    func theResetClosesAgainWhenTheAccountHasAnIdentityByNow() async throws {
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
+        var outcome = WitlyMissingIdentity.needsReset
+        let page = makePage { outcome }
+        let offered = deferFulfillment(page.context.observe(\.viewState.witlyOffersReset)) { $0 }
+        try await offered.fulfill()
+        try await waitForActions(of: page)
+        
+        outcome = .notMissing
+        let deferred = deferFailure(page.actionsPublisher, timeout: .seconds(1)) { $0 == .reset }
+        page.context.send(viewAction: .reset)
+        try await deferred.fulfill()
+        #expect(page.context.viewState.witlyOffersCheckAgain)
+    }
+    
+    @Test
+    func anotherWayToConfirmNeedsNoNewIdentity() async throws {
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        let page = makePage {
+            Issue.record("Nothing has to be looked for")
+            return .replaced
+        }
+        try await waitForActions(of: page)
+        #expect(page.context.viewState.availableActions == [.interactiveVerification])
+    }
+    
     // MARK: - Private
     
     private var userSession: UserSessionMock {
@@ -94,16 +178,22 @@ struct WitlyIdentityResetTests {
         return userSession
     }
     
-    private func makePage() -> IdentityConfirmationScreenViewModel {
-        IdentityConfirmationScreenViewModel(userSession: userSession, appSettings: .volatile(), userIndicatorController: UserIndicatorControllerMock())
+    private func makePage(timeout: Duration = .seconds(10),
+                          replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) -> IdentityConfirmationScreenViewModel {
+        IdentityConfirmationScreenViewModel(userSession: userSession, appSettings: .volatile(), userIndicatorController: UserIndicatorControllerMock(),
+                                            witlyReplaceMissingIdentity: replaceMissingIdentity, witlyReplacedTimeout: timeout)
+    }
+    
+    private func waitForActions(of page: IdentityConfirmationScreenViewModel) async throws {
+        let deferred = deferFulfillment(page.context.observe(\.viewState.availableActions)) { $0 != nil }
+        try await deferred.fulfill()
     }
     
     /// No other device and no recovery, as on a first device that isn't confirmed yet.
-    private func pageWithoutAWayOn() async throws -> IdentityConfirmationScreenViewModel {
+    private func pageWithoutAWayOn(replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) async throws -> IdentityConfirmationScreenViewModel {
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
-        let page = makePage()
-        let deferred = deferFulfillment(page.context.observe(\.viewState.availableActions)) { $0 != nil }
-        try await deferred.fulfill()
+        let page = makePage(replaceMissingIdentity: replaceMissingIdentity)
+        try await waitForActions(of: page)
         #expect(page.context.viewState.witlyOffersCheckAgain)
         return page
     }

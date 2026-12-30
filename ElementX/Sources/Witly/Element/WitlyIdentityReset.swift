@@ -4,7 +4,34 @@
 //
 
 /// WITLY SEAM (identity-reset): Element's reset of the identity can't be finished in Witly, so nothing offers it for now.
+/// The one exception is `WitlyMissingIdentity.needsReset`.
 /// Witly's own replaces this: delete the type, and the compiler shows every place that closed a way in.
 nonisolated enum WitlyIdentityReset {
     static let isOffered = false
+}
+
+/// What `WitlyFirstDeviceRecovery.replaceMissingIdentity()` found and did.
+nonisolated enum WitlyMissingIdentity {
+    /// The account has an identity, or that isn't clear, or making one failed.
+    case notMissing
+    /// The SDK reports the device as confirmed soon after.
+    case replaced
+    /// There is none, but a message backup or recovery would go that this phone can't open. Only the user can decide that.
+    /// Element's reset works here, as the homeserver only asks for a password when it has an identity.
+    case needsReset
+}
+
+extension WitlyMissingIdentity {
+    /// Never at the same time as the recovery set-up, which starts as soon as the device is confirmed.
+    @MainActor
+    static func replace(for clientProxy: ClientProxyProtocol) async -> WitlyMissingIdentity {
+        guard let clientProxy = clientProxy as? ClientProxy, let recovery = clientProxy.witlyFirstDeviceRecovery,
+              let controller = clientProxy.secureBackupController as? SecureBackupController else { return .notMissing }
+        var outcome = WitlyMissingIdentity.notMissing
+        _ = await controller.witlySetUpRecovery {
+            outcome = await recovery.replaceMissingIdentity()
+            return outcome == .replaced
+        }
+        return outcome
+    }
 }

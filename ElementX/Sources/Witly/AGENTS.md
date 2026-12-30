@@ -332,11 +332,17 @@ the page says so and offers to try again next to the usual ways. Without a saved
 without "Can't confirm?" (below).
 Whenever the app becomes active it looks again for a code that couldn't be read or that iCloud Keychain brought since.
 
-**Nothing offers Element's reset of the identity** (`WitlyIdentityReset.isOffered`, seam #68): it can't be finished in
-Witly. That hides "Can't confirm?" on "Confirm your digital identity" and "Forgot your recovery key?" on the inbox banner
+**Nothing offers Element's reset of an identity that the account has** (`WitlyIdentityReset.isOffered`, seam #68): it
+can't be finished in Witly, as the homeserver then asks for a password that nobody has. That hides "Can't confirm?" on "Confirm your digital identity" and "Forgot your recovery key?" on the inbox banner
 "Your key storage is out of sync". Where "Can't confirm?" was the only way on, "Try again" asks once more whether there is
 another device or a recovery to confirm with. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
 29 December 2026, until Witly's own reset is there.
+
+**An account without an identity gets a new one by itself** (`WitlyFirstDeviceRecovery.replaceMissingIdentity()`): that is
+what a connection lost during the sign-up leaves behind, see `docs/witly-recovery-code-p1.md`. The page looks for it once
+when it opens and with every "Try again", and the first device's recovery set-up before it starts. Only if a message backup
+or recovery would go that this phone can't open, the page offers "Can't confirm?" after all, and asks the homeserver again
+when it is tapped.
 
 Confirming signs the device first and stores the key of the message backup last. If the app is closed or goes offline in
 between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as

@@ -57,6 +57,9 @@ struct WitlyFirstDeviceRecovery {
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
+        if isUnfinished {
+            _ = await replaceMissingIdentity()
+        }
         await makeMissingBackup()
         
         let coordinator = WitlyRecoveryCodeBootstrapCoordinator(enableRecovery: { passphrase in
@@ -98,6 +101,43 @@ struct WitlyFirstDeviceRecovery {
             }
         }
         return isSettled
+    }
+    
+    /// Makes a new identity if the account has none.
+    ///
+    /// The SDK uploads the identity only when it makes it, at the sign-up. If the connection is lost then, the phone keeps one
+    /// that nobody else knows. The device may count as confirmed or not, and recovery can't be set up. While the homeserver has
+    /// no identity it takes a new one without a password. The SDK's reset is the only call that uploads one.
+    ///
+    /// The reset also deletes the message backup and empties the default key. So it only runs without a default key, and if the
+    /// backup is this phone's own, as the phone then puts its keys into the new one. An unclear answer changes nothing.
+    func replaceMissingIdentity() async -> WitlyMissingIdentity {
+        await encryption.waitForE2eeInitializationTasks()
+        // Until then the SDK's own first upload may still be on its way.
+        guard encryption.recoveryState() != .unknown, await stores.ownKeys.isIdentityMissing(for: session) else { return .notMissing }
+        
+        async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
+        async let backup = stores.ownKeys.backupOrigin(for: session)
+        guard await defaultKey != .indeterminate, let backup = await backup else { return .notMissing }
+        guard await defaultKey == .absent, backup == .noBackup || (backup == .thisDevice && encryption.backupState() == .enabled) else {
+            WitlyLog.warning("The account has no identity, but there is a message backup or recovery that this phone can't open")
+            return .needsReset
+        }
+        
+        // Another phone can have made one meanwhile.
+        guard await stores.ownKeys.isIdentityMissing(for: session) else { return .notMissing }
+        do {
+            if let handle = try await encryption.resetIdentity() {
+                await handle.cancel()
+                WitlyLog.error("The homeserver wants a password for a new identity")
+                return .notMissing
+            }
+            WitlyLog.info("Made a new identity, as the account had none")
+            return .replaced
+        } catch {
+            WitlyLog.error("Making a new identity failed: \(Self.kind(of: error))")
+            return .notMissing
+        }
     }
     
     /// The SDK tries it only once per start, so a lost connection leaves the account without one.

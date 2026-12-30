@@ -90,7 +90,7 @@ struct IdentityConfirmationScreen: View {
                     .buttonStyle(.compound(.primary))
                 }
                 
-                if WitlyIdentityReset.isOffered { // WITLY SEAM (identity-reset)
+                if context.viewState.witlyOffersReset { // WITLY SEAM (identity-reset)
                     Button(L10n.screenIdentityConfirmationCannotConfirm) {
                         context.send(viewAction: .reset)
                     }
