@@ -137,7 +137,7 @@ struct WitlyInboxAppsSheet: View {
                 VStack(spacing: 0) {
                     Rectangle()
                     LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                        .frame(height: hasMoreBelow ? 32 : 0)
+                        .frame(maxHeight: hasMoreBelow ? fadeHeight : 0)
                 }
             }
             cancel
@@ -149,6 +149,11 @@ struct WitlyInboxAppsSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
+    }
+    
+    /// One and a half rows, so that wherever the list is cut the fade lies over a row and not only over the gap between two.
+    private var fadeHeight: CGFloat {
+        choicesHeight / CGFloat(apps.count + 2) * 1.5
     }
     
     private var title: some View {

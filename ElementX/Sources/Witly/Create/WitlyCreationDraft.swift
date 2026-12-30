@@ -28,6 +28,8 @@ final class WitlyCreationDraft: Identifiable {
     }
     
     var prompt: String
+    /// What is to be written in a meme. Only the Make sheet can ask for one.
+    let lettering: String
     /// What the user or Ask Witly chose. Like the first photo when nil, or `shape` without one.
     var aspectRatio: String?
     var seconds: Int?
@@ -74,13 +76,14 @@ final class WitlyCreationDraft: Identifiable {
         !(needsPhoto && usedPhotos.isEmpty) && !trimmedPrompt.isEmpty && !isStarting
     }
     
-    init(scope: WitlyAskScope, kind: WitlyCreationKind = .image, prompt: String = "", photos: [WitlyCreationPhoto] = [],
-         aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, requestID: String? = nil) {
+    init(scope: WitlyAskScope, kind: WitlyCreationKind = .image, prompt: String = "", lettering: String = "",
+         photos: [WitlyCreationPhoto] = [], aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, requestID: String? = nil) {
         self.scope = scope
         self.requestID = requestID
         self.needsPhoto = needsPhoto
         self.kind = kind
         self.prompt = prompt
+        self.lettering = lettering
         self.photos = photos
         self.aspectRatio = aspectRatio
         self.seconds = seconds

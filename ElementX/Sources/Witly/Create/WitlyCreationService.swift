@@ -26,6 +26,8 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     /// The price the user was shown. If it is another one by now, nothing is made: `WitlyCreationProblem.priceFirst` has the new
     /// one. Without it the server charges its price without asking.
     var agreedCredits: Int?
+    /// The same each time this order is sent, so that the server makes and charges it once. An older server ignores it.
+    var orderID: UUID?
     
     /// The backend refuses a setting that doesn't fit.
     var jsonObject: [String: Any] {
@@ -35,6 +37,7 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
         }
         object["request_id"] = requestID
         object["agreed_credits"] = agreedCredits
+        object["order_id"] = orderID?.uuidString.lowercased()
         if let roomID {
             object["room_id"] = roomID
             object["after_event_id"] = afterEventID
@@ -54,6 +57,21 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     }
 }
 
+nonisolated extension WitlyCreationOrder {
+    func hasID(of creation: WitlyCreation) -> Bool {
+        orderID != nil && creation.orderID.flatMap(UUID.init(uuidString:)) == orderID
+    }
+    
+    /// Whether this is what came of it. The backend makes one space of several, and of a line break.
+    func isFor(_ creation: WitlyCreation) -> Bool {
+        func words(_ text: String?) -> [Substring] {
+            (text ?? "").split(whereSeparator: \.isWhitespace)
+        }
+        return creation.kind == kind && words(creation.prompt) == words(prompt) && words(creation.lettering) == words(lettering)
+            && creation.photoIDs.map { $0 == photoIDs } ?? true
+    }
+}
+
 nonisolated struct WitlyCreationList: Sendable, Decodable {
     let creations: [WitlyCreation]
     /// What can be made now; empty while this is off. Older backends leave it out.
@@ -61,6 +79,8 @@ nonisolated struct WitlyCreationList: Sendable, Decodable {
     /// The same ones with what the Make sheet needs, in the order to show them, which isn't that of `kinds`. One that this build
     /// can't read is left out. Nil from an older server, which may be able to make things all the same.
     var makeKinds: [WitlyMakeKind]?
+    /// Each says which order it came from, if any. Not from an older server.
+    var hasOrderIDs = false
     
     var availableKinds: [WitlyCreationKind] {
         guard let kinds else { return WitlyCreationKind.askable }
@@ -78,11 +98,15 @@ nonisolated extension WitlyCreationList {
     private struct Entry: Decodable {
         private enum CodingKeys: String, CodingKey {
             case kind
+            case orderID = "order_id"
         }
         
         let creation: WitlyCreation?
+        /// Also when it is null.
+        let hasOrderID: Bool
         
         init(from decoder: Decoder) throws {
+            hasOrderID = (try? decoder.container(keyedBy: CodingKeys.self).contains(.orderID)) ?? false
             creation = try? WitlyCreation(from: decoder)
             if creation == nil {
                 let kind = try? decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .kind)
@@ -93,7 +117,9 @@ nonisolated extension WitlyCreationList {
     
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        creations = try container.decode([Entry].self, forKey: .creations).compactMap(\.creation)
+        let entries = try container.decode([Entry].self, forKey: .creations)
+        creations = entries.compactMap(\.creation)
+        hasOrderIDs = entries.contains(where: \.hasOrderID)
         kinds = try container.decodeIfPresent([String].self, forKey: .kinds)
         makeKinds = container.readable(WitlyMakeKind.self, forKey: .makeKinds)?.filter { $0.price() != nil }
     }
@@ -108,6 +134,8 @@ nonisolated protocol WitlyCreationServiceProtocol: Sendable {
     /// Makes one of Witly's ideas, whose words the server has. Safe to repeat: it doesn't start twice. Without a price a video
     /// always throws `price_first`.
     func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation
+    /// Stops it while it is being made. One that has ended stays as it is, so look at the status that comes back.
+    func cancel(id: String) async throws -> WitlyCreation
     /// Deletes it, or stops it while it is being made.
     func delete(id: String) async throws
     func file(id: String) async throws -> Data
@@ -148,6 +176,10 @@ nonisolated struct WitlyCreationService: WitlyCreationServiceProtocol {
     func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
         try await apiClient.request("/create/ideas/\(AGChatAPIClient.pathComponent(ideaID))", method: "POST",
                                     body: agreedCredits.map { ["agreed_credits": $0] })
+    }
+    
+    func cancel(id: String) async throws -> WitlyCreation {
+        try await apiClient.request("/create/\(AGChatAPIClient.pathComponent(id))/cancel", method: "POST")
     }
     
     func delete(id: String) async throws {

@@ -337,6 +337,14 @@ struct WitlyCreateScreen: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
+        if WitlyRedesign.showsMakeSheet {
+            WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: false, onMade: onMade)
+        } else {
+            tool
+        }
+    }
+    
+    private var tool: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
             VStack(spacing: 0) {
