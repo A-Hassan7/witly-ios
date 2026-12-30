@@ -4987,6 +4987,7 @@
             { "path": "WitlyEncryptionReadinessTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyFirstDeviceRecoveryTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyFirstInstallVerificationSignalTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyFormScrollViewTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyGroupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdeaCardTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdeasTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

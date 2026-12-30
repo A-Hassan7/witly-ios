@@ -75,6 +75,11 @@ final class WitlyMakeForm {
     static let largeShare = 0.25
     /// How long the sheet stays after Cancel for what was ordered to be stopped. A connection that hangs would take minutes.
     static let cancelLimit = Duration.seconds(10)
+    /// How long Make stays off at the day's limit. The server counts the last 24 hours, so there can be room again at any moment, and
+    /// one that is refused again costs nothing.
+    static let limitPause = Duration.seconds(300)
+    /// Of a description in large text, which is never cut. More than any has.
+    static let allLines = 1000
     
     let scope: WitlyAskScope
     let requestID: String?
@@ -111,7 +116,7 @@ final class WitlyMakeForm {
     private(set) var isIdeaGone = false
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
-        isShortOfCredits ? .outOfCredits : refusal
+        isShortOfCredits ? .outOfCredits : limit ?? refusal
     }
     
     /// Prices that the server gave in place of those in its list.
@@ -121,6 +126,10 @@ final class WitlyMakeForm {
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
     private var refusal: WitlyCreationProblem?
+    /// The kinds of which the server makes no more today. Other words or photos don't help, so these stay for `limitPause`.
+    private var limits: [WitlyCreationKind: WitlyCreationProblem] = [:]
+    /// The photos of which the server took no more today.
+    private var photosOverLimit: [WitlyCreationPhoto] = []
     /// What the server said there aren't enough credits for, though the balance looked fine.
     private var shortage: (price: WitlyCreationPrice, creditsLeft: Int?)?
     private var lostOrder: LostOrder?
@@ -141,10 +150,12 @@ final class WitlyMakeForm {
     @ObservationIgnored private let priceReadingTime: Duration
     /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the new price yet.
     @ObservationIgnored private var newPriceIsReadAt: ContinuousClock.Instant?
+    @ObservationIgnored private let limitPause: Duration
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
     init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1),
-         cancelLimit: Duration = WitlyMakeForm.cancelLimit, priceReadingTime: Duration = .seconds(1)) {
+         cancelLimit: Duration = WitlyMakeForm.cancelLimit, priceReadingTime: Duration = .seconds(1),
+         limitPause: Duration = WitlyMakeForm.limitPause) {
         scope = draft.scope
         requestID = draft.requestID
         isFromPhoto = draft.needsPhoto
@@ -156,6 +167,7 @@ final class WitlyMakeForm {
         self.retryDelay = retryDelay
         self.cancelLimit = cancelLimit
         self.priceReadingTime = priceReadingTime
+        self.limitPause = limitPause
     }
     
     // MARK: - What can be made
@@ -228,7 +240,8 @@ final class WitlyMakeForm {
         if case .short = balance {
             return false
         }
-        guard !isShortOfCredits, kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
+        guard !isShortOfCredits, limit == nil,
+              kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
         return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
     }
     
@@ -359,6 +372,14 @@ final class WitlyMakeForm {
         shortage.map { $0.price == price && $0.creditsLeft == creditsLeft } ?? false
     }
     
+    /// Only for the kind that the server refused. It doesn't say which others count towards the same limit, so they can be tried.
+    private var limit: WitlyCreationProblem? {
+        if let kind, let limit = limits[kind.id] {
+            return limit
+        }
+        return !usedPhotos.isEmpty && usedPhotos == photosOverLimit ? .dailyLimit : nil
+    }
+    
     private var creditsTiedUp: Int {
         store.creations.filter(\.isInProgress).reduce(0) { sum, creation in
             sum + (store.makeKinds?.first { $0.id == creation.kind }?.price(seconds: creation.seconds) ?? 0)
@@ -395,8 +416,10 @@ final class WitlyMakeForm {
     }
     
     private func order(_ kind: WitlyCreationKind, isIdea: Bool, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
+        var isUploaded = false
         do {
             guard let order = try await preparing?.value, !isCancelled else { return nil }
+            isUploaded = true
             isOrdered = true
             defer { isOrdered = false }
             let known = Set(store.creations.map(\.id))
@@ -408,7 +431,14 @@ final class WitlyMakeForm {
             }
         } catch {
             guard !isCancelled else { return nil }
-            await fail(store.problem(of: error, photos: origin.photos), making: kind, isIdea: isIdea)
+            let problem = store.problem(of: error, photos: origin.photos)
+            if problem == .dailyLimit, !isUploaded {
+                // Without these photos it can still be made.
+                photosOverLimit = origin.photos
+                afterLimitPause { $0.photosOverLimit = [] }
+            } else {
+                await fail(problem, making: kind, isIdea: isIdea)
+            }
             return nil
         }
     }
@@ -561,8 +591,20 @@ final class WitlyMakeForm {
         case .ideaGone:
             isDone = true
             isIdeaGone = true
+        case .dailyLimit, .totalLimit:
+            limits[kind] = problem
+            afterLimitPause { $0.limits[kind] = nil }
         default:
             refusal = problem
+        }
+    }
+    
+    private func afterLimitPause(_ forget: @escaping (WitlyMakeForm) -> Void) {
+        Task { [weak self, limitPause] in
+            // It goes on while the app is in the background.
+            try? await Task.sleep(for: limitPause)
+            guard let self else { return }
+            forget(self)
         }
     }
 }
