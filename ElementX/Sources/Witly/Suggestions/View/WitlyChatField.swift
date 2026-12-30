@@ -21,6 +21,7 @@ extension View {
             background(WitlyTokens.Chat.paper.ignoresSafeArea())
                 .environment(\.witlyMessageField, viewModel)
                 .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { ideaCard.fieldHeight = $0 }
         } else {
             self
         }

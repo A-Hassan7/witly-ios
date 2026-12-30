@@ -5,7 +5,8 @@
 
 import Combine
 @testable import ElementX
-import Foundation
+import os
+import SwiftUI
 import Testing
 
 struct WitlyIdeaCardTests {
@@ -405,6 +406,104 @@ struct WitlyIdeaCardTests {
     
     private var text: String {
         composer.context.plainComposerText.string
+    }
+}
+
+/// Where the card and the notice are, and how high.
+struct WitlyIdeaCardLayoutTests {
+    @Test("A long idea gets 60% of the room above the field, and a low room still shows a line")
+    func maxHeight() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeight == nil)
+        card.roomHeight = 700
+        card.fieldHeight = 60
+        #expect(card.maxHeight == 384)
+        card.roomHeight = 100
+        #expect(card.maxHeight == 48)
+    }
+    
+    @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])
+    func height(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        // As above the message field: a stack that is placed with the height it asked for.
+        render(VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                WitlyIdeaCardLayout(maxHeight: 384) {
+                    ScrollingText(neededHeight: needed, measured: measured) { Color.red }
+                }
+                .padding(.top, 8)
+                .padding(.bottom, 13)
+            }
+            Color.blue.frame(height: 60)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(width: 400))
+        let size = measured.withLock { $0 }
+        #expect(size == CGSize(width: 320, height: shown))
+    }
+    
+    @Test("\"Draft replaced\" stands above the message field, and takes no room")
+    func notice() throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let assistant = WitlyAssistant.inert()
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                      timelineController: TimelineControllerMock(.init()),
+                                                      apiClient: AGChatAPIClient(session: WitlySession()),
+                                                      styleControlsStore: assistant.styleControls,
+                                                      assistant: assistant)
+        let card = WitlyIdeaCard(composer: composer.context, undoStay: .seconds(3600))
+        viewModel.ideaCard = card
+        let screen = VStack(spacing: 0) {
+            Color.white.frame(height: 200)
+            WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            Color.white.frame(height: 60)
+        }
+        .frame(width: 400)
+        let before = try #require(render(screen))
+        
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.use("An idea")
+        #expect(card.hasReplacedDraft && card.canTakeIdea)
+        let after = try #require(render(screen))
+        #expect(after.size == before.size)
+        #expect(after.size.height == 260)
+        #expect(try isWhite(before, rows: 0..<260))
+        #expect(try !isWhite(after, rows: 140..<192))
+        #expect(try isWhite(after, rows: 200..<260))
+    }
+    
+    // MARK: - Helpers
+    
+    /// As high as it needs to be, or as high as it may be.
+    private struct ScrollingText: Layout {
+        let neededHeight: CGFloat
+        let measured: OSAllocatedUnfairLock<CGSize?>
+        
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            .init(width: proposal.width ?? 1000, height: min(neededHeight, proposal.height ?? neededHeight))
+        }
+        
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            let size = sizeThatFits(proposal: proposal, subviews: subviews, cache: &cache)
+            measured.withLock { $0 = size }
+            subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+        }
+    }
+    
+    @discardableResult
+    private func render(_ view: some View) -> UIImage? {
+        ImageRenderer(content: view).uiImage
+    }
+    
+    /// Looks down the middle.
+    private func isWhite(_ image: UIImage, rows: Range<Int>) throws -> Bool {
+        let picture = try #require(image.cgImage)
+        let column = try #require(picture.cropping(to: CGRect(x: picture.width / 2 - 60, y: rows.lowerBound, width: 120, height: rows.count)))
+        var pixels = [UInt8](repeating: 0, count: 120 * rows.count * 4)
+        let context = try #require(CGContext(data: &pixels, width: 120, height: rows.count, bitsPerComponent: 8, bytesPerRow: 120 * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(column, in: CGRect(x: 0, y: 0, width: 120, height: rows.count))
+        return pixels.allSatisfy { $0 > 250 }
     }
 }
 

@@ -50,6 +50,9 @@ struct WitlyIdeaStickersContainer: View {
                     }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+            viewModel.ideaCard?.roomHeight = height
+        }
         .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
             viewModel.ideaCard?.isChatAtBottom = isAtBottom
         }
