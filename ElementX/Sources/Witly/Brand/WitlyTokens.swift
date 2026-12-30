@@ -70,7 +70,7 @@ nonisolated enum WitlyAccent: String, CaseIterable, Identifiable, Sendable {
     
     /// Text in the user's own bubbles.
     var onBubble: Color {
-        Color(witlyLight: 0x16130F, dark: 0xFFFFFF)
+        WitlyTokens.onBubble
     }
 }
 
@@ -94,6 +94,9 @@ nonisolated enum WitlyTokens {
     static let field = Color(witlyLight: 0xEDEFF2, dark: 0x26282E)
     /// The bubbles of others, and the boxes in What Witly knows.
     static let input = Color(witlyLight: 0xFFFFFF, dark: 0x26272D)
+    /// Text in the user's own bubbles, and a quote there.
+    static let onBubble = Color(witlyLight: 0x16130F, dark: 0xFFFFFF)
+    static let onBubbleQuiet = Color(light: UIColor(witlyHex: 0x16130F).withAlphaComponent(0.78), dark: UIColor.white.withAlphaComponent(0.78))
     /// The wallpaper.
     static let wall = Color(witlyLight: 0xF5F2EE, dark: 0x151619)
     /// Text of what deletes, blocks or leaves, and of what is too dear.

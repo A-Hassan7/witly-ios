@@ -761,7 +761,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     /// WITLY SEAM (in-chat): the pages stay in the room state, as nothing else can start from there. See PATCHES.md.
-    private func present(_ item: WitlyChatMenuItem, showIdeas: @escaping () -> Void) {
+    private func present(_ item: WitlyChatMenuItem, showIdeas: (() -> Void)?) {
         switch item {
         case .info:
             stateMachine.tryEvent(.presentRoomDetails)
@@ -772,10 +772,17 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         case .witly:
             let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                              assistant: flowParameters.witlyAssistant,
-                                                             mediaProvider: userSession.mediaProvider) { _ in showIdeas() }
+                                                             mediaProvider: userSession.mediaProvider,
+                                                             onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } })
             witlyInChatFlowCoordinator = flowCoordinator
             flowCoordinator.openChat(roomID: roomProxy.id)
         }
+    }
+    
+    /// WITLY SEAM (chat-info): nil while an idea has nowhere to go in the chat.
+    private var witlyIdeasAction: (() -> Void)? {
+        if let roomScreenCoordinator, roomScreenCoordinator.witlySuggestionsViewModel.ideasAction == nil { return nil }
+        return { [weak self] in self?.showWitlyIdeas() }
     }
     
     /// WITLY SEAM (chat-info): from "Witly in this chat", opened from chat info, back to the chat.
@@ -995,7 +1002,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                             },
                                                             // WITLY SEAM (chat-info): stays in the room details state, as `presentWitlyKnows` does.
                                                             witlyPush: { [weak self] in self?.navigationStackCoordinator.push($0) },
-                                                            witlyOpenInChat: { [weak self] in self?.present(.witly) { self?.showWitlyIdeas() } },
+                                                            witlyOpenInChat: { [weak self] in self?.present(.witly, showIdeas: self?.witlyIdeasAction) },
                                                             witlyChatSwitch: .init(roomID: roomProxy.id, // WITLY SEAM (off)
                                                                                    loader: flowParameters.witlyAssistant.knows.loader))
         let coordinator = RoomDetailsScreenCoordinator(parameters: params)

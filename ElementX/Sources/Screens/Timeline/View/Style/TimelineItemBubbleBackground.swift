@@ -35,16 +35,21 @@ private struct TimelineItemBubbleBackgroundModifier: ViewModifier {
     var borderColor: Color?
     
     func body(content: Content) -> some View {
-        content
-            .padding(insets)
-            .background(color)
-            .clipShape(bubbleShape)
-            .overlay {
-                if let borderColor {
-                    bubbleShape
-                        .stroke(borderColor)
+        // WITLY SEAM (chat look)
+        if let bubble = WitlyBubble(isOutgoing: isOutgoing) {
+            content.witlyBubble(bubble, insets: insets, color: color, borderColor: borderColor)
+        } else {
+            content
+                .padding(insets)
+                .background(color)
+                .clipShape(bubbleShape)
+                .overlay {
+                    if let borderColor {
+                        bubbleShape
+                            .stroke(borderColor)
+                    }
                 }
-            }
+        }
     }
     
     private var bubbleShape: UnevenRoundedRectangle {

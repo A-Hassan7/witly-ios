@@ -36,6 +36,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     @Published private var latestRound: WitlyRoomSuggestionsState = .idle
     /// The message the composer replies to.
     @Published private var replyTarget: WitlyReplyTarget?
+    /// The message the user replies to, also one that has no `replyTarget`, such as their own.
+    private var replyID: String?
+    /// What `replyID` was when the round was asked for.
+    private var roundReplyID: String?
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
     @Published var isPanelPresented = false {
         didSet { sheetsChanged() }
@@ -52,10 +56,14 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// The app the chat is from, for its top bar.
+    @Published var platform = WitlyPlatformIdentity.unknown
+    
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     
-    /// The card of the new look, set by `RoomScreenCoordinator`. Nil with today's bar.
+    /// The card of the new look. Nil with today's bar. `RoomScreenCoordinator` gives it to `init`, as the chat may have been opened
+    /// for its reply ideas, and the round for them starts there.
     var ideaCard: WitlyIdeaCard?
     
     /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
@@ -76,6 +84,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let now: () -> Date
     /// Since when the chat is in front of the user.
     private var openedAt: Date
+    /// The newest message came in before the user's eyes. It goes by when the phone got it, as the message's own time is from
+    /// another clock.
+    private var hasNews = false
+    /// What the phone gets right after the opening was sent before that.
+    private static let catchingUp: TimeInterval = 3
     private let sendsOnlySwitches: Bool
     private var generationTask: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
@@ -116,7 +129,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
          streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
-         mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
+         mediaProvider: MediaProviderProtocol? = nil, ideaCard: WitlyIdeaCard? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
          now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat,
          debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
         self.assistant = assistant
@@ -124,6 +137,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         openedAt = now()
         self.sendsOnlySwitches = sendsOnlySwitches
         self.mediaProvider = mediaProvider
+        self.ideaCard = ideaCard
         self.roomInfo = roomInfo
         self.roomID = roomID
         self.apiClient = apiClient
@@ -142,8 +156,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .store(in: &cancellables)
         
         watcher.onNewInboundMessage = { [weak self] in
+            guard let self else { return }
+            hasNews = self.now().timeIntervalSince(openedAt) >= Self.catchingUp
             // Invalidate immediately — don't wait for the debounce to also clear stale cards.
-            self?.invalidateForNewMessage()
+            invalidateForNewMessage()
         }
         watcher.onNewOwnMessage = { [weak self] in
             self?.ideaCard?.userAnswered()
@@ -158,6 +174,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 openedAt = self.now()
+                hasNews = false
                 hideEndedCards()
             }
             .store(in: &cancellables)
@@ -213,6 +230,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The composer started, changed or ended a reply.
     func composerReplyChanged(eventID: String?) {
+        if eventID != replyID {
+            replyID = eventID
+            ideaCard?.close()
+        }
         let target = eventID.flatMap(watcher.replyTarget)
         guard target != replyTarget else { return }
         if latestRound.replyTo != nil {
@@ -220,7 +241,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             latestRound = .idle
         }
         replyTarget = target
-        ideaCard?.close()
     }
     
     /// "Suggest a reply" in the menu of a message.
@@ -233,13 +253,21 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
         watcher.whenLoaded { [weak self] in
-            guard let self else { return }
+            guard let self, ideaCard?.canTakeIdea != false else { return }
             // A message may have just come in, and its own round be about to start.
             watcher.answeredNewestMessage()
-            if [.idle, .failed].contains(state.phase) {
+            if let ideaCard {
+                show(on: ideaCard)
+            } else if [.idle, .failed].contains(state.phase) {
                 generate()
             }
         }
+    }
+    
+    /// `showIdeas()`, or nil while an idea couldn't go anywhere. It would cost credits, and the user would see nothing.
+    var ideasAction: (() -> Void)? {
+        guard ideaCard?.canTakeIdea != false else { return nil }
+        return { [weak self] in self?.showIdeas() }
     }
     
     /// Goes back from suggestions for a request to suggestions about the chat.
@@ -257,12 +285,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard !isOff else { return }
         cancelRound()
         let replyTo = replyTarget
+        roundReplyID = replyID
         if replyTo == nil {
             watcher.answeredNewestMessage()
         }
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
-        ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: watcher.latestInboundDate > openedAt)
+        ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: hasNews)
         
         let context = watcher.recentContext()
         let draftText = customIntent ?? composerDraftTextProvider?()
@@ -307,11 +336,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
-        WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
         if let ideaCard {
-            ideaCard.use(suggestion.text)
+            let isUsed = ideaCard.use(suggestion.text)
+            WitlyLog.info("suggestions: \(isUsed ? "inserted" : "can't insert") suggestion \(suggestion.id)")
             return
         }
+        WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
         let draft = composerDraftTextProvider?() ?? ""
         // Trying one suggestion after another keeps the user's own words.
         let ownDraft = draft == insertedText ? replacedDraft : draft
@@ -417,6 +447,22 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     // MARK: - Private
     
+    /// Always something, where an idea can go: the idea, that one is being made, or why there is none.
+    private func show(on card: WitlyIdeaCard) {
+        if idea != nil {
+            card.open()
+        } else if state.phase == .generating {
+            // Asked for during the reply, so it is for the reply too.
+            roundReplyID = replyID
+            card.expectIdea()
+        } else if state.phase == .outOfCredits {
+            card.expectIdea()
+            card.roundEnded(with: .outOfCredits)
+        } else {
+            generate()
+        }
+    }
+    
     private func cancelRound() {
         generationTask?.cancel()
         ideasTask?.cancel()
@@ -446,7 +492,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             let isFirst = latestRound.suggestions.isEmpty
             latestRound.add(suggestion)
             if isFirst {
-                ideaCard?.ideaArrived()
+                ideaCard?.ideaArrived(isForField: latestRound.replyTo == replyTarget && roundReplyID == replyID)
             }
         case .skippedSuggestion(let format):
             WitlyLog.info("suggestions: skipped a card with the unknown format \(format)")
