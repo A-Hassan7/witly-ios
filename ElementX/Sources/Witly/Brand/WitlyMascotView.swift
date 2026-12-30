@@ -35,6 +35,16 @@ nonisolated enum WitlyMascot: String, CaseIterable, Identifiable, Sendable {
     var id: String {
         rawValue
     }
+    
+    /// The same in every language.
+    var name: String {
+        switch self {
+        case .dub: "Dub"
+        case .bloom: "Bloom"
+        case .kit: "Kit"
+        case .mochi: "Mochi"
+        }
+    }
 }
 
 extension EnvironmentValues {
@@ -42,8 +52,9 @@ extension EnvironmentValues {
     @Entry var witlyMascot: WitlyMascot = .dub
 }
 
-/// The mascot. A placeholder until the real faces come: every state and every mascot shows the same still outline.
+/// The mascot the user chose, in their colour. VoiceOver skips it: what it means has to be said in words beside it.
 struct WitlyMascotView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.witlyAccent) private var accent
     @Environment(\.witlyMascot) private var mascot
     
@@ -62,10 +73,54 @@ struct WitlyMascotView: View {
     }
     
     var body: some View {
-        Image(asset: Asset.witlyDub)
-            .resizable()
-            .foregroundStyle(isOnAccent ? WitlyTokens.OnAccent.mascotBody : accent.fill)
+        content
             .frame(width: size, height: size)
             .accessibilityHidden(true)
+    }
+    
+    @ViewBuilder
+    private var content: some View {
+        if isAnimated, !reduceMotion {
+            // A new state or mascot starts its movement from the beginning.
+            WitlyMovingMascot(drawing: drawing).id("\(mascot.rawValue) \(state.rawValue)")
+        } else {
+            Canvas { drawing(nil).draw(in: $0, size: $1) }
+        }
+    }
+    
+    private func drawing(_ time: TimeInterval?) -> WitlyMascotDrawing {
+        .init(mascot: mascot, state: state,
+              bodyColor: isOnAccent ? WitlyTokens.OnAccent.mascotBody : accent.fill,
+              faceColor: isOnAccent ? WitlyTokens.OnAccent.mascotFace : accent.onFill,
+              time: time)
+    }
+}
+
+private struct WitlyMovingMascot: View {
+    @State private var start = Date.now
+    
+    let drawing: (TimeInterval?) -> WitlyMascotDrawing
+    
+    var body: some View {
+        // The movements are slow and small, so half of the usual rate is smooth enough and saves power.
+        SwiftUI.TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+            Canvas { drawing(max(0, timeline.date.timeIntervalSince(start))).draw(in: $0, size: $1) }
+        }
+    }
+}
+
+// MARK: - Previews
+
+struct WitlyMascotView_Previews: PreviewProvider {
+    static var previews: some View {
+        Grid {
+            ForEach(WitlyMascotState.allCases, id: \.self) { state in
+                GridRow {
+                    ForEach(WitlyMascot.allCases) { mascot in
+                        WitlyMascotView(state, size: 64).environment(\.witlyMascot, mascot)
+                    }
+                }
+            }
+        }
     }
 }

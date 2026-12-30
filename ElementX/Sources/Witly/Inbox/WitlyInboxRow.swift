@@ -17,6 +17,11 @@ struct WitlyInboxRow: View {
     let action: () -> Void
     
     @ScaledMetric(relativeTo: .footnote) private var countHeight = 22
+    @ScaledMetric(relativeTo: .footnote) private var dotSize = 10
+    
+    private var isTextHuge: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
     
     /// New messages in a muted chat are marked, but don't stand out.
     private var isUnread: Bool {
@@ -30,8 +35,9 @@ struct WitlyInboxRow: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(alignment: isTextHuge ? .top : .center, spacing: 14) {
                 picture
+                    .padding(.vertical, WitlyTokens.Space.insideRowVertical)
                 
                 summary
                     .padding(.vertical, WitlyTokens.Space.insideRowVertical)
@@ -66,7 +72,7 @@ struct WitlyInboxRow: View {
     
     @ViewBuilder
     private var summary: some View {
-        if dynamicTypeSize.isAccessibilitySize {
+        if isTextHuge {
             VStack(alignment: .leading, spacing: 4) {
                 name.lineLimit(2)
                 HStack(spacing: 7) {
@@ -146,7 +152,7 @@ struct WitlyInboxRow: View {
                 Text(message)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(room.lastMessageState == .failed ? WitlyTokens.danger : isUnread ? WitlyTokens.ink : WitlyTokens.muted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+                    .lineLimit(isTextHuge ? 3 : 2)
                     .multilineTextAlignment(.leading)
             }
         }
@@ -168,7 +174,7 @@ struct WitlyInboxRow: View {
             // Unread without a number: marked by hand, or muted.
             Circle()
                 .fill(isUnread ? accent.fill : WitlyTokens.muted)
-                .frame(width: 10, height: 10)
+                .frame(width: dotSize, height: dotSize)
                 .accessibilityLabel(L10n.a11yNotificationsNewMessages)
         }
     }
