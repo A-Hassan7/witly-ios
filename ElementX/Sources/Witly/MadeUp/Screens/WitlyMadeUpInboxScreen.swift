@@ -34,8 +34,28 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         []
     }
     
+    /// How the apps are doing. Everything is connected unless a screen says otherwise.
+    var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .connected, .instagram: .connected, .slack: .connected]
+    }
+    
+    var isOffline: Bool {
+        false
+    }
+    
+    /// What is typed into the field at the top.
+    var search: String {
+        ""
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer(bridges))]) { $1 }
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats))
+        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
+                                     search: search, isOffline: isOffline,
+                                     emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
     }
 }
 
@@ -178,6 +198,230 @@ final class WitlyMadeUpInboxManyChatsScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+// MARK: - How the apps are doing
+
+/// No app is connected yet: the first that a new user sees.
+class WitlyMadeUpInboxFirstScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_first"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        []
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [:]
+    }
+}
+
+final class WitlyMadeUpInboxStoppedScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_stopped"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .stopped, .instagram: .connected, .slack: .connected]
+    }
+}
+
+final class WitlyMadeUpInboxTwoStoppedScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_stopped_two"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .stopped, .instagram: .connected, .slack: .stopped]
+    }
+}
+
+final class WitlyMadeUpInboxAllStoppedScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_stopped_three"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .stopped, .instagram: .stopped, .slack: .stopped]
+    }
+}
+
+final class WitlyMadeUpInboxNotWorkingScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_not_working"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .notWorking, .instagram: .connected, .slack: .connected]
+    }
+}
+
+/// Two that don't work, and one that stopped.
+final class WitlyMadeUpInboxTwoNotWorkingScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_not_working_two"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .notWorking, .instagram: .stopped, .slack: .notWorking]
+    }
+}
+
+/// Long enough to scroll.
+final class WitlyMadeUpInboxOfflineManyChatsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_offline_many_chats"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.manyChats(100)
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpInboxOfflineScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+final class WitlyMadeUpInboxEmptyStoppedScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_stopped"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .stopped]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyTwoStoppedScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_stopped_two"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .stopped, .slack: .stopped]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyNotWorkingScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_not_working"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .notWorking]
+    }
+}
+
+final class WitlyMadeUpInboxEmptySetupScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_setup"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.instagram: .unfinished]
+    }
+}
+
+/// Slack is never set up again from the app.
+final class WitlyMadeUpInboxEmptySetupStuckScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_setup_stuck"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.slack: .unfinished]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyReconnectingScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_reconnecting"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .reconnecting]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyBringingInScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_bringing_in"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .bringingIn]
+    }
+}
+
+/// Connected, and nobody has written yet.
+final class WitlyMadeUpInboxEmptyConnectedScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_connected"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .connected]
+    }
+}
+
+/// The server doesn't say how the apps are doing.
+final class WitlyMadeUpInboxEmptyUnknownScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_unknown"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init("{}", status: 503)]) { $1 }
+    }
+}
+
+/// Only Slack, which is connected and has no chats yet.
+class WitlyMadeUpInboxNewAppScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_new_app"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        super.chats.filter { $0.platform != .slack }
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(app: .slack)
+    }
+}
+
+final class WitlyMadeUpInboxNewAppBringingInScreen: WitlyMadeUpInboxNewAppScreen {
+    override class var name: String {
+        "inbox_new_app_bringing_in"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .connected, .instagram: .connected, .slack: .bringingIn]
+    }
+}
+
+// MARK: - Search
+
+/// Nothing found, with the field at the top of Chats, as before iOS 26.
+final class WitlyMadeUpInboxNoHitsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_no_hits"
+    }
+    
+    override var search: String {
+        "karoke"
+    }
+}
+
 private struct WitlyMadeUpInboxView: View {
     static let manyApps = WitlyInboxApp.list(Set(WitlyPlatformIdentity.selectable)) + (4...12).map {
         WitlyInboxApp(platform: WitlyPlatformIdentity.selectable[$0 % 3], name: "App \($0)")
@@ -189,12 +433,18 @@ private struct WitlyMadeUpInboxView: View {
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     private let requests: WitlyRequests
     private let opensAppsMenu: Bool
+    private let search: String
+    private let isOfflineUpdates: AnyPublisher<Bool, Never>
+    @State private var emptyInbox: WitlyEmptyInbox
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
-         hasAllChats: Bool = true) {
+         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
+        self.search = search
+        isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
+        _emptyInbox = .init(initialValue: emptyInbox)
         
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
@@ -211,6 +461,9 @@ private struct WitlyMadeUpInboxView: View {
                                             notificationManager: NotificationManagerMock(),
                                             userIndicatorController: UserIndicatorControllerMock())
         viewModel.context.witlySelection = selection
+        if !search.isEmpty {
+            viewModel.context.witlySearch = search
+        }
         _viewModel = .init(initialValue: viewModel)
     }
     
@@ -221,6 +474,9 @@ private struct WitlyMadeUpInboxView: View {
                              listUpdates: listUpdates,
                              newsUpdates: newsUpdates,
                              requests: requests,
+                             emptyInbox: emptyInbox,
+                             isOfflineUpdates: isOfflineUpdates,
+                             hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
                              opensAppsMenu: opensAppsMenu)
         }
         // Only with `WITLY_BAR=1`.

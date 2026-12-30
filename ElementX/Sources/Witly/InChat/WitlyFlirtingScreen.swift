@@ -50,9 +50,8 @@ struct WitlyFlirtingScreen: View {
         let (title, message, actionTitle): (String, String?, String?) = switch empty {
         case .connectFirst:
             (UntranslatedL10n.screenWitlyChatFlirtingConnectTitle, UntranslatedL10n.screenWitlyChatFlirtingConnectMessage, UntranslatedL10n.screenWitlyInboxConnectApp)
-        case .stopped(let apps):
-            (apps.count == 1 ? UntranslatedL10n.screenWitlySettingsAppStopped(apps[0].name) : UntranslatedL10n.screenWitlyChatFlirtingStoppedSeveral(apps.count),
-             apps.count == 1 ? UntranslatedL10n.screenWitlyChatFlirtingStoppedMessage : Self.names(apps), UntranslatedL10n.screenWitlyChatFlirtingReconnect)
+        case .stopped(let stopped):
+            (stopped.title, stopped.message, stopped.buttonTitle)
         case .noChats(let willArrive):
             (UntranslatedL10n.screenWitlyInboxNoChats, willArrive ? UntranslatedL10n.screenWitlyChatFlirtingNoChatsMessage : nil, nil)
         }
@@ -61,35 +60,21 @@ struct WitlyFlirtingScreen: View {
         case .stopped: .off
         case .noChats: .rest
         }
-        return VStack(spacing: 10) {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        return WitlyInboxMessage(title: title, message: message) {
             WitlyMascotView(mascot, size: 96, isAnimated: true)
-            Text(title)
-                .font(WitlyTokens.Fonts.message)
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityAddTraits(.isHeader)
-            if let message {
-                Text(message)
-                    .font(WitlyTokens.Fonts.body)
-                    .foregroundStyle(WitlyTokens.muted)
-            }
+        } buttons: {
             if let actionTitle {
                 WitlyMainButton(title: actionTitle, action: onConnectApp)
                     // With the largest text a word needs all of the width.
-                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 240)
-                    .padding(.top, 12)
+                    .frame(width: isLarge ? nil : 240)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.connectApp)
             }
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 18)
+        // The page has a margin of its own.
+        .padding(.horizontal, -12)
         // With the largest text the button needs this room.
-        .padding(.top, dynamicTypeSize.isAccessibilitySize ? 0 : 60)
-    }
-    
-    /// "WhatsApp, Instagram and Slack", in British spelling as everywhere.
-    static func names(_ apps: [WitlyPlatform]) -> String {
-        apps.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
+        .padding(.top, isLarge ? -20 : 40)
     }
     
     private func row(_ chat: WitlyKnowsChat) -> some View {

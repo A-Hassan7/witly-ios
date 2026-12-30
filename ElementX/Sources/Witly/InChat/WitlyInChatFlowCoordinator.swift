@@ -27,7 +27,7 @@ final class WitlyInChatFlowCoordinator {
         self.assistant = assistant
         self.mediaProvider = mediaProvider
         self.apiClient = apiClient
-        self.onConnectApp = onConnectApp ?? { assistant.actions.send(.showConnectedApps) }
+        self.onConnectApp = onConnectApp ?? { assistant.actions.send(.showConnectedApps()) }
         self.onAsk = onAsk ?? { assistant.actions.send(.showConversation(.room(id: $0))) }
         self.onShowIdeas = onShowIdeas
         knowsFlowCoordinator = .init(navigationStackCoordinator: navigationStackCoordinator, knows: assistant.knows, mediaProvider: mediaProvider)
