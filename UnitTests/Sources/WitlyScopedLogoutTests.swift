@@ -5,6 +5,7 @@
 
 import Combine
 @testable import ElementX
+import struct MatrixRustSDK.FileInfo
 import os
 import SwiftUI
 import Testing
@@ -957,9 +958,9 @@ struct WitlySignOutFlowTests {
             for await _ in end { }
             return .success(())
         }
-        timeline.sendMediaCaptionGalleryEnabledClosure = { _, _, _ in
+        timeline.sendFileUrlFileInfoCaptionRequestHandleClosure = { _, _, _, _ in
             for await _ in end { }
-            return .success(1)
+            return .success(())
         }
         
         let picker = try #require(navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)
@@ -975,8 +976,8 @@ struct WitlySignOutFlowTests {
             let preview = try #require(picker.sheetCoordinator)
             let senders = try #require(Mirror(reflecting: preview).descendant("viewModel", "mediaSenders") as? [MediaSenderProtocol])
             #expect(senders.count == 2)
-            Task { await senders.first?.sendMedia([], caption: nil, galleryEnabled: false) }
-            try await waitUntil { timeline.sendMediaCaptionGalleryEnabledCalled }
+            Task { await senders.first?.sendMedia([file], caption: nil, galleryEnabled: false) }
+            try await waitUntil { timeline.sendFileUrlFileInfoCaptionRequestHandleCalled }
         }
         
         state.send(.init(verificationState: .unverified, recoveryState: .unknown))
@@ -995,12 +996,14 @@ struct WitlySignOutFlowTests {
         var count = 0
         let sender = WitlyShareMediaSender(sender: timeline) { count += 1 } onFailure: { count -= 1 }
         
-        timeline.sendMediaCaptionGalleryEnabledClosure = { _, _, _ in .failure(.sdkError(URLError(.notConnectedToInternet))) }
-        _ = await sender.sendMedia([], caption: nil, galleryEnabled: false)
+        timeline.sendFileUrlFileInfoCaptionRequestHandleReturnValue = .failure(.sdkError(URLError(.notConnectedToInternet)))
+        _ = await sender.sendMedia([file], caption: nil, galleryEnabled: false)
+        #expect(timeline.sendFileUrlFileInfoCaptionRequestHandleCallsCount == 1)
         #expect(count == 0)
         
-        timeline.sendMediaCaptionGalleryEnabledClosure = { _, _, _ in .success(1) }
-        _ = await sender.sendMedia([], caption: nil, galleryEnabled: false)
+        timeline.sendFileUrlFileInfoCaptionRequestHandleReturnValue = .success(())
+        _ = await sender.sendMedia([file], caption: nil, galleryEnabled: false)
+        #expect(timeline.sendFileUrlFileInfoCaptionRequestHandleCallsCount == 2)
         #expect(count == 1)
     }
     
@@ -1020,6 +1023,10 @@ struct WitlySignOutFlowTests {
     
     private var tabCoordinator: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>? {
         navigationRootCoordinator.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
+    }
+    
+    private var file: MediaInfo {
+        .file(fileURL: URL(filePath: "/moon.pdf"), fileInfo: FileInfo(mimetype: "application/pdf", size: 1, thumbnailInfo: nil, thumbnailSource: nil))
     }
     
     private var isChatPickerShown: Bool {
