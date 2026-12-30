@@ -152,7 +152,7 @@ struct WitlyLookScreen: View {
     }
 }
 
-private extension WitlyAccent {
+extension WitlyAccent {
     var name: String {
         switch self {
         case .coral: UntranslatedL10n.screenWitlyLookColourCoral
