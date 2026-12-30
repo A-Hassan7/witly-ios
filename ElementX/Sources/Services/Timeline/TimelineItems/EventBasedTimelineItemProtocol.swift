@@ -97,6 +97,12 @@ nonisolated extension EventBasedTimelineItemProtocol {
     /// contains the timestamp and an optional edited localised prefix
     /// example: (edited) 12:17 PM
     var localizedSendInfo: String {
+        localizedSendInfo(for: properties.deliveryStatus)
+    }
+    
+    /// WITLY SEAM (chat look): Element shows a new failure a little late, and the words must not come before the sign.
+    func localizedSendInfo(for deliveryStatus: TimelineItemDeliveryStatus?) -> String {
+        if let notSent = deliveryStatus.witlyNotSent() { return notSent }
         var start = ""
         if properties.isEdited {
             start = "\(L10n.commonEditedSuffix) "

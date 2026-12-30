@@ -289,6 +289,28 @@ struct WitlyBarTests {
         try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
     }
     
+    /// The root flow holds what comes from outside the app while the session is covered.
+    @Test
+    func onlyADeletionThatIsUnderWayHoldsWhatIsOpened() {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        #expect(!app.flow.witlyIsCovered)
+        app.flow.witlyShowAccountDeletion()
+        #expect(!app.flow.witlyIsCovered)
+        app.flow.witlyIsDeletingAccountSubject.send(true)
+        #expect(app.flow.witlyIsCovered)
+        
+        // It failed, and the page still says so.
+        app.flow.witlyIsDeletingAccountSubject.send(false)
+        #expect(app.deletion != nil)
+        #expect(!app.flow.witlyIsCovered)
+        
+        // For the chat picker, which another flow shows.
+        #expect(app.flow.witlyMakeRoom(animated: false))
+        #expect(app.deletion == nil)
+        #expect(!app.flow.witlyMakeRoom(animated: false))
+    }
+    
     @Test
     func settingsClosesADeletionThatIsNotSent() {
         let app = App()
@@ -470,6 +492,46 @@ struct WitlyBarTests {
         #expect(app.tabs.selectedTab == .chats)
         #expect(app.you.stackCoordinators.isEmpty)
         try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+    }
+    
+    /// "Send to another chat". The chat picker is a sheet of the root flow, so nothing here may be open then.
+    @Test(arguments: Tab.allCases)
+    func aCreationWithoutAChatAsksTheRootFlowForThePicker(tab: Tab) async throws {
+        let app = App()
+        app.tabs.selectedTab = homeTab(tab)
+        var shared: [ShareExtensionPayload] = []
+        let subscription = app.flow.actionsPublisher.sink { action in
+            guard case .witlyShareWithoutRoom(let payload) = action else { return }
+            shared.append(payload)
+        }
+        defer { subscription.cancel() }
+        
+        let file = URL(filePath: "/moon.jpg")
+        app.assistant.actions.send(.send(file: file, roomID: nil))
+        
+        try await waitUntil { !shared.isEmpty }
+        #expect(shared == [.mediaFiles(roomID: nil, mediaFiles: [.init(url: file, suggestedName: nil)])])
+        #expect(app.tabs.selectedTab == homeTab(tab))
+        #expect(!app.flow.witlyMakeRoom(animated: false))
+    }
+    
+    /// Such as "Your creations" on the page about credits.
+    @Test
+    func aSheetOfThePageItselfMakesRoomForTheChatPicker() async throws {
+        let app = App()
+        let window = try app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .witlyYou
+        let viewModel = try app.settingsViewModel()
+        try await waitUntil { app.tabs.selectedTab == .witlyYou && viewModel.context.viewState.userProfile.id == "@me:example.com" }
+        try await Task.sleep(for: .milliseconds(500))
+        viewModel.context.isPresentingStatusPicker = true
+        try await waitUntil { window.rootViewController?.presentedViewController != nil }
+        
+        #expect(app.flow.witlyMakeRoom(animated: true))
+        
+        try await waitUntil { window.rootViewController?.presentedViewController == nil }
+        #expect(!app.flow.witlyMakeRoom(animated: true))
     }
     
     // MARK: Search

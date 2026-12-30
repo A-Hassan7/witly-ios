@@ -91,10 +91,15 @@ struct WitlyOwnDevicesTests {
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
             #expect(!flow.showsRecoveryKeyWarning)
+            #expect(!flow.showsBackupSettings)
+            flow.root.alertInfo?.secondaryButton?.action?()
+            #expect(flow.showsBackupSettings)
         }
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
+        flow.root.alertInfo?.secondaryButton?.action?()
+        #expect(flow.showsBackupSettings)
     }
     
     @Test
@@ -298,9 +303,16 @@ struct WitlyOwnDevicesTests {
         let coordinator: UserSessionFlowCoordinator
         
         var showsRecoveryKeyWarning: Bool {
+            sheet?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+        }
+        
+        var showsBackupSettings: Bool {
+            sheet?.rootCoordinator is SettingsScreenCoordinator && sheet?.stackCoordinators.last is SecureBackupScreenCoordinator
+        }
+        
+        private var sheet: NavigationStackCoordinator? {
             let tabs = root.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
-            let sheet = tabs?.sheetCoordinator as? NavigationStackCoordinator
-            return sheet?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+            return tabs?.sheetCoordinator as? NavigationStackCoordinator
         }
         
         init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice) {

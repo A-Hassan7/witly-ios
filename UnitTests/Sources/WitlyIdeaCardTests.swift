@@ -5,6 +5,7 @@
 
 import Combine
 @testable import ElementX
+import struct MatrixRustSDK.SuccessorRoom
 import os
 import SwiftUI
 import Testing
@@ -185,6 +186,9 @@ struct WitlyIdeaCardTests {
     
     @Test("An idea waits while the message field isn't there")
     func ideaWithoutField() {
+        card.hasField = false
+        #expect(!card.canTakeIdea)
+        card.hasField = true
         card.isFieldShown = false
         #expect(!card.canTakeIdea)
         card.roundStarted(isAsked: true, isForNews: true)
@@ -211,6 +215,31 @@ struct WitlyIdeaCardTests {
         #expect(card.isWaiting)
         card.roundStarted(isAsked: false, isForNews: true)
         #expect(!card.isWaiting)
+    }
+    
+    @Test("An idea about the chat waits while the user replies to one message, also one they asked for")
+    func ideaForSomethingElse() {
+        card.roundStarted(isAsked: true, isForNews: true)
+        card.ideaArrived(isForField: false)
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+    }
+    
+    @Test("Asking during a round that nobody asked for brings its idea up")
+    func askDuringRound() {
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.expectIdea()
+        card.ideaArrived()
+        #expect(card.isOpen)
+    }
+    
+    @Test("Asking after an answer brings the idea up, though it would come too late by itself")
+    func askAfterAnswer() {
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.userAnswered()
+        card.expectIdea()
+        card.ideaArrived()
+        #expect(card.isOpen)
     }
     
     @Test("Only a swipe down puts the card away", arguments: [(CGSize(width: 0, height: 60), true),
@@ -371,7 +400,7 @@ struct WitlyIdeaCardTests {
     func useIdeaDuringEdit() {
         composer.process(timelineAction: .setMode(mode: edit))
         composer.process(timelineAction: .setText(plainText: "Already sent", htmlText: nil))
-        card.use("An idea")
+        #expect(!card.use("An idea"))
         #expect(composer.state.composerMode == edit)
         #expect(text == "Already sent")
         #expect(!card.hasReplacedDraft)
@@ -524,6 +553,75 @@ struct WitlyIdeaCardRoundTests {
         viewModel.fieldMascotHeld()
         #expect(viewModel.isPanelPresented)
         #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Asking for ideas without credits says so, and asks the server for nothing")
+    func askWithoutCredits() {
+        assistant.credits.requestWasRefused()
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .outOfCredits)
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+    }
+    
+    @Test("The row is off as well when the chat isn't open yet and is only for reading, or was replaced")
+    func askWithoutChat() {
+        func canTakeIdea(canSend: Bool = true, isReplaced: Bool = false, showsIdeaCard: Bool = true) -> Bool {
+            var configuration = JoinedRoomProxyMockConfiguration()
+            configuration.powerLevelsConfiguration = .init(canUserSendMessage: canSend)
+            configuration.successor = isReplaced ? SuccessorRoom(roomId: "!new:example.com", reason: nil) : nil
+            return WitlyIdeaCard.canTakeIdea(in: RoomInfoProxyMock(configuration), showsIdeaCard: showsIdeaCard)
+        }
+        #expect(canTakeIdea())
+        #expect(!canTakeIdea(canSend: false))
+        #expect(!canTakeIdea(isReplaced: true))
+        #expect(canTakeIdea(canSend: false, showsIdeaCard: false))
+    }
+    
+    /// "Show reply ideas" on the Flirting page opens the chat, and its round starts while the view model is made.
+    @Test("A chat that was opened for its reply ideas shows them on the card, or says why there are none")
+    func openForIdeas() {
+        // The other one's chat is open already and would take the request.
+        let assistant = WitlyAssistant.inert()
+        assistant.credits.requestWasRefused()
+        assistant.showIdeas(in: "!a:b")
+        let opened = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                   timelineController: TimelineControllerMock(.init()),
+                                                   apiClient: AGChatAPIClient(session: WitlySession()),
+                                                   styleControlsStore: assistant.styleControls,
+                                                   assistant: assistant,
+                                                   ideaCard: .init(composer: composer.context))
+        #expect(opened.ideaCard?.note == .outOfCredits)
+    }
+    
+    /// Its messages can be there before its screen, which else says that there is no message field.
+    @Test("A chat only for reading that was opened for its reply ideas starts no round", arguments: [true, false])
+    func openForIdeasWithoutField(hasField: Bool) {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let opened = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                   timelineController: TimelineControllerMock(.init()),
+                                                   apiClient: AGChatAPIClient(session: WitlySession()),
+                                                   styleControlsStore: assistant.styleControls,
+                                                   assistant: assistant,
+                                                   ideaCard: .init(composer: composer.context, hasField: hasField))
+        #expect(opened.state.phase == (hasField ? .generating : .idle))
+        opened.stop()
+    }
+    
+    @Test("Nothing is asked for where an idea can't go, and the row on the chat's page is off")
+    func askWithoutField() {
+        #expect(viewModel.ideasAction != nil)
+        viewModel.ideaCard?.isFieldShown = false
+        #expect(viewModel.ideasAction == nil)
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .idle)
+        
+        viewModel.ideaCard?.isFieldShown = true
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$own"), type: .default)))
+        #expect(viewModel.ideasAction == nil)
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .idle)
+        #expect(viewModel.ideaCard?.isOpen == false)
     }
     
     @Test("An idea from the panel offers the same Undo")

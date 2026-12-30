@@ -14,6 +14,8 @@ enum WitlyRoomBackground: Sendable, Equatable {
     /// Defers to Compound's own canvas-default background — the vanilla Element X look.
     case defaultCanvas
     case solid(Color)
+    /// The redesign's, with its small drawings.
+    case wallpaper(Color)
     /// `angleDegrees` follows standard compass convention: 0 = left-to-right, 90 = top-to-bottom.
     case gradient(colors: [Color], angleDegrees: Double)
     case pattern(WitlyBackgroundPattern, tint: Color)
@@ -36,6 +38,8 @@ struct WitlyRoomBackgroundView: View {
             Color.compound.bgCanvasDefault
         case .solid(let color):
             color
+        case .wallpaper(let color):
+            WitlyWallpaper(color: color)
         case .gradient(let colors, let angleDegrees):
             LinearGradient(colors: colors,
                            startPoint: Self.unitPoint(forAngle: angleDegrees),
@@ -53,6 +57,19 @@ struct WitlyRoomBackgroundView: View {
     private static func unitPoint(forAngle degrees: Double) -> UnitPoint {
         let radians = degrees * .pi / 180
         return UnitPoint(x: 0.5 + 0.5 * cos(radians), y: 0.5 + 0.5 * sin(radians))
+    }
+}
+
+/// Goes on where the list of messages ends, down to the bottom of the screen: behind the suggestions and the idea card. The
+/// message field has the page below it. Nothing without the new look of a chat.
+///
+/// It starts where the list starts, at the top left, so that its drawings are those of the list.
+struct WitlyChatWallpaper: View {
+    var body: some View {
+        if WitlyRedesign.chatAccent() != nil {
+            WitlyRoomBackgroundView(background: WitlyBrand.colorScheme.roomBackground)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 }
 

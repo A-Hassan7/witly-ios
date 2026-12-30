@@ -23,7 +23,8 @@ extension WitlyMadeUp.Chat {
                            isSpace: false,
                            avatarURL: nil,
                            heroes: isGroup ? [] : people.map { UserProfile(userID: $0.id, displayName: $0.name) },
-                           activeMembersCount: UInt(people.count + 1),
+                           // With the user and, in a chat from another app, the bridge's bot.
+                           activeMembersCount: UInt(people.count + (platform == .unknown ? 1 : 2)),
                            lastMessage: last.map { AttributedString([sender, $0.text].compactMap(\.self).joined(separator: ": ")) },
                            lastMessageDate: last?.date,
                            lastMessageState: nil,
@@ -106,8 +107,10 @@ extension WitlyMadeUp {
     static var timelineControllerFactory: TimelineControllerFactoryMock {
         let factory = TimelineControllerFactoryMock(.init())
         factory.buildTimelineControllerRoomProxyInitialFocussedEventIDTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _, _ in
-            TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: chats.first { $0.id == roomProxy.id }?.timelineItems ?? [],
-                                         paginationState: .init(backward: .endReached, forward: .endReached)))
+            let hasFiles = roomProxy.id == chats[0].id && ProcessInfo.witlySetting("WITLY_CHAT") == "files"
+            let items = hasFiles ? messagesWithFiles : chats.first { $0.id == roomProxy.id }?.timelineItems ?? []
+            return TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items,
+                                                paginationState: .init(backward: .endReached, forward: .endReached)))
         }
         factory.buildPinnedEventsTimelineControllerRoomProxyTimelineItemFactoryMediaProviderClosure = { roomProxy, _, _ in
             let items = chats.first { $0.id == roomProxy.id }.map(pinnedItems) ?? []

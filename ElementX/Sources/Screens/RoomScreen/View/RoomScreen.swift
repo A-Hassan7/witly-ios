@@ -91,6 +91,7 @@ struct RoomScreen: View {
                 .padding()
                 .animation(.elementDefault, value: markAsReadSource)
             }
+            .background { WitlyChatWallpaper() } // WITLY SEAM (chat look): on the page, and behind what stands above the composer.
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .topBanners([
                 TopBannerLayer(verticalBanners: [
@@ -126,6 +127,7 @@ struct RoomScreen: View {
                                          mediaProvider: context.mediaProvider) { action in
                         context.send(viewAction: .footerViewAction(action))
                     }
+                    .background(Color.compound.bgCanvasDefault) // WITLY SEAM (chat look): a warning isn't on the wallpaper.
                     
                     // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
                     WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
@@ -133,7 +135,7 @@ struct RoomScreen: View {
                     composer
                         .padding(.top, 8)
                         // WITLY SEAM (message field)
-                        .witlyMessageField(witlySuggestionsViewModel, isShown: !isMessageSelectionActive && context.viewState.canSendMessage && !context.viewState.hasSuccessor)
+                        .witlyMessageField(witlySuggestionsViewModel, hasField: context.viewState.canSendMessage && !context.viewState.hasSuccessor, isShown: !isMessageSelectionActive)
                         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
                         .environmentObject(timelineContext)
                         .environment(\.timelineContext, timelineContext)
@@ -345,6 +347,7 @@ struct RoomScreen: View {
                            roomAvatar: context.viewState.roomAvatar,
                            dmRecipientDetails: context.viewState.dmRecipientDetails,
                            roomHistorySharingState: context.viewState.roomHistorySharingState,
+                           witlyChat: witlySuggestionsViewModel.forChatTitle, // WITLY SEAM (chat look)
                            mediaProvider: context.mediaProvider) {
                 context.send(viewAction: .displayRoomDetails)
             }
@@ -363,7 +366,7 @@ struct RoomScreen: View {
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
         if !ProcessInfo.processInfo.isiOSAppOnMac || context.viewState.isNativeCallingEnabled {
-            if context.viewState.shouldShowCallButton {
+            if context.viewState.shouldShowCallButton, witlySuggestionsViewModel.forChatTitle == nil { // WITLY SEAM (chat look)
                 RoomCallControlsToolbar(viewState: context.viewState) { isVoiceCall in
                     context.send(viewAction: .displayCall(isVoiceCall: isVoiceCall))
                 }
@@ -385,7 +388,7 @@ struct RoomScreen: View {
         }
         
         // WITLY SEAM (in-chat)
-        if WitlyRedesign.showsWitlyInChat {
+        if WitlyRedesign.showsWitlyInChat || witlySuggestionsViewModel.forChatTitle != nil {
             ToolbarItem(placement: .primaryAction) { WitlyChatMenuButton(viewModel: witlySuggestionsViewModel) }
         }
     }

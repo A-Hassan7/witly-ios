@@ -15,6 +15,7 @@ struct VoiceMessageRoomPlaybackView: View {
     @ScaledMetric private var waveformLineWidth = 2.0
     @ScaledMetric private var waveformLinePadding = 2.0
     @GestureState var isDragging = false
+    @Environment(\.witlyStacksInBubble) private var witlyStacksInBubble // WITLY SEAM (chat look)
     
     /// Whether the voice message is being scanned by the content scanner, in which case
     /// the play button shows a spinner and playback isn't available (which prevents the audio file from being downloaded).
@@ -26,13 +27,18 @@ struct VoiceMessageRoomPlaybackView: View {
     let onPlaybackSpeedChange: () -> Void
     
     var body: some View {
-        HStack(spacing: 8) {
+        // WITLY SEAM (chat look)
+        let layout = witlyStacksInBubble ? AnyLayout(WitlyVoiceMessageLayout()) : AnyLayout(HStackLayout(spacing: 8))
+        let detailsLayout = witlyStacksInBubble ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 2))
+        layout {
             VoiceMessageButton(state: isScanning ? .loading : .init(playerState.playerButtonPlaybackState),
                                size: .medium,
                                action: onPlayPause)
-            VStack(spacing: 2) {
+            detailsLayout {
                 PlaybackSpeedButton(speed: playerState.playbackSpeed,
                                     onTap: onPlaybackSpeedChange)
+                    .lineLimit(witlyStacksInBubble ? 1 : nil) // WITLY SEAM (chat look)
+                    .minimumScaleFactor(witlyStacksInBubble ? 0.5 : 1)
                 Text(timeLabelContent)
                     .lineLimit(1)
                     .font(.compound.bodyXSSemibold)

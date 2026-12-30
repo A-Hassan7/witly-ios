@@ -215,7 +215,9 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // WITLY SEAM (knows): Settings → What Witly knows. See PATCHES.md.
-    private func presentWitlyKnows() {
+    func presentWitlyKnows() { // Not private, for the tests.
+        // A second quick tap. The page needs its coordinator for its rows, and to go when the lock closes.
+        guard witlyKnowsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                         knows: flowParameters.witlyAssistant.knows,
                                                         mediaProvider: flowParameters.userSession.mediaProvider)

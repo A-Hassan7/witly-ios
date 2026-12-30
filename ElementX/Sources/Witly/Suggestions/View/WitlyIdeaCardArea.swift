@@ -9,6 +9,7 @@ import SwiftUI
 struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and swiping it away.
@@ -55,7 +56,8 @@ struct WitlyIdeaCardArea: View {
     }
     
     private var transition: AnyTransition {
-        reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft))
+        reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft,
+                                                                 fieldHeight: hasButtonRow ? card.fieldHeight : nil))
     }
 }
 
@@ -94,6 +96,8 @@ struct WitlyIdeaNote: View {
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .padding(.top, 8)
         .padding(.bottom, note == .nothing ? 8 : 0)
+        // Part of the message field, and not of the chat as the card is.
+        .background(WitlyTokens.Chat.paper)
         .onAppear { AccessibilityNotification.Announcement(text).post() }
     }
 }

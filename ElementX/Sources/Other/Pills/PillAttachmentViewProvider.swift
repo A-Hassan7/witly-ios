@@ -50,7 +50,7 @@ final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCo
             }
             
             let context: PillContext
-            if ProcessInfo.isXcodePreview || ProcessInfo.isRunningTests {
+            if ProcessInfo.isXcodePreview || ProcessInfo.isRunningTests, !ProcessInfo.showsWitlyMadeUp { // WITLY SEAM (made-up data)
                 // The mock viewModel simulates the loading logic for testing purposes
                 context = PillContext.mock(viewState: .mention(isOwnMention: false, displayText: "Alice", statusEmoji: nil),
                                            delay: .seconds(2))
