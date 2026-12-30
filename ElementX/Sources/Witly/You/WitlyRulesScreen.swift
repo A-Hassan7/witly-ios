@@ -120,7 +120,7 @@ private struct WitlyRulesForm: View {
         .toolbar {
             if editor.hasChanges {
                 ToolbarItem(placement: .navigation) {
-                    Button { isLeaving = true } label: { CompoundIcon(\.chevronLeft) }
+                    Button { isLeaving = true } label: { WitlyPageBackIcon() }
                         .accessibilityLabel(L10n.actionBack)
                         .disabled(editor.isSaving)
                 }

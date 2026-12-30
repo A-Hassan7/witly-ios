@@ -6,24 +6,30 @@
 #if DEBUG
 import Combine
 import SwiftUI
+import UserNotifications
 
 extension WitlyMadeUp {
     /// The Board's data for the invented account. Everything else about it comes from `WitlyMadeUpServer`.
-    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, isCodeConfirmed: Bool = true, hasLock: Bool = true) -> WitlyBoardCoordinatorParameters {
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, isCodeConfirmed: Bool = true,
+                                savedCopy: WitlySavedRecoveryCode.Copy = .works, hasLock: Bool = true,
+                                clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy, userSettings: UserSettings = .mock(),
+                                alerts: UNAuthorizationStatus = .authorized) -> WitlyBoardCoordinatorParameters {
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
         userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: recoveryState))
             .asCurrentValuePublisher()
         let notificationCenter = UserNotificationCenterMock()
-        notificationCenter.authorizationStatusReturnValue = .authorized
+        notificationCenter.authorizationStatusReturnValue = alerts
         let appLockService = AppLockServiceMock.mock(pinCode: hasLock ? "2023" : nil, biometryType: .faceID)
         return .init(navigationStackCoordinator: NavigationStackCoordinator(),
                      userSession: userSession,
                      appLockService: appLockService,
+                     analytics: AnalyticsServiceMock(.init()),
                      assistant: .inert(),
                      isBugReportServiceEnabled: true,
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter,
-                     recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed))
+                     recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
+                     checkSavedCopy: { _ in savedCopy })
     }
     
     /// In place of the keychain, which a simulator may not let the app read.
@@ -37,6 +43,24 @@ extension WitlyMadeUp {
         func markStoragePending(for userID: String, deviceID: String) throws { }
         
         func clearStoragePending(for userID: String, deviceID: String) { }
+    }
+    
+    /// The invented account with a status, and with one chat that has its own rule.
+    /// - Parameter pairs: the rule of chats with one person, if it isn't that of groups.
+    static func accountProxy(status: UserStatus.Raw?, rule: RoomNotificationModeProxy = .allMessages, pairs: RoomNotificationModeProxy? = nil,
+                             canAlertForMentionsOnly: Bool = true) -> ClientProxyMock {
+        let settings = NotificationSettingsProxyMock(with: .init(defaultRoomMode: rule))
+        if let pairs {
+            settings.getDefaultRoomNotificationModeIsEncryptedIsOneToOneClosure = { _, isOneToOne in isOneToOne ? pairs : rule }
+        }
+        settings.canPushEncryptedEventsToDeviceReturnValue = canAlertForMentionsOnly
+        settings.getRoomsWithUserDefinedRulesReturnValue = chats.filter(\.isMuted).map(\.id)
+        settings.getUserDefinedRoomNotificationModeRoomIdReturnValue = .mute
+        let clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy
+        clientProxy.notificationSettings = settings
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: me.id, displayName: me.name, status: .init(raw: status, call: nil)))
+        clientProxy.ignoredUsersPublisher = .init([])
+        return clientProxy
     }
     
     /// How the backend describes an app, as its health check writes it (`bridge_health.py` in AGChat).

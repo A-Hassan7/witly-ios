@@ -53,6 +53,10 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy))
+        // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
+        if WitlyRedesign.showsBoard {
+            return AnyView(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy))
+        }
+        return AnyView(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy))
     }
 }
