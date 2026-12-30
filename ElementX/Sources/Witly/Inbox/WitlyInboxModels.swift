@@ -1,0 +1,193 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import Foundation
+
+/// Which chats the inbox shows. A chat has to fit every filter that is on, and the app.
+struct WitlyInboxSelection: Equatable {
+    var filters: Set<RoomListFilter> = []
+    /// Nil for the chats of all apps.
+    var app: WitlyPlatformIdentity?
+    
+    var isAll: Bool {
+        filters.isEmpty && app == nil
+    }
+    
+    mutating func toggle(_ filter: RoomListFilter) {
+        filters.formSymmetricDifference([filter])
+    }
+}
+
+/// What can be on in the row of filters.
+enum WitlyInboxChip: Hashable {
+    case all
+    case filter(RoomListFilter)
+    case apps
+    
+    /// Those that are on, from left to right.
+    static func chosen(_ selection: WitlyInboxSelection) -> [WitlyInboxChip] {
+        guard !selection.isAll else { return [.all] }
+        let row: [WitlyInboxChip] = [.filter(.unreads), .filter(.rooms), .apps, .filter(.favourites)]
+        return row.filter { chip in
+            switch chip {
+            case .all: false
+            case .filter(let filter): selection.filters.contains(filter)
+            case .apps: selection.app != nil
+            }
+        }
+    }
+    
+    /// The one to scroll to: what was just turned on, or else the first that is on.
+    static func toShow(_ selection: WitlyInboxSelection, after old: WitlyInboxSelection? = nil) -> WitlyInboxChip {
+        let before = old.map(chosen) ?? []
+        let now = chosen(selection)
+        return now.first { !before.contains($0) } ?? now.first ?? .all
+    }
+}
+
+extension HomeScreenViewStateBindings {
+    /// The filters of the inbox, on top of those that Element's view model passes to the room list.
+    var witlySelection: WitlyInboxSelection {
+        get {
+            .init(filters: filtersState.activeFilters.set, app: selectedPlatforms.first)
+        }
+        set {
+            filtersState.clearFilters()
+            for filter in newValue.filters {
+                filtersState.activateFilter(filter)
+            }
+            selectedPlatforms = newValue.app.map { [$0] } ?? []
+        }
+    }
+    
+    /// What is typed into the field at the top. The view model only searches while it takes the field as focused, and
+    /// shows no chats when that is so without any text.
+    var witlySearch: String {
+        get {
+            searchQuery
+        }
+        set {
+            searchQuery = newValue
+            isSearchFieldFocused = !newValue.trimmingCharacters(in: .whitespaces).isEmpty
+        }
+    }
+}
+
+/// What the room list is asked for. It answers a moment later.
+struct WitlyInboxRequest: Equatable {
+    let selection: WitlyInboxSelection
+    let isSearching: Bool
+}
+
+extension RoomSummaryProviderProtocol {
+    /// Whenever the list was brought up to date, also if no chat in it changed, and after the view model has taken it over.
+    var witlyListUpdates: AnyPublisher<Void, Never> {
+        roomListPublisher
+            .dropFirst()
+            .map { _ in () }
+            // The view model takes one turn of the main queue, and may get the list after this.
+            .receive(on: DispatchQueue.main)
+            .receive(on: DispatchQueue.main)
+            .eraseToAnyPublisher()
+    }
+}
+
+/// What the inbox says when no chat fits.
+enum WitlyInboxNoMatch: Equatable {
+    /// No app and no other filter hides an unread chat. Muted chats don't count as unread.
+    case allRead
+    /// None is unread, of those that the other filters leave.
+    case allReadHere
+    case nothingHere
+    
+    init(_ selection: WitlyInboxSelection) {
+        self = if selection == .init(filters: [.unreads]) {
+            .allRead
+        } else if selection.filters.contains(.unreads) {
+            .allReadHere
+        } else {
+            .nothingHere
+        }
+    }
+    
+    /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
+    static func reason(_ selection: WitlyInboxSelection, isAnswered: Bool, indexStatus: WitlyPlatformIndexSnapshot.Status) -> WitlyInboxNoMatch? {
+        guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
+        return .init(selection)
+    }
+    
+    var mascot: WitlyMascotState {
+        self == .nothingHere ? .none : .read
+    }
+    
+    var title: String {
+        self == .nothingHere ? UntranslatedL10n.screenWitlyInboxNoMatchTitle : UntranslatedL10n.screenWitlyInboxAllReadTitle
+    }
+    
+    var message: String {
+        self == .allRead ? UntranslatedL10n.screenWitlyInboxAllReadMessage : UntranslatedL10n.screenWitlyInboxNoMatchMessage
+    }
+}
+
+/// An app whose chats can be shown alone.
+struct WitlyInboxApp: Identifiable, Equatable {
+    let platform: WitlyPlatformIdentity
+    let name: String
+    
+    var id: String {
+        name
+    }
+    
+    static func list(_ platforms: Set<WitlyPlatformIdentity>) -> [WitlyInboxApp] {
+        WitlyPlatformIdentity.selectable.filter(platforms.contains).map { .init(platform: $0, name: $0.displayName ?? "") }
+    }
+    
+    /// The apps in a list of chats, which has the newest chat first.
+    static func newest(_ listed: some Sequence<WitlyPlatformIdentity>) -> [WitlyPlatformIdentity] {
+        listed.reduce(into: []) { newest, platform in
+            if platform != .unknown, !newest.contains(platform) {
+                newest.append(platform)
+            }
+        }
+    }
+    
+    /// What the button shows: the chosen app, or up to three, as more logos would push the star off the screen. The menu has all.
+    /// - Parameter newest: the apps by their newest chat. Those three are shown, in the usual order, so that they don't change
+    ///   places with every message.
+    static func onButton(_ apps: [WitlyInboxApp], chosen: WitlyPlatformIdentity?, newest: [WitlyPlatformIdentity]) -> [WitlyInboxApp] {
+        if let chosen {
+            return list([chosen])
+        }
+        let byNewest = newest.compactMap { platform in apps.first { $0.platform == platform } } + apps.filter { !newest.contains($0.platform) }
+        let shown = byNewest.prefix(3).map(\.id)
+        return apps.filter { shown.contains($0.id) }
+    }
+    
+    /// The apps that have chats on the phone. The index knows them all, but only a while after the start, so the chats in the
+    /// list count too. Until it is done nothing is taken away, as a filter may have shortened the list.
+    static func platforms(known: Set<WitlyPlatformIdentity>,
+                          index: WitlyPlatformIndexSnapshot,
+                          listed: some Sequence<WitlyPlatformIdentity>) -> Set<WitlyPlatformIdentity> {
+        let current = Set(index.roomIDs.filter { !$0.value.isEmpty }.keys).union(listed).subtracting([.unknown])
+        return index.status == .ready ? current : known.union(current)
+    }
+}
+
+/// Which rows are on the screen. The room list needs it to fetch the last messages of these chats and to load further ones.
+enum WitlyInboxVisibleRows {
+    /// - Parameters:
+    ///   - offset: how far the content is scrolled, from its own top.
+    ///   - header: the height of what is above the first row.
+    static func range(offset: CGFloat, viewport: CGFloat, content: CGFloat, header: CGFloat, count: Int) -> Range<Int> {
+        let rows = content - header
+        guard count > 0, rows > 0, viewport > 0 else { return 0..<0 }
+        // Not all rows are as high as each other, but nearly so.
+        let rowHeight = rows / CGFloat(count)
+        let first = min(max(0, Int((offset - header) / rowHeight)), count - 1)
+        let end = min(max(first + 1, Int(((offset + viewport - header) / rowHeight).rounded(.up))), count)
+        return first..<end
+    }
+}
