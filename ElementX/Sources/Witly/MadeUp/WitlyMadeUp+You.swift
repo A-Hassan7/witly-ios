@@ -28,7 +28,8 @@ extension WitlyMadeUp {
                      isBugReportServiceEnabled: true,
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter,
-                     recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed))
+                     recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
+                     holdsWorkingCode: { _ in isCodeConfirmed })
     }
     
     /// In place of the keychain, which a simulator may not let the app read.

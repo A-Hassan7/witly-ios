@@ -19,7 +19,8 @@ final class WitlyYouPages {
                                                                          notificationSettingsProxy: parameters.userSession.clientProxy.notificationSettings,
                                                                          userIndicatorController: parameters.userIndicatorController,
                                                                          isModallyPresented: false)
-    /// Only for the status, which Element has in its settings list. Ready from the start, as it asks the server first whether there is one.
+    /// Only for the status, which Element has in its settings list. Made before its page is opened, as it asks the server once
+    /// whether people can have one, and Profile shows the row only after a yes.
     private let settings: SettingsScreenViewModel
     // Those of the page that was opened last, as a view doesn't keep them.
     private var privacy: WitlyPrivacySecurityScreenViewModel?
@@ -79,7 +80,8 @@ final class WitlyYouPages {
         self.privacy = privacy
         self.analytics = analytics
         return WitlyPrivacyScreen(context: privacy.context, analytics: analytics.context, analyticsURL: parameters.appSettings.analyticsTermsURL,
-                                  model: model, onOpen: onOpen)
+                                  model: model, holdsWorkingCode: { [parameters] in await parameters.holdsWorkingCode(userSession.clientProxy) },
+                                  onOpen: onOpen)
     }
     
     /// Element's page for the rule of one chat.

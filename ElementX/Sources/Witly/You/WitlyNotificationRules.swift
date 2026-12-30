@@ -59,29 +59,17 @@ final class WitlyNotificationRules {
         settings.callbacks
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                // Each of the four that is saved causes one of these, and in between they differ.
-                guard let self, saving == nil else { return }
+                guard let self else { return }
                 Task { await self.load() }
             }
             .store(in: &cancellables)
     }
     
+    /// Does nothing while a rule is saved: until all four have it they differ, which is no reason for a warning. Saving ends
+    /// with a load of its own.
     func load() async {
-        loading?.cancel()
-        let task = Task {
-            var modes = Set<RoomNotificationModeProxy>()
-            for kind in Self.kinds {
-                await modes.insert(settings.getDefaultRoomNotificationMode(isEncrypted: kind.isEncrypted, isOneToOne: kind.isOneToOne))
-            }
-            let canAlertForMentionsOnly = await settings.canPushEncryptedEventsToDevice()
-            let chats = await chatsWithTheirOwnRule()
-            guard !Task.isCancelled else { return }
-            usual = modes.count == 1 ? modes.first.map(Usual.same) ?? .loading : .different
-            self.canAlertForMentionsOnly = canAlertForMentionsOnly
-            self.chats = chats
-        }
-        loading = task
-        await task.value
+        guard saving == nil else { return }
+        await loadNow()
     }
     
     /// Uses this one for all chats that have none of their own. False if that failed. Afterwards `usual` is what the server
@@ -99,7 +87,7 @@ final class WitlyNotificationRules {
             MXLog.error("Failed saving the notification rule for all chats: \(error)")
             isSaved = false
         }
-        await load()
+        await loadNow()
         saving = nil
         return isSaved
     }
@@ -108,6 +96,24 @@ final class WitlyNotificationRules {
     
     private static let kinds = [(isEncrypted: true, isOneToOne: true), (isEncrypted: false, isOneToOne: true),
                                 (isEncrypted: true, isOneToOne: false), (isEncrypted: false, isOneToOne: false)]
+    
+    private func loadNow() async {
+        loading?.cancel()
+        let task = Task {
+            var modes = Set<RoomNotificationModeProxy>()
+            for kind in Self.kinds {
+                await modes.insert(settings.getDefaultRoomNotificationMode(isEncrypted: kind.isEncrypted, isOneToOne: kind.isOneToOne))
+            }
+            let canAlertForMentionsOnly = await settings.canPushEncryptedEventsToDevice()
+            let chats = await chatsWithTheirOwnRule()
+            guard !Task.isCancelled else { return }
+            usual = modes.count == 1 ? modes.first.map(Usual.same) ?? .loading : .different
+            self.canAlertForMentionsOnly = canAlertForMentionsOnly
+            self.chats = chats
+        }
+        loading = task
+        await task.value
+    }
     
     private func chatsWithTheirOwnRule() async -> [Chat] {
         guard let ids = try? await Set(settings.getRoomsWithUserDefinedRules()) else { return chats }

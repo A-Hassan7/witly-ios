@@ -84,6 +84,40 @@ struct WitlyYouPagesTests {
         #expect(rules.usual == .same(.mentionsAndKeywordsOnly))
     }
     
+    /// Going back from All chats while it saves makes Notifications load.
+    @Test
+    func aPageThatOpensWhileARuleIsSavedShowsNoWarning() async {
+        let server = Server(.allMessages)
+        let rules = WitlyNotificationRules(clientProxy: server.clientProxy)
+        await rules.load()
+        
+        var seen: [WitlyNotificationRules.Usual] = []
+        server.onChange = {
+            await rules.load()
+            seen.append(rules.usual)
+        }
+        #expect(await rules.use(.mentionsAndKeywordsOnly))
+        #expect(seen == Array(repeating: .same(.allMessages), count: 4))
+        #expect(rules.usual == .same(.mentionsAndKeywordsOnly))
+        #expect(rules.saving == nil)
+    }
+    
+    /// Not even while it asks the server for the last time: `saving` never ends before `usual` is what was saved.
+    @Test
+    func aPageThatOpensAtTheEndOfSavingDoesNotStopTheLastLoad() async {
+        let server = Server(.allMessages)
+        let rules = WitlyNotificationRules(clientProxy: server.clientProxy)
+        await rules.load()
+        
+        server.onRead = {
+            guard rules.saving != nil else { return }
+            await rules.load()
+        }
+        #expect(await rules.use(.mentionsAndKeywordsOnly))
+        #expect(rules.usual == .same(.mentionsAndKeywordsOnly))
+        #expect(rules.saving == nil)
+    }
+    
     @Test
     func whatWasSavedOnlyInPartIsShownAsDifferent() async {
         let server = Server(.allMessages)
@@ -186,13 +220,15 @@ struct WitlyYouPagesTests {
                                    accountService: parameters.accountService, devicesService: parameters.devicesService,
                                    recoveryStorage: parameters.recoveryStorage)
         }
-        #expect(model(.enabled).recoveryCodeText == "Saved")
-        #expect(model(.disabled).recoveryCodeText == "Not saved")
-        #expect(model(.incomplete).recoveryCodeText == "Code needed")
-        #expect(model(.unknown).recoveryCodeText == nil)
+        #expect(model(.enabled).recoveryCodeText(holdsWorkingCode: true) == "Saved")
+        // The code was changed elsewhere, isn't here, or can't be checked.
+        #expect(model(.enabled).recoveryCodeText(holdsWorkingCode: false) == nil)
+        #expect(model(.disabled).recoveryCodeText(holdsWorkingCode: false) == "Not saved")
+        #expect(model(.incomplete).recoveryCodeText(holdsWorkingCode: false) == "Code needed")
+        #expect(model(.unknown).recoveryCodeText(holdsWorkingCode: true) == nil)
         // Matrix may call it set up though nobody has the code.
         for state in [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .unknown] {
-            #expect(model(state, isCodeConfirmed: false).recoveryCodeText == "Not confirmed")
+            #expect(model(state, isCodeConfirmed: false).recoveryCodeText(holdsWorkingCode: false) == "Not confirmed")
         }
         // Not before the server has said so.
         #expect(model(.enabled).blockedText == nil)
@@ -206,12 +242,16 @@ private final class Server {
     var changes = 0
     var failsAfter: Int?
     var onChange: (() async -> Void)?
+    var onRead: (() async -> Void)?
     let settings = NotificationSettingsProxyMock(with: .init())
     let clientProxy = WitlyMadeUp.accountProxy(status: nil)
     
     init(_ mode: RoomNotificationModeProxy) {
         modes = Array(repeating: mode, count: 4)
-        settings.getDefaultRoomNotificationModeIsEncryptedIsOneToOneClosure = { [unowned self] in modes[Self.index($0, $1)] }
+        settings.getDefaultRoomNotificationModeIsEncryptedIsOneToOneClosure = { [unowned self] isEncrypted, isOneToOne in
+            await onRead?()
+            return modes[Self.index(isEncrypted, isOneToOne)]
+        }
         settings.setDefaultRoomNotificationModeIsEncryptedIsOneToOneModeClosure = { [unowned self] isEncrypted, isOneToOne, mode in
             if let left = failsAfter {
                 guard left > 0 else { throw URLError(.timedOut) }

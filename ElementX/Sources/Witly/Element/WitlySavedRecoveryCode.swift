@@ -70,6 +70,15 @@ final class WitlySavedRecoveryCode {
         return canTell ? .outdated : .unknown
     }
     
+    /// Only then may a page say that the code is saved.
+    func isWorking() async -> Bool {
+        if case .works = await current() {
+            true
+        } else {
+            false
+        }
+    }
+    
     /// Whether the phone holds a code that wasn't tried yet, such as one that iCloud Keychain brought meanwhile.
     var hasUntriedCode: Bool {
         savedCodes().codes.contains { !triedHashes.contains($0.rawValue.hashValue) }
