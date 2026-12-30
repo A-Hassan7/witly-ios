@@ -30,6 +30,7 @@ struct WitlyBoardScreen: View {
     let onFind: () -> Void
     
     @State private var areNeedsPresented = false
+    @State private var refreshes = 0
     
     var body: some View {
         ScrollView {
@@ -52,8 +53,16 @@ struct WitlyBoardScreen: View {
                 onOpen(need.setting)
             }
         }
+        // One was done on another device meanwhile, so there is nothing left to choose from.
+        .onChange(of: model.needs.count) { _, count in
+            if count < 2 {
+                areNeedsPresented = false
+            }
+        }
         // Again each time, as the user may come back from changing something.
-        .task { await model.refresh() }
+        .task(id: refreshes) { await model.refresh() }
+        // Notifications may have been switched off in the iPhone's settings.
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in refreshes += 1 }
     }
     
     // MARK: - Top
@@ -120,16 +129,16 @@ struct WitlyBoardScreen: View {
     
     // MARK: - What needs the user
     
-    /// One of them, or both when there are two. Of more it shows the first, and the next once that is done.
+    /// The one thing itself, or how many there are, with the first two by name.
     private var needsButton: some View {
         let needs = model.needs
-        let isPair = needs.count == 2
+        let isList = needs.count > 1
         // With the largest text sizes the words go under the icons.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 11))
         return Button {
-            if isPair {
+            if isList {
                 areNeedsPresented = true
             } else {
                 onOpen(needs[0].setting)
@@ -138,16 +147,16 @@ struct WitlyBoardScreen: View {
             HStack(spacing: 11) {
                 layout {
                     HStack(spacing: 7) {
-                        ForEach(isPair ? needs : [needs[0]]) { need in
+                        ForEach(needs.prefix(2)) { need in
                             WitlyBoardIconView(icon: need.setting.icon)
                         }
                     }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(isPair ? UntranslatedL10n.screenWitlySettingsNeedsTwo : needs[0].title)
+                        Text(isList ? UntranslatedL10n.screenWitlySettingsNeedsCount(needs.count) : needs[0].title)
                             .font(WitlyTokens.Fonts.bodyStrong)
                             .foregroundStyle(accent.text)
-                        if isPair {
-                            Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(needs[0].shortName, needs[1].shortName))
+                        if isList {
+                            Text(WitlyBoardModel.Need.names(needs))
                                 .font(WitlyTokens.Fonts.note)
                                 .foregroundStyle(WitlyTokens.ink)
                         }
@@ -231,7 +240,7 @@ struct WitlyBoardScreen: View {
     
     private var notificationsTile: some View {
         tile(.notifications, text: model.notificationsText) {
-            WitlyBoardIconView(icon: model.notifications == .on ? WitlySetting.notifications.icon : .compound(\.notificationsOff))
+            WitlyBoardIconView(icon: model.notifications == .off ? .compound(\.notificationsOff) : WitlySetting.notifications.icon)
         }
     }
     
@@ -267,7 +276,7 @@ struct WitlyBoardScreen: View {
                             .lineLimit(1)
                         Text(text.replacing(WitlyBoardModel.separator, with: "\n"))
                     }
-                    .font(WitlyTokens.Fonts.preview)
+                    .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
                 }
                 .multilineTextAlignment(.leading)
@@ -286,19 +295,19 @@ struct WitlyBoardScreen: View {
     private var rows: some View {
         WitlyBoardGroup {
             row(.knows, value: UntranslatedL10n.screenWitlySettingsLocked)
-            row(.credits, value: model.creditsText)
+            row(.credits, note: model.creditsNote, value: model.creditsText)
             row(.account, value: model.devicesText)
             row(.help)
         }
     }
     
-    private func row(_ setting: WitlySetting, value: String? = nil) -> some View {
-        WitlyBoardRow(icon: setting.icon, title: setting.title, value: value) { onOpen(setting) }
+    private func row(_ setting: WitlySetting, note: String? = nil, value: String? = nil) -> some View {
+        WitlyBoardRow(icon: setting.icon, title: setting.title, note: note, value: value) { onOpen(setting) }
             .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
     }
 }
 
-/// When two things need the user: both, to choose from.
+/// When several things need the user: all of them, to choose from.
 struct WitlyBoardNeedsSheet: View {
     let needs: [WitlyBoardModel.Need]
     let onChoose: (WitlyBoardModel.Need) -> Void
@@ -309,7 +318,7 @@ struct WitlyBoardNeedsSheet: View {
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                Text(UntranslatedL10n.screenWitlySettingsNeedsTwo)
+                Text(UntranslatedL10n.screenWitlySettingsNeedsCount(needs.count))
                     .font(WitlyTokens.Fonts.dialogTitle)
                     .foregroundStyle(WitlyTokens.ink)
                     .multilineTextAlignment(.center)
@@ -358,6 +367,14 @@ extension WitlyBoardModel.Need {
         case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCodeNote
         case .enterCode: UntranslatedL10n.screenWitlySettingsNeedsEnterCodeNote
         }
+    }
+    
+    /// "Slack and WhatsApp", or the first two and how many more. For two or more.
+    static func names(_ needs: [Self]) -> String {
+        let (first, second) = (needs[0].shortName, needs[1].shortName)
+        return needs.count == 2
+            ? UntranslatedL10n.screenWitlySettingsNeedsBoth(first, second)
+            : UntranslatedL10n.screenWitlySettingsNeedsMore(first, second, needs.count - 2)
     }
     
     var shortName: String {

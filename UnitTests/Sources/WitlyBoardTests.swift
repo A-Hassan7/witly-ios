@@ -37,7 +37,9 @@ struct WitlyBoardTests {
         #expect(model.privacyText == "Face ID · Code needed")
         #expect(model.needs.map(\.setting) == [.recovery, .slack, .whatsapp])
         #expect(model.needs.map(\.title) == ["Save recovery code", "Reconnect Slack", "Finish WhatsApp setup"])
-        #expect(model.needs.map(\.shortName) == ["Your recovery code", "Slack", "WhatsApp"])
+        #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code, Slack and 1 more")
+        #expect(WitlyBoardModel.Need.names([.saveCode, .reconnect(.slack)]) == "Your recovery code and Slack")
+        #expect(WitlyBoardModel.Need.names([.reconnect(.whatsapp), .reconnect(.slack)]) == "WhatsApp and Slack")
     }
     
     @Test
@@ -122,6 +124,17 @@ struct WitlyBoardTests {
         #expect(model.privacyText == "Face ID · Code needed")
     }
     
+    @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .settingUp, .unknown])
+    func aCodeThatMayNotBeSavedIsNeitherCalledSavedNorAskedFor(recovery: SecureBackupRecoveryState) async {
+        let model = makeModel(recoveryState: recovery, isCodeConfirmed: false)
+        #expect(model.privacyText == "Face ID · Code not confirmed")
+        #expect(model.needs.isEmpty)
+        
+        await model.refresh()
+        #expect(model.privacyText == "Face ID · Code not confirmed")
+        #expect(model.needs.isEmpty)
+    }
+    
     // MARK: - Tiles
     
     @Test(arguments: [(UNAuthorizationStatus.authorized, true, "On"), (.provisional, true, "On"), (.denied, true, "Blocked"),
@@ -146,6 +159,28 @@ struct WitlyBoardTests {
         #expect(makeModel(appLock: .mock(pinCode: nil)).lockName == "Off")
         #expect(makeModel(appLock: .mock(biometryType: .none)).lockName == "PIN")
         #expect(makeModel(appLock: .mock(biometryType: .touchID)).lockName == "Touch ID")
+        // The phone has Face ID, but the user doesn't unlock Witly with it.
+        let onlyPIN = AppLockServiceMock.mock(biometryType: .faceID)
+        onlyPIN.biometricUnlockEnabled = false
+        #expect(makeModel(appLock: onlyPIN).lockName == "PIN")
+    }
+    
+    @Test
+    func creditsThatANumberCannotTellAreInWords() async {
+        let cases: [(WitlyCreditsState, String?)] = [
+            (.noAllocation, UntranslatedL10n.screenWitlyAccountCreditsNoAllocation),
+            (.available(remaining: 0, allocated: 100), UntranslatedL10n.screenWitlyAccountCreditsExhausted),
+            (.available(remaining: 50, allocated: 100), nil)
+        ]
+        for (credits, note) in cases {
+            let model = makeModel(credits: .success(credits))
+            #expect(model.creditsNote == nil)
+            await model.refresh()
+            #expect(model.creditsNote == note)
+        }
+        let model = makeModel(credits: .failure(URLError(.timedOut)))
+        await model.retryCredits()
+        #expect(model.creditsNote == UntranslatedL10n.screenWitlyAccountCreditsUnavailable)
     }
     
     @Test
@@ -158,20 +193,45 @@ struct WitlyBoardTests {
     
     // MARK: - Where it leads
     
+    /// The page of today that each setting opens, by the name of its action.
+    private static let actions: [WitlySetting: String] = [
+        .notifications: "notifications", .sound: "notifications", .allChats: "notifications",
+        .knows: "witlyKnows",
+        .connectedApps: "witlyPlatforms", .slack: "witlyPlatforms", .whatsapp: "witlyPlatforms", .instagram: "witlyPlatforms",
+        .look: "witlyAppearance",
+        .privacy: "witlyPrivacySecurity", .blocked: "blockedUsers", .lock: "appLock", .recovery: "secureBackup",
+        .account: "witlyAccountManagement", .deleteAccount: "witlyAccountManagement", .devices: "witlyDevices",
+        .profile: "userDetails", .status: "userDetails",
+        .help: "about", .report: "bugReport", .developerOptions: "developerOptions"
+    ]
+    
     @Test
-    func everySettingOpensAPage() {
-        let own: Set<WitlySetting> = [.rules, .credits, .creations, .pastQuestions]
+    func everySettingOpensItsPage() {
         for setting in WitlySetting.allCases {
             let parameters = WitlyMadeUp.boardParameters()
             let board = WitlyBoardCoordinator(parameters: parameters)
             parameters.navigationStackCoordinator.setRootCoordinator(board)
-            var actions = [SettingsScreenCoordinatorAction]()
-            let cancellable = board.actions.sink { actions.append($0) }
+            var actions = [String]()
+            let cancellable = board.actions.sink { actions.append("\($0)") }
             
             board.open(setting)
             
-            #expect(actions.count == (own.contains(setting) ? 0 : 1), "\(setting)")
-            #expect(parameters.navigationStackCoordinator.stackCoordinators.count == (own.contains(setting) ? 1 : 0), "\(setting)")
+            let pages = parameters.navigationStackCoordinator.stackCoordinators
+            switch setting {
+            case .credits, .creations, .pastQuestions:
+                #expect(actions.isEmpty, "\(setting)")
+                #expect(pages.count == 1, "\(setting)")
+                #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .credits, "\(setting)")
+            case .rules:
+                // From What Witly knows, so that it is behind the lock.
+                #expect(actions.isEmpty)
+                #expect(pages.count == 1)
+                #expect(!(pages.first is WitlyBoardPageCoordinator))
+            default:
+                #expect(actions.count == 1, "\(setting)")
+                #expect(actions.first == Self.actions[setting], "\(setting)")
+                #expect(pages.isEmpty, "\(setting)")
+            }
             cancellable.cancel()
         }
     }
@@ -227,14 +287,32 @@ struct WitlyBoardTests {
         #expect(model.state.value?.text == "Keep it short")
     }
     
+    @Test
+    func rulesThatWereNotSavedStayInTheBox() async throws {
+        let service = RulesService(text: "Keep it short")
+        let model = WitlyRulesModel(loader: .init(service: service, directory: WitlyPreviewKnowsDirectory()))
+        await model.load()
+        let editor = try #require(model.state.value)
+        
+        editor.text = "Never agree to plans"
+        service.error = URLError(.notConnectedToInternet)
+        #expect(await editor.save() == nil)
+        
+        #expect(editor.saveProblem == .failed)
+        #expect(editor.text == "Never agree to plans")
+        #expect(editor.canSave)
+        #expect(service.text == "Keep it short")
+    }
+    
     // MARK: - Helpers
     
     private func makeModel(platforms: FakePlatforms = .init([.whatsapp: .connected, .instagram: .connected, .slack: .connected]),
                            credits: Result<WitlyCreditsState, Error> = .success(.available(remaining: 1_981_816, allocated: 2_000_000, resetDate: nil)),
                            devices: Result<[WitlyDevice], Error> = .success([.init(id: "1", name: "iPhone", lastActiveAt: nil, isThisDevice: true),
                                                                              .init(id: "2", name: "iPad", lastActiveAt: nil, isThisDevice: false)]),
-                           clientProxy: ClientProxyMock = .init(.init()),
+                           clientProxy: ClientProxyMock = .init(.init(deviceID: "PHONE")),
                            verificationState: SessionVerificationState = .verified, recoveryState: SecureBackupRecoveryState = .enabled,
+                           isCodeConfirmed: Bool = true,
                            notifications: UNAuthorizationStatus = .authorized, areNotificationsEnabled: Bool = true,
                            appLock: AppLockServiceMock = .mock()) -> WitlyBoardModel {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
@@ -245,7 +323,8 @@ struct WitlyBoardTests {
         let notificationCenter = UserNotificationCenterMock()
         notificationCenter.authorizationStatusReturnValue = notifications
         return .init(userSession: userSession, appSettings: appSettings, appLockService: appLock, notificationCenter: notificationCenter,
-                     platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices))
+                     platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
+                     recoveryStorage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed))
     }
 }
 
@@ -321,6 +400,9 @@ private final nonisolated class RulesService: WitlyContextServiceProtocol {
     }
     
     func save(_ note: WitlyContextNote) async throws {
+        if let error {
+            throw error
+        }
         #expect(note.kind == .instructions)
         stored.withLock { $0.text = note.text }
     }

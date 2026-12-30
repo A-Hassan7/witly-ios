@@ -1373,6 +1373,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsBlockedPeople: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_people") }
     /// Code needed
     internal static var screenWitlySettingsCodeNeeded: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_needed") }
+    /// Code not confirmed
+    internal static var screenWitlySettingsCodeNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_not_confirmed") }
     /// Saved
     internal static var screenWitlySettingsCodeSaved: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_saved") }
     /// %1$d devices
@@ -1427,10 +1429,18 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsNeedsCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code") }
     /// Open old chats on a new phone.
     internal static var screenWitlySettingsNeedsCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_code_note") }
+    /// %1$d things need you
+    internal static func screenWitlySettingsNeedsCount(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_count", p1)
+    }
     /// Enter recovery code
     internal static var screenWitlySettingsNeedsEnterCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_enter_code") }
     /// Open your old chats on this phone.
     internal static var screenWitlySettingsNeedsEnterCodeNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_enter_code_note") }
+    /// %1$@, %2$@ and %3$d more
+    internal static func screenWitlySettingsNeedsMore(_ p1: Any, _ p2: Any, _ p3: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_more", String(describing: p1), String(describing: p2), p3)
+    }
     /// Reconnect %1$@
     internal static func screenWitlySettingsNeedsReconnect(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_reconnect", String(describing: p1))
@@ -1445,8 +1455,6 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Setup didn’t finish.
     internal static var screenWitlySettingsNeedsSetupNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_setup_note") }
-    /// 2 things need you
-    internal static var screenWitlySettingsNeedsTwo: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_two") }
     /// %1$d need you
     internal static func screenWitlySettingsNeedsYouMany(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_you_many", p1)

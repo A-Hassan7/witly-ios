@@ -9,7 +9,7 @@ import SwiftUI
 
 extension WitlyMadeUp {
     /// The Board's data for the invented account. Everything else about it comes from `WitlyMadeUpServer`.
-    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, hasLock: Bool = true) -> WitlyBoardCoordinatorParameters {
+    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, isCodeConfirmed: Bool = true, hasLock: Bool = true) -> WitlyBoardCoordinatorParameters {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: recoveryState))
             .asCurrentValuePublisher()
@@ -23,7 +23,21 @@ extension WitlyMadeUp {
                      assistant: .inert(),
                      isBugReportServiceEnabled: true,
                      userIndicatorController: UserIndicatorControllerMock(),
-                     notificationCenter: notificationCenter)
+                     notificationCenter: notificationCenter,
+                     recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed))
+    }
+    
+    /// In place of the keychain, which a simulator may not let the app read.
+    nonisolated struct RecoveryStorage: WitlyRecoveryStoragePendingIndicating {
+        let isPending: Bool
+        
+        func isStoragePending(for userID: String, deviceID: String) -> Bool {
+            isPending
+        }
+        
+        func markStoragePending(for userID: String, deviceID: String) throws { }
+        
+        func clearStoragePending(for userID: String, deviceID: String) { }
     }
     
     /// How the backend describes an app, as its health check writes it (`bridge_health.py` in AGChat).

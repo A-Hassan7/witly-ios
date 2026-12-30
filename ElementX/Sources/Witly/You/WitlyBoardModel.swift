@@ -40,6 +40,8 @@ final class WitlyBoardModel {
         case saved
         case missing
         case notOnThisPhone
+        /// Witly made one, but could not make sure that it is saved on this phone.
+        case notConfirmed
     }
     
     private(set) var profile: UserProfile
@@ -59,11 +61,14 @@ final class WitlyBoardModel {
     @ObservationIgnored private let platformsService: WitlyPlatformsService
     @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
     @ObservationIgnored private let devicesService: WitlyDevicesService
+    @ObservationIgnored private let recoveryStorage: WitlyRecoveryStoragePendingIndicating
+    @ObservationIgnored private let securityState: CurrentValuePublisher<SessionSecurityState, Never>
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     init(userSession: UserSessionProtocol, appSettings: AppSettings, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
-         accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService) {
+         accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService,
+         recoveryStorage: WitlyRecoveryStoragePendingIndicating) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
         profile = userSession.clientProxy.userProfilePublisher.value
@@ -73,16 +78,17 @@ final class WitlyBoardModel {
         self.platformsService = platformsService
         self.accountService = accountService
         self.devicesService = devicesService
+        self.recoveryStorage = recoveryStorage
+        securityState = userSession.sessionSecurityStatePublisher
         updateFromPhone()
         
         clientProxy.userProfilePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.profile = $0 }
             .store(in: &cancellables)
-        recoveryCode = Self.recoveryCode(userSession.sessionSecurityStatePublisher.value)
-        userSession.sessionSecurityStatePublisher
+        securityState
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.recoveryCode = Self.recoveryCode($0) }
+            .sink { [weak self] in self?.updateRecoveryCode($0) }
             .store(in: &cancellables)
     }
     
@@ -94,7 +100,8 @@ final class WitlyBoardModel {
         let code: [Need] = switch recoveryCode {
         case .missing: [.saveCode]
         case .notOnThisPhone: [.enterCode]
-        case .saved, .unknown: []
+        // Nothing that the user could do about it, and setting it up again could replace a key that works.
+        case .saved, .unknown, .notConfirmed: []
         }
         return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
     }
@@ -141,6 +148,7 @@ final class WitlyBoardModel {
         let code: String? = switch recoveryCode {
         case .saved: UntranslatedL10n.screenWitlySettingsCodeSaved
         case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
+        case .notConfirmed: UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
         case .unknown: nil
         }
         return Self.joined(lockName, code)
@@ -157,6 +165,16 @@ final class WitlyBoardModel {
     
     var creditsText: String? {
         credits.remainingPercentage.map { UntranslatedL10n.screenWitlyAccountCreditsPercentRemaining($0) }
+    }
+    
+    /// Under the title, when a number alone wouldn't say it.
+    var creditsNote: String? {
+        switch credits {
+        case .unavailable: UntranslatedL10n.screenWitlyAccountCreditsUnavailable
+        case .noAllocation: UntranslatedL10n.screenWitlyAccountCreditsNoAllocation
+        case .available where credits.isExhausted: UntranslatedL10n.screenWitlyAccountCreditsExhausted
+        case .available, .loading: nil
+        }
     }
     
     var devicesText: String? {
@@ -186,6 +204,12 @@ final class WitlyBoardModel {
         credits = loaded ?? .unavailable
     }
     
+    /// Shows that it is asking again.
+    func retryCredits() async {
+        credits = .loading
+        await refreshCredits()
+    }
+    
     // MARK: - Private
     
     /// What needs no answer from anywhere.
@@ -197,6 +221,7 @@ final class WitlyBoardModel {
         } else {
             UntranslatedL10n.screenWitlySettingsPin
         }
+        updateRecoveryCode(securityState.value)
         // Witly's technical chats are muted by Witly itself.
         mutedCount = clientProxy.staticRoomSummaryProvider.roomListPublisher.value.count { $0.isMuted && $0.isWitlyCustomerVisible }
     }
@@ -224,8 +249,13 @@ final class WitlyBoardModel {
         return statuses
     }
     
-    private static func recoveryCode(_ security: SessionSecurityState) -> RecoveryCode {
-        switch (security.verificationState, security.recoveryState) {
+    private func updateRecoveryCode(_ security: SessionSecurityState) {
+        // Before anything else, as in the inbox: Matrix may call it set up though nobody has the code.
+        if let deviceID = clientProxy.deviceID, recoveryStorage.isStoragePending(for: clientProxy.userID, deviceID: deviceID) {
+            recoveryCode = .notConfirmed
+            return
+        }
+        recoveryCode = switch (security.verificationState, security.recoveryState) {
         case (_, .enabled): .saved
         case (.verified, .disabled): .missing
         case (.verified, .incomplete): .notOnThisPhone

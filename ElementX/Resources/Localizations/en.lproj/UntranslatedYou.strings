@@ -181,12 +181,17 @@
 "screen_witly_settings_pin" = "PIN";
 "screen_witly_settings_code_saved" = "Saved";
 "screen_witly_settings_code_needed" = "Code needed";
+/* Witly made a recovery code, but could not make sure that it is saved on this phone. */
+"screen_witly_settings_code_not_confirmed" = "Code not confirmed";
 "screen_witly_settings_locked" = "Locked";
 "screen_witly_settings_one_device" = "1 device";
 "screen_witly_settings_device_count" = "%1$d devices";
-"screen_witly_settings_needs_two" = "2 things need you";
+/* Two or more. */
+"screen_witly_settings_needs_count" = "%1$d things need you";
 /* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s. Two apps, or "Your recovery code" and an app. */
 "screen_witly_settings_needs_both" = "%1$@ and %2$@";
+/* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s. The first two, and how many more there are. */
+"screen_witly_settings_needs_more" = "%1$@, %2$@ and %3$d more";
 "screen_witly_settings_needs_your_code" = "Your recovery code";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_settings_needs_reconnect" = "Reconnect %1$@";

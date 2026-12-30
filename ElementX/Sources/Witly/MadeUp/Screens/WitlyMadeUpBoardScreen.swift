@@ -51,16 +51,58 @@ final class WitlyMadeUpBoardNeedsScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// Three things need the user, one more than the row names.
+final class WitlyMadeUpBoardNeedsMoreScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardNeedsMore"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        WitlyMadeUp.boardParameters(recoveryState: .disabled)
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let bridges = WitlyMadeUp.bridgesAnswer([.whatsapp: .unfinished, .instagram: .connected, .slack: .stopped])
+        return super.answers.merging(["GET /bridges": .init(bridges)]) { $1 }
+    }
+}
+
+/// Witly could not make sure that the recovery code is saved.
+final class WitlyMadeUpBoardNotConfirmedScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardNotConfirmed"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        WitlyMadeUp.boardParameters(isCodeConfirmed: false)
+    }
+}
+
 /// What a tap on "2 things need you" opens.
-final class WitlyMadeUpBoardNeedsSheetScreen: WitlyMadeUpScreen {
+class WitlyMadeUpBoardNeedsSheetScreen: WitlyMadeUpScreen {
     override class var name: String {
         "boardNeedsSheet"
     }
     
+    var needs: [WitlyBoardModel.Need] {
+        [.saveCode, .reconnect(.slack)]
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) {
-            WitlyBoardNeedsSheet(needs: [.saveCode, .reconnect(.slack)]) { _ in }
+        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) { [needs] in
+            WitlyBoardNeedsSheet(needs: needs) { _ in }
         })
+    }
+}
+
+/// The same for three things.
+final class WitlyMadeUpBoardNeedsMoreSheetScreen: WitlyMadeUpBoardNeedsSheetScreen {
+    override class var name: String {
+        "boardNeedsMoreSheet"
+    }
+    
+    override var needs: [WitlyBoardModel.Need] {
+        [.saveCode, .reconnect(.slack), .finishSetup(.whatsapp)]
     }
 }
 
