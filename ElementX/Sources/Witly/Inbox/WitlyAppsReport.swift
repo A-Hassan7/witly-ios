@@ -1,0 +1,216 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+/// What `GET /bridges` said last about every app, for the inbox of the redesign. All that it says about them is chosen here.
+struct WitlyAppsReport: Equatable {
+    /// An app without a status counts as unknown.
+    var statuses: [WitlyPlatform: WitlyPlatformStatus] = [:]
+    /// Those whose setup failed and can be started again without losing anything.
+    var retryable: Set<WitlyPlatform> = []
+    /// Those that worked before and failed on the server, so their setup did finish.
+    var failed: Set<WitlyPlatform> = []
+    var connectable = Set(WitlyPlatform.allCases)
+    
+    /// Worth asking again soon, as is an answer that never came. An app is unknown for a moment also when its sign-in was
+    /// started and left.
+    var isAboutToChange: Bool {
+        statuses.isEmpty || !failed.isEmpty || statuses.values.contains {
+            [.connectedImportingHistory, .interrupted, .disconnected, .unknown, .settingUp, .removing].contains($0)
+        }
+    }
+    
+    /// The apps that are certainly connected, also those without a chat yet.
+    var connectedApps: Set<WitlyPlatformIdentity> {
+        Set(apps { $0.isConnected || $0 == .interrupted }.map(\.identity))
+    }
+    
+    /// - Parameter appsWithChats: once an account is gone completely, the server says the same as before a first sign-in. With
+    ///   chats of the app on the phone, it was signed in before.
+    func stoppedApps(appsWithChats: Set<WitlyPlatformIdentity> = []) -> WitlyStoppedApps? {
+        .init(WitlyPlatform.allCases.filter { app in
+            statuses[app] == .disconnected || (statuses[app] == .readyToLink && appsWithChats.contains(app.identity))
+        })
+    }
+    
+    var appsNotWorking: WitlyAppsNotWorking? {
+        .init(WitlyPlatform.allCases.filter(failed.contains))
+    }
+    
+    func status(of app: WitlyPlatformIdentity) -> WitlyPlatformStatus? {
+        statuses.first { $0.key.identity == app }?.value
+    }
+    
+    /// In the order that apps always have.
+    fileprivate func apps(_ isIncluded: (WitlyPlatformStatus) -> Bool) -> [WitlyPlatform] {
+        WitlyPlatform.allCases.filter { isIncluded(statuses[$0] ?? .unknown) }
+    }
+}
+
+/// What a button about the user's apps does.
+enum WitlyAppsAction: Equatable {
+    /// Today's way to connect an app.
+    case connect
+    case reconnect(WitlyPlatform)
+    case retrySetup(WitlyPlatform)
+    case openConnectedApps
+    case reportProblem
+    /// Asks again how the apps are doing.
+    case tryAgain
+}
+
+/// Apps that no longer bring in messages, until the user signs in to them again. With several there is still one notice.
+struct WitlyStoppedApps: Equatable {
+    let apps: [WitlyPlatform]
+    
+    init?(_ apps: [WitlyPlatform]) {
+        guard !apps.isEmpty else { return nil }
+        self.apps = apps
+    }
+    
+    var title: String {
+        apps.count == 1 ? UntranslatedL10n.screenWitlySettingsAppStopped(apps[0].name) : UntranslatedL10n.screenWitlyInboxStoppedSeveralTitle(apps.count)
+    }
+    
+    var message: String {
+        switch apps.count {
+        case 1: UntranslatedL10n.screenWitlyInboxStoppedMessage
+        case 2: UntranslatedL10n.screenWitlyInboxStoppedTwoApps(apps[0].name, apps[1].name)
+        default: UntranslatedL10n.screenWitlyInboxStoppedThreeApps(apps[0].name, apps[1].name, apps[2].name)
+        }
+    }
+    
+    var buttonTitle: String {
+        UntranslatedL10n.screenWitlyInboxReconnect
+    }
+    
+    /// With several, each has its own way back in Connected apps.
+    var action: WitlyAppsAction {
+        apps.count == 1 ? .reconnect(apps[0]) : .openConnectedApps
+    }
+}
+
+/// Apps that worked before and don't now, through no fault of the user. Signing in again wouldn't help, so there is no button.
+struct WitlyAppsNotWorking: Equatable {
+    let apps: [WitlyPlatform]
+    
+    init?(_ apps: [WitlyPlatform]) {
+        guard !apps.isEmpty else { return nil }
+        self.apps = apps
+    }
+    
+    var title: String {
+        apps.count == 1 ? UntranslatedL10n.screenWitlyInboxNotWorkingTitle(apps[0].name) : UntranslatedL10n.screenWitlyInboxNotWorkingSeveralTitle(apps.count)
+    }
+    
+    var message: String {
+        UntranslatedL10n.screenWitlyInboxNotWorkingMessage
+    }
+}
+
+/// What the inbox says while there are no chats at all.
+enum WitlyEmptyInboxPage: Equatable {
+    case stopped(WitlyStoppedApps)
+    case notWorking(WitlyAppsNotWorking)
+    case setupUnfinished(WitlyPlatform, canRetry: Bool)
+    case reconnecting(WitlyPlatform)
+    case bringingIn
+    case noChatsYet(canConnectAnother: Bool)
+    case unknown
+    case connectFirst
+    
+    /// The first that fits wins, and of several apps the first in the usual order. If nothing is certain about any app, none of
+    /// them fits and it is `unknown`. What is certain about one app goes before not knowing about another.
+    init(_ report: WitlyAppsReport) {
+        func first(_ status: WitlyPlatformStatus) -> WitlyPlatform? {
+            report.apps { $0 == status }.first
+        }
+        
+        self = if let stopped = report.stoppedApps() {
+            .stopped(stopped)
+        } else if let notWorking = report.appsNotWorking {
+            .notWorking(notWorking)
+        } else if let app = first(.needsAttention) {
+            .setupUnfinished(app, canRetry: report.retryable.contains(app) && report.connectable.contains(app))
+        } else if let app = first(.interrupted) {
+            .reconnecting(app)
+        } else if first(.connectedImportingHistory) != nil {
+            .bringingIn
+        } else if first(.connected) != nil {
+            // An app that is being set up is only being prepared: nobody is logged in to it yet.
+            .noChatsYet(canConnectAnother: report.apps { [.notConfigured, .readyToLink, .settingUp, .removing].contains($0) }
+                .contains(where: report.connectable.contains))
+        } else if !report.apps({ $0 == .unknown || $0 == .checking }).isEmpty {
+            .unknown
+        } else {
+            .connectFirst
+        }
+    }
+    
+    var mascot: WitlyMascotState {
+        switch self {
+        case .stopped, .notWorking, .setupUnfinished, .unknown: .off
+        case .reconnecting, .bringingIn: .think
+        case .noChatsYet: .rest
+        case .connectFirst: .idea
+        }
+    }
+    
+    var title: String {
+        switch self {
+        case .stopped(let stopped): stopped.title
+        case .notWorking(let notWorking): notWorking.title
+        case .setupUnfinished: UntranslatedL10n.screenWitlyInboxEmptySetupTitle
+        case .reconnecting(let app): UntranslatedL10n.screenWitlyInboxEmptyReconnectingTitle(app.name)
+        case .bringingIn: UntranslatedL10n.screenWitlyInboxEmptyBringingInTitle
+        case .noChatsYet: UntranslatedL10n.screenWitlyInboxEmptyNoneTitle
+        case .unknown: UntranslatedL10n.screenWitlyInboxEmptyUnknownTitle
+        case .connectFirst: UntranslatedL10n.screenWitlyInboxEmptyFirstTitle
+        }
+    }
+    
+    var message: String {
+        switch self {
+        case .stopped(let stopped): stopped.message
+        case .notWorking(let notWorking): notWorking.message
+        case .setupUnfinished(let app, canRetry: true): UntranslatedL10n.screenWitlyInboxEmptySetupMessage(app.name)
+        // Setting it up again could lose what is there, so Witly doesn't offer it.
+        case .setupUnfinished(let app, canRetry: false): UntranslatedL10n.screenWitlyInboxEmptySetupStuckMessage(app.name)
+        case .reconnecting: UntranslatedL10n.screenWitlyInboxEmptyReconnectingMessage
+        case .bringingIn: UntranslatedL10n.screenWitlyInboxEmptyBringingInMessage
+        case .noChatsYet: UntranslatedL10n.screenWitlyInboxEmptyNoneMessage
+        case .unknown: UntranslatedL10n.screenWitlyInboxEmptyUnknownMessage
+        case .connectFirst: UntranslatedL10n.screenWitlyInboxEmptyFirstMessage
+        }
+    }
+    
+    struct Button: Equatable {
+        let title: String
+        let action: WitlyAppsAction
+        /// Only text, as nothing is wrong.
+        var isQuiet = false
+    }
+    
+    var button: Button? {
+        switch self {
+        case .stopped(let stopped): .init(title: stopped.buttonTitle, action: stopped.action)
+        case .setupUnfinished(let app, canRetry: true): .init(title: L10n.actionTryAgain, action: .retrySetup(app))
+        case .setupUnfinished: .init(title: L10n.commonReportAProblem, action: .reportProblem)
+        case .noChatsYet(canConnectAnother: true): .init(title: UntranslatedL10n.screenWitlyInboxConnectAnother, action: .connect, isQuiet: true)
+        case .unknown: .init(title: L10n.actionTryAgain, action: .tryAgain)
+        case .connectFirst: .init(title: UntranslatedL10n.screenWitlyInboxConnectApp, action: .connect)
+        case .notWorking, .reconnecting, .bringingIn, .noChatsYet: nil
+        }
+    }
+    
+    /// Below the button.
+    var secondButton: Button? {
+        switch self {
+        case .setupUnfinished(_, canRetry: false): .init(title: UntranslatedL10n.screenWitlyInboxOpenConnectedApps, action: .openConnectedApps, isQuiet: true)
+        default: nil
+        }
+    }
+}

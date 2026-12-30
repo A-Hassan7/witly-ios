@@ -226,9 +226,20 @@ final class WitlyMadeUpAskFailedEndScreen: WitlyMadeUpAskScreen {
     }
 }
 
+/// The notice goes after five seconds.
+final class WitlyMadeUpAskDraftReplacedScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-draft-replaced"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .draftReplaced
+    }
+}
+
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
-        case empty, chat, thinking, answer, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits
+        case empty, chat, thinking, answer, sources, general, area, make, makeTyping, past, noPast, busy, failed, notReady, offline, offlineLater, noCredits, draftReplaced
         case answerEnd, areaEnd, pastEnd, failedEnd
         
         var showsEnd: Bool {
@@ -253,7 +264,7 @@ private struct WitlyMadeUpAskView: View {
     init(state: State) {
         self.state = state
         assistant = switch state {
-        case .empty, .chat, .noPast: WitlyMadeUp.askAssistant()
+        case .empty, .chat, .noPast, .draftReplaced: WitlyMadeUp.askAssistant()
         case .thinking: WitlyMadeUp.askAssistant(events: [.step(.searching)], isEndless: true)
         case .answer, .answerEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.answer)])
         case .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
@@ -269,7 +280,7 @@ private struct WitlyMadeUpAskView: View {
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
         }
         let question: String? = switch state {
-        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping: nil
+        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits, .makeTyping, .draftReplaced: nil
         case .general: "Help me say no politely"
         case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .offlineLater: "What did I miss this week?"
@@ -278,6 +289,10 @@ private struct WitlyMadeUpAskView: View {
         }
         if let question {
             conversation.ask(question)
+        }
+        if state == .draftReplaced {
+            conversation.text = "What did Jonah say about"
+            conversation.replaceText(with: "karoke")
         }
     }
     
