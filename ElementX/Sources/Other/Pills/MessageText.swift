@@ -36,7 +36,9 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
             guard value != nil else {
                 return
             }
-            self.layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil) // WITLY SEAM (chat look): the width may have changed.
+            if value is PillTextAttachment { // WITLY SEAM (chat look): its width may have changed. That of a custom emoji doesn't.
+                self.layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            }
             self.layoutManager.invalidateDisplay(forCharacterRange: range)
             updateClosure?()
         }

@@ -147,7 +147,7 @@ The redesign's top bar, bubbles and wallpaper. They come with its colours, so th
 - **`WitlyChatTitle`** has the picture, the name and the app (`platform` in the view model, from `platformIndex`). It leaves out Element's sign for shared history. The sign for a confirmed identity stays, and so does a status. A chat whose app isn't known has no second line. The bar has no call buttons. It doesn't grow with the text, but shows it large while it is held (at the accessibility text sizes). VoiceOver has one stop for the name and the app.
 - **The time never lies on the text.** `trailingReservedSize` leaves room for one line of it, below the text when it doesn't fit beside the last line. So over a text it never wraps: with the largest text "(edited)" and the time are wider than a bubble, and get smaller until they fit (`isOverText`).
 - **Wallpaper:** `WitlyRoomBackground.wallpaper` in the list, and `WitlyChatWallpaper` behind what stands above the message field: the idea card, today's suggestions and the "not encrypted" notice. The message field, a line that says there is no idea, and a warning about somebody's identity have the page behind them. Both start at the top left of the list, so that the drawings fit together.
-- **A mention's pill** first has the person's ID and then their name. `MessageTextView` measures it again then; Element only draws it again, which leaves empty space around a name that is shorter than the ID.
+- **A mention's pill** first has the person's ID and then their name. `MessageTextView` measures it again then; Element only draws it again, which leaves empty space around a name that is shorter than the ID. Only for a `PillTextAttachment`: a custom emoji keeps its size.
 
 ### 7.4 Ideas as stickers (`Suggestions/`)
 
