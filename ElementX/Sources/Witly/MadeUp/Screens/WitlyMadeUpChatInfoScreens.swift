@@ -158,6 +158,21 @@ final class WitlyMadeUpChatAlertsUselessScreen: WitlyMadeUpChatInfoScreen {
     }
 }
 
+/// The usual rule is mentions only, where that can't work.
+final class WitlyMadeUpChatAlertsUsualUselessScreen: WitlyMadeUpChatInfoScreen {
+    override class var name: String {
+        "chatAlertsUsualUseless"
+    }
+    
+    override var info: WitlyMadeUpChatInfo {
+        .init(chat: chat, rule: .mentionsAndKeywordsOnly, usualRule: .mentionsAndKeywordsOnly, canAlertForMentionsOnly: false)
+    }
+    
+    override var view: AnyView {
+        Self.page(info.alerts)
+    }
+}
+
 class WitlyMadeUpChatMediaScreen: WitlyMadeUpChatInfoScreen {
     override class var name: String {
         "chatMedia"
@@ -263,12 +278,14 @@ struct WitlyMadeUpChatInfo {
     /// - Parameters:
     ///   - platform: the app it comes from, if not that of the chat.
     ///   - rule: how it notifies, if not as the chat does.
+    ///   - usualRule: how chats without a rule of their own notify.
     init(chat: WitlyMadeUp.Chat, platform: WitlyPlatformIdentity? = nil, isAdmin: Bool = false, isWitlyOff: Bool = false, hasNews: Bool = false, isEmpty: Bool = false,
-         rule: RoomNotificationModeProxy? = nil, canAlertForMentionsOnly: Bool = true) {
+         rule: RoomNotificationModeProxy? = nil, usualRule: RoomNotificationModeProxy = .allMessages, canAlertForMentionsOnly: Bool = true) {
         self.chat = chat
         self.isEmpty = isEmpty
         roomProxy = chat.infoRoomProxy(isAdmin: isAdmin, hasPins: !isEmpty, hasPhotos: !isEmpty)
-        notificationSettings = NotificationSettingsProxyMock(with: .init(roomMode: rule ?? (chat.isMuted ? .mute : .allMessages), canPushEncryptedEvents: canAlertForMentionsOnly))
+        notificationSettings = NotificationSettingsProxyMock(with: .init(defaultRoomMode: usualRule, roomMode: rule ?? (chat.isMuted ? .mute : .allMessages),
+                                                                         canPushEncryptedEvents: canAlertForMentionsOnly))
         
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { _ in

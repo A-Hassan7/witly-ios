@@ -77,6 +77,9 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     
     /// Stays a moment longer than the lock is closed, for the padlock to open.
     @State private var isLockShown: Bool
+    /// The window of this screen, while another one of the app may be in front. Only changes count: a preview has no window.
+    @State private var isWindowInactive = false
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     init(lock: WitlyKnowsLock) {
@@ -86,7 +89,7 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     
     /// Goes up at once, whatever the animation is doing: the app switcher takes its picture right away.
     private var isCovered: Bool {
-        lock.isCovered || isLockShown
+        lock.isCovered || isLockShown || isWindowInactive
     }
     
     private var pose: WitlyKnowsPadlock.Pose {
@@ -119,6 +122,12 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
                 }
                 guard !Task.isCancelled else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { isLockShown = false }
+            }
+            .onChange(of: scenePhase) { _, phase in
+                isWindowInactive = phase != .active
+                if phase == .background {
+                    lock.windowEnteredBackground()
+                }
             }
             .onAppear(perform: lock.screenAppeared)
             .onDisappear(perform: lock.screenDisappeared)

@@ -432,6 +432,53 @@ struct WitlyKnowsTests {
         #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 1)
     }
     
+    @Test("Putting away one window closes the lock and its screens, also when the app is inactive for a moment", arguments: [false, true])
+    func windowPutAway(isAppInactive: Bool) async throws {
+        let flow = makeFlow(.verified)
+        flow.flow.open(.list)
+        try await waitUntil { flow.lock.isOpen }
+        #expect(flow.stack.stackCoordinators.count == 1)
+        
+        if isAppInactive {
+            center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        }
+        flow.lock.windowEnteredBackground()
+        if isAppInactive {
+            #expect(flow.lock.isOpen, "The whole app may be leaving, and then the user is asked on the way back")
+            #expect(flow.lock.isCovered)
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        }
+        #expect(!flow.lock.isOpen)
+        #expect(flow.stack.stackCoordinators.isEmpty)
+        
+        flow.flow.open(.list)
+        try await waitUntil { flow.lock.isOpen }
+        #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 2)
+    }
+    
+    @Test("Leaving the app with its only window keeps the screen and asks on the way back", arguments: [false, true])
+    func onlyWindowLeavesWithTheApp(isWindowFirst: Bool) async throws {
+        let flow = makeFlow(.verified)
+        flow.flow.open(.list)
+        flow.lock.screenAppeared()
+        try await waitUntil { flow.lock.isOpen }
+        #expect(flow.stack.stackCoordinators.count == 1)
+        
+        center.post(name: UIApplication.willResignActiveNotification, object: nil)
+        if isWindowFirst {
+            flow.lock.windowEnteredBackground()
+        }
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        if !isWindowFirst {
+            flow.lock.windowEnteredBackground()
+        }
+        #expect(!flow.lock.isOpen)
+        center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        try await waitUntil { flow.lock.isOpen }
+        #expect(flow.service.verifyDeviceOwnerReasonCallsCount == 2)
+        #expect(flow.stack.stackCoordinators.count == 1)
+    }
+    
     @Test
     func theAssistantOpensItOnlyWhenTheCheckIsNotRefused() async throws {
         var shown = [WitlyKnowsDestination]()
