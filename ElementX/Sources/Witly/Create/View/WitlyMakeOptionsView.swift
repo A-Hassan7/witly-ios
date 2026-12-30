@@ -42,16 +42,28 @@ struct WitlyMakeOptionsView: View {
     }
     
     var body: some View {
-        VStack(spacing: 0) {
-            WitlySheetHeader(title: UntranslatedL10n.screenWitlyCreateSheetMake, isBack: true, onClose: onBack) {
-                WitlyRoundButton(icon: \.grid, accessibilityLabel: UntranslatedL10n.screenWitlyCreationsTitle) { showsCreations = true }
-            }
+        ElementNavigationStack {
             WitlyFormScrollView {
                 if let kind = form.kind {
                     fields(kind)
                         .disabled(form.isStarting)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.vertical, 8)
+                }
+            }
+            .background(WitlyTokens.paper)
+            .navigationTitle(UntranslatedL10n.screenWitlyCreateSheetMake)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onBack) { Image(systemName: "chevron.backward") }
+                        .tint(WitlyTokens.ink)
+                        .accessibilityLabel(L10n.actionBack)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showsCreations = true } label: { CompoundIcon(\.grid) }
+                        .tint(WitlyTokens.ink)
+                        .accessibilityLabel(UntranslatedL10n.screenWitlyCreationsTitle)
                 }
             }
         }

@@ -17,10 +17,7 @@ struct WitlyChatInfoScreen: View {
     let model: WitlyChatInfoModel
     
     @State private var hasNews = false
-    /// A page over this one has the same switch, and only one of them may open its sheet.
-    @State private var isInFront = true
-    /// A second quick tap must not open a page twice.
-    @State private var isOpeningPage = false
+    @State private var isTopicExpanded = false
     
     private var state: RoomDetailsScreenViewState {
         context.viewState
@@ -34,6 +31,7 @@ struct WitlyChatInfoScreen: View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
                 identity
+                topic
                 quickButtons
                 WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyChatInfoOnlyWitly)
                 tiles
@@ -48,15 +46,9 @@ struct WitlyChatInfoScreen: View {
         .witlyMutedNotice(model.alerts, hasProblem: context.alertInfo != nil)
         .onChange(of: state.areNotificationsMuted) { _, isMuted in model.alerts.changed(isMuted: isMuted) }
         .modifier(WitlyChatInfoQuestions(context: context))
-        .witlyChatSwitch(isInFront ? model.chatSwitch : nil)
-        .environment(\.witlyShowsNewKnows, true)
         .track(screen: .RoomDetails)
         .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
-        .onAppear {
-            isInFront = true
-            isOpeningPage = false
-        }
-        .onDisappear { isInFront = false }
+        .onAppear { model.pageAppeared() }
         // Again each time, so that the dot goes once the user has looked.
         .task { hasNews = await model.hasNews?() ?? false }
         .task { await model.loadPhotos() }
@@ -99,6 +91,24 @@ struct WitlyChatInfoScreen: View {
     
     private var peopleCount: String {
         UntranslatedL10n.screenWitlyChatInfoPeople(max(state.joinedMembersCount - model.botCount, 0))
+    }
+    
+    /// Three lines of it, and all of it after a tap.
+    @ViewBuilder
+    private var topic: some View {
+        if let topic = state.witlyTopic {
+            Text(isTopicExpanded ? topic : state.topicSummary ?? topic)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.muted)
+                .lineLimit(isTopicExpanded ? nil : 3)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 6)
+                .contentShape(.rect)
+                .onTapGesture { isTopicExpanded.toggle() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.topic)
+        }
     }
     
     // MARK: - Quick buttons
@@ -180,7 +190,7 @@ struct WitlyChatInfoScreen: View {
             } else {
                 Grid(horizontalSpacing: WitlyTokens.Space.betweenTiles, verticalSpacing: WitlyTokens.Space.betweenTiles) {
                     GridRow {
-                        // Without the switch of today's app there is nothing to say about Witly here.
+                        // Without the switch there is nothing to say about Witly here.
                         if model.chatSwitch == nil { pinsTile } else { witlyTile }
                         alertsTile
                     }
@@ -196,7 +206,7 @@ struct WitlyChatInfoScreen: View {
     private var mediaTile: some View {
         Button { context.send(viewAction: .processTapMediaEvents) } label: {
             HStack(spacing: 9) {
-                tileText(UntranslatedL10n.screenWitlyChatInfoMedia, value: UntranslatedL10n.screenWitlyChatInfoMediaAll)
+                tileText(UntranslatedL10n.screenWitlyChatMenuMedia, value: UntranslatedL10n.screenWitlyChatInfoMediaAll)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 fan
                 WitlyBoardChevron()
@@ -230,16 +240,14 @@ struct WitlyChatInfoScreen: View {
         .accessibilityHidden(true)
     }
     
-    /// Until the page "Witly in this chat" is there (pull request 78), this is today's switch: off asks first, on turns it on.
     @ViewBuilder
     private var witlyTile: some View {
         if let chatSwitch = model.chatSwitch {
             tile(UntranslatedL10n.screenWitlyOffSwitchTitle, value: chatSwitch.isOn ? UntranslatedL10n.screenWitlySettingsOn : UntranslatedL10n.screenWitlySettingsOff) {
                 WitlyMascotView(chatSwitch.isOn ? .rest : .doze, size: 38, isAnimated: true)
             } action: {
-                chatSwitch.set(!chatSwitch.isOn)
+                model.openWitlyInChat()
             }
-            .disabled(chatSwitch.isTurningOn)
             .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.witly)
         }
     }
@@ -328,9 +336,7 @@ struct WitlyChatInfoScreen: View {
                 row(\.reaction, L10n.screenRoomImagePacksTitle, .processTapImagePacks)
             }
             WitlyBoardRow(icon: .system(.shield), title: UntranslatedL10n.screenWitlyChatInfoSecurity) {
-                guard !isOpeningPage else { return }
-                isOpeningPage = true
-                model.push(WitlyChatSecurityCoordinator(context: context, model: model))
+                model.openSecurity(context: context)
             }
             .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.security)
         }

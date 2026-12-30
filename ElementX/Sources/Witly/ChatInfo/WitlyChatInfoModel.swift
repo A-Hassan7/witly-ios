@@ -13,6 +13,7 @@ extension WitlyRedesign {
 }
 
 enum WitlyChatInfoA11yIdentifiers {
+    static let topic = "witly-chat_info-topic"
     static let mute = "witly-chat_info-mute"
     static let favourite = "witly-chat_info-favourite"
     static let invite = "witly-chat_info-invite"
@@ -46,11 +47,10 @@ struct WitlyChatPhoto: Identifiable, Equatable {
 final class WitlyChatInfoModel {
     let platform: WitlyPlatformIdentity
     let alerts: WitlyChatAlerts
+    /// Only says whether Witly is on. It is turned on and off on the page "Witly in this chat".
     let chatSwitch: WitlyChatSwitch?
     /// Whether What Witly knows has something that the user hasn't seen.
     let hasNews: (() async -> Bool)?
-    /// Opens a page of ours over chat info.
-    let push: (CoordinatorProtocol) -> Void
     
     /// The bridge's own accounts in the chat, which are nobody.
     private(set) var botCount = 0
@@ -58,6 +58,9 @@ final class WitlyChatInfoModel {
     
     @ObservationIgnored private let roomProxy: JoinedRoomProxyProtocol
     @ObservationIgnored private let userSession: UserSessionProtocol
+    @ObservationIgnored private let push: (CoordinatorProtocol) -> Void
+    @ObservationIgnored private let openInChat: () -> Void
+    @ObservationIgnored private var isOpeningPage = false
     @ObservationIgnored private var photoTimeline: TimelineProxyProtocol?
     @ObservationIgnored private var isLoadingPhotos = false
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
@@ -78,6 +81,7 @@ final class WitlyChatInfoModel {
     }
     
     /// Whether a poll that is made here arrives. The same rule is for "New poll" in the + menu (step 21 of the redesign).
+    /// Slack's bridge has no polls. Instagram's takes them only in groups, and only after its Android sign-in, which Witly doesn't use.
     var takesPolls: Bool {
         platform == .whatsapp || !isFromAnotherApp
     }
@@ -101,6 +105,7 @@ final class WitlyChatInfoModel {
         chatSwitch = parameters.witlyChatSwitch
         hasNews = parameters.witlyHasKnowsNews
         push = parameters.witlyPush ?? { _ in }
+        openInChat = parameters.witlyOpenInChat ?? { }
         
         roomProxy.membersPublisher
             .receive(on: DispatchQueue.main)
@@ -108,6 +113,28 @@ final class WitlyChatInfoModel {
                 self?.botCount = members.count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
             }
             .store(in: &cancellables)
+    }
+    
+    /// "Security and privacy", which Element doesn't have.
+    func openSecurity(context: RoomDetailsScreenViewModel.Context) {
+        openPage { push(WitlyChatSecurityCoordinator(context: context, model: self)) }
+    }
+    
+    /// "Witly in this chat".
+    func openWitlyInChat() {
+        openPage(openInChat)
+    }
+    
+    /// Chat info, or a page that leads on from it, is in front again.
+    func pageAppeared() {
+        isOpeningPage = false
+    }
+    
+    /// Element's state machine stops a second quick tap for its own pages, but doesn't know ours.
+    private func openPage(_ page: () -> Void) {
+        guard !isOpeningPage else { return }
+        isOpeningPage = true
+        page()
     }
     
     /// Who may join, and the chat's own stickers. In a chat from another app this would change only Witly's side of it.
@@ -172,8 +199,15 @@ extension RoomDetailsScreenViewState {
         }
     }
     
-    /// Element offers to share the link to a chat, and that to the other person in a chat between two.
+    /// Only that of a group: a bridge writes one of its own into a chat between two, such as "WhatsApp private chat".
+    var witlyTopic: AttributedString? {
+        guard witlyIsGroup, let topic, topic.characters.contains(where: { !$0.isWhitespace }) else { return nil }
+        return topic
+    }
+    
+    /// The link to a group. In a chat between two, Element's is one to the person, with their ID in it.
     var witlySharedLink: URL? {
+        guard witlyIsGroup else { return nil }
         for case .share(let link) in shortcuts {
             return link
         }

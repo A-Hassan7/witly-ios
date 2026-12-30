@@ -51,7 +51,6 @@
 "screen_witly_ideas_video_label" = "Video idea";
 "screen_witly_chat_info_unfavourite" = "Unfavourite";
 "screen_witly_chat_info_only_witly" = "Mute and favourite only change Witly.";
-"screen_witly_chat_info_media" = "Photos and files";
 "screen_witly_chat_info_media_all" = "See everything";
 "screen_witly_chat_info_pins" = "Pinned messages";
 "screen_witly_chat_info_pins_count" = "%1$d · Only you";
@@ -83,3 +82,23 @@
 "screen_witly_chat_media_photos_empty" = "No photos or videos yet";
 "screen_witly_chat_media_files_empty" = "No files yet";
 "screen_witly_chat_media_foot" = "Hold a photo for details.";
+"screen_witly_chat_page_on" = "Witly is on";
+"screen_witly_chat_page_on_message" = "Witly reads this chat and suggests replies when new messages arrive. New ideas use AI credits. Switching moods is free.";
+"screen_witly_chat_page_off" = "Witly is off";
+"screen_witly_chat_page_off_message" = "Witly doesn’t read this chat.";
+"screen_witly_chat_page_only_here" = "Only in this chat";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_page_only_here_named" = "Only in this chat · %1$@";
+"screen_witly_chat_page_new_ideas" = "Applies to new ideas.";
+"screen_witly_chat_page_ideas" = "Show reply ideas";
+"screen_witly_chat_page_locked" = "Locked";
+"screen_witly_chat_ask_about" = "Ask about this chat";
+"screen_witly_chat_flirting" = "Flirting";
+"screen_witly_chat_flirting_choose" = "Choose a chat";
+"screen_witly_chat_flirting_footer" = "Flirting is off by default. You can turn it on for one chat at a time.";
+"screen_witly_chat_flirting_on" = "On";
+"screen_witly_chat_flirting_connect_title" = "Bring your chats here";
+"screen_witly_chat_flirting_connect_message" = "Connect WhatsApp, Instagram or Slack to get started.";
+"screen_witly_chat_flirting_no_chats_message" = "They’ll appear here as they arrive.";
+"screen_witly_chat_menu_title" = "Chat options";
+"screen_witly_chat_menu_media" = "Photos and files";

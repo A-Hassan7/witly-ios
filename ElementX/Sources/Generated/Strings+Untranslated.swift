@@ -172,8 +172,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatAlertsUsualMode(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_alerts_usual_mode", String(describing: p1))
     }
+    /// Ask about this chat
+    internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
     /// This chat is a continuation of another chat
     internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_continuation_message") }
+    /// Flirting
+    internal static var screenWitlyChatFlirting: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting") }
+    /// Choose a chat
+    internal static var screenWitlyChatFlirtingChoose: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_choose") }
+    /// Connect WhatsApp, Instagram or Slack to get started.
+    internal static var screenWitlyChatFlirtingConnectMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_connect_message") }
+    /// Bring your chats here
+    internal static var screenWitlyChatFlirtingConnectTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_connect_title") }
+    /// Flirting is off by default. You can turn it on for one chat at a time.
+    internal static var screenWitlyChatFlirtingFooter: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_footer") }
+    /// They’ll appear here as they arrive.
+    internal static var screenWitlyChatFlirtingNoChatsMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_no_chats_message") }
+    /// On
+    internal static var screenWitlyChatFlirtingOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_on") }
     /// Public chat
     internal static var screenWitlyChatInfoBadgePublic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_badge_public") }
     /// Group
@@ -192,8 +208,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInfoLeaveSubtitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_leave_subtitle") }
     /// Leaving chat
     internal static var screenWitlyChatInfoLeavingIndicator: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_leaving_indicator") }
-    /// Photos and files
-    internal static var screenWitlyChatInfoMedia: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_media") }
     /// See everything
     internal static var screenWitlyChatInfoMediaAll: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_media_all") }
     /// They will be able to join this chat again if invited.
@@ -242,8 +256,32 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatMediaPhotos: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_photos") }
     /// No photos or videos yet
     internal static var screenWitlyChatMediaPhotosEmpty: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_photos_empty") }
+    /// Photos and files
+    internal static var screenWitlyChatMenuMedia: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_menu_media") }
+    /// Chat options
+    internal static var screenWitlyChatMenuTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_menu_title") }
     /// You do not have permission to post to this chat
     internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_no_permission_to_post") }
+    /// Show reply ideas
+    internal static var screenWitlyChatPageIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_ideas") }
+    /// Locked
+    internal static var screenWitlyChatPageLocked: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_locked") }
+    /// Applies to new ideas.
+    internal static var screenWitlyChatPageNewIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_new_ideas") }
+    /// Witly is off
+    internal static var screenWitlyChatPageOff: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off") }
+    /// Witly doesn’t read this chat.
+    internal static var screenWitlyChatPageOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off_message") }
+    /// Witly is on
+    internal static var screenWitlyChatPageOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_on") }
+    /// Witly reads this chat and suggests replies when new messages arrive. New ideas use AI credits. Switching moods is free.
+    internal static var screenWitlyChatPageOnMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_on_message") }
+    /// Only in this chat
+    internal static var screenWitlyChatPageOnlyHere: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here") }
+    /// Only in this chat · %1$@
+    internal static func screenWitlyChatPageOnlyHereNamed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here_named", String(describing: p1))
+    }
     /// No pins yet
     internal static var screenWitlyChatPinsEmpty: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_pins_empty") }
     /// Hold a message and choose Pin. Only you can see it.
@@ -464,9 +502,9 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Describe yourself
     internal static var screenWitlyKnowsDescribeYourself: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_describe_yourself") }
-    /// Witly couldn't write a draft.
+    /// Witly couldn’t write a draft.
     internal static var screenWitlyKnowsDraftFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_draft_failed") }
-    /// Witly doesn't know enough about %1$@ to write this yet. A few words from you are a good start.
+    /// Witly doesn’t know enough about %1$@ to write this yet. A few words from you are a good start.
     internal static func screenWitlyKnowsDraftNotEnough(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_draft_not_enough", String(describing: p1))
     }
@@ -474,13 +512,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsDraftNote: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_draft_note") }
     /// Witly has nothing to add to what you wrote yet.
     internal static var screenWitlyKnowsDraftNothingToAdd: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_draft_nothing_to_add") }
-    /// Witly can't write this for you yet. A few words from you are a good start.
+    /// Witly can’t write this for you yet. A few words from you are a good start.
     internal static var screenWitlyKnowsDraftUnavailable: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_draft_unavailable") }
     /// Describe yourself and Witly takes it from there. It also picks things up as you use reply ideas and Ask Witly.
     internal static var screenWitlyKnowsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_empty_message") }
     /// People show up here as you chat.
     internal static var screenWitlyKnowsEmptyPeople: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_empty_people") }
-    /// Witly doesn't know you yet.
+    /// Witly doesn’t know you yet.
     internal static var screenWitlyKnowsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_empty_title") }
     /// Everything Witly knows
     internal static var screenWitlyKnowsEverything: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_everything") }
@@ -498,19 +536,19 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Forget everything from this chat
     internal static var screenWitlyKnowsForgetChat: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_chat") }
-    /// Witly won't learn these again from the same messages. Other messages in this chat, old or new, can still teach it things.
+    /// Witly won’t learn these again from the same messages. Other messages in this chat, old or new, can still teach it things.
     internal static var screenWitlyKnowsForgetChatNotAgain: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_chat_not_again") }
     /// Forget everything from your chat with %1$@?
     internal static func screenWitlyKnowsForgetChatTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_chat_title", String(describing: p1))
     }
-    /// Couldn't check what goes with it
+    /// Couldn’t check what goes with it
     internal static var screenWitlyKnowsForgetCheckFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_check_failed") }
     /// Checking what goes with it…
     internal static var screenWitlyKnowsForgetChecking: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_checking") }
     /// Forget everything
     internal static var screenWitlyKnowsForgetEverything: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_everything") }
-    /// Couldn't forget this
+    /// Couldn’t forget this
     internal static var screenWitlyKnowsForgetFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_failed") }
     /// What it noted about %1$d GIFs
     internal static func screenWitlyKnowsForgetGifs(_ p1: Int) -> String {
@@ -524,7 +562,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsForgetMaybe: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_maybe") }
     /// Your messages stay in the chat.
     internal static var screenWitlyKnowsForgetMessagesStay: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_messages_stay") }
-    /// Witly forgets this and won't learn it again from these messages.
+    /// Witly forgets this and won’t learn it again from these messages.
     internal static var screenWitlyKnowsForgetNotAgain: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_not_again") }
     /// Nothing has changed.
     internal static var screenWitlyKnowsForgetNothingChanged: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_nothing_changed") }
@@ -532,7 +570,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsForgetNothingElse: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_nothing_else") }
     /// Nothing has been forgotten.
     internal static var screenWitlyKnowsForgetNothingForgotten: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_nothing_forgotten") }
-    /// You're offline
+    /// You’re offline
     internal static var screenWitlyKnowsForgetOffline: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_offline") }
     /// Some older Ask Witly answers may still mention it.
     internal static var screenWitlyKnowsForgetOldAnswers: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_old_answers") }
@@ -582,7 +620,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsForgetThisGoes: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_this_goes") }
     /// Forget this?
     internal static var screenWitlyKnowsForgetTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_title") }
-    /// Couldn't confirm this
+    /// Couldn’t confirm this
     internal static var screenWitlyKnowsForgetUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_unconfirmed") }
     /// Forget everything from this chat?
     internal static var screenWitlyKnowsForgetUnnamedTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_unnamed_title") }
@@ -594,7 +632,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyKnowsForgetVoiceNotes(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_voice_notes", p1)
     }
-    /// What you wrote in "In your words" stays.
+    /// What you wrote in “In your words” stays.
     internal static var screenWitlyKnowsForgetWordsStay: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forget_words_stay") }
     /// Forgotten.
     internal static var screenWitlyKnowsForgotten: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_forgotten") }
@@ -620,7 +658,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsGuess: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_guess") }
     /// Tap a line to see where it came from.
     internal static var screenWitlyKnowsLinesFooter: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_lines_footer") }
-    /// Couldn't check it's you. Try again.
+    /// Couldn’t check it’s you. Try again.
     internal static var screenWitlyKnowsLockFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_lock_failed") }
     /// What Witly knows is for your eyes only.
     internal static var screenWitlyKnowsLockMessage: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_lock_message") }
@@ -632,7 +670,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsMoreToCome: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_more_to_come") }
     /// New
     internal static var screenWitlyKnowsNew: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_new") }
-    /// Nothing found for "%1$@"
+    /// Nothing found for “%1$@”
     internal static func screenWitlyKnowsNothingFound(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_nothing_found", String(describing: p1))
     }
@@ -644,9 +682,9 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsOneThing: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_one_thing") }
     /// Open on its page
     internal static var screenWitlyKnowsOpenChatPage: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_open_chat_page") }
-    /// Open on the group's page
+    /// Open on the group’s page
     internal static var screenWitlyKnowsOpenGroupPage: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_open_group_page") }
-    /// Open on %1$@'s page
+    /// Open on %1$@’s page
     internal static func screenWitlyKnowsOpenPage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_open_page", String(describing: p1))
     }
@@ -738,17 +776,17 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsTopicAboutYou: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_about_you") }
     /// This group
     internal static var screenWitlyKnowsTopicGroup: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_group") }
-    /// What's happened
+    /// What’s happened
     internal static var screenWitlyKnowsTopicHappened: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_happened") }
     /// In-joke
     internal static var screenWitlyKnowsTopicJoke: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_joke") }
     /// In-jokes
     internal static var screenWitlyKnowsTopicJokes: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_jokes") }
-    /// What's going on
+    /// What’s going on
     internal static var screenWitlyKnowsTopicNow: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_now") }
     /// Other things
     internal static var screenWitlyKnowsTopicOther: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_other") }
-    /// Who's in it
+    /// Who’s in it
     internal static var screenWitlyKnowsTopicPeople: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_people") }
     /// How you talk
     internal static var screenWitlyKnowsTopicTalk: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_topic_talk") }
@@ -820,7 +858,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyOffConfirm: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_confirm") }
     /// Turn off
     internal static var screenWitlyOffConfirmNothing: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_confirm_nothing") }
-    /// Couldn't turn Witly off
+    /// Couldn’t turn Witly off
     internal static var screenWitlyOffFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_failed") }
     /// Keep Witly on
     internal static var screenWitlyOffKeep: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_keep") }
@@ -832,7 +870,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyOffLearnedOne: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_learned_one") }
     /// Witly is off
     internal static var screenWitlyOffListHeading: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_list_heading") }
-    /// Witly doesn't read this chat
+    /// Witly doesn’t read this chat
     internal static var screenWitlyOffListRow: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_list_row") }
     /// Witly may or may not be off in this chat. Try again to make sure.
     internal static var screenWitlyOffMaybeOff: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_maybe_off") }
@@ -844,19 +882,19 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyOffPageForgets: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_page_forgets") }
     /// Witly doesn’t read this chat
     internal static var screenWitlyOffPageListRow: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_page_list_row") }
-    /// It doesn't read this chat, and it knows nothing from it.
+    /// It doesn’t read this chat, and it knows nothing from it.
     internal static var screenWitlyOffPageMessage: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_page_message") }
     /// Witly is off in this chat
     internal static var screenWitlyOffPageTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_page_title") }
     /// Turn Witly off in this chat
     internal static var screenWitlyOffRow: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_row") }
-    /// It's still off in this chat.
+    /// It’s still off in this chat.
     internal static var screenWitlyOffStillOff: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_still_off") }
-    /// It's still on in this chat.
+    /// It’s still on in this chat.
     internal static var screenWitlyOffStillOn: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_still_on") }
-    /// Witly stops reading this chat. No suggested replies, and Ask Witly won't use it.
+    /// Witly stops reading this chat. No suggested replies, and Ask Witly won’t use it.
     internal static var screenWitlyOffStops: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_stops") }
-    /// Off. Witly doesn't read this chat
+    /// Off. Witly doesn’t read this chat
     internal static var screenWitlyOffSwitchOff: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_switch_off") }
     /// Reads this chat, suggests replies and remembers what matters
     internal static var screenWitlyOffSwitchOn: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_switch_on") }
@@ -866,9 +904,9 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyOffTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_title") }
     /// Turn on
     internal static var screenWitlyOffTurnOn: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_turn_on") }
-    /// Couldn't turn Witly on
+    /// Couldn’t turn Witly on
     internal static var screenWitlyOffTurnOnFailed: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_turn_on_failed") }
-    /// What you wrote in "In your words" stays, but isn't used.
+    /// What you wrote in “In your words” stays, but isn’t used.
     internal static var screenWitlyOffWordsStay: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_words_stay") }
     /// Add photo
     internal static var screenWitlyCreateAddPhoto: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_add_photo") }
@@ -1162,7 +1200,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetSum(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_sum", String(describing: p1), String(describing: p2))
     }
-    /// %1$@ seconds × %2$@ credits
+    /// %1$@ seconds × %2$@ credits
     internal static func screenWitlyCreateSheetSumSeconds(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_sum_seconds", String(describing: p1), String(describing: p2))
     }

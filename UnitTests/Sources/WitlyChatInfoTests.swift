@@ -146,6 +146,8 @@ struct WitlyChatInfoTests {
         
         let state = info.viewModel.context.viewState
         #expect(!state.witlyIsGroup)
+        // Element's link would have the person's ID in it.
+        #expect(state.witlySharedLink == nil)
         #expect(state.witlyAlertsText == "All messages")
         #expect(state.witlyPinsText == "3 · Only you")
         #expect(state.bindings.isFavourite)
@@ -161,6 +163,19 @@ struct WitlyChatInfoTests {
         #expect(state.witlyIsGroup)
         #expect(state.witlyAlertsText == "Muted")
         #expect(state.canEditBaseInfo && state.canEditRolesOrPermissions && state.canSeeKnockingRequests)
+    }
+    
+    @Test
+    func onlyAGroupHasATopic() {
+        let bridges = AttributedString("WhatsApp private chat")
+        var state = WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState
+        state.topic = bridges
+        #expect(state.witlyTopic == nil)
+        
+        state = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
+        #expect(state.witlyTopic != nil)
+        state.topic = " \n"
+        #expect(state.witlyTopic == nil)
     }
     
     @Test
@@ -204,6 +219,20 @@ struct WitlyChatInfoTests {
         #expect(!model.takesPolls && !model.canChangeAccess(state))
     }
     
+    @Test
+    func aPageOpensOnceForTwoQuickTaps() {
+        var opened = 0
+        let model = makeModel(roomProxy: priya.roomProxy) { opened += 1 }
+        model.openWitlyInChat()
+        model.openWitlyInChat()
+        #expect(opened == 1)
+        
+        // Back from it.
+        model.pageAppeared()
+        model.openWitlyInChat()
+        #expect(opened == 2)
+    }
+    
     // MARK: - Photos
     
     @Test
@@ -234,7 +263,7 @@ struct WitlyChatInfoTests {
     }
     
     private func makeModel(roomProxy: JoinedRoomProxyMock, visibility: TimelineMediaVisibility = .always,
-                           platform: WitlyPlatformIdentity = .unknown) -> WitlyChatInfoModel {
+                           platform: WitlyPlatformIdentity = .unknown, openInChat: (() -> Void)? = nil) -> WitlyChatInfoModel {
         let clientProxy = ClientProxyMock(.init(timelineMediaVisibility: visibility))
         clientProxy.roomSummaryForIdentifierClosure = { [flat] _ in
             var summary = flat.summary
@@ -246,7 +275,8 @@ struct WitlyChatInfoTests {
                                        analyticsService: AnalyticsServiceMock(.init()),
                                        userIndicatorController: UserIndicatorControllerMock(),
                                        notificationSettings: NotificationSettingsProxyMock(with: .init()),
-                                       attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), permalinkBuilder: .mock)))
+                                       attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), permalinkBuilder: .mock),
+                                       witlyOpenInChat: openInChat))
     }
 }
 #endif

@@ -39,12 +39,10 @@ struct WitlyChatSecurityScreen: View {
                 }
                 WitlyBoardGroup {
                     if let chatSwitch = model.chatSwitch {
-                        // Opens the page of that name once it is there (pull request 78), like the tile in chat info.
                         WitlyBoardRow(icon: .system(.sparkles), title: UntranslatedL10n.screenWitlyOffSwitchTitle,
                                       value: chatSwitch.isOn ? UntranslatedL10n.screenWitlySettingsOn : UntranslatedL10n.screenWitlySettingsOff) {
-                            chatSwitch.set(!chatSwitch.isOn)
+                            model.openWitlyInChat()
                         }
-                        .disabled(chatSwitch.isTurningOn)
                         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.chatInfoSwitch)
                     }
                     if let link = context.viewState.witlySharedLink {
@@ -66,7 +64,6 @@ struct WitlyChatSecurityScreen: View {
             .padding(.bottom, 24)
         }
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoSecurity)
-        .witlyChatSwitch(model.chatSwitch)
-        .environment(\.witlyShowsNewKnows, true)
+        .onAppear { model.pageAppeared() }
     }
 }

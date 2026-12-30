@@ -8,6 +8,13 @@ import Foundation
 
 /// What a chat's info and its pages show. The pictures are Element's own for its previews.
 extension WitlyMadeUp {
+    /// Of every group, and longer than the three lines that show at first.
+    static let topic = """
+    Bins go out on Tuesday night. Whoever finishes the milk buys the milk.
+    Quiet after eleven, unless everybody is in the kitchen, and then it doesn't count. The spare key is with Tess, \
+    the good pan is not for eggs, and nobody touches the thermostat without a vote.
+    """
+    
     static let photos: [WitlyChatPhoto] = [URL.mockMXCImage, .mockMXCVideo, .mockMXCAvatar].enumerated().compactMap { index, url in
         (try? MediaSourceProxy(url: url, mimeType: "image/jpeg")).map { .init(id: "photo-\(index)", source: $0) }
     }

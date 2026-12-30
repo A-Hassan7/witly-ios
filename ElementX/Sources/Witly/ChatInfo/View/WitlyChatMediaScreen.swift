@@ -37,7 +37,7 @@ struct WitlyChatMediaScreen: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 6)
         }
-        .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoMedia)
+        .witlyChatPage(title: UntranslatedL10n.screenWitlyChatMenuMedia)
         .environmentObject(state.activeTimelineContext)
         .environment(\.timelineContext, state.activeTimelineContext)
         .timelineMediaPreview(viewModel: $context.mediaPreviewViewModel)

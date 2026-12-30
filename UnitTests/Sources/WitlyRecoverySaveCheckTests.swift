@@ -92,23 +92,26 @@ final class WitlyRecoverySaveCheckTests {
     /// The key that the user entered is saved only after Matrix has taken it.
     @Test
     func theBannerGoesOnceAnEnteredKeyIsSaved() async throws {
+        try await expectNoBanner { controller in
+            guard case .success = await controller.confirmRecoveryKey("invented key") else {
+                Issue.record("The key was refused")
+                return
+            }
+        }
+    }
+    
+    @Test
+    func theBannerGoesOnceAChangedKeyIsSaved() async throws {
         let encryption = EncryptionSDKMock(.init())
-        encryption.backupStateReturnValue = .enabled
-        let controller = SecureBackupController(encryption: encryption) { [storage] _ in
-            storage.isPending = false
+        // No progress is reported here. In the app it comes before the key is saved, when the warning still has to stay.
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerReturnValue = "invented key"
+        try await expectNoBanner(encryption) { controller in
+            _ = controller.generateRecoveryKey()
+            guard case .success = await controller.activateRecoveryKey() else {
+                Issue.record("The key wasn't changed")
+                return
+            }
         }
-        controller.recoveryState
-            .sink { [security] in security.send(.init(verificationState: .verified, recoveryState: $0)) }
-            .store(in: &cancellables)
-        storage.isPending = true
-        let inbox = makeInbox()
-        try await expect(.show(.witlyStoragePending), in: inbox) { }
-        
-        guard case .success = await controller.confirmRecoveryKey("invented key") else {
-            Issue.record("The key was refused")
-            return
-        }
-        try await expect(.none, in: inbox) { }
     }
     
     // MARK: - Helpers
@@ -132,6 +135,23 @@ final class WitlyRecoverySaveCheckTests {
     
     private func send(_ recoveryState: SecureBackupRecoveryState) {
         security.send(.init(verificationState: .verified, recoveryState: recoveryState))
+    }
+    
+    /// The warning about the code goes once the user has a key that works, and it is saved.
+    private func expectNoBanner(_ encryption: EncryptionSDKMock = .init(.init()), after action: (SecureBackupController) async -> Void) async throws {
+        encryption.backupStateReturnValue = .enabled
+        let controller = SecureBackupController(encryption: encryption) { [storage] _ in
+            storage.isPending = false
+        }
+        controller.recoveryState
+            .sink { [security] in security.send(.init(verificationState: .verified, recoveryState: $0)) }
+            .store(in: &cancellables)
+        storage.isPending = true
+        let inbox = makeInbox()
+        try await expect(.show(.witlyStoragePending), in: inbox) { }
+        
+        await action(controller)
+        try await expect(.none, in: inbox) { }
     }
     
     /// Also when it is so already.

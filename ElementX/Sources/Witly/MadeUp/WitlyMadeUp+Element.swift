@@ -64,7 +64,7 @@ extension WitlyMadeUp.Chat {
                                                  powerLevel: .init(value: isAdmin ? 100 : 0)))
         let members = [me] + people.map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
         let pinned = hasPins ? messages.prefix(3) : []
-        let roomProxy = JoinedRoomProxyMock(.init(id: id, name: name, isDirect: !isGroup, hasOngoingCall: false, pinnedEventIDs: Set(pinned.map(\.id)),
+        let roomProxy = JoinedRoomProxyMock(.init(id: id, name: name, topic: isGroup ? WitlyMadeUp.topic : nil, isDirect: !isGroup, hasOngoingCall: false, pinnedEventIDs: Set(pinned.map(\.id)),
                                                   timelineStartReached: true, members: members, heroes: isGroup ? [] : Array(members.dropFirst()),
                                                   ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite

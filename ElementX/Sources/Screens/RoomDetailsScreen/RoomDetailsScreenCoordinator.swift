@@ -18,6 +18,7 @@ struct RoomDetailsScreenCoordinatorParameters {
     let attributedStringBuilder: AttributedStringBuilderProtocol
     var witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
     var witlyPush: ((CoordinatorProtocol) -> Void)? // WITLY SEAM (chat-info)
+    var witlyOpenInChat: (() -> Void)? // WITLY SEAM (chat-info)
     var witlyChatSwitch: WitlyChatSwitch? // WITLY SEAM (off)
 }
 

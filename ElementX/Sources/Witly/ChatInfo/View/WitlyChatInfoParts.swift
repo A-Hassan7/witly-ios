@@ -7,7 +7,7 @@ import Compound
 import SwiftUI
 
 extension View {
-    /// The bar and the paper of chat info and of its pages.
+    /// The bar and the paper of chat info, of its pages and of "Witly in this chat".
     func witlyChatPage(title: String) -> some View {
         modifier(WitlyChatPageModifier(title: title))
     }
