@@ -121,6 +121,11 @@ struct WitlyKnowsLook: Equatable {
         return editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
     }
     
+    /// Why there is no draft, in the new look only. That Witly is off already stands under the box.
+    func problemToShow(in editor: WitlyKnowsEditor) -> WitlyKnowsEditor.DraftProblem? {
+        editor.draftProblem == .off ? nil : editor.draftProblem
+    }
+    
     // MARK: - Topics
     
     func style(of kind: WitlyKnowsTopic.Kind) -> WitlyKnowsTopicStyle {
@@ -188,6 +193,16 @@ extension View {
             .scrollContentBackground(.hidden)
             .background(surface.page.ignoresSafeArea())
             .preference(key: CompoundBackgroundPreferenceKey.self, value: .color(surface.page))
+    }
+    
+    /// For a page without a title in its bar. By itself iOS 27 blurs what scrolls under the bar only where there is one.
+    @ViewBuilder
+    func witlyKnowsBlursUnderBar() -> some View {
+        if #available(iOS 26, *) {
+            scrollEdgeEffectStyle(.hard, for: .top)
+        } else {
+            self
+        }
     }
 }
 
@@ -352,6 +367,7 @@ struct WitlyKnowsHero<Action: View>: View {
     var size: CGFloat = 86
     let title: String
     var message: String?
+    var spaceBelow: CGFloat = 14
     @ViewBuilder let action: Action
     
     @Environment(\.witlyKnowsIsCovered) private var isCovered
@@ -378,7 +394,7 @@ struct WitlyKnowsHero<Action: View>: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
         .padding(.top, 20)
-        .padding(.bottom, 14)
+        .padding(.bottom, spaceBelow)
     }
 }
 

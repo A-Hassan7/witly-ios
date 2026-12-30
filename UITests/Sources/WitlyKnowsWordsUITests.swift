@@ -75,7 +75,7 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         let words = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'In your words'")).firstMatch
         let note = app.staticTexts["What you wrote in “In your words” stays, but isn’t used."].firstMatch
         XCTAssertTrue(turnOn.waitForExistence(timeout: 10))
-        XCTAssertLessThan(turnOn.frame.maxY, words.frame.minY)
+        XCTAssertEqual(words.frame.minY - turnOn.frame.maxY, 20, accuracy: 1)
         XCTAssertGreaterThanOrEqual(note.frame.minY, words.frame.maxY - 1)
         
         for _ in 0..<12 where note.frame.maxY > app.frame.maxY - 40 {
