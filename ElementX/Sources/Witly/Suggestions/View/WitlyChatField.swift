@@ -56,11 +56,16 @@ private struct WitlyHeaderCloseArea: ViewModifier {
     }
 }
 
-/// From the sign's top corner at the trailing side, which is the field's own corner, down and to the leading side.
+/// From the sign's trailing side to the leading one, and from the top of a header that is only as high as it has to be, down.
 nonisolated struct WitlyHeaderCloseShape: Shape {
+    /// With the 5 between the header and the text the area has its height.
+    static let headerHeight = WitlyTokens.tapSize - 5
+    
     func path(in rect: CGRect) -> Path {
         let width = max(WitlyTokens.tapSize, rect.width)
-        return Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: max(WitlyTokens.tapSize, rect.height)))
+        // The sign is in the middle of the header.
+        let above = max(0, (Self.headerHeight - rect.height) / 2)
+        return Path(CGRect(x: rect.maxX - width, y: rect.minY - above, width: width, height: max(WitlyTokens.tapSize, rect.height)))
     }
 }
 
@@ -137,9 +142,9 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 .padding(.horizontal, 15)
                 // Beside the text the field's own edge is space enough.
                 .padding(.vertical, hasHeaderBeside ? -6 : 0)
+                // The text starts 5 below the header, and would take the taps on the x's area there.
+                .frame(minHeight: WitlyHeaderCloseShape.headerHeight)
                 .frame(maxWidth: hasHeaderBeside ? 230 : nil)
-                // The text would take the taps on the lower edge of the x.
-                .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {

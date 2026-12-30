@@ -108,12 +108,36 @@ struct WitlyButtonRowTests {
         #expect(textView(in: controller.view) === field)
     }
     
-    @Test("The x of a quoted message can be tapped on 44 by 44, from its corner inwards")
+    @Test("The x of a quoted message can be tapped on 44 by 44")
     func closeArea() {
         let sign = CGRect(x: 100, y: 10, width: 28, height: 28)
-        #expect(WitlyHeaderCloseShape().path(in: sign).boundingRect == CGRect(x: 84, y: 10, width: 44, height: 44))
+        #expect(WitlyHeaderCloseShape().path(in: sign).boundingRect == CGRect(x: 84, y: 4.5, width: 44, height: 44))
         let large = CGRect(x: 0, y: 0, width: 50, height: 60)
         #expect(WitlyHeaderCloseShape().path(in: large).boundingRect == large)
+    }
+    
+    /// `WitlyFieldUITests` taps there.
+    @Test("While a message is edited its text starts below the area of the x", arguments: [UserInterfaceSizeClass.regular, .compact])
+    func textBelowCloseArea(height: UserInterfaceSizeClass) async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let phone = Phone()
+        phone.height = height
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context, size: .large))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func top(of field: UIView) -> CGFloat {
+            field.convert(field.bounds, to: controller.view).minY
+        }
+        
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
+        let field = try #require(textView(in: controller.view))
+        // Without a header the text starts 11 below the top of the field, and with it at least 44.
+        let topWithout = top(of: field)
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("testID"), type: .default)))
+        try await waitUntil { top(of: field) >= topWithout + 32.5 }
     }
     
     @Test("After several empty lines the cursor is in the field, as a whole")
@@ -139,6 +163,12 @@ struct WitlyButtonRowTests {
             return field.contentOffset.y > 0 && cursor.minY >= field.bounds.minY && cursor.maxY <= field.bounds.maxY + 1
         }
         #expect(field.text == "one\ntwo\nthree\n\n\n")
+        
+        // As iOS leaves it after a new line, which it may not do here by itself.
+        let whole = field.contentOffset.y
+        field.contentOffset.y = whole - 8
+        field.delegate?.textViewDidChange?(field)
+        try await waitUntil { abs(field.contentOffset.y - whole) < 1 }
     }
     
     @Test("The field has the full width, and the button is under it at the left")
@@ -196,11 +226,13 @@ struct WitlyButtonRowTests {
         let phone: Phone
         let viewModel: WitlyRoomSuggestionsViewModel
         let context: ComposerToolbarViewModel.Context
+        var size = DynamicTypeSize.accessibility1
         
         var body: some View {
             ComposerToolbar(context: context)
+                .frame(maxHeight: .infinity, alignment: .top)
                 .environment(\.witlyMessageField, viewModel)
-                .environment(\.dynamicTypeSize, .accessibility1)
+                .environment(\.dynamicTypeSize, size)
                 .environment(\.verticalSizeClass, phone.height)
         }
     }
