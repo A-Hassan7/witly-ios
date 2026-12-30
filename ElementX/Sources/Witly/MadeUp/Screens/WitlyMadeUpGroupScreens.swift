@@ -301,6 +301,7 @@ struct WitlyMadeUpGroup {
         roomProxy = JoinedRoomProxyMock(.init(id: chat.id, name: chat.name, topic: chat.isGroup ? topic : nil, isDirect: !chat.isGroup, hasOngoingCall: false,
                                               members: members, heroes: chat.isGroup ? [] : [members[1]], knockRequestsState: .loaded(requests),
                                               ownUserID: WitlyMadeUp.me.id, joinRule: .knock))
+        roomProxy.answerChatInfo()
         
         clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in

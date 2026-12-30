@@ -408,12 +408,25 @@ struct WitlyGroupTests {
         #expect(!WitlyRedesign.showsGroups(in: WitlyMadeUpGroup().roomProxy))
     }
     
+    // MARK: - The made-up group
+    
+    @Test("The made-up app has the photos and pins that chat info asks the group for, as it stops without them")
+    func madeUpAppHasChatInfo() async throws {
+        let clientProxy = WitlyMadeUpGroupAppScreen().clientProxy
+        guard case .joined(let room) = await clientProxy.roomForIdentifier(group.id) else {
+            Issue.record("The group isn't there")
+            return
+        }
+        let roomProxy = try #require(room as? JoinedRoomProxyMock)
+        #expect(roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue != nil)
+        guard case .success = await roomProxy.pinnedEventsTimeline() else {
+            Issue.record("The number of pins would load forever")
+            return
+        }
+    }
+    
     // MARK: - Helpers
     
-    /// - Parameters:
-    ///   - group: the chat that the person is opened from.
-    ///   - chats: the chats that the user has, the most recent first. Those of the made-up account if nil.
-    ///   - close: closes the page.
     private func makeGroup(platform: WitlyPlatformIdentity) -> WitlyMadeUpGroup {
         let madeUp = WitlyMadeUpGroup()
         var summary = madeUp.chat.summary
@@ -422,6 +435,10 @@ struct WitlyGroupTests {
         return madeUp
     }
     
+    /// - Parameters:
+    ///   - group: the chat that the person is opened from.
+    ///   - chats: the chats that the user has, the most recent first. Those of the made-up account if nil.
+    ///   - close: closes the page.
     private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), chats: [WitlyKnowsChat]? = nil, close: @escaping () -> Void = { }) -> WitlyPersonModel {
         makePerson(userID, in: group, directory: chats.map { WitlyPreviewKnowsDirectory(chats: $0) }, close: close)
     }
