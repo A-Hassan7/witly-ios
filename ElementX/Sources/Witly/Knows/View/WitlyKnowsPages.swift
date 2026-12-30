@@ -131,6 +131,8 @@ struct WitlyKnowsCardPage: View {
     let mediaProvider: MediaProviderProtocol?
     let onOpenEverything: () -> Void
     let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void
+    /// "Your rules", from the user's own page.
+    let onOpenRules: () -> Void
     /// Asks before the whole chat is forgotten.
     let onForget: () -> Void
     
@@ -185,7 +187,7 @@ struct WitlyKnowsCardPage: View {
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
                 if !model.subtitle.isEmpty {
-                    Text(model.subtitle)
+                    Text(look.subtitle(model.subtitle, at: dynamicTypeSize))
                         .font(WitlyTokens.Fonts.preview)
                         .foregroundStyle(WitlyTokens.muted)
                 }
@@ -237,7 +239,7 @@ struct WitlyKnowsCardPage: View {
                 WitlyKnowsPageRow(title: UntranslatedL10n.screenWitlyKnowsPageRules,
                                   subtitle: model.card.rules.isEmpty ? UntranslatedL10n.screenWitlyKnowsPagePlaceholderRules : model.card.rules,
                                   systemImage: "ellipsis.bubble", iconColor: look.accentText,
-                                  action: { model.edit(.init(kind: .instructions)) }, details: { WitlyKnowsChevron() })
+                                  action: onOpenRules, details: { WitlyKnowsChevron() })
             }
         } else if model.isOff {
             // Nothing to forget: it knows nothing from this chat.
@@ -314,7 +316,7 @@ private struct WitlyKnowsPageTopicRow: View {
                 Text(topic.preview)
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
         }
         .multilineTextAlignment(.leading)

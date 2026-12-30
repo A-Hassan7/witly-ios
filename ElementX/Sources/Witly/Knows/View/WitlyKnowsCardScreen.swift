@@ -32,11 +32,19 @@ final class WitlyKnowsCardModel {
     let subject: WitlyKnowsSubject
     /// Who it is about. Nil on the user's own page.
     let chat: WitlyKnowsChat?
-    private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading
+    private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading {
+        didSet { updatePeopleBesideLines() }
+    }
+    
     /// The pictures of the people in a group.
     private(set) var members: [WitlyKnowsMember] = []
     /// The people in a group, with those who have a page of their own. Loaded only for the screen that lists them.
-    private(set) var people: WitlyKnowsPeople?
+    private(set) var people: WitlyKnowsPeople? {
+        didSet { updatePeopleBesideLines() }
+    }
+    
+    /// The same without the names that the lines above them have already. Kept, as working it out takes a while in a large group.
+    private(set) var peopleBesideLines: WitlyKnowsPeople?
     
     /// The text that is open for editing.
     var editor: WitlyKnowsEditor?
@@ -142,6 +150,11 @@ final class WitlyKnowsCardModel {
         people = await (try? loader.people(in: chat.id)) ?? people
     }
     
+    private func updatePeopleBesideLines() {
+        guard people != nil || peopleBesideLines != nil else { return }
+        peopleBesideLines = people?.leavingOut(peopleIn: card.topic(.people)?.lines ?? [])
+    }
+    
     // MARK: - What is on it
     
     /// "Close friend · WhatsApp"
@@ -184,6 +197,13 @@ final class WitlyKnowsCardModel {
         replace(editor.note, with: after)
         self.editor = nil
         show(after.isEmpty ? .removed : .saved, undo: .init(note: editor.note, before: before, after: after))
+    }
+    
+    /// The user saved their rules on the page for them. They show at once, also when loading again fails.
+    func rulesSaved(_ rules: String) async {
+        replace(.init(kind: .instructions), with: rules)
+        show(.saved)
+        await load()
     }
     
     func undo() async {
@@ -306,6 +326,8 @@ struct WitlyKnowsCardScreen: View {
     let mediaProvider: MediaProviderProtocol?
     let onOpenEverything: () -> Void
     let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void
+    /// "Your rules" in the new look. Today they are edited in the box for the user's own words.
+    var onOpenRules: () -> Void = { }
     var onClose: (() -> Void)?
     
     /// The check before the whole chat is forgotten.
@@ -316,7 +338,7 @@ struct WitlyKnowsCardScreen: View {
         Group {
             if isNewLook {
                 WitlyKnowsCardPage(model: model, mediaProvider: mediaProvider, onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic,
-                                   onForget: { forgetting = model.forgetModel() })
+                                   onOpenRules: onOpenRules, onForget: { forgetting = model.forgetModel() })
             } else {
                 form
             }

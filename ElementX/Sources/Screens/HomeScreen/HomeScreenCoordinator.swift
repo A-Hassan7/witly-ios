@@ -38,6 +38,8 @@ enum HomeScreenCoordinatorAction {
     case presentAskWitly
     // WITLY SEAM (empty-inbox)
     case presentWitlyConnectedApps
+    // WITLY SEAM (requests)
+    case presentWitlyRequests(CoordinatorProtocol)
     case logout
 }
 
@@ -47,6 +49,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     private let witlyPlatformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never> // WITLY SEAM (inbox-screen)
     private let witlyListUpdates: AnyPublisher<Void, Never> // WITLY SEAM (inbox-screen)
     private let witlyNewsUpdates: AnyPublisher<WitlyInboxNews, Never> // WITLY SEAM (inbox-screen)
+    private let witlyRequests: WitlyRequests // WITLY SEAM (requests)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -57,8 +60,9 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: HomeScreenCoordinatorParameters) {
         witlyPlatformIndex = parameters.userSession.clientProxy.platformIndex.snapshotPublisher // WITLY SEAM (inbox-screen)
+        witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy, openChat: parameters.selectedRoomPublisher) : .inert() // WITLY SEAM (requests)
         witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
-        witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex) // WITLY SEAM (inbox-screen)
+        witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,
                                         selectedRoomPublisher: parameters.selectedRoomPublisher,
                                         appSettings: parameters.appSettings,
@@ -116,9 +120,10 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                             platformIndex: witlyPlatformIndex,
                                             listUpdates: witlyListUpdates,
                                             newsUpdates: witlyNewsUpdates,
-                                            emptyInbox: witlyEmptyInbox) { [weak self] in
-                    self?.actionsSubject.send(.presentWitlyConnectedApps)
-                })
+                                            requests: witlyRequests,
+                                            emptyInbox: witlyEmptyInbox,
+                                            onShowRequests: { [weak self] in self?.showWitlyRequests() },
+                                            onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
         }
         
         // WITLY SEAM (assistant, empty-inbox)
@@ -126,5 +131,13 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                   onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly) },
                                   emptyInbox: witlyEmptyInbox,
                                   onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
+    }
+    
+    /// WITLY SEAM (requests)
+    private func showWitlyRequests() {
+        guard !witlyRequests.isPageOpen else { return }
+        actionsSubject.send(.presentWitlyRequests(WitlyRequestsCoordinator(requests: witlyRequests, context: viewModel.context) { [weak self] userID, roomID in
+            self?.actionsSubject.send(.presentDeclineAndBlock(userID: userID, roomID: roomID))
+        }))
     }
 }

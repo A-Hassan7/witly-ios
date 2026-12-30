@@ -31,6 +31,15 @@ struct WitlyCreationPriceTests {
         #expect(PriceURLProtocol.asked.withLock { $0 } == ["POST /create/ideas/i1", body])
     }
     
+    @Test
+    func cancelSaysWhatBecameOfIt() async throws {
+        PriceURLProtocol.answer.withLock { $0 = (200, #"{"id": "c1", "kind": "image", "status": "done", "credits": 1000, "created_at": "2026-12-30T09:00:00Z"}"#) }
+        let creation = try await priceService.cancel(id: "c1")
+        #expect(creation.status == .done)
+        #expect(creation.credits == 1000)
+        #expect(PriceURLProtocol.asked.withLock { $0 }.first == "POST /create/c1/cancel")
+    }
+    
     // MARK: - Private
     
     private var priceService: WitlyCreationService {
