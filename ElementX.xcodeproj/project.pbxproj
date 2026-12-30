@@ -790,6 +790,7 @@
 		66C48B5B35C861C2089DBB12 /* ToolbarButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 510DA63AB273A68D659CEC95 /* ToolbarButton.swift */; };
 		66E9202BED03B5BB00E812A1 /* URL.swift in Sources */ = {isa = PBXBuildFile; fileRef = 227AC5D71A4CE43512062243 /* URL.swift */; };
 		66ED2E6F19B0C669EC71D4CA /* Dictionary.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFDCAC6CAAD65A2C24EA9C4B /* Dictionary.swift */; };
+		66FEF60F5FF11F5938472425 /* WitlyMakeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 214111F92FD12848C74443F8 /* WitlyMakeUITests.swift */; };
 		67160204A8D362BB7D4AD259 /* Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = 693E16574C6F7F9FA1015A8C /* Search.swift */; };
 		6786C4B0936AC84D993B20BF /* NotificationSettingsScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5F06F2F09B2EDD067DC2174 /* NotificationSettingsScreen.swift */; };
 		6793E75E3EBE48EBB8F857AF /* ProcessInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 077B01C13BBA2996272C5FB5 /* ProcessInfo.swift */; };
@@ -2388,6 +2389,7 @@
 		20AA58DC0D49AAB7BD4D73E5 /* WitlyChatSwitchViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyChatSwitchViews.swift; sourceTree = "<group>"; };
 		20E69F67D2A70ABD08CA6D54 /* NotificationPermissionsScreenViewModelProtocol.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPermissionsScreenViewModelProtocol.swift; sourceTree = "<group>"; };
 		213C7E7C5C93D730E3E36DB3 /* WitlyOnboardingConnectModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyOnboardingConnectModels.swift; sourceTree = "<group>"; };
+		214111F92FD12848C74443F8 /* WitlyMakeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WitlyMakeUITests.swift; sourceTree = "<group>"; };
 		2141693488CE5446BB391964 /* Date.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Date.swift; sourceTree = "<group>"; };
 		216F0DDC98F2A2C162D09C28 /* FileRoomTimelineItemContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileRoomTimelineItemContent.swift; sourceTree = "<group>"; };
 		2178B951602AA921A5FD9DC8 /* MediaEventsTimelineFlowCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaEventsTimelineFlowCoordinator.swift; sourceTree = "<group>"; };
@@ -7217,6 +7219,7 @@
 				C0DC1FB3B5297909BB3DAEE3 /* WitlyInboxUITests.swift */,
 				E82E994B5BEFB7D69D8B1382 /* WitlyKnowsForgetUITests.swift */,
 				376A92F6E995F53C10ADAE95 /* WitlyKnowsWordsUITests.swift */,
+				214111F92FD12848C74443F8 /* WitlyMakeUITests.swift */,
 				003FBC97D53849F839885EF9 /* WitlyOnboardingAuthUITests.swift */,
 				404EC396A44927EC8B8C4323 /* WitlyOnboardingDiagnosticsUITests.swift */,
 			);
@@ -11482,6 +11485,7 @@
 				418BD458204861E52E203D55 /* WitlyInboxUITests.swift in Sources */,
 				51156A02C2C6C8AFBC1F400E /* WitlyKnowsForgetUITests.swift in Sources */,
 				85BFFD516C93CD99EFA3A156 /* WitlyKnowsWordsUITests.swift in Sources */,
+				66FEF60F5FF11F5938472425 /* WitlyMakeUITests.swift in Sources */,
 				534064F076A4DD852A4B2A66 /* WitlyOnboardingAuthUITests.swift in Sources */,
 				18F53DD5BD4AD331FFD10F63 /* WitlyOnboardingDiagnosticsUITests.swift in Sources */,
 				588411C8FD72B2A2DFE5F7DE /* XCUIElement.swift in Sources */,

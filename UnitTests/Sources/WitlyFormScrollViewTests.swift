@@ -51,6 +51,14 @@ struct WitlyFormScrollViewTests {
         try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.start) }
     }
     
+    /// Else the form can't be scrolled from there.
+    @Test
+    func aFieldThatShowsAllOfItsTextLeavesDragsToTheForm() async throws {
+        let shown = try await Shown()
+        defer { shown.close() }
+        #expect(!shown.field.isScrollEnabled)
+    }
+    
     /// Someone reads what is above while the cursor stays at the end.
     @Test
     func theFormStaysWhereItIsScrolledByHand() async throws {
@@ -129,10 +137,11 @@ private struct LongForm: View {
     var body: some View {
         WitlyFormScrollView {
             TextField("", text: $text, axis: .vertical)
-                .lineLimit(3...1000)
+                .witlyMakeLines(3...8)
                 .font(.title)
                 .focused($isFocused)
                 .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)
         }
+        .dynamicTypeSize(.accessibility1)
     }
 }

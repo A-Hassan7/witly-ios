@@ -302,7 +302,7 @@ private struct WitlyMakeCompactView: View {
                 TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? WitlyMakeForm.allLines : 6))
+                    .witlyMakeLines(3...6)
                     .focused($focus, equals: .prompt)
                     .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateDescription)
                     .padding(3)
@@ -329,7 +329,7 @@ private struct WitlyMakeCompactView: View {
                 }
                 TextField("", text: $form.content.lettering, axis: .vertical)
                     .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(1...12)
+                    .witlyMakeLines(1...12)
                     .focused($focus, equals: .lettering)
                     .submitLabel(.done)
                     // The model chooses where lines break, so the return key ends typing.

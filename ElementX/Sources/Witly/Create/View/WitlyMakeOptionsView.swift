@@ -119,7 +119,7 @@ struct WitlyMakeOptionsView: View {
             TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateIdeaPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.ink)
-                .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? WitlyMakeForm.allLines : 8))
+                .witlyMakeLines(3...8)
                 .focused($isPromptFocused)
                 .accessibilityLabel(UntranslatedL10n.screenWitlyCreateDescription)
                 .padding(.vertical, 12)

@@ -346,6 +346,29 @@ extension String {
     }
 }
 
+extension View {
+    /// How many lines a field shows. At the accessibility sizes it is as many as the text needs, so that it is never cut.
+    func witlyMakeLines(_ usual: ClosedRange<Int>) -> some View {
+        modifier(WitlyMakeLines(usual: usual))
+    }
+}
+
+private struct WitlyMakeLines: ViewModifier {
+    /// More than any text here has.
+    private static let all = 1000
+    
+    let usual: ClosedRange<Int>
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    func body(content: Content) -> some View {
+        content
+            .lineLimit(usual.lowerBound...(dynamicTypeSize.isAccessibilitySize ? Self.all : usual.upperBound))
+            // A field can take a drag for itself even with nothing to scroll in it, as the words on a meme did. Then the sheet stays.
+            .scrollDisabled(dynamicTypeSize.isAccessibilitySize)
+    }
+}
+
 /// Scrolls to something once it is there, and whenever it says something else.
 struct WitlyMakeComesIntoView<Value: Equatable>: ViewModifier {
     let value: Value
