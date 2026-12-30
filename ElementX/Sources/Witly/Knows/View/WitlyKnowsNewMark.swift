@@ -8,25 +8,30 @@ import SwiftUI
 
 /// On a line that the user hasn't seen before, together with `witlyKnowsNewTint`.
 struct WitlyKnowsNewMark: View {
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         Text(UntranslatedL10n.screenWitlyKnowsNew)
             .font(.compound.bodySMSemibold)
-            .foregroundStyle(WitlyBrand.colorScheme.onAccent)
+            .foregroundStyle(look.onFill)
             .padding(.horizontal, 8)
             .padding(.vertical, 2)
-            .background(WitlyBrand.colorScheme.accent, in: Capsule())
+            .background(look.fill, in: Capsule())
             .fixedSize()
     }
 }
 
 /// Beside a way in, when something behind the lock is new. It doesn't say what.
+/// The new look has it only there, and not on the pages themselves.
 struct WitlyKnowsNewDot: View {
+    @Environment(\.witlyKnowsLook) private var look
     @ScaledMetric private var size = 9.0
+    @ScaledMetric private var newSize = 8.0
     
     var body: some View {
         Circle()
-            .fill(WitlyBrand.colorScheme.accent)
-            .frame(width: size, height: size)
+            .fill(look.isNew ? look.ink : look.fill)
+            .frame(width: look.isNew ? newSize : size, height: look.isNew ? newSize : size)
             .accessibilityElement()
             .accessibilityLabel(UntranslatedL10n.screenWitlyKnowsNew)
     }
@@ -34,18 +39,27 @@ struct WitlyKnowsNewDot: View {
 
 extension View {
     /// The soft fill of a row that is new.
-    @ViewBuilder
     func witlyKnowsNewTint(_ isNew: Bool) -> some View {
+        modifier(WitlyKnowsNewTint(isNew: isNew))
+    }
+}
+
+private struct WitlyKnowsNewTint: ViewModifier {
+    let isNew: Bool
+    
+    @Environment(\.witlyKnowsLook) private var look
+    
+    func body(content: Content) -> some View {
         if isNew {
             // On the row's own content, as the row sets its background itself.
-            background {
-                WitlyBrand.colorScheme.accentTint
+            content.background {
+                look.tint
                     .overlay(alignment: .leading) {
-                        WitlyBrand.colorScheme.accent.frame(width: 3)
+                        (look.isNew ? look.accentText : look.fill).frame(width: 3)
                     }
             }
         } else {
-            self
+            content
         }
     }
 }

@@ -310,8 +310,45 @@ struct WitlyKnowsCardScreen: View {
     
     /// The check before the whole chat is forgotten.
     @State private var forgetting: WitlyKnowsForgetModel?
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
     
     var body: some View {
+        Group {
+            if isNewLook {
+                WitlyKnowsCardPage(model: model, mediaProvider: mediaProvider, onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic,
+                                   onForget: { forgetting = model.forgetModel() })
+            } else {
+                form
+            }
+        }
+        .navigationTitle(model.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The name is right below. The title is for the back button of the next screen.
+            ToolbarItem(placement: .principal) {
+                Text(verbatim: "")
+                    .accessibilityHidden(true)
+            }
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close, action: onClose)
+                }
+            }
+        }
+        .sheet(item: $model.editor) { editor in
+            WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
+        }
+        .witlyKnowsForget($forgetting, model: model, lock: lock)
+        .witlyChatSwitch(model.chatSwitch, lock: lock)
+        .onChange(of: model.isOff) { Task { await model.offChanged() } }
+        .witlyKnowsPrivacy(lock)
+        .task(id: lock.isOpen) {
+            guard lock.isOpen else { return }
+            await model.load()
+        }
+    }
+    
+    private var form: some View {
         Form {
             Section {
                 VStack(spacing: 10) {
@@ -360,31 +397,6 @@ struct WitlyKnowsCardScreen: View {
         .compoundList()
         // The name is the title, so it goes where that would be.
         .contentMargins(.top, 4, for: .scrollContent)
-        .navigationTitle(model.name)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            // The name is right below. The title is for the back button of the next screen.
-            ToolbarItem(placement: .principal) {
-                Text(verbatim: "")
-                    .accessibilityHidden(true)
-            }
-            if let onClose {
-                ToolbarItem(placement: .cancellationAction) {
-                    ToolbarButton(role: .close, action: onClose)
-                }
-            }
-        }
-        .sheet(item: $model.editor) { editor in
-            WitlyKnowsEditorScreen(model: model, editor: editor, lock: lock)
-        }
-        .witlyKnowsForget($forgetting, model: model, lock: lock)
-        .witlyChatSwitch(model.chatSwitch, lock: lock)
-        .onChange(of: model.isOff) { Task { await model.offChanged() } }
-        .witlyKnowsPrivacy(lock)
-        .task(id: lock.isOpen) {
-            guard lock.isOpen else { return }
-            await model.load()
-        }
     }
     
     private var header: some View {
