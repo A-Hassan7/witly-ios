@@ -75,6 +75,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
                                         analyticsService: parameters.analyticsService,
                                         bugReportService: parameters.bugReportService,
                                         userIndicatorController: parameters.userIndicatorController)
+        witlyIsOffline.sink { WitlyNoSignal.inboxes.isOffline = $0 }.store(in: &cancellables) // WITLY SEAM (no-signal)
         
         viewModel.actions
             .sink { [weak self] action in

@@ -434,6 +434,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySuggestionsTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_title") }
     /// Undo
     internal static var screenWitlySuggestionsUndo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_undo") }
+    /// That didn’t work. Try again.
+    internal static var screenWitlyInboxActionFailed: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_action_failed") }
     /// Go outside 🌤️
     internal static var screenWitlyInboxAllReadMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_all_read_message") }
     /// All read
