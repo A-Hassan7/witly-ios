@@ -333,8 +333,7 @@ struct WitlyBoardMessage: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
             if isMainAction {
-                WitlyMainButton(title: actionTitle, action: action)
-                    .fixedSize(horizontal: true, vertical: false)
+                WitlyMainButton(title: actionTitle, isCompact: true, action: action)
             } else {
                 WitlyQuietButton(title: actionTitle, action: action)
             }

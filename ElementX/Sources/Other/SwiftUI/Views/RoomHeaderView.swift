@@ -87,7 +87,7 @@ struct RoomHeaderView: View {
             
             if let historySharingIcon {
                 CompoundIcon(historySharingIcon, size: .xSmall, relativeTo: .compound.bodyMDSemibold)
-                    .foregroundStyle(Color.compound._hasOwnPageColors ? .compound.iconSecondary : .compound.iconInfoPrimary) // WITLY SEAM (on-accent text)
+                    .foregroundStyle(roomHistorySharingState == .shared ? .compound._iconSharedHistory : .compound.iconInfoPrimary) // WITLY SEAM (on-accent text)
             }
         }
     }

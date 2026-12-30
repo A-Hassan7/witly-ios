@@ -5,11 +5,13 @@
 
 import SwiftUI
 
-/// The main button of a page or a sheet in the redesign: as wide as it can be, in the colour the user chose. While it is
-/// inactive it is grey. Today's screens have `WitlyPrimaryButton`.
+/// The main button of a page or a sheet in the redesign: as wide as it can be, in the colour the user chose, or `isCompact` in
+/// a message in the middle of a page. While it is inactive it is grey. Today's screens have `WitlyPrimaryButton`.
 struct WitlyMainButton: View {
     let title: String
     var isBusy = false
+    /// Only as wide as its title, which still wraps where it doesn't fit.
+    var isCompact = false
     let action: () -> Void
     
     var body: some View {
@@ -21,7 +23,7 @@ struct WitlyMainButton: View {
                 Text(title)
             }
         }
-        .buttonStyle(WitlyMainButtonStyle())
+        .buttonStyle(WitlyMainButtonStyle(isCompact: isCompact))
     }
 }
 
@@ -30,6 +32,7 @@ struct WitlyMainButton: View {
 struct WitlyMainButtonStyle: ButtonStyle {
     /// For the button that deletes or blocks.
     var isDestructive = false
+    var isCompact = false
     
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
@@ -43,7 +46,7 @@ struct WitlyMainButtonStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .frame(maxWidth: isCompact ? nil : .infinity, minHeight: 48)
             .background(colors.fill, in: .capsule)
             .contentShape(.capsule)
             .opacity(configuration.isPressed ? 0.68 : 1)
@@ -68,6 +71,7 @@ struct WitlyMainButton_Previews: PreviewProvider {
             WitlyMainButton(title: "Save") { }
             WitlyMainButton(title: "Save") { }.disabled(true)
             WitlyMainButton(title: "Save", isBusy: true) { }.disabled(true)
+            WitlyMainButton(title: "Try again", isCompact: true) { }
             Button("Forget everything") { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
         }
         .padding()

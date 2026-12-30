@@ -76,8 +76,7 @@ public struct ListRowAccessory: View {
                 .padding(.vertical, verticalPaddingFix)
         case .multiSelected:
             CompoundIcon(\.checkCircleSolid)
-                // With page colours of its own, a theme keeps green for what is good. This is only chosen.
-                .foregroundColor(isEnabled ? (Color.compound._hasOwnPageColors ? .compound.iconAccentPrimary : .compound.iconSuccessPrimary) : .compound.iconDisabled)
+                .foregroundColor(isEnabled ? .compound._iconMultiSelected : .compound.iconDisabled)
                 .accessibilityAddTraits(.isSelected)
                 .padding(.vertical, verticalPaddingFix)
         case .multiUnselected:

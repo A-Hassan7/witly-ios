@@ -141,8 +141,7 @@ struct WitlyMakeSheet: View {
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.muted)
                 .padding(.top, 6)
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, action: showCredits)
-                .fixedSize(horizontal: true, vertical: false)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, isCompact: true, action: showCredits)
                 .padding(.top, 18)
         }
         .multilineTextAlignment(.center)

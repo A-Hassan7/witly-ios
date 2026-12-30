@@ -73,18 +73,13 @@ public struct ListRowLabel<Icon: View>: View {
     /// Whether the row does something, instead of opening a page or showing a value.
     var isAction = false
     
-    /// With page colours of its own, a theme writes what a row does in its accent.
-    private var usesAccent: Bool {
-        isAction && role == nil && Color.compound._hasOwnPageColors
-    }
-    
     enum Layout { case `default`, centered, avatar }
     var layout: Layout = .default
     
     var titleColor: Color {
         guard isEnabled else { return .compound.textDisabled }
-        if usesAccent {
-            return .compound.textActionAccent
+        if isAction, role == nil {
+            return .compound._textRowAction
         }
         return role == .destructive ? .compound.textCriticalPrimary : .compound.textPrimary
     }
@@ -111,8 +106,8 @@ public struct ListRowLabel<Icon: View>: View {
         if role == .destructive {
             return .compound.iconCriticalPrimary
         }
-        if usesAccent {
-            return .compound.iconAccentPrimary
+        if isAction, role == nil {
+            return .compound._iconRowAction
         }
         if hideIconBackground {
             return .compound.iconTertiaryAlpha
