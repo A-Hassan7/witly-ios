@@ -132,6 +132,8 @@ struct WitlyRow: View {
     var isNew = false
     /// It opens another page.
     var leads = false
+    /// Of the arrow that says so. Nil for the accent.
+    var arrowColor: Color?
     var isDanger = false
     let action: () -> Void
     
@@ -158,7 +160,7 @@ struct WitlyRow: View {
                         .frame(width: 8, height: 8)
                 }
                 if leads {
-                    WitlyRowChevron(color: accent.text)
+                    WitlyRowChevron(color: arrowColor ?? accent.text)
                 }
             }
             .modifier(WitlyRowFrame())

@@ -15,7 +15,7 @@ final class WitlyChatSwipe {
     static let buttonsWidth: CGFloat = 154
     /// A finger that went less far didn't mean it.
     static let enough: CGFloat = 38
-    private static let readWidth: CGFloat = 77
+    static let readWidth: CGFloat = 77
     /// How long a finger rests on a chat for its menu.
     static let holdTime: Duration = .milliseconds(480)
     
@@ -259,9 +259,11 @@ struct WitlySwipeableChatRow: View {
     /// What happens once the finger lifts. VoiceOver has it as an action.
     private var readHint: some View {
         let isEnough = readWidth > WitlyChatSwipe.enough
-        return CompoundIcon(WitlyChatAction.read(room) == .markAsRead ? \.markAsRead : \.markAsUnread, size: .medium, relativeTo: WitlyTokens.Fonts.body)
+        let action = WitlyChatAction.read(room)
+        return label(action, icon: action == .markAsRead ? \.markAsRead : \.markAsUnread)
+            // Always as wide as in the end, so that the word is uncovered and doesn't grow.
+            .frame(width: WitlyChatSwipe.readWidth)
             .foregroundStyle(isEnough ? accent.onFill : accent.text)
-            .fixedSize()
             .frame(width: readWidth)
             .frame(maxHeight: .infinity)
             .background(isEnough ? accent.fill : accent.tint)
@@ -283,24 +285,28 @@ struct WitlySwipeableChatRow: View {
             animate { swipe.close() }
             onAction(action)
         } label: {
-            VStack(spacing: 5) {
-                CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
-                    .accessibilityHidden(true)
-                Text(action.title)
-                    .font(WitlyTokens.Fonts.note.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            // The buttons don't grow. With large text, holding the chat has the same in a menu.
-            .dynamicTypeSize(...DynamicTypeSize.xLarge)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(color)
-            .background(background)
-            .contentShape(.rect)
+            label(action, icon: icon)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .foregroundStyle(color)
+                .background(background)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(action.isMute ? WitlyInboxA11yIdentifiers.swipeMute : WitlyInboxA11yIdentifiers.swipeFavourite)
+    }
+    
+    private func label(_ action: WitlyChatAction, icon: KeyPath<CompoundIcons, Image>) -> some View {
+        VStack(spacing: 5) {
+            CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
+                .accessibilityHidden(true)
+            Text(action.shortTitle)
+                .font(WitlyTokens.Fonts.note.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+        }
+        // It doesn't grow. With large text, holding the chat has the same in a menu.
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
+        .padding(.horizontal, 4)
     }
     
     // MARK: - Gestures

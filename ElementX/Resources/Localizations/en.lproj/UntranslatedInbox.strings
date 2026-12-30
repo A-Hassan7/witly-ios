@@ -81,6 +81,7 @@
 "screen_witly_requests_incomplete" = "Some requests may be missing.";
 "screen_witly_inbox_favourite" = "Favourite";
 "screen_witly_inbox_unfavourite" = "Unfavourite";
+"screen_witly_inbox_swipe_read" = "Read";
 "screen_witly_inbox_muted" = "Muted in Witly";
 /* New words, waiting for the owner's approval. */
 "screen_witly_inbox_action_failed" = "That didn’t work. Try again.";

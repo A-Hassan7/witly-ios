@@ -42,6 +42,15 @@ enum WitlyChatAction: Hashable {
         case .report: UntranslatedL10n.screenWitlyChatInfoReportAction
         }
     }
+    
+    /// Under the picture that a swipe shows.
+    var shortTitle: String {
+        switch self {
+        case .markAsRead: UntranslatedL10n.screenWitlyInboxSwipeRead
+        case .markAsUnread: L10n.screenRoomlistFilterUnreads
+        default: title
+        }
+    }
 }
 
 /// Marks a chat as read or as a favourite, and mutes it, without the other app or the other person knowing.
