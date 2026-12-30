@@ -121,6 +121,11 @@ struct WitlyKnowsLook: Equatable {
         return editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
     }
     
+    /// Why there is no draft, in the new look only. That Witly is off already stands under the box.
+    func problemToShow(in editor: WitlyKnowsEditor) -> WitlyKnowsEditor.DraftProblem? {
+        editor.draftProblem == .off ? nil : editor.draftProblem
+    }
+    
     // MARK: - Topics
     
     func style(of kind: WitlyKnowsTopic.Kind) -> WitlyKnowsTopicStyle {
@@ -189,6 +194,35 @@ extension View {
             .background(surface.page.ignoresSafeArea())
             .preference(key: CompoundBackgroundPreferenceKey.self, value: .color(surface.page))
     }
+    
+    /// For a page without a title in its bar. By itself iOS 27 blurs what scrolls under the bar only where there is one.
+    /// - Parameter topSpace: How much empty room the page has above its content. The bar is clear until that has scrolled away.
+    @ViewBuilder
+    func witlyKnowsBlursUnderBar(topSpace: CGFloat) -> some View {
+        if #available(iOS 26, *) {
+            modifier(WitlyKnowsBarBlurModifier(topSpace: topSpace))
+        } else {
+            self
+        }
+    }
+}
+
+@available(iOS 26, *)
+private struct WitlyKnowsBarBlurModifier: ViewModifier {
+    let topSpace: CGFloat
+    
+    @State private var isUnderBar = false
+    
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > topSpace
+            } action: { _, isUnder in
+                isUnderBar = isUnder
+            }
+            // The hard one is a light band with a line, also when nothing is under it.
+            .scrollEdgeEffectStyle(isUnderBar ? .hard : .automatic, for: .top)
+    }
 }
 
 /// Rows on a rounded fill, with lines between them.
@@ -197,6 +231,8 @@ struct WitlyKnowsGroup<Content: View>: View {
     var footer: String?
     /// Where the lines start.
     var lineInset: CGFloat = 50
+    /// Whether the rows begin with the picture of a chat or a person.
+    var hasPictures = false
     @ViewBuilder let content: Content
     
     @Environment(\.witlyKnowsSurface) private var surface
@@ -211,7 +247,7 @@ struct WitlyKnowsGroup<Content: View>: View {
                     ForEach(rows) { row in
                         row.overlay(alignment: .top) {
                             if row.id != rows.first?.id {
-                                WitlyKnowsRowLine(inset: lineInset)
+                                WitlyKnowsRowLine(inset: lineInset, hasPictures: hasPictures && !row.containerValues.witlyKnowsHasWordsOnly)
                             }
                         }
                     }
@@ -226,16 +262,26 @@ struct WitlyKnowsGroup<Content: View>: View {
     }
 }
 
+extension ContainerValues {
+    /// For a row without a picture in a `WitlyKnowsGroup` that has them.
+    @Entry var witlyKnowsHasWordsOnly = false
+}
+
 struct WitlyKnowsRowLine: View {
     let inset: CGFloat
+    var hasPictures = false
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    /// With large text the words go under the icon, but stay beside a picture, as in `WitlyBoardGroup`.
+    private var largeInset: CGFloat {
+        WitlyTokens.Space.insideRowHorizontal + (hasPictures ? WitlyRowPicture.largeSize + WitlyRowPicture.largeSpacing : 0)
+    }
     
     var body: some View {
         WitlyTokens.edge
             .frame(height: 1)
-            // With large text the words don't start there any more.
-            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Space.insideRowHorizontal : inset)
+            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? largeInset : inset)
             .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
     }
 }
@@ -276,6 +322,8 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
     let title: String
     var subtitle = ""
     var color = WitlyTokens.ink
+    /// Whether the icon is the picture of a chat or a person, which with large text stays beside the name.
+    var isPicture = false
     let action: () -> Void
     @ViewBuilder let icon: Icon
     @ViewBuilder let details: Details
@@ -284,30 +332,37 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
-                icon
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(color)
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    WitlyBoardRowLayout(isPicture: isPicture) { words } icon: { icon } end: { details }
+                } else {
+                    HStack(spacing: 11) {
+                        icon
+                        words
+                        details
                     }
+                    .modifier(WitlyRowFrame())
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                details
             }
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .frame(minHeight: WitlyTokens.rowHeight)
-            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+    }
+    
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(color)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -336,13 +391,36 @@ struct WitlyKnowsRowIcon: View {
 
 struct WitlyKnowsChevron: View {
     var systemImage = "chevron.right"
-    var color = WitlyTokens.muted
     
     var body: some View {
         Image(systemName: systemImage)
             .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(color)
+            .foregroundStyle(WitlyTokens.muted)
             .accessibilityHidden(true)
+    }
+}
+
+/// What leads to several things, at the accessibility text sizes: how many and the arrow at the top right, and the words below over the
+/// whole width, as in `WitlyBoardRowLayout`.
+struct WitlyKnowsLargeCountRow<Words: View, Icon: View>: View {
+    let count: Int
+    /// The words for VoiceOver, which says them before the number.
+    let label: String
+    @ViewBuilder let words: Words
+    @ViewBuilder let icon: Icon
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 12) {
+                icon
+                Spacer(minLength: 0)
+                WitlyKnowsCount(count: count)
+                WitlyKnowsChevron()
+            }
+            words
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel([label, WitlyKnowsTrace.things(count)].joined(separator: ", "))
     }
 }
 
@@ -352,6 +430,7 @@ struct WitlyKnowsHero<Action: View>: View {
     var size: CGFloat = 86
     let title: String
     var message: String?
+    var spaceBelow: CGFloat = 14
     @ViewBuilder let action: Action
     
     @Environment(\.witlyKnowsIsCovered) private var isCovered
@@ -378,7 +457,7 @@ struct WitlyKnowsHero<Action: View>: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 14)
         .padding(.top, 20)
-        .padding(.bottom, 14)
+        .padding(.bottom, spaceBelow)
     }
 }
 
