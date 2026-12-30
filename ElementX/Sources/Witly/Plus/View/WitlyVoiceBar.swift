@@ -40,34 +40,54 @@ private struct WitlyVoiceBarModifier: ViewModifier {
 
 /// What the buttons of the bar do. Element sends only a recording that was stopped, so while it records, send stops it first.
 struct WitlyVoiceSending {
-    /// Send was tapped while it recorded.
-    private(set) var isWaiting = false
+    private enum Step {
+        case ready
+        /// Send was tapped while it recorded.
+        case waiting
+        /// Element was told to send it. That takes a moment to show, and until then another tap would send it twice.
+        case sent
+        case uploading
+    }
+    
+    private var step = Step.ready
+    
+    var isBusy: Bool {
+        step != .ready
+    }
     
     mutating func send(in mode: ComposerMode) -> ComposerToolbarViewAction? {
+        guard step == .ready else { return nil }
         switch mode {
-        case .recordVoiceMessage where !isWaiting:
-            isWaiting = true
+        case .recordVoiceMessage:
+            step = .waiting
             return .voiceMessage(.stopRecording)
         case .previewVoiceMessage(_, _, isUploading: false):
-            isWaiting = false
+            step = .sent
             return .sendMessage
         default:
             return nil
         }
     }
     
-    /// Also when the recording failed: nothing waits then.
+    /// Also when recording or sending failed: nothing waits then, and it can be sent again by hand.
     mutating func modeChanged(to mode: ComposerMode) -> ComposerToolbarViewAction? {
-        guard isWaiting else { return nil }
-        if case .recordVoiceMessage = mode {
+        switch (step, mode) {
+        case (.waiting, .recordVoiceMessage), (.sent, .previewVoiceMessage(_, _, isUploading: false)):
+            return nil
+        case (.waiting, _):
+            step = .ready
+            return send(in: mode)
+        case (_, .previewVoiceMessage(_, _, isUploading: true)):
+            step = .uploading
+            return nil
+        default:
+            step = .ready
             return nil
         }
-        isWaiting = false
-        return send(in: mode)
     }
     
     mutating func discard() -> ComposerToolbarViewAction {
-        isWaiting = false
+        step = .ready
         return .voiceMessage(.deleteRecording)
     }
 }
@@ -80,7 +100,7 @@ struct WitlyVoiceBar: View {
     @State private var sending = WitlyVoiceSending()
     
     private var isBusy: Bool {
-        sending.isWaiting || context.viewState.isUploading
+        sending.isBusy || context.viewState.isUploading
     }
     
     var body: some View {

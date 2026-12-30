@@ -24,7 +24,7 @@ struct WitlyPlusButton: View {
             WitlyPlusSheet(chat: menu.chat,
                            choices: WitlyPlusChoice.offered(in: menu.chat, takesLocation: context.viewState.isLocationSharingEnabled,
                                                             hasStickers: context.viewState.hasStickerPacks),
-                           library: WitlyPhotoLibrary(),
+                           photos: .init(library: WitlyPhotoLibrary()),
                            onPick: menu.choose)
         }
     }
@@ -40,7 +40,7 @@ struct WitlyPlusButton: View {
 struct WitlyPlusSheet: View {
     let chat: WitlyPlusChat
     let choices: [WitlyPlusChoice]
-    let library: WitlyPhotoLibraryProtocol
+    let photos: WitlyRecentPhotos
     let onPick: (WitlyPlusPick) -> Void
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -62,7 +62,7 @@ struct WitlyPlusSheet: View {
                     header(name)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 }
-                WitlyRecentPhotosStrip(library: library) { onPick(.camera) } onPhoto: { onPick(.photo($0)) }
+                WitlyRecentPhotosStrip(photos: photos) { onPick(.camera) } onPhoto: { onPick(.photo($0.provider)) }
                 WitlyPlusGrid(columns: columns, spacing: WitlyTokens.Space.betweenQuickButtons) {
                     ForEach(choices) { choice in
                         WitlyPlusTile(title: choice.title, icon: choice.icon) { onPick(.choice(choice)) }
@@ -122,6 +122,8 @@ struct WitlyPlusTile: View {
                 CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
                     .foregroundStyle(isDark ? WitlyTokens.Chat.paper : accent.text)
                     .accessibilityHidden(true)
+                    // At the largest sizes the words need the room more.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 Text(title)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
                     .foregroundStyle(isDark ? WitlyTokens.Chat.paper : WitlyTokens.ink)

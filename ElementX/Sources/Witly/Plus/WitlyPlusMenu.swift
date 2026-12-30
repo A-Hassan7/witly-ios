@@ -33,7 +33,7 @@ nonisolated struct WitlyPlusChat: Equatable {
     /// Nil if it has none yet. The menu then has no title.
     var name: String?
     var platform = WitlyPlatformIdentity.unknown
-    /// A bridge's bot gives another app away while it isn't known which one.
+    /// A bridge's bot gives another app away while it isn't known which one, or if this version of Witly doesn't know that app.
     var hasBridgeBot = false
     
     var isFromAnotherApp: Bool {
@@ -46,9 +46,20 @@ nonisolated struct WitlyPlusChat: Equatable {
         let info = roomProxy.infoPublisher.value
         name = info.displayName
         platform = clientProxy.roomSummaryForIdentifier(roomProxy.id)?.platform ?? .unknown
+        let server = WitlyPlatformIdentity.server(of: roomProxy.ownUserID)
         // The members may not be loaded yet, but a bridge's bot has made the chat.
-        hasBridgeBot = info.creators.contains { WitlyBridgeIdentity.isBridgeBot(userID: $0) }
-            || roomProxy.membersPublisher.value.contains { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+        hasBridgeBot = info.creators.contains { Self.isBridgeBot($0, server: server) }
+            || roomProxy.membersPublisher.value.contains { $0.membership == .join && ($0.isServiceMember || Self.isBridgeBot($0.userID, server: server)) }
+    }
+    
+    /// Also the bot of an app that this version of Witly doesn't know, by the shape of its name: `telegrambot-1a2b3c4d`. That counts
+    /// only on the user's own homeserver, where nobody else picks a name.
+    private static func isBridgeBot(_ userID: String, server: String?) -> Bool {
+        if WitlyBridgeIdentity.isBridgeBot(userID: userID) {
+            return true
+        }
+        guard let server, WitlyPlatformIdentity.server(of: userID) == server else { return false }
+        return userID.prefix { $0 != ":" }.wholeMatch(of: #/@[a-z]+bot(-[0-9a-f]{8})?/#) != nil
     }
 }
 
@@ -74,7 +85,7 @@ nonisolated enum WitlyPlusChoice: CaseIterable, Identifiable {
             case .file: isWhatsAppOrOwn || chat.platform == .slack
             case .location: isWhatsAppOrOwn && takesLocation
             case .poll: isWhatsAppOrOwn
-            case .sticker: hasStickers
+            case .sticker: hasStickers && (isWhatsAppOrOwn || chat.platform == .instagram)
             }
         }
     }

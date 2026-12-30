@@ -26,7 +26,11 @@ class WitlyMadeUpPlusScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpPlusView(chat: chat, hasStickers: hasStickers, library: library))
+        AnyView(WitlyMadeUpPlusView(chat: chat, hasStickers: hasStickers, photos: photos))
+    }
+    
+    fileprivate var photos: WitlyRecentPhotos {
+        .init(library: library)
     }
 }
 
@@ -98,6 +102,19 @@ final class WitlyMadeUpPlusNoPhotosScreen: WitlyMadeUpPlusScreen {
     }
 }
 
+/// The second photo was tapped, and iCloud takes its time. A tap on it stops that.
+final class WitlyMadeUpPlusLoadingScreen: WitlyMadeUpPlusScreen {
+    override class var name: String {
+        "plus-loading"
+    }
+    
+    override fileprivate var photos: WitlyRecentPhotos {
+        let photos = WitlyRecentPhotos(library: WitlyMadeUpPhotoLibrary(access: .full, reading: .endless))
+        photos.tap(.init(id: "1", date: nil)) { _ in }
+        return photos
+    }
+}
+
 /// The page "Photos are off".
 final class WitlyMadeUpPhotosOffScreen: WitlyMadeUpScreen {
     override class var name: String {
@@ -114,32 +131,41 @@ final class WitlyMadeUpPhotosOffScreen: WitlyMadeUpScreen {
 private struct WitlyMadeUpPlusView: View {
     let chat: WitlyPlusChat
     let hasStickers: Bool
-    let library: WitlyMadeUpPhotoLibrary
+    let photos: WitlyRecentPhotos
     
     var body: some View {
         WitlyWallpaper(color: WitlyTokens.Chat.wall)
             .ignoresSafeArea()
             .sheet(isPresented: .constant(true)) {
                 WitlyPlusSheet(chat: chat, choices: WitlyPlusChoice.offered(in: chat, takesLocation: true, hasStickers: hasStickers),
-                               library: library) { _ in }
+                               photos: photos) { _ in }
             }
     }
 }
 
 /// Drawn pictures. If it hasn't asked, nobody answers.
 final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
+    /// How reading a whole photo goes.
+    enum Reading {
+        case quick
+        case endless
+        case failing
+    }
+    
     var access: WitlyPhotoAccess
     /// What the user answers. Nil for no answer.
     var answer: WitlyPhotoAccess?
     var count: Int
+    var reading: Reading
     private(set) var askedCount = 0
     
     private static let drawings: [(symbol: String, color: UIColor)] = [("🎤", .systemIndigo), ("🍜", .systemOrange), ("🏖️", .systemTeal), ("🐈", .systemPink), ("⚽️", .systemGreen)]
     
-    init(access: WitlyPhotoAccess, answer: WitlyPhotoAccess? = nil, count: Int = 5) {
+    init(access: WitlyPhotoAccess, answer: WitlyPhotoAccess? = nil, count: Int = 5, reading: Reading = .quick) {
         self.access = access
         self.answer = answer
         self.count = count
+        self.reading = reading
     }
     
     func askForAccess() async -> WitlyPhotoAccess {
@@ -173,8 +199,13 @@ final class WitlyMadeUpPhotoLibrary: WitlyPhotoLibraryProtocol {
         }
     }
     
-    func file(of photo: WitlyRecentPhoto) -> NSItemProvider? {
-        NSItemProvider()
+    func file(of photo: WitlyRecentPhoto) async throws -> WitlyPhotoFile {
+        switch reading {
+        case .quick: break
+        case .endless: try await Task.sleep(for: .seconds(3600))
+        case .failing: throw CocoaError(.fileNoSuchFile)
+        }
+        return .init(name: photo.id, type: .jpeg, data: Data())
     }
     
     func changes() -> AsyncStream<Void> {

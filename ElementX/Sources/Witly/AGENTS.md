@@ -302,24 +302,27 @@ screens to come share one per signed-in user, not one each. What KLIPY gets, and
 The + beside the message field opens a sheet instead of Element's menu: the camera and the newest photos on top, then the choices as a grid. A voice message is recorded, listened to and sent in a bar where the message field is, never on a page. Off: start a debug build with `WITLY_PLUS=1` (seam #90). Threads have both too.
 
 - **Each choice does what it does in Element's menu** (`WitlyPlusPick.viewAction`), once the sheet is gone. Only the first tap counts. The pages behind them (poll, location, Apple's pickers, the look before sending, the bar for text formatting) are still Element's.
-- **What an app doesn't take isn't offered** (`WitlyPlusChoice.offered`). While it isn't known which app a chat is from, a bridge's bot gives it away, and then only what all of them take is there.
+- **What an app doesn't take isn't offered** (`WitlyPlusChoice.offered`). While it isn't known which app a chat is from, a bridge's bot gives it away, and then only what all of them take is there. That also covers an app that this version of Witly doesn't know: a name such as `telegrambot-1a2b3c4d` on the user's own homeserver, or a member that the bridge marks as its service, is enough.
+- **When Witly gets another app,** look up what its bridge takes, and add it to `offered(in:)`, the table below and `WitlyPlusMenuTests`. Until then its chats offer only "Photos and videos", the camera and "Text formatting".
 
 | | WhatsApp | Instagram | Slack | Witly's own |
 |---|---|---|---|---|
 | Photos and videos, camera, text formatting | yes | yes | yes | yes |
-| Sticker, if there are packs | yes | yes, as a picture | yes, as a picture | yes |
+| Sticker, if there are packs | yes | yes, as a picture | no | yes |
 | File | yes | no | yes | yes |
 | Location, if there is a map | yes | no | no | yes |
 | Poll | yes | no | no | yes |
 
   This is read from the code of the bridges we run (WhatsApp and Slack 26.11, Instagram 26.12, with its web sign-in), and **was not tried with real accounts**. Look again when a bridge is updated. Chat info has the same rule for polls (`takesPolls`, §8.5).
-- **Recent photos** (`WitlyRecentPhotos`): iOS asks for access the first time that this menu opens, and nowhere else. Only the newest 30 pictures are read, as small copies that are gone with the menu. Nothing about them is logged. The whole photo is read when it is tapped, from iCloud if it has to be, and goes the way of a pasted one: to the page where it is looked at before it is sent. No videos, as that way reads a file into memory as a whole; they are behind "Photos and videos".
+- **Recent photos** (`WitlyRecentPhotos`): iOS asks for access the first time that this menu opens, and nowhere else. Only the newest 30 pictures are read, as small copies that are gone with the menu. Nothing about them is logged. The whole photo is read when it is tapped, and goes the way of a pasted one: to the page where it is looked at before it is sent. No videos, as that way reads a file into memory as a whole; they are behind "Photos and videos".
+- **A photo that is only in iCloud** is read while the menu is still open (`WitlyRecentPhotos.tap`). After half a second its tile shows that it is loading, and another tap stops that, as do another choice and closing the menu. iOS says nothing about how far it is. If it can't be read, Element's sentence about a failed upload shows.
+- **HEIC and whatever else not every app takes becomes a JPEG** in its full size (`WitlyPhotoFile.thatArrives`), as Element sends a photo as it is once "Optimise image upload quality" is off, and WhatsApp's bridge refuses a HEIC. Photos chosen behind "Photos and videos" go Element's way and aren't changed here.
 - **Without access** "Photos are off" stands beside the camera and opens a page that leads to Settings. The other choices work without, as Apple's picker needs no access. If the user picked only some photos, those show; iOS itself offers to change them, once each time the app starts.
-- **Saving a photo asks only for adding one,** as before (`PhotoLibraryManager`): without saying so it could ask for all photos, now that the app has a text for that.
+- **Saving a photo asks only for adding one,** as before (`PhotoLibraryManager`): without saying so it could ask for all photos, now that the app has a text for that. If the answer is no, nothing is saved, and Element says that it isn't allowed.
 - **`WitlyRecentPhotosStrip` knows the photos only through `WitlyPhotoLibraryProtocol`,** and the sheet knows only the strip.
-- **The bar for a voice message** (`WitlyVoiceBar`) stands over Element's, which stays there unseen, as it keeps the keyboard open. Send works while it records: `WitlyVoiceSending` stops the recording first and sends it once it can be sent. After the bin or a failure nothing is sent.
+- **The bar for a voice message** (`WitlyVoiceBar`) stands over Element's, which stays there unseen, as it keeps the keyboard open. Send works while it records: `WitlyVoiceSending` stops the recording first and sends it once it can be sent. A recording is sent once, however often send is tapped; if that fails it can be tapped again. After the bin or a failure nothing is sent by itself.
 - **Texts that wait for the owner's approval:** the sentence in iOS' question (`NSPhotoLibraryUsageDescription`), and all in `screen_witly_chat_plus`, `_photos` and `_voice`, which are the drawing's. On an iPad "Photos are off" still says iPhone Settings.
-- **Pictures:** `plus` (WhatsApp), `plus-instagram`, `plus-slack` (with a long name), `plus-own` (with stickers), `plus-asking` (while iOS asks), `plus-off`, `plus-no-photos`, `photos-off`, `voice-recording`, `voice-review`, `voice-playing`, `voice-sending` and `voice-reply`. They need no switch. To tap through it, `chat` with `WITLY_PLUS=1`, where the photos are the simulator's own.
+- **Pictures:** `plus` (WhatsApp), `plus-instagram`, `plus-slack` (with a long name), `plus-own` (with stickers), `plus-asking` (while iOS asks), `plus-off`, `plus-no-photos`, `plus-loading` (a photo from iCloud), `photos-off`, `voice-recording`, `voice-review`, `voice-playing`, `voice-sending` and `voice-reply`. They need no switch. To tap through it, `chat` with `WITLY_PLUS=1`, where the photos are the simulator's own.
 
 ## 8. Bridge-ghost crypto/verification noise suppression (`Element/Witly{BridgeIdentity,EncryptionAuthenticity,VerificationState}.swift`)
 

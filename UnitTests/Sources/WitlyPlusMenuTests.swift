@@ -5,8 +5,11 @@
 
 #if DEBUG
 @testable import ElementX
-import Foundation
+import ImageIO
+import Photos
 import Testing
+import UIKit
+import UniformTypeIdentifiers
 
 /// The + menu and the bar for a voice message. Every chat and photo is invented.
 @MainActor
@@ -21,7 +24,7 @@ struct WitlyPlusMenuTests {
     @Test(arguments: [
         (.whatsapp, [.photos, .file, .location, .poll, .sticker, .formatting]),
         (.instagram, [.photos, .sticker, .formatting]),
-        (.slack, [.photos, .file, .sticker, .formatting]),
+        (.slack, [.photos, .file, .formatting]),
         (.unknown, [.photos, .file, .location, .poll, .sticker, .formatting])
     ] as [(WitlyPlatformIdentity, [WitlyPlusChoice])])
     func onlyWhatTheAppTakes(platform: WitlyPlatformIdentity, expected: [WitlyPlusChoice]) {
@@ -30,7 +33,7 @@ struct WitlyPlusMenuTests {
     
     @Test
     func aBridgesBotCountsAsAnotherApp() {
-        let choices = WitlyPlusChoice.offered(in: .init(platform: .unknown, hasBridgeBot: true), takesLocation: true, hasStickers: false)
+        let choices = WitlyPlusChoice.offered(in: .init(platform: .unknown, hasBridgeBot: true), takesLocation: true, hasStickers: true)
         #expect(choices == [.photos, .formatting])
     }
     
@@ -59,6 +62,33 @@ struct WitlyPlusMenuTests {
         let clientProxy = ClientProxyMock(.init())
         clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
         
+        #expect(WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp)
+    }
+    
+    @Test(arguments: [("telegrambot-1a2b3c4d", true), ("messengerbot", true), ("priya", false), ("telegrambot-late", false)])
+    func anAppThatWitlyDoesNotKnowIsAnotherApp(creator: String, isAnotherApp: Bool) throws {
+        let roomProxy = WitlyMadeUp.chats[0].roomProxy
+        let server = try #require(WitlyPlatformIdentity.server(of: roomProxy.ownUserID))
+        let info = try #require(roomProxy.infoPublisher.value as? RoomInfoProxyMock)
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
+        
+        info.creators = ["@\(creator):\(server)"]
+        #expect(WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp == isAnotherApp)
+        // On another server that is a name like any other.
+        info.creators = ["@\(creator):elsewhere.example.com"]
+        #expect(!WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp)
+    }
+    
+    @Test
+    func aBridgesServiceMemberGivesItAwayToo() throws {
+        let roomProxy = WitlyMadeUp.chats[0].roomProxy
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
+        #expect(!WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp)
+        
+        let member = try #require(roomProxy.membersPublisher.value.last as? RoomMemberProxyMock)
+        member.isServiceMember = true
         #expect(WitlyPlusChat(roomProxy: roomProxy, clientProxy: clientProxy).isFromAnotherApp)
     }
     
@@ -91,6 +121,33 @@ struct WitlyPlusMenuTests {
     }
     
     @Test
+    func eachDoesWhatItDoesInElementsMenu() {
+        let expected: [(pick: WitlyPlusPick, attachment: ComposerAttachmentType)] = [
+            (.camera, .camera),
+            (.choice(.photos), .photoLibrary),
+            (.choice(.file), .file),
+            (.choice(.location), .location),
+            (.choice(.poll), .poll),
+            (.choice(.sticker), .sticker)
+        ]
+        for (pick, attachment) in expected {
+            guard case .attach(let shown) = pick.viewAction else {
+                Issue.record("It should attach something")
+                continue
+            }
+            #expect(shown == attachment)
+        }
+    }
+    
+    @Test
+    func textFormattingOpensItsBar() {
+        guard case .enableTextFormatting = WitlyPlusPick.choice(.formatting).viewAction else {
+            Issue.record("The bar for text formatting should open")
+            return
+        }
+    }
+    
+    @Test
     func aPhotoGoesToThePageThatAsksBeforeSending() {
         let provider = NSItemProvider()
         guard case .handlePasteOrDrop(let providers) = WitlyPlusPick.photo(provider).viewAction else {
@@ -109,6 +166,13 @@ struct WitlyPlusMenuTests {
     }
     
     // MARK: - Recent photos
+    
+    @Test(arguments: [
+        (.notDetermined, .notAsked), (.authorized, .full), (.limited, .limited), (.denied, .denied), (.restricted, .restricted)
+    ] as [(PHAuthorizationStatus, WitlyPhotoAccess)])
+    func everyAnswerOfIOS(status: PHAuthorizationStatus, expected: WitlyPhotoAccess) {
+        #expect(WitlyPhotoAccess(status) == expected)
+    }
     
     @Test(arguments: [WitlyPhotoAccess.full, .limited])
     func itAsksOnceAndShowsThePhotos(answer: WitlyPhotoAccess) async {
@@ -149,6 +213,102 @@ struct WitlyPlusMenuTests {
         #expect(photos.state != .off)
     }
     
+    // MARK: - Reading a photo
+    
+    private let photo = WitlyRecentPhoto(id: "1", date: nil)
+    
+    @Test
+    func aTappedPhotoIsReadAndHandedOnOnce() async {
+        let photos = WitlyRecentPhotos(library: WitlyMadeUpPhotoLibrary(access: .full))
+        var read = [String]()
+        photos.tap(photo) { read.append($0.name) }
+        photos.tap(photo) { read.append($0.name) }
+        await photos.reading?.value
+        
+        #expect(read == ["1"])
+        #expect(photos.slowID == nil)
+        #expect(!photos.hasFailed)
+    }
+    
+    @Test
+    func aSlowPhotoCanBeStopped() async {
+        let photos = WitlyRecentPhotos(library: WitlyMadeUpPhotoLibrary(access: .full, reading: .endless), slowAfter: .zero)
+        var read = [String]()
+        photos.tap(photo) { read.append($0.name) }
+        await photos.patience?.value
+        #expect(photos.slowID == photo.id)
+        
+        photos.tap(photo) { read.append($0.name) }
+        #expect(photos.slowID == nil)
+        await photos.reading?.value
+        #expect(read.isEmpty)
+        // The user stopped it, so nothing went wrong.
+        #expect(!photos.hasFailed)
+    }
+    
+    @Test
+    func anotherPhotoOrTheEndOfTheMenuStopsItToo() async {
+        let library = WitlyMadeUpPhotoLibrary(access: .full, reading: .endless)
+        let photos = WitlyRecentPhotos(library: library)
+        var read = [String]()
+        photos.tap(photo) { read.append($0.name) }
+        let first = photos.reading
+        library.reading = .quick
+        photos.tap(.init(id: "2", date: nil)) { read.append($0.name) }
+        #expect(first?.isCancelled == true)
+        await photos.reading?.value
+        #expect(read == ["2"])
+        
+        library.reading = .endless
+        photos.tap(photo) { read.append($0.name) }
+        photos.stopReading()
+        await photos.reading?.value
+        #expect(read == ["2"])
+        #expect(!photos.hasFailed)
+    }
+    
+    @Test
+    func aPhotoThatCannotBeReadSaysSo() async {
+        let photos = WitlyRecentPhotos(library: WitlyMadeUpPhotoLibrary(access: .full, reading: .failing))
+        photos.tap(photo) { _ in Issue.record("There is nothing to hand on") }
+        await photos.reading?.value
+        #expect(photos.hasFailed)
+        #expect(photos.slowID == nil)
+    }
+    
+    /// TIFF stands for all that not every app takes, as not every Mac can make a HEIC.
+    @Test
+    func whatNotEveryAppTakesBecomesAJPEG() async throws {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(size: .init(width: 30, height: 20), format: format).image { $0.fill(.init(x: 0, y: 0, width: 30, height: 20)) }
+        let tiff = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(tiff as CFMutableData, UTType.tiff.identifier as CFString, 1, nil))
+        try CGImageDestinationAddImage(destination, #require(picture.cgImage), [kCGImagePropertyOrientation: 6] as CFDictionary)
+        #expect(CGImageDestinationFinalize(destination))
+        
+        let file = try await WitlyPhotoFile.thatArrives(name: "IMG_1", type: .tiff, data: tiff as Data)
+        
+        #expect(file.type == .jpeg)
+        #expect(file.name == "IMG_1")
+        let source = try #require(CGImageSourceCreateWithData(file.data as CFData, nil))
+        #expect(CGImageSourceGetType(source) as String? == UTType.jpeg.identifier)
+        let properties = try #require(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+        #expect(properties[kCGImagePropertyPixelWidth] as? Int == 30)
+        #expect(properties[kCGImagePropertyPixelHeight] as? Int == 20)
+        #expect(properties[kCGImagePropertyOrientation] as? Int == 6)
+        #expect(file.provider.preferredContentType?.type == .jpeg)
+    }
+    
+    @Test(arguments: [UTType.jpeg, .png, .gif, .webP])
+    func whatEveryAppTakesStaysAsItIs(type: UTType) async throws {
+        let data = Data("not looked at".utf8)
+        let file = try await WitlyPhotoFile.thatArrives(name: "IMG_1", type: type, data: data)
+        #expect(file.type == type)
+        #expect(file.data == data)
+        #expect(file.provider.preferredContentType?.type == type)
+    }
+    
     // MARK: - Voice message
     
     private let recording = ComposerMode.recordVoiceMessage(state: AudioRecorderState())
@@ -162,29 +322,48 @@ struct WitlyPlusMenuTests {
         var sending = WitlyVoiceSending()
         let first = sending.send(in: recording)
         #expect(isStop(first))
-        #expect(sending.isWaiting)
+        #expect(sending.isBusy)
         let second = sending.send(in: recording)
         #expect(second == nil)
         
         let stopped = sending.modeChanged(to: review())
         #expect(isSend(stopped))
-        #expect(!sending.isWaiting)
-        // It isn't sent again by itself after that failed.
-        let uploading = sending.modeChanged(to: review(isUploading: true))
-        #expect(uploading == nil)
-        let failed = sending.modeChanged(to: review())
-        #expect(failed == nil)
     }
     
     @Test
-    func sendAfterListening() {
+    func aRecordingIsSentOnlyOnce() {
         var sending = WitlyVoiceSending()
         let stopped = sending.modeChanged(to: review())
         #expect(stopped == nil)
-        let sent = sending.send(in: review())
-        #expect(isSend(sent))
-        let uploading = sending.send(in: review(isUploading: true))
+        #expect(!sending.isBusy)
+        let first = sending.send(in: review())
+        #expect(isSend(first))
+        
+        // Before Element shows that it is being sent.
+        #expect(sending.isBusy)
+        let second = sending.send(in: review())
+        #expect(second == nil)
+        let uploading = sending.modeChanged(to: review(isUploading: true))
         #expect(uploading == nil)
+        let third = sending.send(in: review(isUploading: true))
+        #expect(third == nil)
+        
+        // The next one can be sent.
+        let sent = sending.modeChanged(to: .default)
+        #expect(sent == nil)
+        #expect(!sending.isBusy)
+    }
+    
+    @Test
+    func afterAFailureItIsSentAgainOnlyByHand() {
+        var sending = WitlyVoiceSending()
+        _ = sending.send(in: review())
+        _ = sending.modeChanged(to: review(isUploading: true))
+        let failed = sending.modeChanged(to: review())
+        #expect(failed == nil)
+        #expect(!sending.isBusy)
+        let again = sending.send(in: review())
+        #expect(isSend(again))
     }
     
     @Test
@@ -202,7 +381,7 @@ struct WitlyPlusMenuTests {
         _ = failed.send(in: recording)
         let afterFailure = failed.modeChanged(to: .default)
         #expect(afterFailure == nil)
-        #expect(!failed.isWaiting)
+        #expect(!failed.isBusy)
         let nextRecording = failed.modeChanged(to: review())
         #expect(nextRecording == nil)
     }

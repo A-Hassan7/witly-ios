@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import ImageIO
 import Photos
 import SwiftUI
 import UniformTypeIdentifiers
@@ -38,6 +39,48 @@ nonisolated struct WitlyRecentPhoto: Identifiable, Equatable {
     let date: Date?
 }
 
+/// A whole photo, as it goes on to be looked at and sent.
+nonisolated struct WitlyPhotoFile {
+    /// Without an extension.
+    let name: String
+    let type: UTType
+    let data: Data
+    
+    /// What every app that Witly bridges takes. The iPhone's own HEIC isn't among them, and Element sends a photo as it is once
+    /// "Optimise image upload quality" is off.
+    private static let typesThatArrive: [UTType] = [.jpeg, .png, .gif, .webP]
+    
+    /// Anything else becomes a JPEG in its full size. Not on the main thread, as that takes a moment.
+    @concurrent static func thatArrives(name: String, type: UTType, data: Data) async throws -> Self {
+        if typesThatArrive.contains(where: { type.conforms(to: $0) }) {
+            return .init(name: name, type: type, data: data)
+        }
+        let jpeg = NSMutableData()
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let destination = CGImageDestinationCreateWithData(jpeg as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // This takes along which way up it is.
+        CGImageDestinationAddImageFromSource(destination, source, CGImageSourceGetPrimaryImageIndex(source),
+                                             [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return .init(name: name, type: .jpeg, data: jpeg as Data)
+    }
+    
+    /// In the form that a pasted photo has.
+    var provider: NSItemProvider {
+        let provider = NSItemProvider()
+        provider.suggestedName = name
+        provider.registerDataRepresentation(for: type, visibility: .ownProcess) { [data] completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+}
+
 /// The photos on the iPhone, as far as the + menu needs them.
 protocol WitlyPhotoLibraryProtocol: AnyObject {
     var access: WitlyPhotoAccess { get }
@@ -47,8 +90,8 @@ protocol WitlyPhotoLibraryProtocol: AnyObject {
     func newest(_ count: Int) async -> [WitlyRecentPhoto]
     /// Something small at once, and then a sharper one. `size` is in pixels.
     func pictures(of photo: WitlyRecentPhoto, size: CGSize) -> AsyncStream<UIImage>
-    /// The whole photo. It is only read once somebody loads it.
-    func file(of photo: WitlyRecentPhoto) -> NSItemProvider?
+    /// The whole photo, from iCloud if it isn't on the iPhone. Stops when the task is cancelled.
+    func file(of photo: WitlyRecentPhoto) async throws -> WitlyPhotoFile
     /// Whenever something about the photos changed, such as which ones Witly may see.
     func changes() -> AsyncStream<Void>
 }
@@ -67,11 +110,20 @@ final class WitlyRecentPhotos {
     static let count = 30
     
     private(set) var state = State.waiting
+    /// The tapped photo, once reading it takes so long that the user should see it and can stop it.
+    private(set) var slowID: WitlyRecentPhoto.ID?
+    /// The tapped photo couldn't be read.
+    var hasFailed = false
     @ObservationIgnored let library: WitlyPhotoLibraryProtocol
     @ObservationIgnored private var isAsking = false
+    @ObservationIgnored private var readingID: WitlyRecentPhoto.ID?
+    @ObservationIgnored private(set) var reading: Task<Void, Never>?
+    @ObservationIgnored private(set) var patience: Task<Void, Never>?
+    private let slowAfter: Duration
     
-    init(library: WitlyPhotoLibraryProtocol) {
+    init(library: WitlyPhotoLibraryProtocol, slowAfter: Duration = .milliseconds(500)) {
         self.library = library
+        self.slowAfter = slowAfter
     }
     
     /// Asks for access if iOS hasn't yet, and then follows the photos until the menu closes.
@@ -92,10 +144,55 @@ final class WitlyRecentPhotos {
     func refresh() async {
         guard !isAsking else { return }
         if library.access.isAllowed {
-            state = await .photos(library.newest(Self.count))
+            let newest = await library.newest(Self.count)
+            state = .photos(newest)
+            // Its tile is gone, and with it the way to stop.
+            if let readingID, !newest.contains(where: { $0.id == readingID }) {
+                stopReading()
+            }
         } else {
             state = .off
+            stopReading()
         }
+    }
+    
+    /// Reads the photo, which can take long if it is only in iCloud. Another tap on it then stops that, and a tap on another photo
+    /// reads that one instead.
+    func tap(_ photo: WitlyRecentPhoto, onRead: @escaping (WitlyPhotoFile) -> Void) {
+        guard photo.id != readingID else {
+            // Before the user can see that it takes long, it is only a quick second tap.
+            if slowID != nil {
+                stopReading()
+            }
+            return
+        }
+        stopReading()
+        readingID = photo.id
+        patience = Task {
+            try? await Task.sleep(for: slowAfter)
+            guard !Task.isCancelled else { return }
+            slowID = photo.id
+        }
+        reading = Task {
+            do {
+                let file = try await library.file(of: photo)
+                guard !Task.isCancelled else { return }
+                stopReading()
+                onRead(file)
+            } catch {
+                guard !Task.isCancelled else { return }
+                stopReading()
+                hasFailed = true
+            }
+        }
+    }
+    
+    /// Also when the menu closes.
+    func stopReading() {
+        reading?.cancel()
+        patience?.cancel()
+        readingID = nil
+        slowID = nil
     }
 }
 
@@ -144,26 +241,11 @@ final class WitlyPhotoLibrary: WitlyPhotoLibraryProtocol {
         }
     }
     
-    func file(of photo: WitlyRecentPhoto) -> NSItemProvider? {
-        guard let asset = assets[photo.id], let resource = Self.resource(of: asset),
-              let type = UTType(resource.uniformTypeIdentifier) else { return nil }
-        let provider = NSItemProvider()
-        provider.suggestedName = (resource.originalFilename as NSString).deletingPathExtension
-        provider.registerDataRepresentation(for: type, visibility: .ownProcess) { completion in
-            // Looked up again, as only the asset may cross threads.
-            guard let resource = Self.resource(of: asset) else {
-                completion(nil, CocoaError(.fileNoSuchFile))
-                return nil
-            }
-            let options = PHAssetResourceRequestOptions()
-            options.isNetworkAccessAllowed = true
-            var data = Data()
-            PHAssetResourceManager.default().requestData(for: resource, options: options) { data.append($0) } completionHandler: { error in
-                completion(error == nil ? data : nil, error)
-            }
-            return nil
+    func file(of photo: WitlyRecentPhoto) async throws -> WitlyPhotoFile {
+        guard let asset = assets[photo.id] else {
+            throw CocoaError(.fileNoSuchFile)
         }
-        return provider
+        return try await Self.file(of: asset)
     }
     
     func changes() -> AsyncStream<Void> {
@@ -181,6 +263,35 @@ final class WitlyPhotoLibrary: WitlyPhotoLibraryProtocol {
         options.fetchLimit = count
         let result = PHAsset.fetchAssets(with: .image, options: options)
         return result.objects(at: IndexSet(integersIn: 0..<result.count))
+    }
+    
+    @concurrent private static func file(of asset: PHAsset) async throws -> WitlyPhotoFile {
+        guard let resource = resource(of: asset), let type = UTType(resource.uniformTypeIdentifier) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let name = (resource.originalFilename as NSString).deletingPathExtension
+        let options = PHAssetResourceRequestOptions()
+        options.isNetworkAccessAllowed = true
+        let parts = AsyncThrowingStream<Data, Error> { continuation in
+            let request = PHAssetResourceManager.default().requestData(for: resource, options: options) { @Sendable part in
+                // A copy, as PhotoKit keeps its own only until this returns.
+                continuation.yield(Data([UInt8](part)))
+            } completionHandler: { @Sendable error in
+                continuation.finish(throwing: error)
+            }
+            continuation.onTermination = { termination in
+                if case .cancelled = termination {
+                    PHAssetResourceManager.default().cancelDataRequest(request)
+                }
+            }
+        }
+        var data = Data()
+        for try await part in parts {
+            data.append(part)
+        }
+        // Being cancelled ends the parts without an error.
+        try Task.checkCancellation()
+        return try await WitlyPhotoFile.thatArrives(name: name, type: type, data: data)
     }
     
     /// As the user sees it in Photos: with the changes that they made to it.

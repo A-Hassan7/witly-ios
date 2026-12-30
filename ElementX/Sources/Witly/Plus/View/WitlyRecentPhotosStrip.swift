@@ -3,12 +3,13 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Compound
 import SwiftUI
 
 /// The camera and the newest photos, at the top of the + menu.
 struct WitlyRecentPhotosStrip: View {
     let onCamera: () -> Void
-    let onPhoto: (NSItemProvider) -> Void
+    let onPhoto: (WitlyPhotoFile) -> Void
     
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -17,12 +18,19 @@ struct WitlyRecentPhotosStrip: View {
     
     private let radius: CGFloat = 15
     
+    /// "Photos are off" has to fit below its icon, on three lines if the text is large.
     private var size: CGSize {
-        dynamicTypeSize.isAccessibilitySize ? .init(width: 150, height: 160) : .init(width: 100, height: 118)
+        if dynamicTypeSize >= .accessibility4 {
+            .init(width: 190, height: 230)
+        } else if dynamicTypeSize.isAccessibilitySize {
+            .init(width: 160, height: 190)
+        } else {
+            .init(width: 100, height: 118)
+        }
     }
     
-    init(library: WitlyPhotoLibraryProtocol, onCamera: @escaping () -> Void, onPhoto: @escaping (NSItemProvider) -> Void) {
-        _photos = State(initialValue: WitlyRecentPhotos(library: library))
+    init(photos: WitlyRecentPhotos, onCamera: @escaping () -> Void, onPhoto: @escaping (WitlyPhotoFile) -> Void) {
+        _photos = State(initialValue: photos)
         self.onCamera = onCamera
         self.onPhoto = onPhoto
     }
@@ -43,7 +51,9 @@ struct WitlyRecentPhotosStrip: View {
                     }
                 case .photos(let recent):
                     ForEach(recent) { photo in
-                        WitlyRecentPhotoButton(photo: photo, library: photos.library, size: size, radius: radius) { choose(photo) }
+                        WitlyRecentPhotoButton(photo: photo, library: photos.library, size: size, radius: radius, isSlow: photos.slowID == photo.id) {
+                            photos.tap(photo, onRead: onPhoto)
+                        }
                     }
                 case .off:
                     WitlyPlusTile(title: UntranslatedL10n.screenWitlyChatPhotosOffTitle, icon: \.image) { isPageShown = true }
@@ -56,6 +66,7 @@ struct WitlyRecentPhotosStrip: View {
         }
         .scrollIndicators(.hidden)
         .task { await photos.load() }
+        .onDisappear { photos.stopReading() }
         .onChange(of: scenePhase) { _, phase in
             guard phase == .active else { return }
             Task { await photos.refresh() }
@@ -68,11 +79,8 @@ struct WitlyRecentPhotosStrip: View {
         .sheet(isPresented: $isPageShown) {
             WitlyPhotosOffPage { isPageShown = false }
         }
-    }
-    
-    private func choose(_ photo: WitlyRecentPhoto) {
-        if let file = photos.library.file(of: photo) {
-            onPhoto(file)
+        .alert(L10n.screenRoomErrorFailedProcessingMedia, isPresented: $photos.hasFailed) {
+            Button(L10n.actionOk) { }
         }
     }
 }
@@ -82,6 +90,8 @@ private struct WitlyRecentPhotoButton: View {
     let library: WitlyPhotoLibraryProtocol
     let size: CGSize
     let radius: CGFloat
+    /// It is being read, and a tap stops that.
+    let isSlow: Bool
     let action: () -> Void
     
     @Environment(\.displayScale) private var displayScale
@@ -97,13 +107,18 @@ private struct WitlyRecentPhotoButton: View {
                             .scaledToFill()
                     }
                 }
+                .overlay {
+                    if isSlow {
+                        cover
+                    }
+                }
                 .frame(width: size.width, height: size.height)
                 .clipShape(.rect(cornerRadius: radius))
                 .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityLabel(L10n.commonImage)
-        .accessibilityValue(photo.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
+        .accessibilityLabel(isSlow ? L10n.actionCancel : L10n.commonImage)
+        .accessibilityValue(isSlow ? L10n.commonLoading : photo.date?.formatted(date: .abbreviated, time: .shortened) ?? "")
         .accessibilityIdentifier(WitlyPlusA11yIdentifiers.photo)
         .task(id: photo.id) {
             let pixels = CGSize(width: size.width * displayScale, height: size.height * displayScale)
@@ -111,6 +126,21 @@ private struct WitlyRecentPhotoButton: View {
                 picture = sharper
             }
         }
+    }
+    
+    private var cover: some View {
+        WitlyTokens.ink.opacity(0.65)
+            .overlay {
+                ProgressView()
+                    .controlSize(.large)
+                    .tint(WitlyTokens.Chat.paper)
+            }
+            .overlay(alignment: .topTrailing) {
+                CompoundIcon(\.close, size: .small, relativeTo: WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.Chat.paper)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                    .padding(8)
+            }
     }
 }
 
