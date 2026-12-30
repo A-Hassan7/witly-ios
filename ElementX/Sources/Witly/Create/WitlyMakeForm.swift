@@ -78,8 +78,6 @@ final class WitlyMakeForm {
     /// How long Make stays off at the day's limit. The server counts the last 24 hours, so there can be room again at any moment, and
     /// one that is refused again costs nothing.
     static let limitPause = Duration.seconds(300)
-    /// Of a description in large text, which is never cut. More than any has.
-    static let allLines = 1000
     
     let scope: WitlyAskScope
     let requestID: String?
