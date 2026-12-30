@@ -114,7 +114,14 @@ struct WitlyYouSafetyPagesTests {
         #expect(summary(.connected, removal: .failed).canRemove)
         #expect(summary(.disconnected).canRemove)
         #expect(summary(.disconnected).canReport)
-        #expect(summary(.disconnected, removal: .failed).canRemove)
+        // It couldn't be removed, but everything else that a stopped app has is still there.
+        let notRemoved = summary(.disconnected, removal: .failed)
+        #expect(notRemoved.canRemove)
+        #expect(notRemoved.canReport)
+        #expect(notRemoved.action == .reconnect)
+        #expect(notRemoved.opens)
+        #expect(notRemoved.title == "Couldn’t remove WhatsApp")
+        #expect(notRemoved.message == "Please try again.")
         for status in [WitlyPlatformStatus.notConfigured, .readyToLink, .needsAttention] {
             #expect(summary(status).canReport)
             #expect(!summary(status).canRemove)

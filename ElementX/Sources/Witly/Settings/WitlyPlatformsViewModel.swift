@@ -242,6 +242,9 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             state.rows[index].removal = .removed
         case (.removing, .failed):
             state.rows[index].removal = .queued
+        case (.readyToLink, .failed):
+            // Its account is gone after all, so there is nothing left to try again.
+            state.rows[index].removal = .idle
         case (.notConfigured, _), (.unknown, _), (.checking, _):
             break
         case (_, .removed):

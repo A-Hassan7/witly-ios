@@ -487,6 +487,71 @@ struct WitlyPlatformsTests {
         #expect(status(.instagram, in: viewModel) == .connected)
     }
     
+    /// Reconnecting is what is left if the server can't remove it.
+    @Test(arguments: [WitlyPlatform.whatsapp, .instagram, .slack])
+    func aStoppedAppThatCouldNotBeRemovedCanStillBeReconnected(platform: WitlyPlatform) async {
+        let stopped = bridgeJSON(platform.service.rawValue, login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")
+        let service = FakePlatformsService(loads: [.init(result: success(stopped))], removals: [.failure(Outage()), .success(.completed)])
+        let viewModel = WitlyPlatformsViewModel(service: service, isSlackLoginEnabled: true)
+        await viewModel.refresh()
+        viewModel.process(viewAction: .openDetail(platform))
+        
+        await viewModel.remove(platform)
+        #expect(row(platform, in: viewModel).removal == .failed)
+        #expect(status(platform, in: viewModel) == .disconnected)
+        #expect(viewModel.state.detailPlatform == platform)
+        let presentation = WitlyPlatformPresentation(row: row(platform, in: viewModel), isConnectable: true)
+        #expect(presentation.status == "Couldn’t remove \(platform.name)")
+        #expect(presentation.note == "Please try again.")
+        #expect(presentation.action == .reconnect)
+        
+        // It can be tried again, and is asked about again.
+        viewModel.process(viewAction: .requestRemoval(platform))
+        #expect(viewModel.state.bindings.platformPendingRemoval == platform)
+        viewModel.process(viewAction: .cancelRemoval)
+        
+        var connected: [WitlyPlatform] = []
+        let cancellable = viewModel.actionsPublisher.sink { action in
+            guard case .connect(let platform, let reusingExistingBridge) = action else { return }
+            #expect(reusingExistingBridge)
+            connected.append(platform)
+        }
+        viewModel.process(viewAction: .connect(platform))
+        #expect(connected == [platform])
+        #expect(row(platform, in: viewModel).removal == .idle)
+        #expect(await service.removedServices == [platform.service])
+        cancellable.cancel()
+    }
+    
+    /// Nothing is left to try again then, and there is no button for it.
+    @Test
+    func aFailedRemovalThatLeavesNoAccountReadsAsNotConnected() async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS"))),
+                                                   .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")))],
+                                           removals: [.failure(Outage())])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        
+        await viewModel.remove(.whatsapp)
+        #expect(status(.whatsapp, in: viewModel) == .readyToLink)
+        #expect(row(.whatsapp, in: viewModel).removal == .idle)
+        #expect(WitlyPlatformPresentation(row: row(.whatsapp, in: viewModel), isConnectable: true).action == .connect)
+    }
+    
+    @Test
+    func onlyAStoppedAppOffersReconnectAfterAFailedRemoval() {
+        func action(_ status: WitlyPlatformStatus, isConnectable: Bool = true, removal: WitlyPlatformRemoval = .failed) -> WitlyPlatformPresentation.Action? {
+            WitlyPlatformPresentation(row: .init(platform: .slack, status: status, removal: removal), isConnectable: isConnectable).action
+        }
+        #expect(action(.disconnected) == .reconnect)
+        #expect(action(.disconnected, isConnectable: false) == nil)
+        #expect(action(.disconnected, removal: .removing) == nil)
+        #expect(action(.disconnected, removal: .queued) == nil)
+        for status in [WitlyPlatformStatus.connected, .connectedImportingHistory, .interrupted, .needsAttention, .unknown] {
+            #expect(action(status) == nil)
+        }
+    }
+    
     /// The server may need a while.
     @Test
     func thePageOfAStoppedAppClosesOnceItIsGone() async {

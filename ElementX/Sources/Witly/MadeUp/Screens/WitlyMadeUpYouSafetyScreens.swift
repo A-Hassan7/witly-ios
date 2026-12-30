@@ -30,6 +30,21 @@ private extension WitlyMadeUp {
         .init(service: AGChatAPIClient(session: WitlySession()), isSlackLoginEnabled: true, initialState: .init(rows: rows, accounts: accounts))
     }
     
+    /// What the server says about the apps, all of them connected except one.
+    static func appList(_ platforms: [WitlyPlatform], stopped: WitlyPlatform? = nil) -> String {
+        "[" + platforms.map {
+            let state = $0 == stopped ? #""login_status": "DISCONNECTED", "remote_state": "BAD_CREDENTIALS""#
+                : #""login_status": "CONNECTED", "remote_state": "CONNECTED""#
+            return #"{"service": "\#($0.service.rawValue)", "deploy_status": "READY", "registration_status": "REGISTERED", \#(state), "status_stale": false}"#
+        }.joined(separator: ", ") + "]"
+    }
+    
+    /// WhatsApp is connected and this one stopped, also when the page asks again.
+    static func stoppedApp(_ platform: WitlyPlatform) -> [String: WitlyMadeUpAnswer] {
+        ["GET /bridges": .init(appList([.whatsapp, platform], stopped: platform)),
+         "GET /bridges/\(platform.service.rawValue)/login": #"{"logins": [{"name": "Made Up Bakery", "profile": {"username": "madeupbakery"}}]}"#]
+    }
+    
     static func recovery(_ state: SecureBackupRecoveryState, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works) -> AnyView {
         let controller = SecureBackupControllerMock()
@@ -58,6 +73,10 @@ private extension WitlyMadeUp {
         let viewModel = WitlyAccountDeletionScreen_Previews.viewModel(at: step)
         if step == .confirm {
             viewModel.state.bindings.confirmation = WitlyAccountDeletionScreenViewState.confirmationPhrase
+        }
+        if step == .reauthenticate {
+            viewModel.state.methods = [.password(email: "alex@example.com")]
+            viewModel.state.selectedMethod = viewModel.state.methods.first
         }
         return page(WitlyDeleteAccountScreen(context: viewModel.context), keeping: viewModel)
     }
@@ -105,15 +124,63 @@ final class WitlyMadeUpAppsTodayScreen: WitlyMadeUpScreen {
     }
 }
 
-/// Today's page of an app that stopped.
-final class WitlyMadeUpOneAppStoppedTodayScreen: WitlyMadeUpScreen {
+/// Today's page of an app that stopped. It can't be removed here, so it also shows what comes then.
+class WitlyMadeUpOneAppStoppedTodayScreen: WitlyMadeUpScreen {
     override class var name: String {
         "oneAppStoppedToday"
     }
     
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.stoppedApp(.slack)) { $1 }
+    }
+    
+    var removal: WitlyPlatformRemoval {
+        .idle
+    }
+    
     override var view: AnyView {
-        let viewModel = WitlyMadeUp.apps([.init(platform: .slack, status: .disconnected)], accounts: ["Made Up Bakery"])
+        // Today's page is a form, which takes no scroll anchor.
+        WitlyMadeUp.scrollIfAsked()
+        let viewModel = WitlyMadeUp.apps([.init(platform: .slack, status: .disconnected, removal: removal)], accounts: ["Made Up Bakery"])
         return WitlyMadeUp.page(WitlyPlatformDetailScreen(platform: .slack, context: viewModel.context), keeping: viewModel)
+    }
+}
+
+/// The same after it couldn't be removed.
+final class WitlyMadeUpOneAppNotRemovedTodayScreen: WitlyMadeUpOneAppStoppedTodayScreen {
+    override class var name: String {
+        "oneAppNotRemovedToday"
+    }
+    
+    override var removal: WitlyPlatformRemoval {
+        .failed
+    }
+}
+
+/// Connected apps with an app that stopped and can be removed: its page closes, and the list says that it isn't connected.
+/// Today's pages, or with `WITLY_BOARD=1` those of the redesign.
+final class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
+    private static var shown: (NavigationStackCoordinator, WitlyPlatformsFlowCoordinator)?
+    
+    override class var name: String {
+        "appsRemove"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var removed = WitlyMadeUpAnswer("", status: 204)
+        removed.changes = ["GET /bridges": .init(WitlyMadeUp.appList([.whatsapp]))]
+        return super.answers.merging(WitlyMadeUp.stoppedApp(.instagram)) { $1 }
+            .merging(["DELETE /bridges/instagram": removed]) { $1 }
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let stackCoordinator = NavigationStackCoordinator()
+        let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator, witlySession: WitlySession(),
+                                                            matrixDeviceID: nil, diagnostics: .live(dsn: nil))
+        flowCoordinator.onReport = { }
+        Self.shown = (stackCoordinator, flowCoordinator)
+        flowCoordinator.startAsRoot { }
+        return stackCoordinator
     }
 }
 
@@ -150,9 +217,13 @@ class WitlyMadeUpOneAppScreen: WitlyMadeUpScreen {
     }
 }
 
-final class WitlyMadeUpOneAppStoppedScreen: WitlyMadeUpOneAppScreen {
+class WitlyMadeUpOneAppStoppedScreen: WitlyMadeUpOneAppScreen {
     override class var name: String {
         "oneAppStopped"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.stoppedApp(.slack)) { $1 }
     }
     
     override var row: WitlyPlatformRow {
@@ -161,6 +232,17 @@ final class WitlyMadeUpOneAppStoppedScreen: WitlyMadeUpOneAppScreen {
     
     override var accounts: [String] {
         ["Made Up Bakery"]
+    }
+}
+
+/// The same after it couldn't be removed.
+final class WitlyMadeUpOneAppNotRemovedScreen: WitlyMadeUpOneAppStoppedScreen {
+    override class var name: String {
+        "oneAppNotRemoved"
+    }
+    
+    override var row: WitlyPlatformRow {
+        .init(platform: .slack, status: .disconnected, removal: .failed)
     }
 }
 
@@ -413,6 +495,17 @@ final class WitlyMadeUpDeleteAccountScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.deletion(.explain)
+    }
+}
+
+/// The first step, with the box for the password, from its end.
+final class WitlyMadeUpDeleteAccountPasswordScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountPassword"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUp.deletion(.reauthenticate).defaultScrollAnchor(.bottom))
     }
 }
 

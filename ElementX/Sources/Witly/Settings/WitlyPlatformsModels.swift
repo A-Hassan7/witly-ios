@@ -326,7 +326,9 @@ struct WitlyPlatformPresentation: Equatable {
         case .queued:
             self.init(status: "Removing…", tone: .progress, note: "This can take a few minutes.")
         case .failed:
-            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: "Please try again.")
+            // A stopped app can still be connected again, which is also the way out if it can't be removed.
+            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: "Please try again.",
+                      action: isConnectable && row.status == .disconnected ? .reconnect : nil)
         case .removed, .idle:
             if !isConnectable, row.status.allowsConnect {
                 self.init(status: row.status == .disconnected ? "Disconnected" : "Not connected",
