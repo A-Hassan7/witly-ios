@@ -99,6 +99,16 @@ struct WitlyKnowsLook: Equatable {
         }
     }
     
+    /// "Close friend · WhatsApp". With large text each part has a line of its own, and there is no dot at the end of one.
+    func subtitle(_ text: String, at size: DynamicTypeSize) -> String {
+        isNew && size.isAccessibilitySize ? text.replacingOccurrences(of: " · ", with: "\n") : text
+    }
+    
+    /// How many lines a preview gets. With large text it is never cut.
+    func lineLimit(_ limit: Int, at size: DynamicTypeSize) -> Int? {
+        isNew && size.isAccessibilitySize ? nil : limit
+    }
+    
     func text(of message: WitlyKnowsCardModel.Message) -> String {
         isNew && message == .saved ? UntranslatedL10n.screenWitlyKnowsPageSaved : message.text
     }
@@ -260,6 +270,8 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
     @ViewBuilder let icon: Icon
     @ViewBuilder let details: Details
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     var body: some View {
         Button(action: action) {
             HStack(spacing: 11) {
@@ -272,7 +284,7 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
                         Text(subtitle)
                             .font(WitlyTokens.Fonts.note)
                             .foregroundStyle(WitlyTokens.muted)
-                            .lineLimit(2)
+                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
                     }
                 }
                 .multilineTextAlignment(.leading)

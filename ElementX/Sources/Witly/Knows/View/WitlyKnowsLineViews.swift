@@ -106,6 +106,7 @@ private struct WitlyKnowsSourceView: View {
     
     @State private var content = Content.loading
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         Button(action: onOpen) {
@@ -117,7 +118,7 @@ private struct WitlyKnowsSourceView: View {
                     Text(verbatim: "\"\(preview.text)\"")
                         .font(.compound.bodyMD)
                         .foregroundStyle(look.ink)
-                        .lineLimit(4)
+                        .lineLimit(look.lineLimit(4, at: dynamicTypeSize))
                     Text([preview.name, preview.platform.displayName, preview.date.formatted(.dateTime.day().month(.abbreviated))]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.compound.bodySM)
