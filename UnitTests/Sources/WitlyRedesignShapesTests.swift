@@ -164,6 +164,18 @@ struct WitlyRedesignShapesTests {
         #expect(contrast(WitlyTokens.muted, accent.tint, style) >= 4.5)
     }
     
+    /// In every colour the user can choose, on the main button and on the one that deletes.
+    @MainActor
+    @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])
+    func anInactiveMainButtonIsGreyAndReadable(accent: WitlyAccent, style: UIUserInterfaceStyle) {
+        for button in [WitlyMainButtonStyle(), WitlyMainButtonStyle(isDestructive: true)] {
+            let inactive = button.colors(isEnabled: false, accent: accent)
+            #expect(luminance(inactive.fill, style) == luminance(WitlyTokens.field, style))
+            #expect(contrast(inactive.text, inactive.fill, style) >= 4.5)
+            #expect(luminance(button.colors(isEnabled: true, accent: accent).fill, style) != luminance(inactive.fill, style))
+        }
+    }
+    
     @Test
     func theBarIsOff() {
         #expect(!WitlyRedesign.showsBar)
