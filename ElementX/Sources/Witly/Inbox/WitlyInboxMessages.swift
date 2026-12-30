@@ -165,35 +165,59 @@ struct WitlyEmptyInboxPageView: View {
 
 /// Above the chats, for as long as an app doesn't bring in messages. All of it is one button.
 struct WitlyStoppedAppsNotice: View {
+    let stopped: WitlyStoppedApps
+    let onAction: (WitlyAppsAction) -> Void
+    
+    var body: some View {
+        Button { onAction(stopped.action) } label: {
+            WitlyAppsNotice(apps: stopped.apps, title: stopped.title, message: stopped.message, buttonTitle: stopped.buttonTitle)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.stopped)
+    }
+}
+
+/// Above the chats, for as long as an app fails on the server. It goes by itself.
+struct WitlyAppsNotWorkingNotice: View {
+    let notWorking: WitlyAppsNotWorking
+    
+    var body: some View {
+        WitlyAppsNotice(apps: notWorking.apps, title: notWorking.title, message: notWorking.message)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.notWorking)
+    }
+}
+
+private struct WitlyAppsNotice: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
-    let stopped: WitlyStoppedApps
-    let onAction: (WitlyAppsAction) -> Void
+    let apps: [WitlyPlatform]
+    let title: String
+    let message: String
+    var buttonTitle: String?
     
     var body: some View {
         // With large text everything goes below each other, so that no word is split.
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        return Button { onAction(stopped.action) } label: {
-            layout {
-                logos
-                lines
-                reconnect
+        return layout {
+            logos
+            lines
+            if let buttonTitle {
+                button(buttonTitle)
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 11)
-            .frame(minHeight: 54)
-            .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
-            .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(WitlyInboxA11yIdentifiers.stopped)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 11)
+        .frame(minHeight: 54)
+        .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+        .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
     }
     
     private var logos: some View {
         HStack(spacing: -8) {
-            ForEach(stopped.apps) { app in
+            ForEach(apps) { app in
                 WitlyAppLogo(platform: app.identity, size: 34)
                     .background { Circle().fill(accent.tint).padding(-2) }
             }
@@ -202,9 +226,9 @@ struct WitlyStoppedAppsNotice: View {
     
     private var lines: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(stopped.title)
+            Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
-            Text(stopped.message)
+            Text(message)
                 .font(WitlyTokens.Fonts.note)
         }
         .foregroundStyle(WitlyTokens.ink)
@@ -213,8 +237,8 @@ struct WitlyStoppedAppsNotice: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     
-    private var reconnect: some View {
-        Text(stopped.buttonTitle)
+    private func button(_ title: String) -> some View {
+        Text(title)
             .font(WitlyTokens.Fonts.heading)
             .foregroundStyle(accent.onFill)
             .lineLimit(1)
@@ -225,7 +249,7 @@ struct WitlyStoppedAppsNotice: View {
     }
 }
 
-/// At the top of Chats while the iPhone has no connection, in place of Requests.
+/// At the top of Chats while the iPhone has no connection, in place of Requests. It stays there when the list scrolls.
 struct WitlyNoSignalLabel: View {
     @Environment(\.witlyAccent) private var accent
     
@@ -249,6 +273,15 @@ struct WitlyNoSignalLabel: View {
 }
 
 enum WitlyNoSignal {
-    /// While Chats is on the screen it says so itself, and Element's message over the app would say it twice.
+    /// While nothing covers Chats it says so itself, and Element's message over the app would say it twice.
     static let isShownByInbox = CurrentValueSubject<Bool, Never>(false)
+    /// Whether a sheet or a page lies over Chats, which then can't say it. SwiftUI sees a change if this is read in a `body`.
+    private(set) static var areChatsCovered: () -> Bool = { false }
+    
+    static func watchPages<Tag>(over tabs: NavigationTabCoordinator<Tag>, and chats: NavigationSplitCoordinator?) {
+        areChatsCovered = { [weak tabs, weak chats] in
+            tabs?.sheetCoordinator != nil || tabs?.fullScreenCoverCoordinator != nil
+                || chats?.sheetCoordinator != nil || chats?.fullScreenCoverCoordinator != nil
+        }
+    }
 }

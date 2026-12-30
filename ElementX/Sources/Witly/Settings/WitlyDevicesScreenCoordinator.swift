@@ -9,6 +9,8 @@ import SwiftUI
 final class WitlyDevicesScreenCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyDevicesViewModel
     private var cancellables = Set<AnyCancellable>()
+    /// The redesign's page over the same view model, once it is on.
+    var redesignedPage: ((WitlyDevicesViewModelType.Context) -> AnyView)?
     
     private let actionsSubject: PassthroughSubject<WitlyDevicesViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyDevicesViewModelAction, Never> {
@@ -26,6 +28,6 @@ final class WitlyDevicesScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyDevicesScreen(context: viewModel.context))
+        redesignedPage?(viewModel.context) ?? AnyView(WitlyDevicesScreen(context: viewModel.context))
     }
 }

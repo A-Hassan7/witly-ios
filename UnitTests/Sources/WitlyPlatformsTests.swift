@@ -679,6 +679,86 @@ struct WitlyPlatformsTests {
         #expect(viewModel.state.accounts.isEmpty)
     }
     
+    // MARK: - The page of an app in the redesign
+    
+    @Test
+    func aStoppedAppShowsItsAccountToo() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp", login: "DISCONNECTED", remote: "LOGGED_OUT")))])
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .disconnected)
+        
+        viewModel.context.send(viewAction: .openPage(.whatsapp))
+        await viewModel.loadAccounts()
+        #expect(viewModel.state.detailPlatform == .whatsapp)
+        #expect(viewModel.state.accounts == ["+447700900123"])
+    }
+    
+    @Test
+    func thePageOfANewAppStaysUntilTheAppWasThere() async {
+        let viewModel = makeViewModel(loads: [.init(result: success()), .init(result: success()),
+                                              .init(result: success(bridgeJSON("whatsapp"))), .init(result: success())])
+        await viewModel.refresh()
+        var closed = 0
+        let cancellable = viewModel.actionsPublisher.sink {
+            if case .closeDetail = $0 {
+                closed += 1
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        viewModel.context.send(viewAction: .openPage(.whatsapp))
+        // Not connected yet, which is why the page is open.
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .notConfigured)
+        #expect(closed == 0)
+        
+        // Connected from the page, so its account shows there.
+        await viewModel.refresh()
+        await viewModel.loadAccounts()
+        #expect(viewModel.state.accounts == ["+447700900123"])
+        
+        // Removed again.
+        await viewModel.refresh()
+        #expect(closed == 1)
+        #expect(viewModel.state.detailPlatform == nil)
+    }
+    
+    /// Such as a report that the user is writing.
+    @Test(arguments: [false, true])
+    func aFinishedRemovalClosesOnlyThePageOfTheApp(isCovered: Bool) async throws {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp"))), .init(result: success())], removals: [.success(.completed)])
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: service)
+        flow.start()
+        let list = try #require(stack.stackCoordinators.first as? WitlyPlatformsCoordinator)
+        func waitUntil(_ condition: () -> Bool) async throws {
+            for _ in 0..<500 where !condition() {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(condition())
+        }
+        
+        list.context.send(viewAction: .refresh)
+        try await waitUntil { list.context.viewState.rows.first?.status.isConnected == true }
+        list.context.send(viewAction: .openPage(.whatsapp))
+        #expect(stack.stackCoordinators.count == 2)
+        let report = BlankFormCoordinator()
+        if isCovered {
+            stack.push(report)
+        }
+        
+        list.context.send(viewAction: .requestRemoval(.whatsapp))
+        list.context.send(viewAction: .confirmRemoval(.whatsapp))
+        try await waitUntil { list.context.viewState.rows.first?.status == .notConfigured }
+        #expect(await service.removedServices == [.whatsapp])
+        if isCovered {
+            #expect(stack.stackCoordinators.last === report)
+        } else {
+            #expect(stack.stackCoordinators.count == 1)
+        }
+    }
+    
     @Test
     func eachStateIsSaidOnceWithAButtonOnlyWhenThereIsSomethingToDo() {
         func presentation(_ status: WitlyPlatformStatus, canRetry: Bool = false,

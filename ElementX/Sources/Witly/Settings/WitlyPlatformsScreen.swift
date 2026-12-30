@@ -84,19 +84,7 @@ struct WitlyPlatformDetailScreen: View {
             context.send(viewAction: .loadAccounts)
         }
         .task { await context.pollWhileVisible() }
-        .confirmationDialog("Remove \(platform.name)?",
-                            isPresented: isConfirmingRemoval,
-                            titleVisibility: .visible,
-                            presenting: context.platformPendingRemoval) { platform in
-            Button("Remove \(platform.name)", role: .destructive) {
-                context.send(viewAction: .confirmRemoval(platform))
-            }
-            Button(L10n.actionCancel, role: .cancel) {
-                context.send(viewAction: .cancelRemoval)
-            }
-        } message: { platform in
-            Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren't affected.")
-        }
+        .modifier(WitlyPlatformRemovalQuestion(platform: platform, context: context))
     }
     
     private var row: WitlyPlatformRow {
@@ -213,6 +201,29 @@ struct WitlyPlatformDetailScreen: View {
             .accessibilityIdentifier("witlyPlatformRemove.\(platform.name)")
         })
     }
+}
+
+/// What is asked before an app is removed. The app's page has it, today's and the redesign's.
+struct WitlyPlatformRemovalQuestion: ViewModifier {
+    let platform: WitlyPlatform
+    @Bindable var context: WitlyPlatformsViewModelType.Context
+    
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Remove \(platform.name)?",
+                                isPresented: isConfirmingRemoval,
+                                titleVisibility: .visible,
+                                presenting: context.platformPendingRemoval) { platform in
+                Button("Remove \(platform.name)", role: .destructive) {
+                    context.send(viewAction: .confirmRemoval(platform))
+                }
+                Button(L10n.actionCancel, role: .cancel) {
+                    context.send(viewAction: .cancelRemoval)
+                }
+            } message: { platform in
+                Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren't affected.")
+            }
+    }
     
     private var isConfirmingRemoval: Binding<Bool> {
         Binding(get: { context.platformPendingRemoval != nil },
@@ -224,7 +235,7 @@ struct WitlyPlatformDetailScreen: View {
     }
 }
 
-private extension WitlyPlatformsViewModelType.Context {
+extension WitlyPlatformsViewModelType.Context {
     /// Keeps in-progress states moving while a screen is visible; the view model ignores it otherwise.
     func pollWhileVisible() async {
         while !Task.isCancelled {

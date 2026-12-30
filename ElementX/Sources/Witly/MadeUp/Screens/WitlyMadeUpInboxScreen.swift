@@ -245,6 +245,42 @@ final class WitlyMadeUpInboxAllStoppedScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+final class WitlyMadeUpInboxNotWorkingScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_not_working"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .notWorking, .instagram: .connected, .slack: .connected]
+    }
+}
+
+/// Two that don't work, and one that stopped.
+final class WitlyMadeUpInboxTwoNotWorkingScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_not_working_two"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .notWorking, .instagram: .stopped, .slack: .notWorking]
+    }
+}
+
+/// Long enough to scroll.
+final class WitlyMadeUpInboxOfflineManyChatsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_offline_many_chats"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.manyChats(100)
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
 final class WitlyMadeUpInboxOfflineScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_offline"
@@ -272,6 +308,16 @@ final class WitlyMadeUpInboxEmptyTwoStoppedScreen: WitlyMadeUpInboxFirstScreen {
     
     override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
         [.whatsapp: .stopped, .slack: .stopped]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyNotWorkingScreen: WitlyMadeUpInboxFirstScreen {
+    override class var name: String {
+        "inbox_empty_not_working"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .notWorking]
     }
 }
 

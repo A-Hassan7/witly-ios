@@ -301,16 +301,17 @@ struct WitlyInboxScreenTests {
         #expect(viewModel.context.witlySelection == selection)
     }
     
-    /// For the page behind the bar's search button.
-    @Test
-    func nothingIsFoundOnlyOnceTheListHasAnswered() {
+    /// For the search of the inbox and for the page behind the bar's search button.
+    @Test(.timeLimit(.minutes(1)))
+    func nothingIsFoundOnlyOnceTheListHasAnswered() async {
         let updates = PassthroughSubject<Void, Never>()
-        let answer = WitlyChatSearchAnswer(listUpdates: updates.eraseToAnyPublisher(), patience: .seconds(60))
+        let answer = WitlyChatSearchAnswer(listUpdates: updates.eraseToAnyPublisher(), pause: .milliseconds(10), patience: .seconds(600))
         #expect(!answer.isNothing([], for: ""))
         
         answer.ask(for: "karoke")
-        #expect(!answer.isNothing([], for: "karoke"))
         updates.send()
+        #expect(!answer.isNothing([], for: "karoke"))
+        await waitForAnswer(answer)
         #expect(answer.isNothing([], for: "karoke"))
         #expect(!answer.isNothing(WitlyMadeUp.chats.map { HomeScreenRoom(summary: $0.summary) }, for: "karoke"))
         // A space makes no difference to the list, so nothing new is on its way.
@@ -321,23 +322,40 @@ struct WitlyInboxScreenTests {
         answer.ask(for: "kofi")
         #expect(!answer.isNothing([], for: "kofi"))
         updates.send()
+        await waitForAnswer(answer)
         #expect(answer.isNothing([], for: "kofi"))
         
         answer.ask(for: "")
         updates.send()
+        await waitForAnswer(answer)
         #expect(!answer.isNothing([], for: ""))
     }
     
-    /// The list stays silent when a name makes no difference to it.
+    /// What the list still says about the chats from before must not count for the new word.
     @Test
-    func aListThatDoesNotAnswerCountsAsOneAfterAWhile() async throws {
-        let answer = WitlyChatSearchAnswer(listUpdates: Empty(completeImmediately: false).eraseToAnyPublisher(), patience: .milliseconds(10))
+    func anUpdateFromBeforeIsNotTheAnswerToANewWord() async throws {
+        let answer = WitlyChatSearchAnswer(pause: .milliseconds(20), patience: .seconds(600))
+        answer.ask(for: "karoke")
+        answer.listUpdated()
+        answer.ask(for: "kofi")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(answer.name == nil)
+    }
+    
+    /// The list stays silent when a name makes no difference to it.
+    @Test(.timeLimit(.minutes(1)))
+    func aListThatDoesNotAnswerCountsAsOneAfterAWhile() async {
+        let answer = WitlyChatSearchAnswer(patience: .milliseconds(10))
         answer.ask(for: "karoke")
         #expect(!answer.isNothing([], for: "karoke"))
-        for _ in 0..<200 where !answer.isNothing([], for: "karoke") {
-            try await Task.sleep(for: .milliseconds(10))
-        }
+        await waitForAnswer(answer)
         #expect(answer.isNothing([], for: "karoke"))
+    }
+    
+    private func waitForAnswer(_ answer: WitlyChatSearchAnswer) async {
+        while answer.name == nil {
+            await Task.yield()
+        }
     }
     
     @Test

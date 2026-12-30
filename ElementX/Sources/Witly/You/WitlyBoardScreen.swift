@@ -387,7 +387,7 @@ extension WitlyBoardModel.Need {
     }
 }
 
-private extension WitlyPlatform {
+extension WitlyPlatform {
     var setting: WitlySetting {
         switch self {
         case .whatsapp: .whatsapp

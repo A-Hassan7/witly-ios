@@ -165,7 +165,8 @@ final class WitlyEmptyInbox {
         let current = (list?.statuses() ?? [:]).map { ($0, recentConnections.apply(to: $1, of: $0)) }
         let statuses = Dictionary(uniqueKeysWithValues: current)
         state = .init(statuses: statuses, connectable: connectable)
-        let newReport = WitlyAppsReport(statuses: statuses, retryable: list?.retryableSetupPlatforms() ?? [], connectable: connectable)
+        let newReport = WitlyAppsReport(statuses: statuses, retryable: list?.retryableSetupPlatforms() ?? [],
+                                        failed: list?.failedLinkedPlatforms() ?? [], connectable: connectable)
         if newReport != report {
             report = newReport
         }
