@@ -43,6 +43,8 @@ final class WitlyChatSearchAnswer {
     private(set) var name: String?
     
     @ObservationIgnored private var askedName: String?
+    /// However often the list changes, a search ends.
+    @ObservationIgnored private var deadline = ContinuousClock.now
     @ObservationIgnored private var cancellable: AnyCancellable?
     @ObservationIgnored private var wait: Task<Void, Never>?
     private let pause: Duration
@@ -51,7 +53,8 @@ final class WitlyChatSearchAnswer {
     /// - Parameters:
     ///   - listUpdates: `witlyListUpdates` of the room list that searches. Without it, call `listUpdated()`.
     ///   - pause: how long the list has to be quiet after an answer.
-    ///   - patience: the list doesn't answer when a name makes no difference to it, so after this its chats count as the answer.
+    ///   - patience: after this its chats count as the answer. The list doesn't answer when a name makes no difference to it,
+    ///     and may never be quiet while chats are coming in.
     init(listUpdates: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
          pause: Duration = .milliseconds(300),
          patience: Duration = .seconds(2)) {
@@ -66,12 +69,18 @@ final class WitlyChatSearchAnswer {
         guard name != askedName else { return }
         askedName = name
         self.name = nil
-        answer(after: patience)
+        deadline = ContinuousClock.now + patience
+        answer(at: deadline)
     }
     
     func listUpdated() {
-        if name != askedName {
-            answer(after: pause)
+        guard name != askedName else { return }
+        let now = ContinuousClock.now
+        if now < deadline {
+            answer(at: min(now + pause, deadline))
+        } else {
+            wait?.cancel()
+            name = askedName
         }
     }
     
@@ -81,10 +90,10 @@ final class WitlyChatSearchAnswer {
         return chats.isEmpty && !name.isEmpty && name == self.name
     }
     
-    private func answer(after delay: Duration) {
+    private func answer(at time: ContinuousClock.Instant) {
         wait?.cancel()
         wait = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(until: time, clock: .continuous)
             guard let self, !Task.isCancelled else { return }
             name = askedName
         }
