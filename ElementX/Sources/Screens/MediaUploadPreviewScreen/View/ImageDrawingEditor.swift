@@ -44,7 +44,7 @@ struct ImageDrawingEditor: UIViewControllerRepresentable {
         // Compound's icons only come as SwiftUI images.
         let renderer = ImageRenderer(content: CompoundIcon(\.check))
         renderer.scale = 3
-        primaryAction.image = renderer.uiImage?.withRenderingMode(.alwaysTemplate)
+        primaryAction.image = renderer.uiImage?.witlyOnAccent // WITLY SEAM (on-accent text)
         button.primaryAction = primaryAction
         button.style = .prominent
         button.tintColor = .compound.bgAccentRest
