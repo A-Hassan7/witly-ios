@@ -21,6 +21,8 @@ extension AGChatAPIClient: WitlyPlatformsService { }
 protocol WitlyPlatformsViewModelProtocol {
     var actionsPublisher: AnyPublisher<WitlyPlatformsViewModelAction, Never> { get }
     var context: WitlyPlatformsViewModelType.Context { get }
+    
+    func refresh(isQuiet: Bool) async
 }
 
 /// Lists the supported platforms with their honest status, and owns permanent removal. Every action is
@@ -38,6 +40,8 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     private var previouslyConnected: Set<WitlyPlatform> = []
     /// Bumped whenever an app's page opens or closes, so a late answer is never shown.
     private var detailGeneration = 0
+    /// The page of an app that was never connected stays, as that is where it can be.
+    private var closesDetailOnceGone = false
     
     private let actionsSubject: PassthroughSubject<WitlyPlatformsViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyPlatformsViewModelAction, Never> {
@@ -68,10 +72,9 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             retrySetup(platform)
         case .openDetail(let platform):
             guard row(for: platform)?.status.isConnected == true else { return }
-            detailGeneration += 1
-            state.detailPlatform = platform
-            state.accounts = []
-            actionsSubject.send(.showDetail(platform))
+            openDetail(of: platform)
+        case .openPage(let platform):
+            openDetail(of: platform)
         case .loadAccounts:
             Task { await loadAccounts() }
         case .detailClosed:
@@ -173,6 +176,14 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         actionsSubject.send(.retrySetup(platform))
     }
     
+    private func openDetail(of platform: WitlyPlatform) {
+        detailGeneration += 1
+        state.detailPlatform = platform
+        state.accounts = []
+        closesDetailOnceGone = row(for: platform)?.status.isConnected == true
+        actionsSubject.send(.showDetail(platform))
+    }
+    
     private func clearDetail() {
         detailGeneration += 1
         state.detailPlatform = nil
@@ -215,11 +226,16 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             status = .disconnected
         case .notConfigured:
             previouslyConnected.remove(platform)
-            closeDetail(of: platform)
+            if closesDetailOnceGone {
+                closeDetail(of: platform)
+            }
         default:
             break
         }
         
+        if state.detailPlatform == platform, status.isConnected {
+            closesDetailOnceGone = true
+        }
         state.rows[index].status = status
         switch (status, state.rows[index].removal) {
         case (.notConfigured, .queued), (.notConfigured, .failed):

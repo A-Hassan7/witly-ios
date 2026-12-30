@@ -14,7 +14,7 @@ struct StopButton: View {
     var body: some View {
         Button { stopAction() } label: {
             CompoundIcon(\.stop, size: .small, relativeTo: .compound.bodySMSemibold)
-                .foregroundStyle(.compound.iconOnSolidPrimary)
+                .foregroundStyle(.compound._onCriticalFill) // WITLY SEAM (on-accent text)
                 .padding(8)
                 .background(Color.compound.bgCriticalPrimary, in: Circle())
                 .accessibilityLabel(L10n.actionStop)

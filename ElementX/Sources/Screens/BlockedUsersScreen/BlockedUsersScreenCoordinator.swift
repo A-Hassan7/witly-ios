@@ -29,6 +29,10 @@ final class BlockedUsersScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(BlockedUsersScreen(context: viewModel.context))
+        // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
+        if WitlyRedesign.showsBoard {
+            return AnyView(WitlyBlockedPeopleScreen(context: viewModel.context))
+        }
+        return AnyView(BlockedUsersScreen(context: viewModel.context))
     }
 }

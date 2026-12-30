@@ -451,6 +451,8 @@ final class WitlyAccountDeletionScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyAccountDeletionScreen(context: viewModel.context))
+        WitlyRedesign.showsBoard
+            ? AnyView(WitlyDeleteAccountScreen(context: viewModel.context))
+            : AnyView(WitlyAccountDeletionScreen(context: viewModel.context))
     }
 }

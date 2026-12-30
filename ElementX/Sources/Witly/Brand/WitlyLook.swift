@@ -22,6 +22,9 @@ final class WitlyLook {
     private(set) var mascot: WitlyMascot
     private(set) var accent: WitlyAccent
     
+    /// Set by `WitlyThemeStore`, which gives the colour to everything that can't read it here.
+    @ObservationIgnored var accentDidChange: ((WitlyAccent) -> Void)?
+    
     @ObservationIgnored private let defaults: UserDefaults?
     
     private static let mascotKey = "witly.mascot"
@@ -43,6 +46,7 @@ final class WitlyLook {
     func select(_ accent: WitlyAccent) {
         self.accent = accent
         defaults?.set(accent.rawValue, forKey: Self.accentKey)
+        accentDidChange?(accent)
     }
     
     #if DEBUG
@@ -79,6 +83,7 @@ private struct WitlyLookModifier: ViewModifier {
 }
 
 extension WitlyRedesign {
-    /// The Look page in place of Appearance. Off in every build. A debug build can be started with `WITLY_LOOK=1`.
+    /// The Look page in place of Appearance, and its four colours on every screen in place of Violet and Midnight. Off in every
+    /// build. A debug build can be started with `WITLY_LOOK=1`.
     static let showsLook = isOn("WITLY_LOOK")
 }

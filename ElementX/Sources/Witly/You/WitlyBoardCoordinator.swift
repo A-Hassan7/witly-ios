@@ -15,6 +15,7 @@ struct WitlyBoardCoordinatorParameters {
     let navigationStackCoordinator: NavigationStackCoordinator
     let userSession: UserSessionProtocol
     let appLockService: AppLockServiceProtocol
+    let analytics: AnalyticsServiceProtocol
     let assistant: WitlyAssistant
     let isBugReportServiceEnabled: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
@@ -23,6 +24,7 @@ struct WitlyBoardCoordinatorParameters {
     var devicesService: WitlyDevicesService = AGChatAPIClient(session: WitlySession())
     var accountService: WitlyAccountServiceProtocol = WitlyAccountService(session: WitlySession())
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
+    var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode(clientProxy: $0)?.copy() ?? .unknown }
 }
 
 /// The Board and the pages of its own: Find a setting, AI credits and Your rules. For every other page it sends the action
@@ -30,6 +32,7 @@ struct WitlyBoardCoordinatorParameters {
 final class WitlyBoardCoordinator: CoordinatorProtocol {
     private let parameters: WitlyBoardCoordinatorParameters
     private let model: WitlyBoardModel
+    private lazy var pages = WitlyYouPages(parameters: parameters, model: model) { [weak self] in self?.open($0) }
     // periphery:ignore - retaining purpose
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
     
@@ -55,7 +58,8 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         model = WitlyBoardModel(userSession: parameters.userSession, appLockService: parameters.appLockService,
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                 accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage))
+                                recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage),
+                                checkSavedCopy: { await parameters.checkSavedCopy(parameters.userSession.clientProxy) })
     }
     
     func toPresentable() -> AnyView {
@@ -63,6 +67,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     func open(_ setting: WitlySetting) {
+        guard !pages.open(setting) else { return }
         switch setting {
         case .rules: openRules()
         case .credits, .creations, .pastQuestions: openCredits()
@@ -81,6 +86,21 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         case .report: actionsSubject.send(.bugReport)
         case .developerOptions: actionsSubject.send(.developerOptions)
         }
+    }
+    
+    /// The user's profile, in place of Element's page.
+    func profilePage(_ context: UserDetailsEditScreenViewModel.Context) -> AnyView {
+        pages.profilePage(context)
+    }
+    
+    /// In place of today's page, whose coordinator logs out and opens the deletion.
+    func accountPage(_ context: WitlyAccountManagementScreenViewModel.Context) -> AnyView {
+        AnyView(WitlyAccountScreen(context: context, model: model, accountService: parameters.accountService) { [weak self] in self?.open(.devices) })
+    }
+    
+    /// In place of today's page, whose coordinator ends the session when this device was signed out elsewhere.
+    func devicesPage(_ context: WitlyDevicesViewModelType.Context) -> AnyView {
+        AnyView(WitlyYourDevicesScreen(context: context) { [weak self] in self?.open(.knows) })
     }
     
     // MARK: - Private
@@ -110,9 +130,11 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
 
 /// A page of the Board's own.
 final class WitlyBoardPageCoordinator: CoordinatorProtocol {
-    enum Page {
+    enum Page: Equatable {
         case find
         case credits
+        /// One of `WitlyYouPages`.
+        case setting(WitlySetting)
     }
     
     let page: Page

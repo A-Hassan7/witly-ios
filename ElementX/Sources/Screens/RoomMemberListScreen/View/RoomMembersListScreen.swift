@@ -143,7 +143,7 @@ private enum MembersSection {
             Text(sectionTitle(count: count))
         case .banned:
             Text(sectionTitle(count: count))
-                .foregroundStyle(.compound.bgCriticalPrimary)
+                .foregroundStyle(.compound.textCriticalPrimary) // WITLY SEAM (on-accent text)
         }
     }
     
