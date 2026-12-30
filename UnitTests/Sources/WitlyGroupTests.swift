@@ -40,20 +40,35 @@ struct WitlyGroupTests {
         #expect(person.witly.privateRoomID == nil)
     }
     
-    @Test("Only somebody whose ID is a phone number may have a private chat that isn't found, so the page doesn't deny it", arguments: [
-        ("@whatsapp_447700900142:example.com", false), ("@whatsapp_lid-447700900142:example.com", true), ("@instagram_447700900142:example.com", true),
-        ("@slack_t01-u447700900:example.com", true), ("@jonah:example.com", true)
+    @Test("In a group of WhatsApp the page doesn't say that there is no private chat, whichever ID the group lists; elsewhere it does", arguments: [
+        (WitlyPlatformIdentity.whatsapp, "@whatsapp_447700900142:example.com", false), (.whatsapp, "@whatsapp_lid-1234:example.com", false),
+        (.whatsapp, "@jonah:example.com", false), (.instagram, "@instagram_1234:example.com", true), (.slack, "@slack_t01-u1234:example.com", true),
+        (.unknown, "@jonah:example.com", true)
     ])
-    func noPrivateChatFound(userID: String, isCertain: Bool) {
-        let person = makePerson(userID, chats: [known(group), known(priyasChat)])
+    func noPrivateChatFound(platform: WitlyPlatformIdentity, userID: String, saysSo: Bool) {
+        let person = makePerson(userID, in: makeGroup(platform: platform), chats: [known(group), known(priyasChat)])
+        #expect(person.platform == platform)
         #expect(person.witly == .groupOnly(roomID: group.id))
-        #expect(person.canRuleOutPrivateChat == isCertain)
+        #expect(person.canRuleOutPrivateChat == saysSo)
     }
     
-    @Test("A private chat that is found under a phone number counts as any other")
-    func privateChatByNumber() {
-        let chat = known("!number:example.com", contactID: WitlyMadeUpGroup.numberID)
-        #expect(makePerson(WitlyMadeUpGroup.numberID, chats: [known(group), chat]).witly == .privateChat(roomID: chat.id))
+    @Test("While it isn't known that a group is from WhatsApp, the ID of the person gives it away", arguments: [
+        "@whatsapp_447700900142:example.com", "@whatsapp_lid-1234:example.com"
+    ])
+    func noPrivateChatFoundWithoutPlatform(userID: String) {
+        let person = makePerson(userID, in: makeGroup(platform: .unknown), chats: [known(group)])
+        #expect(person.platform == .unknown)
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        #expect(!person.canRuleOutPrivateChat)
+    }
+    
+    @Test("A private chat that is found in a group of WhatsApp counts, whichever ID the group lists", arguments: [
+        "@whatsapp_447700900142:example.com", "@whatsapp_lid-1234:example.com"
+    ])
+    func privateChatOnWhatsApp(userID: String) {
+        let chat = known("!found:example.com", contactID: userID)
+        let person = makePerson(userID, in: makeGroup(platform: .whatsapp), chats: [known(group), chat])
+        #expect(person.witly == .privateChat(roomID: chat.id))
     }
     
     @Test("Of two private chats with the same person the most recent counts, and it stays the same while the page is open")
@@ -399,6 +414,14 @@ struct WitlyGroupTests {
     ///   - group: the chat that the person is opened from.
     ///   - chats: the chats that the user has, the most recent first. Those of the made-up account if nil.
     ///   - close: closes the page.
+    private func makeGroup(platform: WitlyPlatformIdentity) -> WitlyMadeUpGroup {
+        let madeUp = WitlyMadeUpGroup()
+        var summary = madeUp.chat.summary
+        summary.platform = platform
+        madeUp.clientProxy.roomSummaryForIdentifierClosure = { [summary] _ in summary }
+        return madeUp
+    }
+    
     private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), chats: [WitlyKnowsChat]? = nil, close: @escaping () -> Void = { }) -> WitlyPersonModel {
         makePerson(userID, in: group, directory: chats.map { WitlyPreviewKnowsDirectory(chats: $0) }, close: close)
     }

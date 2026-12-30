@@ -25,7 +25,7 @@ final class WitlyPersonModel {
         case thisChat(roomID: String)
         /// From a group, and there is a chat between the two.
         case privateChat(roomID: String)
-        /// From a group, and there is none.
+        /// From a group, and none is found.
         case groupOnly(roomID: String)
         
         /// The chat between the two.
@@ -66,14 +66,15 @@ final class WitlyPersonModel {
         self.clientProxy = clientProxy
         userID = parameters.userID
         roomProxy = parameters.roomProxy
-        platform = clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
+        let platform = clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
+        self.platform = platform
         self.links = links
         self.directory = directory ?? WitlyKnowsDirectory(clientProxy: clientProxy)
         self.openChat = openChat
         self.close = close
         witly = .groupOnly(roomID: parameters.roomProxy.id)
-        // Without a name, only an ID that is a phone number gives one. WhatsApp's bridge may know that person by a hidden ID in the private chat.
-        canRuleOutPrivateChat = WitlyBlockedPeopleScreen.name(of: UserProfile(userID: parameters.userID)) == nil
+        // WhatsApp's bridge may know a person by their number in one chat and by a hidden ID in another. The ID gives them away while the app isn't known.
+        canRuleOutPrivateChat = platform != .whatsapp && !parameters.userID.hasPrefix("@whatsapp_")
         makeManage = { member, permissions in
             .init(memberDetails: .memberDetails(roomMember: member),
                   permissions: permissions,

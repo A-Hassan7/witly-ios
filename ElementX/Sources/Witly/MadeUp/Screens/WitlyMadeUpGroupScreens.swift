@@ -79,7 +79,7 @@ class WitlyMadeUpPersonScreen: WitlyMadeUpPeopleScreen {
     }
 }
 
-/// Without a chat between the two.
+/// Without a chat between the two that is found. On WhatsApp the page can't say that there is none.
 final class WitlyMadeUpPersonGroupOnlyScreen: WitlyMadeUpPersonScreen {
     override class var name: String {
         "personGroupOnly"
@@ -87,6 +87,21 @@ final class WitlyMadeUpPersonGroupOnlyScreen: WitlyMadeUpPersonScreen {
     
     override var userID: String {
         WitlyMadeUp.jonah.id
+    }
+}
+
+/// Without a chat between the two, which the page says on Slack.
+final class WitlyMadeUpPersonGroupOnlySlackScreen: WitlyMadeUpPersonScreen {
+    override class var name: String {
+        "personGroupOnlySlack"
+    }
+    
+    override var group: WitlyMadeUpGroup {
+        .init(chat: WitlyMadeUp.chats[5])
+    }
+    
+    override var userID: String {
+        WitlyMadeUp.maya.id
     }
 }
 
@@ -112,17 +127,6 @@ final class WitlyMadeUpPersonBannedScreen: WitlyMadeUpPersonScreen {
     
     override var userID: String {
         WitlyMadeUpGroup.banned.id
-    }
-}
-
-/// Known by the number only, so that a private chat can't be ruled out.
-final class WitlyMadeUpPersonNumberScreen: WitlyMadeUpPersonScreen {
-    override class var name: String {
-        "personNumber"
-    }
-    
-    override var userID: String {
-        WitlyMadeUpGroup.numberID
     }
 }
 
@@ -363,6 +367,7 @@ struct WitlyGroupScreens_Previews: PreviewProvider {
         WitlyMadeUpPeopleAdminScreen().view.previewDisplayName("People")
         WitlyMadeUpPersonScreen().view.previewDisplayName("Person")
         WitlyMadeUpPersonGroupOnlyScreen().view.previewDisplayName("Without a private chat")
+        WitlyMadeUpPersonGroupOnlySlackScreen().view.previewDisplayName("Without a private chat, Slack")
         WitlyMadeUpPersonAdminScreen().view.dynamicTypeSize(.accessibility5).previewDisplayName("Largest text")
         WitlyMadeUpGroupRolesScreen().view.previewDisplayName("Roles")
         WitlyMadeUpGroupDetailsScreen().view.previewDisplayName("Details")
