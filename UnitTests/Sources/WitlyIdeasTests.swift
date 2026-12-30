@@ -447,8 +447,8 @@ struct WitlyIdeasTests {
         viewModel.fieldMascotTapped()
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.isEmpty)
-        #expect(viewModel.isPanelPresented, "Without a card the mascot opens the panel")
-        viewModel.isPanelPresented = false
+        #expect(viewModel.isMascotMenuPresented, "Without a card the mascot opens its menu")
+        viewModel.isMascotMenuPresented = false
         
         IdeasURLProtocol.server.ideas = [Self.meme("i3")]
         viewModel.generate()

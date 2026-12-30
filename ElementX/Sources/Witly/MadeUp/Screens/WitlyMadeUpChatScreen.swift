@@ -18,7 +18,7 @@ final class WitlyMadeUpChatScreen: WitlyMadeUpAppScreen {
     
     override var answers: [String: WitlyMadeUpAnswer] {
         guard WitlyRedesign.showsIdeaCard else { return super.answers }
-        return super.answers.merging(WitlyMadeUp.ideaAnswers(WitlyMadeUp.replies.map(\.text))) { $1 }
+        return super.answers.merging(WitlyMadeUp.ideaAnswers(WitlyMadeUp.replies.prefix(5).map(\.text), moods: WitlyMadeUp.moods)) { $1 }
     }
 }
 #endif

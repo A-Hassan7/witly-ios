@@ -1,0 +1,134 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+import SwiftUI
+
+/// Priya's chat with an idea in each of several moods, whatever the switch says. `WITLY_MOODS` is how many: 0, 1, 3, 5 (without it
+/// as well) or 8. `WITLY_IDEA=long` makes the first idea a long one. `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
+final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
+    enum Case: String {
+        /// The first mood is chosen.
+        case first
+        /// The last one is, to see that the row has scrolled to it. With 8 moods it has a long name.
+        case last
+        /// Two ideas in the first mood, and one without a mood on the card.
+        case extra
+        /// A mood that isn't in the catalog is chosen, and the ideas have a shape that the app doesn't know.
+        case unknown
+        /// One more idea is there.
+        case more
+        /// One more idea is being made, and never comes.
+        case thinking
+        case failed
+        case credits
+        /// The mood was switched off meanwhile.
+        case gone
+        /// The menu of the mascot, with an idea and without one.
+        case menu
+        case menuEmpty
+    }
+    
+    fileprivate static let unknownMood = WitlyMood(id: "brand_new", name: "Brand new", emoji: "🪩")
+    
+    private let shown = ProcessInfo.witlySetting("WITLY_MOOD").flatMap(Case.init) ?? .first
+    private let count = ProcessInfo.witlySetting("WITLY_MOODS").flatMap(Int.init) ?? 5
+    
+    override class var name: String {
+        "chat-moods"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(roundAnswers) { $1 }
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpMoodView(shown: shown, roundAnswers: roundAnswers))
+    }
+    
+    private var roundAnswers: [String: WitlyMadeUpAnswer] {
+        var moods = Array(WitlyMadeUp.manyMoods.prefix(count))
+        var ideas = WitlyMadeUp.replies.map(\.text)
+        // Without moods a round has three.
+        ideas = Array(ideas.prefix(moods.isEmpty ? 3 : moods.count))
+        if ProcessInfo.witlySetting("WITLY_IDEA") == "long" {
+            ideas[0] = WitlyMadeUp.longReply
+        }
+        switch shown {
+        case .extra:
+            moods.append(contentsOf: moods.prefix(1))
+            ideas += ["he said that about the cape in may as well", "didn’t he promise to stop after the wedding?"]
+        case .unknown:
+            moods.append(Self.unknownMood)
+            ideas.append("i’ll hold the cape. that’s my part")
+        default:
+            break
+        }
+        return WitlyMadeUp.ideaAnswers(ideas, moods: moods, shape: shown == .unknown ? "hologram" : "line")
+    }
+    
+    /// To a request for one more idea.
+    fileprivate static func answersToOneMore(_ shown: Case, number: Int) -> [String: WitlyMadeUpAnswer] {
+        let ideas = ["we clap until the neighbours join in", "the cape stays on. those are the rules", "six minutes is long. i’ll bring snacks", "🙌"]
+        var answers = WitlyMadeUp.ideaAnswers([ideas[number % ideas.count]], id: "more-\(number)")
+        switch shown {
+        case .thinking: answers["POST /suggestions"]?.isMissing = true
+        case .failed: answers["POST /suggestions"] = .init("{}", status: 500)
+        case .credits: answers["POST /suggestions"] = .init(#"{"detail": {"code": "credit_exceeded", "message": "Token budget exceeded"}}"#, status: 402)
+        case .gone: answers["POST /suggestions"] = .init(#"{"detail": {"code": "mood_gone", "message": "This mood isn't available any more"}}"#, status: 409)
+        default: break
+        }
+        return answers
+    }
+}
+
+private struct WitlyMadeUpMoodView: View {
+    let shown: WitlyMadeUpMoodScreen.Case
+    let roundAnswers: [String: WitlyMadeUpAnswer]
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
+    @State private var oneMoreRequests: AnyCancellable?
+    
+    var body: some View {
+        chat.screen
+            .task {
+                await chat.waitUntilOpen()
+                await start()
+            }
+    }
+    
+    private func start() async {
+        let suggestions = chat.suggestions
+        // The server can't tell the two requests apart by their path, so its answer changes before each.
+        var number = 0
+        oneMoreRequests = suggestions.$moodInProgress.dropFirst().sink { [shown, roundAnswers] mood in
+            let answers = mood == nil ? roundAnswers : WitlyMadeUpMoodScreen.answersToOneMore(shown, number: number)
+            WitlyMadeUpServer.answers.withLock { $0.merge(answers) { $1 } }
+            if mood != nil {
+                number += 1
+            }
+        }
+        guard shown != .menuEmpty else { return suggestions.openMascotMenu() }
+        suggestions.generate()
+        while suggestions.state.phase != .ready, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        switch shown {
+        case .first, .menuEmpty:
+            break
+        case .last, .extra:
+            for _ in suggestions.state.cards.dropFirst() {
+                suggestions.stepIdea(by: 1)
+            }
+        case .unknown:
+            suggestions.moodTapped(WitlyMadeUpMoodScreen.unknownMood)
+        case .more, .thinking, .failed, .credits, .gone:
+            suggestions.refreshIdea()
+        case .menu:
+            suggestions.openMascotMenu()
+        }
+    }
+}
+#endif

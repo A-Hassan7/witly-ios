@@ -268,6 +268,26 @@ struct WitlyEmptyInboxTests {
         }
     }
     
+    /// "Reconnect" on Flirting, which is in the settings. Back leads to the list, and from there to Flirting.
+    @Test
+    func aStepOpensAtOnceOverTheListInSettings() {
+        for (step, count) in [(WitlyConnectedAppsStep.reconnect(.whatsapp), 1), (nil, 0)] {
+            let stackCoordinator = NavigationStackCoordinator()
+            let flirting = BlankCoordinator()
+            stackCoordinator.setRootCoordinator(BlankCoordinator())
+            stackCoordinator.push(flirting)
+            let flowCoordinator = makeFlowCoordinator(stackCoordinator)
+            
+            flowCoordinator.start(opening: step)
+            
+            let pages = stackCoordinator.stackCoordinators
+            #expect(pages.first === flirting)
+            #expect(pages.dropFirst().first is WitlyPlatformsCoordinator)
+            #expect(pages.dropFirst(2).count == count)
+            #expect(pages.dropFirst(2).allSatisfy { $0 is WitlyOnboardingConnectCoordinator })
+        }
+    }
+    
     @Test
     func takeMeToMyChatsGoesBackToTheListInSettings() {
         let stackCoordinator = NavigationStackCoordinator()

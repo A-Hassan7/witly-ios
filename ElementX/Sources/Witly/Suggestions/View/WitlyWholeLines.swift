@@ -37,6 +37,48 @@ nonisolated struct WitlyWholeLinesBehavior: ScrollTargetBehavior {
     }
 }
 
+/// Text that stops at whole lines and ends in a short fade while there is more.
+struct WitlyWholeLinesScrollView<Content: View>: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hasMoreBelow = true
+    
+    let line: CGFloat
+    @ViewBuilder let content: Content
+    
+    var body: some View {
+        ScrollView { content }
+            .scrollTargetBehavior(WitlyWholeLinesBehavior(line: line))
+            .scrollBounceBehavior(.basedOnSize)
+            .onScrollGeometryChange(for: Bool.self) { [line] geometry in
+                geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - line / 2
+            } action: { _, isMoreBelow in
+                withElementAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreBelow = isMoreBelow }
+            }
+            .mask {
+                VStack(spacing: 0) {
+                    Rectangle()
+                    LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                        .frame(height: hasMoreBelow ? line / 2 : 0)
+                }
+            }
+    }
+}
+
+/// Gives a view that scrolls the height of the lines that fit in what is offered, and never less than one.
+struct WitlyWholeLinesHigh: Layout {
+    let line: CGFloat
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let view = subviews.first else { return .zero }
+        guard let room = proposal.height else { return view.sizeThatFits(proposal) }
+        return .init(width: view.sizeThatFits(proposal).width, height: WitlyWholeLines.height(in: room, line: line))
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+    }
+}
+
 extension UIFont {
     /// From one line of a `Text` to the next. The largest text sizes have the lines closer than the font is high.
     var witlyTextLine: CGFloat {

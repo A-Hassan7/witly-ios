@@ -422,6 +422,10 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Couldn’t get suggestions.
     internal static var screenWitlyIdeasFailed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_failed") }
+    /// Get an idea
+    internal static var screenWitlyIdeasGet: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_get") }
+    /// Only Witly sees your hint. Asking for a new idea uses AI credits.
+    internal static var screenWitlyIdeasHintNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_hint_note") }
     /// Image idea
     internal static var screenWitlyIdeasImageLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_image_label") }
     /// Reply ideas
@@ -430,18 +434,36 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyIdeasMeme: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_meme") }
     /// Meme idea
     internal static var screenWitlyIdeasMemeLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_meme_label") }
+    /// This mood isn’t available any more.
+    internal static var screenWitlyIdeasMoodGone: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_mood_gone") }
+    /// %1$@, refresh idea using AI credits
+    internal static func screenWitlyIdeasMoodMore(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_mood_more", String(describing: p1))
+    }
+    /// Mood
+    internal static var screenWitlyIdeasMoods: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_moods") }
+    /// New idea · Uses AI credits
+    internal static var screenWitlyIdeasNew: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_new") }
     /// Got nothing. This one’s all you.
     internal static var screenWitlyIdeasNothing: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_nothing") }
     /// Witly has 1 idea
     internal static var screenWitlyIdeasOne: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_one") }
+    /// Idea %1$d of %2$d: %3$@
+    internal static func screenWitlyIdeasPosition(_ p1: Int, _ p2: Int, _ p3: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_position", p1, p2, String(describing: p3))
+    }
     /// Put away
     internal static var screenWitlyIdeasPutAway: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_put_away") }
     /// idea ready
     internal static var screenWitlyIdeasReady: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_ready") }
+    /// Refresh this idea
+    internal static var screenWitlyIdeasRefresh: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_refresh") }
     /// Draft replaced
     internal static var screenWitlyIdeasReplaced: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_replaced") }
     /// Witly has 2 ideas
     internal static var screenWitlyIdeasTwo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_two") }
+    /// Uses AI credits
+    internal static var screenWitlyIdeasUsesCredits: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_uses_credits") }
     /// Video idea
     internal static var screenWitlyIdeasVideoLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_video_label") }
     /// Requests to join this Witly group appear here.

@@ -154,6 +154,7 @@ struct RoomScreen: View {
                 WitlyIdeaStickersContainer(viewModel: witlySuggestionsViewModel, timelineContext: timelineContext, composerContext: composerToolbar.context,
                                            hasWarning: context.viewState.footerDetails != nil, edge: edge)
             }
+            .witlyRoomForCard(witlySuggestionsViewModel.ideaCard) // WITLY SEAM (message field)
             .particleEffect(timelineContext.viewState.particleEffect)
             .navigationBarBackButtonHidden(isMessageSelectionActive)
             .toolbarRole(RoomHeaderView.toolbarRole)

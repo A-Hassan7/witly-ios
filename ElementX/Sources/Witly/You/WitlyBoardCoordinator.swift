@@ -69,7 +69,16 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyBoardScreen(model: model, onOpen: { [weak self] in self?.open($0) }, onFind: { [weak self] in self?.find() }))
+        AnyView(WitlyBoardScreen(model: model, onOpen: { [weak self] in self?.open($0) }, onOpenNeed: { [weak self] in self?.openNeed($0) },
+                                 onFind: { [weak self] in self?.find() }))
+    }
+    
+    func openNeed(_ need: WitlyBoardModel.Need) {
+        if let step = need.step {
+            actionsSubject.send(.witlyPlatforms(opening: step))
+        } else {
+            open(need.setting)
+        }
     }
     
     func open(_ setting: WitlySetting) {
@@ -80,7 +89,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         case .credits, .creations, .pastQuestions: openCredits()
         case .notifications, .sound, .allChats: actionsSubject.send(.notifications)
         case .knows: actionsSubject.send(.witlyKnows)
-        case .connectedApps, .slack, .whatsapp, .instagram: actionsSubject.send(.witlyPlatforms)
+        case .connectedApps, .slack, .whatsapp, .instagram: actionsSubject.send(.witlyPlatforms())
         case .look: actionsSubject.send(.witlyAppearance)
         case .privacy: actionsSubject.send(.witlyPrivacySecurity)
         case .blocked: actionsSubject.send(.blockedUsers)
@@ -147,7 +156,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         let assistant = parameters.assistant
         let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: parameters.navigationStackCoordinator,
                                                          assistant: assistant, mediaProvider: parameters.userSession.mediaProvider,
-                                                         onConnectApp: { [weak self] in self?.open(.connectedApps) },
+                                                         onConnectApp: { [weak self] in self?.actionsSubject.send(.witlyPlatforms(opening: $0)) },
                                                          onAsk: { [weak self] in self?.ask(about: $0) },
                                                          onShowIdeas: { assistant.showIdeas(in: $0) },
                                                          findField: WitlyIdeaCard.findField(clientProxy: parameters.userSession.clientProxy))

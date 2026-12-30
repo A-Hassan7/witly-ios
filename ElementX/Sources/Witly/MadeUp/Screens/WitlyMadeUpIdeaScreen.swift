@@ -47,8 +47,7 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
     
     override var answers: [String: WitlyMadeUpAnswer] {
         let ideas: [String] = switch shown {
-        case .long: ["we let him do it on one condition: he wears the cape, we stand in the front row with lighters, "
-                + "and nobody, whatever happens in the guitar solo, looks him in the eye until it’s over"]
+        case .long: [WitlyMadeUp.longReply]
         case .emoji: ["💀"]
         case .nothing: []
         default: WitlyMadeUp.replies.map(\.text)

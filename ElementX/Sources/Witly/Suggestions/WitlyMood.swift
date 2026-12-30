@@ -13,10 +13,7 @@ nonisolated struct WitlyMood: Identifiable, Hashable, Sendable, Decodable {
     let emoji: String
 }
 
-// The server doesn't send a mood or a shape with a reply yet, so the names of these fields are assumed. They are written down in
-// `WitlyAIStreamClient.parse` and here, and nowhere else.
-
-/// How a reply idea is drawn.
+/// How a reply idea is drawn. `line` is the only one so far.
 nonisolated enum WitlyReplyShape: String, Sendable {
     case line
     

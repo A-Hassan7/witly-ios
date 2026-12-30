@@ -144,24 +144,30 @@ struct WitlyMadeUpTests {
     @Test("The app can read the made-up reply ideas, from the answer to its request to the last event")
     func theReplyIdeasAreReadAsTheAppReadsThem() throws {
         let ideas = ["six minutes. someone warn the neighbours", "💀"]
-        let answers = WitlyMadeUp.ideaAnswers(ideas)
+        // The second has no mood.
+        let moods = Array(WitlyMadeUp.manyMoods.prefix(1))
+        let answers = WitlyMadeUp.ideaAnswers(ideas, moods: moods)
         let request = try #require(answers["POST /suggestions"])
         let round = try AGChatAPIClient.jsonDecoder.decode(SuggestionsResponse.self, from: Data(request.json.utf8))
         
         let stream = try #require(answers["GET /ai/stream/\(round.streamKey)"])
         var texts: [String] = []
+        var readMoods: [WitlyMood] = []
         var isDone = false
         for event in stream.json.components(separatedBy: "\n\n") where !event.isEmpty {
             let lines = event.components(separatedBy: "\n")
             try #require(lines.count == 2)
             let raw = WitlyAIRawStreamEvent(name: String(lines[0].dropFirst("event: ".count)), data: Data(lines[1].dropFirst("data: ".count).utf8))
             switch WitlyAIStreamClient.parse(raw) {
-            case .suggestion(let suggestion): texts.append(suggestion.text)
+            case .suggestion(let suggestion):
+                texts.append(suggestion.text)
+                readMoods += [suggestion.mood].compactMap(\.self)
             case .done: isDone = true
             default: Issue.record("An event that the app can't use: \(event)")
             }
         }
         #expect(texts == ideas)
+        #expect(moods.count == 1 && readMoods == moods)
         #expect(isDone)
     }
     
