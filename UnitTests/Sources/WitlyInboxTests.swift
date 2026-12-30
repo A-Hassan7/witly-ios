@@ -9,23 +9,23 @@ import Testing
 struct WitlyInboxTests {
     @Test
     func onlyUnreadsFavouritesAndGroupsChipsAreOffered() {
-        let state = RoomListFiltersState(appSettings: .volatile())
+        let state = RoomListFiltersState(userSettings: .mock())
         #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
     @Test
     func enablingHiddenUpstreamFlagsDoesNotRevealOtherChips() {
-        let settings = AppSettings.volatile()
-        settings.mentionsFilterEnabled = true
-        settings.lowPriorityFilterEnabled = true
+        let settings = UserSettings.mock()
+        settings.app.mentionsFilterEnabled = true
+        settings.app.lowPriorityFilterEnabled = true
         
-        let state = RoomListFiltersState(appSettings: settings)
+        let state = RoomListFiltersState(userSettings: settings)
         #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
     @Test
     func activeChipHidesIncompatibleChipsAndClearRestoresAll() {
-        var state = RoomListFiltersState(appSettings: .volatile())
+        var state = RoomListFiltersState(userSettings: .mock())
         state.activateFilter(.favourites)
         #expect(state.activeFilters.elements.filter(WitlyInbox.isFilterVisible) == [.favourites])
         #expect(visibleAvailable(state) == [.unreads, .rooms])
@@ -37,7 +37,7 @@ struct WitlyInboxTests {
     
     @Test
     func upstreamFilterStateStillOffersEveryFilter() {
-        let state = RoomListFiltersState(appSettings: .volatile())
+        let state = RoomListFiltersState(userSettings: .mock())
         #expect(state.availableFilters.contains(.people))
         #expect(state.availableFilters.contains(.invites))
     }
@@ -48,9 +48,10 @@ struct WitlyInboxTests {
     }
     
     @Test
-    func newInstallDefaultsAreOn() {
+    func newInstallHasWitlysDefaults() {
         let settings = AppSettings.volatile()
         #expect(settings.fuzzyRoomListSearchEnabled)
+        #expect(!settings.globalSearchEnabled, "It would add a Search tab")
     }
     
     @Test

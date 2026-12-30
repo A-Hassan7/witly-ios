@@ -280,7 +280,7 @@ struct WitlyKnowsOffTests {
         func actions(isOff: Bool) -> [TimelineItemMenuAction] {
             TimelineItemMenuActionProvider(timelineItem: item, canCurrentUserSendMessage: true, canCurrentUserRedactSelf: true,
                                            canCurrentUserRedactOthers: false, canCurrentUserPin: true, pinnedEventIDs: [],
-                                           isViewSourceEnabled: true, areThreadsEnabled: true, isMultiSelectEnabled: false, timelineKind: .live,
+                                           isViewSourceEnabled: true, areThreadsEnabled: true, timelineKind: .live,
                                            emojiProvider: EmojiProvider(userSettings: .mock()), witlyIsOff: isOff)
                 .makeActions()?.actions ?? []
         }

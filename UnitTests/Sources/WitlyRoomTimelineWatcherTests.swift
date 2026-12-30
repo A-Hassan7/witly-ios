@@ -174,10 +174,11 @@ final class WitlyRoomTimelineWatcherTests {
                                                     timelineProxy: TimelineProxyMock(.init(timelineItemProvider: provider)),
                                                     initialFocussedEventID: nil,
                                                     timelineItemFactory: RoomTimelineItemFactory(userID: "@me:b",
-                                                                                                 attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                                                                                 attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                                                                  permalinkBuilder: .mock),
                                                                                                  stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@me:b")),
                                                     mediaProvider: MediaProviderMock(.init()),
-                                                    appSettings: AppSettings.volatile())
+                                                    userSettings: .mock())
         #expect(timelineController.timelineItems.isEmpty)
         let chat = OpenChat(timelineController: timelineController, provider: provider, answered: answered, debounce: debounce)
         try await chat.show(stored)
@@ -238,7 +239,6 @@ private final class ItemProvider: TimelineItemProviderProtocol {
     private let subject = CurrentValueSubject<[TimelineItemProxy], Never>([])
     let kind: TimelineKind
     let paginationState = TimelinePaginationState(backward: .idle, forward: .endReached)
-    let membershipChangePublisher: AnyPublisher<Void, Never> = PassthroughSubject().eraseToAnyPublisher()
     
     var itemProxies: [TimelineItemProxy] {
         get { subject.value }

@@ -708,7 +708,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         // WITLY SEAM (assistant)
-        let witlyAssistant = witly == nil ? .inert() : WitlyAssistant(clientProxy: userSession.clientProxy, appLockService: appLockService)
+        let witlyAssistant = witly == nil ? .inert() : WitlyAssistant(userSession: userSession, appLockService: appLockService)
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: userSessionManager.sessionsPublisher.map { $0.map(UserSessionDetails.init) },
                                                   bugReportService: bugReportService,

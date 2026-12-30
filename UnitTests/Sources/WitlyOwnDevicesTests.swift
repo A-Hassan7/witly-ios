@@ -70,7 +70,7 @@ struct WitlyOwnDevicesTests {
         let encryption = EncryptionSDKMock(.init())
         client.encryptionReturnValue = encryption
         let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
-                                          appSettings: .volatile(), analyticsService: AnalyticsServiceMock(.init()))
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
         
         encryption.isLastDeviceReturnValue = false
         proxy.witlyOwnDevices = Self.devices([Self.ownDevice, Self.aiDevice])

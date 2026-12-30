@@ -14,6 +14,7 @@ protocol WitlyAskSourceLoaderProtocol {
 /// Reads the messages behind an answer from the user's own chats. The backend only sends their IDs.
 struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
     let clientProxy: ClientProxyProtocol
+    let userSettings: UserSettings
     
     func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
         guard case let .joined(roomProxy) = await clientProxy.roomForIdentifier(source.roomID),
@@ -27,7 +28,8 @@ struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
         let isOwn = senderID == clientProxy.userID
         let member = try? await roomProxy.getMember(userID: senderID).get()
         let senderName = isOwn ? L10n.commonYou : member?.displayName
-        let builder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder()),
+        let builder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
+                                                                                                     permalinkBuilder: PermalinkBuilder(userSettings: userSettings)),
                                                     style: .plain)
         let text = builder.buildAttributedString(for: messageType, senderDisplayName: senderName ?? "", isOutgoing: isOwn)
         

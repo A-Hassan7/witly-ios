@@ -117,7 +117,7 @@ final class WitlyRecoveryCodeKeptTests {
         client.deviceIdReturnValue = "DEVICE"
         client.encryptionReturnValue = makeEncryption()
         let clientProxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
-                                                appSettings: .volatile(), analyticsService: AnalyticsServiceMock(.init()))
+                                                userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
         
         _ = await clientProxy.secureBackupController.confirmRecoveryKey("first-cod")
         #expect(try store.loadCode(for: account) == nil)

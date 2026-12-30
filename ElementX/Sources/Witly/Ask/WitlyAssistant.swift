@@ -91,14 +91,15 @@ final class WitlyAssistant {
         knows.loader.onForgotten = { [weak self] in await self?.witlyForgot() }
     }
     
-    convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
+    convenience init(userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol) {
+        let clientProxy = userSession.clientProxy
         let apiClient = AGChatAPIClient(session: WitlySession())
         self.init(askService: WitlyAskService(apiClient: apiClient),
                   creationService: WitlyCreationService(apiClient: apiClient),
                   historyService: WitlyAskHistoryService(apiClient: apiClient),
                   loadCredits: { try await apiClient.getCredits() },
-                  sources: WitlyAskSourceLoader(clientProxy: clientProxy),
-                  knows: WitlyKnows(clientProxy: clientProxy, appLockService: appLockService),
+                  sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
+                  knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
                   area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
