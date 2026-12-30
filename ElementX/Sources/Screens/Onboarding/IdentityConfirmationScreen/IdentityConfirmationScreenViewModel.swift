@@ -25,6 +25,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private let witlyReplaceMissingIdentity: () async -> WitlyMissingIdentity
     private let witlyReplacedTimeout: Duration
     private var witlyHasLookedForIdentity = false
+    private var witlyIsLookingForIdentity = false
+    
+    // WITLY SEAM (log-out question)
+    private let witlyLogoutCheck: WitlyLogoutCheck
+    @CancellableTask private var witlyLogoutTask: Task<Void, Never>?
     
     private let actionsSubject: PassthroughSubject<IdentityConfirmationScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<IdentityConfirmationScreenViewModelAction, Never> {
@@ -34,12 +39,14 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     init(userSession: UserSessionProtocol, userSettings: UserSettings,
          witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
          witlyNotificationCenter: NotificationCenter = .default,
-         witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10)) {
+         witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10),
+         witlyLogoutCheck: WitlyLogoutCheck? = nil) {
         self.userSession = userSession
         self.witlySavedCode = witlySavedCode
         self.witlySavedCodeTimeout = witlySavedCodeTimeout
         self.witlyReplaceMissingIdentity = witlyReplaceMissingIdentity
         self.witlyReplacedTimeout = witlyReplacedTimeout
+        self.witlyLogoutCheck = witlyLogoutCheck ?? WitlyLogoutCheck(clientProxy: userSession.clientProxy)
         
         super.init(initialViewState: IdentityConfirmationScreenViewState(isUnverified: userSession.sessionSecurityStatePublisher.value.verificationState == .unverified,
                                                                          learnMoreURL: userSettings.app.deviceVerificationURL,
@@ -83,11 +90,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .reset:
             witlyReset()
         case .logout:
-            // WITLY SEAM (log-out question): Element signs out at once. The page also shows on a device that was in use, and
-            // what arrived there may exist nowhere else. It asks here, as an alert of the flow behind would close this page.
-            state.bindings.alertInfo = .witlyLogOut(id: .logout) { [weak self] in
-                self?.actionsSubject.send(.logoutWithoutConfirmation)
-            }
+            witlyAskBeforeLogout()
         }
     }
     
@@ -101,6 +104,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         guard sessionSecurityState.verificationState == .unverified else {
             return
         }
+        
+        // WITLY SEAM (identity-reset): what it does changes the state too. Whoever looks goes on with the newest one.
+        guard !witlyIsLookingForIdentity else { return }
         
         // Continue to show the loading action button until we know that there's a recovery set up.
         // https://github.com/element-hq/element-x-ios/issues/4699
@@ -128,7 +134,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         if availableActions.isEmpty, !witlyHasLookedForIdentity {
             witlyHasLookedForIdentity = true
             await witlyLookForIdentity()
-            guard userSession.sessionSecurityStatePublisher.value.verificationState == .unverified else { return }
+            let newState = userSession.sessionSecurityStatePublisher.value
+            guard newState == sessionSecurityState else {
+                await updateWithSessionSecurityState(newState)
+                return
+            }
         }
         
         state.availableActions = availableActions
@@ -136,6 +146,8 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     
     /// WITLY SEAM (identity-reset): when it repaired the sign-up, the page goes on loading until the flow moves on by itself.
     private func witlyLookForIdentity() async {
+        witlyIsLookingForIdentity = true
+        defer { witlyIsLookingForIdentity = false }
         let outcome = await witlyReplaceMissingIdentity()
         state.witlyOffersReset = WitlyIdentityReset.isOffered || outcome == .needsReset
         if outcome == .replaced || outcome == .signedDevice {
@@ -147,9 +159,15 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     private func witlyReset() {
         guard state.witlyOffersReset, let availableActions = state.availableActions else { return }
         state.availableActions = nil
+        let oldState = userSession.sessionSecurityStatePublisher.value
         Task { [weak self] in
             await self?.witlyLookForIdentity()
-            guard let self, userSession.sessionSecurityStatePublisher.value.verificationState == .unverified else { return }
+            guard let self else { return }
+            let newState = userSession.sessionSecurityStatePublisher.value
+            guard newState == oldState else {
+                await updateWithSessionSecurityState(newState)
+                return
+            }
             state.availableActions = availableActions
             if state.witlyOffersReset {
                 actionsSubject.send(.reset(hasConfirmationOptions: !availableActions.isEmpty))
@@ -167,6 +185,18 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             try? await Task.sleep(for: .seconds(1))
             guard let self else { return }
             await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
+        }
+    }
+    
+    /// WITLY SEAM (log-out question): Element signs out at once. The page also shows on a device that was in use, and what
+    /// arrived there may exist nowhere else. After a sign-up that was cut off the phone even has the only keys of the identity.
+    /// It asks here, as an alert of the flow behind would close this page.
+    private func witlyAskBeforeLogout() {
+        witlyLogoutTask = Task { [weak self, witlyLogoutCheck] in
+            let logOut: () -> Void = { self?.actionsSubject.send(.logoutWithoutConfirmation) }
+            let warning = await witlyLogoutCheck.warning(id: IdentityConfirmationScreenAlertType.logout, isAfterAlert: false, logOut: logOut)
+            guard let self, !Task.isCancelled else { return }
+            state.bindings.alertInfo = warning ?? .witlyLogOut(id: .logout, logOut: logOut)
         }
     }
     
@@ -194,7 +224,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     /// WITLY SEAM (saved-code): a code that couldn't be read on the locked phone, or that iCloud Keychain brought since.
     /// One that already failed is only tried again when the user asks.
     private func witlyLookForSavedCodeAgain() {
-        guard [.notSaved, .failed].contains(state.witlySavedCode),
+        guard !witlyIsLookingForIdentity, [.notSaved, .failed].contains(state.witlySavedCode),
               witlyCouldNotReadCode || witlySavedCode?.hasUntriedCode == true else { return }
         witlyTrySavedCode()
     }

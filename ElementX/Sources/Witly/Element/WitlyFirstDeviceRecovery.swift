@@ -62,7 +62,8 @@ struct WitlyFirstDeviceRecovery {
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
-        if isUnfinished {
+        // A cut-off sign-up has its identity. Only a repair that was begun before still has a backup to make.
+        if isCutOffSignUp ? missingIdentity.isUnfinished : isUnfinished {
             _ = await missingIdentity.run()
         }
         await deleteLockedEmptyBackup()
@@ -74,15 +75,19 @@ struct WitlyFirstDeviceRecovery {
                 _ = try await encryption.enableRecovery(waitForBackupsToUpload: false,
                                                         key: makeKey(passphrase),
                                                         progressListener: SDKListener.onMainActor { _ in })
-                if isCutOffSignUp {
-                    try await encryption.recover(recoveryKey: passphrase)
-                }
             } catch {
                 WitlyLog.error("Enabling recovery failed: \(Self.kind(of: error))")
                 // The SDK looks for a backup before it writes anything.
                 if case RecoveryError.BackupExistsOnServer = error {
                     throw WitlyRecoveryNotStartedError()
                 }
+                throw error
+            }
+            guard isCutOffSignUp else { return }
+            do {
+                try await encryption.recover(recoveryKey: passphrase)
+            } catch {
+                WitlyLog.error("Recovery is set up, but signing the device with it failed: \(Self.kind(of: error))")
                 throw error
             }
         }, recoverExisting: { passphrase in
@@ -101,7 +106,9 @@ struct WitlyFirstDeviceRecovery {
                                                          isBackupHealthy: { encryption.backupState() == .enabled })
         WitlyLog.info("Recovery set-up on the first device: \(outcome)")
         
-        let isSettled = [.completed, .notEligible(.alreadyStored), .notEligible(.recoveryAlreadyConfigured)].contains(outcome)
+        // Where recovery or a code is there already, a confirmed device needs nothing more. One that isn't signed still does.
+        let isSettled = outcome == .completed
+            || (!isCutOffSignUp && [.notEligible(.alreadyStored), .notEligible(.recoveryAlreadyConfigured)].contains(outcome))
         if isSettled || (isAttempted && isPending) { // From the attempt on, its own marks say what is left.
             do {
                 try stores.passphrases.clearSetupNeeded(for: account, deviceID: deviceID)
@@ -124,7 +131,7 @@ struct WitlyFirstDeviceRecovery {
     /// The homeserver took the identity at the sign-up, and its answer was lost. The SDK then never sends the signature that
     /// confirms the device. But this phone has the identity's private keys, and opening recovery signs the device. So recovery
     /// is set up as always and opened once with the same code. Nothing is reset or deleted.
-    /// - Returns: Whether it is done. The SDK reports the device as confirmed soon after.
+    /// - Returns: Whether the device is signed and the code is saved. The SDK reports the device as confirmed soon after.
     func finishSignUp() async -> Bool {
         guard isUnfinished else { return false }
         await encryption.waitForE2eeInitializationTasks()

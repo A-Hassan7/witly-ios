@@ -7,6 +7,7 @@ import Combine
 @testable import ElementX
 import Foundation
 import Testing
+import UIKit
 
 /// Nothing leads to Element's reset of an identity that the account has, and the page "Confirm your digital identity" still has a way on.
 @MainActor
@@ -126,6 +127,70 @@ struct WitlyIdentityResetTests {
         #expect(page.context.viewState.availableActions == nil)
         security.send(.init(verificationState: .verified, recoveryState: .disabled))
         let deferred = deferFailure(page.context.observe(\.viewState.availableActions), timeout: .seconds(1)) { $0 != nil }
+        try await deferred.fulfill()
+    }
+    
+    /// Setting recovery up reports it at once, and a second try with the same code would run into the first.
+    @Test(arguments: [true, false])
+    func theSavedCodeIsNotTriedWhileTheSignUpIsFinished(isConfirmed: Bool) async throws {
+        var tries = 0
+        let codes = WitlyRecoveryCodeStore(service: "tests.\(UUID().uuidString)")
+        let account = WitlyCanonicalAccount(userID: "@user:one.example.com", homeserverURL: "https://one.example.com")
+        try codes.saveCode(.init(rawValue: "invented-code"), for: account)
+        defer { codes.removeCode(for: account) }
+        let savedCode = WitlySavedRecoveryCode(account: account, recoveryCodes: codes,
+                                               stagedPassphrases: .init(service: "tests.\(UUID().uuidString)")) { _ in
+            tries += 1
+            return true
+        }
+        
+        var isFinishing = false
+        var triesMeanwhile = 0
+        let activity = NotificationCenter()
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
+        let page = IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlySavedCode: savedCode,
+                                                       witlyNotificationCenter: activity,
+                                                       witlyReplaceMissingIdentity: { [security] in
+                                                           guard isFinishing else { return .notMissing }
+                                                           security.send(.init(verificationState: .unverified, recoveryState: .enabled))
+                                                           activity.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+                                                           try? await Task.sleep(for: .milliseconds(200))
+                                                           triesMeanwhile = tries
+                                                           if isConfirmed {
+                                                               security.send(.init(verificationState: .verified, recoveryState: .enabled))
+                                                           }
+                                                           return isConfirmed ? .signedDevice : .notMissing
+                                                       }, witlyReplacedTimeout: .milliseconds(100))
+        try await waitForActions(of: page)
+        
+        isFinishing = true
+        page.context.send(viewAction: .witlyCheckAgain)
+        try await Task.sleep(for: .milliseconds(1800))
+        #expect(triesMeanwhile == 0)
+        #expect(tries == (isConfirmed ? 0 : 1), "What changed meanwhile isn't lost.")
+        #expect(page.context.viewState.isUnverified == !isConfirmed)
+    }
+    
+    // MARK: Signing out
+    
+    /// Nobody else has the keys of a sign-up that was cut off, so the usual warning takes the place of the plain question.
+    @Test(arguments: [SecureBackupRecoveryState.disabled, .incomplete, .unknown, .enabled], [SecureBackupKeyBackupState.enabled, .unknown])
+    func signingOutWarnsWhenMessagesWouldBeLost(recovery: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState) async throws {
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: backup))
+        let page = makePage()
+        let asked = deferFulfillment(page.context.observe(\.alertInfo)) { $0 != nil }
+        let notYet = deferFailure(page.actionsPublisher, timeout: .milliseconds(300)) { $0 == .logoutWithoutConfirmation }
+        page.context.send(viewAction: .logout)
+        try await asked.fulfill()
+        try await notYet.fulfill()
+        
+        let alert = try #require(page.context.alertInfo)
+        let isSafe = recovery == .enabled && backup == .enabled
+        #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle))
+        #expect(alert.secondaryButton?.title == L10n.actionCancel)
+        
+        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .logoutWithoutConfirmation }
+        alert.primaryButton.action?()
         try await deferred.fulfill()
     }
     

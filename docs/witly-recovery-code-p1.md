@@ -11,7 +11,7 @@ Once the device is verified, the SDK makes a message backup by itself. Until it 
 Three cases stay unfinished:
 
 - Another phone reset the identity ("Can't confirm?") or switched recovery off before the set-up was done (see after step 5).
-- A reset was begun on this phone and not finished. "Yes, reset now" deletes the backup and throws the identity's keys away before the homeserver asks for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity.
+- A reset was begun on this phone with a build before Element 26.12 and not finished. "Yes, reset now" deleted the backup and threw the identity's keys away before the homeserver asked for the Matrix password, which Witly gives nobody. Recovery made then would lack the identity. Since 26.12 the SDK uploads the new identity first, so without the password nothing is changed.
 - A second phone that signed in meanwhile and was never confirmed made the message backup. It lacks the signatures of the first phone and of the identity, so it stays, and nothing is set up.
 
 ### An empty backup that nobody can open
@@ -76,7 +76,7 @@ The homeserver only shows the newest version of the backup. An older one by anot
 | An identity that this phone made and that hasn't signed it | The next section |
 | Any other identity, or no clear answer | Nothing, and the reset stays closed |
 
-**The reset always asks, unlike in Element.** Its page has Cancel, and "Continue" asks "Are you sure you want to reset your digital identity?" before anything happens. Element 26.12 leaves out both when the reset is the only way on, which is the only case where Witly offers it. "Sign out" on that page and on "Confirm your digital identity" asks "Log out of Witly?" first. Element signs out at once. Decided by the owner on 30 December 2026 (`PATCHES.md` #68 and #76).
+**The reset always asks, unlike in Element.** Its page has Cancel, and "Continue" asks "Are you sure you want to reset your digital identity?" before anything happens. Element 26.12 leaves out both when the reset is the only way on, which is the only case where Witly offers it. "Sign out" on that page asks "Log out of Witly?" first, and on "Confirm your digital identity" it warns about the messages if they would be lost (`Witly/AGENTS.md` §12). Element signs out at once. Decided by the owner on 30 December 2026 (`PATCHES.md` #68 and #76).
 
 Element's page of the reset says that nothing is lost if the account has no encrypted chats. Here it never says so (`WitlyIdentityReset.mode`), as there is always a backup or recovery that would go.
 
@@ -85,21 +85,21 @@ The page only looks if it has no other way to offer: no other device and no reco
 A few cases stay open:
 
 - If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that hasn't signed the phone. On the first device the next section finishes that.
-- Another phone can still upload an identity, or make a backup, in the moment between the last question and the reset. With an identity the homeserver wants a password, and the app leaves it at that, but the backup is gone by then.
+- Another phone can still upload an identity, or make a backup, in the moment between the last question and the reset. With an identity the homeserver wants a password, and the app leaves it at that. But the repair has deleted this phone's own backup by then, and has the SDK make a new one.
 - **Another phone's backup shows up and this phone's own is deleted by then.** This phone has no backup until the user confirms it or taps "Can't confirm?". The SDK counts its keys as not backed up, so a log-out warns.
 - **The app was closed or offline in the very moment of the deletion, and a second phone signs in before the next start.** The account had no identity, so the second phone makes one, and its own backup. This phone goes on believing in the deleted backup then, and opens on "Confirm your digital identity".
   - **Confirming this phone with the second one doesn't end that.** The SDK only asks the other device for the backup's key if it has none stored, and it still has the one of the deleted backup. So the new backup stays without this phone's keys, the second phone can't read the older messages, and "Allow key storage" ends with an error. Nothing is lost on this phone.
   - **A recovery key made on the second phone ends it.** There the user taps "Create recovery key" in the inbox, saves the key that is shown, and confirms "Have you saved your recovery key?"; before that no key is made. This phone, once confirmed, then shows "Your key storage is out of sync" in the inbox, and the user enters that key under "Enter your recovery key". The SDK switches to the new backup and uploads this phone's keys, and the second phone can read the older messages after its next start. The order matters: before the second phone has made a key, this phone only offers "Allow key storage" with its error, and nothing tells the user to go to the other phone. A key made on this phone doesn't help, as by the code it would hold the key of the deleted backup.
-  - **A log-out would lose those messages, so it warns.** The SDK notices that the backup is gone only when it has a key to upload, and forgets that at every start. So `WitlyLogoutCheck` doesn't rely on it: as long as `WitlyBackupLetGo` still says that the deletion was begun, the backup doesn't count as working. Opening recovery on this phone, as above, ends the warning, as the SDK then has checked the key against the server's backup. "Sign out" on "Confirm your digital identity" and on the page of the reset doesn't warn yet: it only asks "Log out of Witly?".
+  - **A log-out would lose those messages, so it warns.** The SDK notices that the backup is gone only when it has a key to upload, and forgets that at every start. So `WitlyLogoutCheck` doesn't rely on it: as long as `WitlyBackupLetGo` still says that the deletion was begun, the backup doesn't count as working. Opening recovery on this phone, as above, ends the warning, as the SDK then has checked the key against the server's backup. So does "Sign out" on "Confirm your digital identity". On the page of the reset it only asks "Log out of Witly?".
   - The app doesn't correct it by itself: the call would also empty the recovery that the second phone may have set up.
 
 ### An identity that hasn't signed this phone
 
-The SDK uploads the identity first and this device's signature after the answer. If only that answer is lost, the account has an identity, and the SDK never sends the signature. The user is stuck on "Confirm your digital identity", with nothing to confirm with. A reset doesn't help: it deletes the message backup and then ends at a password that nobody has.
+The SDK uploads the identity first and this device's signature after the answer. If only that answer is lost, the account has an identity, and the SDK never sends the signature. The user is stuck on "Confirm your digital identity", with nothing to confirm with. A reset doesn't help: it ends at a password that nobody has.
 
-But the phone still has the private keys of exactly this identity. The SDK has no call that only sends the signature. Opening recovery does it, though: `recover()` reads the identity's keys from there and signs the device with them. So `WitlyFirstDeviceRecovery.finishSignUp()` does the set-up of the first device early, and opens the new recovery once with the same code. The page calls it when it opens and with every "Try again". Nothing is reset or deleted. It only runs on the first device with an unfinished set-up, and if
+But the phone still has the private keys of exactly this identity. The SDK has no call that only sends the signature. Opening recovery does it, though: `recover()` reads the identity's keys from there and signs the device with them. So `WitlyFirstDeviceRecovery.finishSignUp()` does the set-up of the first device early, and opens the new recovery once with the same code. The page calls it when it opens and with every "Try again", and doesn't try a saved code meanwhile. Nothing is reset or deleted. It only runs on the first device with an unfinished set-up, and if
 
-- the SDK says that the identity is confirmed. For the own one that is only so if the phone has the private master key that belongs to it;
+- the SDK says that the identity is confirmed. For the own one that means that the phone has the private master key that belongs to it, or that another device confirmed this one, which would then be signed;
 - the homeserver has an identity with the same master key;
 - it lists this device, and the identity's signature is not among the device's;
 - it has no default key.
@@ -114,7 +114,14 @@ If it stops half way:
 | After that, before the signature | The account has recovery now. The page finds the staged passphrase by itself, as with any saved code, and that signs the device. The set-up then saves the code |
 | After the signature | The device is confirmed, and the set-up goes on as after any restart |
 
-**A phone that was already removed can't be helped this way.** After "Remove this device" the private keys are gone, and for the app the account looks like that of somebody who lost everything. It still needs the real reset with the one-time pass from Witly's server, which the app doesn't have yet.
+Two states stay as they are, and the page goes on offering only "Try again":
+
+- **The message backup isn't this phone's, or nobody can open it.** A second phone made it, or this phone made it and was closed before it had the key. An empty one of the second kind is only deleted on a confirmed device.
+- **The phone holds a saved code already.** That is only so if an account with the same name was there before, such as a homeserver that was made again. A saved code is never replaced by the set-up, so nothing is signed. The set-up stays unfinished, and goes on if the code is gone.
+
+**"Sign out" would lose the only keys of the identity.** So on this page it shows the usual warning, "You're about to lose access to your encrypted chats".
+
+**A phone that was already signed out can't be helped this way.** After that the private keys are gone, and for the app the account looks like that of somebody who lost everything. It still needs the real reset with the one-time pass from Witly's server, which the app doesn't have yet.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 

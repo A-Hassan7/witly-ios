@@ -9,8 +9,8 @@
 nonisolated enum WitlyIdentityReset {
     static let isOffered = false
     
-    /// Asked right before the reset starts, as the reset begins with deleting the backup and can't be finished if the
-    /// account has an identity by then. `false` too when the homeserver doesn't say.
+    /// Asked right before the reset starts, as it can't be finished if the account has an identity by then: the homeserver
+    /// asks for a password first. `false` too when the homeserver doesn't say.
     @MainActor
     static func mayStart(for clientProxy: ClientProxyProtocol) async -> Bool {
         if isOffered {

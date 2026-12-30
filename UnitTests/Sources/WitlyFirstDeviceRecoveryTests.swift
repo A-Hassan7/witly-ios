@@ -14,7 +14,7 @@ import Testing
 /// The homeserver and the SDK are stand-ins, the keychain is real, and every name and code is invented.
 @MainActor
 final class WitlyFirstDeviceRecoveryTests {
-    private let server = Server()
+    private let server = WitlyFirstDeviceServer()
     private let id = UUID().uuidString
     private let codes: WitlyRecoveryCodeStore
     private var stores: WitlyFirstDeviceRecovery.Stores
@@ -557,6 +557,54 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(try savedCode() == nil)
     }
     
+    /// iCloud Keychain can bring the code of an earlier account with the same name. Nothing is signed then, so nothing is done.
+    @Test
+    func aCodeThatIsSavedAlreadyIsNoFinishedSignUp() async throws {
+        await signUpWithoutASignature()
+        try codes.saveCode(.init(rawValue: "invented-code"), for: recovery().account)
+        #expect(await !recovery().finishSignUp())
+        #expect(server.state.withLock { !$0.isDeviceSigned })
+        #expect(server.enableCalls == 0)
+        #expect(recovery().isUnfinished)
+        #expect(try savedCode() == "invented-code")
+        
+        codes.removeCode(for: recovery().account)
+        #expect(await recovery().finishSignUp(), "The way out is still there.")
+        
+        // A confirmed device needs nothing more.
+        try stores.passphrases.markSetupNeeded(for: recovery().account, deviceID: session.deviceId)
+        server.state.withLock { $0.isVerified = true }
+        #expect(await recovery().attempt())
+        #expect(!recovery().isUnfinished)
+    }
+    
+    /// Also if the homeserver contradicts itself and has no identity a moment later.
+    @Test
+    func finishingNeverResetsOrDeletesAnything() async {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.isIdentityGoneAfterLook = true }
+        #expect(await !recovery().finishSignUp())
+        #expect(server.state.withLock { !$0.hasIdentity })
+        #expect(server.resetCalls == 0)
+        #expect(server.deleteCalls == 0)
+        #expect(server.state.withLock { $0.letGoCalls } == 0)
+    }
+    
+    /// Closed after the signature and before the code was saved.
+    @Test
+    func aSignedDeviceStillGetsItsCodeAtTheNextStart() async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.isBackupSlow = true }
+        #expect(await !recovery().finishSignUp())
+        #expect(server.state.withLock { $0.isDeviceSigned })
+        #expect(try savedCode() == nil)
+        
+        server.state.withLock { ($0.isBackupSlow, $0.isVerified) = (false, true) }
+        #expect(await recovery().goOn())
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+    }
+    
     /// A backup whose key this phone never got stays, as it only goes on a confirmed device.
     @Test
     func aLockedBackupIsNotDeletedToFinishTheSignUp() async {
@@ -913,264 +961,6 @@ final class WitlyFirstDeviceRecoveryTests {
         let count: Int
     }
     
-    /// The account's homeserver, and what the SDK makes of it.
-    private final nonisolated class Server: WitlyMatrix4SDefaultKeyProbing, Sendable {
-        struct State {
-            var remote = WitlyMatrix4SDefaultKeyRemoteState.absent
-            var recovery = RecoveryState.disabled
-            var userID = ""
-            var isVerified = false
-            var masterKey = "mine"
-            var hasIdentity = true
-            var isIdentityUnclear = false
-            /// The phone has the private keys of the identity it made.
-            var holdsIdentity = true
-            var isDeviceSigned = true
-            var isDeviceListed = true
-            var areSignaturesUnclear = false
-            var isRecoverCutOff = false
-            var isIdentityReplacedMeanwhile = false
-            /// Another phone makes one after the first look.
-            var isIdentityThereByNow = false
-            var isBackupUnclear = false
-            var isResetCutOff = false
-            var isResetWantingPassword = false
-            var resetCalls = 0
-            var resetCancelCalls = 0
-            var backupDevice: String? = "FIRST"
-            var isBackupSignedByIdentity = true
-            /// The homeserver has this device's backup, and the SDK never got its key.
-            var isBackupLocked = false
-            var deleteCalls = 0
-            var afterDeletion: AfterDeletion?
-            var isOfflineAfterDeletion = false
-            var backupCount = 0
-            var backupVersion = 7
-            var deletedVersions = [String]()
-            /// Version 6.
-            var olderBackup: OlderBackup?
-            /// The SDK hasn't noticed yet.
-            var isBackupDeleted = false
-            /// The SDK keeps it on the phone, also once it has deleted it.
-            var storedVersion: Int?
-            var areKeysBackedUp = true
-            /// The homeserver has it although the SDK reports none.
-            var isBackupKept = false
-            var isSwitchedOff = false
-            var letGoCalls = 0
-            var isOffline = false
-            var stop: Stop?
-            var keysOnThisPhone = 0
-            var backup = BackupState.unknown
-            /// The SDK's own backup is on the server, but the SDK doesn't have the answer yet.
-            var isBackupHeld = false
-            var isWaitCutShort = false
-            var isBackupSlow = false
-            var isCutOff = false
-            var triedPassphrases = [String]()
-            var passphrase: String?
-            var enableCalls = 0
-            var recoverCalls = 0
-            var probeCalls = 0
-            
-            /// Whether the homeserver has a backup.
-            var isShown: Bool {
-                !isBackupDeleted && (backup != .unknown || isBackupLocked || isBackupKept) && backupDevice != nil
-            }
-            
-            /// All of the phone's keys go into it.
-            mutating func makeBackup() {
-                (backup, backupDevice, backupCount, olderBackup) = (.enabled, "FIRST", keysOnThisPhone, nil)
-                backupVersion = max(backupVersion, 7) + 1
-                (isBackupDeleted, isBackupLocked, isBackupKept) = (false, false, true)
-                (storedVersion, areKeysBackedUp) = (backupVersion, true)
-            }
-            
-            mutating func deleteBackup() {
-                deletedVersions.append("\(backupVersion)")
-                isBackupLocked = [.anotherPhoneMadeABackup, .olderBackupWithKeys].contains(afterDeletion)
-                isBackupKept = olderBackup != nil
-                isBackupDeleted = !isBackupLocked && olderBackup == nil
-                if let older = olderBackup {
-                    (backupDevice, backupCount, backupVersion, olderBackup) = (older.device, older.count, 6, nil)
-                }
-            }
-            
-            /// The SDK deletes the version it uses, counts no key as backed up, and switches backups off for the account.
-            mutating func disableRecovery() throws {
-                letGoCalls += 1
-                let lost = RecoveryError.Client(source: .Generic(msg: "lost", details: nil))
-                guard let version = storedVersion ?? (backup == .enabled ? backupVersion : nil) else { throw lost }
-                (storedVersion, backup, isBackupKept) = (version, .unknown, isShown)
-                guard stop != .offlineBefore, !isOffline else { throw lost }
-                if version == backupVersion, isShown {
-                    deleteBackup()
-                }
-                isOffline = [.closedMeanwhile, .connectionIsLostAfterwards].contains(stop)
-                guard stop != .answerIsLost, stop != .closedMeanwhile else { throw lost }
-                (areKeysBackedUp, isSwitchedOff) = (false, true)
-                hasIdentity = hasIdentity || stop == .identityByAnotherPhone
-            }
-        }
-        
-        let state = Mutex(State())
-        
-        var passphrase: String? {
-            state.withLock { $0.passphrase }
-        }
-        
-        var triedPassphrases: [String] {
-            state.withLock { $0.triedPassphrases }
-        }
-        
-        var enableCalls: Int {
-            state.withLock { $0.enableCalls }
-        }
-        
-        var recoverCalls: Int {
-            state.withLock { $0.recoverCalls }
-        }
-        
-        var resetCalls: Int {
-            state.withLock { $0.resetCalls }
-        }
-        
-        var resetCancelCalls: Int {
-            state.withLock { $0.resetCancelCalls }
-        }
-        
-        var deleteCalls: Int {
-            state.withLock { $0.deleteCalls }
-        }
-        
-        var deletedVersions: [String] {
-            state.withLock { $0.deletedVersions }
-        }
-        
-        var probeCalls: Int {
-            state.withLock { $0.probeCalls }
-        }
-        
-        func fetchDefaultKeyRemoteState(homeserverURL: String, userID: String, accessToken: String) async -> WitlyMatrix4SDefaultKeyRemoteState {
-            state.withLock {
-                $0.probeCalls += 1
-                return $0.remote
-            }
-        }
-        
-        func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
-            let url = try #require(request.url)
-            let (status, body): (Int, String) = try state.withLock {
-                guard !$0.isOffline else { throw URLError(.notConnectedToInternet) }
-                if request.httpMethod == "PUT" {
-                    guard $0.stop != .backupsStayOff else { return (502, "") }
-                    if url.lastPathComponent == "m.key_backup" {
-                        #expect(request.httpBody == Data(#"{"enabled":true}"#.utf8))
-                        $0.isSwitchedOff = false
-                    }
-                    return (200, "{}")
-                }
-                if request.httpMethod == "DELETE" {
-                    $0.deleteCalls += 1
-                    #expect(url.lastPathComponent == "\($0.backupVersion)")
-                    $0.deleteBackup()
-                    switch $0.afterDeletion {
-                    case .answerIsLost: throw URLError(.networkConnectionLost)
-                    case .anotherPhoneMadeABackup: $0.backupDevice = "SECOND"
-                    case .olderBackupWithKeys: $0.backupCount = 1
-                    case nil: break
-                    }
-                    return (200, "{}")
-                }
-                guard $0.deleteCalls == 0 || !$0.isOfflineAfterDeletion else { throw URLError(.notConnectedToInternet) }
-                switch url.lastPathComponent {
-                case "query" where $0.isIdentityUnclear || request.httpMethod != "POST", "version" where $0.isBackupUnclear:
-                    return (502, "")
-                case "query":
-                    let identity = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:x":"\#($0.masterKey)"}}"# : ""
-                    let signingKey = $0.hasIdentity ? #""\#($0.userID)":{"keys":{"ed25519:signing":"signing"}}"# : ""
-                    let signatures = #""ed25519:FIRST":"x""# + ($0.isDeviceSigned ? #","ed25519:signing":"x""# : "")
-                    let device = $0.areSignaturesUnclear ? "{}" : #"{"signatures":{"\#($0.userID)":{\#(signatures)}}}"#
-                    $0.hasIdentity = $0.hasIdentity || $0.isIdentityThereByNow
-                    return (200, #"{"device_keys":{"\#($0.userID)":{"\#($0.isDeviceListed ? "FIRST" : "SECOND")":\#(device)}},"master_keys":{\#(identity)},"self_signing_keys":{\#(signingKey)}}"#)
-                case "version" where $0.isShown:
-                    return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{"ed25519:\#($0.backupDevice ?? "")":"x"\#($0.isBackupSignedByIdentity ? #","ed25519:mine":"x""# : "")}}}}"#)
-                default:
-                    return (404, #"{"errcode":"M_NOT_FOUND"}"#)
-                }
-            }
-            return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
-        }
-        
-        func encryption() -> EncryptionSDKMock {
-            let encryption = EncryptionSDKMock(.init())
-            let identity = UserIdentitySDKMock()
-            identity.masterKeyReturnValue = "mine"
-            identity.isVerifiedClosure = { self.state.withLock { $0.holdsIdentity } }
-            encryption.userIdentityUserIdFallbackToServerReturnValue = identity
-            encryption.verificationStateClosure = { self.state.withLock { $0.isVerified ? .verified : .unverified } }
-            encryption.recoveryStateClosure = { self.state.withLock { $0.recovery } }
-            encryption.backupStateClosure = { self.state.withLock { $0.passphrase != nil && $0.isBackupSlow ? .unknown : $0.backup } }
-            encryption.waitForE2eeInitializationTasksClosure = {
-                while self.state.withLock({ $0.backup == .creating && !$0.isWaitCutShort }) {
-                    try? await Task.sleep(for: .milliseconds(5))
-                }
-            }
-            encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, key, _ in
-                let passphrase = (key as? PassphraseKey)?.passphrase
-                try self.state.withLock {
-                    $0.enableCalls += 1
-                    $0.triedPassphrases.append(passphrase ?? "")
-                    guard $0.backup != .creating, !$0.isBackupLocked else { throw RecoveryError.BackupExistsOnServer }
-                    guard !$0.isCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
-                    $0.passphrase = passphrase
-                    $0.remote = .present
-                    $0.recovery = .enabled
-                    if $0.isIdentityReplacedMeanwhile {
-                        ($0.masterKey, $0.holdsIdentity) = ("made-elsewhere", false)
-                    }
-                }
-                return "export-key"
-            }
-            encryption.resetIdentityClosure = {
-                try self.state.withLock {
-                    $0.resetCalls += 1
-                    guard !$0.isResetCutOff else { throw ClientError.Generic(msg: "cut off", details: nil) }
-                    guard !$0.isOffline else { throw ClientError.Generic(msg: "offline", details: nil) }
-                    // The SDK deletes every version first.
-                    ($0.backup, $0.areKeysBackedUp, $0.olderBackup, $0.isBackupKept, $0.isBackupLocked) = (.unknown, false, nil, false, false)
-                    guard !$0.isResetWantingPassword else { return }
-                    $0.hasIdentity = true
-                    if !$0.isSwitchedOff {
-                        $0.makeBackup()
-                    }
-                }
-                guard self.state.withLock({ $0.isResetWantingPassword }) else { return nil }
-                let handle = IdentityResetHandleSDKMock(.init())
-                handle.cancelClosure = { self.state.withLock { $0.resetCancelCalls += 1 } }
-                return handle
-            }
-            encryption.disableRecoveryClosure = { try self.state.withLock { try $0.disableRecovery() } }
-            encryption.enableBackupsClosure = {
-                try self.state.withLock {
-                    guard !$0.isOffline else { throw RecoveryError.Client(source: .Generic(msg: "offline", details: nil)) }
-                    guard !$0.isShown else { throw RecoveryError.BackupExistsOnServer }
-                    $0.isSwitchedOff = false
-                    $0.makeBackup()
-                }
-            }
-            encryption.recoverRecoveryKeyClosure = { key in
-                try self.state.withLock {
-                    $0.recoverCalls += 1
-                    guard key == $0.passphrase else { throw WitlyRecoveryCodeStoreError.conflict }
-                    guard !$0.isRecoverCutOff else { throw RecoveryError.Client(source: .Generic(msg: "cut off", details: nil)) }
-                    $0.isDeviceSigned = $0.isDeviceSigned || $0.holdsIdentity
-                }
-            }
-            return encryption
-        }
-    }
-    
     /// Stands for the session that was saved in the keychain.
     private final nonisolated class SavedSession: ClientSessionDelegate {
         let session: Session
@@ -1244,19 +1034,5 @@ final class WitlyFirstDeviceRecoveryTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         Issue.record("It never happened")
-    }
-}
-
-/// Remembers its passphrase, which a real key doesn't tell.
-private final nonisolated class PassphraseKey: SecretStorageKey, @unchecked Sendable {
-    let passphrase: String
-    
-    init(_ passphrase: String) {
-        self.passphrase = passphrase
-        super.init(noHandle: .init())
-    }
-    
-    required init(unsafeFromHandle handle: UInt64) {
-        fatalError("Only made from a passphrase")
     }
 }
