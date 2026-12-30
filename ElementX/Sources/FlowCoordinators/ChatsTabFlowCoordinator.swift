@@ -413,9 +413,10 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.showSettings)
                 case .presentAskWitly(let question): // WITLY SEAM (assistant)
                     if let question {
-                        flowParameters.witlyAssistant.conversation(for: .inbox).text = question
+                        flowParameters.witlyAssistant.ask(question)
+                    } else {
+                        flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
                     }
-                    flowParameters.witlyAssistant.actions.send(.showConversation(.inbox))
                 case .presentWitlyConnectedApps(let step): // WITLY SEAM (empty-inbox)
                     flowParameters.witlyAssistant.actions.send(.showConnectedApps(opening: step))
                 case .presentWitlyRequests(let coordinator): // WITLY SEAM (requests)

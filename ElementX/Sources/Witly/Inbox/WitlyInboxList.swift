@@ -6,15 +6,13 @@
 import SwiftUI
 import SwiftUIIntrospect
 
-/// A list of chats that tells the room list which rows are on the screen, so that it fetches their last messages and loads
-/// further chats. For the inbox and for Find a chat, which show the same `rooms` in turns.
+/// The list of the inbox. It tells the room list which rows are on the screen, so that it fetches their last messages and loads
+/// further chats.
 struct WitlyInboxList<Header: View, Content: View>: View {
     @ObservedObject var context: HomeScreenViewModel.Context
     /// The chats that `content` shows.
     let rows: [HomeScreenRoom]
     let requestIDs: Set<String>
-    /// The other list is on the screen, and says which rows are.
-    var isPaused = false
     @ViewBuilder let header: Header
     /// Gets the height that is left below the header.
     @ViewBuilder let content: (CGFloat) -> Content
@@ -52,7 +50,6 @@ struct WitlyInboxList<Header: View, Content: View>: View {
         .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
         .onChange(of: rooms, initial: true) { roomsChanged() }
         .onChange(of: requestIDs) { roomsChanged() }
-        .onChange(of: isPaused) { reportVisibleRowsSoon() }
     }
     
     private func roomsChanged() {
@@ -98,7 +95,7 @@ struct WitlyInboxList<Header: View, Content: View>: View {
     
     /// Also while searching, as more chats can be found than are loaded at once. The room list slows it down.
     private func reportVisibleRows() {
-        guard !isPaused, let scrollView = scroll.scrollView else { return }
+        guard let scrollView = scroll.scrollView else { return }
         let visible = WitlyInboxVisibleRows.range(offset: scrollView.contentOffset.y + scrollView.adjustedContentInset.top,
                                                   viewport: scrollView.bounds.height,
                                                   content: scrollView.contentSize.height,
@@ -116,14 +113,11 @@ struct WitlyInboxList<Header: View, Content: View>: View {
 struct WitlyInboxListRow: View {
     let room: HomeScreenRoom
     let context: HomeScreenViewModel.Context
-    /// Before the chat opens.
-    var onOpen: () -> Void = { }
     
     var body: some View {
         switch room.type {
         case .room:
             WitlyInboxRow(room: room, mediaProvider: context.mediaProvider, isSelected: context.viewState.selectedRoomID == room.id) {
-                onOpen()
                 context.send(viewAction: .selectRoom(roomIdentifier: room.id))
             }
             .simultaneousGesture(TapGesture(count: 2).onEnded {

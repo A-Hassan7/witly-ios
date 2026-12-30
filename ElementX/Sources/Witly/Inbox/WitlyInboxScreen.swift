@@ -38,7 +38,6 @@ enum WitlyInboxA11yIdentifiers {
 struct WitlyInboxScreen: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.witlyFindChat) private var findChat
     
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
@@ -95,10 +94,6 @@ struct WitlyInboxScreen: View {
         WitlyInboxApp.list(platforms.union(emptyInbox.report?.connectedApps ?? []))
     }
     
-    private var isFindingChat: Bool {
-        findChat?.isOpen == true
-    }
-    
     var body: some View {
         list
             .scrollDismissesKeyboard(.immediately)
@@ -120,12 +115,11 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
-            // The page Requests and the search tab show them while they are open: a screen that isn't on top can't.
-            .alert(item: requests.isPageOpen || isFindingChat ? .constant(nil) : $context.alertInfo)
+            // The page Requests shows them while it is open: a screen that isn't on top can't.
+            .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .track(screen: .Home)
             .onAppear {
                 WitlyNoSignal.isShownByInbox.send(true)
-                findChat?.attach(.init(context: context, requests: requests, listUpdates: listUpdates, onAskWitly: onAskWitly))
                 listAnswered()
                 if opensAppsMenu {
                     isAppsMenuShown = true
@@ -135,7 +129,7 @@ struct WitlyInboxScreen: View {
     }
     
     private var list: some View {
-        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs, isPaused: isFindingChat) {
+        WitlyInboxList(context: context, rows: rows, requestIDs: requests.requestIDs) {
             header
         } content: { height in
             content(height: height)

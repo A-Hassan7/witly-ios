@@ -52,15 +52,10 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer(bridges))]) { $1 }
     }
     
-    /// - Parameter isInBar: the screen puts it into the bottom bar itself.
-    fileprivate func inbox(isInBar: Bool = false) -> WitlyMadeUpInboxView {
-        WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
-                             search: search, isOffline: isOffline, isInBar: isInBar,
-                             emptyInbox: .init(service: AGChatAPIClient(session: WitlySession())))
-    }
-    
     override var view: AnyView {
-        AnyView(inbox())
+        AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
+                                     search: search, isOffline: isOffline,
+                                     emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
     }
 }
 
@@ -381,41 +376,6 @@ final class WitlyMadeUpInboxNoHitsScreen: WitlyMadeUpInboxScreen {
     }
 }
 
-/// The search tab of the bottom bar, which is there from iOS 26.
-class WitlyMadeUpFindChatScreen: WitlyMadeUpInboxScreen {
-    override class var name: String {
-        "find_chat"
-    }
-    
-    var query: String {
-        ""
-    }
-    
-    override var view: AnyView {
-        AnyView(WitlyBarView(visibility: .visible, chats: inbox(isInBar: true), opensSearch: true, query: query))
-    }
-}
-
-final class WitlyMadeUpFindChatHitsScreen: WitlyMadeUpFindChatScreen {
-    override class var name: String {
-        "find_chat_hits"
-    }
-    
-    override var query: String {
-        "flat"
-    }
-}
-
-final class WitlyMadeUpFindChatNoHitsScreen: WitlyMadeUpFindChatScreen {
-    override class var name: String {
-        "find_chat_no_hits"
-    }
-    
-    override var query: String {
-        "karoke"
-    }
-}
-
 private struct WitlyMadeUpInboxView: View {
     static let manyApps = WitlyInboxApp.list(Set(WitlyPlatformIdentity.selectable)) + (4...12).map {
         WitlyInboxApp(platform: WitlyPlatformIdentity.selectable[$0 % 3], name: "App \($0)")
@@ -428,17 +388,15 @@ private struct WitlyMadeUpInboxView: View {
     private let requests: WitlyRequests
     private let opensAppsMenu: Bool
     private let search: String
-    private let isInBar: Bool
     private let isOfflineUpdates: AnyPublisher<Bool, Never>
     @State private var emptyInbox: WitlyEmptyInbox
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
-         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, isInBar: Bool = false, emptyInbox: WitlyEmptyInbox = .inert()) {
+         hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         self.search = search
-        self.isInBar = isInBar
         isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
         _emptyInbox = .init(initialValue: emptyInbox)
         
@@ -464,15 +422,6 @@ private struct WitlyMadeUpInboxView: View {
     }
     
     var body: some View {
-        if isInBar {
-            inbox
-        } else {
-            // Only with `WITLY_BAR=1`.
-            inbox.witlyBar(visibility: .visible)
-        }
-    }
-    
-    private var inbox: some View {
         ElementNavigationStack {
             WitlyInboxScreen(context: viewModel.context,
                              platformIndex: index.snapshotPublisher,

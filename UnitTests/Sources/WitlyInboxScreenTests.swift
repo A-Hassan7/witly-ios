@@ -301,28 +301,60 @@ struct WitlyInboxScreenTests {
         #expect(viewModel.context.witlySelection == selection)
     }
     
-    /// The search tab shows the chats of the same view model as the inbox.
+    /// For the page behind the bar's search button.
     @Test
-    func theSearchTabPutsTheFiltersAsideAndBack() async throws {
-        let viewModel = try await makeViewModel()
-        let find = WitlyFindChat()
-        // Before the inbox is there, nothing happens.
-        find.open()
-        #expect(!find.isOpen)
-        find.attach(.init(context: viewModel.context, requests: .inert(), listUpdates: Empty().eraseToAnyPublisher()) { _ in })
+    func nothingIsFoundOnlyOnceTheListHasAnswered() {
+        let updates = PassthroughSubject<Void, Never>()
+        let answer = WitlyChatSearchAnswer(listUpdates: updates.eraseToAnyPublisher(), patience: .seconds(60))
+        #expect(!answer.isNothing([], for: ""))
         
-        let selection = WitlyInboxSelection(filters: [.rooms], app: .whatsapp)
-        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySelection = selection }
-        // All chats, until something is typed.
-        try await expect(WitlyMadeUp.chats.map(\.name), in: viewModel) { _ in find.open() }
-        try await expect(["Kofi"], in: viewModel) { _ in find.query = "kofi" }
-        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { _ in find.close() }
-        #expect(viewModel.context.witlySelection == selection)
+        answer.ask(for: "karoke")
+        #expect(!answer.isNothing([], for: "karoke"))
+        updates.send()
+        #expect(answer.isNothing([], for: "karoke"))
+        #expect(!answer.isNothing(WitlyMadeUp.chats.map { HomeScreenRoom(summary: $0.summary) }, for: "karoke"))
+        // A space makes no difference to the list, so nothing new is on its way.
+        answer.ask(for: "karoke ")
+        #expect(answer.isNothing([], for: "karoke "))
         
-        // The text stays, and doesn't search Chats meanwhile.
-        #expect(find.query == "kofi")
-        #expect(viewModel.context.witlySearch.isEmpty)
-        try await expect(["Kofi"], in: viewModel) { _ in find.open() }
+        // Another word waits for its own answer.
+        answer.ask(for: "kofi")
+        #expect(!answer.isNothing([], for: "kofi"))
+        updates.send()
+        #expect(answer.isNothing([], for: "kofi"))
+        
+        answer.ask(for: "")
+        updates.send()
+        #expect(!answer.isNothing([], for: ""))
+    }
+    
+    /// The list stays silent when a name makes no difference to it.
+    @Test
+    func aListThatDoesNotAnswerCountsAsOneAfterAWhile() async throws {
+        let answer = WitlyChatSearchAnswer(listUpdates: Empty(completeImmediately: false).eraseToAnyPublisher(), patience: .milliseconds(10))
+        answer.ask(for: "karoke")
+        #expect(!answer.isNothing([], for: "karoke"))
+        for _ in 0..<200 where !answer.isNothing([], for: "karoke") {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(answer.isNothing([], for: "karoke"))
+    }
+    
+    @Test
+    func askWitlyInsteadPutsTheWordsIntoItsFieldAndDoesNotSendThem() async throws {
+        let assistant = WitlyAssistant.inert()
+        assistant.conversation(for: .inbox).text = "A draft"
+        let shown = deferFulfillment(assistant.actions) { action in
+            if case .showConversation(.inbox) = action {
+                true
+            } else {
+                false
+            }
+        }
+        assistant.ask("karoke")
+        try await shown.fulfill()
+        #expect(assistant.conversation(for: .inbox).text == "karoke")
+        #expect(assistant.conversation(for: .inbox).entries.isEmpty)
     }
     
     /// Without Witly's own inbox, the search stays in the chosen app.

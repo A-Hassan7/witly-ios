@@ -52,8 +52,6 @@
 "screen_witly_inbox_empty_none_message" = "They’ll appear here as they arrive.";
 "screen_witly_inbox_empty_unknown_title" = "Couldn’t check your apps";
 "screen_witly_inbox_empty_unknown_message" = "We can’t confirm whether messages are arriving.";
-"screen_witly_inbox_find_title" = "Find a chat";
-"screen_witly_inbox_find_prompt" = "Search chat names";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_inbox_no_hits_title" = "No “%1$@”";
 "screen_witly_inbox_no_hits_message" = "Search looks at chat names. Ask Witly to look inside messages.";
