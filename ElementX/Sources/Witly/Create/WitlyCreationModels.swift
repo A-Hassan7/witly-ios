@@ -81,6 +81,8 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     var afterEventID: String?
     /// The idea of Witly it was made from.
     var ideaID: String?
+    /// The order it came from. Older backends leave it out.
+    var orderID: String?
     /// What it cost, once it is done.
     var credits: Int?
     let createdAt: Date
@@ -95,6 +97,7 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
         case requestID = "request_id"
         case afterEventID = "after_event_id"
         case ideaID = "idea_id"
+        case orderID = "order_id"
         case createdAt = "created_at"
         case finishedAt = "finished_at"
     }

@@ -51,7 +51,7 @@ struct WitlyMakeSheet: View {
     
     var body: some View {
         Group {
-            if showsOptions, form.kind != nil, !assistant.credits.isUsedUp {
+            if showsOptions, form.kind != nil, !isOutOfCredits {
                 WitlyMakeOptionsView(form: form, assistant: assistant, quote: quote, onBack: { showsOptions = false }, onMake: make, onFindOut: findOut)
             } else {
                 WitlyFormScrollView {
@@ -95,7 +95,7 @@ struct WitlyMakeSheet: View {
     
     private var compact: some View {
         VStack(spacing: 0) {
-            if assistant.credits.isUsedUp {
+            if isOutOfCredits {
                 outOfCredits
             } else if let kind = form.kind {
                 WitlyMakeCompactView(form: form, kind: kind, isInChat: isInChat, quote: quote, onOptions: { showsOptions = true },
@@ -120,6 +120,11 @@ struct WitlyMakeSheet: View {
             .disabled(form.isCancelling)
             .padding(.top, 4)
         }
+    }
+    
+    /// While an order is open its card says more.
+    private var isOutOfCredits: Bool {
+        assistant.credits.isUsedUp && !form.isLocked
     }
     
     private var outOfCredits: some View {
@@ -210,7 +215,7 @@ private struct WitlyMakeCompactView: View {
                         .padding(.top, 5)
                 }
             }
-            .disabled(form.isUnsettled)
+            .disabled(form.isLocked)
             WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: onCredits, onCreations: onCreations)
                 .padding(.top, form.notice == nil ? 0 : 12)
             priceAndMake

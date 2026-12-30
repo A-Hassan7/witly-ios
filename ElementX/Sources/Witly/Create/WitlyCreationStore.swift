@@ -162,9 +162,13 @@ final class WitlyCreationStore {
     }
     
     /// What came of an order without an answer. Nil if there is nothing, and throws if that can't be known now.
-    /// - Parameter known: what there was before it.
+    /// - Parameter known: what there was before it, for an older server, which doesn't list the ID of the order.
     func find(_ order: WitlyCreationOrder, origin: Origin, besides known: Set<WitlyCreation.ID>) async throws -> WitlyCreation? {
-        guard let creation = try await service.creations().creations.first(where: { !known.contains($0.id) && order.isFor($0) }) else { return nil }
+        let list = try await service.creations()
+        let isIt = { (creation: WitlyCreation) in
+            list.hasOrderIDs ? order.hasID(of: creation) : !known.contains(creation.id) && order.isFor(creation)
+        }
+        guard let creation = list.creations.first(where: isIt) else { return nil }
         WitlyLog.info("create: found the \(order.kind.rawValue) whose answer was lost")
         add(creation, origin: origin)
         return creation
@@ -189,6 +193,21 @@ final class WitlyCreationStore {
     nonisolated static func isAnswerLost(_ error: Error) -> Bool {
         guard let error = error as? AGChatAPIError else { return !(error is CancellationError) }
         return error.status < 0 || error.status >= 500 && error.status != 503
+    }
+    
+    /// Stops something that is being made, which then costs nothing, and removes it. One that was done by then stays and is
+    /// returned. Throws if it isn't known.
+    func stop(_ creation: WitlyCreation) async throws -> WitlyCreation? {
+        guard creation.status != .done else { return creation }
+        do {
+            let latest = try await service.cancel(id: creation.id)
+            guard latest.status != .done else { return latest }
+        } catch let error as AGChatAPIError where error.status == 404 {
+            // Already gone.
+        }
+        // It was stopped, so it does no harm if it stays.
+        _ = await delete(id: creation.id)
+        return nil
     }
     
     /// Deletes something, or cancels it while it is being made.

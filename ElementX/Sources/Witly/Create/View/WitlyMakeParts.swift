@@ -244,6 +244,8 @@ struct WitlyMakeNotice: View {
         case .noSignal: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
         case .noAnswer: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, UntranslatedL10n.screenWitlyCreateSheetNoAnswerMessage)
         case .notCancelled: (UntranslatedL10n.screenWitlyCreateSheetNotCancelledTitle, UntranslatedL10n.screenWitlyCreateSheetNotCancelledMessage)
+        case .alreadyMade(let isCharged): (UntranslatedL10n.screenWitlyCreateSheetAlreadyMadeTitle,
+                                           isCharged ? UntranslatedL10n.screenWitlyCreateSheetAlreadyMadeMessageCharged : UntranslatedL10n.screenWitlyCreateSheetAlreadyMadeMessage)
         }
     }
     
@@ -315,8 +317,15 @@ struct WitlyMakeFormNotice: View {
     
     var body: some View {
         if let notice = form.notice {
-            WitlyMakeNotice(notice: notice, kind: kind.id, action: action(for: notice), onCreations: notice == .notCancelled ? onCreations : nil)
+            WitlyMakeNotice(notice: notice, kind: kind.id, action: action(for: notice), onCreations: linksToCreations(notice) ? onCreations : nil)
                 .modifier(WitlyMakeComesIntoView(value: notice))
+        }
+    }
+    
+    private func linksToCreations(_ notice: WitlyMakeForm.Notice) -> Bool {
+        switch notice {
+        case .notCancelled, .alreadyMade: true
+        default: false
         }
     }
     

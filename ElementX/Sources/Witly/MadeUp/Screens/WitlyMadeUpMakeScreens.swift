@@ -277,6 +277,22 @@ final class WitlyMadeUpMakeNotCancelledScreen: WitlyMadeUpMakeLostScreen {
     }
 }
 
+/// It was done by the time Cancel was tapped.
+final class WitlyMadeUpMakeAlreadyMadeScreen: WitlyMadeUpMakeLostScreen {
+    override class var name: String {
+        "make-made"
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        await super.prepare(form)
+        let made = #"{"id": "made", "kind": "meme", "status": "done", "prompt": "\#(draft.prompt)", "lettering": "\#(draft.lettering)", "credits": 1000, "created_at": "2026-12-30T09:00:00Z"}"#
+        WitlyMadeUpServer.answers.withLock {
+            $0["GET /create"] = .init(WitlyMadeUp.createAnswer.replacing(#""creations": []"#, with: #""creations": [\#(made)]"#))
+        }
+        _ = await form.cancel()
+    }
+}
+
 /// It was opened without a connection.
 final class WitlyMadeUpMakeOfflineScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
