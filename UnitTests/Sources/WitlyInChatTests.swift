@@ -232,8 +232,11 @@ struct WitlyInChatTests {
             return canWrite
         }
         await model.load()
-        #expect(asked == [priya])
         #expect(model.hasField == canWrite)
+        
+        // It builds the whole chat, so once is enough.
+        await model.load()
+        #expect(asked == [priya])
     }
     
     // MARK: - Requests

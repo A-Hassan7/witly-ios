@@ -51,15 +51,27 @@ final class WitlyIdeaCard {
     var hasField = true
     /// Not while messages are selected. Set by `witlyMessageField(_:hasField:isShown:)`.
     var isFieldShown = true
-    /// The heights of the chat with all that is below it, and of the message field. Set by `WitlyIdeaStickersContainer` and
-    /// `witlyMessageField(_:hasField:isShown:)`, and neither changes with the card.
+    /// Other rows between the chat and the message field.
+    enum Row {
+        /// About somebody's identity.
+        case warning
+        /// What `WitlyMessageFieldArea` has above the card, such as "Not encrypted".
+        case notices
+    }
+    
+    /// Of the chat with all that is below it. Set by `WitlyIdeaStickersContainer`. It doesn't change with the card.
     var roomHeight: CGFloat?
+    /// Of the message field. Set by `witlyMessageField(_:hasField:isShown:)`. On an iPhone on its side with large text the field
+    /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
+    /// leaves the field no more. But the field may stay at one line until the card closes.
     var fieldHeight: CGFloat = 0
+    /// Set by `witlyRowAboveCard(_:_:)`.
+    var rowHeights: [Row: CGFloat] = [:]
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight. On an iPhone on its
     /// side that is too little for a few words of large text, so there it may go up to the top bar.
     func maxHeight(isOnSide: Bool) -> CGFloat? {
         roomHeight.map { roomHeight in
-            let room = roomHeight - fieldHeight
+            let room = roomHeight - fieldHeight - rowHeights.values.reduce(0, +)
             return max(48, isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6)
         }
     }

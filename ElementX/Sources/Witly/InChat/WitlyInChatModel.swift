@@ -28,7 +28,8 @@ final class WitlyInChatModel {
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
     @ObservationIgnored private let assistant: WitlyAssistant
     @ObservationIgnored private let apiClient: AGChatAPIClient
-    @ObservationIgnored private let findField: ((String) async -> Bool)?
+    /// Nil once it has.
+    @ObservationIgnored private var findField: ((String) async -> Bool)?
     
     /// Whether What Witly knows has something new. It doesn't say what. Turning Witly off deletes that too.
     var showsNews: Bool {
@@ -51,14 +52,20 @@ final class WitlyInChatModel {
     
     /// Every time the page appears, so that the dot goes once the user has looked.
     func load() async {
-        if let findField {
-            hasField = await findField(roomID)
-        }
+        async let field: Void = loadField()
         async let switches: Void = styleControls.loadSwitches(from: apiClient)
         async let values = styleControls.load()
-        // The dot doesn't wait for the other two.
+        // The dot doesn't wait for the others.
         hasNews = await assistant.knows.hasNews(in: roomID)
-        _ = await (switches, values)
+        _ = await (field, switches, values)
+    }
+    
+    private func loadField() async {
+        guard let findField else { return }
+        let isThere = await findField(roomID)
+        guard !Task.isCancelled else { return }
+        hasField = isThere
+        self.findField = nil
     }
     
     func set(_ control: WitlyStyleControl, isOn: Bool) async {

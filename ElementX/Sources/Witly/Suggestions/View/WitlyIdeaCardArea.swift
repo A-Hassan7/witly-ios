@@ -62,6 +62,20 @@ struct WitlyIdeaCardArea: View {
     }
 }
 
+extension View {
+    /// Leaves the card less room by the height of this row, which may be empty. Without the card nothing changes.
+    @ViewBuilder
+    func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
+        if let card {
+            // The stack is there without a row in it too, and then has no height.
+            VStack(spacing: 0) { self }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.rowHeights[row] = $0 }
+        } else {
+            self
+        }
+    }
+}
+
 /// One quiet line for somebody who asked for an idea and gets none.
 struct WitlyIdeaNote: View {
     let note: WitlyIdeaCard.Note

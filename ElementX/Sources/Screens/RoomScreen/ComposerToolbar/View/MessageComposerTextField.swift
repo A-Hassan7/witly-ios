@@ -244,7 +244,14 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
     }
     
     // WITLY SEAM (large text)
-    var witlyShowsWholeLines = false
+    var witlyShowsWholeLines = false {
+        didSet {
+            guard witlyShowsWholeLines, !oldValue else { return }
+            // Reading it makes this a TextKit 1 view for good. Better now than while somebody types or scrolls.
+            _ = layoutManager
+        }
+    }
+    
     private var witlyHeight: CGFloat = 0
     
     override func layoutSubviews() {

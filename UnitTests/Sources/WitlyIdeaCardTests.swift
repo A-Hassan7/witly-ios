@@ -433,8 +433,31 @@ struct WitlyIdeaCardLayoutTests {
         card.roomHeight = 304
         card.fieldHeight = 105
         #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 8 - 13)
+        
+        // A warning and "Not encrypted" take their part of the room.
+        card.rowHeights = [.warning: 40, .notices: 24]
+        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 40 - 24 - 8 - 13)
+        card.rowHeights[.warning] = 0
+        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 24 - 8 - 13)
+        
         card.roomHeight = 101
         #expect(card.maxHeight(isOnSide: true) == 48)
+    }
+    
+    @Test("The rows above the card say how high they are, also when there is none")
+    func rowsAboveCard() async throws {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.red.frame(height: 40).witlyRowAboveCard(.warning, card)
+            EmptyView().witlyRowAboveCard(.notices, card)
+        })
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { card.rowHeights[.warning] == 40 }
+        #expect(card.rowHeights[.notices, default: 0] == 0)
     }
     
     @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])
