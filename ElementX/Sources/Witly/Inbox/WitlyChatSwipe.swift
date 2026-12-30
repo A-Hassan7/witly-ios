@@ -117,6 +117,26 @@ final class WitlyChatSwipe {
         }
     }
     
+    /// While the buttons of any chat show, a tap on a chat only closes them. The list may have just moved another chat under
+    /// the finger, and opening a chat tells its sender that it was read.
+    /// - Returns: whether the tap opens the chat.
+    func tapped(_ roomID: String) -> Bool {
+        guard !isTouching(roomID) else { return false }
+        let hadButtons = buttons > 0
+        close()
+        return !hadButtons
+    }
+    
+    /// The row left the list, maybe with the finger still on it. Then the gesture may never say that it ended.
+    func disappeared(_ roomID: String) {
+        if self.roomID == roomID {
+            close()
+        }
+        if touchedRoomID == roomID {
+            touchedRoomID = nil
+        }
+    }
+    
     func close() {
         guard roomID != nil else { return }
         roomID = nil
@@ -188,11 +208,7 @@ struct WitlySwipeableChatRow: View {
         .contentShape(.rect)
         .gesture(WitlyChatPan(isRightToLeft: layoutDirection == .rightToLeft, onChange: panned))
         .gesture(WitlyChatHold(onChange: held))
-        .onDisappear {
-            if isActive {
-                swipe.close()
-            }
-        }
+        .onDisappear { swipe.disappeared(room.id) }
     }
     
     /// What happens once the finger lifts. VoiceOver has it as an action.
@@ -243,12 +259,8 @@ struct WitlySwipeableChatRow: View {
     
     // MARK: - Gestures
     
-    /// - Returns: whether the tap was for the chat itself.
     private func tapped() -> Bool {
-        guard !swipe.isTouching(room.id) else { return false }
-        let isOpen = swipe.isOpen(room.id)
-        animate { swipe.close() }
-        return !isOpen
+        animate { swipe.tapped(room.id) }
     }
     
     private func panned(_ recognizer: UIPanGestureRecognizer) {

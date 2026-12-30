@@ -142,6 +142,41 @@ struct WitlyChatSwipeTests {
         #expect(!swipe.isTouching("a"))
     }
     
+    /// The list can move another chat under the finger just before it taps.
+    @Test
+    func whileButtonsShowATapOnAnyChatOnlyClosesThem() {
+        let swipe = WitlyChatSwipe()
+        for tapped in ["kofi", "priya"] {
+            swipe.open("kofi")
+            #expect(!swipe.tapped(tapped))
+            #expect(!swipe.isOpen("kofi"))
+            #expect(swipe.roomID == nil)
+            // The next one opens it.
+            #expect(swipe.tapped(tapped))
+        }
+    }
+    
+    /// For example, a chat that was read on another device, with only unread ones in the list.
+    @Test
+    func aChatThatLeftTheListUnderTheFingerCanBeTappedAgain() {
+        let swipe = WitlyChatSwipe()
+        swipe.began("kofi")
+        swipe.moved("kofi", by: -80)
+        #expect(!swipe.tapped("kofi"))
+        // Another row that goes changes nothing.
+        swipe.disappeared("priya")
+        #expect(swipe.isTouching("kofi"))
+        
+        swipe.disappeared("kofi")
+        #expect(swipe.roomID == nil)
+        #expect(swipe.buttons == 0)
+        #expect(swipe.tapped("kofi"))
+        
+        swipe.held("kofi")
+        swipe.disappeared("kofi")
+        #expect(swipe.tapped("kofi"))
+    }
+    
     @Test
     func scrollingAndTheWayBackComeFirst() {
         #expect(WitlyChatSwipe.isSideways(.init(x: -300, y: 40)))
