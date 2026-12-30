@@ -186,6 +186,17 @@ final nonisolated class WitlyBackupLetGo: Sendable {
         defaults.set(value, forKey: Self.key(session.userId, session.deviceId))
     }
     
+    /// Whether the SDK may still report a message backup that is gone. It notices only when it has a key to upload.
+    func isBackupUncertain(userID: String, deviceID: String) -> Bool {
+        defaults.string(forKey: Self.key(userID, deviceID))?.isEmpty == false
+    }
+    
+    /// The SDK got the key of the account's backup, and uploads all keys of the phone to it.
+    func backupIsCertain(userID: String, deviceID: String) {
+        guard isBackupUncertain(userID: userID, deviceID: deviceID) else { return }
+        defaults.removeObject(forKey: Self.key(userID, deviceID))
+    }
+    
     static func key(_ userID: String, _ deviceID: String) -> String {
         "witly.backupLetGo.\(userID).\(deviceID)"
     }
