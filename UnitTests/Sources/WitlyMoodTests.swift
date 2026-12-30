@@ -1,0 +1,583 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Foundation
+import os
+import SwiftUI
+import Testing
+
+/// The ideas of a round by mood, without the server. Everything here is invented.
+struct WitlyIdeaDeckTests {
+    private static let names = ["Dry", "Kind", "Daft", "Punchline", "Gently encouraging", "Straight to the point", "Curious", "A little nervous"]
+    
+    @Test("A round of any length goes through all its moods and comes back to the first", arguments: [1, 3, 5, 8])
+    func anyNumberOfMoods(count: Int) {
+        var state = round(count)
+        #expect(state.moods.map(\.name) == Array(Self.names.prefix(count)))
+        #expect(state.topCard?.id == "0")
+        
+        var seen: [String?] = []
+        for _ in 0..<count {
+            seen.append(state.topCard?.id)
+            state.step(by: 1)
+        }
+        #expect(seen == (0..<count).map(String.init))
+        #expect(state.topCard?.id == "0")
+        
+        state.step(by: -1)
+        #expect(state.topCard?.id == "\(count - 1)")
+    }
+    
+    @Test("An older server sends no moods, and its ideas can still be swiped")
+    func noMoods() {
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        #expect(state.topCard == nil)
+        state.step(by: 1)
+        #expect(state.topCard == nil)
+        
+        state.suggestions = ["a", "b"].map { .init(id: $0, text: $0, tone: nil) }
+        #expect(state.moods.isEmpty)
+        state.step(by: 1)
+        #expect(state.topCard?.id == "b")
+    }
+    
+    @Test("The reply that refers back is a second one in the first mood, or shows without one")
+    func extraReply() {
+        var state = round(3)
+        state.suggestions.append(.init(id: "extra", text: "extra", tone: nil, mood: state.moods[0]))
+        state.suggestions.append(.init(id: "none", text: "none", tone: nil))
+        #expect(state.moods.count == 3)
+        #expect(state.cards.map(\.id) == ["0", "extra", "1", "2", "none"])
+        
+        state.step(by: -1)
+        #expect(state.topCard?.id == "none")
+        #expect(state.topCard?.mood == nil)
+    }
+    
+    @Test("A tap on a mood jumps to it, and comes back to the idea the user left there")
+    func jump() {
+        var state = round(3)
+        state.suggestions.append(.init(id: "extra", text: "extra", tone: nil, mood: state.moods[0]))
+        state.step(by: 1)
+        #expect(state.topCard?.id == "extra")
+        
+        state.show("m2")
+        #expect(state.topCard?.id == "2")
+        #expect(state.deck.movesForward)
+        state.show("m0")
+        #expect(state.topCard?.id == "extra")
+        #expect(!state.deck.movesForward)
+        
+        state.show("nobody has this")
+        #expect(state.topCard?.id == "extra")
+    }
+    
+    @Test("The server hears only of ideas in that mood that the user has seen, the oldest first")
+    func seenTexts() {
+        var state = round(2)
+        state.suggestions.append(.init(id: "extra", text: "extra", tone: nil, mood: state.moods[0]))
+        state.suggestions.append(.init(id: "none", text: "none", tone: nil))
+        #expect(state.seenTexts(in: "m0") == ["Idea 0"])
+        #expect(state.seenTexts(in: "m1").isEmpty)
+        
+        for _ in 0..<4 {
+            state.step(by: 1)
+        }
+        #expect(state.seenTexts(in: "m0") == ["Idea 0", "extra"])
+        #expect(state.seenTexts(in: "m1") == ["Idea 1"])
+    }
+    
+    @Test("One more joins its mood and replaces nothing")
+    func addOneMore() {
+        var state = round(3)
+        let more = WitlySuggestion(id: "more", text: "more", tone: nil, mood: state.moods[1])
+        #expect(state.addOneMore(more, comesUp: true))
+        #expect(state.cards.map(\.id) == ["0", "1", "more", "2"])
+        #expect(state.topCard?.id == "more")
+        #expect(!state.addOneMore(more, comesUp: true))
+        #expect(state.suggestions.count == 4)
+    }
+    
+    @Test("One more in a mood the user has left waits there")
+    func addOneMoreElsewhere() {
+        var state = round(3)
+        #expect(state.addOneMore(.init(id: "more", text: "more", tone: nil, mood: state.moods[1]), comesUp: false))
+        #expect(state.topCard?.id == "0")
+        state.show("m1")
+        #expect(state.topCard?.id == "more")
+    }
+    
+    @Test("A mood that was switched off keeps its idea, and has no more")
+    func endedMoods() {
+        var state = round(3)
+        state.endMoods(except: [state.moods[0]])
+        #expect(state.canMakeMore(in: "m0"))
+        #expect(!state.canMakeMore(in: "m1"))
+        #expect(!state.canMakeMore(in: "m2"))
+        #expect(state.moods.count == 3)
+    }
+    
+    @Test("A swipe to the side goes through the ideas, the other way round from right to left",
+          arguments: [(CGSize(width: -60, height: 10), false, WitlyIdeaCard.Swipe.next),
+                      (CGSize(width: 60, height: 10), false, .previous),
+                      (CGSize(width: -60, height: 10), true, .previous),
+                      (CGSize(width: 60, height: 10), true, .next),
+                      (CGSize(width: 10, height: 60), false, .putAway),
+                      (CGSize(width: 20, height: 5), false, nil),
+                      (CGSize(width: 60, height: -80), false, nil)] as [(CGSize, Bool, WitlyIdeaCard.Swipe?)])
+    func swipe(translation: CGSize, isRightToLeft: Bool, expected: WitlyIdeaCard.Swipe?) {
+        #expect(WitlyIdeaCard.swipe(translation, predicted: translation, isRightToLeft: isRightToLeft) == expected)
+    }
+    
+    @Test("A quick flick is enough, but not one that turned back")
+    func flick() {
+        #expect(WitlyIdeaCard.swipe(.init(width: -20, height: 2), predicted: .init(width: -200, height: 4), isRightToLeft: false) == .next)
+        #expect(WitlyIdeaCard.swipe(.init(width: -20, height: 2), predicted: .init(width: 200, height: 4), isRightToLeft: false) == nil)
+    }
+    
+    // MARK: - The row
+    
+    @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 336)] as [(CGFloat, CGFloat)])
+    func rowWidth(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        render(WitlyMoodRowLayout {
+            Stretchy(needed: needed, measured: measured) { Color.red }
+        }
+        .frame(width: 400))
+        #expect(measured.withLock { $0 }?.width == shown)
+    }
+    
+    @Test("A long name wraps where the row ends, and a short one stays as it is", arguments: [(80, 80), (500, 274)] as [(CGFloat, CGFloat)])
+    func longName(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        render(WitlyAtMostWide(maxWidth: 274) {
+            Stretchy(needed: needed, measured: measured) { Color.red }
+        }
+        .fixedSize())
+        #expect(measured.withLock { $0 }?.width == shown)
+    }
+    
+    // MARK: - Helpers
+    
+    private func round(_ count: Int) -> WitlyRoomSuggestionsState {
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        state.suggestions = Self.names.prefix(count).enumerated().map { index, name in
+            .init(id: "\(index)", text: "Idea \(index)", tone: nil, mood: .init(id: "m\(index)", name: name, emoji: "🙂"))
+        }
+        return state
+    }
+    
+    /// Takes the width it is offered, as something that scrolls does.
+    private struct Stretchy: Layout {
+        let needed: CGFloat
+        let measured: OSAllocatedUnfairLock<CGSize?>
+        
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            .init(width: proposal.width ?? needed, height: 20)
+        }
+        
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            measured.withLock { $0 = bounds.size }
+            subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+        }
+    }
+    
+    private func render(_ view: some View) {
+        _ = ImageRenderer(content: view).uiImage
+    }
+}
+
+/// One more idea in a mood, which costs credits, and the menu of the mascot.
+@MainActor @Suite(.serialized)
+struct WitlyMoodTests {
+    private let composer = ComposerToolbarViewModel.mock()
+    private let clock = Clock()
+    
+    init() {
+        MoodURLProtocol.server = .init()
+    }
+    
+    // MARK: - The round
+    
+    @Test("The ideas of a round come with their moods, and one of a new kind is a line of text")
+    func readRound() async throws {
+        MoodURLProtocol.server.replies = [Self.card("r1:0", "First", mood: "dry"),
+                                          #"{"index":1,"id":"r1:1","format":"text","shape":"hologram","text":"Second","mood":{"id":"brand_new","name":"Brand new","emoji":"🪩"}}"#,
+                                          #"{"index":2,"id":"r1:2","format":"text","text":"Third"}"#]
+        let viewModel = try await finishedRound()
+        #expect(viewModel.state.moods.map(\.id) == ["dry", "brand_new"])
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(viewModel.state.cards.map(\.shape) == [.line, .line, .line])
+        #expect(viewModel.isIdeaShowing)
+        
+        viewModel.stepIdea(by: 1)
+        #expect(viewModel.idea?.text == "Second")
+    }
+    
+    @Test("Swiping and going to another mood are free")
+    func freeMoves() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.stepIdea(by: 1)
+        viewModel.stepIdea(by: 1)
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.idea?.mood?.id == "kind")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        #expect(viewModel.moodInProgress == nil)
+    }
+    
+    // MARK: - One more
+    
+    @Test("A tap on the chosen mood asks for one more, says what was seen, and adds it to the round")
+    func oneMore() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == "dry")
+        #expect(viewModel.fieldMascot == .think)
+        #expect(viewModel.isIdeaShowing, "the idea stays while the next one is made")
+        
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(viewModel.idea?.mood?.id == "dry")
+        #expect(viewModel.state.cards.map(\.text) == ["First", "One more", "Second", "Third"])
+        
+        let requests = try requests()
+        #expect(requests.count == 2)
+        #expect(requests[0]["mood"] == nil && requests[0]["shown"] == nil)
+        #expect(requests[1]["mood"] as? String == "dry")
+        #expect(requests[1]["shown"] as? [String] == ["First"])
+        #expect(requests[1]["feature"] as? String == requests[0]["feature"] as? String)
+    }
+    
+    @Test("Two quick taps cost one idea")
+    func doubleTap() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        // The second of them after a very quick answer.
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        clock.now += 1
+        MoodURLProtocol.server.more = Self.card("r3:0", "Yet another", mood: "dry")
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.idea?.text == "Yet another" }
+        #expect(MoodURLProtocol.server.asked.count == 3)
+    }
+    
+    @Test("A double tap on another mood only goes there")
+    func doubleTapOnAnotherMood() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("kind"))
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.moodInProgress == nil)
+        
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.moodInProgress == "kind")
+        viewModel.stop()
+    }
+    
+    @Test("One more doesn't take the place of the idea in another mood that the user looks at by now")
+    func lookElsewhereMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.moodTapped(Self.mood("daft"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "Third")
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.idea?.text == "One more")
+    }
+    
+    @Test("One more waits when the card was put away meanwhile")
+    func putAwayMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.ideaCard?.putAway()
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.idea?.text == "One more")
+    }
+    
+    @Test("A new round ends the one more that is being made")
+    func newRoundMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        viewModel.generate()
+        #expect(viewModel.moodInProgress == nil)
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+    }
+    
+    // MARK: - Without one more
+    
+    @Test("When the mood is gone its idea stays, nothing more can be asked for in it, and the others that are gone are known too")
+    func moodGone() async throws {
+        MoodURLProtocol.server.moreStatus = 409
+        MoodURLProtocol.server.moodsLeft = ["kind"]
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .moodGone)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.isIdeaShowing)
+        try await waitUntil { !viewModel.state.canMakeMore(in: "daft") }
+        #expect(viewModel.state.canMakeMore(in: "kind"))
+        
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.ideaCard?.note == nil)
+    }
+    
+    @Test("The mood can also turn out to be gone while the idea is made")
+    func moodGoneInStream() async throws {
+        MoodURLProtocol.server.moreEvents = "event: error\ndata: {\"code\":\"mood_gone\",\"message\":\"Gone\"}\n\n"
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .moodGone)
+        #expect(!viewModel.state.canMakeMore(in: "dry"))
+    }
+    
+    @Test("Without credits the ideas stay")
+    func outOfCredits() async throws {
+        MoodURLProtocol.server.moreStatus = 402
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.assistant.credits.isUsedUp)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.cards.count == 3)
+    }
+    
+    @Test("\"Try again\" after one more has failed asks for one more, and not for a round")
+    func tryAgain() async throws {
+        MoodURLProtocol.server.moreStatus = 500
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(viewModel.state.cards.count == 3)
+        
+        MoodURLProtocol.server.moreStatus = 202
+        viewModel.tryAgain()
+        #expect(viewModel.ideaCard?.note == nil)
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(viewModel.state.cards.count == 4)
+    }
+    
+    // MARK: - The menu
+    
+    @Test("The menu refreshes the idea in its mood, and only once")
+    func menuRefresh() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.fieldMascotHeld()
+        #expect(viewModel.isMascotMenuPresented)
+        viewModel.choose(.row(.idea))
+        viewModel.choose(.hint("Second tap"))
+        #expect(!viewModel.isMascotMenuPresented)
+        #expect(viewModel.moodInProgress == nil, "nothing happens before the menu is gone")
+        
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.moodInProgress == "dry")
+        viewModel.mascotMenuClosed()
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        #expect(viewModel.idea?.text == "One more")
+    }
+    
+    @Test("Closing the menu without a choice asks for nothing")
+    func menuClosed() {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        viewModel.isMascotMenuPresented = false
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Without an idea the menu gets a round, and so does an idea without a mood")
+    func menuGet() async throws {
+        MoodURLProtocol.server.replies = [#"{"index":0,"id":"r1:0","format":"text","text":"Only one"}"#]
+        let viewModel = makeViewModel()
+        for round in 1...2 {
+            viewModel.openMascotMenu()
+            viewModel.choose(.row(.idea))
+            viewModel.mascotMenuClosed()
+            #expect(viewModel.state.phase == .generating)
+            #expect(viewModel.moodInProgress == nil)
+            try await waitUntil { viewModel.state.phase == .ready }
+            #expect(MoodURLProtocol.server.asked.count == round)
+        }
+    }
+    
+    @Test("A hint makes a new round that says it")
+    func menuHint() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.openMascotMenu()
+        viewModel.choose(.hint("Tell him yes"))
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        let request = try #require(requests().last)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+        #expect(request["mood"] == nil)
+    }
+    
+    @Test("The other rows of the menu open their pages and cost nothing")
+    func menuPages() {
+        let viewModel = makeViewModel()
+        var opened: [WitlyChatMenuItem] = []
+        viewModel.onMenuItem = { opened.append($0) }
+        for row in [WitlyMascotMenuRow.chat, .ask] {
+            viewModel.openMascotMenu()
+            viewModel.choose(.row(row))
+            viewModel.mascotMenuClosed()
+        }
+        #expect(opened == [.witly, .ask])
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    // MARK: - Helpers
+    
+    private final class Clock {
+        var now = Date.now
+    }
+    
+    private static func mood(_ id: String) -> WitlyMood {
+        .init(id: id, name: id.capitalized, emoji: "🙂")
+    }
+    
+    fileprivate static func card(_ id: String, _ text: String, mood: String) -> String {
+        #"{"index":0,"id":"\#(id)","format":"text","shape":"line","text":"\#(text)","mood":{"id":"\#(mood)","name":"\#(mood.capitalized)","emoji":"🙂"}}"#
+    }
+    
+    /// What `POST /suggestions` was sent.
+    private func requests() throws -> [[String: Any]] {
+        try MoodURLProtocol.server.asked.compactMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+    
+    private func finishedRound() async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        return viewModel
+    }
+    
+    private func makeViewModel() -> WitlyRoomSuggestionsViewModel {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MoodURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
+        return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                             timelineController: TimelineControllerMock(.init()),
+                                             apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
+                                             streamClient: .init(urlSession: urlSession),
+                                             styleControlsStore: WitlyStyleControlsStore(),
+                                             ideaCard: .init(composer: composer.context),
+                                             now: { [clock] in clock.now })
+    }
+}
+
+/// Answers a round, and a request for one more, as `server` says.
+private final nonisolated class MoodURLProtocol: URLProtocol {
+    struct Server {
+        var replies = [#"{"index":0,"id":"r1:0","format":"text","text":"First","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#,
+                       #"{"index":1,"id":"r1:1","format":"text","text":"Second","mood":{"id":"kind","name":"Kind","emoji":"🙂"}}"#,
+                       #"{"index":2,"id":"r1:2","format":"text","text":"Third","mood":{"id":"daft","name":"Daft","emoji":"🙂"}}"#]
+        var moreStatus = 202
+        var more = #"{"index":0,"id":"r2:0","format":"text","text":"One more","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#
+        /// In place of `more`.
+        var moreEvents: String?
+        var moreDelay: TimeInterval = 0
+        /// In the catalog.
+        var moodsLeft = ["dry", "kind", "daft"]
+        /// The bodies of `POST /suggestions`.
+        var asked: [Data] = []
+    }
+    
+    private static let state = OSAllocatedUnfairLock(initialState: Server())
+    
+    static var server: Server {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+    
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        let server = Self.server
+        switch request.url?.path() ?? "" {
+        case let path where path.hasSuffix("/suggestions"):
+            let body = Self.body(of: request)
+            Self.state.withLock { $0.asked.append(body) }
+            let isOneMore = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["mood"] != nil
+            switch isOneMore ? server.moreStatus : 202 {
+            case 202: answer(202, #"{"task_id":"t1","stream_key":"\#(isOneMore ? "more" : "replies")","request_id":"r1"}"#)
+            case 409: answer(409, #"{"detail":{"code":"mood_gone","message":"This mood isn't available any more"}}"#)
+            case 402: answer(402, #"{"detail":{"code":"credit_exceeded","message":"Token budget exceeded"}}"#)
+            case let status: answer(status, "{}")
+            }
+        case let path where path.hasSuffix("/ai/stream/replies"):
+            answer(200, Self.stream(server.replies))
+        case let path where path.hasSuffix("/ai/stream/more"):
+            Thread.sleep(forTimeInterval: server.moreDelay)
+            answer(200, server.moreEvents ?? Self.stream([server.more]))
+        case let path where path.hasSuffix("/ai/catalog"):
+            let moods = server.moodsLeft.map { #"{"id":"\#($0)","name":"\#($0)","emoji":"🙂"}"# }.joined(separator: ",")
+            answer(200, #"{"prompts":[{"feature":"suggestions/me_wittier","is_default":true,"moods":[\#(moods)]}]}"#)
+        default:
+            answer(404, "")
+        }
+    }
+    
+    override func stopLoading() { }
+    
+    private func answer(_ status: Int, _ body: String) {
+        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    private static func stream(_ cards: [String]) -> String {
+        cards.map { "event: suggestion\ndata: \($0)\n\n" }.joined() + "event: done\ndata: {\"total\":\(cards.count),\"tokens_used\":0}\n\n"
+    }
+    
+    /// A request's body reaches a `URLProtocol` as a stream.
+    private static func body(of request: URLRequest) -> Data {
+        guard let stream = request.httpBodyStream else { return request.httpBody ?? Data() }
+        stream.open()
+        defer { stream.close() }
+        var body = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+            body.append(contentsOf: buffer.prefix(count))
+        }
+        return body
+    }
+}

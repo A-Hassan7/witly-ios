@@ -18,6 +18,8 @@ final class WitlyIdeaCard {
         case nothing
         case failed
         case outOfCredits
+        /// One more idea was asked for in a mood that the server has switched off.
+        case moodGone
     }
     
     /// What the user had written, with its mentions and formatting.
@@ -184,6 +186,26 @@ final class WitlyIdeaCard {
         self.note = note
     }
     
+    /// One more idea is there. If the card is still up it is on it. Else the card comes up only if the user has done nothing else
+    /// since they asked.
+    /// - Parameter isForField: false when the user has begun or ended a reply meanwhile.
+    func oneMoreArrived(isForField: Bool) {
+        guard !isOpen, !isAnswered else { return }
+        if isForField, canTakeIdea, isExpected {
+            open()
+        } else {
+            movesForIdea = field.isEmpty
+            isWaiting = true
+        }
+    }
+    
+    /// The user looks at another idea.
+    func clearNote() {
+        if note != nil {
+            note = nil
+        }
+    }
+    
     /// The idea is seen, or no longer worth it.
     func forgetWaiting() {
         if isWaiting {
@@ -213,6 +235,23 @@ final class WitlyIdeaCard {
     
     func putAway() {
         withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
+    }
+    
+    nonisolated enum Swipe {
+        case putAway
+        case next
+        case previous
+    }
+    
+    /// What a drag on the card was for. Nil if it was too short.
+    nonisolated static func swipe(_ translation: CGSize, predicted: CGSize, isRightToLeft: Bool) -> Swipe? {
+        if isSwipeDown(translation, predicted: predicted) {
+            return .putAway
+        }
+        let isFarEnough = abs(translation.width) >= 40 || (abs(predicted.width) >= 120 && translation.width.sign == predicted.width.sign)
+        guard abs(translation.width) > abs(translation.height), isFarEnough else { return nil }
+        // The next one comes in from the side that the text ends at.
+        return (translation.width < 0) == isRightToLeft ? .previous : .next
     }
     
     /// Whether a drag on the card was a swipe down. One to the side is not.
@@ -316,9 +355,9 @@ final class WitlyIdeaCard {
 }
 
 extension WitlyRoomSuggestionsViewModel {
-    /// The idea for the card. The others of the round wait for the moods.
+    /// The idea for the card.
     var idea: WitlySuggestion? {
-        isOff || ideaCard?.isDone == true ? nil : state.suggestions.first
+        isOff || ideaCard?.isDone == true ? nil : state.topCard
     }
     
     var isIdeaShowing: Bool {
@@ -337,14 +376,16 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
-        if isIdeaShowing || hasWaitingIdea {
+        if moodInProgress != nil {
+            .think
+        } else if isIdeaShowing || hasWaitingIdea {
             .idea
         } else {
             state.phase == .generating ? .think : .rest
         }
     }
     
-    /// Shows the card or puts it away. Without an idea it opens the panel, and never spends credits.
+    /// Shows the card or puts it away. Without an idea it opens the menu, and never spends credits.
     func fieldMascotTapped() {
         guard let ideaCard else { return }
         if isIdeaShowing {
@@ -352,14 +393,12 @@ extension WitlyRoomSuggestionsViewModel {
         } else if idea != nil {
             ideaCard.open()
         } else {
-            panelTab = .suggestions
-            openWitly()
+            openMascotMenu()
         }
     }
     
-    /// Until the mascot has its menu, this is the way to today's panel while there is an idea.
     func fieldMascotHeld() {
-        openWitly()
+        openMascotMenu()
     }
 }
 

@@ -12,7 +12,7 @@ struct WitlyIdeaCardArea: View {
     @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
-    /// Counts what the phone answers with a light tap: using an idea and swiping it away.
+    /// Counts what the phone answers with a light tap: using an idea and every swipe.
     @State private var touches = 0
     
     var body: some View {
@@ -30,19 +30,37 @@ struct WitlyIdeaCardArea: View {
                 }
             
             if viewModel.isIdeaShowing, let idea = viewModel.idea {
-                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight) {
+                let round = viewModel.state
+                let cards = round.cards
+                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight,
+                                  place: .init(id: idea.id, number: (cards.firstIndex(of: idea) ?? 0) + 1, count: cards.count,
+                                               isAfterLast: round.deck.movesForward)) {
                     touches += 1
                     viewModel.insertSuggestion(idea)
                 } onPutAway: {
                     touches += 1
                     card.putAway()
+                } onStep: { direction in
+                    touches += 1
+                    viewModel.stepIdea(by: direction)
                 }
                 .padding(.top, 8)
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
                 .padding(.bottom, 13)
-                .transition(transition)
-            } else if let note = card.note, card.canTakeIdea, !viewModel.isOff {
-                WitlyIdeaNote(note: note, onTryAgain: viewModel.regenerate, onOpenCredits: viewModel.openCredits)
+                .transition(transition(hasMoods: round.moods.count > 1))
+                
+                if round.moods.count > 1 {
+                    WitlyMoodRow(moods: round.moods, chosen: idea.mood?.id, endedMoods: round.deck.endedMoods,
+                                 moodInProgress: viewModel.moodInProgress, onTap: viewModel.moodTapped)
+                        .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                        .padding(.bottom, WitlyMoodRow.spaceBelow)
+                        .transition(reduceMotion ? .identity : .opacity)
+                }
+            }
+            
+            // Also under the card, when one more idea was asked for and there is none.
+            if let note = card.note, card.canTakeIdea, !viewModel.isOff {
+                WitlyIdeaNote(note: note, onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
             }
         }
         .frame(maxWidth: .infinity)
@@ -55,9 +73,10 @@ struct WitlyIdeaCardArea: View {
         card.hasReplacedDraft && card.canTakeIdea
     }
     
-    private var transition: AnyTransition {
+    private func transition(hasMoods: Bool) -> AnyTransition {
         reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft,
-                                                                 fieldHeight: hasButtonRow ? card.fieldHeight : nil))
+                                                                 fieldHeight: hasButtonRow ? card.fieldHeight : nil,
+                                                                 moodsHeight: hasMoods ? WitlyMoodRow.height + WitlyMoodRow.spaceBelow : 0))
     }
 }
 
@@ -72,6 +91,7 @@ struct WitlyIdeaNote: View {
         case .nothing: UntranslatedL10n.screenWitlyIdeasNothing
         case .failed: UntranslatedL10n.screenWitlyIdeasFailed
         case .outOfCredits: UntranslatedL10n.screenWitlyCreateSheetNoCreditsTitle
+        case .moodGone: UntranslatedL10n.screenWitlyIdeasMoodGone
         }
     }
     
@@ -80,7 +100,7 @@ struct WitlyIdeaNote: View {
             Text(text)
                 .foregroundStyle(note == .outOfCredits ? WitlyTokens.ink : WitlyTokens.muted)
             switch note {
-            case .nothing:
+            case .nothing, .moodGone:
                 EmptyView()
             case .failed:
                 WitlyTextButton(title: L10n.actionTryAgain, isSmall: true, action: onTryAgain)
@@ -95,7 +115,7 @@ struct WitlyIdeaNote: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .padding(.top, 8)
-        .padding(.bottom, note == .nothing ? 8 : 0)
+        .padding(.bottom, note == .nothing || note == .moodGone ? 8 : 0)
         // Part of the message field, and not of the chat as the card is.
         .background(WitlyTokens.Chat.paper)
         .onAppear { AccessibilityNotification.Announcement(text).post() }
@@ -139,8 +159,14 @@ struct WitlyIdeaCardArea_Previews: PreviewProvider, TestablePreview {
             .previewDisplayName("Emoji")
         card(String(repeating: "we let him do it on one condition: he wears the cape. ", count: 5))
             .previewDisplayName("Long idea")
+        WitlyIdeaCardView(text: "let him have it", place: .init(id: "2", number: 2, count: 5)) { } onPutAway: { } onStep: { _ in }
+            .padding()
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("One of several")
         note(.nothing)
             .previewDisplayName("Nothing")
+        note(.moodGone)
+            .previewDisplayName("Mood gone")
         note(.failed)
             .previewDisplayName("Failed")
         note(.outOfCredits)

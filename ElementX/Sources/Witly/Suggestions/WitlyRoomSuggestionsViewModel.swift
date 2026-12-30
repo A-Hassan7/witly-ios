@@ -50,6 +50,14 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// The menu of the mascot in the message field.
+    @Published var isMascotMenuPresented = false {
+        didSet { sheetsChanged() }
+    }
+    
+    /// Done once the menu is off the screen.
+    var mascotMenuChoice: WitlyMascotMenuChoice?
+    
     @Published var panelTab = WitlyPanelTab.suggestions
     /// A photo in the chat that the user wants to make something from.
     @Published var photoToMakeFrom: WitlyPhotoInChat? {
@@ -91,6 +99,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private static let catchingUp: TimeInterval = 3
     private let sendsOnlySwitches: Bool
     private var generationTask: Task<Void, Never>?
+    /// The mood that one more idea is being made in.
+    @Published private(set) var moodInProgress: WitlyMood.ID?
+    private var oneMoreTask: Task<Void, Never>?
+    /// What "Try again" is for, when it isn't the round.
+    private var failedMood: WitlyMood?
+    /// Since when the idea on the card is there.
+    private var topCardSince = Date.distantPast
+    /// A tap this soon after a mood was chosen is the second of two quick ones, and must not cost credits.
+    private static let quickTap: TimeInterval = 0.6
     private var ideasTask: Task<Void, Never>?
     private var endOfCardsTask: Task<Void, Never>?
     /// The latest round had cards that this build can't show.
@@ -193,6 +210,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .sink { [weak self] action in
                 guard let self else { return }
                 isPanelPresented = false
+                isMascotMenuPresented = false
                 photoToMakeFrom = nil
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
@@ -210,6 +228,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     func stop() {
         isPanelPresented = false
+        isMascotMenuPresented = false
         photoToMakeFrom = nil
         replacedDraftTask?.cancel()
         if !isMakingWayForSource {
@@ -295,6 +314,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             watcher.answeredNewestMessage()
         }
         hasSkippedCards = false
+        failedMood = nil
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
         ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: hasNews)
         
@@ -397,6 +417,142 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
     }
     
+    // MARK: - Moods
+    
+    /// The next idea of the round, or the one before with -1. Free.
+    func stepIdea(by direction: Int) {
+        latestRound.step(by: direction)
+        topCardChanged()
+    }
+    
+    /// Goes to the idea in a mood, which is free. In the mood that is chosen already it asks for one more, for credits.
+    func moodTapped(_ mood: WitlyMood) {
+        if idea?.mood?.id != mood.id {
+            latestRound.show(mood.id)
+            topCardChanged()
+        } else if now().timeIntervalSince(topCardSince) >= Self.quickTap {
+            makeOneMore(in: mood)
+        }
+    }
+    
+    /// "Refresh this idea" or "Get an idea" in the menu of the mascot. Without a mood, or in one that is gone, it is a whole round.
+    func refreshIdea() {
+        guard let idea else { return showIdeas() }
+        if let mood = idea.mood, state.canMakeMore(in: mood.id) {
+            makeOneMore(in: mood)
+        } else {
+            regenerate()
+        }
+    }
+    
+    /// After a round, or one more idea, that failed.
+    func tryAgain() {
+        guard let failedMood else { return regenerate() }
+        latestRound.show(failedMood.id)
+        makeOneMore(in: failedMood)
+    }
+    
+    private func topCardChanged() {
+        topCardSince = now()
+        ideaCard?.clearNote()
+    }
+    
+    /// Only one at a time, as each costs credits.
+    private func makeOneMore(in mood: WitlyMood) {
+        guard !isOff, canStartRound, state.canMakeMore(in: mood.id) else { return }
+        ideaCard?.expectIdea()
+        guard moodInProgress == nil else { return }
+        moodInProgress = mood.id
+        failedMood = nil
+        WitlyLog.info("suggestions: one more for room \(roomID)")
+        // The same request as for the round, but with the newest messages.
+        let round = latestRound
+        let draftText = round.request ?? composerDraftTextProvider?()
+        oneMoreTask = Task { [weak self] in
+            await self?.styleControlsStore.load(within: .seconds(1))
+            guard let self, !Task.isCancelled else { return }
+            guard !isOff else { return turnedOff() }
+            do {
+                let more = try await service.generate(context: watcher.recentContext(), roomID: roomID, customIntent: draftText, replyTo: round.replyTo,
+                                                      styleControls: styleValues,
+                                                      oneMore: .init(mood: mood.id, shown: round.seenTexts(in: mood.id)))
+                for try await event in more.events {
+                    guard !Task.isCancelled else { return }
+                    return receivedOneMore(event, in: mood)
+                }
+                guard !Task.isCancelled else { return }
+                // The connection closed without a word.
+                oneMoreFailed(in: mood, code: nil)
+            } catch {
+                guard !Task.isCancelled else { return }
+                let refusal = error as? AGChatAPIError
+                oneMoreFailed(in: mood, code: refusal?.status == 402 ? "credit_exceeded" : refusal?.code)
+            }
+        }
+    }
+    
+    /// The first event says it all: the idea, or why there is none.
+    private func receivedOneMore(_ event: WitlyAIStreamEvent, in mood: WitlyMood) {
+        switch event {
+        case .suggestion(var suggestion):
+            suggestion.mood = mood
+            // The user may look at another mood by now.
+            let comesUp = !isIdeaShowing || idea?.mood?.id == mood.id
+            guard latestRound.addOneMore(suggestion, comesUp: comesUp) else { return oneMoreEnded(in: mood, with: .nothing) }
+            endOneMore()
+            if comesUp {
+                topCardSince = now()
+            }
+            ideaCard?.oneMoreArrived(isForField: latestRound.replyTo == replyTarget)
+            hideEndedCards()
+        case .skippedSuggestion, .done:
+            oneMoreEnded(in: mood, with: .nothing)
+        case .serverError(let code, _):
+            oneMoreFailed(in: mood, code: code)
+        }
+    }
+    
+    private func oneMoreFailed(in mood: WitlyMood, code: String?) {
+        WitlyLog.warning("suggestions: one more failed (code: \(code ?? "none"))")
+        switch code {
+        case "witly_off":
+            turnedOutToBeOff()
+        case "credit_exceeded":
+            oneMoreEnded(in: mood, with: .outOfCredits)
+            assistant.credits.requestWasRefused()
+        case "mood_gone":
+            // Nothing was charged. What there is in this mood stays.
+            latestRound.endMood(mood.id)
+            oneMoreEnded(in: mood, with: .moodGone)
+            endMoodsThatAreGone()
+        default:
+            oneMoreEnded(in: mood, with: .failed)
+        }
+    }
+    
+    /// Without an idea. Those that are there stay.
+    private func oneMoreEnded(in mood: WitlyMood, with note: WitlyIdeaCard.Note) {
+        endOneMore()
+        failedMood = note == .failed ? mood : nil
+        ideaCard?.roundEnded(with: note)
+    }
+    
+    private func endOneMore() {
+        oneMoreTask?.cancel()
+        oneMoreTask = nil
+        if moodInProgress != nil {
+            moodInProgress = nil
+        }
+    }
+    
+    /// Where one is gone others can be too.
+    private func endMoodsThatAreGone() {
+        Task { [weak self, apiClient] in
+            guard let replies = try? await apiClient.getCatalog().replies else { return }
+            self?.latestRound.endMoods(except: replies.moods)
+        }
+    }
+    
     // MARK: - Style controls
     
     /// Fetches the style-control roster once (repeat calls are a no-op) and hydrates persisted
@@ -471,6 +627,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private func cancelRound() {
         generationTask?.cancel()
         ideasTask?.cancel()
+        endOneMore()
     }
     
     /// Beside the replies, which never wait for this. When it fails there are simply no ideas.
@@ -528,10 +685,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         endOfCardsTask?.cancel()
         guard latestRound.phase == .ready else { return }
         let now = now()
-        let first = latestRound.suggestions.first?.id
+        let top = latestRound.topCard?.id
         latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
         latestRound.ideas.removeAll { $0.hasEnded(at: now) }
-        if latestRound.suggestions.first?.id != first {
+        if latestRound.topCard?.id != top {
             // Another idea must not take its place while the user reads it.
             ideaCard?.close()
         }
@@ -549,12 +706,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The backend refused because Witly is off here, which this device didn't know yet. Not a failure.
     private func turnedOutToBeOff() {
+        endOneMore()
         latestRound = .idle
         assistant.knows.loader.chatsOff.changed(roomID, isOff: true)
         Task { await assistant.knows.loader.chatsOff.load() }
     }
     
     private func failed(isOutOfCredits: Bool) {
+        // Its idea would have no round to go into.
+        endOneMore()
         latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
         ideaCard?.roundEnded(with: isOutOfCredits ? .outOfCredits : .failed)
@@ -564,7 +724,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || isCreationPresented
+        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in

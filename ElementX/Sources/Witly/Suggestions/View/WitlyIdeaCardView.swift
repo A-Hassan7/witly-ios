@@ -5,20 +5,34 @@
 
 import SwiftUI
 
-/// A reply idea in full. A tap uses it, and a swipe down puts it away.
+/// A reply idea in full. A tap uses it, a swipe to the side goes to the next one, and a swipe down puts it away.
 struct WitlyIdeaCardView: View {
+    /// Of the idea in its round.
+    struct Place {
+        let id: WitlySuggestion.ID
+        let number: Int
+        let count: Int
+        /// Whether it comes after the one that was there before it.
+        var isAfterLast = true
+    }
+    
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.witlyAccent) private var accent
     @ScaledMetric private var emojiSize: CGFloat = 38
-    @GestureState(resetTransaction: .init(animation: .easeOut(duration: 0.2))) private var dragged: CGFloat = 0
+    @GestureState(initialValue: .zero, reset: Self.dragEnded) private var dragged: CGSize
     /// It comes out of the mascot in the mascot's colour.
     @State private var hasGrown = false
     
     let text: String
     /// Of the card. Nil for as high as the idea needs.
     var maxHeight: CGFloat?
+    /// Nil for an idea by itself.
+    var place: Place?
     let onUse: () -> Void
     let onPutAway: () -> Void
+    /// To the next idea with 1, and back with -1.
+    var onStep: ((Int) -> Void)?
     
     private let shape = UnevenRoundedRectangle(topLeadingRadius: WitlyTokens.Radius.group,
                                                bottomLeadingRadius: WitlyTokens.Radius.group,
@@ -41,20 +55,55 @@ struct WitlyIdeaCardView: View {
             .overlay { shape.strokeBorder(accent.text, style: .init(lineWidth: 2, dash: [5, 4])) }
             .clipShape(shape)
             .background { shape.fill(WitlyTokens.Chat.paper).shadow(color: accent.fill.opacity(0.3), radius: 8, y: 5) }
+            .background {
+                if hasOthers {
+                    cardBehind
+                }
+            }
             .contentShape(shape)
             .onTapGesture(perform: onUse)
-            .gesture(swipeDown)
-            .offset(y: dragged)
+            .gesture(swipe)
+            .offset(dragged)
+            .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion ? nil : arrivalOffset))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(text)
+            .accessibilityLabel(spokenText)
             .accessibilityHint(UntranslatedL10n.screenWitlySuggestionsInsertHint)
             .accessibilityAddTraits(.isButton)
             .accessibilityAction(.default, onUse)
             .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, onPutAway)
+            .accessibilityActions {
+                if hasOthers {
+                    Button(L10n.actionNext) { onStep?(1) }
+                }
+            }
         }
+        // VoiceOver may be on a mood below it.
+        .onChange(of: place?.id) { AccessibilityNotification.Announcement(spokenText).post() }
         .onAppear {
             withElementAnimation(reduceMotion ? nil : WitlyTokens.Motion.cardColour) { hasGrown = true }
         }
+    }
+    
+    private var hasOthers: Bool {
+        onStep != nil && (place?.count ?? 0) > 1
+    }
+    
+    /// Where the next idea comes in from: the side it was behind.
+    private var arrivalOffset: CGFloat {
+        let isFromRight = (place?.isAfterLast ?? true) == (layoutDirection == .leftToRight)
+        return isFromRight ? WitlyTokens.Motion.nextIdeaOffset : -WitlyTokens.Motion.nextIdeaOffset
+    }
+    
+    private var cardBehind: some View {
+        RoundedRectangle(cornerRadius: 18)
+            .fill(WitlyTokens.Chat.paper)
+            .strokeBorder(accent.text.opacity(0.45), style: .init(lineWidth: 2, dash: [5, 4]))
+            .padding(.init(top: 7, leading: -7, bottom: 7, trailing: 10))
+    }
+    
+    private var spokenText: String {
+        guard hasOthers, let place else { return text }
+        return UntranslatedL10n.screenWitlyIdeasPosition(place.number, place.count, text)
     }
     
     private var label: some View {
@@ -68,17 +117,53 @@ struct WitlyIdeaCardView: View {
             .frame(minHeight: 48)
     }
     
-    private var swipeDown: some Gesture {
+    private var swipe: some Gesture {
         DragGesture(minimumDistance: 12)
             .updating($dragged) { value, dragged, _ in
-                guard !reduceMotion, value.translation.height > abs(value.translation.width) else { return }
-                dragged = value.translation.height
-            }
-            .onEnded { value in
-                if WitlyIdeaCard.isSwipeDown(value.translation, predicted: value.predictedEndTranslation) {
-                    onPutAway()
+                guard !reduceMotion else { return }
+                let translation = value.translation
+                dragged = if translation.height > abs(translation.width) {
+                    .init(width: 0, height: translation.height)
+                } else if hasOthers, abs(translation.width) > abs(translation.height) {
+                    .init(width: translation.width, height: 0)
+                } else {
+                    .zero
                 }
             }
+            .onEnded { value in
+                switch WitlyIdeaCard.swipe(value.translation, predicted: value.predictedEndTranslation, isRightToLeft: layoutDirection == .rightToLeft) {
+                case .putAway: onPutAway()
+                case .next where hasOthers: onStep?(1)
+                case .previous where hasOthers: onStep?(-1)
+                default: break
+                }
+            }
+    }
+    
+    /// The card goes back, except after a swipe to the side: then the next one comes in instead.
+    private nonisolated static func dragEnded(_ dragged: CGSize, _ transaction: inout Transaction) {
+        transaction.animation = abs(dragged.width) >= 40 ? nil : .easeOut(duration: 0.2)
+    }
+}
+
+/// Another idea on the same card comes in from the side.
+private struct WitlyNextIdea: ViewModifier {
+    let id: WitlySuggestion.ID?
+    /// Nil to swap them at once.
+    let offset: CGFloat?
+    
+    func body(content: Content) -> some View {
+        let start = offset ?? 0
+        content.keyframeAnimator(initialValue: 1.0, trigger: id) { [start] view, progress in
+            view
+                .offset(x: start * (1 - progress))
+                .opacity(progress)
+        } keyframes: { _ in
+            KeyframeTrack {
+                MoveKeyframe(offset == nil ? 1 : 0)
+                LinearKeyframe(1, duration: WitlyTokens.Motion.nextIdea.duration, timingCurve: WitlyTokens.Motion.nextIdea.curve)
+            }
+        }
     }
 }
 
@@ -109,11 +194,13 @@ struct WitlyIdeaCardTransition: Transition {
     let isRightToLeft: Bool
     /// Of all that is under the card, when the mascot is in the row of buttons at the end of that.
     var fieldHeight: CGFloat?
+    /// Of the moods between the card and the field.
+    var moodsHeight: CGFloat = 0
     
     func body(content: Content, phase: TransitionPhase) -> some View {
         // The middle of the mascot, from the side of the screen that it is at and from the bottom of the card's area.
         let fromSide: CGFloat = fieldHeight == nil ? 96 : 102
-        let below: CGFloat = fieldHeight.map { max(0, $0 - 38) } ?? 30
+        let below: CGFloat = (fieldHeight.map { max(0, $0 - 38) } ?? 30) + moodsHeight
         let isAtLeft = isRightToLeft == (fieldHeight == nil)
         let scale: CGFloat = switch phase {
         case .willAppear: 0.08

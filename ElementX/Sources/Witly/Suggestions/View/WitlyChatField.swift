@@ -136,9 +136,9 @@ struct WitlyFieldMascotButton: View {
         viewModel.fieldMascot
     }
     
-    /// There is an idea, but not on a card yet.
-    private var isWaiting: Bool {
-        viewModel.hasWaitingIdea
+    /// A tap puts something away. The card can also be up while one more idea is made.
+    private var isUp: Bool {
+        viewModel.isIdeaShowing || (state == .idea && !viewModel.hasWaitingIdea)
     }
     
     var body: some View {
@@ -151,17 +151,17 @@ struct WitlyFieldMascotButton: View {
                 .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
+            .accessibilityLabel(isUp ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
-            .accessibilityAction(named: "Witly", viewModel.fieldMascotHeld)
+            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)
     }
     
     private var value: String {
-        if isWaiting {
-            UntranslatedL10n.screenWitlyIdeasReady
+        if state == .think {
+            UntranslatedL10n.screenWitlyAskStepThinking
         } else {
-            state == .think ? UntranslatedL10n.screenWitlyAskStepThinking : ""
+            viewModel.hasWaitingIdea ? UntranslatedL10n.screenWitlyIdeasReady : ""
         }
     }
 }

@@ -23,6 +23,13 @@ nonisolated struct WitlySuggestionsService: Sendable {
         let events: AsyncThrowingStream<WitlyAIStreamEvent, Error>
     }
     
+    /// One more reply in a mood, in place of a round with one in each.
+    struct OneMore: Sendable {
+        let mood: WitlyMood.ID
+        /// The replies in it that the user has seen, the oldest first.
+        let shown: [String]
+    }
+    
     private static let feature = "suggestions/me_wittier"
     
     private let apiClient: AGChatAPIClient
@@ -46,8 +53,9 @@ nonisolated struct WitlySuggestionsService: Sendable {
     ///   - styleControls: `{control_id: option_id}` (e.g. `["boldness": "high"]`) for the room's
     ///     effective response-style selections (global default + per-room override already merged
     ///     by the caller). Omitted entirely when empty so the backend's own defaults apply.
+    ///   - oneMore: Nil for a round. It uses credits as a round does, and `AGChatAPIError.code` is `mood_gone` when the mood is off.
     func generate(context: [WitlyContextMessage], roomID: String, customIntent: String? = nil, replyTo: WitlyReplyTarget? = nil,
-                  styleControls: [String: String] = [:]) async throws -> Round {
+                  styleControls: [String: String] = [:], oneMore: OneMore? = nil) async throws -> Round {
         var variables: [String: Any] = ["messages": context.map(\.jsonObject)]
         if let customIntent, !customIntent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             variables["draft_text"] = customIntent
@@ -56,7 +64,8 @@ nonisolated struct WitlySuggestionsService: Sendable {
             variables["reply_to"] = replyTo.jsonObject
         }
         let response = try await apiClient.postSuggestions(feature: Self.feature, variables: variables, roomId: roomID,
-                                                           styleControls: styleControls.isEmpty ? nil : styleControls)
+                                                           styleControls: styleControls.isEmpty ? nil : styleControls,
+                                                           oneMore: oneMore)
         return .init(requestID: response.requestId, events: streamClient.stream(streamKey: response.streamKey))
     }
 }

@@ -540,18 +540,18 @@ struct WitlyIdeaCardRoundTests {
         #expect(!viewModel.isIdeaShowing)
     }
     
-    @Test("Tapping the mascot without an idea opens the panel and asks for nothing")
+    @Test("Tapping the mascot without an idea opens its menu and asks for nothing")
     func tapMascotWithoutIdea() {
         viewModel.fieldMascotTapped()
-        #expect(viewModel.isPanelPresented)
-        #expect(viewModel.panelTab == .suggestions)
+        #expect(viewModel.isMascotMenuPresented)
+        #expect(!viewModel.isPanelPresented)
         #expect(viewModel.state.phase == .idle)
     }
     
-    @Test("Holding the mascot opens the panel and asks for nothing")
+    @Test("Holding the mascot opens its menu and asks for nothing")
     func holdMascot() {
         viewModel.fieldMascotHeld()
-        #expect(viewModel.isPanelPresented)
+        #expect(viewModel.isMascotMenuPresented)
         #expect(viewModel.state.phase == .idle)
     }
     

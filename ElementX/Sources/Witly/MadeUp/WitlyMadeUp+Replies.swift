@@ -27,9 +27,16 @@ nonisolated extension WitlyMadeUp {
     ]).map { WitlySuggestion(id: "reply-\($0.id)", text: $1, tone: nil, mood: $0) }
     
     /// A round with these ideas, for one tap on "Suggest replies".
-    static func ideaAnswers(_ ideas: [String]) -> [String: WitlyMadeUpAnswer] {
+    /// - Parameters:
+    ///   - moods: Of the ideas, by their place. Those after the last have none, as all have from an older server.
+    ///   - id: What the ids of the ideas begin with.
+    ///   - shape: As the server sends it.
+    static func ideaAnswers(_ ideas: [String], moods: [WitlyMood] = [], id: String = "idea", shape: String = "line") -> [String: WitlyMadeUpAnswer] {
         let cards = ideas.enumerated().map { index, text in
-            "event: suggestion\ndata: {\"index\": \(index), \"id\": \"idea-\(index)\", \"format\": \"text\", \"text\": \"\(text)\"}\n\n"
+            let mood = index < moods.count
+                ? #", "mood": {"id": "\#(moods[index].id)", "name": "\#(moods[index].name)", "emoji": "\#(moods[index].emoji)"}"# : ""
+            return "event: suggestion\ndata: "
+                + #"{"index": \#(index), "id": "\#(id)-\#(index)", "format": "text", "shape": "\#(shape)", "text": "\#(text)"\#(mood)}"# + "\n\n"
         }
         return ["POST /suggestions": #"{"task_id": "ideas", "stream_key": "made-up-ideas", "request_id": "ideas"}"#,
                 "GET /ai/stream/made-up-ideas": .init(cards.joined() + "event: done\ndata: {}\n\n")]
