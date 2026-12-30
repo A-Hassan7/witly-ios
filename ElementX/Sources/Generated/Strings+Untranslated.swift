@@ -1753,7 +1753,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsAlertsBlockedIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_ipad") }
     /// Your iPhone is blocking Witly alerts.
     internal static var screenWitlySettingsAlertsBlockedIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_iphone") }
-    /// Continuing will reset all chats to all messages on every device.
+    /// Continuing sets your chats back to all messages on every device. Chats with a setting of their own stay as they are.
     internal static var screenWitlySettingsAlertsDifferentMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_message") }
     /// Your notifications don’t match
     internal static var screenWitlySettingsAlertsDifferentTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_title") }
