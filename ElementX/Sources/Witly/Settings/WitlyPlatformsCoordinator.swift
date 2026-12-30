@@ -16,7 +16,7 @@ enum WitlyPlatformsCoordinatorAction {
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
     private let onClose: (() -> Void)?
-    private let canReport: Bool
+    let onReport: (() -> Void)?
     private let userIndicatorController: UserIndicatorControllerProtocol?
     
     var context: WitlyPlatformsViewModelType.Context {
@@ -31,12 +31,12 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     }
     
     /// - Parameters:
-    ///   - canReport: whether "Report a problem" can be opened from here.
+    ///   - onReport: opens "Report a problem", where the app has that.
     ///   - onClose: set where the page is a sheet of its own, which then has a close button.
-    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, canReport: Bool = false,
+    init(service: any WitlyPlatformsService, userIndicatorController: UserIndicatorControllerProtocol? = nil, onReport: (() -> Void)? = nil,
          onClose: (() -> Void)? = nil) {
         self.onClose = onClose
-        self.canReport = canReport
+        self.onReport = onReport
         self.userIndicatorController = userIndicatorController
         viewModel = WitlyPlatformsViewModel(service: service, recentConnections: .shared)
     }
@@ -64,7 +64,7 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         let context = viewModel.context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, canReport: canReport,
+            ? AnyView(WitlyAppsScreen(context: context, onClose: onClose, onReport: onReport,
                                       onCheckAgain: { [weak self] in Task { await self?.checkAgain() } },
                                       onOpen: { context.send(viewAction: .openPage($0)) }))
             : AnyView(WitlyPlatformsScreen(context: context, onClose: onClose))
@@ -81,21 +81,23 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
 }
 
 /// One app's page. It shares the list's view model, so status and removal stay in step.
-private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
+final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
-    private let onReport: (() -> Void)?
+    let onReport: (() -> Void)?
+    let isInSheet: Bool
     
-    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?) {
+    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?, isInSheet: Bool) {
         self.platform = platform
         self.context = context
         self.onReport = onReport
+        self.isInSheet = isInSheet
     }
     
     func toPresentable() -> AnyView {
         let context = context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport))
+            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport, isInSheet: isInSheet))
             : AnyView(WitlyPlatformDetailScreen(platform: platform, context: context))
         return AnyView(page
             .task {
@@ -123,7 +125,8 @@ final class WitlyPlatformsFlowCoordinator {
     private let service: any WitlyPlatformsService
     /// Closes the whole sheet, where there is one.
     private var onClose: (() -> Void)?
-    /// Opens "Report a problem", where the app has that. Only the redesign's page of an app shows it.
+    /// Opens "Report a problem", where the app has that. Only the redesign shows it: on the page of an app, and in the list for an app
+    /// whose setup must not be started again.
     var onReport: (() -> Void)?
     /// Shows "Checked just now", which only the redesign has.
     var userIndicatorController: UserIndicatorControllerProtocol?
@@ -160,7 +163,7 @@ final class WitlyPlatformsFlowCoordinator {
     // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, canReport: onReport != nil, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onReport: reportAction, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
@@ -170,7 +173,8 @@ final class WitlyPlatformsFlowCoordinator {
                     self?.presentConnect(platform, mode: .retrySetup)
                 case .showDetail(let platform):
                     guard let self, let context = coordinator?.context else { return }
-                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: onReport)
+                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: reportAction,
+                                                                           isInSheet: onClose != nil)
                     self.detailCoordinator = detailCoordinator
                     navigationStackCoordinator.push(detailCoordinator) {
                         context.send(viewAction: .detailClosed)
@@ -183,6 +187,16 @@ final class WitlyPlatformsFlowCoordinator {
             }
             .store(in: &cancellables)
         return coordinator
+    }
+    
+    /// Opens the report once, also after a fast double tap: only while one of the pages here is on top.
+    private var reportAction: (() -> Void)? {
+        guard let onReport else { return nil }
+        return { [weak navigationStackCoordinator] in
+            guard let top = navigationStackCoordinator?.stackCoordinators.last,
+                  top is WitlyPlatformsCoordinator || top is WitlyPlatformDetailCoordinator else { return }
+            onReport()
+        }
     }
     
     private enum ConnectMode {

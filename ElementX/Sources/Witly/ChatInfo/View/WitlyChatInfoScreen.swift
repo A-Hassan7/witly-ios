@@ -424,9 +424,7 @@ struct WitlyChatInfoScreen: View {
 }
 
 private struct WitlyChatActionRow: View {
-    @Environment(\.witlyAccent) private var accent
     @Environment(\.isEnabled) private var isEnabled
-    @ScaledMetric(relativeTo: .body) private var iconWidth = 24.0
     
     let icon: KeyPath<CompoundIcons, Image>
     let title: String
@@ -436,32 +434,15 @@ private struct WitlyChatActionRow: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: WitlyBoardRow.iconSpacing) {
-                CompoundIcon(icon)
-                    .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
-                    // As wide as in the rows with an arrow.
-                    .frame(width: max(26, iconWidth))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title)
-                        .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
-                    if let note {
-                        Text(note)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                    }
-                }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            WitlyBoardRowLayout {
+                WitlyBoardRowText(title: title, note: note, isDanger: isDanger)
+            } icon: {
+                WitlyBoardIconView(icon: .compound(icon), isDanger: isDanger)
+            } end: {
                 if !isEnabled {
                     ProgressView()
                 }
             }
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .frame(minHeight: WitlyTokens.rowHeight)
-            .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
     }
