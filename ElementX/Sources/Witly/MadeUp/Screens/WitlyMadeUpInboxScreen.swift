@@ -25,8 +25,12 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         false
     }
     
+    var hasAllChats: Bool {
+        true
+    }
+    
     override var view: AnyView {
-        AnyView(WitlyMadeUpInboxView(chats: chats, selection: selection, opensAppsMenu: opensAppsMenu))
+        AnyView(WitlyMadeUpInboxView(chats: chats, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats))
     }
 }
 
@@ -107,6 +111,25 @@ final class WitlyMadeUpInboxOnlyMutedScreen: WitlyMadeUpInboxScreen {
     }
 }
 
+/// Unread on right after the start, before all chats are there.
+final class WitlyMadeUpInboxUnreadLoadingScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_unread_loading"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        super.chats.filter { $0.unread == 0 }
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(filters: [.unreads])
+    }
+    
+    override var hasAllChats: Bool {
+        false
+    }
+}
+
 final class WitlyMadeUpInboxManyChatsScreen: WitlyMadeUpInboxScreen {
     override class var name: String {
         "inbox_many_chats"
@@ -128,9 +151,9 @@ private struct WitlyMadeUpInboxView: View {
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     private let opensAppsMenu: Bool
     
-    init(chats: [WitlyMadeUp.Chat], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false) {
+    init(chats: [WitlyMadeUp.Chat], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false, hasAllChats: Bool = true) {
         let summaries = chats.map(\.summary)
-        index = WitlyMadeUp.platformIndex(summaries)
+        index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         
         let clientProxy = WitlyMadeUp.clientProxy
@@ -138,7 +161,7 @@ private struct WitlyMadeUpInboxView: View {
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
-        newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews
+        newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher)
         let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                             selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                             appSettings: .volatile(),

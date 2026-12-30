@@ -35,7 +35,7 @@ struct WitlyInboxScreen: View {
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
     /// `witlyListUpdates` of the room list.
     let listUpdates: AnyPublisher<Void, Never>
-    /// `witlyNews` of all chats.
+    /// `witlyNews(index:)` of all chats.
     let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     var emptyInbox = WitlyEmptyInbox.inert()
     /// Before iOS 26 the bottom bar has no search, so it is here.
@@ -210,6 +210,8 @@ struct WitlyInboxScreen: View {
             if !isSearching {
                 if !rooms.isEmpty {
                     footnote
+                } else if WitlyInboxNoMatch.isLoading(context.witlySelection, news: news) {
+                    placeholders
                 } else if let reason = WitlyInboxNoMatch.reason(context.witlySelection,
                                                                 isAnswered: answeredRequest == request,
                                                                 indexStatus: context.viewState.platformIndexStatus,

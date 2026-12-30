@@ -22,7 +22,7 @@
 "screen_witly_inbox_apps_add" = "Add an app";
 "screen_witly_inbox_all_read_title" = "All read";
 "screen_witly_inbox_all_read_message" = "Go outside 🌤️";
-"screen_witly_inbox_only_muted_message" = "Only muted chats have new messages.";
+"screen_witly_inbox_only_quiet_message" = "New messages are only in chats that don’t notify you.";
 "screen_witly_inbox_no_match_title" = "No chats here";
 "screen_witly_inbox_no_match_message" = "Try another filter.";
 "screen_witly_inbox_show_all" = "Show all chats";

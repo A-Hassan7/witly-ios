@@ -68,21 +68,36 @@ struct WitlyInboxScreenTests {
     
     @Test
     func itSaysAllReadOnlyWhenEveryChatWasLookedAt() {
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .none) == .allRead)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .onlyMuted) == .onlyMuted)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .others) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads]), news: .unknown) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads], app: .slack), news: .none) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.unreads, .favourites]), news: .onlyMuted) == .allReadHere)
-        #expect(WitlyInboxNoMatch(.init(filters: [.favourites]), news: .none) == .nothingHere)
-        #expect(WitlyInboxNoMatch(.init(app: .slack), news: .onlyMuted) == .nothingHere)
+        func reason(_ selection: WitlyInboxSelection, _ news: WitlyInboxNews) -> WitlyInboxNoMatch? {
+            .reason(selection, isAnswered: true, indexStatus: .ready, news: news)
+        }
+        #expect(reason(.init(filters: [.unreads]), .none) == .allRead)
+        #expect(reason(.init(filters: [.unreads]), .onlyQuiet) == .onlyQuiet)
+        // The list is about to show that chat.
+        #expect(reason(.init(filters: [.unreads]), .notifying) == nil)
+        #expect(reason(.init(filters: [.unreads], app: .slack), .none) == .allReadHere)
+        #expect(reason(.init(filters: [.unreads, .favourites]), .onlyQuiet) == .allReadHere)
+        #expect(reason(.init(filters: [.unreads, .favourites]), .notifying) == .allReadHere)
+        #expect(reason(.init(filters: [.favourites]), .none) == .nothingHere)
+        #expect(reason(.init(app: .slack), .onlyQuiet) == .nothingHere)
         
         #expect(WitlyInboxNoMatch.allRead.message == "Go outside 🌤️")
-        #expect(WitlyInboxNoMatch.onlyMuted.title == "All read")
-        #expect(WitlyInboxNoMatch.onlyMuted.message == "Only muted chats have new messages.")
+        #expect(WitlyInboxNoMatch.onlyQuiet.title == "All read")
+        #expect(WitlyInboxNoMatch.onlyQuiet.message == "New messages are only in chats that don’t notify you.")
         #expect(WitlyInboxNoMatch.allReadHere.title == "All read")
         #expect(WitlyInboxNoMatch.allReadHere.message == "Try another filter.")
         #expect(WitlyInboxNoMatch.nothingHere.title == "No chats here")
+    }
+    
+    @Test
+    func unreadLooksLikeLoadingUntilAllChatsAreThere() {
+        for selection in [WitlyInboxSelection(filters: [.unreads]), .init(filters: [.unreads, .rooms])] {
+            #expect(WitlyInboxNoMatch.isLoading(selection, news: .unknown))
+            #expect(WitlyInboxNoMatch.reason(selection, isAnswered: true, indexStatus: .ready, news: .unknown) == nil)
+            #expect(!WitlyInboxNoMatch.isLoading(selection, news: .none))
+            #expect(!WitlyInboxNoMatch.isLoading(selection, news: .notifying))
+        }
+        #expect(!WitlyInboxNoMatch.isLoading(.init(filters: [.favourites]), news: .unknown))
     }
     
     @Test
@@ -99,16 +114,39 @@ struct WitlyInboxScreenTests {
     
     @Test
     func newMessagesAreLookedForInAllChats() {
-        func chat(_ mode: RoomNotificationModeProxy, messages: Bool = false, notifications: Bool = false) -> RoomSummary {
-            .init(room: RoomSDKMock(), id: "!\(mode)\(messages):example.com", settingsMode: mode,
-                  hasUnreadMessages: messages, hasUnreadMentions: false, hasUnreadNotifications: notifications)
-        }
         #expect(WitlyInboxNews([]) == .unknown)
         #expect(WitlyInboxNews([chat(.allMessages), chat(.mute)]) == .none)
-        #expect(WitlyInboxNews([chat(.allMessages), chat(.mute, messages: true)]) == .onlyMuted)
-        #expect(WitlyInboxNews([chat(.allMessages, messages: true, notifications: true), chat(.mute, messages: true)]) == .others)
-        // The Unread filter leaves this one out too, but it isn't muted.
-        #expect(WitlyInboxNews([chat(.mentionsAndKeywordsOnly, messages: true)]) == .others)
+        #expect(WitlyInboxNews([chat(.allMessages), chat(.mute, messages: true)]) == .onlyQuiet)
+        #expect(WitlyInboxNews([chat(.mute, messages: true), chat(.mentionsAndKeywordsOnly, messages: true)]) == .onlyQuiet)
+        // It was mentioned there, so the Unread filter shows it.
+        #expect(WitlyInboxNews([chat(.mentionsAndKeywordsOnly, messages: true, notifications: true)]) == .notifying)
+        #expect(WitlyInboxNews([chat(.allMessages, messages: true, notifications: true), chat(.mute, messages: true)]) == .notifying)
+    }
+    
+    @Test
+    func newMessagesAreUnknownUntilAllChatsAreThere() async throws {
+        let provider = RoomSummaryProviderMock(.init(state: .loaded([chat(.allMessages)])))
+        let chats = CurrentValueSubject<[RoomSummary], Never>([chat(.allMessages)])
+        provider.roomListPublisher = chats.asCurrentValuePublisher()
+        let index = CurrentValueSubject<WitlyPlatformIndexSnapshot, Never>(.init(status: .indexing))
+        let news = CurrentValueSubject<WitlyInboxNews?, Never>(nil)
+        let cancellable = provider.witlyNews(index: index).sink { news.send($0) }
+        defer { cancellable.cancel() }
+        
+        let unknown = deferFulfillment(news) { $0 == .unknown }
+        try await unknown.fulfill()
+        
+        let known = deferFulfillment(news) { $0 == WitlyInboxNews.none }
+        index.send(.init(status: .ready))
+        try await known.fulfill()
+        
+        // The index starts again with a new chat, and what is known stays.
+        let quiet = deferFulfillment(news) { $0 == .onlyQuiet }
+        let neverUnknown = deferFailure(news, timeout: .seconds(1)) { $0 == .unknown }
+        index.send(.init(status: .indexing))
+        chats.send([chat(.allMessages), chat(.mute, messages: true)])
+        try await quiet.fulfill()
+        try await neverUnknown.fulfill()
     }
     
     @Test
@@ -183,6 +221,11 @@ struct WitlyInboxScreenTests {
         #expect(range(0, count: 3) == 0..<3)
         #expect(range(0, count: 0).isEmpty)
         #expect(WitlyInboxVisibleRows.range(offset: 0, viewport: 0, content: 0, header: 120, count: 5).isEmpty)
+    }
+    
+    private func chat(_ mode: RoomNotificationModeProxy, messages: Bool = false, notifications: Bool = false) -> RoomSummary {
+        .init(room: RoomSDKMock(), id: "!\(mode)\(messages):example.com", settingsMode: mode,
+              hasUnreadMessages: messages, hasUnreadMentions: false, hasUnreadNotifications: notifications)
     }
     
     #if DEBUG
