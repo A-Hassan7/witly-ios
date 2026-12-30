@@ -463,6 +463,58 @@ struct WitlyMoodTests {
         #expect(composer.context.plainComposerText.string == "My own words")
     }
     
+    @Test("When the keyboard goes, the card comes back by itself only to an empty field. With text in it the mascot has the idea",
+          arguments: [("", false, true), ("", true, false), ("My draft", false, false), ("My draft", true, false)] as [(String, Bool, Bool)])
+    func keyboardGoes(draft: String, isTyping: Bool, comesBack: Bool) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.plainComposerText = .init(string: draft)
+        card.roomHeight = 300
+        card.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing, "the user asked for it, and sees it")
+        
+        composer.context.composerFocused = true
+        card.roomHeight = 115
+        #expect(!viewModel.isIdeaShowing)
+        if isTyping {
+            composer.context.plainComposerText = .init(string: draft + " and more")
+        }
+        #expect(viewModel.fieldMascot == .idea)
+        
+        composer.context.composerFocused = false
+        card.roomHeight = 300
+        #expect(viewModel.isIdeaShowing == comesBack)
+        #expect(viewModel.fieldMascot == .idea)
+        guard !comesBack else { return }
+        
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.plainComposerText.string == (isTyping ? draft + " and more" : draft))
+        // Seen and put away, so it no longer waits.
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("Turned upright with the keyboard open, the card doesn't come up by itself over a draft either")
+    func turnedUpright() async throws {
+        let viewModel = makeViewModel()
+        composer.context.plainComposerText = .init(string: "My draft")
+        composer.context.composerFocused = true
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.ideaCard?.roomHeight = 500
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.composerFocused, "there is room for both")
+    }
+    
     @Test("What was typed stays when the mascot puts the keyboard away, and VoiceOver says that it shows the idea")
     func draftBesideTheKeyboard() async throws {
         let viewModel = makeViewModel()

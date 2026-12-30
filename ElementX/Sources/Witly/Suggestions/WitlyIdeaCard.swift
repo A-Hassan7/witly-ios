@@ -64,7 +64,10 @@ final class WitlyIdeaCard {
     }
     
     /// Of the chat with all that is below it. Set by `WitlyIdeaStickersContainer`. It doesn't change with the card.
-    var roomHeight: CGFloat?
+    var roomHeight: CGFloat? {
+        willSet { waitWithoutRoom() }
+    }
+    
     /// Of the message field. Set by `witlyMessageField(_:hasField:isShown:)`. On an iPhone on its side with large text the field
     /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
     /// leaves the field no more. But the field may stay at one line until the card closes.
@@ -194,6 +197,7 @@ final class WitlyIdeaCard {
                 field.isFree = state.composerMode.isComposingNewMessage && state.canSend
                 fieldChanged(to: field)
                 if isFieldFocused != state.bindings.composerFocused {
+                    waitWithoutRoom()
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
@@ -446,6 +450,9 @@ final class WitlyIdeaCard {
         guard !isInserting else { return }
         if new.text != old.text || new.isFormatted != old.isFormatted {
             if !isLastCorrection(new) {
+                if isOpen, !hasRoom {
+                    waitForTap()
+                }
                 close()
             }
             // After an edit, or once it was sent, there is nothing left to undo.
@@ -454,6 +461,20 @@ final class WitlyIdeaCard {
         } else if new.isFree != old.isFree {
             close()
         }
+    }
+    
+    /// Before the card could get room again. It comes back by itself only to an empty field. With text in it, it waits as it does upright
+    /// after the user has typed.
+    private func waitWithoutRoom() {
+        if isOpen, !hasRoom, !field.isEmpty {
+            waitForTap()
+        }
+    }
+    
+    private func waitForTap() {
+        isOpen = false
+        isWaiting = true
+        movesForIdea = false
     }
     
     /// The keyboard may still correct the last word as it goes, which isn't the user typing. A message that was sent leaves nothing.
