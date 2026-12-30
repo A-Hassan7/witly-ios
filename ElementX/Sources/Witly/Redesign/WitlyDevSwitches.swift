@@ -103,12 +103,14 @@ nonisolated struct WitlyDevSwitches {
 
 struct WitlyDevOptionsHook: DeveloperOptionsScreenHookProtocol {
     func generalSectionRows() -> AnyView? {
-        MainActor.assumeIsolated { AnyView(WitlyDevSwitchesRow()) }
+        AnyView(WitlyDevSwitchesRow())
     }
 }
 
 private struct WitlyDevSwitchesRow: View {
     @State private var isPresented = false
+    
+    nonisolated init() { } // The hook isn't tied to the main actor.
     
     var body: some View {
         Button("Redesign") { isPresented = true }
