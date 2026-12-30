@@ -43,7 +43,6 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var encryptionSettingsFlowCoordinator: EncryptionSettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var linkNewDeviceFlowCoordinator: LinkNewDeviceFlowCoordinator?
-    // periphery:ignore - retaining purpose
     private var witlyPlatformsFlowCoordinator: WitlyPlatformsFlowCoordinator? // WITLY SEAM
     // periphery:ignore - retaining purpose
     private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
@@ -131,12 +130,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 case .moderationAndSafety:
                     presentModerationAndSafetySettings()
                 case .bugReport:
-                    bugReportFlowCoordinator = BugReportFlowCoordinator(parameters: .init(flow: .userSession(flowParameters.userSession),
-                                                                                          presentationMode: .push(navigationStackCoordinator),
-                                                                                          bugReportService: flowParameters.bugReportService,
-                                                                                          bugReportHook: flowParameters.userSession.userHooks.bugReportHook,
-                                                                                          userIndicatorController: flowParameters.userIndicatorController))
-                    bugReportFlowCoordinator?.start()
+                    presentBugReport() // WITLY SEAM (quick taps)
                     
                 case .logout:
                     actionsSubject.send(.runLogoutFlow)
@@ -200,8 +194,31 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    // WITLY SEAM (quick taps): Element's lines from `.bugReport` above, with a guard. See PATCHES.md.
+    func presentBugReport() { // Not private, for the tests.
+        // A second quick tap. The page needs its coordinator to close after sending.
+        guard bugReportFlowCoordinator == nil else { return }
+        let coordinator = BugReportFlowCoordinator(parameters: .init(flow: .userSession(flowParameters.userSession),
+                                                                     presentationMode: .push(navigationStackCoordinator),
+                                                                     bugReportService: flowParameters.bugReportService,
+                                                                     bugReportHook: flowParameters.userSession.userHooks.bugReportHook,
+                                                                     userIndicatorController: flowParameters.userIndicatorController))
+        coordinator.actionsPublisher.sink { [weak self] action in
+            switch action {
+            case .complete:
+                self?.bugReportFlowCoordinator = nil
+            }
+        }
+        .store(in: &cancellables)
+        
+        bugReportFlowCoordinator = coordinator
+        coordinator.start()
+    }
+    
     // WITLY SEAM: Settings → Connected. All logic lives in Witly/Settings; see PATCHES.md.
-    private func presentWitlyPlatforms() {
+    func presentWitlyPlatforms() { // Not private, for the tests.
+        // A second quick tap. The list needs its coordinator for its rows.
+        guard witlyPlatformsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
@@ -266,6 +283,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func startEncryptionSettingsFlow() {
+        // WITLY SEAM (quick taps): a second one does nothing, as the page needs its coordinator for its buttons.
+        guard encryptionSettingsFlowCoordinator == nil else { return }
         let coordinator = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
                                                                               navigationStackCoordinator: navigationStackCoordinator))
