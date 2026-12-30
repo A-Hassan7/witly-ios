@@ -46,14 +46,7 @@ struct WitlyTurnOffDialog: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
             VStack(spacing: 12) {
-                // Only text that is too large for the screen scrolls. The buttons always show.
-                ViewThatFits(in: .vertical) {
-                    question
-                    ScrollView { question.padding(.top, 12).padding(.bottom, 28) }
-                        .scrollIndicatorsFlash(onAppear: true)
-                        .mask { fade }
-                        .padding(.top, -12)
-                }
+                WitlyFadingScrollView { question }
                 buttons
             }
             .multilineTextAlignment(.center)
@@ -68,15 +61,6 @@ struct WitlyTurnOffDialog: View {
             if model.outcome == .turnedOff {
                 onClose()
             }
-        }
-    }
-    
-    /// Shows that the text goes on.
-    private var fade: some View {
-        VStack(spacing: 0) {
-            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 12)
-            Color.black
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 28)
         }
     }
     
@@ -117,6 +101,39 @@ struct WitlyTurnOffDialog: View {
         } else {
             false
         }
+    }
+}
+
+/// As high as its content. Only when there is no room for that it scrolls, and fades where the content goes on.
+private struct WitlyFadingScrollView<Content: View>: View {
+    @ViewBuilder let content: Content
+    
+    /// About a line and a half, so that it always lies on some text.
+    @ScaledMetric(relativeTo: .body) private var fadeHeight: CGFloat = 32
+    /// Where the content is in the visible part.
+    @State private var frame = CGRect.zero
+    @State private var visibleHeight = CGFloat.zero
+    
+    var body: some View {
+        ScrollView {
+            content
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .scrollView) } action: { frame = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxHeight: frame.height)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+        .mask {
+            VStack(spacing: 0) {
+                fade(from: .top, isShown: frame.minY < -1)
+                Color.black
+                fade(from: .bottom, isShown: frame.maxY > visibleHeight + 1)
+            }
+        }
+    }
+    
+    private func fade(from edge: UnitPoint, isShown: Bool) -> some View {
+        LinearGradient(colors: [isShown ? .clear : .black, .black], startPoint: edge, endPoint: edge == .top ? .bottom : .top)
+            .frame(height: min(fadeHeight, visibleHeight / 3))
     }
 }
 
