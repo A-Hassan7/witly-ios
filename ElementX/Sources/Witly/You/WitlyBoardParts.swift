@@ -132,6 +132,7 @@ struct WitlyBoardHeading: View {
 struct WitlyBoardRow: View {
     static let iconSpacing: CGFloat = 10
     
+    @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
     
@@ -141,18 +142,21 @@ struct WitlyBoardRow: View {
     var value: String?
     /// It deletes something, or leaves.
     var isDanger = false
+    /// The value stands out, as there is something to do or it says what a tap does.
+    var needsYou = false
     /// The action opens another page.
     var leads = true
     /// Nil for a row that only tells something.
     var action: (() -> Void)?
     
-    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, isDanger: Bool = false, leads: Bool = true,
-         action: (() -> Void)? = nil) {
+    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, isDanger: Bool = false,
+         needsYou: Bool = false, leads: Bool = true, action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
         self.note = note
         self.value = value
         self.isDanger = isDanger
+        self.needsYou = needsYou
         self.leads = leads
         self.action = action
     }
@@ -186,9 +190,10 @@ struct WitlyBoardRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let value {
-                    Text(value)
-                        .font(WitlyTokens.Fonts.preview)
-                        .foregroundStyle(WitlyTokens.muted)
+                    Text(WitlyContactText.breakable(value))
+                        .accessibilityLabel(value)
+                        .font(needsYou ? WitlyTokens.Fonts.heading : WitlyTokens.Fonts.preview)
+                        .foregroundStyle(needsYou ? accent.text : WitlyTokens.muted)
                 }
             }
             .multilineTextAlignment(.leading)

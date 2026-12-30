@@ -1,0 +1,148 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// What the redesign says about one app, in its row and on its page. Where the drawing has no words, those of
+/// `WitlyPlatformPresentation`, which also says what can be done.
+struct WitlyAppSummary: Equatable {
+    var value: String?
+    var note: String?
+    let title: String
+    var message: String?
+    let action: WitlyPlatformPresentation.Action?
+    /// Its page says more than the row, or has something to do.
+    var opens = false
+    let canRemove: Bool
+    /// Not while it is being removed: the page closes when that is done, and a report that was opened from it would be in the way.
+    let canReport: Bool
+    
+    init(row: WitlyPlatformRow, isConnectable: Bool) {
+        let name = row.platform.name
+        let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
+        let status = row.removal == .idle || row.removal == .removed ? row.status : nil
+        action = presentation.action
+        canRemove = row.status.isConnected && !row.removal.isInFlight
+        canReport = !row.status.isConnected && !row.removal.isInFlight && row.status != .removing
+        
+        switch status {
+        case .connected:
+            value = UntranslatedL10n.screenWitlyPlatformsUpToDate
+            title = UntranslatedL10n.screenWitlyPlatformsUpToDate
+            message = UntranslatedL10n.screenWitlyPlatformsUpToDateMessage
+        case .disconnected:
+            value = UntranslatedL10n.screenWitlyPlatformsStopped
+            title = UntranslatedL10n.screenWitlySettingsAppStopped(name)
+            message = action == nil ? presentation.note : UntranslatedL10n.screenWitlyPlatformsStoppedMessage
+        case .notConfigured, .readyToLink:
+            value = action == nil ? nil : UntranslatedL10n.screenWitlyPlatformsConnect
+            note = presentation.note
+            title = UntranslatedL10n.screenWitlyPlatformsNotConnected
+            message = action == nil ? presentation.note : UntranslatedL10n.screenWitlyPlatformsConnectMessage(name)
+        case .needsAttention:
+            value = action?.title
+            note = UntranslatedL10n.screenWitlyPlatformsUnfinished
+            title = UntranslatedL10n.screenWitlyPlatformsUnfinished
+            message = action == nil ? presentation.note : UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
+        default:
+            // Something is under way, or isn't known.
+            note = presentation.status
+            title = presentation.status
+            message = presentation.note
+        }
+        
+        if !row.removal.isInFlight {
+            opens = row.status.isConnected || row.status.allowsConnect || row.status == .needsAttention
+        }
+    }
+}
+
+/// Connected apps.
+struct WitlyAppsScreen: View {
+    let context: WitlyPlatformsViewModelType.Context
+    var onClose: (() -> Void)?
+    let onCheckAgain: () -> Void
+    let onOpen: (WitlyPlatform) -> Void
+    
+    var body: some View {
+        WitlyPage(title: UntranslatedL10n.screenWitlyPlatformsTitle) {
+            WitlyBoardFoot(text: UntranslatedL10n.screenWitlyPlatformsIntro)
+            WitlyBoardGroup {
+                ForEach(context.viewState.rows) { appRow($0) }
+            }
+            WitlyBoardQuietButton(title: UntranslatedL10n.screenWitlyPlatformsCheckAgain, action: onCheckAgain)
+        }
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close, action: onClose)
+                        .accessibilityIdentifier("witly-connected_apps-close")
+                }
+            }
+        }
+        .refreshable { context.send(viewAction: .refresh) }
+        .task { await context.pollWhileVisible() }
+    }
+    
+    private func appRow(_ row: WitlyPlatformRow) -> some View {
+        let platform = row.platform
+        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
+        return WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: summary.note, value: summary.value,
+                             needsYou: !row.status.isConnected, action: summary.opens ? { onOpen(platform) } : nil)
+            .accessibilityIdentifier("witlyPlatformOpen.\(platform.name)")
+    }
+}
+
+/// One app: how it is doing, who is logged in, and removal.
+struct WitlyAppScreen: View {
+    let platform: WitlyPlatform
+    let context: WitlyPlatformsViewModelType.Context
+    /// Nil where problems can't be reported.
+    var onReport: (() -> Void)?
+    
+    private var row: WitlyPlatformRow {
+        context.viewState.rows.first { $0.platform == platform } ?? WitlyPlatformRow(platform: platform)
+    }
+    
+    var body: some View {
+        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
+        WitlyPage(title: platform.name) {
+            WitlyPageHero(title: summary.title, message: summary.message) {
+                WitlyAppLogo(platform: platform.identity, size: 72)
+            } action: {
+                if let action = summary.action {
+                    WitlyMainButton(title: action.title) { context.send(viewAction: action.viewAction(for: platform)) }
+                }
+            }
+            if !context.viewState.accounts.isEmpty {
+                WitlyBoardGroup {
+                    ForEach(context.viewState.accounts, id: \.self) { account in
+                        WitlyBoardRow(icon: .compound(\.user), title: platform.accountLabel,
+                                      value: platform == .whatsapp ? WitlyContactText.phone(account) : account)
+                    }
+                }
+            }
+            if summary.canRemove {
+                WitlyBoardGroup(foot: UntranslatedL10n.screenWitlyPlatformsRemoveFoot(platform.name)) {
+                    WitlyBoardRow(icon: .compound(\.delete), title: UntranslatedL10n.screenWitlyPlatformsRemove, isDanger: true, leads: false) {
+                        context.send(viewAction: .requestRemoval(platform))
+                    }
+                    .accessibilityIdentifier("witlyPlatformRemove.\(platform.name)")
+                }
+            } else if summary.canReport, let onReport {
+                WitlyBoardGroup(foot: row.status == .disconnected ? UntranslatedL10n.screenWitlyPlatformsStoppedFoot(platform.name) : nil) {
+                    WitlyBoardRow(icon: WitlySetting.report.icon, title: WitlySetting.report.title, action: onReport)
+                }
+            }
+        }
+        .refreshable {
+            context.send(viewAction: .refresh)
+            context.send(viewAction: .loadAccounts)
+        }
+        .task { await context.pollWhileVisible() }
+        .modifier(WitlyPlatformRemovalQuestion(platform: platform, context: context))
+    }
+}

@@ -177,6 +177,10 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
                                                             diagnostics: .live(dsn: flowParameters.appSettings.bugReportSentryURL?.absoluteString))
+        if let witlyBoardCoordinator, flowParameters.bugReportService.isEnabled { // WITLY SEAM (you pages): see PATCHES.md.
+            flowCoordinator.onReport = { [weak witlyBoardCoordinator] in witlyBoardCoordinator?.open(.report) }
+        }
+        flowCoordinator.userIndicatorController = flowParameters.userIndicatorController // WITLY SEAM (you pages): "Checked just now".
         witlyPlatformsFlowCoordinator = flowCoordinator
         flowCoordinator.start()
     }
@@ -344,7 +348,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentBlockedUsersScreen() {
-        let coordinator = BlockedUsersScreenCoordinator(parameters: .init(hideProfiles: flowParameters.appSettings.hideIgnoredUserProfiles,
+        let coordinator = BlockedUsersScreenCoordinator(parameters: .init(hideProfiles: flowParameters.appSettings.hideIgnoredUserProfiles && witlyBoardCoordinator == nil, // WITLY SEAM (you pages): names.
                                                                           userSession: flowParameters.userSession,
                                                                           userIndicatorController: flowParameters.userIndicatorController))
         navigationStackCoordinator.push(coordinator)
@@ -401,6 +405,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.redesignedPage = witlyBoardCoordinator?.devicesPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
@@ -418,6 +423,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.redesignedPage = witlyBoardCoordinator?.accountPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
