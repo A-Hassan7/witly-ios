@@ -25,9 +25,11 @@ extension WitlyMadeUp {
         return .inert(knows: knows)
     }
     
-    /// With `WITLY_END=1` the screen shows its end, and with `WITLY_MIDDLE=1` its middle, for pictures with the largest text.
+    /// With `WITLY_END=1` the screen shows its end, with `WITLY_MIDDLE=1` its middle, and with `WITLY_SCROLL=0.2` what is a
+    /// fifth of the way down, for pictures with the largest text.
     static func scrollIfAsked() {
-        guard let part: CGFloat = WitlyRedesign.isOn("WITLY_END") ? 1 : WitlyRedesign.isOn("WITLY_MIDDLE") ? 0.5 : nil else { return }
+        let asked = ProcessInfo.witlySetting("WITLY_SCROLL").flatMap(Double.init).map { CGFloat($0) }
+        guard let part = asked ?? (WitlyRedesign.isOn("WITLY_END") ? 1 : WitlyRedesign.isOn("WITLY_MIDDLE") ? 0.5 : nil) else { return }
         Task {
             try? await Task.sleep(for: .seconds(2))
             let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
