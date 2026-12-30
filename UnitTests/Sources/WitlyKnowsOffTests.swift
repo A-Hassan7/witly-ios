@@ -316,7 +316,7 @@ struct WitlyKnowsOffTests {
     
     private func makeSuggestions(_ assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {
         .init(roomID: sam, timelineController: TimelineControllerMock(.init()), apiClient: makeAPIClient(),
-              styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())), assistant: assistant)
+              styleControlsStore: WitlyStyleControlsStore(), assistant: assistant)
     }
     
     private func makeAPIClient() -> AGChatAPIClient {

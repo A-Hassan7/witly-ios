@@ -66,6 +66,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let ideasService: WitlyIdeasService
     private let apiClient: AGChatAPIClient
     private let now: () -> Date
+    private let sendsOnlySwitches: Bool
     private var generationTask: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
     private var endOfCardsTask: Task<Void, Never>?
@@ -83,6 +84,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// `RoomScreenCoordinator` to its existing `shareText(_:)` (replace-draft + focus) — see
     /// `PATCHES.md` for why this reuses that method rather than adding a new composer core seam.
     var onInsertSuggestion: ((String) -> Void)?
+    /// Does what the user chose under ⋯. Wired by `RoomScreenCoordinator`.
+    var onMenuItem: ((WitlyChatMenuItem) -> Void)?
     /// Reads the composer's current plain text, so every generation request — automatic, manual
     /// regenerate, or the panel's custom-intent field — can send whatever the user already has
     /// typed as `draft_text` (matching the web client's behaviour: `draft_text` always mirrors the
@@ -104,9 +107,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
          streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
          mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
-         now: @escaping () -> Date = { .now }) {
+         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat) {
         self.assistant = assistant
         self.now = now
+        self.sendsOnlySwitches = sendsOnlySwitches
         self.mediaProvider = mediaProvider
         self.roomInfo = roomInfo
         self.roomID = roomID
@@ -199,6 +203,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         generate()
     }
     
+    /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
+    func showIdeas() {
+        if [.idle, .failed].contains(state.phase) {
+            generate()
+        }
+    }
+    
     /// Goes back from suggestions for a request to suggestions about the chat.
     func clearRequest() {
         generate()
@@ -218,14 +229,21 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
         
         let context = watcher.recentContext()
-        let effectiveStyleControls = styleControlsStore.effectiveValues(forRoom: roomID)
         let draftText = customIntent ?? composerDraftTextProvider?()
         WitlyLog.info("suggestions: generating for room \(roomID) (context: \(context.count) messages)")
         generationTask = Task { [weak self] in
+            // First, so that the first round of a chat already follows what the user set for it. This is on the device, so
+            // it takes no time, and a round doesn't depend on it.
+            await self?.styleControlsStore.load(within: .seconds(1))
             guard let self, !Task.isCancelled else { return }
+            // It may have been switched off meanwhile.
+            guard !isOff else {
+                turnedOff()
+                return
+            }
             do {
                 let round = try await service.generate(context: context, roomID: roomID, customIntent: draftText, replyTo: replyTo,
-                                                       styleControls: effectiveStyleControls)
+                                                       styleControls: styleValues)
                 guard !Task.isCancelled else { return }
                 lookForIdeas(besideReplies: round.requestID, isRefresh: !isAutomatic)
                 for try await event in round.events {
@@ -311,7 +329,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard styleControlsLoadTask == nil else { return }
         styleControlsLoadTask = Task { [weak self] in
             guard let self else { return }
-            await styleControlsStore.loadIfNeeded()
+            await styleControlsStore.load()
             do {
                 styleControls = try await apiClient.getCatalog().replies?.styleControls ?? []
             } catch {
@@ -324,6 +342,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// default, else the control's own backend-defined default. Also that one if the control lost the saved option.
     func effectiveStyleValue(for control: WitlyStyleControl) -> String {
         control.value(saved: styleControlsStore.effectiveValues(forRoom: roomID)[control.id])
+    }
+    
+    /// What goes with a request. The redesign has no way to see or change anything but the switches, so nothing else counts there.
+    private var styleValues: [String: String] {
+        sendsOnlySwitches ? styleControlsStore.switchValues(inRoom: roomID) : styleControlsStore.effectiveValues(forRoom: roomID)
     }
     
     var hasRoomStyleOverride: Bool {

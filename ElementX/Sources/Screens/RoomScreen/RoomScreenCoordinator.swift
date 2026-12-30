@@ -53,6 +53,7 @@ enum RoomScreenCoordinatorAction {
     case presentThreadList
     case presentThread(threadRootEventID: String, focussedEventID: String?)
     case presentRoom(roomID: String, via: [String])
+    case presentWitlyMenuItem(WitlyChatMenuItem, showIdeas: () -> Void) // WITLY SEAM (in-chat)
 }
 
 final class RoomScreenCoordinator: CoordinatorProtocol {
@@ -121,7 +122,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         witlySuggestionsViewModel = WitlyRoomSuggestionsViewModel(roomID: parameters.roomProxy.id,
                                                                   timelineController: parameters.timelineController,
                                                                   apiClient: AGChatAPIClient(session: WitlySession()),
-                                                                  styleControlsStore: WitlyStyleControlsStore(clientProxy: parameters.userSession.clientProxy),
+                                                                  styleControlsStore: parameters.witlyAssistant.styleControls, // WITLY SEAM (in-chat)
                                                                   assistant: parameters.witlyAssistant,
                                                                   mediaProvider: parameters.userSession.mediaProvider) { [roomProxy = parameters.roomProxy] in
             let info = roomProxy.infoPublisher.value
@@ -129,6 +130,10 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         }
         
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
+        // WITLY SEAM (in-chat)
+        witlySuggestionsViewModel.onMenuItem = { [weak self] item in
+            self?.actionsSubject.send(.presentWitlyMenuItem(item) { self?.witlySuggestionsViewModel.showIdeas() })
+        }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in
             composerViewModel?.context.plainComposerText.string ?? ""
         }
