@@ -45,7 +45,7 @@ import Foundation
         (chat.id, chat.people.map { .init(id: $0.id, name: $0.name) })
     }))
     
-    private static func day(_ number: Double) -> Date {
+    private nonisolated static func day(_ number: Double) -> Date {
         Date(timeIntervalSince1970: 1_790_000_000 + number * 86400)
     }
     
