@@ -113,8 +113,8 @@ final class WitlyIdeaCard {
         share(isOnSide: isOnSide).map { max(leastHeightNow, $0 - Self.moodsHeight) }
     }
     
-    /// Whether the row fits under one whole line. On a small iPhone with the largest text and the keyboard open it doesn't, for example.
-    /// The swipe and the menu of the mascot are there all the same.
+    /// Whether the row fits under one whole line, and beside a note under two, or all of a shorter idea. On a small iPhone with the largest
+    /// text and the keyboard open it doesn't, for example. The swipe and the menu of the mascot are there all the same.
     func hasRoomForMoods(isOnSide: Bool) -> Bool {
         share(isOnSide: isOnSide).map { $0 >= leastHeightNow + Self.moodsHeight } ?? true
     }
