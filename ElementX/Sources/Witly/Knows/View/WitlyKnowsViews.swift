@@ -151,7 +151,7 @@ struct WitlyKnowsSetPINScreen: View {
                 .multilineTextAlignment(.center)
                 VStack(spacing: 16) {
                     if look.isNew {
-                        WitlyKnowsMainButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                        WitlyMainButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
                     } else {
                         WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
                     }

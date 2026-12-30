@@ -24,7 +24,7 @@ struct WitlyKnowsListPage: View {
                 if overview.isEmpty, model.offChats.isEmpty, !model.isSearching {
                     WitlyKnowsHero(mascot: .rest, title: UntranslatedL10n.screenWitlyKnowsPageEmptyTitle,
                                    message: UntranslatedL10n.screenWitlyKnowsPageEmptyMessage) {
-                        WitlyKnowsMainButton(title: UntranslatedL10n.screenWitlyKnowsDescribeYourself, action: onDescribe)
+                        WitlyMainButton(title: UntranslatedL10n.screenWitlyKnowsDescribeYourself, action: onDescribe)
                     }
                 } else {
                     WitlyKnowsSearchField(text: $model.query)
@@ -217,7 +217,7 @@ struct WitlyKnowsCardPage: View {
     private var offNotice: some View {
         WitlyKnowsHero(mascot: .doze, size: 90, title: UntranslatedL10n.screenWitlyOffPageTitle,
                        message: UntranslatedL10n.screenWitlyOffPageForgets) {
-            WitlyKnowsMainButton(title: UntranslatedL10n.screenWitlyOffTurnOn) {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyOffTurnOn) {
                 Task { await model.chatSwitch?.turnOn() }
             }
             .disabled(model.chatSwitch?.isTurningOn == true)
@@ -447,7 +447,7 @@ struct WitlyKnowsEditorPage: View {
             if editor.canGenerate, editor.draftProblem == nil || editor.draftProblem?.canRetry == true || editor.hasDraft {
                 draftRows
             }
-            WitlyKnowsMainButton(title: L10n.actionSave, action: onSave)
+            WitlyMainButton(title: L10n.actionSave, action: onSave)
                 .disabled(!editor.canSave)
                 .padding(.top, 12)
             WitlyKnowsTextButton(title: L10n.actionCancel, action: onCancel)

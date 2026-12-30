@@ -361,29 +361,6 @@ extension WitlyKnowsHero where Action == EmptyView {
     }
 }
 
-struct WitlyKnowsMainButton: View {
-    let title: String
-    let action: () -> Void
-    
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.witlyAccent) private var accent
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(accent.onFill)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(accent.fill, in: .capsule)
-                .opacity(isEnabled ? 1 : 0.46)
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// A button that is only its words, in the accent.
 struct WitlyKnowsTextButton: View {
     let title: String
@@ -397,11 +374,10 @@ struct WitlyKnowsTextButton: View {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(accent.text)
+                .foregroundStyle(isEnabled ? accent.text : WitlyTokens.muted)
                 .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .contentShape(Rectangle())
-                .opacity(isEnabled ? 1 : 0.46)
         }
         .buttonStyle(.plain)
     }
@@ -429,11 +405,11 @@ struct WitlyKnowsPageStatus<Value>: View {
             .accessibilityLabel(L10n.commonLoading)
         case .offline:
             WitlyKnowsHero(mascot: .off, title: UntranslatedL10n.screenWitlyKnowsOfflineTitle, message: UntranslatedL10n.screenWitlyKnowsOfflineMessage) {
-                WitlyKnowsMainButton(title: L10n.actionTryAgain, action: onRetry)
+                WitlyMainButton(title: L10n.actionTryAgain, action: onRetry)
             }
         case .failed:
             WitlyKnowsHero(mascot: .off, title: UntranslatedL10n.screenWitlyKnowsFailedTitle) {
-                WitlyKnowsMainButton(title: L10n.actionTryAgain, action: onRetry)
+                WitlyMainButton(title: L10n.actionTryAgain, action: onRetry)
             }
         case .loaded:
             EmptyView()
