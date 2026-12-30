@@ -236,6 +236,8 @@ final class WitlyInboxUITests: XCTestCase {
             }
             try checkStayed(before, in: app)
             attach(app, "\(screen)-Scrolled-After")
+            // Above what is in view, so it did come or go by now.
+            XCTAssertEqual(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists, comes)
             
             for _ in 0..<4 {
                 app.swipeDown()
@@ -258,6 +260,8 @@ final class WitlyInboxUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
         let before = try chatsInView(of: app)
+        // One is opened, and at least one more has to be there to compare.
+        XCTAssertGreaterThanOrEqual(before.count, 2)
         attach(app, "Requests-Behind-A-Chat-Before")
         let chat = try XCTUnwrap(before.min { abs($0.value.midY - app.frame.midY) < abs($1.value.midY - app.frame.midY) })
         app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: chat.value.midX, dy: chat.value.midY)).tap()
