@@ -12,7 +12,6 @@ import SwiftUI
 final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIGestureRecognizerDelegate, NSLayoutManagerDelegate {
     var timelineContext: TimelineViewModel.Context?
     var updateClosure: (() -> Void)?
-    let witlyKeepsAddresses = WitlyRedesign.chatAccent() != nil // WITLY SEAM (chat look)
     
     override func addGestureRecognizer(_ gestureRecognizer: UIGestureRecognizer) {
         // We don't need to change the behaviour on MacOS
@@ -56,7 +55,8 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
         }
         
         // WITLY SEAM (chat look): links and addresses are verbatim as well.
-        if witlyKeepsAddresses, !WitlyLineEnds.allowsHyphen(in: textStorage.string as NSString, at: charIndex) {
+        if textStorage.attribute(.witlyKeepsAddresses, at: charIndex, effectiveRange: nil) != nil,
+           !WitlyLineEnds.allowsHyphen(in: textStorage.string as NSString, at: charIndex) {
             return false
         }
         
@@ -116,6 +116,7 @@ struct MessageText: UIViewRepresentable {
     /// the reserved region fits on the last line (timestamp tucks) or wraps to a new
     /// line (timestamp drops below the text).
     var trailingReservedSize: CGSize = .zero
+    var witlyKeepsAddresses = WitlyRedesign.chatAccent() != nil // WITLY SEAM (chat look)
     
     private var textInputs: TextInputs {
         TextInputs(attributedString: attributedString,
@@ -130,6 +131,9 @@ struct MessageText: UIViewRepresentable {
         
         let combined = NSMutableAttributedString(attributedString: baseText)
         combined.applyParagraphWritingDirections()
+        if witlyKeepsAddresses { // WITLY SEAM (chat look)
+            combined.addAttribute(.witlyKeepsAddresses, value: true, range: NSRange(location: 0, length: combined.length))
+        }
         if trailingReservedSize.width > 0 {
             let attachment = TransparentTextAttachment()
             attachment.isAccessibilityElement = false

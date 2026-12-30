@@ -81,9 +81,9 @@ struct WitlyIdeaCardView: View {
     
     private static func lineHeight(isEmoji: Bool, dynamicTypeSize: DynamicTypeSize, emojiSize: CGFloat) -> CGFloat {
         if isEmoji {
-            UIFont.systemFont(ofSize: emojiSize).lineHeight
+            UIFont.systemFont(ofSize: emojiSize).witlyTextLine
         } else {
-            UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .init(dynamicTypeSize))).lineHeight
+            UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .init(dynamicTypeSize))).witlyTextLine
         }
     }
     

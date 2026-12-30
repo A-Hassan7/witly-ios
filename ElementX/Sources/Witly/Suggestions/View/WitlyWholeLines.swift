@@ -10,7 +10,8 @@ nonisolated enum WitlyWholeLines {
     /// Of the lines that fit, and of one if none does.
     static func height(in room: CGFloat, line: CGFloat) -> CGFloat {
         guard line > 0, room.isFinite else { return room }
-        return ceil(max(1, (room / line).rounded(.down)) * line)
+        // SwiftUI rounds heights to pixels, and a line mustn't be lost for that.
+        return max(1, ((room + 0.5) / line).rounded(.down)) * line
     }
     
     /// The place nearest to this one that text can be scrolled to with a whole line at the top.
@@ -36,15 +37,33 @@ nonisolated struct WitlyWholeLinesBehavior: ScrollTargetBehavior {
     }
 }
 
+extension UIFont {
+    /// From one line of a `Text` to the next. The largest text sizes have the lines closer than the font is high.
+    var witlyTextLine: CGFloat {
+        lineHeight + leading
+    }
+    
+    /// The same in a text view, where they are never closer than that.
+    var witlyFieldLine: CGFloat {
+        lineHeight + max(0, leading)
+    }
+}
+
 // MARK: - The message field
 
 extension EnvironmentValues {
-    /// The highest that the text in the field may be in this room: as many whole lines as fit. No limit with smaller text, or
-    /// while the field has a line of its own.
+    /// Whether the field shows only whole lines and scrolls line by line: with large text, and on an iPhone on its side.
+    var witlyShowsWholeLines: Bool {
+        witlyMessageField?.ideaCard != nil && (dynamicTypeSize.isAccessibilitySize || verticalSizeClass == .compact)
+    }
+    
+    /// The highest that the text in the field may be in this room on an iPhone on its side: as many whole lines as fit. No limit
+    /// anywhere else.
     func witlyFieldTextHeight(in room: CGFloat?) -> CGFloat {
-        guard witlyHasLargeText, !witlyHasButtonRow, let room else { return .infinity }
+        guard witlyShowsWholeLines, verticalSizeClass == .compact, let room else { return .infinity }
         // Two lines at AX1 need a little of the space around them, which is 11 above and below.
-        return WitlyWholeLines.height(in: room + 14, line: UIFont.preferredFont(forTextStyle: .body).lineHeight)
+        return WitlyWholeLines.height(in: min(room + (witlyHasLargeText ? 14 : 0), ComposerConstant.maxHeight),
+                                      line: UIFont.preferredFont(forTextStyle: .body).witlyFieldLine)
     }
 }
 
@@ -58,7 +77,7 @@ extension UITextView {
         return min(max(0, offset < line.midY ? line.minY : line.maxY), end)
     }
     
-    /// After the field got another height, such as with the keyboard: the line with the cursor is in it, as a whole.
+    /// After the text changed, or the field got another height, such as with the keyboard: the line with the cursor is in it, as a whole.
     func witlyShowCursorLine() {
         var offset = contentOffset.y
         if isFirstResponder, let position = selectedTextRange?.end {

@@ -107,7 +107,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
     }
     
     func updateUIView(_ textView: UITextView, context: UIViewRepresentableContext<UITextViewWrapper>) {
-        (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyHasLargeText // WITLY SEAM (large text)
+        (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyShowsWholeLines // WITLY SEAM (large text)
         
         // Prevent the textView from inheriting attributes from mention pills, keeping the current paragraph's direction.
         textView.typingAttributes = [.font: font,
@@ -183,6 +183,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             textView.textStorage.applyParagraphWritingDirections()
             text.wrappedValue = textView.attributedText
+            (textView as? ElementTextView)?.witlyTextChanged() // WITLY SEAM (large text)
         }
         
         func textViewDidReceiveKeyPress(_ textView: UITextView, key: UIKeyboardHIDUsage) {
@@ -253,6 +254,22 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
     }
     
     private var witlyHeight: CGFloat = 0
+    
+    /// The cursor starts a little above its line. Below the last whole line that showed as a dot.
+    override func caretRect(for position: UITextPosition) -> CGRect {
+        let cursor = super.caretRect(for: position)
+        guard witlyShowsWholeLines else { return cursor }
+        return CGRect(x: cursor.minX, y: cursor.minY + 2, width: cursor.width, height: max(0, cursor.height - 2))
+    }
+    
+    /// iOS scrolls to an empty last line as if it were lower than it is, and cuts the cursor there. This comes after that.
+    func witlyTextChanged() {
+        guard witlyShowsWholeLines else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.layoutIfNeeded()
+            self?.witlyShowCursorLine()
+        }
+    }
     
     override func layoutSubviews() {
         super.layoutSubviews()

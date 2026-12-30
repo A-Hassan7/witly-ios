@@ -30,7 +30,7 @@ extension EnvironmentValues {
     /// only one (`witlyFieldTextHeight(in:)`). Nil for Element's.
     var witlyFieldTextHeight: CGFloat? {
         guard witlyHasLargeText else { return nil }
-        return ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight * (witlyHasButtonRow ? 3 : 2))
+        return UIFont.preferredFont(forTextStyle: .body).witlyFieldLine * (witlyHasButtonRow ? 3 : 2)
     }
 }
 

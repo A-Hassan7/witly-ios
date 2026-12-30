@@ -9,7 +9,7 @@ import Testing
 
 /// The message field and the idea card never show a line that is cut.
 struct WitlyWholeLinesTests {
-    @Test("As many whole lines as fit, and one if none does", arguments: [(178, 126), (126, 126), (125, 63), (73, 63), (20, 63), (0, 63)] as [(CGFloat, CGFloat)])
+    @Test("As many whole lines as fit, and one if none does", arguments: [(178, 126), (126, 126), (125.67, 126), (125, 63), (73, 63), (20, 63), (0, 63)] as [(CGFloat, CGFloat)])
     func height(room: CGFloat, shown: CGFloat) {
         #expect(WitlyWholeLines.height(in: room, line: 63) == shown)
     }
@@ -27,26 +27,53 @@ struct WitlyWholeLinesTests {
         #expect(WitlyWholeLines.offset(40, line: 60, textHeight: 60, visibleHeight: 120) == 0)
     }
     
-    // MARK: - The message field
-    
-    @Test("Beside the buttons the field has the whole lines that fit into the room it gets")
-    func fieldHeight() {
-        let line = UIFont.preferredFont(forTextStyle: .body).lineHeight
-        let onSide = environment(.accessibility5, height: .compact)
-        #expect(onSide.witlyFieldTextHeight(in: line * 1.2) == ceil(line))
-        #expect(onSide.witlyFieldTextHeight(in: line * 2.2) == ceil(line * 2))
-        // The space around the text gives a little, so that a line isn't lost for a few points.
-        #expect(onSide.witlyFieldTextHeight(in: line * 2 - 10) == ceil(line * 2))
-        #expect(onSide.witlyFieldTextHeight(in: nil) == .infinity)
+    /// With the largest text the lines of a `Text` are closer than the font is high, and those of a text view aren't.
+    @Test("The next line starts where it is counted from, on the card and in the field", arguments: DynamicTypeSize.allCases)
+    func lineHeight(size: DynamicTypeSize) {
+        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .init(size)))
+        func textHeight(_ lines: Int) -> CGFloat {
+            UIHostingController(rootView: Text(words(lines)).font(WitlyTokens.Fonts.body).environment(\.dynamicTypeSize, size))
+                .sizeThatFits(in: CGSize(width: 2000, height: 5000)).height
+        }
+        #expect(abs((textHeight(11) - textHeight(1)) / 10 - font.witlyTextLine) < 0.1)
+        
+        let textView = field(lines: 11, visible: 1, font: font)
+        var tops = [CGFloat]()
+        textView.layoutManager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: textView.layoutManager.numberOfGlyphs)) { line, _, _, _, _ in
+            tops.append(line.minY)
+        }
+        #expect(abs((tops[10] - tops[0]) / 10 - font.witlyFieldLine) < 0.1)
     }
     
-    @Test("Nothing changes with smaller text, with the row of buttons and without the idea card")
+    // MARK: - The message field
+    
+    @Test("On an iPhone on its side the field has the whole lines that fit into the room it gets")
+    func fieldHeight() {
+        let line = UIFont.preferredFont(forTextStyle: .body).witlyFieldLine
+        let largest = environment(.accessibility5, height: .compact)
+        #expect(largest.witlyFieldTextHeight(in: line * 1.2) == line)
+        #expect(largest.witlyFieldTextHeight(in: line * 2.2) == line * 2)
+        // The space around large text gives a little, so that a line isn't lost for a few points.
+        #expect(largest.witlyFieldTextHeight(in: line * 2 - 10) == line * 2)
+        #expect(largest.witlyFieldTextHeight(in: nil) == .infinity)
+        
+        let normal = environment(.large, height: .compact)
+        #expect(normal.witlyFieldTextHeight(in: line * 2 - 10) == line)
+        #expect(normal.witlyFieldTextHeight(in: line * 3.5) == line * 3)
+        // As high as Element's field may be, with only whole lines.
+        #expect(normal.witlyFieldTextHeight(in: 900) <= ComposerConstant.maxHeight)
+        #expect(normal.witlyFieldTextHeight(in: 900) > ComposerConstant.maxHeight - line)
+    }
+    
+    @Test("Nothing changes with the phone upright and without the idea card")
     func fieldHeightElsewhere() {
-        #expect(environment(.xxxLarge, height: .compact).witlyFieldTextHeight(in: 30) == .infinity)
+        #expect(environment(.large, height: .regular).witlyFieldTextHeight(in: 30) == .infinity)
+        #expect(!environment(.large, height: .regular).witlyShowsWholeLines)
         #expect(environment(.accessibility5, height: .regular).witlyFieldTextHeight(in: 30) == .infinity)
         var values = environment(.accessibility5, height: .compact)
         values.witlyMessageField = nil
         #expect(values.witlyFieldTextHeight(in: 30) == .infinity)
+        #expect(!values.witlyShowsWholeLines)
     }
     
     @Test("Wherever the text in the field is let go, it stops with a whole line at the top")
@@ -95,13 +122,17 @@ struct WitlyWholeLinesTests {
     
     // MARK: - Helpers
     
-    private func field(lines: Int, visible: CGFloat) -> UITextView {
+    private func words(_ lines: Int) -> String {
+        Array(repeating: "a", count: lines).joined(separator: "\n")
+    }
+    
+    private func field(lines: Int, visible: CGFloat, font: UIFont = .systemFont(ofSize: 50)) -> UITextView {
         let textView = UITextView(usingTextLayoutManager: false)
         textView.textContainerInset = .zero
         textView.textContainer.lineFragmentPadding = 0
-        textView.font = .systemFont(ofSize: 50)
-        textView.text = Array(repeating: "a", count: lines).joined(separator: "\n")
-        textView.frame = CGRect(x: 0, y: 0, width: 300, height: ceil(UIFont.systemFont(ofSize: 50).lineHeight * visible))
+        textView.font = font
+        textView.text = words(lines)
+        textView.frame = CGRect(x: 0, y: 0, width: 300, height: ceil(font.lineHeight * visible))
         textView.layoutManager.ensureLayout(for: textView.textContainer)
         textView.layoutIfNeeded()
         return textView

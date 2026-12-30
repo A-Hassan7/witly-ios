@@ -5,6 +5,12 @@
 
 import SwiftUI
 
+nonisolated extension NSAttributedString.Key {
+    /// On the text of a message whose links and addresses get no hyphen. It is on the text and not a property of
+    /// `MessageTextView`, as `init(usingTextLayoutManager:)` skips the values that those start with.
+    static let witlyKeepsAddresses = NSAttributedString.Key("WitlyKeepsAddresses")
+}
+
 /// Where links, email addresses, file names and numbers in a chat go on to the next line. iOS adds a hyphen when a word is longer
 /// than a line, and in these it would look like a part of them.
 nonisolated enum WitlyLineEnds {
