@@ -66,21 +66,25 @@ struct WitlyMakeOptionsView: View {
     
     private func fields(_ kind: WitlyMakeKind) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            if kinds.count > 1 {
-                WitlyMakeChoices(choices: kinds.map { (value: $0.id, title: $0.name) }, selection: kind.id) { form.content.kind = $0 }
+            Group {
+                if kinds.count > 1 {
+                    WitlyMakeChoices(choices: kinds.map { (value: $0.id, title: $0.name) }, selection: kind.id) { form.content.kind = $0 }
+                }
+                if let quote {
+                    WitlyMakeQuote(text: quote)
+                }
+                description(kind)
+                WitlyMakeQuietLine(form: form)
+                    .padding(.horizontal, 12)
+                photos(kind)
+                shape(kind)
+                if let length = kind.seconds, let seconds = form.seconds {
+                    lengthRow(length, seconds: seconds)
+                }
             }
-            if let quote {
-                WitlyMakeQuote(text: quote)
-            }
-            description(kind)
-            WitlyMakeQuietLine(form: form)
-                .padding(.horizontal, 12)
-            photos(kind)
-            shape(kind)
-            if let length = kind.seconds, let seconds = form.seconds {
-                lengthRow(length, seconds: seconds)
-            }
-            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut) { assistant.actions.send(.showCredits) }
+            .disabled(form.isUnsettled)
+            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: { assistant.actions.send(.showCredits) },
+                                onCreations: { showsCreations = true })
             WitlyMakePrice(form: form, kind: kind, alignment: .center)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 8)

@@ -224,6 +224,8 @@ struct WitlyMakeNotice: View {
     var kind = WitlyCreationKind.image
     /// What helps, if something does.
     var action: (title: String, isOn: Bool, perform: () -> Void)?
+    /// Opens "Your creations", which the text names.
+    var onCreations: (() -> Void)?
     
     @Environment(\.witlyAccent) private var accent
     
@@ -234,25 +236,22 @@ struct WitlyMakeNotice: View {
         case .problem(.unavailable): (WitlyCreationProblem.unavailable.title, UntranslatedL10n.screenWitlyCreateSheetUnavailableMessage)
         case .problem(let problem): (problem.title, problem.message(for: kind))
         case .noSignal: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
+        case .noAnswer: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, UntranslatedL10n.screenWitlyCreateSheetNoAnswerMessage)
         case .notCancelled: (UntranslatedL10n.screenWitlyCreateSheetNotCancelledTitle, UntranslatedL10n.screenWitlyCreateSheetNotCancelledMessage)
         }
     }
     
     var body: some View {
-        let texts = Self.texts(of: notice, kind: kind)
         VStack(alignment: .leading, spacing: 3) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(texts.title)
-                    .font(WitlyTokens.Fonts.heading)
-                    .foregroundStyle(WitlyTokens.ink)
-                if let message = texts.message {
-                    Text(message)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.muted)
+            if let onCreations {
+                // All of the text, as two words are too small to tap.
+                Button(action: onCreations) {
+                    texts.frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading).contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+            } else {
+                texts
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("witly-make-problem")
             if let action {
                 Button(action: action.perform) {
                     Text(action.title)
@@ -270,6 +269,34 @@ struct WitlyMakeNotice: View {
         .padding(14)
         .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
     }
+    
+    // MARK: - Private
+    
+    private var texts: some View {
+        let texts = Self.texts(of: notice, kind: kind)
+        return VStack(alignment: .leading, spacing: 3) {
+            Text(texts.title)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.ink)
+            if let message = texts.message {
+                Text(styled(message))
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .multilineTextAlignment(.leading)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("witly-make-problem")
+    }
+    
+    private func styled(_ message: String) -> AttributedString {
+        var text = AttributedString(message)
+        if onCreations != nil, let range = text.range(of: UntranslatedL10n.screenWitlyCreationsTitle) {
+            text[range].foregroundColor = accent.text
+            text[range].font = WitlyTokens.Fonts.note.weight(.semibold)
+        }
+        return text
+    }
 }
 
 /// The card of the form, with what helps. It comes into view by itself, as large text can push it out.
@@ -278,17 +305,18 @@ struct WitlyMakeFormNotice: View {
     let kind: WitlyMakeKind
     let onFindOut: () -> Void
     let onCredits: () -> Void
+    let onCreations: () -> Void
     
     var body: some View {
         if let notice = form.notice {
-            WitlyMakeNotice(notice: notice, kind: kind.id, action: action(for: notice))
+            WitlyMakeNotice(notice: notice, kind: kind.id, action: action(for: notice), onCreations: notice == .notCancelled ? onCreations : nil)
                 .modifier(WitlyMakeComesIntoView(value: notice))
         }
     }
     
     private func action(for notice: WitlyMakeForm.Notice) -> (title: String, isOn: Bool, perform: () -> Void)? {
         switch notice {
-        case .noSignal: (title: L10n.actionTryAgain, isOn: !form.isStarting, perform: onFindOut)
+        case .noAnswer: (title: L10n.actionTryAgain, isOn: !form.isStarting, perform: onFindOut)
         case .problem(.outOfCredits): (title: UntranslatedL10n.screenWitlyCreditsAction, isOn: true, perform: onCredits)
         default: nil
         }

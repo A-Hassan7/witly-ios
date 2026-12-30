@@ -424,18 +424,138 @@ struct WitlyMakeFormTests {
         let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
         await service.disconnect()
         #expect(await form.make() == nil)
-        #expect(form.notice == .noSignal)
+        #expect(form.notice == .noAnswer)
         #expect(form.isUnsettled)
         #expect(!form.canMake)
         form.content.prompt = "Mars"
-        #expect(form.notice == .noSignal)
+        #expect(form.notice == .noAnswer)
         #expect(!form.canMake)
         
         #expect(await form.findLostOrder() == nil)
-        #expect(form.notice == .noSignal)
+        #expect(form.notice == .noAnswer)
         await service.connect()
         #expect(await form.findLostOrder()?.id == "1")
         #expect(await service.orders.count == 1)
+    }
+    
+    /// The server knows it by its ID, so it isn't made or charged twice.
+    @Test
+    func anOrderThatIsNotThereIsSentOnceMoreAsItWas() async throws {
+        let service = FakeMakeService()
+        await service.loseOrders(1)
+        let form = await form(.init(scope: .inbox, kind: .video, prompt: "Wave", photos: [.preview(.red)]), service: service)
+        form.content.isAgreed = true
+        #expect(await form.make()?.id == "1")
+        let orders = await service.orders
+        try #require(orders.count == 2)
+        #expect(orders[0].orderID != nil)
+        #expect(orders[0] == orders[1])
+        #expect(await service.uploads == 1)
+        #expect(form.notice == nil)
+    }
+    
+    @Test
+    func theNextTapSendsTheSameOrderUntilItIsAnswered() async throws {
+        let service = FakeMakeService()
+        await service.loseOrders(2)
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(.failed))
+        #expect(form.canMake)
+        #expect(await form.make()?.id == "1")
+        let orders = await service.orders
+        try #require(orders.count == 3)
+        #expect(orders.allSatisfy { $0 == orders[0] })
+    }
+    
+    @Test
+    func aChangedOrderIsAnotherOne() async throws {
+        let service = FakeMakeService()
+        await service.loseOrders(2)
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        #expect(await form.make() == nil)
+        form.content.prompt = "Mars"
+        #expect(await form.make() != nil)
+        let orders = await service.orders
+        try #require(orders.count == 3)
+        #expect(orders[2].prompt == "Mars")
+        #expect(orders[2].orderID != nil)
+        #expect(orders[2].orderID != orders[0].orderID)
+    }
+    
+    @Test
+    func tryAgainSendsTheSameOrder() async throws {
+        let service = FakeMakeService()
+        await service.loseOrders(1)
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        await service.disconnect()
+        #expect(await form.make() == nil)
+        #expect(form.notice == .noAnswer)
+        #expect(await service.orders.count == 1)
+        // A photo that was still loading can change it all the same.
+        form.content.photos = [.preview(.red)]
+        await service.connect()
+        #expect(await form.findLostOrder()?.id == "1")
+        let orders = await service.orders
+        try #require(orders.count == 2)
+        #expect(orders[0] == orders[1])
+    }
+    
+    /// Otherwise the text that opens it has no link.
+    @Test
+    func theCardAfterCancelNamesYourCreations() {
+        #expect(WitlyMakeNotice.texts(of: .notCancelled).message?.contains(UntranslatedL10n.screenWitlyCreationsTitle) == true)
+        #expect(WitlyMakeNotice.texts(of: .noSignal).message == nil)
+        #expect(WitlyMakeNotice.texts(of: .noAnswer).message != nil)
+    }
+    
+    /// Nothing was stored then, so the next tap is a new order.
+    @Test
+    func anAnsweredOrderIsNotSentAgain() async throws {
+        let service = FakeMakeService()
+        await service.refuse(with: AGChatAPIError(status: 429, detail: "", code: "still_busy"))
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        #expect(await form.make() == nil)
+        #expect(await service.orders.count == 1)
+        await service.refuse(with: nil)
+        #expect(await form.make() != nil)
+        let orders = await service.orders
+        try #require(orders.count == 2)
+        #expect(orders[0].orderID != orders[1].orderID)
+    }
+    
+    /// A server can lose the answer and refuse the repeated order, such as for a new price.
+    @Test
+    func aRefusalOfTheRepeatedOrderIsSaid() async {
+        let service = FakeMakeService()
+        await service.loseOrders(1)
+        await service.refuse(with: Self.newPrice(17500, seconds: 5))
+        let form = await form(.init(scope: .inbox, kind: .video, prompt: "Wave"), service: service)
+        #expect(await form.make() == nil)
+        #expect(await service.orders.count == 2)
+        #expect(form.price == .init(credits: 17500, seconds: 5))
+        #expect(form.changedPriceLine != nil)
+        #expect(form.canMake)
+    }
+    
+    @Test
+    func aLostOrderIsNotSentAgainAfterCancel() async {
+        let service = FakeMakeService()
+        await service.loseOrders(1)
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        await service.disconnect()
+        #expect(await form.make() == nil)
+        await service.connect()
+        #expect(await form.cancel())
+        #expect(await service.orders.count == 1)
+    }
+    
+    @Test
+    func theOrderIDIsSentAsText() throws {
+        let id = try #require(UUID(uuidString: "6F0C2F0E-6C0B-4B57-9A53-0D1F5A3F7C11"))
+        let order = WitlyCreationOrder(kind: .image, prompt: "Moon", photoIDs: [], orderID: id)
+        #expect(order.jsonObject["order_id"] as? String == "6f0c2f0e-6c0b-4b57-9a53-0d1f5a3f7c11")
+        #expect(WitlyCreationOrder(kind: .image, prompt: "Moon", photoIDs: []).jsonObject["order_id"] == nil)
     }
     
     @Test
@@ -574,6 +694,8 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
     private(set) var uploads = 0
     private var created: [WitlyCreation] = []
     private var isAnswerLost = false
+    private var lostOrders = 0
+    private var createdIDs: [UUID: WitlyCreation.ID] = [:]
     private var isConnected = true
     private var failingDeletes = 0
     private var isHeld = false
@@ -613,6 +735,11 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
         isAnswerLost = true
     }
     
+    /// The next ones don't reach the server.
+    func loseOrders(_ count: Int) {
+        lostOrders = count
+    }
+    
     /// From now on the list can't be read either.
     func disconnect() {
         isConnected = false
@@ -649,6 +776,13 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
         while isHeld {
             try await Task.sleep(for: .milliseconds(5))
         }
+        if lostOrders > 0 {
+            lostOrders -= 1
+            throw AGChatAPIError(status: -1, detail: "")
+        }
+        if let id = order.orderID.flatMap({ createdIDs[$0] }), let creation = created.first(where: { $0.id == id }) {
+            return creation
+        }
         if let refusal {
             throw refusal
         }
@@ -656,6 +790,9 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
         let creation = WitlyCreation(id: "\(created.count + 1)", kind: order.kind, status: .queued, prompt: order.prompt, lettering: lettering,
                                      photoIDs: order.photoIDs, seconds: order.seconds, createdAt: .now)
         created.append(creation)
+        if let orderID = order.orderID {
+            createdIDs[orderID] = creation.id
+        }
         if isAnswerLost {
             throw AGChatAPIError(status: -1, detail: "")
         }

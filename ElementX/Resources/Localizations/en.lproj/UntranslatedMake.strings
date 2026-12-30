@@ -161,5 +161,7 @@
 "screen_witly_create_sheet_busy_message" = "Wait a few seconds and try again. No credits were used.";
 "screen_witly_create_sheet_unavailable_message" = "Pictures and videos can’t be made at the moment. Try again later.";
 "screen_witly_create_sheet_no_signal" = "No signal";
+"screen_witly_create_sheet_no_answer_message" = "Your order may have gone through. Trying again won’t make it twice.";
 "screen_witly_create_sheet_not_cancelled_title" = "Couldn’t cancel";
+/* "Your creations" is a link, so it has to be written like screen_witly_creations_title. */
 "screen_witly_create_sheet_not_cancelled_message" = "It may still be made and use AI credits. Look in Your creations.";

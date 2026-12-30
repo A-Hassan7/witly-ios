@@ -931,6 +931,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetMakeKind(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_make_kind", String(describing: p1))
     }
+    /// Your order may have gone through. Trying again won’t make it twice.
+    internal static var screenWitlyCreateSheetNoAnswerMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_answer_message") }
     /// Reply ideas and Ask Witly share the same balance.
     internal static var screenWitlyCreateSheetNoCreditsMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_no_credits_message") }
     /// More on %1$@.

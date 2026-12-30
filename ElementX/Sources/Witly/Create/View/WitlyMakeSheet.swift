@@ -27,6 +27,7 @@ struct WitlyMakeSheet: View {
     
     @State private var form: WitlyMakeForm
     @State private var showsOptions: Bool
+    @State private var showsCreations = false
     @State private var height: CGFloat = 420
     @Environment(\.dismiss) private var dismiss
     
@@ -72,6 +73,9 @@ struct WitlyMakeSheet: View {
         .presentationBackground(WitlyTokens.paper)
         // Swiping it away wouldn't say whether it is still made. Cancel does.
         .interactiveDismissDisabled(form.isUnsettled)
+        .sheet(isPresented: $showsCreations) {
+            WitlyCreationsScreen(assistant: assistant, roomID: form.scope.roomID) { showsCreations = false }
+        }
         // Prices and limits can have changed since the last time.
         .task { await assistant.refresh() }
         .onChange(of: form.changedPriceLine) { _, line in
@@ -95,7 +99,8 @@ struct WitlyMakeSheet: View {
                 outOfCredits
             } else if let kind = form.kind {
                 WitlyMakeCompactView(form: form, kind: kind, isInChat: isInChat, quote: quote, onOptions: { showsOptions = true },
-                                     onPopular: onPopular, onMake: make, onFindOut: findOut, onCredits: showCredits)
+                                     onPopular: onPopular, onMake: make, onFindOut: findOut, onCredits: showCredits,
+                                     onCreations: { showsCreations = true })
             } else if assistant.creations.makeKinds == nil, assistant.creations.loadState == .loading {
                 ProgressView()
                     .accessibilityLabel(L10n.commonLoading)
@@ -175,6 +180,7 @@ private struct WitlyMakeCompactView: View {
     let onMake: () -> Void
     let onFindOut: () -> Void
     let onCredits: () -> Void
+    let onCreations: () -> Void
     
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @Environment(\.witlyAccent) private var accent
@@ -188,21 +194,24 @@ private struct WitlyMakeCompactView: View {
                     .padding(.top, 4)
                     .padding(.bottom, 2)
             }
-            ForEach(kind.boxes) { box in
-                switch box.id {
-                case .prompt: promptBox(box)
-                case .lettering: letteringBox(box)
+            Group {
+                ForEach(kind.boxes) { box in
+                    switch box.id {
+                    case .prompt: promptBox(box)
+                    case .lettering: letteringBox(box)
+                    }
+                }
+                WitlyMakeQuietLine(form: form)
+                    .padding(.top, 6)
+                kinds
+                    .padding(.top, 12)
+                if !form.usedPhotos.isEmpty {
+                    WitlyMakePhotoTick(form: form)
+                        .padding(.top, 5)
                 }
             }
-            WitlyMakeQuietLine(form: form)
-                .padding(.top, 6)
-            kinds
-                .padding(.top, 12)
-            if !form.usedPhotos.isEmpty {
-                WitlyMakePhotoTick(form: form)
-                    .padding(.top, 5)
-            }
-            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: onCredits)
+            .disabled(form.isUnsettled)
+            WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: onCredits, onCreations: onCreations)
                 .padding(.top, form.notice == nil ? 0 : 12)
             priceAndMake
                 .padding(.top, 14)

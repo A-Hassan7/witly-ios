@@ -129,7 +129,7 @@ final class WitlyCreationStore {
     func make(kind: WitlyCreationKind, prompt: String, lettering: String? = nil, agreedCredits: Int? = nil,
               origin: Origin) async throws -> WitlyCreation {
         do {
-            let order = try await prepare(kind: kind, prompt: prompt, lettering: lettering, agreedCredits: agreedCredits, origin: origin)
+            let order = try await prepare(kind: kind, prompt: prompt, lettering: lettering, agreedCredits: agreedCredits, orderID: nil, origin: origin)
             return try await place(order, origin: origin)
         } catch {
             throw problem(of: error, photos: origin.photos)
@@ -139,7 +139,8 @@ final class WitlyCreationStore {
     // The steps of `make`, for the Make sheet, which can be cancelled between them. They throw what the service does.
     
     /// Uploads what isn't uploaded yet. Nothing more is once its task is cancelled.
-    func prepare(kind: WitlyCreationKind, prompt: String, lettering: String?, agreedCredits: Int?, origin: Origin) async throws -> WitlyCreationOrder {
+    func prepare(kind: WitlyCreationKind, prompt: String, lettering: String?, agreedCredits: Int?, orderID: UUID?,
+                 origin: Origin) async throws -> WitlyCreationOrder {
         // Uploading takes a while, in which more messages may come.
         let afterEventID = origin.scope.roomID.flatMap(newestEventID)
         var photoIDs: [String] = []
@@ -148,7 +149,7 @@ final class WitlyCreationStore {
             try await photoIDs.append(uploadedID(of: photo))
         }
         return .init(kind: kind, prompt: prompt, lettering: lettering, photoIDs: photoIDs, aspectRatio: origin.aspectRatio, seconds: origin.seconds,
-                     roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID, agreedCredits: agreedCredits)
+                     roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID, agreedCredits: agreedCredits, orderID: orderID)
     }
     
     /// Starts making it.

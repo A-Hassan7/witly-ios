@@ -26,6 +26,8 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     /// The price the user was shown. If it is another one by now, nothing is made: `WitlyCreationProblem.priceFirst` has the new
     /// one. Without it the server charges its price without asking.
     var agreedCredits: Int?
+    /// The same each time this order is sent, so that the server makes and charges it once. An older server ignores it.
+    var orderID: UUID?
     
     /// The backend refuses a setting that doesn't fit.
     var jsonObject: [String: Any] {
@@ -35,6 +37,7 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
         }
         object["request_id"] = requestID
         object["agreed_credits"] = agreedCredits
+        object["order_id"] = orderID?.uuidString.lowercased()
         if let roomID {
             object["room_id"] = roomID
             object["after_event_id"] = afterEventID

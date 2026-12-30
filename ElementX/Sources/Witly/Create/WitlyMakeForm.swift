@@ -49,8 +49,10 @@ final class WitlyMakeForm {
     /// What a card says.
     enum Notice: Equatable {
         case problem(WitlyCreationProblem)
-        /// It isn't known whether it was ordered, so it can't be ordered again.
+        /// The sheet couldn't load.
         case noSignal
+        /// It isn't known whether it was ordered. Until it is, only the same order can be sent.
+        case noAnswer
         /// It may still be made and charged.
         case notCancelled
     }
@@ -61,6 +63,12 @@ final class WitlyMakeForm {
         let origin: WitlyCreationStore.Origin
         /// What there was before it.
         let known: Set<WitlyCreation.ID>
+        /// What the form was filled in with.
+        let content: Content
+    }
+    
+    private enum Search {
+        case found(WitlyCreation), missing, unknown
     }
     
     /// One that costs this part of the credits left, or more, is a large share. No server sends a limit of its own yet.
@@ -99,6 +107,9 @@ final class WitlyMakeForm {
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
     private var lostOrder: LostOrder?
+    /// It wasn't made as far as the list knows, but never got an answer. The next tap on Make sends the very same order if nothing
+    /// was changed, so that the server can tell.
+    @ObservationIgnored private var unansweredOrder: LostOrder?
     /// It is being made, and the sheet closes.
     private var isDone = false
     @ObservationIgnored private var isCancelled = false
@@ -202,10 +213,10 @@ final class WitlyMakeForm {
         if isCancelFailed {
             return .notCancelled
         }
-        return lostOrder != nil && !isStarting ? .noSignal : problem.map(Notice.problem)
+        return lostOrder != nil && !isStarting ? .noAnswer : problem.map(Notice.problem)
     }
     
-    /// It isn't known yet whether it is being made, so the sheet can't just be swiped away.
+    /// It isn't known yet whether it is being made, so nothing can be changed and the sheet can't just be swiped away.
     var isUnsettled: Bool {
         isStarting || lostOrder != nil && !isCancelFailed
     }
@@ -252,17 +263,23 @@ final class WitlyMakeForm {
         lastKinds = offeredKinds
         isPriceNew = false
         problem = nil
+        let unanswered = unansweredOrder.flatMap { $0.content == content && $0.order.agreedCredits == price.credits ? $0 : nil }
+        unansweredOrder = nil
+        if let unanswered {
+            preparing = Task { unanswered.order }
+            return await start { await self.order(kind.id, origin: unanswered.origin, known: unanswered.known) }
+        }
         let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
         preparing = Task { [store, prompt = text(of: .prompt), lettering = kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil] in
-            try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, origin: origin)
+            try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, orderID: UUID(), origin: origin)
         }
-        return await start { await self.order(kind, origin: origin) }
+        return await start { await self.order(kind.id, origin: origin) }
     }
     
-    /// Looks once more for an order without an answer. Its creation, if there is one.
+    /// Looks once more for an order without an answer, and sends it again if it isn't there. Its creation, if there is one.
     func findLostOrder() async -> WitlyCreation? {
         guard lostOrder != nil, !isStarting else { return nil }
-        return await start { await self.lookForLostOrder() }
+        return await start { await self.settleLostOrder() }
     }
     
     /// The user gave up. Nothing more is uploaded or ordered, and what was ordered is stopped, which takes a moment. False if the
@@ -312,17 +329,18 @@ final class WitlyMakeForm {
         return creation
     }
     
-    private func order(_ kind: WitlyMakeKind, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
+    /// - Parameter known: what there was before it was ordered for the first time. Nil if this is the first time.
+    private func order(_ kind: WitlyCreationKind, origin: WitlyCreationStore.Origin, known: Set<WitlyCreation.ID>? = nil) async -> WitlyCreation? {
         do {
             guard let order = try await preparing?.value, !isCancelled else { return nil }
             isOrdered = true
             defer { isOrdered = false }
-            let known = Set(store.creations.map(\.id))
+            let known = known ?? Set(store.creations.map(\.id))
             do {
                 return try await finish(store.place(order, origin: origin) { self.isCancelled })
             } catch where WitlyCreationStore.isAnswerLost(error) {
-                lostOrder = .init(order: order, origin: origin, known: known)
-                return await lookForLostOrder()
+                lostOrder = .init(order: order, origin: origin, known: known, content: content)
+                return await settleLostOrder()
             }
         } catch {
             guard !isCancelled else { return nil }
@@ -331,29 +349,60 @@ final class WitlyMakeForm {
         }
     }
     
-    private func lookForLostOrder() async -> WitlyCreation? {
+    /// Finds out what came of an order without an answer. If it isn't in the list the same order is sent once more, unless the user
+    /// gave up. A server that doesn't know `order_id` would make a second one, so the list comes first.
+    private func settleLostOrder() async -> WitlyCreation? {
         guard let lost = lostOrder else { return nil }
+        for canRepeat in [true, false] {
+            switch await search(for: lost) {
+            case .found(let creation):
+                lostOrder = nil
+                return await finish(creation)
+            case .unknown:
+                isCancelFailed = isCancelled
+                return nil
+            case .missing:
+                guard canRepeat, !isCancelled else {
+                    lostOrder = nil
+                    unansweredOrder = lost
+                    problem = isCancelled ? nil : .failed
+                    return nil
+                }
+            }
+            do {
+                let creation = try await store.place(lost.order, origin: lost.origin) { self.isCancelled }
+                lostOrder = nil
+                return await finish(creation)
+            } catch where WitlyCreationStore.isAnswerLost(error) {
+                continue
+            } catch {
+                lostOrder = nil
+                guard !isCancelled else { return nil }
+                await fail(store.problem(of: error, photos: lost.origin.photos), making: lost.order.kind)
+                return nil
+            }
+        }
+        return nil
+    }
+    
+    /// It may still be on its way, so it is missing only when two looks didn't find it.
+    private func search(for lost: LostOrder) async -> Search {
         var isMissing = false
         for attempt in 0..<3 {
             try? await Task.sleep(for: retryDelay * attempt)
             do {
                 if let found = try await store.find(lost.order, origin: lost.origin, besides: lost.known) {
-                    lostOrder = nil
-                    return await finish(found)
+                    return .found(found)
                 }
             } catch {
                 continue
             }
             if isMissing {
-                lostOrder = nil
-                problem = isCancelled ? nil : .failed
-                return nil
+                return .missing
             }
-            // It may still be on its way, so it is looked for twice.
             isMissing = true
         }
-        isCancelFailed = isCancelled
-        return nil
+        return .unknown
     }
     
     /// It is being made. If the user gave up meanwhile it is stopped, and then it costs nothing.
@@ -416,10 +465,10 @@ final class WitlyMakeForm {
         }
     }
     
-    private func fail(_ problem: WitlyCreationProblem, making kind: WitlyMakeKind) async {
+    private func fail(_ problem: WitlyCreationProblem, making kind: WitlyCreationKind) async {
         switch problem {
         case .priceFirst(let price):
-            newPrices[kind.id] = price
+            newPrices[kind] = price
             if let seconds = price.seconds {
                 content.seconds = seconds
             }
