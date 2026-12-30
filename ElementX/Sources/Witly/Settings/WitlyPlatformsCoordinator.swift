@@ -85,19 +85,19 @@ final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
     let onReport: (() -> Void)?
-    let isInSheet: Bool
+    let reportsInSettings: Bool
     
-    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?, isInSheet: Bool) {
+    init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?, reportsInSettings: Bool) {
         self.platform = platform
         self.context = context
         self.onReport = onReport
-        self.isInSheet = isInSheet
+        self.reportsInSettings = reportsInSettings
     }
     
     func toPresentable() -> AnyView {
         let context = context
         let page = WitlyRedesign.showsBoard
-            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport, isInSheet: isInSheet))
+            ? AnyView(WitlyAppScreen(platform: platform, context: context, onReport: onReport, reportsInSettings: reportsInSettings))
             : AnyView(WitlyPlatformDetailScreen(platform: platform, context: context))
         return AnyView(page
             .task {
@@ -128,6 +128,8 @@ final class WitlyPlatformsFlowCoordinator {
     /// Opens "Report a problem", where the app has that. Only the redesign shows it: on the page of an app, and in the list for an app
     /// whose setup must not be started again.
     var onReport: (() -> Void)?
+    /// Set for the sheet over the inbox, which can't open a report, if Settings can.
+    var reportsInSettings = false
     /// Shows "Checked just now", which only the redesign has.
     var userIndicatorController: UserIndicatorControllerProtocol?
     private weak var detailCoordinator: WitlyPlatformDetailCoordinator?
@@ -174,7 +176,7 @@ final class WitlyPlatformsFlowCoordinator {
                 case .showDetail(let platform):
                     guard let self, let context = coordinator?.context else { return }
                     let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: reportAction,
-                                                                           isInSheet: onClose != nil)
+                                                                           reportsInSettings: reportsInSettings)
                     self.detailCoordinator = detailCoordinator
                     navigationStackCoordinator.push(detailCoordinator) {
                         context.send(viewAction: .detailClosed)

@@ -34,7 +34,8 @@ class WitlyMadeUpKnowsScreen: WitlyMadeUpScreen {
     
     /// The switch is for the app as it is today. These screens are only ever the new ones.
     fileprivate func newLook(_ view: some View) -> AnyView {
-        AnyView(view.environment(\.witlyShowsNewKnows, true))
+        WitlyMadeUp.scrollIfAsked()
+        return AnyView(view.environment(\.witlyShowsNewKnows, true))
     }
 }
 

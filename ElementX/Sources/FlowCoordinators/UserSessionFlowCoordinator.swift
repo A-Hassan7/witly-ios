@@ -69,7 +69,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        userSession: userSession,
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
-                                                                       diagnosticsURL: flowParameters.appSettings.bugReportSentryURL) { [weak self] route in
+                                                                       diagnosticsURL: flowParameters.appSettings.bugReportSentryURL,
+                                                                       canReport: flowParameters.bugReportService.isEnabled) { [weak self] route in
         self?.handleAppRoute(route, animated: true)
     } showCredits: { [weak self] in
         self?.handleAppRoute(.settings, animated: true)
