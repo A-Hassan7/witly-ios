@@ -1,0 +1,156 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import MatrixRustSDK
+import MatrixRustSDKMocks
+import os
+import Testing
+
+/// What the inbox says about recovery while it isn't certain that Witly's own code is saved.
+@MainActor
+final class WitlyRecoverySaveCheckTests {
+    private let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+    private let storage = Storage()
+    private let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .unknown))
+    private var isOnFirstTry = false
+    private var cancellables = Set<AnyCancellable>()
+    
+    @Test
+    func theBannerSaysThatTheCodeIsNotConfirmed() async throws {
+        let inbox = makeInbox()
+        try await expect(.show(.setUpRecovery), in: inbox) { self.send(.disabled) }
+        
+        for state in [SecureBackupRecoveryState.enabled, .disabled, .incomplete] {
+            storage.isPending = true
+            try await expect(.show(.witlyStoragePending), in: inbox) { self.send(state) }
+            storage.isPending = false
+            try await expect(.none, in: inbox) { self.send(.enabled) }
+        }
+    }
+    
+    @Test(arguments: [true, false])
+    func theBannerStaysAwayDuringTheFirstTry(hasMark: Bool) async throws {
+        let inbox = makeInbox()
+        try await expect(.show(.setUpRecovery), in: inbox) { self.send(.disabled) }
+        
+        isOnFirstTry = true
+        storage.isPending = hasMark
+        try await expect(.none, in: inbox) { self.send(.disabled) }
+        
+        isOnFirstTry = false
+        try await expect(hasMark ? .show(.witlyStoragePending) : .show(.setUpRecovery), in: inbox) { self.send(.disabled) }
+    }
+    
+    @Test
+    func aDismissedBannerStaysDismissedUnlessTheCodeIsInDoubt() async throws {
+        let inbox = makeInbox()
+        try await expect(.show(.setUpRecovery), in: inbox) { self.send(.disabled) }
+        try await expect(.dismissed, in: inbox) { inbox.context.send(viewAction: .skipRecoveryKeyConfirmation) }
+        
+        isOnFirstTry = true
+        let failure = deferFailure(inbox.context.$viewState, timeout: .milliseconds(300)) { $0.securityBannerMode != .dismissed }
+        send(.disabled)
+        try await failure.fulfill()
+        
+        isOnFirstTry = false
+        storage.isPending = true
+        try await expect(.show(.witlyStoragePending), in: inbox) { self.send(.disabled) }
+    }
+    
+    /// Nothing but the start of the try itself tells the inbox to look again.
+    @Test
+    func aBannerThatIsThereGoesWhenTheFirstTryStarts() async throws {
+        let encryption = EncryptionSDKMock(.init())
+        encryption.recoveryStateReturnValue = .disabled
+        let controller = SecureBackupController(encryption: encryption)
+        clientProxy.secureBackupController = controller
+        controller.recoveryState
+            .sink { [security] in security.send(.init(verificationState: .verified, recoveryState: $0)) }
+            .store(in: &cancellables)
+        // Matrix knows that there is no recovery.
+        _ = await controller.witlySetUpRecovery(isFirstTry: false) { false }
+        
+        let inbox = makeInbox(check: .init(clientProxy: clientProxy, storage: storage))
+        try await expect(.show(.setUpRecovery), in: inbox) { }
+        
+        _ = await controller.witlySetUpRecovery(isFirstTry: true) {
+            do {
+                try await self.expect(.none, in: inbox) { }
+            } catch {
+                Issue.record("The banner stayed")
+            }
+            self.storage.isPending = true
+            return false
+        }
+        try await expect(.show(.witlyStoragePending), in: inbox) { }
+    }
+    
+    /// The key that the user entered is saved only after Matrix has taken it.
+    @Test
+    func theBannerGoesOnceAnEnteredKeyIsSaved() async throws {
+        let controller = SecureBackupController(encryption: EncryptionSDKMock(.init())) { [storage] _ in
+            storage.isPending = false
+        }
+        controller.recoveryState
+            .sink { [security] in security.send(.init(verificationState: .verified, recoveryState: $0)) }
+            .store(in: &cancellables)
+        storage.isPending = true
+        let inbox = makeInbox()
+        try await expect(.show(.witlyStoragePending), in: inbox) { }
+        
+        guard case .success = await controller.confirmRecoveryKey("invented key") else {
+            Issue.record("The key was refused")
+            return
+        }
+        try await expect(.none, in: inbox) { }
+    }
+    
+    // MARK: - Helpers
+    
+    private final nonisolated class Storage: WitlyRecoveryStoragePendingIndicating {
+        private let value = OSAllocatedUnfairLock(initialState: false)
+        
+        var isPending: Bool {
+            get { value.withLock { $0 } }
+            set { value.withLock { $0 = newValue } }
+        }
+        
+        func isStoragePending(for userID: String, deviceID: String) -> Bool {
+            isPending
+        }
+        
+        func markStoragePending(for userID: String, deviceID: String) throws { }
+        
+        func clearStoragePending(for userID: String, deviceID: String) { }
+    }
+    
+    private func send(_ recoveryState: SecureBackupRecoveryState) {
+        security.send(.init(verificationState: .verified, recoveryState: recoveryState))
+    }
+    
+    /// Also when it is so already.
+    private func expect(_ mode: HomeScreenSecurityBannerMode, in inbox: HomeScreenViewModel, after action: () -> Void) async throws {
+        let deferred = deferFulfillment(inbox.context.$viewState) { $0.securityBannerMode == mode }
+        action()
+        try await deferred.fulfill()
+    }
+    
+    private func makeInbox(check: WitlyRecoverySaveCheck? = nil) -> HomeScreenViewModel {
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = security.asCurrentValuePublisher()
+        return HomeScreenViewModel(userSession: userSession,
+                                   selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
+                                   appSettings: .volatile(),
+                                   analyticsService: AnalyticsServiceMock(.init()),
+                                   bugReportService: BugReportServiceMock(.init()),
+                                   notificationManager: NotificationManagerMock(),
+                                   userIndicatorController: UserIndicatorControllerMock(),
+                                   witlyRecoverySaveCheck: check ?? .init(clientProxy: clientProxy, storage: storage) { [weak self] in
+                                       self?.isOnFirstTry == true
+                                   })
+    }
+}

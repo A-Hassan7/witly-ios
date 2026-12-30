@@ -136,15 +136,25 @@ final class WitlyKnowsFlowCoordinator {
                 guard let self else { return }
                 navigationStackCoordinator.push(WitlyKnowsScreenCoordinator(view: WitlyKnowsTopicsScreen(model: model, lock: lock, onOpen: onOpenTopic)))
             }
+            // The page says itself that they are saved.
+            let onOpenRules = { [weak self] in
+                guard let self else { return }
+                navigationStackCoordinator.push(rulesCoordinator { rules in Task { await model.rulesSaved(rules) } })
+            }
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsCardScreen(model: model, lock: lock, mediaProvider: mediaProvider,
-                                                                          onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic, onClose: onClose))
+                                                                          onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic,
+                                                                          onOpenRules: onOpenRules, onClose: onClose))
         case .trace(let subject):
             let model = WitlyKnowsTraceModel(subject: subject, loader: knows.loader)
             return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,
                                                                            onOpen: onOpen, onDescribe: { onDescribe(.chat(roomID: subject.roomID)) }, onClose: onClose))
         case .rules:
-            return WitlyKnowsScreenCoordinator(view: WitlyRulesScreen(model: .init(loader: knows.loader), lock: lock, onSaved: onRulesSaved))
+            return rulesCoordinator { [onRulesSaved] _ in onRulesSaved() }
         }
+    }
+    
+    private func rulesCoordinator(onSaved: @escaping (String) -> Void) -> CoordinatorProtocol {
+        WitlyKnowsScreenCoordinator(view: WitlyRulesScreen(model: .init(loader: knows.loader), lock: lock, onSaved: onSaved))
     }
     
     private func unlock() async -> Bool {

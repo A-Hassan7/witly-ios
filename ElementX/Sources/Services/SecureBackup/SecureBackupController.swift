@@ -97,12 +97,18 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     /// WITLY SEAM (first-device): while Witly sets recovery up by itself, a key the user makes would compete with it.
     private var witlyIsSettingUp = false
+    /// Meanwhile `WitlyRecoverySaveCheck` doesn't say yet that the code isn't confirmed.
+    private(set) var witlyIsOnFirstTry = false
     
-    func witlySetUpRecovery(_ setUp: () async -> Bool) async -> Bool {
+    func witlySetUpRecovery(isFirstTry: Bool, _ setUp: () async -> Bool) async -> Bool {
         guard !witlyIsSettingUp, recoveryStateSubject.value != .settingUp else { return false }
         witlyIsSettingUp = true
+        witlyIsOnFirstTry = isFirstTry
+        // Whoever offers to set recovery up looks again, and stops.
+        recoveryStateSubject.send(recoveryStateSubject.value)
         defer {
             witlyIsSettingUp = false
+            witlyIsOnFirstTry = false
             // The home screen's banner also depends on what the set-up left behind.
             recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
         }
@@ -165,6 +171,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             
             // WITLY SEAM (kept-code): from here on only this key works, also when uploading the messages' keys failed.
             await witlyKeepCode?(recoveryKey)
+            recoveryStateSubject.send(recoveryStateSubject.value) // The code isn't in doubt any more.
             
             return keyUploadErrored.withLock { $0 } ? .failure(.failedGeneratingRecoveryKey) : .success(recoveryKey)
         } catch {
@@ -179,6 +186,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             MXLog.info("Confirming recovery key")
             try await encryption.recoverAndFixBackup(recoveryKey: key)
             await witlyKeepCode?(key) // WITLY SEAM (kept-code)
+            recoveryStateSubject.send(recoveryStateSubject.value) // The code isn't in doubt any more.
             return .success(())
         } catch {
             MXLog.info("Failed confirming recovery key with error: \(error)")
