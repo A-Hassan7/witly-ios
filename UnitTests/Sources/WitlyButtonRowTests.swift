@@ -44,10 +44,9 @@ struct WitlyButtonRowTests {
     
     @Test("The field shows three lines at most, and two on an iPhone on its side", arguments: [(.regular, 3), (.compact, 2)] as [(UserInterfaceSizeClass, CGFloat)])
     func lines(verticalSize: UserInterfaceSizeClass, lines: CGFloat) throws {
-        let line = UIFont.preferredFont(forTextStyle: .body).lineHeight
+        let line = UIFont.preferredFont(forTextStyle: .body).witlyFieldLine
         let height = try #require(environment(.accessibility3, height: verticalSize).witlyFieldTextHeight)
-        #expect(height >= line * lines)
-        #expect(height < line * lines + 1)
+        #expect(height == line * lines)
     }
     
     @Test("Turning the phone keeps the draft, the cursor and the text view, and so the keyboard")
@@ -79,6 +78,67 @@ struct WitlyButtonRowTests {
         try await waitUntil { field.frame.width > 300 }
         #expect(textView(in: controller.view) === field)
         #expect(composer.context.plainComposerText.string == "not me, i like my knees")
+    }
+    
+    @Test("On an iPhone on its side what is changed or answered stands beside the text, as there is no room above it")
+    func headerBesideText() async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("testID"), type: .default)))
+        let phone = Phone()
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: 800)
+        let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func left(of field: UIView) -> CGFloat {
+            field.convert(field.bounds, to: controller.view).minX
+        }
+        
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 700 } ?? false }
+        let field = try #require(textView(in: controller.view))
+        #expect(left(of: field) < 60)
+        
+        phone.height = .compact
+        try await waitUntil { left(of: field) > 230 }
+        #expect(textView(in: controller.view) === field)
+        
+        phone.height = .regular
+        try await waitUntil { left(of: field) < 60 }
+        #expect(textView(in: controller.view) === field)
+    }
+    
+    @Test("The x of a quoted message can be tapped on 44 by 44, from its corner inwards")
+    func closeArea() {
+        let sign = CGRect(x: 100, y: 10, width: 28, height: 28)
+        #expect(WitlyHeaderCloseShape().path(in: sign).boundingRect == CGRect(x: 84, y: 10, width: 44, height: 44))
+        let large = CGRect(x: 0, y: 0, width: 50, height: 60)
+        #expect(WitlyHeaderCloseShape().path(in: large).boundingRect == large)
+    }
+    
+    @Test("After several empty lines the cursor is in the field, as a whole")
+    func emptyLastLines() async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let phone = Phone()
+        phone.height = .compact
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
+        let field = try #require(textView(in: controller.view))
+        try #require(field.becomeFirstResponder())
+        
+        for text in ["one", "\n", "two", "\n", "three", "\n", "\n", "\n"] {
+            field.insertText(text)
+        }
+        try await waitUntil {
+            let cursor = field.caretRect(for: field.endOfDocument)
+            return field.contentOffset.y > 0 && cursor.minY >= field.bounds.minY && cursor.maxY <= field.bounds.maxY + 1
+        }
+        #expect(field.text == "one\ntwo\nthree\n\n\n")
     }
     
     @Test("The field has the full width, and the button is under it at the left")

@@ -3635,6 +3635,7 @@
                   "kind": "group",
                   "path": "Chat",
                   "children": [
+                    { "path": "WitlyAddressText.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBubble.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBubbleLayouts.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatTitle.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4123,6 +4124,7 @@
                         { "path": "WitlyMessageFieldArea.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarContainer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarView.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyWholeLines.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },
                   ],
@@ -4940,6 +4942,7 @@
             { "path": "VoiceMessageRecorderTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAccountDeletionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAccountManagementTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAddressTextTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppearanceScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAppsReportTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5014,6 +5017,7 @@
             { "path": "WitlySettingsQuickTapTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyWholeLinesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouSafetyPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             {

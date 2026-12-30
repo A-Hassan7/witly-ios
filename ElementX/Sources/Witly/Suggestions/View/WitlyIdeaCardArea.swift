@@ -10,6 +10,7 @@ struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and swiping it away.
@@ -30,16 +31,16 @@ struct WitlyIdeaCardArea: View {
                 }
             
             if viewModel.isIdeaShowing, let idea = viewModel.idea {
-                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight) {
+                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight(isOnSide: verticalSizeClass == .compact)) {
                     touches += 1
                     viewModel.insertSuggestion(idea)
                 } onPutAway: {
                     touches += 1
                     card.putAway()
                 }
-                .padding(.top, 8)
+                .padding(.top, WitlyIdeaCard.spaceAbove)
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                .padding(.bottom, 13)
+                .padding(.bottom, WitlyIdeaCard.spaceBelow)
                 .transition(transition)
             } else if let note = card.note, card.canTakeIdea, !viewModel.isOff {
                 WitlyIdeaNote(note: note, onTryAgain: viewModel.regenerate, onOpenCredits: viewModel.openCredits)
@@ -58,6 +59,20 @@ struct WitlyIdeaCardArea: View {
     private var transition: AnyTransition {
         reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft,
                                                                  fieldHeight: hasButtonRow ? card.fieldHeight : nil))
+    }
+}
+
+extension View {
+    /// Leaves the card less room by the height of this row, which may be empty. Without the card nothing changes.
+    @ViewBuilder
+    func witlyRowAboveCard(_ row: WitlyIdeaCard.Row, _ card: WitlyIdeaCard?) -> some View {
+        if let card {
+            // The stack is there without a row in it too, and then has no height.
+            VStack(spacing: 0) { self }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { card.rowHeights[row] = $0 }
+        } else {
+            self
+        }
     }
 }
 

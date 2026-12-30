@@ -128,6 +128,7 @@ struct RoomScreen: View {
                         context.send(viewAction: .footerViewAction(action))
                     }
                     .background(Color.compound.bgCanvasDefault) // WITLY SEAM (chat look): a warning isn't on the wallpaper.
+                    .witlyRowAboveCard(.warning, witlySuggestionsViewModel.ideaCard) // WITLY SEAM (message field)
                     
                     // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
                     WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
@@ -302,7 +303,7 @@ struct RoomScreen: View {
             // We are not sure why but when wrapped in the room screen the composer toolbar breaks the accessibility tests
             composerToolbar
         } else {
-            ComposerDisabledView()
+            WitlyNoFieldText() // WITLY SEAM (message field): Element's `ComposerDisabledView`, or the same words in Witly's field.
         }
     }
     

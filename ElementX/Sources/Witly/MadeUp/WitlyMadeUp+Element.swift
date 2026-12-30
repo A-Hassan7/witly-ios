@@ -54,15 +54,17 @@ extension WitlyMadeUp.Chat {
         }
     }
     
+    /// With `WITLY_CHAT=reading` the first chat is only for reading.
     var roomProxy: JoinedRoomProxyMock {
-        infoRoomProxy()
+        infoRoomProxy(canWrite: id != WitlyMadeUp.chats[0].id || ProcessInfo.witlySetting("WITLY_CHAT") != "reading")
     }
     
     /// - Parameters:
     ///   - isAdmin: whether the user may change the chat, which anyone can ask to join.
     ///   - hasPins: whether the first messages are pinned.
     ///   - hasPhotos: whether somebody sent some.
-    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true) -> JoinedRoomProxyMock {
+    ///   - canWrite: whether the user may send messages.
+    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true, canWrite: Bool = true) -> JoinedRoomProxyMock {
         let me = RoomMemberProxyMock(with: .init(userID: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name, membership: .join,
                                                  powerLevel: .init(value: isAdmin ? 100 : 0)))
         let members = [me] + people.map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
@@ -70,7 +72,8 @@ extension WitlyMadeUp.Chat {
         let pinned = hasPins ? messages.prefix(3) : []
         let roomProxy = JoinedRoomProxyMock(.init(id: id, name: name, topic: isGroup ? WitlyMadeUp.topic : nil, isDirect: !isGroup, hasOngoingCall: false, pinnedEventIDs: Set(pinned.map(\.id)),
                                                   timelineStartReached: true, members: members, heroes: isGroup ? [] : Array(members.dropFirst()),
-                                                  ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite))
+                                                  ownUserID: WitlyMadeUp.me.id, joinRule: isAdmin ? .knock : .invite,
+                                                  powerLevelsConfiguration: .init(canUserSendMessage: canWrite)))
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
         // Element's mock has no answer for it, and stops the app once something is typed.
         roomProxy.saveDraftThreadRootEventIDReturnValue = .success(())

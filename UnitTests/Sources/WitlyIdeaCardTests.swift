@@ -418,12 +418,47 @@ struct WitlyIdeaCardLayoutTests {
     @Test("A long idea gets 60% of the room above the field, and a low room still shows a line")
     func maxHeight() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
-        #expect(card.maxHeight == nil)
+        #expect(card.maxHeight(isOnSide: false) == nil)
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.maxHeight == 384)
+        #expect(card.maxHeight(isOnSide: false) == 384)
         card.roomHeight = 100
-        #expect(card.maxHeight == 48)
+        #expect(card.maxHeight(isOnSide: false) == 48)
+    }
+    
+    @Test("On an iPhone on its side an idea may go up to the top bar, with the space around the card")
+    func maxHeightOnSide() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeight(isOnSide: true) == nil)
+        card.roomHeight = 304
+        card.fieldHeight = 105
+        // 8 above the card and 13 below it. A sum in the expectation would be compared as an integer, and never be equal.
+        #expect(card.maxHeight(isOnSide: true) == 178)
+        
+        // A warning and "Not encrypted" take their part of the room.
+        card.rowHeights = [.warning: 40, .notices: 24]
+        #expect(card.maxHeight(isOnSide: true) == 114)
+        card.rowHeights[.warning] = 0
+        #expect(card.maxHeight(isOnSide: true) == 154)
+        
+        card.roomHeight = 101
+        #expect(card.maxHeight(isOnSide: true) == 48)
+    }
+    
+    @Test("The rows above the card say how high they are, also when there is none")
+    func rowsAboveCard() async throws {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: VStack(spacing: 0) {
+            Color.red.frame(height: 40).witlyRowAboveCard(.warning, card)
+            EmptyView().witlyRowAboveCard(.notices, card)
+        })
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { card.rowHeights[.warning] == 40 }
+        #expect(card.rowHeights[.notices, default: 0] == 0)
     }
     
     @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])
