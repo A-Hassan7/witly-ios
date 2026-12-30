@@ -123,7 +123,7 @@ final class WitlyMadeUpCreationNotMadeScreen: WitlyMadeUpCreationReadyScreen {
 
 // MARK: - The sheet
 
-/// The finished meme, as it opens from its card.
+/// The finished meme, as it opens from its card. Send closes it, and sends nothing.
 class WitlyMadeUpCreationSheetScreen: WitlyMadeUpScreen {
     override class var name: String {
         "creation-sheet"
@@ -186,6 +186,8 @@ private struct WitlyMadeUpCreationSheetView: View {
                 await assistant.refresh()
                 isPresented = true
             }
+            // As `WitlyDeliveryContainer` does.
+            .onReceive(assistant.actions) { _ in isPresented = false }
             .sheet(isPresented: $isPresented) {
                 WitlyFinishedSheet(id: id, assistant: assistant, place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name)) { _ in }
                     .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
