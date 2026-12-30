@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+@_spi(Advanced) import SwiftUIIntrospect
 
 // What both pages of the Make sheet show.
 
@@ -365,7 +366,10 @@ private struct WitlyMakeLines: ViewModifier {
         content
             .lineLimit(usual.lowerBound...(dynamicTypeSize.isAccessibilitySize ? Self.all : usual.upperBound))
             // A field can take a drag for itself even with nothing to scroll in it, as the words on a meme did. Then the sheet stays.
-            .scrollDisabled(dynamicTypeSize.isAccessibilitySize)
+            // `scrollDisabled` doesn't reach the text view. Only its drags are off, so that the cursor is followed as before.
+            .introspect(.textField(axis: .vertical), on: .iOS(.v18...)) { [isOff = dynamicTypeSize.isAccessibilitySize] in
+                $0.panGestureRecognizer.isEnabled = !isOff
+            }
     }
 }
 

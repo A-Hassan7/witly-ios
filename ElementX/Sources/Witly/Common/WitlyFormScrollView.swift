@@ -45,6 +45,9 @@ extension View {
 
 private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     private static let gap: CGFloat = 12
+    /// Longer than the scrolling takes.
+    private static let ticksPerCheck = 4
+    private static let checks = 3
     
     let text: String
     let isFocused: Bool
@@ -93,15 +96,30 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
         guard isFocused, isTooHigh else { return }
         var field: UITextView?
         var last = NSRange()
+        var isStartMoving = false
+        // In a long text the place of a cursor far away is only a guess until it is near, so it is looked at again after each scrolling.
+        var checksLeft = Self.checks
+        var ticksToCheck = Self.ticksPerCheck
         while !Task.isCancelled {
-            if let field {
+            if let field, field.isFirstResponder {
                 let selection = field.selectedRange
-                if selection != last, field.isFirstResponder {
+                if selection != last {
                     // Of a selection, the end that moved.
-                    field.witlyScrollToCursor(atStart: selection.location != last.location && selection.upperBound == last.upperBound, gap: Self.gap)
+                    isStartMoving = selection.location != last.location && selection.upperBound == last.upperBound
                     last = selection
+                    checksLeft = Self.checks
+                    ticksToCheck = field.witlyScrollToCursor(atStart: isStartMoving, gap: Self.gap) ? Self.ticksPerCheck : 0
+                } else if field.witlyForm?.isDragging == true || field.witlyForm?.isDecelerating == true {
+                    // Someone reads elsewhere.
+                    ticksToCheck = 0
+                } else if ticksToCheck > 0 {
+                    ticksToCheck -= 1
+                    if ticksToCheck == 0, checksLeft > 0, field.witlyScrollToCursor(atStart: isStartMoving, gap: Self.gap) {
+                        checksLeft -= 1
+                        ticksToCheck = Self.ticksPerCheck
+                    }
                 }
-            } else {
+            } else if field == nil {
                 field = UITextView.witlyFocused(with: text)
                 last = field?.selectedRange ?? last
             }
@@ -117,17 +135,26 @@ private extension UITextView {
             .first { $0.isFirstResponder && $0.text == text }
     }
     
-    /// Scrolls the form around it, and not at all if the cursor is in sight already.
-    func witlyScrollToCursor(atStart: Bool = false, gap: CGFloat) {
-        guard let selection = selectedTextRange else { return }
+    /// Scrolls the form around it, and not at all if the cursor is in sight already. Whether it did.
+    @discardableResult
+    func witlyScrollToCursor(atStart: Bool = false, gap: CGFloat) -> Bool {
+        guard let selection = selectedTextRange else { return false }
         let cursor = caretRect(for: atStart ? selection.start : selection.end)
-        guard !cursor.isNull, !cursor.isInfinite else { return }
+        guard !cursor.isNull, !cursor.isInfinite else { return false }
+        guard let form = witlyForm else { return false }
+        let target = convert(cursor.insetBy(dx: 0, dy: -gap), to: form)
+        let visible = form.bounds.inset(by: form.adjustedContentInset)
+        guard target.minY < visible.minY || target.maxY > visible.maxY else { return false }
+        form.scrollRectToVisible(target, animated: true)
+        return true
+    }
+    
+    var witlyForm: UIScrollView? {
         var around = superview
         while let view = around, !(view is UIScrollView) {
             around = view.superview
         }
-        guard let form = around as? UIScrollView else { return }
-        form.scrollRectToVisible(convert(cursor.insetBy(dx: 0, dy: -gap), to: form), animated: true)
+        return around as? UIScrollView
     }
     
     private static func textViews(in view: UIView) -> [UITextView] {

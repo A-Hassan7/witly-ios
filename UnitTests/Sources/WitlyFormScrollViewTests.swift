@@ -10,14 +10,14 @@ import Testing
 /// A field that is higher than the room it has. The text that is typed in stays in sight.
 @MainActor
 struct WitlyFormScrollViewTests {
-    /// As with Up and Down, or Command with them.
-    @Test
-    func theFormFollowsACursorThatMovesWithoutTyping() async throws {
-        let shown = try await Shown()
+    /// As with Up and Down, or Command with them. In the longer text the end is far beyond what is laid out.
+    @Test(arguments: [30, 120])
+    func theFormFollowsACursorThatMovesWithoutTyping(sentences: Int) async throws {
+        let shown = try await Shown(sentences: sentences)
         defer { shown.close() }
         for position in [0, shown.length, shown.length / 2, 0] {
             shown.field.selectedRange = .init(location: position, length: 0)
-            try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+            try await shown.waitForCursor()
         }
     }
     
@@ -28,7 +28,7 @@ struct WitlyFormScrollViewTests {
         defer { shown.close() }
         var position = step < 0 ? shown.length : 0
         shown.field.selectedRange = .init(location: position, length: 0)
-        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        try await shown.waitForCursor()
         // The scrolling ends first.
         try await Task.sleep(for: .seconds(1))
         let offset = shown.form.contentOffset.y
@@ -37,7 +37,7 @@ struct WitlyFormScrollViewTests {
             shown.field.selectedRange = .init(location: position, length: 0)
             try await Task.sleep(for: .milliseconds(20))
         }
-        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        try await shown.waitForCursor()
         #expect(step < 0 ? shown.form.contentOffset.y < offset : shown.form.contentOffset.y > offset)
     }
     
@@ -46,9 +46,9 @@ struct WitlyFormScrollViewTests {
         let shown = try await Shown()
         defer { shown.close() }
         shown.field.selectedRange = .init(location: shown.length, length: 0)
-        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        try await shown.waitForCursor()
         shown.field.selectedRange = .init(location: 0, length: shown.length)
-        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.start) }
+        try await shown.waitForCursor(atStart: true)
     }
     
     /// Else the form can't be scrolled from there.
@@ -56,7 +56,10 @@ struct WitlyFormScrollViewTests {
     func aFieldThatShowsAllOfItsTextLeavesDragsToTheForm() async throws {
         let shown = try await Shown()
         defer { shown.close() }
-        #expect(!shown.field.isScrollEnabled)
+        #expect(!shown.field.panGestureRecognizer.isEnabled)
+        shown.field.insertText(" More.")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!shown.field.panGestureRecognizer.isEnabled)
     }
     
     /// Someone reads what is above while the cursor stays at the end.
@@ -65,9 +68,9 @@ struct WitlyFormScrollViewTests {
         let shown = try await Shown()
         defer { shown.close() }
         shown.field.selectedRange = .init(location: 0, length: 0)
-        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        try await shown.waitForCursor()
         shown.field.selectedRange = .init(location: shown.length, length: 0)
-        try await waitUntil { shown.isInSight(shown.field.selectedTextRange?.end) }
+        try await shown.waitForCursor()
         // The scrolling ends first.
         try await Task.sleep(for: .seconds(1))
         let top = -shown.form.adjustedContentInset.top
@@ -88,10 +91,10 @@ private final class Shown {
         (field.text as NSString).length
     }
     
-    init() async throws {
+    init(sentences: Int = 120) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: LongForm())
+        window.rootViewController = UIHostingController(rootView: LongForm(sentences: sentences))
         window.makeKeyAndVisible()
         self.window = window
         var found: UITextView?
@@ -113,16 +116,33 @@ private final class Shown {
         try #require(field.bounds.height > form.bounds.height)
     }
     
-    func isInSight(_ position: UITextPosition?) -> Bool {
-        guard let position else { return false }
-        let cursor = field.convert(field.caretRect(for: position), to: form)
-        let visible = form.bounds.inset(by: form.adjustedContentInset)
-        return cursor.minY >= visible.minY - 1 && cursor.maxY <= visible.maxY + 1
+    func waitForCursor(atStart: Bool = false, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        for _ in 0..<500 where !isInSight(atStart: atStart) {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(isInSight(atStart: atStart), """
+        cursor \(cursorFrame(atStart: atStart)), visible \(visible), content \(form.contentSize), field \(field.convert(field.bounds, to: form)), \
+        text \(field.contentSize) at \(field.contentOffset), has the focus: \(field.isFirstResponder)
+        """, sourceLocation: sourceLocation)
     }
     
     func close() {
         field.resignFirstResponder()
         window.isHidden = true
+    }
+    
+    private var visible: CGRect {
+        form.bounds.inset(by: form.adjustedContentInset)
+    }
+    
+    private func isInSight(atStart: Bool) -> Bool {
+        let cursor = cursorFrame(atStart: atStart)
+        return cursor.minY >= visible.minY - 1 && cursor.maxY <= visible.maxY + 1
+    }
+    
+    private func cursorFrame(atStart: Bool) -> CGRect {
+        guard let selection = field.selectedTextRange else { return .null }
+        return field.convert(field.caretRect(for: atStart ? selection.start : selection.end), to: form)
     }
     
     private static func views(in view: UIView) -> [UIView] {
@@ -131,8 +151,12 @@ private final class Shown {
 }
 
 private struct LongForm: View {
-    @State private var text = (1...120).map { "Line \($0) of a long description." }.joined(separator: " ")
+    @State private var text: String
     @FocusState private var isFocused: Bool
+    
+    init(sentences: Int) {
+        text = (1...sentences).map { "Line \($0) of a long description." }.joined(separator: " ")
+    }
     
     var body: some View {
         WitlyFormScrollView {
