@@ -23,6 +23,8 @@ struct WitlyCreationPage: View {
     @State private var asksToCancel = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Grows with the text, as the faces of Good and Not funny do.
+    @ScaledMetric(relativeTo: .body) private var quickIconSize: CGFloat = 21
     
     private var store: WitlyCreationStore {
         assistant.creations
@@ -143,9 +145,9 @@ struct WitlyCreationPage: View {
         Button(action: action) {
             VStack(spacing: 7) {
                 Image(systemName: icon)
-                    .font(.system(size: 21))
+                    .font(.system(size: quickIconSize))
                     .foregroundStyle(accent.text)
-                    .frame(height: 24)
+                    .frame(height: quickIconSize * 24 / 21)
                 Text(title)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.ink)
