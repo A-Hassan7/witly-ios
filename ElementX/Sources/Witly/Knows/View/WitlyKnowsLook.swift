@@ -209,10 +209,13 @@ struct WitlyKnowsGroup<Content: View>: View {
 struct WitlyKnowsRowLine: View {
     let inset: CGFloat
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     var body: some View {
         WitlyTokens.edge
             .frame(height: 1)
-            .padding(.leading, inset)
+            // With large text the words don't start there any more.
+            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Space.insideRowHorizontal : inset)
             .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
     }
 }

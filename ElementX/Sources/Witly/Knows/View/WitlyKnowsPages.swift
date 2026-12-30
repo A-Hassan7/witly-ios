@@ -135,6 +135,7 @@ struct WitlyKnowsCardPage: View {
     let onForget: () -> Void
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     /// The user made Witly forget the chat, and nothing new has come since.
     private var isForgotten: Bool {
@@ -168,7 +169,10 @@ struct WitlyKnowsCardPage: View {
     }
     
     private var header: some View {
-        HStack(spacing: 14) {
+        // Beside the picture there is no room for a large name.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
             if let chat = model.chat {
                 RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(56), mediaProvider: mediaProvider)
                     .accessibilityHidden(true)
