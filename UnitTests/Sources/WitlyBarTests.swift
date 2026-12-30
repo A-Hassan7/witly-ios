@@ -567,6 +567,7 @@ struct WitlyBarTests {
         }
         try await waitUntil { requests.requestIDs == [waiting] }
         
+        // swiftlint:disable:next trailing_closure - It would be taken for the first closure, hidesInviteAvatars.
         let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(chats))), requests: { requests })
         search.appeared()
         try await waitUntil { !search.chats.isEmpty }
@@ -579,8 +580,9 @@ struct WitlyBarTests {
     @Test
     func theSearchStaysAsItIsBehindAChat() async throws {
         var isChatOpen = false
+        var isSelected = true
         let provider = RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))
-        let search = WitlyChatSearch(roomSummaryProvider: provider, isChatOpen: { isChatOpen })
+        let search = WitlyChatSearch(roomSummaryProvider: provider, isChatOpen: { isChatOpen }, isSelected: { isSelected })
         search.appeared()
         try await waitUntil { !search.chats.isEmpty }
         search.typed = "Foundation"
@@ -603,6 +605,7 @@ struct WitlyBarTests {
         #expect(search.query.isEmpty)
         
         search.typed = "Foundation"
+        isSelected = false
         search.disappeared()
         #expect(search.typed.isEmpty)
         #expect(!search.isShown)
@@ -611,7 +614,8 @@ struct WitlyBarTests {
     @Test("SwiftUI can say that the page is gone while it is in front")
     func theSearchStaysWhileItsTabIsShown() async throws {
         var isSelected = true
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))) { isSelected }
+        // swiftlint:disable:next trailing_closure - It would be taken for the first closure, hidesInviteAvatars.
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { isSelected })
         search.appeared()
         try await waitUntil { !search.chats.isEmpty }
         search.typed = "Foundation"
@@ -632,7 +636,7 @@ struct WitlyBarTests {
     @Test
     func afterAChatOnlyTheFirstCursorIsGivenUp() async throws {
         var isChatOpen = false
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen }, isSelected: { true })
         search.appeared()
         #expect(!search.shouldGiveUpCursor())
         
@@ -661,7 +665,7 @@ struct WitlyBarTests {
     @Test
     func aTouchOnTheFieldAfterAChatIsNeverTakenForTheSystem() {
         var isChatOpen = false
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen }, isSelected: { true })
         search.appeared()
         search.typed = "Room"
         
@@ -698,7 +702,7 @@ struct WitlyBarTests {
     @Test(arguments: [true, false])
     func theButtonInTheFieldOnlyClearsTheWords(hasTabsInView: Bool) {
         var isChatOpen = false
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen }, isSelected: { true })
         search.appeared()
         search.typed = "Room"
         search.isFieldTouched = true
@@ -726,7 +730,8 @@ struct WitlyBarTests {
     /// The page has just taken the system's cursor away, which can close the field a moment later.
     @Test(arguments: [true, false])
     func aTouchOnTheFieldRightAfterAChatKeepsTheWords(hasTabsInView: Bool) {
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))))
+        // swiftlint:disable:next trailing_closure - It would be taken for the first closure, hidesInviteAvatars.
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { true })
         search.appeared()
         search.typed = "Room"
         search.chatClosed()
@@ -760,7 +765,7 @@ struct WitlyBarTests {
     @Test
     func aTouchOnTheFieldWhileAChatLoadsDoesNotCountAfterIt() {
         var isChatOpen = false
-        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen }, isSelected: { true })
         search.appeared()
         search.typed = "Room"
         
@@ -1273,12 +1278,40 @@ extension WitlyBarTests {
         #expect(search.typed == "Room")
     }
     
+    /// Such as after leaving a group on another device, while another tab is in front. No page appears or disappears then.
+    @available(iOS 26, *) // There is no such tab before.
+    @Test
+    func aSearchThatWasLeftBehindAChatEndsWithTheChat() async throws {
+        let app = App()
+        let group = JoinedRoomProxyMock(.init(id: "1", name: "Group"))
+        let info = CurrentValueSubject<RoomInfoProxyProtocol, Never>(group.infoPublisher.value)
+        group.infoPublisher = info.asCurrentValuePublisher()
+        app.clientProxy.roomForIdentifierClosure = { _ in .joined(group) }
+        app.tabs.selectedTab = .search
+        let search = try app.search()
+        search.appeared()
+        search.typed = "Group"
+        try await app.openFoundChat("1")
+        search.disappeared() // As the page does behind the chat.
+        app.tabs.selectedTab = .witlyYou
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(search.isShown)
+        
+        info.send(JoinedRoomProxyMock(.init(id: "1", name: "Group", membership: .left)).infoPublisher.value)
+        
+        try await waitUntil { !search.isShown }
+        #expect(app.searchStack?.stackCoordinators.isEmpty == true)
+        #expect(search.typed.isEmpty)
+        #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
     /// Such as after the sign-out.
     @Test
     func watchingTheSearchDoesNotKeepIt() {
         weak var weakSearch: WitlyChatSearch?
         do {
-            let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))) { true }
+            // swiftlint:disable:next trailing_closure - It would be taken for the first closure, hidesInviteAvatars.
+            let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isSelected: { true })
             search.endWhenLeft()
             weakSearch = search
         }

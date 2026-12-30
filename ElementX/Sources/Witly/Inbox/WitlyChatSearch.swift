@@ -154,10 +154,13 @@ final class WitlyChatSearch {
         }
     }
     
-    /// The chat that was opened from here is gone.
+    /// The chat that was opened from here is gone. It can also end by itself while another tab is in front, and the search with it.
     func chatClosed() {
         chatClosedAt = .now
         hasGivenUpCursor = false
+        if isLeft {
+            forget()
+        }
     }
     
     /// Asked when the field gets the cursor. After a chat the system puts it back by itself, but never after a touch on the field, and
