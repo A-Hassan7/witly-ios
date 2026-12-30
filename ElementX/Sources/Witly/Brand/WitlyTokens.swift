@@ -5,10 +5,10 @@
 
 import SwiftUI
 
-/// The four colours to choose from under Look, with the drawing's values. Not in use yet: the app still draws with
-/// `WitlyColorScheme`, until the step that brings the new colours in.
+/// The four colours to choose from under Look, with the values of the design's tables. `WitlyThemeContrastTests` holds their
+/// text at 4.5 to 1.
 ///
-/// Read the chosen one with `@Environment(\.witlyAccent)`.
+/// Read the chosen one with `@Environment(\.witlyAccent)`. Element's screens and Compound get it from `WitlyCompoundHook`.
 nonisolated enum WitlyAccent: String, CaseIterable, Identifiable, Sendable {
     case coral
     case violet

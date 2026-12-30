@@ -357,7 +357,7 @@ private extension View {
 
 // MARK: - Text
 
-private extension WitlyReauthMethod {
+extension WitlyReauthMethod {
     var title: String {
         switch self {
         case .google: UntranslatedL10n.screenWitlyAccountDeletionMethodGoogle

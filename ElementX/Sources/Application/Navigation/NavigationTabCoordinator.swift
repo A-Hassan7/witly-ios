@@ -353,6 +353,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         standardAppearance.stackedLayoutAppearance.normal.badgeBackgroundColor = .compound.iconAccentPrimary // iPhone Portrait
         standardAppearance.compactInlineLayoutAppearance.normal.badgeBackgroundColor = .compound.iconAccentPrimary // iPhone Landscape
         standardAppearance.inlineLayoutAppearance.normal.badgeBackgroundColor = .compound.iconAccentPrimary // iPadOS 17 (doesn't work for 18+)
+        standardAppearance.witlyColourBadges() // WITLY SEAM (on-accent text)
         tabBarController.tabBar.standardAppearance = standardAppearance
     }
 }
