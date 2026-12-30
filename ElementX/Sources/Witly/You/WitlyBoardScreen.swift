@@ -1,0 +1,412 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SFSafeSymbols
+import SwiftUI
+
+enum WitlyBoardA11yIdentifiers {
+    static let find = "witly-board-find"
+    static let needs = "witly-board-needs"
+    static let searchField = "witly-board-search"
+    static let saveRules = "witly-board-save_rules"
+    static let rulesText = "witly-board-rules_text"
+    
+    static func setting(_ setting: WitlySetting) -> String {
+        "witly-board-\(setting.rawValue)"
+    }
+}
+
+/// "You": what needs the user first, then what they change most as tiles, then the rest as rows.
+struct WitlyBoardScreen: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyMascot) private var mascot
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let model: WitlyBoardModel
+    let onOpen: (WitlySetting) -> Void
+    let onFind: () -> Void
+    
+    @State private var areNeedsPresented = false
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                top
+                if !model.needs.isEmpty {
+                    needsButton
+                }
+                tiles
+                rows
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.vertical, 6)
+        }
+        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .toolbarVisibility(.hidden, for: .navigationBar)
+        .sheet(isPresented: $areNeedsPresented) {
+            WitlyBoardNeedsSheet(needs: model.needs) { need in
+                areNeedsPresented = false
+                onOpen(need.setting)
+            }
+        }
+        // Again each time, as the user may come back from changing something.
+        .task { await model.refresh() }
+    }
+    
+    // MARK: - Top
+    
+    private var top: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                title.lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+                findButton
+                profileButton
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    title
+                    Spacer(minLength: 0)
+                    profileButton
+                }
+                findButton
+            }
+        }
+    }
+    
+    private var title: some View {
+        Text(UntranslatedL10n.screenWitlySettingsYou)
+            .font(WitlyTokens.Fonts.pageTitle)
+            .foregroundStyle(WitlyTokens.ink)
+            .accessibilityAddTraits(.isHeader)
+    }
+    
+    private var findButton: some View {
+        Button(action: onFind) {
+            HStack(spacing: 8) {
+                CompoundIcon(\.search, size: .small, relativeTo: WitlyTokens.Fonts.preview)
+                    .accessibilityHidden(true)
+                Text(UntranslatedL10n.screenWitlySettingsFind)
+                    .font(WitlyTokens.Fonts.preview)
+                    .lineLimit(1)
+            }
+            .foregroundStyle(WitlyTokens.muted)
+            .padding(.horizontal, 14)
+            .frame(minHeight: WitlyTokens.tapSize)
+            .background(WitlyTokens.field, in: .capsule)
+            .contentShape(.capsule)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.find)
+    }
+    
+    private var profileButton: some View {
+        Button { onOpen(.profile) } label: {
+            LoadableAvatarImage(url: model.profile.avatarURL, name: model.profile.displayName, contentID: model.profile.id,
+                                avatarSize: .user(on: .chats), mediaProvider: model.mediaProvider)
+                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                .contentShape(.circle)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel(WitlySetting.profile.title)
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(.profile))
+    }
+    
+    // MARK: - What needs the user
+    
+    /// One of them, or both when there are two. Of more it shows the first, and the next once that is done.
+    private var needsButton: some View {
+        let needs = model.needs
+        let isPair = needs.count == 2
+        return Button {
+            if isPair {
+                areNeedsPresented = true
+            } else {
+                onOpen(needs[0].setting)
+            }
+        } label: {
+            HStack(spacing: 11) {
+                HStack(spacing: 7) {
+                    ForEach(isPair ? needs : [needs[0]]) { need in
+                        WitlyBoardIconView(icon: need.setting.icon)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(isPair ? UntranslatedL10n.screenWitlySettingsNeedsTwo : needs[0].title)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .foregroundStyle(accent.text)
+                    if isPair {
+                        Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(needs[0].shortName, needs[1].shortName))
+                            .font(WitlyTokens.Fonts.note)
+                            .foregroundStyle(WitlyTokens.ink)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                WitlyBoardChevron(color: accent.text)
+            }
+            .padding(.vertical, 8)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 52)
+            .background(accent.tint, in: RoundedRectangle(cornerRadius: 19))
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.needs)
+    }
+    
+    // MARK: - Tiles
+    
+    private var tiles: some View {
+        VStack(spacing: WitlyTokens.Space.betweenTiles) {
+            rulesTile
+            if dynamicTypeSize.isAccessibilitySize {
+                appsTile
+                notificationsTile
+                lookTile
+                privacyTile
+            } else {
+                Grid(horizontalSpacing: WitlyTokens.Space.betweenTiles, verticalSpacing: WitlyTokens.Space.betweenTiles) {
+                    GridRow {
+                        appsTile
+                        notificationsTile
+                    }
+                    GridRow {
+                        lookTile
+                        privacyTile
+                    }
+                }
+            }
+        }
+    }
+    
+    private var rulesTile: some View {
+        Button { onOpen(.rules) } label: {
+            HStack(spacing: 12) {
+                WitlyMascotView(.idea, size: 64, isAnimated: true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(WitlySetting.rules.title)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .foregroundStyle(accent.text)
+                    Text(UntranslatedL10n.screenWitlySettingsRulesSubtitle)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(WitlyTokens.ink)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                WitlyBoardChevron()
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, WitlyTokens.Space.insideTile)
+            .frame(minHeight: 92)
+            .background(accent.tint, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.tile))
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(.rules))
+    }
+    
+    private var appsTile: some View {
+        tile(.connectedApps, text: model.appsText) {
+            HStack(spacing: -6) {
+                ForEach(model.shownApps, id: \.self) { app in
+                    WitlyAppLogo(platform: app.identity, size: 30)
+                        .background { Circle().fill(WitlyTokens.input).padding(-2) }
+                }
+            }
+        }
+    }
+    
+    private var notificationsTile: some View {
+        tile(.notifications, text: model.notificationsText) {
+            WitlyBoardIconView(icon: model.notifications == .on ? WitlySetting.notifications.icon : .compound(\.notificationsOff))
+        }
+    }
+    
+    private var lookTile: some View {
+        tile(.look, text: WitlyBoardModel.joined(accent.boardName, mascot.boardName)) {
+            ForEach(WitlyAccent.allCases) { accent in
+                Circle()
+                    .fill(accent.fill)
+                    .frame(width: 20, height: 20)
+            }
+        }
+    }
+    
+    private var privacyTile: some View {
+        tile(.privacy, text: model.privacyText) {
+            WitlyBoardIconView(icon: WitlySetting.privacy.icon)
+        }
+    }
+    
+    private func tile(_ setting: WitlySetting, text: String, @ViewBuilder art: () -> some View) -> some View {
+        Button { onOpen(setting) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 4, content: art)
+                    .frame(minHeight: 30)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(setting.title)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .foregroundStyle(WitlyTokens.ink)
+                    Text(text)
+                        .font(WitlyTokens.Fonts.preview)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+                .multilineTextAlignment(.leading)
+            }
+            .padding(WitlyTokens.Space.insideTile)
+            .frame(maxWidth: .infinity, minHeight: 106, maxHeight: .infinity, alignment: .leading)
+            .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.tile))
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
+    }
+    
+    // MARK: - Rows
+    
+    private var rows: some View {
+        WitlyBoardGroup {
+            row(.knows, value: UntranslatedL10n.screenWitlySettingsLocked)
+            row(.credits, value: model.creditsText)
+            row(.account, value: model.devicesText)
+            row(.help)
+        }
+    }
+    
+    private func row(_ setting: WitlySetting, value: String? = nil) -> some View {
+        WitlyBoardRow(icon: setting.icon, title: setting.title, value: value) { onOpen(setting) }
+            .accessibilityIdentifier(WitlyBoardA11yIdentifiers.setting(setting))
+    }
+}
+
+/// When two things need the user: both, to choose from.
+private struct WitlyBoardNeedsSheet: View {
+    let needs: [WitlyBoardModel.Need]
+    let onChoose: (WitlyBoardModel.Need) -> Void
+    
+    @Environment(\.dismiss) private var dismiss
+    @State private var height: CGFloat = 300
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                Text(UntranslatedL10n.screenWitlySettingsNeedsTwoTitle)
+                    .font(WitlyTokens.Fonts.dialogTitle)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+                WitlyBoardGroup {
+                    ForEach(needs) { need in
+                        WitlyBoardRow(icon: need.setting.icon, title: need.title, note: need.note) { onChoose(need) }
+                    }
+                }
+                WitlyBoardButton(title: L10n.actionCancel, isQuiet: true) { dismiss() }
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.top, 28)
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+// MARK: - Words
+
+extension WitlyBoardModel.Need {
+    var setting: WitlySetting {
+        switch self {
+        case .reconnect(let app), .finishSetup(let app): app.setting
+        case .saveCode: .recovery
+        }
+    }
+    
+    var title: String {
+        switch self {
+        case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnect(app.name)
+        case .finishSetup(let app): UntranslatedL10n.screenWitlySettingsNeedsSetup(app.name)
+        case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCode
+        }
+    }
+    
+    var note: String {
+        switch self {
+        case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnectNote(app.name)
+        case .finishSetup: UntranslatedL10n.screenWitlySettingsNeedsSetupNote
+        case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCodeNote
+        }
+    }
+    
+    var shortName: String {
+        switch self {
+        case .reconnect(let app), .finishSetup(let app): app.name
+        case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsYourCode
+        }
+    }
+}
+
+private extension WitlyPlatform {
+    var setting: WitlySetting {
+        switch self {
+        case .whatsapp: .whatsapp
+        case .instagram: .instagram
+        case .slack: .slack
+        }
+    }
+    
+    var identity: WitlyPlatformIdentity {
+        switch self {
+        case .whatsapp: .whatsapp
+        case .instagram: .instagram
+        case .slack: .slack
+        }
+    }
+}
+
+private extension WitlyAccent {
+    var boardName: String {
+        switch self {
+        case .coral: UntranslatedL10n.screenWitlySettingsColourCoral
+        case .violet: UntranslatedL10n.screenWitlySettingsColourViolet
+        case .blue: UntranslatedL10n.screenWitlySettingsColourBlue
+        case .mint: UntranslatedL10n.screenWitlySettingsColourMint
+        }
+    }
+}
+
+private extension WitlyMascot {
+    /// Names, which aren't translated.
+    var boardName: String {
+        switch self {
+        case .dub: "Dub"
+        case .bloom: "Bloom"
+        case .kit: "Kit"
+        case .mochi: "Mochi"
+        }
+    }
+}
+
+// MARK: - Previews
+
+#if DEBUG
+/// Without snapshots, as the made-up data is not for the release build's previews.
+struct WitlyBoardScreen_Previews: PreviewProvider {
+    static let calm = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters())
+    static let needy = WitlyBoardCoordinator(parameters: WitlyMadeUp.boardParameters(recoveryState: .disabled, hasLock: false))
+    
+    static var previews: some View {
+        calm.toPresentable()
+            .previewDisplayName("Board")
+        needy.toPresentable()
+            .previewDisplayName("Needs the user")
+    }
+}
+#endif

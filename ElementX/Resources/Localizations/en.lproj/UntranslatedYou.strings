@@ -149,3 +149,75 @@
 "screen_witly_devices_this_unknown" = "Witly couldn't tell which device you're using, so nothing was signed out. Try again.";
 "screen_witly_devices_unconfirmed" = "We couldn't confirm the sign-out, so it may not have worked.";
 "screen_witly_devices_sign_out_failed" = "Couldn't sign out. Please try again.";
+"screen_witly_settings_find" = "Find a setting";
+"screen_witly_settings_rules_title" = "Your rules";
+"screen_witly_settings_rules_subtitle" = "When replying for you";
+"screen_witly_settings_rules_placeholder" = "What should Witly always do or never do?";
+"screen_witly_settings_rules_footer" = "Up to 2,000 characters. Applies in every chat.";
+"screen_witly_settings_saved" = "Saved";
+"screen_witly_settings_notifications" = "Notifications";
+"screen_witly_settings_look" = "Look";
+"screen_witly_settings_privacy" = "Privacy and lock";
+"screen_witly_settings_help" = "Help and about";
+"screen_witly_settings_apps_connected" = "%1$d connected";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_settings_app_stopped" = "%1$@ stopped";
+"screen_witly_settings_app_setup_needed" = "Setup needed";
+"screen_witly_settings_on" = "On";
+"screen_witly_settings_off" = "Off";
+"screen_witly_settings_blocked" = "Blocked";
+"screen_witly_settings_muted_count" = "%1$d muted";
+"screen_witly_settings_pin" = "PIN";
+"screen_witly_settings_code_saved" = "Saved";
+"screen_witly_settings_code_needed" = "Code needed";
+"screen_witly_settings_locked" = "Locked";
+"screen_witly_settings_one_device" = "1 device";
+"screen_witly_settings_device_count" = "%1$d devices";
+"screen_witly_settings_colour_coral" = "Coral";
+"screen_witly_settings_colour_violet" = "Violet";
+"screen_witly_settings_colour_blue" = "Blue";
+"screen_witly_settings_colour_mint" = "Mint";
+"screen_witly_settings_needs_two" = "2 things need you";
+"screen_witly_settings_needs_two_title" = "Two things need you";
+/* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s. Two apps, or an app and "your recovery code". */
+"screen_witly_settings_needs_both" = "%1$@ and %2$@";
+"screen_witly_settings_needs_your_code" = "your recovery code";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_settings_needs_reconnect" = "Reconnect %1$@";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_settings_needs_reconnect_note" = "New %1$@ messages aren’t arriving.";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_settings_needs_setup" = "Finish %1$@ setup";
+"screen_witly_settings_needs_setup_note" = "Setup didn’t finish.";
+"screen_witly_settings_needs_code" = "Save recovery code";
+"screen_witly_settings_needs_code_note" = "Open old chats on a new phone.";
+"screen_witly_settings_find_try" = "Try a word";
+"screen_witly_settings_find_word_mute" = "Mute";
+"screen_witly_settings_find_word_dark" = "Dark";
+"screen_witly_settings_find_word_backup" = "Backup";
+"screen_witly_settings_find_word_log_out" = "Log out";
+"screen_witly_settings_find_word_flirting" = "Flirting";
+"screen_witly_settings_find_word_slack" = "Slack";
+"screen_witly_settings_find_links" = "Quick links";
+"screen_witly_settings_find_results" = "Settings";
+"screen_witly_settings_find_none" = "No matching setting";
+"screen_witly_settings_find_none_message" = "Try a shorter word.";
+"screen_witly_settings_find_clear" = "Clear search";
+"screen_witly_settings_find_notifications_note" = "Mute this phone or change chat alerts";
+"screen_witly_settings_find_rules_note" = "Your rules · Locked";
+"screen_witly_settings_you" = "You";
+"screen_witly_settings_sound" = "Sound";
+"screen_witly_settings_all_chats" = "All chats";
+"screen_witly_settings_blocked_people" = "Blocked people";
+"screen_witly_settings_lock" = "Lock Witly";
+"screen_witly_settings_status" = "Status";
+"screen_witly_settings_past_questions" = "Past questions";
+"screen_witly_credits_title" = "AI credits";
+"screen_witly_credits_left" = "left";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_credits_more_on" = "More credits on %1$@.";
+"screen_witly_credits_uses" = "What uses credits";
+"screen_witly_credits_uses_replies" = "Reply ideas";
+"screen_witly_credits_uses_creations" = "Pictures and videos";
+"screen_witly_credits_uses_drafts" = "Drafts in What Witly knows";
+"screen_witly_credits_in_ask" = "In Ask Witly";

@@ -35,6 +35,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Klipy/` | Popular memes and GIFs (§7.9): `WitlyKlipyClient` (search, trending, "shared", "report"), `WitlyKlipyModels`. |
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
 | `Redesign/` | What the redesign has ready but doesn't show yet (§13): `WitlyRedesign` (the switches), `WitlyBarView` (the bottom bar). |
+| `You/` | The new page for settings, not shown yet (§13): `WitlyBoardCoordinator` (which page each setting opens), `WitlyBoardModel`, `WitlySetting` (every setting that the search finds), and the pages Find a setting, AI credits and Your rules. |
 | `MadeUp/` | Invented chats, people, ideas and creations, to show a screen without a server (§13). Debug builds only. |
 | `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
@@ -437,6 +438,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | Making something | `WitlyCreationStore.make`, with the price on the screen as `agreedCredits` and, for a meme, `lettering`. One of Witly's ideas: `WitlyCreationService.make(ideaID:agreedCredits:)`. If the price changed nothing is made, and `WitlyCreationProblem.priceFirst` brings the new one. |
 | Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
+| You | `You/WitlyBoardScreen.swift`, with seam #72. Start a debug build with `WITLY_BOARD=1` to see it in place of the settings. Its rows, groups and wide buttons are in `WitlyBoardParts.swift`. |
 | A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |
 
 **Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change.
@@ -454,6 +456,12 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 
 Plurals go into a `.stringsdict` of the same name.
 
+**You, the Board.** A value that isn't known is left out, never guessed: no answer about an app is neither "connected" nor "stopped". `WitlyBoardModel.needs` is what shows at the top: apps that stopped, then those whose setup didn't finish, then the recovery code, and that one only if this phone is confirmed.
+
+- **A new setting, or one that moves,** needs a case in `WitlySetting`: its title, the page it is on, and in `otherWords` what people may call it and what is on its page. `WitlyBoardCoordinator.open` says where it leads. `WitlySettingSearchTests` checks that everything from the old settings is still found.
+- The search holds names of settings only: never a chat, a person, or anything Witly knows.
+- **Your rules** is a page of What Witly knows (`WitlyKnowsDestination.rules`), so it is behind the same lock (§7.8). Open it with `WitlyKnowsFlowCoordinator`, never directly.
+
 **Made-up data** is `WitlyMadeUp`: `chats`, `moods`, `replies`, `styleControls`, `ideas`, `kinds`, `creations`, and `clientProxy` for Element's screens. Put data for a new area into a file of its own, `WitlyMadeUp+<Area>.swift`. It is invented, and stays so: never put anything of a real person there. To show a screen with it, start a debug build in the simulator:
 
 ```sh
@@ -462,6 +470,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 ```
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds.
+- `board`, `boardNeeds` (two things need the user), `credits`, `find`, `findResults`, `findNothing`, `rules` and `rulesEmpty` are You.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
 - **It never uses the account that the simulator is signed in with,** as the pictures are public. `WitlySession()` holds `WitlyMadeUp.account`, and `WitlyMadeUpServer` answers every request through `URLSession.witly`. Keep both: use no other `URLSession` for Witly's services, and make a `KeychainWitlySessionPersistence` nowhere else. What has no answer is a 404. Add one in `answers` of your screen, such as `"POST /create": .init(json, status: 409)`.
 - Movements work, except `Animation.elementDefault`, which Element turns off in its UI test mode.

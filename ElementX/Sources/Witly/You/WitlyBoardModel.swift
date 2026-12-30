@@ -1,0 +1,213 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import SwiftUI
+
+/// What the Board says about each setting, and what needs the user first. Whatever couldn't be found out isn't claimed.
+@Observable
+final class WitlyBoardModel {
+    enum Need: Hashable, Identifiable {
+        case reconnect(WitlyPlatform)
+        case finishSetup(WitlyPlatform)
+        case saveCode
+        
+        var id: Self {
+            self
+        }
+    }
+    
+    enum Apps: Equatable {
+        case checking
+        case unavailable
+        case known([WitlyPlatform: WitlyPlatformStatus])
+    }
+    
+    enum Notifications {
+        case on
+        case off
+        /// The iPhone doesn't let Witly show any.
+        case blocked
+    }
+    
+    private(set) var profile: UserProfile
+    private(set) var apps = Apps.checking
+    private(set) var notifications = Notifications.on
+    private(set) var mutedCount = 0
+    private(set) var lockName = ""
+    /// Nil while that isn't known.
+    private(set) var isCodeSaved: Bool?
+    private(set) var credits = WitlyCreditsState.loading
+    private(set) var deviceCount: Int?
+    
+    @ObservationIgnored let mediaProvider: MediaProviderProtocol?
+    @ObservationIgnored private let clientProxy: ClientProxyProtocol
+    @ObservationIgnored private let appSettings: AppSettings
+    @ObservationIgnored private let appLockService: AppLockServiceProtocol
+    @ObservationIgnored private let notificationCenter: UserNotificationCenterProtocol
+    @ObservationIgnored private let platformsService: WitlyPlatformsService
+    @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
+    @ObservationIgnored private let devicesService: WitlyDevicesService
+    @ObservationIgnored private var cancellables = Set<AnyCancellable>()
+    
+    init(userSession: UserSessionProtocol, appSettings: AppSettings, appLockService: AppLockServiceProtocol,
+         notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
+         accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService) {
+        clientProxy = userSession.clientProxy
+        mediaProvider = userSession.mediaProvider
+        profile = userSession.clientProxy.userProfilePublisher.value
+        self.appSettings = appSettings
+        self.appLockService = appLockService
+        self.notificationCenter = notificationCenter
+        self.platformsService = platformsService
+        self.accountService = accountService
+        self.devicesService = devicesService
+        updateFromPhone()
+        
+        clientProxy.userProfilePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.profile = $0 }
+            .store(in: &cancellables)
+        isCodeSaved = Self.isCodeSaved(userSession.sessionSecurityStatePublisher.value)
+        userSession.sessionSecurityStatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.isCodeSaved = Self.isCodeSaved($0) }
+            .store(in: &cancellables)
+    }
+    
+    // MARK: - What needs the user
+    
+    /// Stopped apps first, as messages are missing there.
+    var needs: [Need] {
+        var needs = platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
+        if isCodeSaved == false {
+            needs.append(.saveCode)
+        }
+        return needs
+    }
+    
+    // MARK: - The tiles
+    
+    /// The apps that are certainly set up, however they are doing.
+    var shownApps: [WitlyPlatform] {
+        guard case .known(let statuses) = apps else { return [] }
+        return WitlyPlatform.allCases.filter { platform in
+            statuses[platform].map { ![.notConfigured, .readyToLink, .checking, .unknown].contains($0) } ?? false
+        }
+    }
+    
+    var appsText: String {
+        switch apps {
+        case .checking:
+            UntranslatedL10n.screenWitlyPlatformsDescriptionChecking
+        case .unavailable:
+            UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
+        case .known(let statuses):
+            if let stopped = platforms(.disconnected).first {
+                UntranslatedL10n.screenWitlySettingsAppStopped(stopped.name)
+            } else if !platforms(.needsAttention).isEmpty {
+                UntranslatedL10n.screenWitlySettingsAppSetupNeeded
+            } else if statuses.values.contains(.unknown) {
+                UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown
+            } else {
+                UntranslatedL10n.screenWitlySettingsAppsConnected(statuses.values.count(where: \.isConnected))
+            }
+        }
+    }
+    
+    var notificationsText: String {
+        let state = switch notifications {
+        case .on: UntranslatedL10n.screenWitlySettingsOn
+        case .off: UntranslatedL10n.screenWitlySettingsOff
+        case .blocked: UntranslatedL10n.screenWitlySettingsBlocked
+        }
+        return Self.joined(state, mutedCount > 0 ? UntranslatedL10n.screenWitlySettingsMutedCount(mutedCount) : nil)
+    }
+    
+    var privacyText: String {
+        Self.joined(lockName, isCodeSaved.map {
+            $0 ? UntranslatedL10n.screenWitlySettingsCodeSaved : UntranslatedL10n.screenWitlySettingsCodeNeeded
+        })
+    }
+    
+    static func joined(_ parts: String?...) -> String {
+        parts.compactMap(\.self).joined(separator: " · ")
+    }
+    
+    // MARK: - The rows
+    
+    var creditsText: String? {
+        credits.remainingPercentage.map { UntranslatedL10n.screenWitlyAccountCreditsPercentRemaining($0) }
+    }
+    
+    var devicesText: String? {
+        deviceCount.map { $0 == 1 ? UntranslatedL10n.screenWitlySettingsOneDevice : UntranslatedL10n.screenWitlySettingsDeviceCount($0) }
+    }
+    
+    // MARK: - Loading
+    
+    /// Every time the Board appears, as the user may just have changed something. What it said before stays until the answer comes.
+    func refresh() async {
+        updateFromPhone()
+        notifications = await notificationState()
+        
+        async let bridges = try? platformsService.bridgeList()
+        async let devices = try? devicesService.devices()
+        async let creditsLoaded: Void = refreshCredits()
+        apps = await bridges.map { .known(Self.statuses(in: $0)) } ?? .unavailable
+        deviceCount = await devices?.count
+        await creditsLoaded
+    }
+    
+    func refreshCredits() async {
+        credits = await (try? accountService.credits()) ?? .unavailable
+    }
+    
+    // MARK: - Private
+    
+    /// What needs no answer from anywhere.
+    private func updateFromPhone() {
+        lockName = if !appLockService.isEnabled {
+            UntranslatedL10n.screenWitlySettingsOff
+        } else if appLockService.biometricUnlockEnabled, appLockService.biometryType != .none {
+            appLockService.biometryType.localizedString
+        } else {
+            UntranslatedL10n.screenWitlySettingsPin
+        }
+        // Witly's technical chats are muted by Witly itself.
+        mutedCount = clientProxy.staticRoomSummaryProvider.roomListPublisher.value.count { $0.isMuted && $0.isWitlyCustomerVisible }
+    }
+    
+    private func notificationState() async -> Notifications {
+        guard appSettings.enableNotifications else { return .off }
+        return switch await notificationCenter.authorizationStatus() {
+        case .denied: .blocked
+        case .notDetermined: .off
+        default: .on
+        }
+    }
+    
+    private func platforms(_ status: WitlyPlatformStatus) -> [WitlyPlatform] {
+        guard case .known(let statuses) = apps else { return [] }
+        return WitlyPlatform.allCases.filter { statuses[$0] == status }
+    }
+    
+    /// One that was just connected counts as such, though the backend may not know yet.
+    private static func statuses(in list: WitlyBridgeList) -> [WitlyPlatform: WitlyPlatformStatus] {
+        var statuses = list.statuses()
+        for (platform, status) in statuses {
+            statuses[platform] = WitlyRecentConnections.shared.apply(to: status, of: platform)
+        }
+        return statuses
+    }
+    
+    private static func isCodeSaved(_ security: SessionSecurityState) -> Bool? {
+        switch (security.verificationState, security.recoveryState) {
+        case (_, .enabled): true
+        case (.verified, .disabled), (.verified, .incomplete): false
+        default: nil
+        }
+    }
+}

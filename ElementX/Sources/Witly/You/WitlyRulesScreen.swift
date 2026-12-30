@@ -1,0 +1,203 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// What the user told Witly about how to reply for them, which it keeps to in every chat. Behind the lock of What Witly knows.
+@Observable
+final class WitlyRulesModel {
+    private(set) var state = WitlyKnowsState<WitlyKnowsEditor>.loading
+    
+    @ObservationIgnored private let loader: WitlyKnowsLoader
+    
+    init(loader: WitlyKnowsLoader) {
+        self.loader = loader
+    }
+    
+    /// Only once: what the user is typing stays when the lock closes and opens again.
+    func load() async {
+        guard state.value == nil else { return }
+        state = await state.updated {
+            let note = WitlyKnowsNote(kind: .instructions)
+            return try await WitlyKnowsEditor(note: note, saved: WitlyKnowsLoader.text(of: note, in: loader.service.notes()), loader: loader)
+        }
+    }
+    
+    func retry() async {
+        state = .loading
+        await load()
+    }
+}
+
+struct WitlyRulesScreen: View {
+    @State var model: WitlyRulesModel
+    let lock: WitlyKnowsLock
+    let onSaved: () -> Void
+    
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background { WitlyTokens.paper.ignoresSafeArea() }
+            .navigationTitle(UntranslatedL10n.screenWitlySettingsRulesTitle)
+            .navigationBarTitleDisplayMode(.inline)
+            .witlyKnowsPrivacy(lock)
+            // Nothing is asked for before the user has proved it's them.
+            .task(id: lock.isOpen) {
+                guard lock.isOpen else { return }
+                await model.load()
+            }
+    }
+    
+    @ViewBuilder
+    private var content: some View {
+        switch model.state {
+        case .loading:
+            ProgressView()
+        case .offline:
+            problem(.off, UntranslatedL10n.screenWitlyKnowsOfflineTitle, message: UntranslatedL10n.screenWitlyKnowsOfflineMessage)
+        case .failed:
+            problem(.none, UntranslatedL10n.screenWitlyKnowsFailedTitle)
+        case .loaded(let editor):
+            WitlyRulesForm(editor: editor, lock: lock, onSaved: onSaved)
+        }
+    }
+    
+    private func problem(_ mascot: WitlyMascotState, _ title: String, message: String? = nil) -> some View {
+        ScrollView {
+            WitlyBoardMessage(mascot: mascot, title: title, message: message, actionTitle: L10n.actionTryAgain) {
+                Task { await model.retry() }
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+        }
+    }
+}
+
+private struct WitlyRulesForm: View {
+    @Environment(\.dismiss) private var dismiss
+    @Bindable var editor: WitlyKnowsEditor
+    let lock: WitlyKnowsLock
+    let onSaved: () -> Void
+    
+    @State private var isLeaving = false
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                Text(UntranslatedL10n.screenWitlySettingsRulesSubtitle)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                field
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(UntranslatedL10n.screenWitlySettingsRulesFooter)
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                    WitlyKnowsLengthLabel(length: editor.length)
+                    saveProblem
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                VStack(spacing: 4) {
+                    WitlyBoardButton(title: L10n.actionSave, action: save)
+                        .disabled(!editor.canSave)
+                        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
+                    WitlyBoardButton(title: L10n.actionCancel, isQuiet: true) { dismiss() }
+                        .disabled(editor.isSaving)
+                }
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.vertical, 6)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        // Also stops the swipe, which would lose what was typed.
+        .navigationBarBackButtonHidden(editor.hasChanges)
+        .toolbar {
+            if editor.hasChanges {
+                ToolbarItem(placement: .navigation) {
+                    Button { isLeaving = true } label: { CompoundIcon(\.chevronLeft) }
+                        .accessibilityLabel(L10n.actionBack)
+                        .disabled(editor.isSaving)
+                }
+            }
+        }
+        .alert(L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
+            if editor.canSave {
+                Button(L10n.actionSave, action: save)
+            }
+            Button(L10n.actionDiscard, role: .destructive) { dismiss() }
+            Button(L10n.actionCancel, role: .cancel) { }
+        } message: {
+            Text(L10n.dialogUnsavedChangesDescription)
+        }
+        .onChange(of: lock.isCovered) { _, isCovered in
+            guard isCovered else { return }
+            // The keyboard's suggestions would show words of it in the app switcher.
+            isFocused = false
+            isLeaving = false
+        }
+    }
+    
+    private var field: some View {
+        TextField(UntranslatedL10n.screenWitlySettingsRulesPlaceholder, text: $editor.text,
+                  prompt: Text(UntranslatedL10n.screenWitlySettingsRulesPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical)
+            .font(WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.ink)
+            .focused($isFocused)
+            .disabled(editor.isSaving)
+            .padding(.vertical, 12)
+            .padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 156, alignment: .topLeading)
+            .background(WitlyTokens.field, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.textBox))
+            .contentShape(.rect)
+            .onTapGesture { isFocused = true }
+            .accessibilityIdentifier(WitlyBoardA11yIdentifiers.rulesText)
+    }
+    
+    @ViewBuilder
+    private var saveProblem: some View {
+        switch editor.saveProblem {
+        case .none:
+            EmptyView()
+        case .failed:
+            Text(UntranslatedL10n.screenWitlyKnowsSaveFailed)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.danger)
+        case .addedElsewhere:
+            Text(UntranslatedL10n.screenWitlyKnowsAddedElsewhere)
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(WitlyTokens.ink)
+        }
+    }
+    
+    private func save() {
+        isFocused = false
+        Task {
+            guard await editor.save() != nil else { return }
+            onSaved()
+            dismiss()
+        }
+    }
+}
+
+// MARK: - Previews
+
+#if DEBUG
+struct WitlyRulesScreen_Previews: PreviewProvider {
+    static let written = WitlyKnows.preview(service: WitlyMadeUp.rules)
+    static let offline = WitlyKnows.preview(service: .init(error: URLError(.notConnectedToInternet)))
+    
+    static var previews: some View {
+        view(written)
+            .previewDisplayName("Written")
+        view(offline)
+            .previewDisplayName("Offline")
+    }
+    
+    private static func view(_ knows: WitlyKnows) -> some View {
+        ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { } }
+    }
+}
+#endif
