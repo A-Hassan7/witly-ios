@@ -6,7 +6,12 @@
 import Compound
 import SwiftUI
 
-/// Ask Witly as a chat, in the look of the redesign: the page of its tab, and "Ask about this chat". Not shown yet.
+extension WitlyRedesign {
+    /// The new Ask Witly in its tab, which needs the bottom bar too. Off in every build. A debug build can be started with `WITLY_ASK=1`.
+    static let showsAskPage = isOn("WITLY_ASK")
+}
+
+/// Ask Witly as a chat, in the look of the redesign: the page of its tab, and "Ask about this chat", where it isn't shown yet.
 ///
 /// It needs a navigation stack around it, as it pushes the past questions.
 struct WitlyAskPage: View {
@@ -36,6 +41,8 @@ struct WitlyAskPage: View {
     let mediaProvider: MediaProviderProtocol?
     /// Goes back to that chat.
     var onBack: (() -> Void)?
+    /// Told when the past questions open and close. The tab hides the bar for them, as it has the last word on that.
+    var onPushedPage: (Bool) -> Void = { _ in }
     
     @State private var sheet: Sheet?
     @State private var isPastShown = false
@@ -86,6 +93,7 @@ struct WitlyAskPage: View {
         .navigationDestination(isPresented: $isPastShown) {
             WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
         }
+        .onChange(of: isPastShown) { _, isPastShown in onPushedPage(isPastShown) }
         .sheet(item: $sheet) { sheetView($0) }
         .task {
             conversation.screenOpened()
@@ -125,7 +133,7 @@ struct WitlyAskPage: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
-            Spacer(minLength: 0)
+            Spacer(minLength: 10)
             if assistant.creations.isAvailable || !assistant.creations.creations.isEmpty {
                 headerButton(\.image, UntranslatedL10n.screenWitlyCreationsTitle) { sheet = .creations }
             }

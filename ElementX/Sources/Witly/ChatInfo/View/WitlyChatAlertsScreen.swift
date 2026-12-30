@@ -55,7 +55,8 @@ struct WitlyChatAlertsScreen: View {
                             .frame(height: 1)
                             .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
                     }
-                    WitlyChatAlertRow(title: choice.title(usualMode: alerts.usualMode), note: state.witlyNote(for: choice),
+                    WitlyChatAlertRow(title: choice.title(usualMode: alerts.usualMode),
+                                      note: state.witlyNote(for: choice, usualMode: alerts.usualMode),
                                       isSelected: state.witlyChoice == choice) { choose(choice) }
                 }
             }

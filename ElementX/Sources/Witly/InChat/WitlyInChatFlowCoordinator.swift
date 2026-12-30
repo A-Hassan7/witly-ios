@@ -57,6 +57,12 @@ final class WitlyInChatFlowCoordinator {
         })
     }
     
+    func openKnows(_ destination: WitlyKnowsDestination) { // Not private, for the tests.
+        // A second quick tap, also on the other row.
+        guard !knowsFlowCoordinator.hasScreens else { return }
+        knowsFlowCoordinator.open(destination)
+    }
+    
     // MARK: - Private
     
     private var currentCoordinator: CoordinatorProtocol? {
@@ -77,9 +83,9 @@ final class WitlyInChatFlowCoordinator {
         push(WitlyInChatScreen(model: model, onShowIdeas: showIdeas) { [onAsk] in
             onAsk(roomID)
         } onOpenKnows: { [weak self] in
-            self?.knowsFlowCoordinator.open(.card(.chat(roomID: roomID)))
+            self?.openKnows(.card(.chat(roomID: roomID)))
         } onOpenWhy: { [weak self] in
-            self?.knowsFlowCoordinator.open(.trace(.replies(roomID: roomID)))
+            self?.openKnows(.trace(.replies(roomID: roomID)))
         })
     }
     
