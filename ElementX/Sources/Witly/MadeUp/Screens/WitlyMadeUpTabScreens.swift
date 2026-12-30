@@ -9,13 +9,26 @@ import Foundation
 // The tabs of the bottom bar, with `WITLY_BAR=1`. Chats is `app`, and You is `settings`.
 
 /// Ask Witly, before anything was asked.
-final class WitlyMadeUpAskTabScreen: WitlyMadeUpAppScreen {
+class WitlyMadeUpAskTabScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "askTab"
     }
     
     override var assistantAction: WitlyAssistantAction? {
         .showConversation(.inbox)
+    }
+}
+
+/// The same with no credits left, for "See credits" on the page and in Create.
+final class WitlyMadeUpAskTabNoCreditsScreen: WitlyMadeUpAskTabScreen {
+    override class var name: String {
+        "askTabNoCredits"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging([
+            "GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_used": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#
+        ]) { $1 }
     }
 }
 
