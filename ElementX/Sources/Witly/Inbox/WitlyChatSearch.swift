@@ -44,7 +44,7 @@ final class WitlyChatSearch {
     @ObservationIgnored private(set) var wasCovered = false
     
     /// Whether the search is in front and nobody noticed. SwiftUI doesn't call `onAppear` when the search is opened again before the page
-    /// was taken away, which can take a second on a slow iPhone. Without this it would stay empty then.
+    /// was taken away, which took 0.6 seconds on a busy simulator. Without this it would stay empty then.
     var isOpenUnnoticed: Bool {
         !isShown && isSelected() && !isChatOpen()
     }
