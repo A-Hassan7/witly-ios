@@ -49,6 +49,8 @@ struct WitlyMakeOptionsView: View {
                         .disabled(form.isStarting)
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                         .padding(.vertical, 8)
+                        // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+                        .simultaneousGesture(TapGesture())
                 }
             }
             .background(WitlyTokens.paper)
