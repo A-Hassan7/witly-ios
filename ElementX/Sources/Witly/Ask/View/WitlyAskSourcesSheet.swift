@@ -91,18 +91,27 @@ private struct WitlyAskSourceRow: View {
     
     var body: some View {
         Button(action: onOpen) {
-            HStack(spacing: 14) {
-                layout {
-                    if showsNumber {
-                        Text(WitlyAskAnswerView.circled(source.number))
-                            .font(WitlyTokens.Fonts.body)
-                            .foregroundStyle(accent.text)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    // Large words need the whole width.
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 14) {
+                            number
+                            picture
+                            Spacer(minLength: 0)
+                            chevron
+                        }
+                        words
                     }
-                    label
+                } else {
+                    HStack(spacing: 14) {
+                        number
+                        picture
+                        words
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        chevron
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                CompoundIcon(\.chevronRight, size: .xSmall, relativeTo: WitlyTokens.Fonts.body)
-                    .foregroundStyle(WitlyTokens.muted)
             }
             .padding(.vertical, 13)
             .padding(.horizontal, 14)
@@ -118,41 +127,63 @@ private struct WitlyAskSourceRow: View {
         }
     }
     
-    /// Beside a large number there is no room for the message.
-    private var layout: AnyLayout {
-        dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 14))
+    @ViewBuilder
+    private var number: some View {
+        if showsNumber {
+            Text(WitlyAskAnswerView.circled(source.number))
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(accent.text)
+        }
     }
     
     @ViewBuilder
-    private var label: some View {
+    private var picture: some View {
+        if case .message(let preview) = content {
+            RoomAvatarImage(avatar: preview.avatar, avatarSize: .custom(42), mediaProvider: mediaProvider)
+                .overlay(alignment: .bottomTrailing) {
+                    if preview.platform != .unknown {
+                        WitlyAppLogo(platform: preview.platform, size: 14)
+                            .padding(2)
+                            .background(WitlyTokens.soft, in: .circle)
+                            .offset(x: 3, y: 2)
+                    }
+                }
+                // The words need the room when they are large, as in the inbox.
+                .dynamicTypeSize(.large)
+                .accessibilityHidden(true)
+        }
+    }
+    
+    private var chevron: some View {
+        CompoundIcon(\.chevronRight, size: .xSmall, relativeTo: WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.muted)
+    }
+    
+    @ViewBuilder
+    private var words: some View {
         switch content {
         case .loading:
             WitlySkeletonLines()
         case .message(let preview):
-            HStack(spacing: 14) {
-                RoomAvatarImage(avatar: preview.avatar, avatarSize: .custom(42), mediaProvider: mediaProvider)
-                    .overlay(alignment: .bottomTrailing) {
-                        if preview.platform != .unknown {
-                            WitlyAppLogo(platform: preview.platform, size: 14)
-                                .padding(2)
-                                .background(WitlyTokens.soft, in: .circle)
-                                .offset(x: 3, y: 2)
-                        }
+            VStack(alignment: .leading, spacing: 2) {
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        Text(preview.name)
+                            .foregroundStyle(WitlyTokens.ink)
+                        Text(WitlyAskDate.day(of: preview.date))
+                            .foregroundStyle(WitlyTokens.muted)
+                    } else {
+                        Text(title(of: preview))
                     }
-                    // The words need the room when they are large, as in the inbox.
-                    .dynamicTypeSize(.large)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title(of: preview))
-                        .font(WitlyTokens.Fonts.body)
-                    Text(preview.text)
-                        .font(WitlyTokens.Fonts.note)
-                        .foregroundStyle(WitlyTokens.muted)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
                 }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
+                .font(WitlyTokens.Fonts.body)
+                Text(preview.text)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
             }
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
         case .unavailable:
             Text(UntranslatedL10n.screenWitlyAskSourceUnavailable)
                 .font(WitlyTokens.Fonts.preview)
@@ -161,7 +192,7 @@ private struct WitlyAskSourceRow: View {
         }
     }
     
-    /// "Priya · 28 Dec"
+    /// "Priya · 28 Dec", on one line. At the accessibility sizes each has its own, so that none ends in a dot.
     private func title(of preview: WitlyAskSourcePreview) -> AttributedString {
         var name = AttributedString(preview.name)
         name.foregroundColor = WitlyTokens.ink
