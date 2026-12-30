@@ -141,6 +141,13 @@ nonisolated struct WitlyInboxTopLayout: Layout {
     /// At the accessibility sizes nothing stands beside the title.
     let isStacked: Bool
     
+    private struct Item {
+        let part: WitlyInboxTopPart
+        var x: CGFloat = 0
+        let size: CGSize
+        let proposal: ProposedViewSize
+    }
+    
     private struct Place {
         var origin = CGPoint.zero
         /// Without any width, what waits is nothing.
@@ -174,21 +181,20 @@ nonisolated struct WitlyInboxTopLayout: Layout {
         let idealTitleWidth = title.sizeThatFits(.unspecified).width
         
         // The first line, from left to right.
-        var row: [(part: WitlyInboxTopPart, x: CGFloat, size: CGSize, proposal: ProposedViewSize)] = []
         let titleProposal = ProposedViewSize(width: min(idealTitleWidth, titleWidth), height: nil)
-        row.append((.title, 0, title.sizeThatFits(titleProposal), titleProposal))
+        var row = [Item(part: .title, size: title.sizeThatFits(titleProposal), proposal: titleProposal)]
         
         let besideX = idealTitleWidth + Self.besideTitle
         if !isStacked, let beside = part(.beside), titleWidth > besideX {
             let proposal = ProposedViewSize(width: titleWidth - besideX, height: nil)
             let size = beside.sizeThatFits(proposal)
             if size.width > 0 {
-                row.append((.beside, besideX, size, proposal))
+                row.append(.init(part: .beside, x: besideX, size: size, proposal: proposal))
             }
         }
         if isNoSignalBeside, let noSignalSize {
             let x = width.isFinite ? width - noSignalSize.width : (row.last.map { $0.x + $0.size.width } ?? 0) + Self.beforeNoSignal
-            row.append((.noSignal, x, noSignalSize, .unspecified))
+            row.append(.init(part: .noSignal, x: x, size: noSignalSize, proposal: .unspecified))
         }
         
         let rowHeight = row.map(\.size.height).max() ?? 0
@@ -199,12 +205,12 @@ nonisolated struct WitlyInboxTopLayout: Layout {
         var size = CGSize(width: row.map { $0.x + $0.size.width }.max() ?? 0, height: rowHeight)
         
         // The line below it.
-        var below: (part: WitlyInboxTopPart, size: CGSize, proposal: ProposedViewSize)?
+        var below: Item?
         if isStacked, let noSignalSize {
-            below = (.noSignal, noSignalSize, .unspecified)
+            below = .init(part: .noSignal, size: noSignalSize, proposal: .unspecified)
         } else if noSignal == nil, places[.beside] == nil, let line {
             let proposal = ProposedViewSize(width: width, height: nil)
-            below = (.line, line.sizeThatFits(proposal), proposal)
+            below = .init(part: .line, size: line.sizeThatFits(proposal), proposal: proposal)
         }
         if let below, below.size.height > 0 {
             places[below.part] = .init(origin: .init(x: 0, y: rowHeight + Self.betweenLines), proposal: below.proposal)

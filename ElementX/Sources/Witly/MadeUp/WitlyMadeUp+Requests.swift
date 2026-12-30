@@ -26,11 +26,14 @@ extension WitlyMadeUp {
     /// The app's own, with a bridge that takes the two for requests, or without an answer.
     /// - Parameter later: all chats after some time, to see how requests come and go. `WITLY_LATER` says after how many seconds.
     static func requests(in chats: [RoomSummary], later: [RoomSummary]? = nil, isAnswered: Bool = true) -> WitlyRequests {
-        let delay = ProcessInfo.witlySetting("WITLY_LATER").flatMap(Double.init) ?? 6
-        let changes = Just(chats).append(Just(later).compactMap(\.self).delay(for: .seconds(delay), scheduler: DispatchQueue.main))
+        let changes = Just(chats).append(Just(later).compactMap(\.self).delay(for: .seconds(laterDelay), scheduler: DispatchQueue.main))
         return WitlyRequests(chats: changes) { ids in
             !isAnswered ? [:] : Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote(isRequest: $0.hasPrefix("!request-"))) })
         }
+    }
+    
+    static var laterDelay: Double {
+        ProcessInfo.witlySetting("WITLY_LATER").flatMap(Double.init) ?? 6
     }
     
     static func invitation(to name: String, from inviter: Person, isDirect: Bool = false) -> RoomSummary {
