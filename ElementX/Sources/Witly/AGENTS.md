@@ -445,6 +445,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | The colour the user chose | `@Environment(\.witlyAccent)`, a `WitlyAccent`. `fill` is for fills only; text, icons and lines take `text`, and what stands on a fill takes `onFill`. |
 | Other colours, corners, spaces, fonts, movements, and how long a message stays | `WitlyTokens`: `Radius`, `Space`, `Fonts`, `Motion`, `Stay`. An open chat has a few darker colours, `WitlyTokens.Chat`. With Reduce Motion, swap at once and use none of `Motion`. |
 | Logo of an app | `WitlyAppLogo(platform:size:)`, white on the app's disc. |
+| Main button | `WitlyMainButton(title:)` in `Common/`, or `WitlyMainButtonStyle` for another label or a button that deletes. An inactive one is grey by itself: give it `.disabled`, and no opacity or colour of your own. |
 | Mascot | `WitlyMascotView(.idea, size: 68)`: the one the user chose, in their colour. It is still; give **only one on a screen** `isAnimated: true`. With Reduce Motion that one is still too. On Welcome, `isOnAccent: true`. VoiceOver skips it, so say what it means in words. |
 | What the user chose under Look | `WitlyLook.shared`: `mascot` and `accent`. The root of the app puts both into the environment (seam #71), so read them there, and they change at once. Only a view that Element puts into UIKit by hand, such as a message in a chat, needs `.witlyLook()` of its own. |
 | Wallpaper | `WitlyWallpaper()`. In an open chat, `WitlyWallpaper(color: WitlyTokens.Chat.wall)`. |
