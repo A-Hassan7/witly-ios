@@ -37,10 +37,11 @@ final class WitlyFieldUITests: XCTestCase {
             let isTurned = expectation(for: NSPredicate { _, _ in (app.frame.width > app.frame.height) == orientation.isLandscape }, evaluatedWith: nil)
             wait(for: [isTurned], timeout: 10)
             
-            // The area ends at the trailing side of the sign and starts at the top of the field, 19.5 above the middle of the sign.
+            // The area ends at the trailing side of the sign and starts at the top of the field, 19.5 above the middle of the title.
+            // That of the button may be the middle of the area, which is lower.
             let sign = app.buttons["Close"].firstMatch.frame
             app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: sign.maxX - corner.x, dy: sign.midY - 19.5 + corner.y))
+                .withOffset(CGVector(dx: sign.maxX - corner.x, dy: title.frame.midY - 19.5 + corner.y))
                 .tap()
             let isClosed = title.waitForNonExistence(timeout: 5)
             attach(app, "\(name)-\(Int(corner.x))-\(Int(corner.y))")
