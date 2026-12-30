@@ -1009,8 +1009,32 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_message") }
     /// Not available right now
     internal static var screenWitlyCreateUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_unavailable_title") }
+    /// Cancel creation
+    internal static var screenWitlyCreationsCancel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel") }
+    /// This attempt still counts towards the daily limit.
+    internal static var screenWitlyCreationsCancelMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_message") }
+    /// Cancel creation?
+    internal static var screenWitlyCreationsCancelTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_cancel_title") }
+    /// Dismiss preview
+    internal static var screenWitlyCreationsCardDismiss: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_dismiss") }
+    /// You can keep chatting.
+    internal static var screenWitlyCreationsCardKeepChatting: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_keep_chatting") }
+    /// Making your %1$@…
+    internal static func screenWitlyCreationsCardMaking(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_making", String(describing: p1))
+    }
+    /// Tap to preview
+    internal static var screenWitlyCreationsCardPreview: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_preview") }
+    /// %1$@ ready
+    internal static func screenWitlyCreationsCardReady(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_card_ready", String(describing: p1))
+    }
+    /// Saved or sent copies stay where they are.
+    internal static var screenWitlyCreationsDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_delete_message") }
     /// Delete this for good?
     internal static var screenWitlyCreationsDeleteTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_delete_title") }
+    /// Edit description
+    internal static var screenWitlyCreationsEdit: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_edit") }
     /// Make one
     internal static var screenWitlyCreationsEmptyAction: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_empty_action") }
     /// Images and videos you make stay here for 7 days.
@@ -1019,18 +1043,84 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreationsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_empty_title") }
     /// Couldn't load your creations
     internal static var screenWitlyCreationsFailedTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_failed_title") }
+    /// Made for this chat only.
+    internal static var screenWitlyCreationsForThisChat: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_for_this_chat") }
+    /// Goes today
+    internal static var screenWitlyCreationsGoesToday: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_goes_today") }
+    /// Goes tomorrow
+    internal static var screenWitlyCreationsGoesTomorrow: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_goes_tomorrow") }
     /// Gone %1$@
     internal static func screenWitlyCreationsGone(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_gone", String(describing: p1))
     }
+    /// Gone in %1$d days
+    internal static func screenWitlyCreationsGoneDays(_ p1: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_gone_days", p1)
+    }
+    /// Gone today
+    internal static var screenWitlyCreationsGoneToday: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_gone_today") }
+    /// Gone tomorrow
+    internal static var screenWitlyCreationsGoneTomorrow: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_gone_tomorrow") }
+    /// Just made
+    internal static var screenWitlyCreationsJustMade: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_just_made") }
+    /// Meme
+    internal static var screenWitlyCreationsKindMeme: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_kind_meme") }
+    /// Picture
+    internal static var screenWitlyCreationsKindPicture: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_kind_picture") }
+    /// %1$@ left
+    internal static func screenWitlyCreationsLeft(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_left", String(describing: p1))
+    }
+    /// %1$@ credits left now
+    internal static func screenWitlyCreationsLeftNow(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_left_now", String(describing: p1))
+    }
+    /// Make another
+    internal static var screenWitlyCreationsMakeAnother: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_make_another") }
+    /// Make a video
+    internal static var screenWitlyCreationsMakeVideo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_make_video") }
     /// Making image
     internal static var screenWitlyCreationsMakingImage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_image") }
+    /// Usually under a minute. You can come back later.
+    internal static var screenWitlyCreationsMakingPictureHint: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_picture_hint") }
+    /// Making your %1$@
+    internal static func screenWitlyCreationsMakingTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_title", String(describing: p1))
+    }
     /// Making video
     internal static var screenWitlyCreationsMakingVideo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_video") }
+    /// Usually about 3 minutes. You can come back later.
+    internal static var screenWitlyCreationsMakingVideoHint: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_video_hint") }
     /// Kept for 7 days. Save the ones you like.
     internal static var screenWitlyCreationsMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_message") }
+    /// Uses more credits
+    internal static var screenWitlyCreationsMoreCredits: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_more_credits") }
+    /// Your pictures and videos stay here for 7 days.
+    internal static var screenWitlyCreationsNoneMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_none_message") }
+    /// No creations yet
+    internal static var screenWitlyCreationsNoneTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_none_title") }
+    /// Your creation
+    internal static var screenWitlyCreationsOneTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_one_title") }
+    /// How was it?
+    internal static var screenWitlyCreationsRating: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_rating") }
+    /// Good
+    internal static var screenWitlyCreationsRatingGood: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_rating_good") }
+    /// Not funny
+    internal static var screenWitlyCreationsRatingNotFunny: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_rating_not_funny") }
+    /// Send to a chat
+    internal static var screenWitlyCreationsSendToAChat: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_send_to_a_chat") }
+    /// Still making your %1$@
+    internal static func screenWitlyCreationsStillMaking(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_still_making", String(describing: p1))
+    }
+    /// This week
+    internal static var screenWitlyCreationsThisWeek: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_this_week") }
     /// Your creations
     internal static var screenWitlyCreationsTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_title") }
+    /// Used %1$@ credits
+    internal static func screenWitlyCreationsUsed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_used", String(describing: p1))
+    }
     /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
     internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_not_sent_message") }
     /// Diagnostics not sent

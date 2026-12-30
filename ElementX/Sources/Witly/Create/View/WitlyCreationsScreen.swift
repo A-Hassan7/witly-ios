@@ -234,6 +234,7 @@ struct WitlyCreationsScreen: View {
     let roomID: String?
     let onClose: () -> Void
     
+    private let openedID: WitlyCreation.ID?
     @State private var path: [Page]
     @State private var draft: WitlyCreationDraft?
     
@@ -241,10 +242,19 @@ struct WitlyCreationsScreen: View {
         self.assistant = assistant
         self.roomID = roomID
         self.onClose = onClose
+        self.openedID = openedID
         _path = State(initialValue: openedID.map { [.creation($0)] } ?? [])
     }
     
     var body: some View {
+        if WitlyRedesign.showsCreations {
+            WitlyYourCreationsScreen(assistant: assistant, roomID: roomID, openedID: openedID, onClose: onClose)
+        } else {
+            today
+        }
+    }
+    
+    private var today: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
             WitlyCreationsGrid(store: assistant.creations, roomID: roomID, onClose: onClose, onOpen: { path.append(.creation($0)) },

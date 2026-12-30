@@ -1,0 +1,202 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+/// Shows in a chat what was made for it, above the message field: being made, ready or not made, until the user sends it or
+/// puts it away. It owns the sheets that open from there.
+struct WitlyDeliveryContainer: View {
+    private enum Sheet: Identifiable {
+        case creation(WitlyCreation.ID)
+        case make(WitlyCreationDraft, from: WitlyCreation.ID)
+        
+        var id: String {
+            switch self {
+            case .creation(let id): id
+            case .make(let draft, _): draft.id.uuidString
+            }
+        }
+    }
+    
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
+    
+    @State private var handler: WitlyCreationHandler
+    @State private var sheet: Sheet?
+    
+    private var assistant: WitlyAssistant {
+        viewModel.assistant
+    }
+    
+    private var store: WitlyCreationStore {
+        assistant.creations
+    }
+    
+    private var place: WitlyAssistant.Destination {
+        .init(roomID: viewModel.roomID, name: viewModel.room.name)
+    }
+    
+    init(viewModel: WitlyRoomSuggestionsViewModel) {
+        self.viewModel = viewModel
+        _handler = State(initialValue: .init(assistant: viewModel.assistant))
+    }
+    
+    var body: some View {
+        // Always there, so that a sheet stays when its card goes.
+        VStack(spacing: 4) {
+            if let creation = store.delivery(in: viewModel.roomID) {
+                VStack(spacing: 4) {
+                    WitlyCreationCard(creation: creation, store: store, isBusy: handler.isBusy, isAnimated: sheet == nil,
+                                      onOpen: { sheet = .creation(creation.id) },
+                                      onSend: { handler.send(creation, to: viewModel.roomID) },
+                                      onCancel: { handler.delete(creation.id) },
+                                      onPutAway: { store.memory.putAway(creation.id) })
+                    WitlyCreationErrorText(message: handler.errorMessage)
+                }
+                .padding(.vertical, 8)
+                .padding(.horizontal, 10)
+                .witlyIdeasEdge()
+            }
+        }
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .creation(let id):
+                WitlyFinishedSheet(id: id, assistant: assistant, place: place) { draft in
+                    // Not if it was closed while the photos were loading.
+                    if self.sheet?.id == id {
+                        self.sheet = .make(draft, from: id)
+                    }
+                }
+            case .make(let draft, let id):
+                WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: true) { _ in
+                    // The new one takes the place of one that wasn't made.
+                    if store.creation(id: id)?.problem != nil {
+                        store.memory.putAway(id)
+                    }
+                }
+            }
+        }
+        .onChange(of: sheet == nil) { _, isGone in viewModel.isCreationPresented = !isGone }
+        .onReceive(assistant.actions) { _ in sheet = nil }
+        .onReceive(store.readyPublisher) { creation in
+            guard store.roomID(of: creation) == viewModel.roomID, store.memory.isAwaited(creation.id) else { return }
+            AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreationsCardReady(store.name(of: creation.kind))).post()
+        }
+        .onAppear { assistant.chatsWithDelivery.insert(viewModel.roomID) }
+        .onDisappear { assistant.chatsWithDelivery.remove(viewModel.roomID) }
+        .task {
+            if !store.hasLoaded {
+                await store.refresh()
+            }
+        }
+    }
+}
+
+/// A finished creation, opened from its card in the chat: send it, change it, or say how it was.
+struct WitlyFinishedSheet: View {
+    let id: WitlyCreation.ID
+    let assistant: WitlyAssistant
+    /// The chat it was opened in.
+    let place: WitlyAssistant.Destination
+    let onOpenTool: (WitlyCreationDraft) -> Void
+    
+    private static let grabberHeight: CGFloat = 16
+    /// So that the main button is in view without scrolling, at the usual text size.
+    private static let pictureHeight: CGFloat = 270
+    
+    @State private var handler: WitlyCreationHandler
+    @State private var height: CGFloat = 560
+    
+    init(id: WitlyCreation.ID, assistant: WitlyAssistant, place: WitlyAssistant.Destination, onOpenTool: @escaping (WitlyCreationDraft) -> Void) {
+        self.id = id
+        self.assistant = assistant
+        self.place = place
+        self.onOpenTool = onOpenTool
+        _handler = State(initialValue: .init(assistant: assistant))
+    }
+    
+    var body: some View {
+        ScrollView {
+            content
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.top, 26 - Self.grabberHeight)
+                .padding(.bottom, 6)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .padding(.top, Self.grabberHeight)
+        .background(WitlyTokens.paper)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(WitlyTokens.Radius.sheet)
+        .presentationBackground(WitlyTokens.paper)
+    }
+    
+    // MARK: - Private
+    
+    @ViewBuilder
+    private var content: some View {
+        if let creation = assistant.creations.creation(id: id) {
+            let destination = assistant.destination(of: creation, shownIn: place)
+            if let problem = creation.problem {
+                WitlyCreationFailedView(problem: problem) { handler.edit(creation, prompt: $0, in: destination.scope, open: onOpenTool) }
+                    .disabled(handler.isBusy)
+            } else {
+                finished(creation, destination: destination)
+            }
+        } else {
+            WitlyCreationFailedView(problem: .expired) { _ in }
+        }
+    }
+    
+    private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
+        VStack(spacing: 0) {
+            Text(assistant.creations.name(of: creation.kind))
+                .font(WitlyTokens.Fonts.dialogTitle)
+                .foregroundStyle(WitlyTokens.ink)
+                .accessibilityAddTraits(.isHeader)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            WitlyPictureLayout(maxHeight: Self.pictureHeight) {
+                WitlyCreationMediaView(creation: creation, store: assistant.creations, cornerRadius: 15, showsMark: false)
+            }
+            .padding(.top, 12)
+            WitlyCreationPriceView(creation: creation, assistant: assistant)
+                .padding(.top, 10)
+            WitlyCreationRatingView(creation: creation, store: assistant.creations)
+                .padding(.top, 8)
+            if let result = creation.result {
+                WitlyCreationFoot(expiresAt: result.expiresAt)
+                    .padding(.top, 10)
+            }
+            WitlyMakeButton(title: destination.name.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? UntranslatedL10n.screenWitlyCreationsSendToAChat,
+                            isBusy: handler.isBusy) {
+                handler.send(creation, to: destination.roomID)
+            }
+            .padding(.top, 14)
+            WitlyCreationErrorText(message: handler.errorMessage)
+                .padding(.top, 6)
+            if assistant.offersAnotherChat(for: creation, shownIn: place) {
+                WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }
+            }
+            // Below each other when large text needs the room.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) { quietButtons(creation, destination: destination) }
+                VStack(spacing: 0) { quietButtons(creation, destination: destination) }
+            }
+        }
+        .disabled(handler.isBusy)
+    }
+    
+    @ViewBuilder
+    private func quietButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
+        let isSaved = handler.savedID == creation.id
+        WitlyMakeTextButton(title: isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave) { handler.save(creation) }
+            .disabled(isSaved)
+        if assistant.creations.canMake(creation.kind) {
+            WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateChange) {
+                handler.change(creation, in: destination.scope, open: onOpenTool)
+            }
+        }
+    }
+}

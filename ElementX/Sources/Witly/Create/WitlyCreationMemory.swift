@@ -1,0 +1,109 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+import Observation
+
+/// What this phone remembers about creations, by their id: which it asked for and still has to show in their chat, how the
+/// user liked them, and what was counted. Nothing of it leaves the phone, and no words, chats or pictures are in it.
+@Observable
+final class WitlyCreationMemory {
+    nonisolated enum Rating: String, Codable, CaseIterable {
+        case good
+        case notFunny
+    }
+    
+    private nonisolated struct Entry: Codable {
+        var date: Date
+        /// Asked for on this phone, and neither sent nor put away since.
+        var isAwaited = false
+        var rating: Rating?
+        var counted: Set<WitlyIdeaEvent> = []
+    }
+    
+    /// Longer than the server keeps a creation.
+    private static let lifetime: TimeInterval = 8 * 24 * 60 * 60
+    
+    private var entries: [WitlyCreation.ID: Entry] {
+        didSet { save() }
+    }
+    
+    @ObservationIgnored private let defaults: UserDefaults?
+    @ObservationIgnored private let key: String
+    
+    /// - Parameter defaults: where it is kept, nil for nowhere.
+    init(userID: String = "", defaults: UserDefaults? = nil, now: Date = .now) {
+        self.defaults = defaults
+        key = Self.key(userID: userID)
+        let saved = defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode([WitlyCreation.ID: Entry].self, from: $0) } ?? [:]
+        entries = saved.filter { $0.value.date > now.addingTimeInterval(-Self.lifetime) }
+    }
+    
+    /// At a sign-out.
+    static func remove(userID: String, from defaults: UserDefaults) {
+        defaults.removeObject(forKey: key(userID: userID))
+    }
+    
+    // MARK: - In its chat
+    
+    func isAwaited(_ id: WitlyCreation.ID) -> Bool {
+        entries[id]?.isAwaited ?? false
+    }
+    
+    func asked(for id: WitlyCreation.ID) {
+        change(id) { $0.isAwaited = true }
+    }
+    
+    /// It isn't shown in its chat any more.
+    func putAway(_ id: WitlyCreation.ID) {
+        guard isAwaited(id) else { return }
+        change(id) { $0.isAwaited = false }
+    }
+    
+    // MARK: - How it was
+    
+    func rating(of id: WitlyCreation.ID) -> Rating? {
+        entries[id]?.rating
+    }
+    
+    func rate(_ rating: Rating?, _ id: WitlyCreation.ID) {
+        change(id) { $0.rating = rating }
+    }
+    
+    // MARK: - Counting
+    
+    /// True the first time only, also after a restart. Of "Good" and "Not funny" only the first counts.
+    func isFirst(_ event: WitlyIdeaEvent, of id: WitlyCreation.ID) -> Bool {
+        let counted = entries[id]?.counted ?? []
+        guard counted.isDisjoint(with: event.isRating ? [.good, .notFunny] : [event]) else { return false }
+        change(id) { $0.counted.insert(event) }
+        return true
+    }
+    
+    func forget(_ id: WitlyCreation.ID) {
+        entries[id] = nil
+    }
+    
+    // MARK: - Private
+    
+    private static func key(userID: String) -> String {
+        "witly.creations.\(userID)"
+    }
+    
+    private func change(_ id: WitlyCreation.ID, _ change: (inout Entry) -> Void) {
+        var entry = entries[id] ?? .init(date: .now)
+        change(&entry)
+        entries[id] = entry
+    }
+    
+    private func save() {
+        guard let defaults else { return }
+        if entries.isEmpty {
+            defaults.removeObject(forKey: key)
+        } else if let data = try? JSONEncoder().encode(entries) {
+            defaults.set(data, forKey: key)
+        }
+    }
+}

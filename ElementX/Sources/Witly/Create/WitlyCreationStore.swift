@@ -46,6 +46,8 @@ final class WitlyCreationStore {
     @ObservationIgnored private let service: WitlyCreationServiceProtocol
     @ObservationIgnored private let files: WitlyCreationFiles
     @ObservationIgnored private let pollingInterval: (WitlyCreationKind) -> Duration
+    @ObservationIgnored let memory: WitlyCreationMemory
+    @ObservationIgnored let counts: WitlyIdeaCounts
     
     /// The newest message of a chat, as far as it is open.
     @ObservationIgnored var newestEventID: (_ roomID: String) -> String? = { _ in nil }
@@ -59,9 +61,13 @@ final class WitlyCreationStore {
     
     init(service: WitlyCreationServiceProtocol,
          files: WitlyCreationFiles = .shared,
+         memory: WitlyCreationMemory = .init(),
+         counts: WitlyIdeaCounts = .init(),
          pollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval) {
         self.service = service
         self.files = files
+        self.memory = memory
+        self.counts = counts
         self.pollingInterval = pollingInterval
     }
     
@@ -103,6 +109,7 @@ final class WitlyCreationStore {
             creations = list.creations
             hasLoaded = true
             loadState = .loaded
+            countMade()
             for creation in creations where creation.isInProgress {
                 poll(creation)
             }
@@ -137,6 +144,7 @@ final class WitlyCreationStore {
                                                  agreedCredits: agreedCredits))
             WitlyLog.info("create: started a new \(kind.rawValue)")
             origins[creation.id] = origin
+            memory.asked(for: creation.id)
             creations.insert(creation, at: 0)
             poll(creation)
             return creation
@@ -171,6 +179,7 @@ final class WitlyCreationStore {
         }
         images[id] = nil
         origins[id] = nil
+        memory.forget(id)
         creations.removeAll { $0.id == id }
         return true
     }
@@ -315,6 +324,7 @@ final class WitlyCreationStore {
         pollingTasks[creation.id] = nil
         WitlyLog.info("create: a \(creation.kind.rawValue) ended as \(creation.status.rawValue)")
         if creation.status == .done {
+            countMade()
             readyPublisher.send(creation)
         }
     }

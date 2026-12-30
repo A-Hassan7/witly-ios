@@ -41,6 +41,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// A sheet of `WitlyDeliveryContainer`.
+    var isCreationPresented = false {
+        didSet { sheetsChanged() }
+    }
+    
     @Published var panelTab = WitlyPanelTab.suggestions
     /// A photo in the chat that the user wants to make something from.
     @Published var photoToMakeFrom: WitlyPhotoInChat? {
@@ -437,7 +442,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil
+        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in
