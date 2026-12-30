@@ -9,7 +9,11 @@ import SwiftUI
 /// Finds chats by their name, among all of them. The provider is Element's own for searching, so the inbox keeps its filter.
 @Observable
 final class WitlyChatSearch {
-    private(set) var chats: [HomeScreenRoom] = []
+    /// Without what the page Requests has, until something is typed. The same as in the inbox.
+    var chats: [HomeScreenRoom] {
+        found.witlyInboxRows(requestIDs: requestIDs, isSearching: !name.isEmpty)
+    }
+    
     var query = "" {
         didSet {
             if query != oldValue {
@@ -18,12 +22,21 @@ final class WitlyChatSearch {
         }
     }
     
+    private var found: [HomeScreenRoom] = []
+    private var requestIDs: Set<String> = []
+    
     @ObservationIgnored private let roomSummaryProvider: RoomSummaryProviderProtocol
+    @ObservationIgnored private let requests: () -> WitlyRequests?
     @ObservationIgnored private var isShown = false
     @ObservationIgnored private var cancellable: AnyCancellable?
+    @ObservationIgnored private var requestsCancellable: AnyCancellable?
     
-    init(roomSummaryProvider: RoomSummaryProviderProtocol) {
+    /// - Parameters:
+    ///   - roomSummaryProvider: only for this search, as it sets the filter.
+    ///   - requests: the inbox's, asked for whenever the page appears.
+    init(roomSummaryProvider: RoomSummaryProviderProtocol, requests: @escaping () -> WitlyRequests? = { nil }) {
         self.roomSummaryProvider = roomSummaryProvider
+        self.requests = requests
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.show($0) }
@@ -32,6 +45,7 @@ final class WitlyChatSearch {
     /// All chats show until something is typed.
     func appeared() {
         isShown = true
+        requestsCancellable = requests()?.$requestIDs.sink { [weak self] in self?.requestIDs = $0 }
         search()
         show(roomSummaryProvider.roomListPublisher.value)
     }
@@ -40,7 +54,8 @@ final class WitlyChatSearch {
         isShown = false
         query = ""
         search()
-        chats = []
+        requestsCancellable = nil
+        found = []
     }
     
     /// Asks for the next page of chats.
@@ -51,15 +66,18 @@ final class WitlyChatSearch {
     
     // MARK: - Private
     
+    private var name: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
     private func search() {
-        let name = query.trimmingCharacters(in: .whitespacesAndNewlines)
         roomSummaryProvider.setFilter(!isShown ? .excludeAll : name.isEmpty ? .all(filters: []) : .search(query: name))
     }
     
     private func show(_ summaries: [RoomSummary]) {
         guard isShown else { return }
         // Invitations have their own place.
-        chats = summaries.witlyCustomerRooms
+        found = summaries.witlyCustomerRooms
             .filter { $0.joinRequestType == nil && !$0.isSpace }
             .map { HomeScreenRoom(summary: $0) }
     }
@@ -71,9 +89,9 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     private let onOpen: (_ roomID: String) -> Void
     private let onCancel: () -> Void
     
-    init(roomSummaryProvider: RoomSummaryProviderProtocol, mediaProvider: MediaProviderProtocol?,
+    init(roomSummaryProvider: RoomSummaryProviderProtocol, requests: @escaping () -> WitlyRequests?, mediaProvider: MediaProviderProtocol?,
          onOpen: @escaping (_ roomID: String) -> Void, onCancel: @escaping () -> Void) {
-        search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider)
+        search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, requests: requests)
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onCancel = onCancel

@@ -288,6 +288,33 @@ struct WitlyBarTests {
         #expect(search.chats.isEmpty)
     }
     
+    @Test
+    func aRequestOnInstagramShowsOnlyOnceSomethingIsTyped() async throws {
+        var chats = Array([RoomSummary].mockRooms.prefix(2))
+        chats[0].platform = .instagram
+        let waiting = chats[0].id
+        let requests = WitlyRequests(chats: CurrentValueSubject(chats)) { ids in
+            Dictionary(uniqueKeysWithValues: ids.map { ($0, WitlyBridgeNote(isRequest: true)) })
+        }
+        try await waitUntil { requests.requestIDs == [waiting] }
+        
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(chats)))) { requests }
+        search.appeared()
+        try await waitUntil { !search.chats.isEmpty }
+        #expect(!search.chats.map(\.id).contains(waiting))
+        
+        search.query = chats[0].name
+        try await waitUntil { search.chats.map(\.id).contains(waiting) }
+    }
+    
+    /// The inbox and the search know the same requests.
+    @Test
+    func theInboxIsFoundForItsRequests() {
+        let app = App()
+        let stack = (app.tabs.tabCoordinators.first as? NavigationSplitCoordinator)?.sidebarCoordinator as? NavigationStackCoordinator
+        #expect(stack?.rootCoordinator is HomeScreenCoordinator)
+    }
+    
     // MARK: - Helpers
     
     private func homeTab(_ tab: Tab) -> HomeTab {

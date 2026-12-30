@@ -28,6 +28,9 @@ final class WitlyTabs {
     var restartYou: () -> Void = { }
     var openChat: (_ roomID: String) -> Void = { _ in }
     
+    /// Those that the inbox knows.
+    private var requests: () -> WitlyRequests? = { nil }
+    
     private let navigationTabCoordinator: NavigationTabCoordinator<HomeTab>
     private let ask: WitlyAskTabCoordinator
     private let picture: WitlyTabPicture
@@ -40,12 +43,12 @@ final class WitlyTabs {
         picture = WitlyTabPicture(profile: userSession.clientProxy.userProfilePublisher, mediaProvider: userSession.mediaProvider)
         searchStack = hasSearch ? NavigationStackCoordinator() : nil
         
-        searchStack?.setRootCoordinator(WitlyChatSearchCoordinator(roomSummaryProvider: userSession.clientProxy.globalSearchSummaryProvider,
-                                                                   mediaProvider: userSession.mediaProvider) { [weak self] in
-                self?.openChat($0)
-            } onCancel: { [weak self] in
-                self?.leaveSearch()
-            })
+        let search = WitlyChatSearchCoordinator(roomSummaryProvider: userSession.clientProxy.globalSearchSummaryProvider,
+                                                requests: { [weak self] in self?.requests() },
+                                                mediaProvider: userSession.mediaProvider,
+                                                onOpen: { [weak self] in self?.openChat($0) },
+                                                onCancel: { [weak self] in self?.leaveSearch() })
+        searchStack?.setRootCoordinator(search)
     }
     
     var hasSearch: Bool {
@@ -57,6 +60,11 @@ final class WitlyTabs {
         let chatsSplitCoordinator = chats.details.navigationSplitCoordinator
         chats.details.witly = WitlyTab { [weak chatsSplitCoordinator] in
             Self.hasPushedPages(chatsSplitCoordinator?.sidebarCoordinator as? NavigationStackCoordinator)
+        }
+        
+        requests = { [weak chatsSplitCoordinator] in
+            let stack = chatsSplitCoordinator?.sidebarCoordinator as? NavigationStackCoordinator
+            return (stack?.rootCoordinator as? HomeScreenCoordinator)?.witlyRequests
         }
         
         let askDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyAsk, title: UntranslatedL10n.screenWitlyAskTitle,
