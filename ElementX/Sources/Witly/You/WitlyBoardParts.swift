@@ -11,6 +11,8 @@ import SwiftUI
 enum WitlyBoardIcon {
     case compound(KeyPath<CompoundIcons, Image>)
     case system(SFSymbol)
+    /// Witly's own drawing.
+    case asset(ImageAsset)
     case app(WitlyPlatformIdentity)
     /// The picture of a chat or a person.
     case picture(AnyView)
@@ -43,6 +45,7 @@ struct WitlyBoardIconView: View {
             switch icon {
             case .compound(let icon): CompoundIcon(icon)
             case .system(let symbol): Image(systemSymbol: symbol).font(.system(size: systemSize))
+            case .asset(let image): CompoundIcon(customImage: Image(asset: image))
             case .app(let platform): WitlyAppLogo(platform: platform, size: width.value + 1)
             case .picture(let picture): picture
             }

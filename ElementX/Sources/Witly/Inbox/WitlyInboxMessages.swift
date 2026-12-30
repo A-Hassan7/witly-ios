@@ -6,12 +6,12 @@
 import Combine
 import SwiftUI
 
-/// The mascot, what is going on, and what to do about it, in the middle of a list without chats.
+/// The mascot, what is going on, and what to do about it, on a page without chats.
 struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let title: String
-    let message: String
+    let message: String?
     @ViewBuilder let picture: Picture
     @ViewBuilder let buttons: Buttons
     
@@ -22,9 +22,11 @@ struct WitlyInboxMessage<Picture: View, Buttons: View>: View {
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(message)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(WitlyTokens.muted)
+            }
             // Large words need all the room there is, and more than one line.
             WitlyInboxMessageButtons(isWide: dynamicTypeSize.isAccessibilitySize) {
                 buttons

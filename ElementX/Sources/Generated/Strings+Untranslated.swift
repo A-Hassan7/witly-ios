@@ -783,6 +783,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyKnowsPageEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_page_empty_title") }
     /// Up to 2,000 characters. Your words take priority.
     internal static var screenWitlyKnowsPageFooterChat: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_page_footer_chat") }
+    /// Up to 2,000 characters. Witly is off in this chat.
+    internal static var screenWitlyKnowsPageFooterOff: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_page_footer_off") }
     /// Up to 2,000 characters. Used by Ask Witly only.
     internal static var screenWitlyKnowsPageFooterYou: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_knows_page_footer_you") }
     /// Generate a draft
