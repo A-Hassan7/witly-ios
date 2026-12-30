@@ -1601,6 +1601,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPreferencesAppearanceThemeViolet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_preferences_appearance_theme_violet") }
     /// Purple accents
     internal static var screenWitlyPreferencesAppearanceThemeVioletAccents: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_preferences_appearance_theme_violet_accents") }
+    /// About analytics
+    internal static var screenWitlyPrivacyAboutAnalytics: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_about_analytics") }
+    /// Anonymous usage helps us find faults.
+    internal static var screenWitlyPrivacyAnalyticsNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_analytics_note") }
+    /// With your questions, share where you are to about a kilometre for local results. Witly doesn’t save it.
+    internal static var screenWitlyPrivacyAreaFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_area_foot") }
     /// Data sharing
     internal static var screenWitlyPrivacySecurityDataSharingSectionTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_security_data_sharing_section_title") }
     /// Recovery code
@@ -1619,6 +1625,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPrivacySecurityTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_security_title") }
     /// Change photo
     internal static var screenWitlyProfileChangePhoto: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_profile_change_photo") }
+    /// Your name and photo appear in Witly. Your other apps keep their own profiles.
+    internal static var screenWitlyProfileFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_profile_foot") }
     /// Your name and photo are how you appear in Witly.
     internal static var screenWitlyProfileHelper: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_profile_helper") }
     /// These details identify your Witly account and can't be edited here.
@@ -1649,6 +1657,42 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_title") }
     /// About Witly
     internal static var screenWitlySettingsAbout: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_about") }
+    /// Applies on all your devices. Chats with their own rule keep it.
+    internal static var screenWitlySettingsAlertsAllChatsFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_all_chats_foot") }
+    /// On all your devices
+    internal static var screenWitlySettingsAlertsAllDevices: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_all_devices") }
+    /// Your iPad is blocking Witly alerts.
+    internal static var screenWitlySettingsAlertsBlockedIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_ipad") }
+    /// Your iPhone is blocking Witly alerts.
+    internal static var screenWitlySettingsAlertsBlockedIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_blocked_iphone") }
+    /// Continuing will reset all chats to all messages on every device.
+    internal static var screenWitlySettingsAlertsDifferentMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_message") }
+    /// Your notifications don’t match
+    internal static var screenWitlySettingsAlertsDifferentTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_different_title") }
+    /// Some encrypted chats can’t send alerts just for mentions and replies.
+    internal static var screenWitlySettingsAlertsEncryptedFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_encrypted_foot") }
+    /// Mentions of everyone
+    internal static var screenWitlySettingsAlertsEveryone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_everyone") }
+    /// When someone tags the whole group
+    internal static var screenWitlySettingsAlertsEveryoneNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_everyone_note") }
+    /// Mentions and replies
+    internal static var screenWitlySettingsAlertsMentions: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_mentions") }
+    /// To mute a chat, open it, tap the name, then Notifications.
+    internal static var screenWitlySettingsAlertsMuteHint: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_mute_hint") }
+    /// Muted
+    internal static var screenWitlySettingsAlertsMuted: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_muted") }
+    /// All Witly alerts are muted on this iPad.
+    internal static var screenWitlySettingsAlertsOffIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_off_ipad") }
+    /// All Witly alerts are muted on this iPhone.
+    internal static var screenWitlySettingsAlertsOffIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_off_iphone") }
+    /// Open iPad Settings
+    internal static var screenWitlySettingsAlertsOpenIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_open_ipad") }
+    /// Open iPhone Settings
+    internal static var screenWitlySettingsAlertsOpenIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_open_iphone") }
+    /// Chats with their own rule
+    internal static var screenWitlySettingsAlertsOwnRule: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_own_rule") }
+    /// Tell me about
+    internal static var screenWitlySettingsAlertsTellMe: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_alerts_tell_me") }
     /// All chats
     internal static var screenWitlySettingsAllChats: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_all_chats") }
     /// Setup needed
@@ -1669,6 +1713,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsCodeNeeded: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_needed") }
     /// Code not confirmed
     internal static var screenWitlySettingsCodeNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_not_confirmed") }
+    /// Not saved
+    internal static var screenWitlySettingsCodeNotSaved: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_not_saved") }
     /// Saved
     internal static var screenWitlySettingsCodeSaved: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_code_saved") }
     /// %1$d devices
@@ -1761,6 +1807,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsNeedsYouOne: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_you_one") }
     /// Your recovery code
     internal static var screenWitlySettingsNeedsYourCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_needs_your_code") }
+    /// None
+    internal static var screenWitlySettingsNone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_none") }
     /// Notifications
     internal static var screenWitlySettingsNotifications: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_notifications") }
     /// Off
@@ -1777,6 +1825,28 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsPrivacy: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_privacy") }
     /// Profile and status
     internal static var screenWitlySettingsProfileSubtitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_profile_subtitle") }
+    /// Not confirmed
+    internal static var screenWitlySettingsRecoveryNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_recovery_not_confirmed") }
+    /// Not on this phone
+    internal static var screenWitlySettingsRecoveryNotHere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_recovery_not_here") }
+    /// You can contact me
+    internal static var screenWitlySettingsReportContact: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_contact") }
+    /// Only about this report.
+    internal static var screenWitlySettingsReportContactNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_contact_note") }
+    /// Your draft will be lost.
+    internal static var screenWitlySettingsReportDiscardMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_discard_message") }
+    /// Discard this report?
+    internal static var screenWitlySettingsReportDiscardTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_discard_title") }
+    /// At least 5 characters. Tell us what you expected and what happened instead.
+    internal static var screenWitlySettingsReportFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_foot") }
+    /// What happened?
+    internal static var screenWitlySettingsReportHint: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_hint") }
+    /// Include app logs
+    internal static var screenWitlySettingsReportLogs: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_logs") }
+    /// Logs include your Witly ID and device ID.
+    internal static var screenWitlySettingsReportLogsFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_logs_foot") }
+    /// Remove screenshot
+    internal static var screenWitlySettingsReportRemoveScreenshot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_remove_screenshot") }
     /// Up to 2,000 characters. Applies in every chat.
     internal static var screenWitlySettingsRulesFooter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_rules_footer") }
     /// What should Witly always do or never do?
@@ -1793,8 +1863,50 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsSectionHelp: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_section_help") }
     /// Sound
     internal static var screenWitlySettingsSound: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound") }
+    /// Delete %1$@
+    internal static func screenWitlySettingsSoundDelete(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound_delete", String(describing: p1))
+    }
+    /// Fade
+    internal static var screenWitlySettingsSoundFade: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound_fade") }
+    /// On this iPad.
+    internal static var screenWitlySettingsSoundFootIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound_foot_ipad") }
+    /// On this iPhone.
+    internal static var screenWitlySettingsSoundFootIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound_foot_iphone") }
+    /// Use your own sound
+    internal static var screenWitlySettingsSoundOwn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound_own") }
+    /// Witly
+    internal static var screenWitlySettingsSoundWitly: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sound_witly") }
+    /// Sounds
+    internal static var screenWitlySettingsSounds: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_sounds") }
     /// Status
     internal static var screenWitlySettingsStatus: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status") }
+    /// Clear status
+    internal static var screenWitlySettingsStatusClear: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_clear") }
+    /// Only you can see your status. It stays in Witly.
+    internal static var screenWitlySettingsStatusFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_foot") }
+    /// 😄 Your status
+    internal static var screenWitlySettingsStatusOwnHint: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_own_hint") }
+    /// Up to 30 characters.
+    internal static var screenWitlySettingsStatusOwnMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_own_message") }
+    /// Custom status
+    internal static var screenWitlySettingsStatusOwnTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_own_title") }
+    /// Use this
+    internal static var screenWitlySettingsStatusOwnUse: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_own_use") }
+    /// Write your own
+    internal static var screenWitlySettingsStatusWrite: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_status_write") }
+    /// Terms
+    internal static var screenWitlySettingsTerms: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_terms") }
+    /// What Witly knows is behind a lock.
+    internal static var screenWitlySettingsTestingLock: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_testing_lock") }
+    /// Witly’s AI reads chats to suggest replies. You can turn it off in each chat.
+    internal static var screenWitlySettingsTestingReads: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_testing_reads") }
+    /// Testing version
+    internal static var screenWitlySettingsTestingTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_testing_title") }
+    /// This is a test version of Witly. The full privacy policy and terms will be available before launch.
+    internal static var screenWitlySettingsTestingVersion: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_testing_version") }
+    /// Version
+    internal static var screenWitlySettingsVersion: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_version") }
     /// You
     internal static var screenWitlySettingsYou: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_you") }
     /// You were signed out from another device.

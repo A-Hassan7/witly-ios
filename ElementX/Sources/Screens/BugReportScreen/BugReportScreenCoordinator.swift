@@ -75,7 +75,11 @@ final class BugReportScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(BugReportScreen(context: viewModel.context))
+        // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
+        if WitlyRedesign.showsBoard, !parameters.isModallyPresented {
+            return AnyView(WitlyReportScreen(context: viewModel.context))
+        }
+        return AnyView(BugReportScreen(context: viewModel.context))
     }
     
     // MARK: - Private
