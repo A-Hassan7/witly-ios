@@ -40,7 +40,7 @@ struct WitlyFlirtingScreen: View {
         }
         .task { await styleControls.load() }
         .task { await model.waitForChats() }
-        .task { await model.loadApps() }
+        .task { await model.keepAppsCurrent() }
         .onReceive(NotificationCenter.default.publisher(for: .witlyConnectedAppsClosed)) { _ in
             Task { await model.loadApps() }
         }
@@ -50,13 +50,19 @@ struct WitlyFlirtingScreen: View {
         let (title, message, actionTitle): (String, String?, String?) = switch empty {
         case .connectFirst:
             (UntranslatedL10n.screenWitlyChatFlirtingConnectTitle, UntranslatedL10n.screenWitlyChatFlirtingConnectMessage, UntranslatedL10n.screenWitlyInboxConnectApp)
-        case .stopped(let app):
-            (UntranslatedL10n.screenWitlySettingsAppStopped(app), UntranslatedL10n.screenWitlyChatFlirtingStoppedMessage, UntranslatedL10n.screenWitlyChatFlirtingReconnect)
+        case .stopped(let apps):
+            (apps.count == 1 ? UntranslatedL10n.screenWitlySettingsAppStopped(apps[0].name) : UntranslatedL10n.screenWitlyChatFlirtingStoppedSeveral(apps.count),
+             apps.count == 1 ? UntranslatedL10n.screenWitlyChatFlirtingStoppedMessage : Self.names(apps), UntranslatedL10n.screenWitlyChatFlirtingReconnect)
         case .noChats(let willArrive):
             (UntranslatedL10n.screenWitlyInboxNoChats, willArrive ? UntranslatedL10n.screenWitlyChatFlirtingNoChatsMessage : nil, nil)
         }
+        let mascot: WitlyMascotState = switch empty {
+        case .connectFirst: .idea
+        case .stopped: .off
+        case .noChats: .rest
+        }
         return VStack(spacing: 10) {
-            WitlyMascotView(empty == .connectFirst ? .idea : .rest, size: 96, isAnimated: true)
+            WitlyMascotView(mascot, size: 96, isAnimated: true)
             Text(title)
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
@@ -68,7 +74,8 @@ struct WitlyFlirtingScreen: View {
             }
             if let actionTitle {
                 WitlyMainButton(title: actionTitle, action: onConnectApp)
-                    .frame(maxWidth: 240)
+                    // With the largest text a word needs all of the width.
+                    .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : 240)
                     .padding(.top, 12)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.connectApp)
             }
@@ -77,6 +84,11 @@ struct WitlyFlirtingScreen: View {
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 18)
         .padding(.top, 60)
+    }
+    
+    /// "WhatsApp, Instagram and Slack", in British spelling as everywhere.
+    static func names(_ apps: [WitlyPlatform]) -> String {
+        apps.map(\.name).formatted(.list(type: .and).locale(Locale(identifier: "en_GB")))
     }
     
     private func row(_ chat: WitlyKnowsChat) -> some View {

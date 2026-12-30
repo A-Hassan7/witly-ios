@@ -50,8 +50,6 @@ final class WitlyAssistant {
     @ObservationIgnored var shownScopes: Set<WitlyAskScope> = []
     /// A chat shows one of Witly's sheets, which has to go before another can be shown.
     @ObservationIgnored var isPanelPresented = false
-    /// A chat that is being opened for its reply ideas.
-    @ObservationIgnored private var roomToShowIdeasIn: String?
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
@@ -133,16 +131,22 @@ final class WitlyAssistant {
     
     // MARK: - Reply ideas
     
+    /// Long enough to open a chat. After that the user has given up on it, and wouldn't expect it to spend credits.
+    private static let ideasRequestLifetime: TimeInterval = 30
+    /// The chat that is being opened for its reply ideas.
+    @ObservationIgnored private var ideasRequest: (roomID: String, date: Date)?
+    
     /// Opens the chat and asks for replies there, unless it has some.
-    func showIdeas(in roomID: String) {
-        roomToShowIdeasIn = roomID
+    func showIdeas(in roomID: String, now: Date = .now) {
+        ideasRequest = (roomID, now)
         actions.send(.showIdeas(roomID: roomID))
     }
     
     /// Whether this chat was opened for its reply ideas. Only once, and another chat ends it too: replies cost credits.
-    func takeIdeasRequest(for roomID: String) -> Bool {
-        defer { roomToShowIdeasIn = nil }
-        return roomToShowIdeasIn == roomID
+    func takeIdeasRequest(for roomID: String, now: Date = .now) -> Bool {
+        defer { ideasRequest = nil }
+        guard let request = ideasRequest, request.roomID == roomID else { return false }
+        return now.timeIntervalSince(request.date) < Self.ideasRequestLifetime
     }
     
     // MARK: - History

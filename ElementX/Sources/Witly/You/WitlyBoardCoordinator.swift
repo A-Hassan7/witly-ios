@@ -93,6 +93,15 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         }
     }
     
+    /// The settings are a sheet, which nothing else can be shown over. So this closes them first.
+    func ask(about roomID: String) {
+        actionsSubject.send(.dismiss)
+        Task { [assistant = parameters.assistant] in
+            try? await Task.sleep(for: Self.sheetDismissal)
+            assistant.actions.send(.showConversation(.room(id: roomID)))
+        }
+    }
+    
     // MARK: - Private
     
     private func find() {
@@ -113,19 +122,12 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         knowsFlowCoordinator.open(.rules)
     }
     
-    /// The settings are a sheet, which nothing else can be shown over. So what leads out of them closes them first.
     private func openFlirting() {
         let assistant = parameters.assistant
         let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: parameters.navigationStackCoordinator,
                                                          assistant: assistant, mediaProvider: parameters.userSession.mediaProvider,
                                                          onConnectApp: { [weak self] in self?.open(.connectedApps) },
-                                                         onAsk: { [weak self] roomID in
-                                                             self?.actionsSubject.send(.dismiss)
-                                                             Task {
-                                                                 try? await Task.sleep(for: Self.sheetDismissal)
-                                                                 assistant.actions.send(.showConversation(.room(id: roomID)))
-                                                             }
-                                                         },
+                                                         onAsk: { [weak self] in self?.ask(about: $0) },
                                                          onShowIdeas: { assistant.showIdeas(in: $0) })
         inChatFlowCoordinator = flowCoordinator
         let directory = WitlyKnowsDirectory(clientProxy: parameters.userSession.clientProxy)

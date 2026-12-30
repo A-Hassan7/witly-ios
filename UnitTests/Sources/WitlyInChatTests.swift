@@ -171,11 +171,20 @@ struct WitlyInChatTests {
         #expect(emptyFlirting([.whatsapp: .connected]).empty == .noChats(willArrive: true))
         #expect(emptyFlirting([.instagram: .connectedImportingHistory]).empty == .noChats(willArrive: true))
         #expect(emptyFlirting([.whatsapp: .interrupted]).empty == .noChats(willArrive: true))
-        #expect(emptyFlirting([.whatsapp: .connected, .slack: .disconnected]).empty == .stopped(app: "Slack"))
+        #expect(emptyFlirting([.whatsapp: .connected, .slack: .disconnected]).empty == .stopped([.slack]))
+        // As on Chats, before a setup that didn't finish.
+        #expect(emptyFlirting([.whatsapp: .needsAttention, .instagram: .disconnected, .slack: .disconnected]).empty == .stopped([.instagram, .slack]))
+        #expect(emptyFlirting([.whatsapp: .connected, .slack: .needsAttention]).empty == .noChats(willArrive: true))
         #expect(emptyFlirting([.whatsapp: .needsAttention]).empty == .noChats(willArrive: false))
         // It isn't known whether there is one.
         #expect(emptyFlirting([.slack: .unknown]).empty == .noChats(willArrive: false))
         #expect(WitlyFlirtingModel(chats: { [] }, apps: .inert()).empty == nil)
+    }
+    
+    @Test
+    func stoppedAppsAreNamed() {
+        #expect(WitlyFlirtingScreen.names([.whatsapp, .slack]) == "WhatsApp and Slack")
+        #expect(WitlyFlirtingScreen.names([.whatsapp, .instagram, .slack]) == "WhatsApp, Instagram and Slack")
     }
     
     @Test(.timeLimit(.minutes(1)))

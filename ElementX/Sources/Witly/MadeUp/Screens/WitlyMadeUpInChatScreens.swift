@@ -116,6 +116,17 @@ final class WitlyMadeUpFlirtingStoppedScreen: WitlyMadeUpFlirtingNoChatsScreen {
     }
 }
 
+/// The same with two of them.
+final class WitlyMadeUpFlirtingStoppedSeveralScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-stopped-several"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .stopped, .slack: .stopped]))]) { $1 }
+    }
+}
+
 /// "Flirting" while it isn't known which apps are connected.
 final class WitlyMadeUpFlirtingUnknownScreen: WitlyMadeUpFlirtingNoChatsScreen {
     override class var name: String {

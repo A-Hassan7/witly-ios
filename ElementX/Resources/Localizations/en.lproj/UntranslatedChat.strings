@@ -69,5 +69,6 @@
 "screen_witly_chat_flirting_no_chats_message" = "They’ll appear here as they arrive.";
 "screen_witly_chat_flirting_reconnect" = "Reconnect";
 "screen_witly_chat_flirting_stopped_message" = "New messages aren’t arriving.";
+"screen_witly_chat_flirting_stopped_several" = "%1$d apps stopped";
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";

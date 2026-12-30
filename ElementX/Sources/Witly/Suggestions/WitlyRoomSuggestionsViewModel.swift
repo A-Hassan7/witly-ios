@@ -107,7 +107,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
          streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
          mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
-         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat) {
+         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat,
+         debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
         self.assistant = assistant
         self.now = now
         self.sendsOnlySwitches = sendsOnlySwitches
@@ -117,7 +118,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         self.apiClient = apiClient
         self.styleControlsStore = styleControlsStore
         WitlyLog.info("suggestions: watching room \(roomID)")
-        watcher = WitlyRoomTimelineWatcher(timelineController: timelineController)
+        watcher = WitlyRoomTimelineWatcher(timelineController: timelineController, debounce: debounce)
         service = WitlySuggestionsService(apiClient: apiClient, streamClient: streamClient)
         ideasService = WitlyIdeasService(apiClient: apiClient, streamClient: streamClient)
         
@@ -212,6 +213,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
+        // A message may have just come in, and its own round be about to start.
+        watcher.answeredNewestMessage()
         if [.idle, .failed].contains(state.phase) {
             generate()
         }
