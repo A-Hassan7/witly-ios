@@ -52,6 +52,19 @@ final class WitlyMadeUpBoardNeedsScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// What a tap on "2 things need you" opens.
+final class WitlyMadeUpBoardNeedsSheetScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "boardNeedsSheet"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) {
+            WitlyBoardNeedsSheet(needs: [.saveCode, .reconnect(.slack)]) { _ in }
+        })
+    }
+}
+
 final class WitlyMadeUpCreditsScreen: WitlyMadeUpBoardScreen {
     override class var name: String {
         "credits"

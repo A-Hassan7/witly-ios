@@ -288,7 +288,7 @@ struct WitlyBoardScreen: View {
 }
 
 /// When two things need the user: both, to choose from.
-private struct WitlyBoardNeedsSheet: View {
+struct WitlyBoardNeedsSheet: View {
     let needs: [WitlyBoardModel.Need]
     let onChoose: (WitlyBoardModel.Need) -> Void
     
