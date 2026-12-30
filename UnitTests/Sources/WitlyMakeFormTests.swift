@@ -818,7 +818,8 @@ struct WitlyMakeFormTests {
         let credits = WitlyCredits { .init(tokensRemaining: left, tokensAllocated: left.map { max($0, 1) }) }
         await store.refresh()
         await credits.refresh()
-        return WitlyMakeForm(draft: draft, store: store, credits: credits, retryDelay: .milliseconds(1), cancelLimit: cancelLimit)
+        return WitlyMakeForm(draft: draft, store: store, credits: credits, retryDelay: .milliseconds(1), cancelLimit: cancelLimit,
+                             priceReadingTime: .zero)
     }
     
     private static func newPrice(_ credits: Int, seconds: Int?) -> AGChatAPIError {

@@ -63,7 +63,7 @@ final class WitlyMadeUpPlainStickerScreen: WitlyMadeUpStickersScreen {
     }
 }
 
-/// After Make the sheet closes, and the sticker is gone.
+/// After Make the sheet closes, the sticker is gone, and a short notice says why.
 final class WitlyMadeUpStickerGoneScreen: WitlyMadeUpStickersScreen {
     override class var name: String {
         "stickers-gone"
@@ -155,6 +155,10 @@ class WitlyMadeUpMakeIdeaScreen: WitlyMadeUpMakeScreen {
     override var draft: WitlyCreationDraft {
         .init(idea: idea, scope: .room(id: WitlyMadeUp.chats[0].id))
     }
+    
+    override var hasPopularLink: Bool {
+        false
+    }
 }
 
 /// The video costs more by now, and Make was tapped.
@@ -193,9 +197,9 @@ final class WitlyMadeUpMakeIdeaLaterScreen: WitlyMadeUpMakeIdeaScreen {
 
 // MARK: - Answers
 
-private extension WitlyMadeUp {
-    static let newVideoPrice = WitlyMadeUpAnswer(#"{"detail": {"code": "price_first", "message": "m", "credits": 17500, "seconds": 5}}"#, status: 409)
-    static let tryAgain = WitlyMadeUpAnswer(#"{"detail": {"code": "try_again", "message": "m"}}"#, status: 503)
+extension WitlyMadeUp {
+    fileprivate static let newVideoPrice = WitlyMadeUpAnswer(#"{"detail": {"code": "price_first", "message": "m", "credits": 17500, "seconds": 5}}"#, status: 409)
+    fileprivate static let tryAgain = WitlyMadeUpAnswer(#"{"detail": {"code": "try_again", "message": "m"}}"#, status: 503)
     
     /// These ideas beside the replies, and one that is being made from each.
     static func stickerAnswers(_ ideas: [WitlyIdea]) -> [String: WitlyMadeUpAnswer] {

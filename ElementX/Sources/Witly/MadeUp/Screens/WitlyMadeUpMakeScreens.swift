@@ -35,6 +35,11 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// The link to popular memes and GIFs, which a sticker's sheet doesn't have yet.
+    var hasPopularLink: Bool {
+        true
+    }
+    
     /// Through `WitlyCreateScreen`, as Ask Witly opens it.
     var opensAsInApp: Bool {
         false
@@ -365,7 +370,7 @@ private struct WitlyMadeUpMakeView: View {
                     WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
                 } else {
                     WitlyMakeSheet(assistant: assistant, form: form, isInChat: screen.isInChat, quote: screen.quote, showsOptions: screen.showsOptions,
-                                   onPopular: { }, onMade: { _ in })
+                                   onPopular: screen.hasPopularLink ? { } : nil, onMade: { _ in })
                 }
             }
             // Its end, for a picture of large text.

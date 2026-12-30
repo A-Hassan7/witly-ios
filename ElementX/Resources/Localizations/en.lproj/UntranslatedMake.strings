@@ -168,6 +168,8 @@
 "screen_witly_create_sheet_already_made_message" = "It finished before you could cancel. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_message_charged" = "It finished before you could cancel, and it used AI credits. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_title" = "Already made";
+/* A short notice in the chat, after the sheet of an idea closed by itself. Placeholder: waiting for the owner's approval. */
+"screen_witly_create_sheet_idea_gone" = "That idea is gone.";
 "screen_witly_creations_kind_meme" = "Meme";
 "screen_witly_creations_kind_picture" = "Picture";
 /* A kind, such as "Meme ready". Localazy: change %x$@ -> %x$s */

@@ -22,7 +22,7 @@ struct WitlyMakeSheet: View {
     let quote: String?
     /// Opens the popular memes and GIFs. Nil while the server has them switched off.
     let onPopular: (() -> Void)?
-    /// The idea it was filled in from has gone. The sheet closes by itself, without a word.
+    /// The idea it was filled in from has gone, and the sheet closes by itself. Whoever opened it says why.
     let onIdeaGone: () -> Void
     let onMade: (WitlyCreation) -> Void
     

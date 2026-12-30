@@ -1252,6 +1252,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetFailedMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_failed_message") }
     /// Nothing was made
     internal static var screenWitlyCreateSheetFailedTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_failed_title") }
+    /// That idea is gone.
+    internal static var screenWitlyCreateSheetIdeaGone: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_idea_gone") }
     /// Large share · %1$@ left after
     internal static func screenWitlyCreateSheetLargeShare(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_large_share", String(describing: p1))

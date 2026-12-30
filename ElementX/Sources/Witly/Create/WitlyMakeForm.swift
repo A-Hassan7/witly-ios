@@ -107,7 +107,7 @@ final class WitlyMakeForm {
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
     private var cancelNotice: Notice?
     /// The idea it was opened from isn't there any more, so there is nothing to make. Nothing the user wrote is lost, as only an
-    /// unchanged idea is ordered by its ID.
+    /// unchanged idea is ordered by its ID, and nothing can be changed while it is.
     private(set) var isIdeaGone = false
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
@@ -138,10 +138,13 @@ final class WitlyMakeForm {
     @ObservationIgnored private let credits: WitlyCredits
     @ObservationIgnored private let retryDelay: Duration
     @ObservationIgnored private let cancelLimit: Duration
+    @ObservationIgnored private let priceReadingTime: Duration
+    /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the new price yet.
+    @ObservationIgnored private var newPriceIsReadAt: ContinuousClock.Instant?
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
     init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1),
-         cancelLimit: Duration = WitlyMakeForm.cancelLimit) {
+         cancelLimit: Duration = WitlyMakeForm.cancelLimit, priceReadingTime: Duration = .seconds(1)) {
         scope = draft.scope
         requestID = draft.requestID
         isFromPhoto = draft.needsPhoto
@@ -152,6 +155,7 @@ final class WitlyMakeForm {
         self.credits = credits
         self.retryDelay = retryDelay
         self.cancelLimit = cancelLimit
+        self.priceReadingTime = priceReadingTime
     }
     
     // MARK: - What can be made
@@ -285,6 +289,7 @@ final class WitlyMakeForm {
     /// Starts making it for the price on the screen. Nil if that didn't work, with everything still filled in.
     func make() async -> WitlyCreation? {
         guard canMake, let kind, let price else { return nil }
+        if let newPriceIsReadAt, newPriceIsReadAt > .now { return nil }
         lastKinds = offeredKinds
         isPriceNew = false
         refusal = nil
@@ -545,6 +550,7 @@ final class WitlyMakeForm {
                 }
             }
             isPriceNew = true
+            newPriceIsReadAt = .now + priceReadingTime
         case .outOfCredits:
             await credits.refresh()
             await store.refresh()

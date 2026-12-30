@@ -30,6 +30,8 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         case reply
         case edit
         case voice
+        /// Two ideas for pictures without the card, as after a reply was used and sent and the mascot tapped.
+        case pictures
         /// Witly is off in this chat.
         case off
     }
@@ -53,6 +55,7 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         case .thinking: answers["POST /suggestions"]?.isMissing = true
         case .failed: answers["POST /suggestions"] = .init("{}", status: 500)
         case .credits: answers["POST /suggestions"] = .init("{}", status: 402)
+        case .pictures: answers.merge(WitlyMadeUp.stickerAnswers(WitlyMadeUp.ideas)) { $1 }
         default: break
         }
         return super.answers.merging(answers) { $1 }
@@ -152,6 +155,18 @@ private final class OpenChat {
             composer.process(timelineAction: .setText(plainText: WitlyMadeUp.chats[0].messages[1].text, htmlText: nil))
         case .voice:
             composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        case .pictures:
+            suggestions.ideaCard?.offersMaking = true
+            suggestions.generate()
+            while suggestions.idea == nil || suggestions.state.ideas.count < 2, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard let idea = suggestions.idea else { return }
+            suggestions.insertSuggestion(idea)
+            composer.process(timelineAction: .clear)
+            composer.context.composerFocused = false
+            suggestions.ideaCard?.userAnswered()
+            suggestions.fieldMascotTapped()
         case .off:
             suggestions.assistant.knows.loader.chatsOff.changed(suggestions.roomID, isOff: true)
         }

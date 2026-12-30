@@ -7,12 +7,34 @@ import Compound
 import SwiftUI
 
 extension WitlyRoomSuggestionsViewModel {
-    /// The ideas for pictures that peek out beside the idea card, the front one first. They come and go with the card.
+    /// The ideas for pictures that peek out beside the idea card, in the order of the round. They come and go with the card.
     var peekingIdeas: [WitlyIdea] {
-        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, isIdeaShowing else { return [] }
+        isIdeaShowing || isShowingOnlyPictures ? offeredIdeas : []
+    }
+    
+    /// The reply was used and sent, so its card doesn't come back. The ideas for pictures are as good as before: until they end,
+    /// have gone, or a new round begins.
+    var hasOnlyPictures: Bool {
+        ideaCard?.isDone == true && !offeredIdeas.isEmpty
+    }
+    
+    /// They peek out without a card, after a tap on the mascot.
+    var isShowingOnlyPictures: Bool {
+        guard let ideaCard else { return false }
+        return ideaCard.isOpen && ideaCard.canTakeIdea && hasOnlyPictures
+    }
+    
+    private var offeredIdeas: [WitlyIdea] {
+        guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !isOff else { return [] }
         // Not one of a kind that the server is known not to make now.
         guard let kinds = assistant.creations.makeKinds else { return state.ideas }
         return state.ideas.filter { idea in kinds.contains { $0.id == idea.format.kind } }
+    }
+    
+    /// The one that a tap is for.
+    var frontIdea: WitlyIdea? {
+        let ideas = peekingIdeas
+        return ideas.first { $0.id == ideaInFront } ?? ideas.first
     }
     
     /// Opens the Make sheet, filled in. A second tap doesn't open it again, and nothing is made or charged before Make.
@@ -32,78 +54,101 @@ struct WitlyIdeaPeek: ViewModifier {
     @State private var taps = 0
     
     func body(content: Content) -> some View {
-        let ideas = viewModel.peekingIdeas
         content
-            .overlay(alignment: .bottomLeading) {
-                ZStack(alignment: .top) {
-                    if !ideas.isEmpty {
-                        WitlyIdeaPeekButton(ideas: ideas) { idea in
-                            taps += 1
-                            viewModel.openIdea(idea)
-                        }
-                        .transition(transition)
-                    }
-                }
-                .frame(width: WitlyIdeaPeekButton.size.width, height: WitlyIdeaPeekButton.visibleHeight, alignment: .top)
-                // Only the bottom is cut. The shadow and the turned corners reach over the other sides.
-                .mask { Rectangle().padding([.top, .horizontal], -16) }
-                .padding(.leading, 16)
-                .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: ideas)
-            }
+            // Behind the card, so that they can never cover its words.
+            .background(alignment: .bottomLeading) { stickers }
+            .overlay(alignment: .top) { notice }
             .sensoryFeedback(.impact(weight: .light), trigger: taps)
-            .onChange(of: ideas.first, initial: true) { _, front in
+            .onChange(of: viewModel.frontIdea, initial: true) { _, front in
                 // The one behind it can't be seen yet.
                 viewModel.assistant.creations.counts.shown(front.map { [$0] } ?? [])
             }
-            .sheet(item: $viewModel.ideaToMake) { idea in
+            .sheet(item: $viewModel.ideaToMake, onDismiss: viewModel.ideaSheetClosed) { idea in
                 WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)), isInChat: true,
-                               onIdeaGone: { viewModel.removeIdea(idea.id) },
+                               onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
                                onMade: { _ in viewModel.removeIdea(idea.id) })
             }
     }
     
-    /// Up from behind the field, and back.
-    private var transition: AnyTransition {
-        reduceMotion ? .identity : .offset(y: WitlyIdeaPeekButton.visibleHeight)
+    private var stickers: some View {
+        let ideas = viewModel.peekingIdeas
+        return ZStack(alignment: .top) {
+            if let front = viewModel.frontIdea {
+                WitlyIdeaPeekButton(ideas: ideas, front: front) { idea in
+                    taps += 1
+                    viewModel.openIdea(idea)
+                }
+                .transition(reduceMotion ? .identity : .offset(y: WitlyIdeaPeekButton.visibleHeight))
+            }
+        }
+        .frame(width: WitlyIdeaPeekButton.size.width, height: WitlyIdeaPeekButton.visibleHeight, alignment: .top)
+        .modifier(WitlyBehindField())
+        .padding(.leading, 16)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: ideas)
+    }
+    
+    /// Over the chat, which stays where it is: a line without a height, with the notice standing on it.
+    private var notice: some View {
+        Color.clear
+            .frame(height: 0)
+            .overlay(alignment: .bottom) {
+                if viewModel.saysIdeaIsGone {
+                    WitlyIdeaGoneNotice()
+                        .padding(.bottom, 8)
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.saysIdeaIsGone)
+            .allowsHitTesting(false)
+    }
+}
+
+/// Cuts only the bottom. The shadows and the turned corners reach over the other sides.
+private struct WitlyBehindField: ViewModifier {
+    func body(content: Content) -> some View {
+        content.mask { Rectangle().padding([.top, .horizontal], -16) }
     }
 }
 
 /// One idea as a small sticker, with a second one behind it. A tap is for the one in front.
 struct WitlyIdeaPeekButton: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
     static let size = CGSize(width: 58, height: 60)
     /// The rest is behind the message field.
     static let visibleHeight: CGFloat = 44
-    private static let stickerSize = CGSize(width: 42, height: 54)
+    /// What they need above the field without a card, so that they don't cover the last message.
+    static let heightWithoutCard: CGFloat = visibleHeight + 8
     
     let ideas: [WitlyIdea]
+    let front: WitlyIdea
     let onTap: (WitlyIdea) -> Void
     
+    private var frontIndex: Int {
+        ideas.firstIndex(of: front) ?? 0
+    }
+    
     var body: some View {
-        if let front = ideas.first {
-            Button { onTap(front) } label: {
-                ZStack(alignment: .topLeading) {
-                    if ideas.count > 1 {
-                        sticker(at: 1) { EmptyView() }
-                            .rotationEffect(.degrees(5))
-                            .offset(x: 9, y: 1)
-                    }
-                    sticker(at: 0) { picture(of: front) }
-                        .rotationEffect(.degrees(-4))
-                        .offset(x: 6, y: 6)
-                }
-                .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
-                .frame(height: Self.visibleHeight, alignment: .top)
-                .contentShape(.rect)
+        Button { onTap(front) } label: {
+            ZStack(alignment: .topLeading) {
+                WitlyIdeaStickerStack(ideas: ideas, frontIndex: frontIndex, position: Double(frontIndex))
+                    // With Reduce Motion one picture fades into the other, and nothing moves.
+                    .id(reduceMotion ? front.id : "")
+                    .transition(.opacity)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Self.label(of: front))
-            .accessibilityActions {
-                ForEach(ideas.dropFirst()) { idea in
-                    Button(Self.label(of: idea)) { onTap(idea) }
-                }
-            }
-            .accessibilityIdentifier("witly-idea-peek")
+            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.5), value: frontIndex)
+            .frame(width: Self.size.width, height: Self.size.height, alignment: .topLeading)
+            .frame(height: Self.visibleHeight, alignment: .top)
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.label(of: front))
+        .accessibilityActions {
+            ForEach(ideas.filter { $0.id != front.id }) { idea in
+                Button(Self.label(of: idea)) { onTap(idea) }
+            }
+        }
+        .accessibilityIdentifier("witly-idea-peek")
     }
     
     // MARK: - Private
@@ -111,11 +156,47 @@ struct WitlyIdeaPeekButton: View {
     private static func label(of idea: WitlyIdea) -> String {
         "\(idea.format.accessibilityLabel). \(idea.words)"
     }
+}
+
+/// The stickers while they stand still and while they change places: the one in front goes down behind the message field, the
+/// other one takes its place, and the first comes up again behind it.
+private struct WitlyIdeaStickerStack: View, Animatable {
+    let ideas: [WitlyIdea]
+    /// The one that is in front, or is on its way there.
+    let frontIndex: Int
+    /// The index of the one in front, and between two of them while they change places.
+    var position: Double
     
-    private func sticker(at index: Int, @ViewBuilder picture: () -> some View) -> some View {
-        ZStack { picture() }
+    var animatableData: Double {
+        get { position }
+        set { position = newValue }
+    }
+    
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(ideas.enumerated()), id: \.element.id) { index, idea in
+                // 0 in front, 1 behind.
+                let depth = min(1, abs(Double(index) - position))
+                sticker(idea, at: index, depth: depth)
+                    .rotationEffect(.degrees(-4 + 9 * depth))
+                    .offset(x: 6 + 3 * depth, y: 6 - 5 * depth + (index == frontIndex ? 0 : dive))
+                    .zIndex(-depth)
+                    .transition(.offset(y: WitlyIdeaPeekButton.visibleHeight))
+            }
+        }
+    }
+    
+    /// Halfway it is out of sight, which is when the other one gets in front of it.
+    private var dive: Double {
+        WitlyIdeaPeekButton.visibleHeight * sin(.pi * position)
+    }
+    
+    private func sticker(_ idea: WitlyIdea, at index: Int, depth: Double) -> some View {
+        picture(of: idea)
+            // The one behind is blank.
+            .opacity(1 - depth)
             .foregroundStyle(WitlyIdeaSticker.colors(at: index).words)
-            .frame(width: Self.stickerSize.width, height: Self.stickerSize.height)
+            .frame(width: 42, height: 54)
             .background {
                 RoundedRectangle(cornerRadius: 11)
                     .fill(WitlyIdeaSticker.colors(at: index).background)
@@ -140,6 +221,23 @@ struct WitlyIdeaPeekButton: View {
     }
 }
 
+/// Why the Make sheet closed by itself.
+struct WitlyIdeaGoneNotice: View {
+    var body: some View {
+        Text(UntranslatedL10n.screenWitlyCreateSheetIdeaGone)
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(WitlyTokens.paper)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 13)
+            .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
+            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .onAppear { AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreateSheetIdeaGone).post() }
+    }
+}
+
 // MARK: - Previews
 
 struct WitlyIdeaPeek_Previews: PreviewProvider, TestablePreview {
@@ -147,18 +245,24 @@ struct WitlyIdeaPeek_Previews: PreviewProvider, TestablePreview {
     static let video = WitlyIdea(id: "video", format: .video, words: "A red cape flies up in the spotlight")
     
     static var previews: some View {
-        peek([meme, video])
+        peek([meme, video], front: meme)
             .previewDisplayName("Two")
-        peek([meme])
+        peek([meme, video], front: video)
+            .previewDisplayName("The second in front")
+        peek([meme], front: meme)
             .previewDisplayName("One")
-        peek([video])
+        peek([video], front: video)
             .previewDisplayName("Without an emoji")
+        WitlyIdeaGoneNotice()
+            .padding(.vertical)
+            .previewLayout(.sizeThatFits)
+            .previewDisplayName("Gone")
     }
     
-    private static func peek(_ ideas: [WitlyIdea]) -> some View {
+    private static func peek(_ ideas: [WitlyIdea], front: WitlyIdea) -> some View {
         VStack(spacing: 0) {
-            WitlyIdeaPeekButton(ideas: ideas) { _ in }
-                .mask { Rectangle().padding([.top, .horizontal], -16) }
+            WitlyIdeaPeekButton(ideas: ideas, front: front) { _ in }
+                .modifier(WitlyBehindField())
                 .padding([.top, .horizontal], 16)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(WitlyTokens.Chat.wall)

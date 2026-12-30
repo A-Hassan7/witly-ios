@@ -90,18 +90,36 @@ struct WitlyMakeIdeaTests {
     
     // MARK: - The answers
     
-    @Test("An idea that has gone closes the sheet without a word")
+    @Test("An idea that has gone closes the sheet, which says nothing itself")
     func ideaGone() async {
         await service.refuse(with: .init(status: 404, detail: "", code: "idea_gone"))
-        let form = await form(.meme)
+        let store = WitlyCreationStore(service: service)
+        let form = await form(.meme, store: store)
         #expect(await form.make() == nil)
         #expect(form.isIdeaGone)
         #expect(form.notice == nil)
         #expect(form.quietLine == nil)
         #expect(!form.canMake)
         #expect(!form.isUnsettled)
-        #expect(form.offeredKinds.count == 3)
+        #expect(store.makeKinds?.count == 3)
         #expect(await form.cancel())
+    }
+    
+    @Test("Words of the user's own are never lost with the idea: they are made at the price on the button")
+    func ideaGoneAfterChange() async throws {
+        await service.dropIdeas()
+        let form = await form(.meme)
+        form.content.lettering = "TWO SONGS"
+        let price = try #require(form.price)
+        #expect(form.canMake)
+        #expect(await form.make() != nil)
+        #expect(!form.isIdeaGone)
+        #expect(form.content.lettering == "TWO SONGS")
+        
+        #expect(await service.ideaOrders.isEmpty)
+        let order = try #require(await service.orders.first)
+        #expect(order.lettering == "TWO SONGS")
+        #expect(order.agreedCredits == price.credits)
     }
     
     @Test("A new price is shown, and only the next tap agrees to it")
@@ -119,6 +137,20 @@ struct WitlyMakeIdeaTests {
         #expect(await form.make() != nil)
         #expect(await service.ideaOrders.map(\.credits) == [15000, 17500])
         #expect(await service.orders.isEmpty)
+    }
+    
+    @Test("The second tap of a double tap doesn't agree to a price that nobody has read")
+    func newPriceUnderDoubleTap() async {
+        await service.refuse(with: .init(status: 409, detail: "", code: "price_first", price: .init(credits: 17500, seconds: 5)))
+        let form = await form(.video, priceReadingTime: .seconds(60))
+        #expect(await form.make() == nil)
+        await service.refuse(with: nil)
+        
+        #expect(form.canMake, "The button doesn't change")
+        #expect(await form.make() == nil)
+        #expect(form.quietLine == "The price changed to \(17500.formatted()) credits. Nothing was used.")
+        #expect(await service.ideaOrders.map(\.credits) == [15000])
+        #expect(await service.created.isEmpty)
     }
     
     @Test("A new price for another length is still for the idea, until the user chooses a length")
@@ -140,13 +172,14 @@ struct WitlyMakeIdeaTests {
     @Test("When Witly can't check the idea just then, Make stays on and everything can still be made")
     func tryAgain() async {
         await service.refuse(with: .init(status: 503, detail: "", code: "try_again"))
-        let form = await form(.meme)
+        let store = WitlyCreationStore(service: service)
+        let form = await form(.meme, store: store)
         #expect(await form.make() == nil)
         #expect(form.notice == .problem(.notNow))
         let texts = WitlyMakeNotice.texts(of: .problem(.notNow))
         #expect(texts.title == "Witly is busy")
         #expect(texts.message == "Wait a few seconds and try again. No credits were used.")
-        #expect(form.offeredKinds.map(\.id) == [.meme, .image, .video])
+        #expect(store.makeKinds?.map(\.id) == [.meme, .image, .video], "The form would also show the kinds from before")
         #expect(form.canMake)
         #expect(!form.isIdeaGone)
         
@@ -239,13 +272,14 @@ struct WitlyMakeIdeaTests {
     
     // MARK: - Private
     
-    private func form(_ idea: WitlyIdea, credits left: Int = 2_000_000) async -> WitlyMakeForm {
-        let store = WitlyCreationStore(service: service)
+    private func form(_ idea: WitlyIdea, credits left: Int = 2_000_000, store: WitlyCreationStore? = nil,
+                      priceReadingTime: Duration = .zero) async -> WitlyMakeForm {
+        let store = store ?? WitlyCreationStore(service: service)
         let credits = WitlyCredits { .init(tokensRemaining: left, tokensAllocated: max(left, 1)) }
         await store.refresh()
         await credits.refresh()
         return WitlyMakeForm(draft: .init(idea: idea, scope: .room(id: "!a:b")), store: store, credits: credits,
-                             retryDelay: .milliseconds(1), cancelLimit: .seconds(5))
+                             retryDelay: .milliseconds(1), cancelLimit: .seconds(5), priceReadingTime: priceReadingTime)
     }
 }
 
@@ -265,6 +299,7 @@ private actor IdeaServer: WitlyCreationServiceProtocol {
     private(set) var orders: [WitlyCreationOrder] = []
     private(set) var created: [WitlyCreation] = []
     private var refusal: AGChatAPIError?
+    private var hasDroppedIdeas = false
     private var isAnswerLost = false
     private var lostOrders = 0
     private var isHeld = false
@@ -284,6 +319,11 @@ private actor IdeaServer: WitlyCreationServiceProtocol {
     
     func refuse(with error: AGChatAPIError?) {
         refusal = error
+    }
+    
+    /// None of the ideas is there any more.
+    func dropIdeas() {
+        hasDroppedIdeas = true
     }
     
     /// It is made, but nobody hears of it.
@@ -335,6 +375,9 @@ private actor IdeaServer: WitlyCreationServiceProtocol {
     /// The same creation again while it is being made or done.
     func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
         ideaOrders.append(.init(id: ideaID, credits: agreedCredits))
+        if hasDroppedIdeas {
+            throw AGChatAPIError(status: 404, detail: "", code: "idea_gone")
+        }
         while isHeld {
             try await Task.sleep(for: .milliseconds(5))
         }

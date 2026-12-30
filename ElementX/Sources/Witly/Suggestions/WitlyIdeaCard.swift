@@ -311,7 +311,7 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
-        if isIdeaShowing || hasWaitingIdea {
+        if isIdeaShowing || isShowingOnlyPictures || hasWaitingIdea {
             .idea
         } else {
             state.phase == .generating ? .think : .rest
@@ -321,9 +321,9 @@ extension WitlyRoomSuggestionsViewModel {
     /// Shows the card or puts it away. Without an idea it opens the panel, and never spends credits.
     func fieldMascotTapped() {
         guard let ideaCard else { return }
-        if isIdeaShowing {
+        if isIdeaShowing || isShowingOnlyPictures {
             ideaCard.putAway()
-        } else if idea != nil {
+        } else if idea != nil || hasOnlyPictures {
             ideaCard.open()
         } else {
             panelTab = .suggestions

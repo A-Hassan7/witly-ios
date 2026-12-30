@@ -52,16 +52,22 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
-    /// The idea in the Make sheet. When the sheet closes without making it, the round's other one comes to the front.
+    /// The idea in the Make sheet.
     @Published var ideaToMake: WitlyIdea? {
         didSet {
             sheetsChanged()
-            if ideaToMake == nil, let index = latestRound.ideas.firstIndex(where: { $0.id == oldValue?.id }) {
-                let putBack = latestRound.ideas.remove(at: index)
-                latestRound.ideas.append(putBack)
-            }
+            if let ideaToMake { ideaInSheet = ideaToMake }
         }
     }
+    
+    /// The sticker that came to the front after the other one's sheet was closed. Nil for the round's best.
+    @Published private(set) var ideaInFront: WitlyIdea.ID?
+    /// For a moment after the Make sheet closed because its idea has gone.
+    @Published private(set) var saysIdeaIsGone = false
+    /// Stays until the sheet is off the screen, which is later than `ideaToMake`.
+    private var ideaInSheet: WitlyIdea?
+    private var hasIdeaInSheetGone = false
+    private var ideaIsGoneTask: Task<Void, Never>?
     
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
@@ -207,6 +213,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isPanelPresented = false
         photoToMakeFrom = nil
         ideaToMake = nil
+        ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
         if !isMakingWayForSource {
             assistant.forgetOpenedSource(in: roomID)
@@ -230,7 +237,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard target != replyTarget else { return }
         if latestRound.replyTo != nil {
             cancelRound()
-            latestRound = .idle
+            // The replies were for that message only. The ideas for pictures can still be made once one of them was sent.
+            latestRound = .init(ideas: ideaCard == nil ? [] : latestRound.ideas)
         }
         replyTarget = target
         ideaCard?.close()
@@ -368,6 +376,25 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         latestRound.ideas.removeAll { $0.id == id }
     }
     
+    /// The sheet found that its idea has gone, and closes. The chat then says why.
+    func ideaInSheetHasGone(_ id: WitlyIdea.ID) {
+        removeIdea(id)
+        hasIdeaInSheetGone = true
+    }
+    
+    /// The Make sheet is off the screen, and only now can the user see what changes in the chat. If its idea is still there, the
+    /// other one comes to the front.
+    func ideaSheetClosed() {
+        guard let closed = ideaInSheet else { return }
+        ideaInSheet = nil
+        if hasIdeaInSheetGone {
+            hasIdeaInSheetGone = false
+            sayIdeaIsGone()
+        } else if state.ideas.contains(closed) {
+            ideaInFront = state.ideas.first { $0.id != closed.id }?.id
+        }
+    }
+    
     /// Goes back from a message in this chat to the answer it belongs to.
     func backToAnswer() {
         guard let source = assistant.openedSource else { return }
@@ -493,7 +520,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Quiet, and without asking for new ones, as that costs credits. Runs again when the next card ends.
     private func hideEndedCards() {
         endOfCardsTask?.cancel()
-        guard latestRound.phase == .ready else { return }
+        // Without replies the ideas are what is left of a round, see `composerReplyChanged(eventID:)`.
+        let isOnlyIdeas = latestRound.phase == .idle && !latestRound.ideas.isEmpty
+        guard latestRound.phase == .ready || isOnlyIdeas else { return }
         let now = now()
         let first = latestRound.suggestions.first?.id
         latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
@@ -502,7 +531,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // Another idea must not take its place while the user reads it.
             ideaCard?.close()
         }
-        guard !latestRound.suggestions.isEmpty else {
+        guard !latestRound.suggestions.isEmpty || isOnlyIdeas else {
             latestRound = .init(replyTo: latestRound.replyTo)
             return
         }
@@ -536,6 +565,16 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in
             self?.roomID == roomID ? self?.watcher.newestEventID : nil
+        }
+    }
+    
+    private func sayIdeaIsGone() {
+        ideaIsGoneTask?.cancel()
+        saysIdeaIsGone = true
+        ideaIsGoneTask = Task { [weak self] in
+            try? await Task.sleep(for: WitlyTokens.Stay.shortMessage)
+            guard !Task.isCancelled else { return }
+            self?.saysIdeaIsGone = false
         }
     }
     
