@@ -66,7 +66,22 @@ final class WitlyCreationHandler {
         }
     }
     
-    /// Deletes it for good, or cancels it while it is being made.
+    /// Stops one that is being made. One that was done by then has been paid for, so it stays and shows as ready.
+    func cancel(_ creation: WitlyCreation, onStopped: @escaping () -> Void = { }) {
+        run { [weak self, assistant] in
+            do {
+                if try await assistant.creations.stop(creation) == nil {
+                    onStopped()
+                } else {
+                    await assistant.creations.refresh()
+                }
+            } catch {
+                self?.errorMessage = L10n.commonSomethingWentWrong
+            }
+        }
+    }
+    
+    /// Deletes it for good.
     func delete(_ id: WitlyCreation.ID, onDeleted: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             if await assistant.creations.delete(id: id) {

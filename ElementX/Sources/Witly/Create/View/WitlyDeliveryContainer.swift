@@ -50,7 +50,7 @@ struct WitlyDeliveryContainer: View {
                     WitlyCreationCard(creation: creation, store: store, isBusy: handler.isBusy, isAnimated: sheet == nil,
                                       onOpen: { sheet = .creation(creation.id) },
                                       onSend: { handler.send(creation, to: viewModel.roomID) },
-                                      onCancel: { handler.delete(creation.id) },
+                                      onCancel: { handler.cancel(creation) },
                                       onPutAway: { store.memory.putAway(creation.id) })
                     WitlyCreationErrorText(message: handler.errorMessage)
                 }

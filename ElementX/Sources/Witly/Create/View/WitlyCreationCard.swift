@@ -170,7 +170,7 @@ struct WitlyInlineCreation: View {
         VStack(alignment: .leading, spacing: 6) {
             WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy, onOpen: { isOpen = true },
                               onSend: { handler.send(creation, to: destination.roomID) },
-                              onCancel: { handler.delete(creation.id, onDeleted: onRemoved) })
+                              onCancel: { handler.cancel(creation, onStopped: onRemoved) })
             WitlyCreationErrorText(message: handler.errorMessage)
         }
         .sheet(isPresented: $isOpen, onDismiss: openNextDraft) {

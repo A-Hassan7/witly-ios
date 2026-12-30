@@ -82,7 +82,7 @@ struct WitlyMakeOptionsView: View {
                     lengthRow(length, seconds: seconds)
                 }
             }
-            .disabled(form.isUnsettled)
+            .disabled(form.isLocked)
             WitlyMakeFormNotice(form: form, kind: kind, onFindOut: onFindOut, onCredits: { assistant.actions.send(.showCredits) },
                                 onCreations: { showsCreations = true })
             WitlyMakePrice(form: form, kind: kind, alignment: .center)

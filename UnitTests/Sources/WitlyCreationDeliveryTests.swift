@@ -101,10 +101,23 @@ struct WitlyCreationDeliveryTests {
     func cancellingLeavesNothingBehind() async throws {
         let store = makeStore(MakingServer())
         let creation = try await make(in: store, for: sam)
-        #expect(await store.delete(id: creation.id))
+        #expect(try await store.stop(creation) == nil)
         #expect(store.delivery(in: sam) == nil)
         #expect(!store.memory.isAwaited(creation.id))
         #expect(defaults.data(forKey: "witly.creations.@me:example.com") == nil)
+    }
+    
+    /// It has been paid for by then.
+    @Test
+    func cancellingTooLateKeepsItAsReady() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let creation = try await make(in: store, for: sam)
+        await server.finish()
+        #expect(try await store.stop(creation)?.status == .done)
+        await store.refresh()
+        #expect(store.delivery(in: sam)?.status == .done)
+        try await expectCounted(["meme made"])
     }
     
     @Test
@@ -339,6 +352,15 @@ private actor MakingServer: WitlyCreationServiceProtocol {
     
     func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
         throw AGChatAPIError(status: 404, detail: "", code: "idea_gone")
+    }
+    
+    func cancel(id: String) async throws -> WitlyCreation {
+        guard let index = made.firstIndex(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
+        if made[index].isInProgress {
+            made[index].status = .failed
+            made[index].reason = "cancelled"
+        }
+        return made[index]
     }
     
     func delete(id: String) async throws {

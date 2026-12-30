@@ -163,8 +163,11 @@
 "screen_witly_create_sheet_no_signal" = "No signal";
 "screen_witly_create_sheet_no_answer_message" = "Your order may have gone through. Trying again won’t make it twice.";
 "screen_witly_create_sheet_not_cancelled_title" = "Couldn’t cancel";
-/* "Your creations" is a link, so it has to be written like screen_witly_creations_title. */
+/* "Your creations" is a link in these, so it has to be written like screen_witly_creations_title. */
 "screen_witly_create_sheet_not_cancelled_message" = "It may still be made and use AI credits. Look in Your creations.";
+"screen_witly_create_sheet_already_made_message" = "It finished before you could cancel. It’s in Your creations.";
+"screen_witly_create_sheet_already_made_message_charged" = "It finished before you could cancel, and it used AI credits. It’s in Your creations.";
+"screen_witly_create_sheet_already_made_title" = "Already made";
 "screen_witly_creations_kind_meme" = "Meme";
 "screen_witly_creations_kind_picture" = "Picture";
 /* A kind, such as "Meme ready". Localazy: change %x$@ -> %x$s */

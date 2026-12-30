@@ -86,7 +86,7 @@ struct WitlyCreationPage: View {
             WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
                 .padding(.top, 4)
                 .confirmationDialog(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel, titleVisibility: .visible) {
-                    Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.delete(id, onDeleted: onClose) }
+                    Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsCancelMessage)
                 }
