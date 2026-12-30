@@ -192,7 +192,12 @@ struct WitlyAskPage: View {
             .onChange(of: conversation.isOffline) { _, isOffline in
                 // Not when it goes, as the user is typing then.
                 guard isOffline else { return }
-                withAnimation { showLatest(proxy) }
+                withAnimation {
+                    showLatest(proxy)
+                } completion: {
+                    // The first time stops too early when the notice has no height yet, or the question is still scrolling in.
+                    showLatest(proxy)
+                }
             }
         }
     }
@@ -341,7 +346,8 @@ struct WitlyAskPage: View {
         }
         .padding(.top, 4)
         .padding(.bottom, 8)
-        .background(WitlyTokens.paper)
+        // Also behind the keyboard, where the conversation would show through.
+        .background { WitlyTokens.paper.ignoresSafeArea() }
     }
     
     private func add() {

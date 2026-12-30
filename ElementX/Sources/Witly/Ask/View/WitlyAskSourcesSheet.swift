@@ -132,11 +132,15 @@ private struct WitlyAskSourceRow: View {
             HStack(spacing: 14) {
                 RoomAvatarImage(avatar: preview.avatar, avatarSize: .custom(42), mediaProvider: mediaProvider)
                     .overlay(alignment: .bottomTrailing) {
-                        WitlyPlatformBadge(platform: preview.platform)
-                            .offset(x: 4, y: 4)
+                        if preview.platform != .unknown {
+                            WitlyAppLogo(platform: preview.platform, size: 14)
+                                .padding(2)
+                                .background(WitlyTokens.soft, in: .circle)
+                                .offset(x: 3, y: 2)
+                        }
                     }
-                    // A larger one leaves no room for the message.
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    // The words need the room when they are large, as in the inbox.
+                    .dynamicTypeSize(.large)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title(of: preview))
