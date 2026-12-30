@@ -61,6 +61,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func untranslatedPlural(_ p1: Int) -> String {
       return UntranslatedL10n.tr("Untranslated", "untranslated_plural", p1)
     }
+    /// Add or make
+    internal static var screenWitlyAskAddOrMake: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_add_or_make") }
     /// Not now
     internal static var screenWitlyAskAreaNotNow: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_area_not_now") }
     /// Want results near you?
@@ -77,12 +79,18 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskAreaUse: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_area_use") }
     /// Back to answer
     internal static var screenWitlyAskBackToAnswer: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_back_to_answer") }
-    /// Try again in a few seconds. This didn't use any credits.
+    /// Back to %1$@
+    internal static func screenWitlyAskBackToChat(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_back_to_chat", String(describing: p1))
+    }
+    /// Try again in a few seconds. This didn’t use any credits.
     internal static var screenWitlyAskBusyMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_busy_message") }
     /// Witly is busy right now
     internal static var screenWitlyAskBusyTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_busy_title") }
     /// Copied
     internal static var screenWitlyAskCopied: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_copied") }
+    /// Edit idea
+    internal static var screenWitlyAskEditIdea: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_edit_idea") }
     /// What could I get %1$@ for their birthday?
     internal static func screenWitlyAskExampleBirthday(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_example_birthday", String(describing: p1))
@@ -99,10 +107,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskExampleWeekend: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_example_weekend") }
     /// Something went wrong while looking. Trying again uses more AI credits.
     internal static var screenWitlyAskFailedMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_failed_message") }
-    /// Witly couldn't answer this
+    /// Witly couldn’t answer this
     internal static var screenWitlyAskFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_failed_title") }
     /// Not available
     internal static var screenWitlyAskFieldUnavailable: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_field_unavailable") }
+    /// What’s up?
+    internal static var screenWitlyAskHello: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_hello") }
     /// Delete all
     internal static var screenWitlyAskHistoryDeleteAll: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_delete_all") }
     /// Delete all past questions and answers?
@@ -113,7 +123,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskHistoryEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_empty_title") }
     /// Check your connection, then try again.
     internal static var screenWitlyAskHistoryFailedMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_failed_message") }
-    /// That didn't work
+    /// That didn’t work
     internal static var screenWitlyAskHistoryFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_failed_title") }
     /// History
     internal static var screenWitlyAskHistoryTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_title") }
@@ -125,10 +135,38 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskIntroductionTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_introduction_title") }
     /// Ask anything, this chat included
     internal static var screenWitlyAskIntroductionTitleChat: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_introduction_title_chat") }
+    /// Message Witly
+    internal static var screenWitlyAskMessageWitly: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_message_witly") }
     /// New question
     internal static var screenWitlyAskNewQuestion: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_new_question") }
+    /// Reply ideas and Ask Witly share the same balance.
+    internal static var screenWitlyAskNoCreditsMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_no_credits_message") }
+    /// More on %1$@. Reply ideas and Ask Witly share the same balance.
+    internal static func screenWitlyAskNoCreditsMessageDate(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_no_credits_message_date", String(describing: p1))
+    }
+    /// Out of AI credits
+    internal static var screenWitlyAskNoCreditsTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_no_credits_title") }
     /// Not from your chats. Check anything important.
     internal static var screenWitlyAskNotFromChats: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_not_from_chats") }
+    /// No signal
+    internal static var screenWitlyAskOffline: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_offline") }
+    /// Delete question
+    internal static var screenWitlyAskPastDelete: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete") }
+    /// Delete all questions and answers
+    internal static var screenWitlyAskPastDeleteAll: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_all") }
+    /// Delete all answers?
+    internal static var screenWitlyAskPastDeleteAllTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_all_title") }
+    /// This cannot be undone.
+    internal static var screenWitlyAskPastDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_message") }
+    /// Delete this answer?
+    internal static var screenWitlyAskPastDeleteTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_delete_title") }
+    /// What you ask is kept here until you delete it.
+    internal static var screenWitlyAskPastEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_empty_message") }
+    /// Only this chat
+    internal static var screenWitlyAskPastThisChat: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_this_chat") }
+    /// Past questions
+    internal static var screenWitlyAskPastTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_past_title") }
     /// Ask anything
     internal static var screenWitlyAskPlaceholder: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_placeholder") }
     /// Ask anything
@@ -153,6 +191,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Ask
     internal static var screenWitlyAskSend: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_send") }
+    /// Send question
+    internal static var screenWitlyAskSendQuestion: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_send_question") }
     /// This can take a couple of minutes. You can close this and come back.
     internal static var screenWitlyAskSlow: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_slow") }
     /// Source %1$d
@@ -165,6 +205,12 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Open the chat to see this message
     internal static var screenWitlyAskSourceUnavailable: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_source_unavailable") }
+    /// Sources
+    internal static var screenWitlyAskSources: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_sources") }
+    /// Messages
+    internal static var screenWitlyAskSourcesMessages: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_sources_messages") }
+    /// Websites
+    internal static var screenWitlyAskSourcesWebsites: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_sources_websites") }
     /// Read messages
     internal static var screenWitlyAskStepRead: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_step_read") }
     /// Reading messages
@@ -183,8 +229,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_title") }
     /// It may still be setting up. Try again in a moment. Suggestions still work in every chat.
     internal static var screenWitlyAskUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_message") }
-    /// Ask Witly isn't ready yet
+    /// Ask Witly isn’t ready yet
     internal static var screenWitlyAskUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_title") }
+    /// Why this answer?
+    internal static var screenWitlyAskWhyThisAnswer: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_why_this_answer") }
     /// Ask about this chat
     internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
     /// This chat is a continuation of another chat
