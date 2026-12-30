@@ -31,7 +31,7 @@ struct SecureBackupRecoveryKeyScreen: View {
         .toolbar(.visible, for: .navigationBar)
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
-        .navigationBarBackButtonHidden(context.viewState.isCompleted)
+        .navigationBarBackButtonHidden(context.viewState.hidesBackButton) // WITLY SEAM (log-out question)
         .presentationDetents([.large]) // When pushed on to a smaller sheet.
         .interactiveDismissDisabled()
         .alert(item: $context.alertInfo)

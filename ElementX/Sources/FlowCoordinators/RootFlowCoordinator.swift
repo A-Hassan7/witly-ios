@@ -765,6 +765,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.forceLogout)
                 case .witlyShareWithoutRoom(let payload): // WITLY SEAM (assistant)
                     handleUserSessionRoute(.share(payload), userID: nil, awaitsRoom: false, animated: true)
+                case .witlyCoverNeedsRoom: // WITLY SEAM (onboarding)
+                    closeShareSheetForWitly()
                 case .witlyCoverClosed: // WITLY SEAM (onboarding)
                     openRouteHeldByWitly()
                 }
@@ -839,21 +841,6 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         userSessionFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
-    }
-    
-    /// WITLY SEAM (onboarding): opens the route that waited for the first pages, if there is one. It goes on waiting
-    /// if they are back by then, or if a verification is on screen, which would drop it.
-    private func openRouteHeldByWitly() {
-        guard witly != nil else { return }
-        
-        Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(600)) // The share sheet can't be shown before the last screen is gone.
-            guard let self,
-                  case .userSessionFlow = stateMachine.state,
-                  !stateMachine.state.isPresenting(.sessionVerification),
-                  let route = pendingAppRouteService.takeRoute() else { return }
-            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true)
-        }
     }
     
     /// Stores a route for another signed in account, then selects that account, once restored if needed.
@@ -1266,6 +1253,36 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
     
     private func showLoginErrorToast() {
         userIndicatorController.submitIndicator(UserIndicator(title: "Failed logging in"))
+    }
+}
+
+// MARK: - Held routes (WITLY SEAM)
+
+private extension RootFlowCoordinator {
+    /// WITLY SEAM (onboarding): closes the share sheet before the first pages open. The share is offered again after them,
+    /// unless it is on its way already.
+    func closeShareSheetForWitly() {
+        guard witly != nil, stateMachine.state.isPresenting(.shareSheetFlow), let shareSheetFlowCoordinator else { return }
+        
+        if !shareSheetFlowCoordinator.witlyIsSent {
+            pendingAppRouteService.store(.share(shareSheetFlowCoordinator.payload), userID: nil, awaitsRoom: false)
+        }
+        navigationRootCoordinator.setSheetCoordinator(nil)
+    }
+    
+    /// WITLY SEAM (onboarding): opens the route that waited for the first pages, if there is one. It goes on waiting
+    /// if they are back by then, or if a verification is on screen, which would drop it.
+    func openRouteHeldByWitly() {
+        guard witly != nil else { return }
+        
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(600)) // The share sheet can't be shown before the last screen is gone.
+            guard let self,
+                  case .userSessionFlow = stateMachine.state,
+                  !stateMachine.state.isPresenting(.sessionVerification),
+                  let route = pendingAppRouteService.takeRoute() else { return }
+            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true)
+        }
     }
 }
 
