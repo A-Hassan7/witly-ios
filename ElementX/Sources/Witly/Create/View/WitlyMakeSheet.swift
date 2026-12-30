@@ -293,28 +293,38 @@ private struct WitlyMakeCompactView: View {
     
     private func letteringBox(_ box: WitlyMakeKind.Box) -> some View {
         VStack(alignment: .trailing, spacing: 4) {
-            TextField(UntranslatedL10n.screenWitlyCreateSheetLettering, text: $form.content.lettering, axis: .vertical)
-                .font(WitlyTokens.Fonts.preview)
-                .foregroundStyle(WitlyTokens.ink)
-                // Large text needs two lines for the placeholder.
-                .lineLimit((dynamicTypeSize.isAccessibilitySize ? 2 : 1)...6)
-                .focused($focus, equals: .lettering)
-                .submitLabel(.done)
-                // The model chooses where lines break, so the return key ends typing.
-                .onChange(of: form.content.lettering) { old, new in
-                    guard new.contains(where: \.isNewline) else { return }
-                    if new.count == old.count + 1 {
-                        form.content.lettering = old
-                        focus = nil
-                    } else {
-                        form.content.lettering = new.split(whereSeparator: \.isNewline).joined(separator: " ")
-                    }
+            ZStack(alignment: .topLeading) {
+                if form.content.lettering.isEmpty {
+                    // The field's own placeholder stays on one line, where large text has no room.
+                    Text(UntranslatedL10n.screenWitlyCreateSheetLettering)
+                        .foregroundStyle(Color(.placeholderText))
+                        .accessibilityHidden(true)
                 }
-                .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetLettering)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .frame(minHeight: WitlyTokens.tapSize)
-                .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
+                TextField("", text: $form.content.lettering, axis: .vertical)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .lineLimit(1...12)
+                    .focused($focus, equals: .lettering)
+                    .submitLabel(.done)
+                    // The model chooses where lines break, so the return key ends typing.
+                    .onChange(of: form.content.lettering) { old, new in
+                        guard new.contains(where: \.isNewline) else { return }
+                        if new.count == old.count + 1 {
+                            form.content.lettering = old
+                            focus = nil
+                        } else {
+                            form.content.lettering = new.split(whereSeparator: \.isNewline).joined(separator: " ")
+                        }
+                    }
+                    .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetLettering)
+            }
+            .font(WitlyTokens.Fonts.preview)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: WitlyTokens.tapSize)
+            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
+            .contentShape(.rect)
+            .onTapGesture { focus = .lettering }
             WitlyMakeCounter(text: form.counter(for: box))
         }
         .padding(.top, 14)
