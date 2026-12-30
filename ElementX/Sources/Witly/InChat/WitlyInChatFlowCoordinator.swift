@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// Opens "Witly in this chat" and "Flirting" on a navigation stack, and what they lead to. Keep it while they are open.
+/// Opens "Witly in this chat" and "Flirting" on a navigation stack, and what they lead to. Keep it while it `hasScreens`.
 final class WitlyInChatFlowCoordinator {
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let assistant: WitlyAssistant
@@ -15,6 +15,12 @@ final class WitlyInChatFlowCoordinator {
     private let onConnectApp: () -> Void
     private let onAsk: (String) -> Void
     private let onShowIdeas: (String) -> Void
+    private var openPages = 0
+    
+    /// Whether a page it opened is still on the stack. Then it has to be kept, as the page needs it for its rows.
+    var hasScreens: Bool {
+        openPages > 0
+    }
     
     /// - Parameters:
     ///   - onConnectApp: shows Connected apps. Over the app if nil, which doesn't work over another sheet.
@@ -79,7 +85,10 @@ final class WitlyInChatFlowCoordinator {
     }
     
     private func push(_ view: some View) {
-        navigationStackCoordinator.push(WitlyInChatScreenCoordinator(view: AnyView(view)))
+        openPages += 1
+        navigationStackCoordinator.push(WitlyInChatScreenCoordinator(view: AnyView(view))) { [weak self] in
+            self?.openPages -= 1
+        }
     }
 }
 
