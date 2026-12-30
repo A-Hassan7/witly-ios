@@ -55,8 +55,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
                                                   notificationManager: NotificationManagerMock(),
                                                   stateMachineFactory: StateMachineFactory(),
                                                   witlyAssistant: assistant)
+        // Without a PIN. The Board asks for it.
+        let keychainController = KeychainControllerMock()
+        keychainController.containsPINCodeReturnValue = false
         let session = UserSessionFlowCoordinator(isNewLogin: false, navigationRootCoordinator: context.navigationRootCoordinator,
-                                                 appLockService: AppLockService(keychainController: KeychainControllerMock(), appSettings: appSettings),
+                                                 appLockService: AppLockService(keychainController: keychainController, appSettings: appSettings),
                                                  flowParameters: flowParameters)
         Self.session = session
         session.start()
