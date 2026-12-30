@@ -30,8 +30,8 @@ struct WitlyAppSummary: Equatable {
     
     /// - Parameters:
     ///   - opensReport: whether "Report a problem" can be opened from here.
-    ///   - isInSheet: over the inbox, not in Settings, which is where a problem can be reported.
-    init(row: WitlyPlatformRow, isConnectable: Bool, opensReport: Bool = false, isInSheet: Bool = false) {
+    ///   - reportsInSettings: whether that is in Settings instead. False where Witly can't take reports at all.
+    init(row: WitlyPlatformRow, isConnectable: Bool, opensReport: Bool = false, reportsInSettings: Bool = false) {
         let name = row.platform.name
         let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
@@ -61,7 +61,7 @@ struct WitlyAppSummary: Equatable {
             title = UntranslatedL10n.screenWitlyPlatformsUnfinished
             message = if !isBeyondRetry {
                 UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
-            } else if isInSheet, !opensReport {
+            } else if reportsInSettings, !opensReport {
                 // Also says where to report it.
                 presentation.note
             } else {
@@ -131,8 +131,8 @@ struct WitlyAppScreen: View {
     let context: WitlyPlatformsViewModelType.Context
     /// Nil where problems can't be reported.
     var onReport: (() -> Void)?
-    /// Over the inbox, not in Settings.
-    var isInSheet = false
+    /// Whether Settings has "Report a problem", and this page, over the inbox, doesn't.
+    var reportsInSettings = false
     
     private var row: WitlyPlatformRow {
         context.viewState.rows.first { $0.platform == platform } ?? WitlyPlatformRow(platform: platform)
@@ -140,7 +140,7 @@ struct WitlyAppScreen: View {
     
     var body: some View {
         let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform),
-                                      opensReport: onReport != nil, isInSheet: isInSheet)
+                                      opensReport: onReport != nil, reportsInSettings: reportsInSettings)
         WitlyPage(title: platform.name) {
             WitlyPageHero(title: summary.title, message: summary.message) {
                 WitlyAppLogo(platform: platform.identity, size: 72)
