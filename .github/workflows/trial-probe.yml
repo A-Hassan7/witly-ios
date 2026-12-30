@@ -1,0 +1,21 @@
+name: Trial - which Mac runners start
+
+# A trial, not to be merged: which of the free Mac runners does this repository get, and how fast?
+on:
+  push:
+    branches: [ci-trial-github-mac]
+    paths: [.github/workflows/trial-probe.yml]
+
+permissions: {}
+
+jobs:
+  probe:
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        label: [macos-26, macos-15, macos-26-intel, xcode-27]
+    runs-on: ${{ matrix.label }}
+    timeout-minutes: 5
+    steps:
+      - run: sw_vers; sysctl -n hw.ncpu hw.memsize; df -h /; ls -d /Applications/Xcode*
