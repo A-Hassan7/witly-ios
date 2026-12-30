@@ -86,7 +86,36 @@ struct WitlyKnowsListScreen: View {
     var onDescribe: () -> Void = { }
     var onClose: (() -> Void)?
     
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
+    
     var body: some View {
+        Group {
+            if isNewLook {
+                WitlyKnowsListPage(model: model, mediaProvider: mediaProvider, onOpen: onOpen, onDescribe: onDescribe)
+            } else {
+                form
+            }
+        }
+        .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.list)
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle(UntranslatedL10n.screenWitlyKnowsTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close, action: onClose)
+                }
+            }
+        }
+        .witlyKnowsPrivacy(lock)
+        // Also runs when coming back from a page, once something was saved there, and once the lock opens.
+        .task(id: lock.isOpen ? model.changeCount : nil) {
+            guard lock.isOpen else { return }
+            await model.load()
+        }
+    }
+    
+    private var form: some View {
         Form {
             if let overview = model.state.value {
                 if overview.isEmpty, model.offChats.isEmpty, !model.isSearching {
@@ -106,23 +135,6 @@ struct WitlyKnowsListScreen: View {
             }
         }
         .compoundList()
-        .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.list)
-        .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsTitle)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if let onClose {
-                ToolbarItem(placement: .cancellationAction) {
-                    ToolbarButton(role: .close, action: onClose)
-                }
-            }
-        }
-        .witlyKnowsPrivacy(lock)
-        // Also runs when coming back from a page, once something was saved there, and once the lock opens.
-        .task(id: lock.isOpen ? model.changeCount : nil) {
-            guard lock.isOpen else { return }
-            await model.load()
-        }
     }
     
     private var emptySections: some View {

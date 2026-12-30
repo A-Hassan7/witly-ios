@@ -1,0 +1,75 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// "In your words" in the new look, on made-up data. Its buttons are below the box, so with large text they start behind the keyboard.
+@MainActor
+final class WitlyKnowsWordsUITests: XCTestCase {
+    func testTheButtonsCanBeReachedWithLargeText() {
+        let app = openWords(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        
+        // Up to the end of the page.
+        for _ in 0..<8 {
+            drag(app, from: 0.4, to: 0.12)
+        }
+        attach(app, "Words-End-Keyboard")
+        XCTAssertTrue(keyboard.exists)
+        let save = app.buttons["Save"].firstMatch
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertGreaterThan(save.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+        XCTAssertGreaterThan(cancel.frame.minY, save.frame.maxY - 1)
+        XCTAssertLessThan(cancel.frame.maxY, keyboard.frame.minY)
+        
+        drag(app, from: 0.2, to: 0.98)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        attach(app, "Words-Keyboard-Closed")
+        XCTAssertTrue(save.exists, "The page itself stays open.")
+    }
+    
+    func testDraggingDownClosesTheKeyboard() {
+        let app = openWords(textSize: "UICTContentSizeCategoryL")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        // With something to lose, the sheet can't be dragged away.
+        app.typeText("Likes tea")
+        
+        drag(app, from: 0.4, to: 0.12)
+        drag(app, from: 0.2, to: 0.98)
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        attach(app, "Words-Keyboard-Closed-Usual-Text")
+        XCTAssertTrue(app.buttons["Save"].firstMatch.exists)
+    }
+    
+    // MARK: - Helpers
+    
+    /// From a person's page, as in the app, so that it is a sheet.
+    private func openWords(textSize: String) -> XCUIApplication {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsPerson"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
+        app.launch()
+        
+        let words = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'In your words' OR label BEGINSWITH 'Describe'")).firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        words.tap()
+        return app
+    }
+    
+    private func drag(_ app: XCUIApplication, from start: CGFloat, to end: CGFloat) {
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: start))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: end)))
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
