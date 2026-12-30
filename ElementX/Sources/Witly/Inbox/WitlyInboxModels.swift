@@ -80,13 +80,14 @@ extension HomeScreenViewStateBindings {
 /// What the room list is asked for. It answers a moment later.
 struct WitlyInboxRequest: Equatable {
     let selection: WitlyInboxSelection
-    let isSearching: Bool
+    /// Nil without a search.
+    let search: String?
     /// The chats of the chosen app, as far as the index knows them. When it finds more, the room list is asked again.
     let chatsOfApp: Set<String>
     
-    init(selection: WitlyInboxSelection = .init(), isSearching: Bool = false, index: WitlyPlatformIndexSnapshot = .init()) {
+    init(selection: WitlyInboxSelection = .init(), search: String? = nil, index: WitlyPlatformIndexSnapshot = .init()) {
         self.selection = selection
-        self.isSearching = isSearching
+        self.search = search
         chatsOfApp = selection.app.map { index.roomIDs(for: [$0]) } ?? []
     }
 }
@@ -164,14 +165,26 @@ enum WitlyInboxNoMatch: Equatable {
     /// The same, and chats that don't notify have new messages.
     case onlyRequestsAndQuiet(Int)
     case nothingHere
+    /// The chosen app is connected, and none of its chats is on the phone yet.
+    case noChatsOfAppYet
+    /// The same, while its chats are being brought in.
+    case bringingInChatsOfApp
     
     /// Nil while it isn't known yet that no chat fits. All chats fit without a filter, so then they are still on their way.
     static func reason(_ selection: WitlyInboxSelection,
                        isAnswered: Bool,
                        indexStatus: WitlyPlatformIndexSnapshot.Status,
                        news: WitlyInboxNews,
-                       requests: Int = 0) -> WitlyInboxNoMatch? {
+                       requests: Int = 0,
+                       appStatus: WitlyPlatformStatus? = nil) -> WitlyInboxNoMatch? {
         guard !selection.isAll, isAnswered, selection.app == nil || indexStatus != .indexing else { return nil }
+        if selection.filters.isEmpty, indexStatus == .ready {
+            switch appStatus {
+            case .connectedImportingHistory: return .bringingInChatsOfApp
+            case .connected, .interrupted: return .noChatsOfAppYet
+            default: break
+            }
+        }
         guard selection.filters.contains(.unreads) else { return .nothingHere }
         return switch news {
         case .unknown: nil
@@ -197,6 +210,8 @@ enum WitlyInboxNoMatch: Equatable {
         switch self {
         case .allRead, .onlyQuiet, .allReadHere: .read
         case .onlyRequests, .onlyRequestsAndQuiet, .nothingHere: .none
+        case .noChatsOfAppYet: .rest
+        case .bringingInChatsOfApp: .think
         }
     }
     
@@ -206,6 +221,8 @@ enum WitlyInboxNoMatch: Equatable {
         case .onlyRequests: UntranslatedL10n.screenWitlyInboxOnlyRequestsTitle
         case .onlyRequestsAndQuiet(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchTitle
+        case .noChatsOfAppYet: UntranslatedL10n.screenWitlyInboxEmptyNoneTitle
+        case .bringingInChatsOfApp: UntranslatedL10n.screenWitlyInboxEmptyBringingInTitle
         }
     }
     
@@ -215,6 +232,8 @@ enum WitlyInboxNoMatch: Equatable {
         case .onlyQuiet, .onlyRequestsAndQuiet: UntranslatedL10n.screenWitlyInboxOnlyQuietMessage
         case .onlyRequests(let count): UntranslatedL10n.screenWitlyInboxOnlyRequestsMessage(count)
         case .allReadHere, .nothingHere: UntranslatedL10n.screenWitlyInboxNoMatchMessage
+        case .noChatsOfAppYet: UntranslatedL10n.screenWitlyInboxEmptyNoneMessage
+        case .bringingInChatsOfApp: UntranslatedL10n.screenWitlyInboxEmptyBringingInMessage
         }
     }
 }

@@ -656,6 +656,7 @@ final class WitlySignOutCleanupTests {
         for userID in [account.userID, otherAccount.userID] {
             WitlyAnsweredMessages(userID: userID, defaults: defaults).answered(.distantFuture, in: "!a:b")
         }
+        WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -669,6 +670,7 @@ final class WitlySignOutCleanupTests {
         #expect(!hasFiles, sourceLocation: sourceLocation)
         #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
         #expect(WitlyAnsweredMessages(userID: account.userID, defaults: defaults).date(for: "!a:b") != .distantFuture, sourceLocation: sourceLocation)
+        #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
         #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)
