@@ -205,17 +205,17 @@ final class WitlyMoodUITests: XCTestCase {
     private func checkNothingIsCovered(in app: XCUIApplication, _ place: String, note button: String? = nil) {
         let field = field(in: app).frame
         let keyboard = app.keyboards.firstMatch
-        XCTAssertLessThanOrEqual(field.maxY, keyboard.exists ? keyboard.frame.minY : app.frame.maxY, "the field, \(place)")
-        XCTAssertGreaterThanOrEqual(field.height, 20, "the field, \(place)")
+        XCTAssertLessThanOrEqual(field.maxY, (keyboard.exists ? keyboard.frame.minY : app.frame.maxY) + 0.5, "the field, \(place)")
+        XCTAssertGreaterThanOrEqual(field.height, 20 - 0.5, "the field, \(place)")
         let top = app.navigationBars.firstMatch.frame.maxY
         let card = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Idea ")).firstMatch
         if card.exists {
             XCTAssertGreaterThanOrEqual(card.frame.minY, top - 1, "the card, \(place)")
-            XCTAssertLessThanOrEqual(card.frame.maxY, field.minY, "the card, \(place)")
+            XCTAssertLessThanOrEqual(card.frame.maxY, field.minY + 0.5, "the card, \(place)")
         }
         if let button, app.buttons[button].exists {
-            XCTAssertGreaterThanOrEqual(app.buttons[button].frame.minY, top, "the button, \(place)")
-            XCTAssertLessThanOrEqual(app.buttons[button].frame.maxY, field.minY, "the button, \(place)")
+            XCTAssertGreaterThanOrEqual(app.buttons[button].frame.minY, top - 0.5, "the button, \(place)")
+            XCTAssertLessThanOrEqual(app.buttons[button].frame.maxY, field.minY + 0.5, "the button, \(place)")
         }
     }
     

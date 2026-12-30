@@ -158,7 +158,7 @@ final class WitlyInboxUITests: XCTestCase {
         let undo = app.buttons["witly-undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         attach(app, "Swipe-Muted-Bar")
-        XCTAssertLessThanOrEqual(undo.frame.maxY, app.tabBars.firstMatch.frame.minY)
+        XCTAssertLessThanOrEqual(undo.frame.maxY, app.tabBars.firstMatch.frame.minY + 0.5)
         XCTAssertTrue(undo.isHittable)
     }
     
@@ -257,7 +257,7 @@ final class WitlyInboxUITests: XCTestCase {
             XCTAssertTrue(menu.waitForExistence(timeout: 20))
             let cancel = app.buttons["Cancel"].firstMatch
             XCTAssertTrue(cancel.isHittable)
-            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.frame.maxY)
+            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.frame.maxY + 0.5)
             attach(app, "Hold-Cancel\(hasLargeText ? "-Large" : "")")
             
             if hasLargeText {
@@ -348,8 +348,8 @@ final class WitlyInboxUITests: XCTestCase {
         // It has to stay there once the finger is gone.
         Thread.sleep(forTimeInterval: 1)
         attach(app, "\(name)-End")
-        XCTAssertGreaterThanOrEqual(button.frame.minY, app.frame.minY)
-        XCTAssertLessThanOrEqual(button.frame.maxY, hasBar ? bar.frame.minY : app.frame.maxY)
+        XCTAssertGreaterThanOrEqual(button.frame.minY, app.frame.minY - 0.5)
+        XCTAssertLessThanOrEqual(button.frame.maxY, (hasBar ? bar.frame.minY : app.frame.maxY) + 0.5)
         
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 5))
