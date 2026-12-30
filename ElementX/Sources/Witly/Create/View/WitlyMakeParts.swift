@@ -349,8 +349,9 @@ extension String {
 
 extension View {
     /// How many lines a field shows. At the accessibility sizes it is as many as the text needs, so that it is never cut.
-    func witlyMakeLines(_ usual: ClosedRange<Int>) -> some View {
-        modifier(WitlyMakeLines(usual: usual))
+    /// - Parameter most: at the usual sizes, where more scroll inside the field. Nil is as many as the text needs there too.
+    func witlyMakeLines(_ least: Int, upTo most: Int? = nil) -> some View {
+        modifier(WitlyMakeLines(least: least, most: most))
     }
 }
 
@@ -358,17 +359,22 @@ private struct WitlyMakeLines: ViewModifier {
     /// More than any text here has.
     private static let all = 1000
     
-    let usual: ClosedRange<Int>
+    let least: Int
+    let most: Int?
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
+    private var showsAll: Bool {
+        most == nil || dynamicTypeSize.isAccessibilitySize
+    }
+    
     func body(content: Content) -> some View {
         content
-            .lineLimit(usual.lowerBound...(dynamicTypeSize.isAccessibilitySize ? Self.all : usual.upperBound))
+            .lineLimit(least...(showsAll ? Self.all : most ?? Self.all))
             // A field can take a drag for itself even with nothing to scroll in it, as the words on a meme did. Then the sheet stays.
             // `scrollDisabled` doesn't reach the text view. Only its drags are off, so that the cursor is followed as before.
-            .introspect(.textField(axis: .vertical), on: .iOS(.v18...)) { [isOff = dynamicTypeSize.isAccessibilitySize] in
-                $0.panGestureRecognizer.isEnabled = !isOff
+            .introspect(.textField(axis: .vertical), on: .iOS(.v18...)) { [showsAll] in
+                $0.panGestureRecognizer.isEnabled = !showsAll
             }
     }
 }

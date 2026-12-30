@@ -161,7 +161,7 @@ private struct LongForm: View {
     var body: some View {
         WitlyFormScrollView {
             TextField("", text: $text, axis: .vertical)
-                .witlyMakeLines(3...8)
+                .witlyMakeLines(3, upTo: 8)
                 .font(.title)
                 .focused($isFocused)
                 .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)
