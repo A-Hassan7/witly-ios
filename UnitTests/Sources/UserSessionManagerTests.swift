@@ -394,6 +394,7 @@ struct UserSessionManagerTests {
                 for await _ in serverLogoutReleased {
                     break
                 }
+                return true // WITLY SEAM (sign-out)
             }
             return Task { await manager.logout(userID: "@alice:matrix.org") }
         }

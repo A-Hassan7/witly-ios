@@ -88,6 +88,7 @@ extension ClientProxyMock {
         notificationSettings = configuration.notificationSettings
         roomsToAwait = []
         
+        logoutReturnValue = true // WITLY SEAM (sign-out)
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"
