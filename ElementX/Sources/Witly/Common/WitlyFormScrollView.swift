@@ -79,15 +79,17 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
             return
         }
         // It doesn't fit as a whole, so the line that is typed in has to be in sight. SwiftUI doesn't say where that is.
-        Task { UIApplication.shared.witlyScrollToCursor(gap: Self.gap) }
+        Task { UIApplication.shared.witlyScrollToCursor(in: text, gap: Self.gap) }
     }
 }
 
 private extension UIApplication {
     /// Scrolls what is around the field that is typed in, and not at all if the cursor is in sight already.
-    func witlyScrollToCursor(gap: CGFloat) {
+    /// - Parameter text: what is in the field. Another window can have a field with a cursor too.
+    func witlyScrollToCursor(in text: String, gap: CGFloat) {
         let windows = connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        guard let field = windows.flatMap(textViews).first(where: \.isFirstResponder), let selection = field.selectedTextRange else { return }
+        guard let field = windows.flatMap(textViews).first(where: { $0.isFirstResponder && $0.text == text }),
+              let selection = field.selectedTextRange else { return }
         let cursor = field.caretRect(for: selection.end)
         guard !cursor.isNull, !cursor.isInfinite else { return }
         var around = field.superview

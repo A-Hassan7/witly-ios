@@ -75,7 +75,9 @@ final class WitlyMakeForm {
     static let largeShare = 0.25
     /// How long the sheet stays after Cancel for what was ordered to be stopped. A connection that hangs would take minutes.
     static let cancelLimit = Duration.seconds(10)
-    
+    /// How long Make stays off at the day's limit. The server counts the last 24 hours, so there can be room again at any moment, and
+    /// one that is refused again costs nothing.
+    static let limitPause = Duration.seconds(300)
     /// Of a description in large text, which is never cut. More than any has.
     static let allLines = 1000
     
@@ -119,7 +121,7 @@ final class WitlyMakeForm {
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
     private var refusal: WitlyCreationProblem?
-    /// The kinds of which the server makes no more today. Other words or photos don't help, so these stay.
+    /// The kinds of which the server makes no more today. Other words or photos don't help, so these stay for `limitPause`.
     private var limits: [WitlyCreationKind: WitlyCreationProblem] = [:]
     /// The photos of which the server took no more today.
     private var photosOverLimit: [WitlyCreationPhoto] = []
@@ -138,10 +140,11 @@ final class WitlyMakeForm {
     @ObservationIgnored private let credits: WitlyCredits
     @ObservationIgnored private let retryDelay: Duration
     @ObservationIgnored private let cancelLimit: Duration
+    @ObservationIgnored private let limitPause: Duration
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
     init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1),
-         cancelLimit: Duration = WitlyMakeForm.cancelLimit) {
+         cancelLimit: Duration = WitlyMakeForm.cancelLimit, limitPause: Duration = WitlyMakeForm.limitPause) {
         scope = draft.scope
         requestID = draft.requestID
         isFromPhoto = draft.needsPhoto
@@ -151,6 +154,7 @@ final class WitlyMakeForm {
         self.credits = credits
         self.retryDelay = retryDelay
         self.cancelLimit = cancelLimit
+        self.limitPause = limitPause
     }
     
     // MARK: - What can be made
@@ -401,6 +405,7 @@ final class WitlyMakeForm {
             if problem == .dailyLimit, !isUploaded {
                 // Without these photos it can still be made.
                 photosOverLimit = origin.photos
+                afterLimitPause { $0.photosOverLimit = [] }
             } else {
                 await fail(problem, making: kind)
             }
@@ -547,8 +552,18 @@ final class WitlyMakeForm {
             }
         case .dailyLimit, .totalLimit:
             limits[kind] = problem
+            afterLimitPause { $0.limits[kind] = nil }
         default:
             refusal = problem
+        }
+    }
+    
+    private func afterLimitPause(_ forget: @escaping (WitlyMakeForm) -> Void) {
+        Task { [weak self, limitPause] in
+            // It goes on while the app is in the background.
+            try? await Task.sleep(for: limitPause)
+            guard let self else { return }
+            forget(self)
         }
     }
 }

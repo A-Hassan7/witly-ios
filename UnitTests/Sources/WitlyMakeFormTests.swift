@@ -343,6 +343,29 @@ struct WitlyMakeFormTests {
         #expect(await form.make() != nil)
     }
     
+    /// The server counts the last 24 hours, so there can be room again while the sheet is open.
+    @Test(arguments: [false, true])
+    func afterAWhileItCanBeTriedAgainWithEverythingStillThere(isAboutPhotos: Bool) async throws {
+        let service = FakeMakeService()
+        if isAboutPhotos {
+            await service.refuseUploads(with: AGChatAPIError(status: 429, detail: "", code: "too_many_photos"))
+        } else {
+            await service.refuse(with: AGChatAPIError(status: 429, detail: "", code: "daily_limit"))
+        }
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]), service: service, limitPause: .milliseconds(50))
+        form.content.isAgreed = true
+        #expect(await form.make() == nil)
+        try await waitUntil { form.notice == nil }
+        #expect(form.canMake)
+        #expect(form.content.prompt == "Moon")
+        #expect(form.content.photos.count == 1)
+        #expect(form.content.isAgreed)
+        
+        await service.refuse(with: nil)
+        await service.refuseUploads(with: nil)
+        #expect(await form.make() != nil)
+    }
+    
     /// That limit is about photos and not about a kind.
     @Test
     func withTooManyPhotosTodayItCanStillBeMadeWithoutThem() async {
@@ -874,7 +897,8 @@ struct WitlyMakeFormTests {
     }
     
     private func form(_ draft: WitlyCreationDraft = .init(scope: .inbox), credits left: Int? = 2_000_000, list: String? = nil,
-                      service: FakeMakeService = .init(), cancelLimit: Duration = .seconds(5)) async -> WitlyMakeForm {
+                      service: FakeMakeService = .init(), cancelLimit: Duration = .seconds(5),
+                      limitPause: Duration = WitlyMakeForm.limitPause) async -> WitlyMakeForm {
         if let list {
             await service.list(list)
         }
@@ -882,7 +906,8 @@ struct WitlyMakeFormTests {
         let credits = WitlyCredits { .init(tokensRemaining: left, tokensAllocated: left.map { max($0, 1) }) }
         await store.refresh()
         await credits.refresh()
-        return WitlyMakeForm(draft: draft, store: store, credits: credits, retryDelay: .milliseconds(1), cancelLimit: cancelLimit)
+        return WitlyMakeForm(draft: draft, store: store, credits: credits, retryDelay: .milliseconds(1), cancelLimit: cancelLimit,
+                             limitPause: limitPause)
     }
     
     private static func newPrice(_ credits: Int, seconds: Int?) -> AGChatAPIError {
