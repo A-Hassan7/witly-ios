@@ -81,7 +81,7 @@ struct WitlyPersonPicture: View {
 private struct WitlyPersonSign: View {
     private let userID: String
     private let size: CGFloat
-    @ScaledMetric(relativeTo: .body) private var scaledSize: CGFloat
+    @ScaledMetric private var scaledSize: CGFloat
     
     init(userID: String, size: CGFloat) {
         self.userID = userID
