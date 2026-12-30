@@ -107,18 +107,19 @@ struct WitlyInboxRow: View {
             .multilineTextAlignment(.leading)
     }
     
+    @ViewBuilder
     private var marks: some View {
-        Group {
-            if room.isFavourite {
-                CompoundIcon(\.favourite, size: .custom(15), relativeTo: WitlyTokens.Fonts.bodyStrong)
-                    .accessibilityLabel(L10n.commonFavourited)
-            }
-            if room.badges.isMuteShown {
-                CompoundIcon(\.notificationsOff, size: .custom(15), relativeTo: WitlyTokens.Fonts.bodyStrong)
-                    .accessibilityLabel(L10n.a11yNotificationsMuted)
-            }
+        if room.isFavourite {
+            CompoundIcon(\.favourite, size: .custom(15), relativeTo: WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(accent.text)
+                .accessibilityLabel(L10n.commonFavourited)
         }
-        .foregroundStyle(accent.text)
+        if room.badges.isMuteShown {
+            CompoundIcon(\.notificationsOff, size: .custom(15), relativeTo: WitlyTokens.Fonts.bodyStrong)
+                // In the accent it would look like an error.
+                .foregroundStyle(WitlyTokens.muted)
+                .accessibilityLabel(L10n.a11yNotificationsMuted)
+        }
     }
     
     @ViewBuilder

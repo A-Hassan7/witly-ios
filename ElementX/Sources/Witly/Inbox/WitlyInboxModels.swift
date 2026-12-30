@@ -20,6 +20,33 @@ struct WitlyInboxSelection: Equatable {
     }
 }
 
+/// What can be on in the row of filters.
+enum WitlyInboxChip: Hashable {
+    case all
+    case filter(RoomListFilter)
+    case apps
+    
+    /// Those that are on, from left to right.
+    static func chosen(_ selection: WitlyInboxSelection) -> [WitlyInboxChip] {
+        guard !selection.isAll else { return [.all] }
+        let row: [WitlyInboxChip] = [.filter(.unreads), .filter(.rooms), .apps, .filter(.favourites)]
+        return row.filter { chip in
+            switch chip {
+            case .all: false
+            case .filter(let filter): selection.filters.contains(filter)
+            case .apps: selection.app != nil
+            }
+        }
+    }
+    
+    /// The one to scroll to: what was just turned on, or else the first that is on.
+    static func toShow(_ selection: WitlyInboxSelection, after old: WitlyInboxSelection? = nil) -> WitlyInboxChip {
+        let before = old.map(chosen) ?? []
+        let now = chosen(selection)
+        return now.first { !before.contains($0) } ?? now.first ?? .all
+    }
+}
+
 extension HomeScreenViewStateBindings {
     /// The filters of the inbox, on top of those that Element's view model passes to the room list.
     var witlySelection: WitlyInboxSelection {
@@ -90,6 +117,11 @@ struct WitlyInboxApp: Identifiable, Equatable {
     
     static func list(_ platforms: Set<WitlyPlatformIdentity>) -> [WitlyInboxApp] {
         WitlyPlatformIdentity.selectable.filter(platforms.contains).map { .init(platform: $0, name: $0.displayName ?? "") }
+    }
+    
+    /// What the button shows: the chosen app, or up to three, as more logos would push the star off the screen. The menu has all.
+    static func onButton(_ apps: [WitlyInboxApp], chosen: WitlyPlatformIdentity?) -> [WitlyInboxApp] {
+        chosen.map { list([$0]) } ?? Array(apps.prefix(3))
     }
     
     /// The apps that have chats on the phone. The index knows them all, but only a while after the start, so the chats in the

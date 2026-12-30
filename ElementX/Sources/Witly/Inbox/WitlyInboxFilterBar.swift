@@ -9,28 +9,40 @@ import SwiftUI
 /// All, Unread, Groups, the apps, and a star for Favourites. Several can be on at once.
 struct WitlyInboxFilterBar: View {
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @Binding var selection: WitlyInboxSelection
     let apps: [WitlyInboxApp]
     let onShowApps: () -> Void
     
-    /// More logos would push the star off the screen. The menu has them all.
-    private var shownApps: ArraySlice<WitlyInboxApp> {
-        apps.prefix(3)
-    }
-    
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                chip(UntranslatedL10n.screenWitlyInboxFilterAll, isOn: selection.isAll) { selection = .init() }
-                chip(L10n.screenRoomlistFilterUnreads, isOn: selection.filters.contains(.unreads)) { selection.toggle(.unreads) }
-                chip(RoomListFilter.rooms.localizedName, isOn: selection.filters.contains(.rooms)) { selection.toggle(.rooms) }
-                appsButton
-                favourites
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal) {
+                HStack(spacing: 6) {
+                    chip(UntranslatedL10n.screenWitlyInboxFilterAll, isOn: selection.isAll) { selection = .init() }
+                        .id(WitlyInboxChip.all)
+                    chip(L10n.screenRoomlistFilterUnreads, isOn: selection.filters.contains(.unreads)) { selection.toggle(.unreads) }
+                        .id(WitlyInboxChip.filter(.unreads))
+                    chip(RoomListFilter.rooms.localizedName, isOn: selection.filters.contains(.rooms)) { selection.toggle(.rooms) }
+                        .id(WitlyInboxChip.filter(.rooms))
+                    appsButton
+                        .id(WitlyInboxChip.apps)
+                    favourites
+                        .id(WitlyInboxChip.filter(.favourites))
+                }
             }
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .contentMargins(.horizontal, WitlyTokens.Space.screenEdge, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            // Larger, hardly one of them would fit.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .onAppear {
+                // The row isn't laid out yet.
+                DispatchQueue.main.async { proxy.scrollTo(WitlyInboxChip.toShow(selection)) }
+            }
+            .onChange(of: selection) { old, new in
+                withAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { proxy.scrollTo(WitlyInboxChip.toShow(new, after: old)) }
+            }
         }
-        .scrollIndicators(.hidden)
     }
     
     private func chip(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
@@ -46,22 +58,24 @@ struct WitlyInboxFilterBar: View {
     }
     
     private var appsButton: some View {
-        Button(action: onShowApps) {
+        let isOn = selection.app != nil
+        return Button(action: onShowApps) {
             HStack(spacing: 4) {
                 HStack(spacing: -6) {
-                    ForEach(shownApps) { app in
+                    ForEach(WitlyInboxApp.onButton(apps, chosen: selection.app)) { app in
                         WitlyAppLogo(platform: app.platform, size: 24)
-                            .background { Circle().fill(WitlyTokens.soft).padding(-2) }
+                            .background { Circle().fill(isOn ? accent.tint : WitlyTokens.soft).padding(-2) }
                     }
                 }
                 CompoundIcon(\.plus, size: .custom(15), relativeTo: WitlyTokens.Fonts.heading)
             }
             .padding(.horizontal, 10)
-            .witlyInboxChip(isOn: false, accent: accent)
+            .witlyInboxChip(isOn: isOn, accent: accent)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(UntranslatedL10n.screenWitlyInboxAppsAccessibilityLabel)
         .accessibilityValue(selection.app?.displayName ?? "")
+        .accessibilityAddTraits(isOn ? .isSelected : [])
         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.apps)
     }
     
@@ -96,41 +110,39 @@ struct WitlyInboxAppsSheet: View {
     let apps: [WitlyInboxApp]
     let onAddApp: () -> Void
     
-    @State private var height: CGFloat = 400
+    @State private var titleHeight: CGFloat = 54
+    @State private var choicesHeight: CGFloat = 290
+    @State private var cancelHeight: CGFloat = 56
     
     var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                Text(UntranslatedL10n.screenWitlyInboxAppsTitle)
-                    .font(WitlyTokens.Fonts.heading)
-                    .foregroundStyle(WitlyTokens.muted)
-                    .multilineTextAlignment(.center)
-                    .padding(.top, 28)
-                    .padding(.bottom, 8)
-                    .accessibilityAddTraits(.isHeader)
-                
+        VStack(spacing: 0) {
+            title
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { titleHeight = $0 }
+            ScrollView {
                 choices
                     .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
-                
-                Button { dismiss() } label: {
-                    Text(L10n.actionCancel)
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .foregroundStyle(accent.text)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .padding(.vertical, 4)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { choicesHeight = $0 }
             }
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            .scrollBounceBehavior(.basedOnSize)
+            cancel
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cancelHeight = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        // With many apps it goes up to the top of the screen, and scrolls.
-        .presentationDetents([.height(height)])
+        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+        // With many apps the sheet goes up to the top of the screen, and only the apps scroll.
+        .presentationDetents([.height(titleHeight + choicesHeight + cancelHeight)])
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
+    }
+    
+    private var title: some View {
+        Text(UntranslatedL10n.screenWitlyInboxAppsTitle)
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(WitlyTokens.muted)
+            .multilineTextAlignment(.center)
+            .padding(.top, 28)
+            .padding(.bottom, 8)
+            .accessibilityAddTraits(.isHeader)
     }
     
     private var choices: some View {
@@ -152,6 +164,18 @@ struct WitlyInboxAppsSheet: View {
             })
             .accessibilityIdentifier(WitlyInboxA11yIdentifiers.addApp)
         }
+    }
+    
+    private var cancel: some View {
+        Button { dismiss() } label: {
+            Text(L10n.actionCancel)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(accent.text)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.vertical, 4)
     }
     
     private var divider: some View {

@@ -172,16 +172,14 @@ struct WitlyInboxScreen: View {
             HomeScreenEmptyStateView(emptyInbox: emptyInbox, onConnectApp: onConnectApp)
                 .frame(maxWidth: .infinity, minHeight: max(0, height - headerHeight))
         case .rooms:
-            if rooms.isEmpty, !isSearching {
-                // Until the index is done, "No chats here" could be wrong.
-                if context.witlySelection.app == nil || context.viewState.platformIndexStatus != .indexing {
+            ForEach(rooms) { row($0) }
+            if !isSearching {
+                if !rooms.isEmpty {
+                    footnote
+                } else if context.witlySelection.app == nil || context.viewState.platformIndexStatus != .indexing {
+                    // Until the index is done, "No chats here" could be wrong.
                     WitlyInboxNoMatchView(reason: .init(context.witlySelection)) { context.witlySelection = .init() }
                 }
-            } else {
-                ForEach(rooms) { row($0) }
-            }
-            if !isSearching {
-                footnote
             }
         }
     }

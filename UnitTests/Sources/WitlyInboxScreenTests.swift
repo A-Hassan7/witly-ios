@@ -79,7 +79,29 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxNoMatch.nothingHere.title == "No chats here")
     }
     
+    @Test
+    func theRowScrollsToWhatWasTurnedOn() {
+        let star = WitlyInboxSelection(filters: [.favourites])
+        #expect(WitlyInboxChip.toShow(.init()) == .all)
+        #expect(WitlyInboxChip.toShow(star) == .filter(.favourites))
+        #expect(WitlyInboxChip.toShow(.init(), after: star) == .all)
+        // Unread is on too, further left.
+        #expect(WitlyInboxChip.toShow(.init(filters: [.unreads, .favourites]), after: .init(filters: [.unreads])) == .filter(.favourites))
+        #expect(WitlyInboxChip.toShow(.init(filters: [.rooms], app: .slack), after: .init(filters: [.rooms])) == .apps)
+        #expect(WitlyInboxChip.toShow(.init(app: .slack), after: .init(filters: [.rooms], app: .slack)) == .apps)
+    }
+    
     // MARK: - Apps
+    
+    @Test
+    func theButtonShowsTheChosenAppOrUpToThree() {
+        let apps = WitlyInboxApp.list([.whatsapp, .instagram, .slack])
+        #expect(WitlyInboxApp.onButton(apps, chosen: nil) == apps)
+        #expect(WitlyInboxApp.onButton(apps + [.init(platform: .slack, name: "Another")], chosen: nil) == apps)
+        #expect(WitlyInboxApp.onButton(apps, chosen: .instagram).map(\.platform) == [.instagram])
+        // Before the index knows the app.
+        #expect(WitlyInboxApp.onButton([], chosen: .slack).map(\.platform) == [.slack])
+    }
     
     @Test
     func theAppsAreThoseWithChatsInTheUsualOrder() {
