@@ -101,6 +101,7 @@ struct WitlyMakePrice: View {
     var alignment = HorizontalAlignment.leading
     
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         if let price = form.price {
@@ -125,7 +126,7 @@ struct WitlyMakePrice: View {
                 .accessibilityIdentifier("witly-make-price")
                 if form.showsSum {
                     WitlyTokens.edge.frame(height: 1)
-                    Text(sum(price))
+                    Text(sum(price).witlyParts(at: dynamicTypeSize))
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }
@@ -151,7 +152,7 @@ struct WitlyMakePrice: View {
     }
     
     private func warning(_ text: String) -> some View {
-        Text(text)
+        Text(text.witlyParts(at: dynamicTypeSize))
             .font(WitlyTokens.Fonts.heading)
             .foregroundStyle(WitlyTokens.danger)
     }
@@ -335,6 +336,13 @@ struct WitlyMakeFormNotice: View {
         case .problem(.outOfCredits): .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: onCredits)
         default: nil
         }
+    }
+}
+
+extension String {
+    /// With large text the parts between dots get a line each, so that no line ends in a dot.
+    func witlyParts(at size: DynamicTypeSize) -> String {
+        size.isAccessibilitySize ? replacing(" · ", with: "\n") : self
     }
 }
 

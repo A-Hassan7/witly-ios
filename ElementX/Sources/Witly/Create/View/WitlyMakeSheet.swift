@@ -269,7 +269,9 @@ private struct WitlyMakeCompactView: View {
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "slider.horizontal.3")
-                    Text(form.seconds.map { UntranslatedL10n.screenWitlyCreateSheetOptionsSeconds($0) } ?? UntranslatedL10n.screenWitlyCreateSheetOptions)
+                    Text((form.seconds.map { UntranslatedL10n.screenWitlyCreateSheetOptionsSeconds($0) } ?? UntranslatedL10n.screenWitlyCreateSheetOptions)
+                        .witlyParts(at: dynamicTypeSize))
+                        .multilineTextAlignment(.leading)
                 }
                 .font(WitlyTokens.Fonts.heading)
                 .foregroundStyle(accent.text)

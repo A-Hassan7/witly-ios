@@ -106,7 +106,7 @@ nonisolated extension WitlyCreationList {
         let hasOrderID: Bool
         
         init(from decoder: Decoder) throws {
-            hasOrderID = try decoder.container(keyedBy: CodingKeys.self).contains(.orderID)
+            hasOrderID = (try? decoder.container(keyedBy: CodingKeys.self).contains(.orderID)) ?? false
             creation = try? WitlyCreation(from: decoder)
             if creation == nil {
                 let kind = try? decoder.container(keyedBy: CodingKeys.self).decode(String.self, forKey: .kind)

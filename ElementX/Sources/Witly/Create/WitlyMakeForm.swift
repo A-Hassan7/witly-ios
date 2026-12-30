@@ -86,7 +86,11 @@ final class WitlyMakeForm {
         didSet {
             guard content != oldValue else { return }
             isPriceNew = false
-            problem = nil
+            refusal = nil
+            if shortage?.creditsLeft == nil {
+                // Without a balance nothing would tell that there are more.
+                shortage = nil
+            }
             if content.isAgreed, usedPhotos(of: content) != usedPhotos(of: oldValue) {
                 content.isAgreed = false
             }
@@ -101,7 +105,9 @@ final class WitlyMakeForm {
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
     private var cancelNotice: Notice?
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
-    private(set) var problem: WitlyCreationProblem?
+    var problem: WitlyCreationProblem? {
+        isShortOfCredits ? .outOfCredits : refusal
+    }
     
     /// Prices that the server gave in place of those in its list.
     private var newPrices: [WitlyCreationKind: WitlyCreationPrice] = [:]
@@ -109,6 +115,9 @@ final class WitlyMakeForm {
     private var isPriceNew = false
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
+    private var refusal: WitlyCreationProblem?
+    /// What the server said there aren't enough credits for, though the balance looked fine.
+    private var shortage: (price: WitlyCreationPrice, creditsLeft: Int?)?
     private var lostOrder: LostOrder?
     /// It is being made, and the sheet closes.
     private var isDone = false
@@ -194,7 +203,7 @@ final class WitlyMakeForm {
     
     var balance: Balance {
         // The server just said that there aren't enough, so nothing here may say otherwise.
-        guard let price, let creditsLeft, problem != .outOfCredits else { return .unknown }
+        guard let price, let creditsLeft, !isShortOfCredits else { return .unknown }
         let left = creditsLeft - price.credits
         guard left >= 0 else { return .short(by: -left) }
         return Double(price.credits) >= Double(creditsLeft) * Self.largeShare ? .largeShare(left: left) : .plenty
@@ -207,6 +216,7 @@ final class WitlyMakeForm {
         if case .short = balance {
             return false
         }
+        guard !isShortOfCredits else { return false }
         guard kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
         return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
     }
@@ -259,7 +269,7 @@ final class WitlyMakeForm {
             guard remainingPhotos > 0 else { return }
             content.photos.append(photo)
         } catch {
-            problem = WitlyCreationProblem(error)
+            refusal = WitlyCreationProblem(error)
         }
     }
     
@@ -270,7 +280,8 @@ final class WitlyMakeForm {
         guard canMake, let kind, let price else { return nil }
         lastKinds = offeredKinds
         isPriceNew = false
-        problem = nil
+        refusal = nil
+        shortage = nil
         let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
         preparing = Task { [store, prompt = text(of: .prompt), lettering = kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil] in
             try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, orderID: UUID(), origin: origin)
@@ -315,6 +326,11 @@ final class WitlyMakeForm {
         return usedPhotos.isEmpty ? offered(kind.defaultShape) ?? kind.defaultShape : nil
     }
     
+    /// Until the price or the balance is another one.
+    private var isShortOfCredits: Bool {
+        shortage.map { $0.price == price && $0.creditsLeft == creditsLeft } ?? false
+    }
+    
     private var creditsTiedUp: Int {
         store.creations.filter(\.isInProgress).reduce(0) { sum, creation in
             sum + (store.makeKinds?.first { $0.id == creation.kind }?.price(seconds: creation.seconds) ?? 0)
@@ -344,7 +360,10 @@ final class WitlyMakeForm {
             end.yield(false)
         }
         defer { timer.cancel() }
-        return await ends.first { _ in true } ?? false
+        for await isOver in ends {
+            return isOver
+        }
+        return false
     }
     
     private func order(_ kind: WitlyCreationKind, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
@@ -500,11 +519,11 @@ final class WitlyMakeForm {
             await credits.refresh()
             await store.refresh()
             // Then the price says it.
-            if case .short = balance { } else {
-                self.problem = problem
+            if case .short = balance { } else if let price {
+                shortage = (price, creditsLeft)
             }
         default:
-            self.problem = problem
+            refusal = problem
         }
     }
 }

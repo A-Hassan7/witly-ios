@@ -119,7 +119,7 @@ struct WitlyMakeOptionsView: View {
     
     @ViewBuilder
     private func photos(_ kind: WitlyMakeKind) -> some View {
-        heading(UntranslatedL10n.screenWitlyCreateSheetPhotos(form.usedPhotos.count, kind.maxPhotos))
+        heading(UntranslatedL10n.screenWitlyCreateSheetPhotos(form.usedPhotos.count, kind.maxPhotos).witlyParts(at: dynamicTypeSize))
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(form.usedPhotos) { photo in
@@ -158,13 +158,17 @@ struct WitlyMakeOptionsView: View {
                 Image(systemName: "plus")
                     .font(.system(size: 20))
                     .foregroundStyle(accent.text)
-                Text(UntranslatedL10n.screenWitlyCreateSheetAdd)
-                    .font(WitlyTokens.Fonts.note.weight(.semibold))
-                    .foregroundStyle(WitlyTokens.ink)
+                // As high as a photo, which large text isn't.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Text(UntranslatedL10n.screenWitlyCreateSheetAdd)
+                        .font(WitlyTokens.Fonts.note.weight(.semibold))
+                        .foregroundStyle(WitlyTokens.ink)
+                        .lineLimit(1)
+                }
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 10)
-            .frame(minWidth: 78, minHeight: 78)
+            .frame(minWidth: 78)
+            .frame(height: 78)
             .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
         }
         .buttonStyle(.plain)

@@ -158,6 +158,8 @@ struct WitlyKnowsTraceScreen: View {
             }
         }
         .witlyKnowsPrivacy(lock)
+        // All of it as today, also the parts it shares with the pages, until it has its own new look.
+        .environment(\.witlyShowsNewKnows, false)
         // Also runs when coming back from a page, once something was saved there, and once the lock opens.
         .task(id: lock.isOpen ? model.changeCount : nil) {
             guard lock.isOpen else { return }
