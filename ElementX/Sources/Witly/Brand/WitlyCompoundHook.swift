@@ -122,3 +122,24 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
         colors._fillColors = accent.map { .init(onAccent: $0.onFill, destructive: WitlyTokens.destroy, onDestructive: .white, onDisabled: WitlyTokens.muted) }
     }
 }
+
+extension UITabBarAppearance {
+    /// With a colour of the redesign, the number on a tab is written on the accent as everywhere else. Element fills it with
+    /// `iconAccentPrimary`, which is pale in dark then, and leaves the number white.
+    func witlyColourBadges() {
+        guard let accent = WitlyBrand.colorScheme.redesign else { return }
+        for layout in [stackedLayoutAppearance, compactInlineLayoutAppearance, inlineLayoutAppearance] {
+            layout.normal.badgeBackgroundColor = UIColor(accent.fill)
+            layout.normal.badgeTextAttributes = [.foregroundColor: UIColor(accent.onFill)]
+        }
+    }
+}
+
+extension UIImage {
+    /// An icon for a button that iOS fills with the accent. With a colour of the redesign it has the colour that can be read
+    /// there; else iOS chooses one.
+    var witlyOnAccent: UIImage {
+        guard let accent = WitlyBrand.colorScheme.redesign else { return withRenderingMode(.alwaysTemplate) }
+        return withTintColor(UIColor(accent.onFill), renderingMode: .alwaysOriginal)
+    }
+}

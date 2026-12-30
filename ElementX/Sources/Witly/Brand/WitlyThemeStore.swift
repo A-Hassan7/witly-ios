@@ -55,6 +55,7 @@ final class WitlyThemeStore {
     
     /// Switches the active theme, persists the choice, and immediately re-colors the running UI.
     func select(_ scheme: WitlyColorScheme) {
+        assert(current.redesign == nil, "The four colours are chosen with WitlyLook.select")
         defaults.set(scheme.id, forKey: Self.storageKey)
         show(scheme)
     }

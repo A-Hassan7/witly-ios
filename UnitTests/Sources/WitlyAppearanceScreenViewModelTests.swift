@@ -84,7 +84,7 @@ struct WitlyBackgroundColorTests {
 }
 
 /// Text on buttons and links stays readable (4.5 to 1) in every theme, in light and dark. Disabled controls are exempt, and so is
-/// the dimming Compound puts on an outlined or text button while it is held.
+/// the dimming of a button while it is held, except that of the main button in today's themes.
 @MainActor
 struct WitlyThemeContrastTests {
     private static let minimum = 4.5
@@ -185,6 +185,9 @@ struct WitlyThemeContrastTests {
             for page in pages {
                 #expect(contrast(rgb(compound.borderInteractivePrimary, style), rgb(page, style)) >= 3)
             }
+            // The lines between the rows of a group.
+            #expect(rgb(ListRowColor.separatorTint, style) == rgb(WitlyTokens.edge, style))
+            #expect(rgb(ListRowColor.separatorTint, style) != rgb(compound.bgCanvasDefaultLevel1, style))
             // UIKit has the same colours.
             #expect(rgb(Color(uiColor: UIColor.compound.bgCanvasDefault), style) == rgb(compound.bgCanvasDefault, style))
             #expect(rgb(Color(uiColor: UIColor.compound.textLinkExternal), style) == rgb(accent.text, style))

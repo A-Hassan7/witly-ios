@@ -79,6 +79,12 @@ public class CompoundColors {
     /// What stands on a fill, for a theme that has a colour for each. `nil` keeps `textOnSolidPrimary` and `iconOnSolidPrimary`.
     public var _fillColors: FillColors?
     
+    /// Whether the theme has page colours of its own. Compound sometimes uses the colour of one part for another, such as that
+    /// of a group for the lines in it, which works only with Compound's own.
+    public var _hasOwnPageColors: Bool {
+        _fillColors != nil
+    }
+    
     public struct FillColors {
         let onAccent: Color
         /// The fill of a destructive primary button.
