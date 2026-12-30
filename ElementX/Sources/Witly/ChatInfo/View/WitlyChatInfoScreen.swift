@@ -19,6 +19,8 @@ struct WitlyChatInfoScreen: View {
     @State private var hasNews = false
     /// A page over this one has the same switch, and only one of them may open its sheet.
     @State private var isInFront = true
+    /// A second quick tap must not open a page twice.
+    @State private var isOpeningPage = false
     
     private var state: RoomDetailsScreenViewState {
         context.viewState
@@ -43,14 +45,17 @@ struct WitlyChatInfoScreen: View {
             .padding(.bottom, 24)
         }
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoTitle)
-        .witlyMutedNotice(model.alerts)
+        .witlyMutedNotice(model.alerts, hasProblem: context.alertInfo != nil)
         .onChange(of: state.areNotificationsMuted) { _, isMuted in model.alerts.changed(isMuted: isMuted) }
         .modifier(WitlyChatInfoQuestions(context: context))
         .witlyChatSwitch(isInFront ? model.chatSwitch : nil)
         .environment(\.witlyShowsNewKnows, true)
         .track(screen: .RoomDetails)
         .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
-        .onAppear { isInFront = true }
+        .onAppear {
+            isInFront = true
+            isOpeningPage = false
+        }
         .onDisappear { isInFront = false }
         // Again each time, so that the dot goes once the user has looked.
         .task { hasNews = await model.hasNews?() ?? false }
@@ -323,6 +328,8 @@ struct WitlyChatInfoScreen: View {
                 row(\.reaction, L10n.screenRoomImagePacksTitle, .processTapImagePacks)
             }
             WitlyBoardRow(icon: .system(.shield), title: UntranslatedL10n.screenWitlyChatInfoSecurity) {
+                guard !isOpeningPage else { return }
+                isOpeningPage = true
                 model.push(WitlyChatSecurityCoordinator(context: context, model: model))
             }
             .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.security)

@@ -17,12 +17,16 @@ final class WitlyChatAlerts {
     
     @ObservationIgnored private let roomProxy: JoinedRoomProxyProtocol
     @ObservationIgnored private let settings: NotificationSettingsProxyProtocol
+    @ObservationIgnored private let stay: Duration
     /// The rule before the user muted the chat here.
     @ObservationIgnored private var previous: (mode: RoomNotificationModeProxy, isUsual: Bool)?
+    /// Not the view's, which would stop it when another page opens and start it again on the way back.
+    @ObservationIgnored private var noticeEnd: Task<Void, Never>?
     
-    init(roomProxy: JoinedRoomProxyProtocol, settings: NotificationSettingsProxyProtocol) {
+    init(roomProxy: JoinedRoomProxyProtocol, settings: NotificationSettingsProxyProtocol, stay: Duration = WitlyTokens.Stay.messageWithUndo) {
         self.roomProxy = roomProxy
         self.settings = settings
+        self.stay = stay
     }
     
     func loadUsualMode() async {
@@ -37,21 +41,31 @@ final class WitlyChatAlerts {
         previous = (settings.mode, settings.isDefault)
     }
     
+    /// Something went wrong. If that was the muting, a mute from another device later isn't the user's here.
+    func muteMayHaveFailed() {
+        guard !showsMuted, !isUndoFailed else { return }
+        previous = nil
+    }
+    
     /// Says so only after the user muted it here, not when it happened on another device.
     func changed(isMuted: Bool) {
-        if isMuted {
-            showsMuted = previous != nil
-        } else {
-            dismissNotice()
+        guard isMuted, previous != nil else { return dismissNotice() }
+        showsMuted = true
+        noticeEnd?.cancel()
+        noticeEnd = Task { [weak self, stay] in
+            try? await Task.sleep(for: stay)
+            guard !Task.isCancelled else { return }
+            self?.dismissNotice()
         }
     }
     
     func dismissNotice() {
+        noticeEnd?.cancel()
         showsMuted = false
         previous = nil
     }
     
-    /// Brings back the very rule from before, which Element's own unmute doesn't.
+    /// Brings back the very rule from before, which Element's own unmute doesn't. After a failure it can be tried again.
     func undo() async {
         guard let previous else { return }
         dismissNotice()
@@ -63,6 +77,7 @@ final class WitlyChatAlerts {
             }
         } catch {
             MXLog.error("Failed bringing back the rule of a chat with error: \(error)")
+            self.previous = previous
             isUndoFailed = true
         }
     }

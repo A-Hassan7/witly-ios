@@ -13,8 +13,9 @@ extension View {
     }
     
     /// "Muted in Witly" with "Undo", for a screen on which a chat can be muted.
-    func witlyMutedNotice(_ alerts: WitlyChatAlerts) -> some View {
-        modifier(WitlyMutedNoticeModifier(alerts: alerts))
+    /// - Parameter hasProblem: whether the screen says that something went wrong.
+    func witlyMutedNotice(_ alerts: WitlyChatAlerts, hasProblem: Bool) -> some View {
+        modifier(WitlyMutedNoticeModifier(alerts: alerts, hasProblem: hasProblem))
     }
 }
 
@@ -47,6 +48,7 @@ private struct WitlyMutedNoticeModifier: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @Bindable var alerts: WitlyChatAlerts
+    let hasProblem: Bool
     
     func body(content: Content) -> some View {
         content
@@ -57,16 +59,16 @@ private struct WitlyMutedNoticeModifier: ViewModifier {
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: alerts.showsMuted)
-            .task(id: alerts.showsMuted) {
-                guard alerts.showsMuted else { return }
+            .onChange(of: alerts.showsMuted, initial: true) { _, isShown in
+                guard isShown else { return }
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyChatAlertsMutedNotice).post()
-                do {
-                    try await Task.sleep(for: WitlyTokens.Stay.messageWithUndo)
-                    alerts.dismissNotice()
-                } catch { }
+            }
+            .onChange(of: hasProblem) { _, hasProblem in
+                if hasProblem { alerts.muteMayHaveFailed() }
             }
             .alert(L10n.commonError, isPresented: $alerts.isUndoFailed) {
-                Button(L10n.actionOk) { }
+                Button(L10n.actionCancel, role: .cancel) { alerts.dismissNotice() }
+                Button(L10n.actionTryAgain) { Task { await alerts.undo() } }
             } message: {
                 Text(UntranslatedL10n.screenWitlyChatInfoUnmuteError)
             }
@@ -90,7 +92,7 @@ private struct WitlyMutedNoticeModifier: ViewModifier {
         .foregroundStyle(WitlyTokens.paper)
         .padding(.horizontal, 18)
         .padding(.vertical, 4)
-        .background(WitlyTokens.ink, in: .rect(cornerRadius: 24))
+        .background(WitlyTokens.ink, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
         .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         .padding(.bottom, 24)

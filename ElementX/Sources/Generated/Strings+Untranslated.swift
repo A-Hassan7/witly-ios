@@ -266,7 +266,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
-    /// Witly also sends messages from it to outside companies that run its AI.
+    /// Witly also sends messages, photos and voice notes from it to outside companies that run its AI.
     internal static var screenWitlyChatSecurityAi: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_ai") }
     /// Share private link
     internal static var screenWitlyChatSecurityLink: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link") }

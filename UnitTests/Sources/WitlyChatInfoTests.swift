@@ -50,7 +50,7 @@ struct WitlyChatInfoTests {
     }
     
     @Test
-    func aFailedUndoSaysSo() async {
+    func aFailedUndoCanBeTriedAgain() async {
         let settings = NotificationSettingsProxyMock(with: .init())
         settings.restoreDefaultNotificationModeRoomIdClosure = { _ in throw URLError(.notConnectedToInternet) }
         let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: settings)
@@ -58,6 +58,31 @@ struct WitlyChatInfoTests {
         alerts.changed(isMuted: true)
         await alerts.undo()
         #expect(alerts.isUndoFailed)
+        
+        settings.restoreDefaultNotificationModeRoomIdClosure = nil
+        alerts.isUndoFailed = false
+        await alerts.undo()
+        #expect(settings.restoreDefaultNotificationModeRoomIdCallsCount == 2)
+        #expect(!alerts.isUndoFailed)
+    }
+    
+    @Test
+    func theNoticeGoesByItself() async throws {
+        let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: NotificationSettingsProxyMock(with: .init()), stay: .milliseconds(20))
+        alerts.willMute(from: rule(.allMessages, isUsual: true))
+        alerts.changed(isMuted: true)
+        #expect(alerts.showsMuted)
+        try await deferFulfillment(alerts.observe(\.showsMuted)) { !$0 }.fulfill()
+    }
+    
+    @Test
+    func aMuteThatFailedIsForgotten() {
+        let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: NotificationSettingsProxyMock(with: .init()))
+        alerts.willMute(from: rule(.allMessages, isUsual: true))
+        alerts.muteMayHaveFailed()
+        // Another device mutes it later.
+        alerts.changed(isMuted: true)
+        #expect(!alerts.showsMuted)
     }
     
     @Test
@@ -150,7 +175,7 @@ struct WitlyChatInfoTests {
     @Test
     func whoCanReadItIsNeverLeftOut() {
         let servers = "Everyone in it, and Witly’s servers, which bring your messages here. The people who run those servers could read it too."
-        let companies = "Witly also sends messages from it to outside companies that run its AI."
+        let companies = "Witly also sends messages, photos and voice notes from it to outside companies that run its AI."
         #expect(WitlyMadeUpChatInfo(chat: priya).model.readers == [servers, companies])
         // Nothing is sent of a chat that is off.
         #expect(WitlyMadeUpChatInfo(chat: priya, isWitlyOff: true).model.readers == [servers])

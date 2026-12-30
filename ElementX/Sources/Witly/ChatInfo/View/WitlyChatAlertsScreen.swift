@@ -38,9 +38,10 @@ struct WitlyChatAlertsScreen: View {
             .padding(.bottom, 24)
         }
         .witlyChatPage(title: L10n.screenRoomDetailsNotificationTitle)
-        .witlyMutedNotice(alerts)
+        .witlyMutedNotice(alerts, hasProblem: context.alertInfo != nil)
         .onChange(of: isMuted) { _, isMuted in alerts.changed(isMuted: isMuted) }
         .alert(item: $context.alertInfo)
+        .track(screen: .RoomNotifications)
         .task { await alerts.loadUsualMode() }
     }
     

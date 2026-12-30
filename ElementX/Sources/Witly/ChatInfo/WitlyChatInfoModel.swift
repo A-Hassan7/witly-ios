@@ -124,7 +124,6 @@ final class WitlyChatInfoModel {
         guard case .success(let timeline) = await roomProxy.messageFilteredTimeline(focus: .live, allowedMessageTypes: [.image],
                                                                                     presentation: .mediaFilesScreen) else { return }
         photoTimeline = timeline
-        await timeline.subscribeForUpdates()
         
         let factory = RoomTimelineItemFactory(userID: roomProxy.ownUserID,
                                               attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
