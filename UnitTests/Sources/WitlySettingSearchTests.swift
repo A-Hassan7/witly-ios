@@ -148,8 +148,7 @@ struct WitlySettingSearchTests {
         #expect(WitlySetting.matching("Log out").contains(.account))
         #expect(WitlySetting.matching("PIN") == [.lock])
         #expect(WitlySetting.matching("Slack") == [.slack])
-        // Until its page is there.
-        #expect(WitlySetting.matching("Flirting").isEmpty)
+        #expect(WitlySetting.matching("Flirting") == [.flirting])
     }
     
     @Test
@@ -168,6 +167,7 @@ struct WitlySettingSearchTests {
         #expect(WitlySetting.slack.place == "Connected apps")
         #expect(WitlySetting.credits.place == "You")
         #expect(WitlySetting.rules.place == "Your rules · Locked")
+        #expect(WitlySetting.flirting.place == "Choose a chat")
     }
     
     @Test

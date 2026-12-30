@@ -30,8 +30,11 @@ final class WitlyRoomTimelineWatcher {
     static let contextLimit = 100
     
     private let timelineController: TimelineControllerProtocol
+    private let debounce: Duration
     
     private var cancellable: AnyCancellable?
+    /// What waits for the chat's first message, and since when.
+    private var onLoaded: (since: Date, action: () -> Void)?
     private var debounceTask: Task<Void, Never>?
     private var lastFireDate: Date?
     private var seenItemIDs: Set<TimelineItemIdentifier>
@@ -47,8 +50,9 @@ final class WitlyRoomTimelineWatcher {
     /// caller can invalidate/clear whatever suggestions are currently on screen right away.
     var onNewInboundMessage: (() -> Void)?
     
-    init(timelineController: TimelineControllerProtocol) {
+    init(timelineController: TimelineControllerProtocol, debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
         self.timelineController = timelineController
+        self.debounce = debounce
         // Snapshot existing history as "already seen" so opening a room with prior messages never
         // fires a generation on attach — only genuinely new activity should.
         let initialItems = timelineController.timelineItems
@@ -58,15 +62,32 @@ final class WitlyRoomTimelineWatcher {
                 ?? .distantPast
         
         cancellable = timelineController.callbacks.sink { [weak self] callback in
-            guard case .updatedTimelineItems(let items, let isSwitchingTimelines) = callback else {
+            guard let self, case .updatedTimelineItems(let items, let isSwitchingTimelines) = callback else {
                 return
             }
-            self?.processUpdate(items: items, isSwitchingTimelines: isSwitchingTimelines)
+            processUpdate(items: items, isSwitchingTimelines: isSwitchingTimelines)
+            // Not in a sink of its own, which would run first: these messages can look new, and then they end a round.
+            finishLoading()
         }
+    }
+    
+    /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet.
+    func whenLoaded(_ action: @escaping () -> Void) {
+        guard newestMessage == nil else { return action() }
+        onLoaded = (.now, action)
+    }
+    
+    /// Replies to everything that is here now are being made, so none of it may start another round. The first update of a
+    /// chat isn't looked at for news and leaves no date behind: then even a message from long ago would look new.
+    func answeredNewestMessage() {
+        cancelPendingGeneration()
+        let dates = timelineController.timelineItems.compactMap { ($0 as? EventBasedTimelineItemProtocol)?.timestamp }
+        latestSeenTimestamp = dates.reduce(latestSeenTimestamp, max)
     }
     
     func stop() {
         cancellable?.cancel()
+        onLoaded = nil
         debounceTask?.cancel()
     }
     
@@ -136,7 +157,7 @@ final class WitlyRoomTimelineWatcher {
         latestSeenTimestamp = newWatermark
         
         if sawNewInbound {
-            WitlyLog.info("suggestions: new inbound message — waiting \(Self.debounceInterval) before generating")
+            WitlyLog.info("suggestions: new inbound message — waiting \(debounce) before generating")
             onNewInboundMessage?()
             scheduleGeneration()
         } else if sawNewOwn {
@@ -146,10 +167,26 @@ final class WitlyRoomTimelineWatcher {
         }
     }
     
+    /// Something that can be answered: not who joined, and nothing that can't be read (yet).
+    private var newestMessage: EventBasedTimelineItemProtocol? {
+        timelineController.timelineItems.reversed().lazy
+            .filter { !($0 is StateRoomTimelineItem || $0 is EncryptedRoomTimelineItem || $0 is RedactedRoomTimelineItem || $0 is UnsupportedRoomTimelineItem) }
+            .compactMap { $0 as? EventBasedTimelineItemProtocol }
+            .first { !$0.body.isEmpty }
+    }
+    
+    private func finishLoading() {
+        guard let onLoaded, let newestMessage else { return }
+        self.onLoaded = nil
+        // The user wrote it while the chat was empty, so there is nothing to answer.
+        guard !newestMessage.isOutgoing || newestMessage.timestamp <= onLoaded.since else { return }
+        onLoaded.action()
+    }
+    
     private func scheduleGeneration() {
         debounceTask?.cancel()
-        debounceTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.debounceInterval)
+        debounceTask = Task { [weak self, debounce] in
+            try? await Task.sleep(for: debounce)
             guard !Task.isCancelled, let self else { return }
             
             if let last = lastFireDate, Date().timeIntervalSince(last) < Self.cooldownInterval {

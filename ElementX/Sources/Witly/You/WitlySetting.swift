@@ -9,10 +9,10 @@ import SwiftUI
 
 /// Everything that "Find a setting" finds, in the order it lists them, and where the Board leads to.
 ///
-/// Only names of settings: never a chat, a person or anything Witly knows. "Flirting" and "Hidden chats" join once their pages are there.
+/// Only names of settings: never a chat, a person or anything Witly knows. "Hidden chats" joins once its page is there.
 enum WitlySetting: String, CaseIterable, Identifiable {
     case notifications, sound, allChats
-    case rules, knows
+    case rules, flirting, knows
     case connectedApps, slack, whatsapp, instagram
     case look
     case privacy, blocked, lock, recovery
@@ -32,6 +32,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .sound: UntranslatedL10n.screenWitlySettingsSound
         case .allChats: UntranslatedL10n.screenWitlySettingsAllChats
         case .rules: UntranslatedL10n.screenWitlySettingsRulesTitle
+        case .flirting: UntranslatedL10n.screenWitlyChatFlirting
         case .knows: UntranslatedL10n.screenWitlyKnowsTitle
         case .connectedApps: UntranslatedL10n.screenWitlyPlatformsTitle
         case .slack: WitlyPlatform.slack.name
@@ -56,11 +57,12 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         }
     }
     
-    /// Under the title in the search: the page it is on.
+    /// Under the title in the search: the page it is on, or what to do there.
     var place: String {
         switch self {
         case .notifications: UntranslatedL10n.screenWitlySettingsFindNotificationsNote
         case .rules: UntranslatedL10n.screenWitlySettingsFindRulesNote
+        case .flirting: UntranslatedL10n.screenWitlyChatFlirtingChoose
         case .sound, .allChats: Self.notifications.title
         case .slack, .whatsapp, .instagram: Self.connectedApps.title
         case .blocked, .lock, .recovery: Self.privacy.title
@@ -78,6 +80,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .sound: .compound(\.audio)
         case .allChats, .status: .compound(\.chat)
         case .rules, .profile: .compound(\.edit)
+        case .flirting: .asset(Asset.witlyTune)
         case .knows, .lock: .compound(\.lock)
         case .connectedApps: .compound(\.extensions)
         case .slack: .app(.slack)
@@ -141,6 +144,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .sound: "notifications silent bell tone ringtone custom import"
         case .allChats: "only notified setting per group groups direct one-to-one mentions replies notifications notify messages @room everyone custom rule"
         case .rules: "rules style reply replies replying tone ideas always never instructions"
+        case .flirting: "flirt style reply ideas"
         case .knows: "witly is off this chat own page in-jokes forget memory remember rules reply replying learned describe yourself words people groups guess everything search generate off ai"
         case .connectedApps: "messages apps link add connect remove reconnect disconnect disconnected try again setup bridge chats inbox"
         case .slack: "messages account connected app workspace stopped connect reconnect disconnect add link remove setup"

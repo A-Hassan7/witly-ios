@@ -94,7 +94,8 @@ extension WitlyMadeUp {
                               loadCredits: { try await apiClient.getCredits() },
                               sources: sources,
                               knows: knows,
-                              thumbnails: WitlyPreviewThumbnailLoader())
+                              thumbnails: WitlyPreviewThumbnailLoader(),
+                              creationMemory: creationMemory)
     }
     
     /// What `WitlyMadeUpServer` answers in the whole app, besides `answers`.
@@ -150,7 +151,7 @@ extension WitlyMadeUp {
                                                    aspectRatio: "1:1", createdAt: .now)
     
     /// As the server sends it.
-    private static func object(_ creation: WitlyCreation) -> [String: Any] {
+    static func object(_ creation: WitlyCreation) -> [String: Any] {
         var object: [String: Any] = ["id": creation.id, "kind": creation.kind.rawValue, "status": creation.status.rawValue,
                                      "created_at": creation.createdAt.formatted(.iso8601)]
         object["prompt"] = creation.prompt
@@ -159,6 +160,15 @@ extension WitlyMadeUp {
         object["seconds"] = creation.seconds
         object["credits"] = creation.credits
         object["aspect_ratio"] = creation.aspectRatio
+        object["room_id"] = creation.roomID
+        object["finished_at"] = creation.finishedAt?.formatted(.iso8601)
+        if let refusal = creation.refusal {
+            var words = ["said": refusal.said]
+            words["maker"] = refusal.maker
+            words["why"] = refusal.why
+            words["try_instead"] = refusal.tryInstead
+            object["refusal"] = words
+        }
         if let result = creation.result {
             var output: [String: Any] = ["file_id": result.fileID, "media_type": result.mediaType, "expires_at": result.expiresAt.formatted(.iso8601)]
             output["width"] = result.width
@@ -168,7 +178,7 @@ extension WitlyMadeUp {
         return object
     }
     
-    private static func json(_ object: Any) -> String {
+    static func json(_ object: Any) -> String {
         (try? JSONSerialization.data(withJSONObject: object)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
     

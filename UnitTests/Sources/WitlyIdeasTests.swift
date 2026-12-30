@@ -93,6 +93,105 @@ struct WitlyIdeasTests {
         #expect(untouched.state.phase == .generating)
     }
     
+    /// The first update of a chat is one that switches timelines. It has messages already, or they come with the next one.
+    @Test(.timeLimit(.minutes(1)), arguments: [true, false])
+    func aChatOpenedForItsReplyIdeasAsksOnceForWhatIsThere(isFirstUpdate: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, debounce: .milliseconds(50))
+        #expect(viewModel.state.phase == .idle)
+        
+        update(timeline, [message("newest", at: 100)], isSwitchingTimelines: isFirstUpdate)
+        #expect(viewModel.state.phase == .generating)
+        // The user scrolls up. Nothing of that is news, and it must not end the round.
+        update(timeline, [message("older", at: 50), message("newest", at: 100)])
+        #expect(viewModel.state.phase == .generating)
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 2)
+        #expect(viewModel.state.phase == .ready)
+        
+        // Only the first time: replies cost credits.
+        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageThatArrivesLaterStartsAnotherRound() async throws {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, debounce: .milliseconds(50))
+        update(timeline, [message("newest", at: 100)], isSwitchingTimelines: true)
+        #expect(viewModel.state.phase == .generating)
+        
+        update(timeline, [message("newest", at: 100), message("later", at: 200)])
+        #expect(viewModel.state.phase == .idle)
+        try await waitUntil { viewModel.state.phase == .ready }
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func aMessageThatJustCameInIsNotAnsweredTwice() async throws {
+        let assistant = WitlyAssistant.inert()
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("old", at: 50)]))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline, debounce: .milliseconds(50))
+        update(timeline, [message("old", at: 50), message("new", at: 100)])
+        #expect(viewModel.state.phase == .idle)
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .generating)
+        
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 2)
+        #expect(viewModel.state.phase == .ready)
+    }
+    
+    @Test
+    func replyIdeasWaitForSomethingToAnswer() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        let joined = StateRoomTimelineItem(id: .randomEvent, body: "Sam joined", timestamp: Date(timeIntervalSince1970: 10), isOutgoing: false,
+                                           isEditable: false, canBeRepliedTo: false, sender: .init(id: "@sam:b"))
+        update(timeline, [joined], isSwitchingTimelines: true)
+        #expect(viewModel.state.phase == .idle)
+        
+        // The user writes first, so there is nothing to answer any more.
+        let own = message("own", at: Date.now.timeIntervalSince1970 + 1, isOutgoing: true)
+        update(timeline, [joined, own])
+        #expect(viewModel.state.phase == .idle)
+        viewModel.stop()
+    }
+    
+    @Test
+    func anOldRequestForReplyIdeasSpendsNothing() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b", now: end)
+        #expect(!assistant.takeIdeasRequest(for: "!a:b", now: end.addingTimeInterval(60)))
+        assistant.showIdeas(in: "!a:b", now: end)
+        #expect(assistant.takeIdeasRequest(for: "!a:b", now: end.addingTimeInterval(5)))
+    }
+    
+    @Test
+    func aChatThatIsOpenAlreadyShowsItsReplyIdeas() {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = makeViewModel(assistant: assistant)
+        assistant.showIdeas(in: "!other:b")
+        #expect(viewModel.state.phase == .idle)
+        
+        assistant.showIdeas(in: "!a:b")
+        #expect(viewModel.state.phase == .generating)
+        #expect(!assistant.takeIdeasRequest(for: "!a:b"))
+    }
+    
+    @Test
+    func anotherChatEndsTheRequestForReplyIdeas() {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!other:b")
+        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+        #expect(!assistant.takeIdeasRequest(for: "!other:b"))
+    }
+    
     @Test
     func anAutomaticRoundIsNoRefresh() async throws {
         let viewModel = makeViewModel()
@@ -256,18 +355,40 @@ struct WitlyIdeasTests {
         return viewModel
     }
     
-    private func makeViewModel(clock: Clock? = nil) -> WitlyRoomSuggestionsViewModel {
+    private func message(_ id: String, at seconds: TimeInterval, isOutgoing: Bool = false) -> TextRoomTimelineItem {
+        .init(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID(id)), timestamp: Date(timeIntervalSince1970: seconds), isOutgoing: isOutgoing,
+              isEditable: false, canBeRepliedTo: true, sender: .init(id: isOutgoing ? "@me:b" : "@sam:b"), content: .init(body: id))
+    }
+    
+    private func update(_ timeline: TimelineControllerMock, _ items: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool = false) {
+        timeline.timelineItems = items
+        timeline.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: isSwitchingTimelines))
+    }
+    
+    /// A chat that nobody asked in, where a message starts a round after the same wait. Whatever began to wait before is over by then.
+    private func waitForTheRoundOfAnotherChat() async throws {
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("old", at: 50)]))
+        let viewModel = makeViewModel(timelineController: timeline, debounce: .milliseconds(100))
+        update(timeline, [message("old", at: 50), message("new", at: 100)])
+        try await waitUntil { viewModel.state.phase == .ready }
+    }
+    
+    private func makeViewModel(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
+                               timelineController: TimelineControllerMock = .init(.init()),
+                               debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) -> WitlyRoomSuggestionsViewModel {
         let clock = clock ?? Clock(now: end.addingTimeInterval(-3600))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [IdeasURLProtocol.self]
         let urlSession = URLSession(configuration: configuration)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
-                                             timelineController: TimelineControllerMock(.init()),
+                                             timelineController: timelineController,
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),
                                              styleControlsStore: WitlyStyleControlsStore(),
-                                             now: { clock.now })
+                                             assistant: assistant,
+                                             now: { clock.now },
+                                             debounce: debounce)
     }
 }
 
@@ -281,6 +402,8 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         /// The bodies of `POST /ideas`.
         var asked: [Data] = []
         var ideaStreams = 0
+        /// How often replies were asked for.
+        var rounds = 0
     }
     
     private static let state = OSAllocatedUnfairLock(initialState: Server())
@@ -302,6 +425,7 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         let server = Self.server
         switch request.url?.path() ?? "" {
         case let path where path.hasSuffix("/suggestions"):
+            Self.state.withLock { $0.rounds += 1 }
             answer(202, #"{"task_id":"t1","stream_key":"replies","request_id":"r1"}"#)
         case let path where path.hasSuffix("/ideas"):
             let body = Self.body(of: request)
