@@ -26,7 +26,7 @@ struct WitlyChatAlertsScreen: View {
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                WitlyChatPageHero(title: room.name ?? "", message: UntranslatedL10n.screenWitlyChatAlertsMessage) {
+                WitlyChatPageHero(title: room.name ?? "", messages: [UntranslatedL10n.screenWitlyChatAlertsMessage]) {
                     RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(72), mediaProvider: mediaProvider)
                 }
                 choices

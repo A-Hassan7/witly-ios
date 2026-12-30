@@ -343,12 +343,14 @@ One page for what waits for the user's yes: message requests on Instagram, and i
 
 A chat's page in the look of the Board, with its pages for notifications, pins, photos and files, and "Security and privacy". Off: start a debug build with `WITLY_CHAT_INFO=1` (seam #84). A space keeps Element's page.
 
-- **Element's view models do the work.** `WitlyChatInfoScreen` stands on `RoomDetailsScreenViewModel`, and the others on those of Element's own pages. Leave, block, unblock and report have today's conditions, words and questions (`WitlyChatInfoQuestions`). Report is there only in groups and block only in a chat between two, as today.
+- **Element's view models do the work.** `WitlyChatInfoScreen` stands on `RoomDetailsScreenViewModel`, and the others on those of Element's own pages. Leave, block, unblock and report do and ask what they do today (`WitlyChatInfoQuestions`). Block is only in a chat between two, as today; report is in every chat, as in the menu of the inbox.
 - **Mute has an Undo** for five seconds. It brings back the very rule from before (`WitlyChatAlerts`): Element's own unmute doesn't. The notice shows only after muting here, not if another device did it.
 - **"Witly in this chat"** is today's switch, `WitlyChatSwitch`: off asks first. The page for it comes with seam #74. Then the tile, and the row in `WitlyChatSecurityScreen`, must open that page instead.
 - **The photos on the tile** are the newest three among the messages that are on the phone. No older ones are loaded for it. There are none if the user hides pictures in this chat, or if pictures are scanned first.
 - **People are counted without the bridge's bots** (`WitlyBridgeIdentity.isBridgeBot`).
-- **No ID, address or number is shown,** as today's page shows none for these chats. Who can read the chat is said for the app it comes from. For a chat without a known app that sentence is left out.
+- **No ID, address or number is shown,** as today's page shows none for these chats.
+- **Who can read the chat** is `WitlyChatInfoModel.readers`: never say less there than Witly's help does. **Both texts wait for the owner's approval**, so don't switch chat info on before. The one about outside AI companies goes only while Witly is known to be off in the chat, as the server then reads nothing of it.
+- **What an app doesn't carry isn't offered** (`takesPolls`, `canChangeAccess`): polls only in WhatsApp chats and in Witly's own. Access and the chat's stickers only in a group of Witly's own, for who may change it, as elsewhere they would change Witly's side only. A bridge's bot among the members counts as another app, too.
 - **Places for later steps:** a third quick button in a chat between two (opens the other app), `peopleRows` (people and groups), `lastRows` (hidden groups, and blocking in the app itself).
 
 ## 9. What landed when

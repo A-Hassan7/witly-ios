@@ -72,6 +72,27 @@ final class WitlyChatInfoModel {
         }
     }
     
+    /// A bridge's bot gives it away while the app itself isn't known.
+    private var isFromAnotherApp: Bool {
+        platform != .unknown || botCount > 0
+    }
+    
+    /// Whether a poll that is made here arrives. The same rule is for "New poll" in the + menu (step 21 of the redesign).
+    var takesPolls: Bool {
+        platform == .whatsapp || !isFromAnotherApp
+    }
+    
+    /// Who can read the chat, for "Security and privacy". Never says less than Witly's help does.
+    var readers: [String] {
+        // WAITING FOR THE OWNER'S APPROVAL: both texts. Don't switch chat info on before.
+        var readers = [UntranslatedL10n.screenWitlyChatSecurityServers]
+        // The server reads nothing of a chat that Witly is off in. While the app doesn't know whether it is, this shows.
+        if chatSwitch?.isOn != false {
+            readers.append(UntranslatedL10n.screenWitlyChatSecurityAi)
+        }
+        return readers
+    }
+    
     init(parameters: RoomDetailsScreenCoordinatorParameters) {
         roomProxy = parameters.roomProxy
         userSession = parameters.userSession
@@ -87,6 +108,11 @@ final class WitlyChatInfoModel {
                 self?.botCount = members.count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
             }
             .store(in: &cancellables)
+    }
+    
+    /// Who may join, and the chat's own stickers. In a chat from another app this would change only Witly's side of it.
+    func canChangeAccess(_ state: RoomDetailsScreenViewState) -> Bool {
+        state.witlyIsGroup && state.canSeeSecurityAndPrivacy && !isFromAnotherApp
     }
     
     /// Only looks at the messages that are on the phone, and loads no older ones for it.

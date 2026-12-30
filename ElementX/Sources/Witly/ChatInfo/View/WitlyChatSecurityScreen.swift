@@ -29,17 +29,10 @@ struct WitlyChatSecurityScreen: View {
     let context: RoomDetailsScreenViewModel.Context
     let model: WitlyChatInfoModel
     
-    private var message: String? {
-        guard let app = model.platform.displayName else { return nil }
-        return model.chatSwitch?.isOn == true
-            ? UntranslatedL10n.screenWitlyChatSecurityBridgeAndAi(app)
-            : UntranslatedL10n.screenWitlyChatSecurityBridge(app)
-    }
-    
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                WitlyChatPageHero(title: UntranslatedL10n.screenWitlyChatSecurityTitle, message: message) {
+                WitlyChatPageHero(title: UntranslatedL10n.screenWitlyChatSecurityTitle, messages: model.readers) {
                     Image(systemSymbol: .shield)
                         .font(.system(size: min(iconSize, 80)))
                         .foregroundStyle(accent.text)
@@ -61,8 +54,8 @@ struct WitlyChatSecurityScreen: View {
                         }
                         .buttonStyle(WitlyBoardPressedStyle())
                     }
-                    // Element's own page, for the few who may change who can join.
-                    if context.viewState.canSeeSecurityAndPrivacy {
+                    // Element's own page.
+                    if model.canChangeAccess(context.viewState) {
                         WitlyBoardRow(icon: .compound(\.admin), title: L10n.screenSecurityAndPrivacyRoomAccessSectionHeader) {
                             context.send(viewAction: .processTapSecurityAndPrivacy)
                         }

@@ -97,10 +97,11 @@ private struct WitlyMutedNoticeModifier: ViewModifier {
     }
 }
 
-/// A picture, a title and a sentence, in the middle at the top of one of chat info's pages.
+/// A picture, a title and what there is to say about it, in the middle at the top of one of chat info's pages.
 struct WitlyChatPageHero<Art: View>: View {
     let title: String
-    let message: String?
+    /// Each is a paragraph.
+    let messages: [String]
     @ViewBuilder let art: Art
     
     var body: some View {
@@ -111,7 +112,7 @@ struct WitlyChatPageHero<Art: View>: View {
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
                 .accessibilityAddTraits(.isHeader)
-            if let message {
+            ForEach(messages, id: \.self) { message in
                 Text(message)
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.muted)

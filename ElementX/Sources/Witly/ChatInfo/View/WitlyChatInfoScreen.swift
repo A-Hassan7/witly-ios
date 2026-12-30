@@ -315,9 +315,11 @@ struct WitlyChatInfoScreen: View {
     
     private var moreRows: some View {
         WitlyBoardGroup {
-            row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
-                .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
-            if state.hasImagePacks {
+            if model.takesPolls {
+                row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
+                    .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
+            }
+            if state.hasImagePacks, model.canChangeAccess(state) {
                 row(\.reaction, L10n.screenRoomImagePacksTitle, .processTapImagePacks)
             }
             WitlyBoardRow(icon: .system(.shield), title: UntranslatedL10n.screenWitlyChatInfoSecurity) {
@@ -352,16 +354,17 @@ struct WitlyChatInfoScreen: View {
         }
     }
     
-    /// Report, block and leave as today, with today's conditions and questions. Steps 25 and 26 of the redesign change them.
+    /// Report, block and leave, with today's questions. Steps 25 and 26 of the redesign change them.
     private var lastRows: some View {
         WitlyBoardGroup {
+            if state.reportRoomEnabled {
+                actionRow(\.chatProblem, UntranslatedL10n.screenWitlyChatInfoReportAction, note: UntranslatedL10n.screenWitlyChatInfoReportNote,
+                          isDanger: false, .processTapReport)
+            }
             if let person = state.dmRecipientInfo?.member {
                 actionRow(\.block, person.isIgnored ? L10n.screenDmDetailsUnblockUser : L10n.screenDmDetailsBlockUser, isDanger: !person.isIgnored,
                           person.isIgnored ? .processTapUnignore : .processTapIgnore)
                     .disabled(state.isProcessingIgnoreRequest)
-            } else if state.reportRoomEnabled {
-                actionRow(\.chatProblem, UntranslatedL10n.screenWitlyChatInfoReportAction, note: UntranslatedL10n.screenWitlyChatInfoReportNote,
-                          isDanger: false, .processTapReport)
             }
             actionRow(\.leave, UntranslatedL10n.screenWitlyChatInfoLeaveAction, .processTapLeave)
         }

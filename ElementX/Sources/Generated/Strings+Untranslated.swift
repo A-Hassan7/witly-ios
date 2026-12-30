@@ -234,10 +234,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInviteUnknownProfile: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_invite_unknown_profile") }
     /// Files
     internal static var screenWitlyChatMediaFiles: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_files") }
+    /// No files yet
+    internal static var screenWitlyChatMediaFilesEmpty: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_files_empty") }
     /// Hold a photo for details.
     internal static var screenWitlyChatMediaFoot: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_foot") }
     /// Photos and videos
     internal static var screenWitlyChatMediaPhotos: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_photos") }
+    /// No photos or videos yet
+    internal static var screenWitlyChatMediaPhotosEmpty: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_media_photos_empty") }
     /// You do not have permission to post to this chat
     internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_no_permission_to_post") }
     /// No pins yet
@@ -262,18 +266,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
-    /// Witly uses a bridge to deliver messages to %1$@. The bridge can read them.
-    internal static func screenWitlyChatSecurityBridge(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_bridge", String(describing: p1))
-    }
-    /// Witly uses a bridge to deliver messages to %1$@. The bridge can read them. Witly’s AI can also read this chat.
-    internal static func screenWitlyChatSecurityBridgeAndAi(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_bridge_and_ai", String(describing: p1))
-    }
+    /// Witly also sends messages from it to outside companies that run its AI.
+    internal static var screenWitlyChatSecurityAi: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_ai") }
     /// Share private link
     internal static var screenWitlyChatSecurityLink: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link") }
     /// This link works only for you.
     internal static var screenWitlyChatSecurityLinkNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_link_note") }
+    /// Everyone in it, and Witly’s servers, which bring your messages here. The people who run those servers could read it too.
+    internal static var screenWitlyChatSecurityServers: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_servers") }
     /// Who can read this chat?
     internal static var screenWitlyChatSecurityTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_title") }
     /// Unsupported call. Ask the caller to try again using the latest version of the app.

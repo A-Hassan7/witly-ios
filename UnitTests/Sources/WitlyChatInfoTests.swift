@@ -147,6 +147,38 @@ struct WitlyChatInfoTests {
         try await deferred.fulfill()
     }
     
+    @Test
+    func whoCanReadItIsNeverLeftOut() {
+        let servers = "Everyone in it, and Witly’s servers, which bring your messages here. The people who run those servers could read it too."
+        let companies = "Witly also sends messages from it to outside companies that run its AI."
+        #expect(WitlyMadeUpChatInfo(chat: priya).model.readers == [servers, companies])
+        // Nothing is sent of a chat that is off.
+        #expect(WitlyMadeUpChatInfo(chat: priya, isWitlyOff: true).model.readers == [servers])
+        // The app doesn't know whether it is.
+        #expect(makeModel(roomProxy: priya.roomProxy).readers == [servers, companies])
+    }
+    
+    @Test
+    func pollsAndAccessDependOnTheApp() async throws {
+        var state = WitlyMadeUpChatInfo(chat: flat, isAdmin: true).viewModel.context.viewState
+        state.canEditSecurityAndPrivacy = true
+        for platform in WitlyPlatformIdentity.allCases {
+            let model = makeModel(roomProxy: flat.roomProxy, platform: platform)
+            #expect(model.takesPolls == [.whatsapp, .unknown].contains(platform))
+            #expect(model.canChangeAccess(state) == (platform == .unknown))
+        }
+        
+        state.canEditSecurityAndPrivacy = false
+        #expect(!makeModel(roomProxy: flat.roomProxy).canChangeAccess(state))
+        
+        // A bridge's bot in a chat whose app isn't known.
+        state.canEditSecurityAndPrivacy = true
+        let members = ["@sam:example.com", "@whatsappbot-1a2b3c4d:example.com"].map { RoomMemberProxyMock(with: .init(userID: $0, membership: .join)) }
+        let model = makeModel(roomProxy: JoinedRoomProxyMock(.init(id: flat.id, members: members, ownUserID: "@sam:example.com")))
+        try await deferFulfillment(model.observe(\.botCount)) { $0 == 1 }.fulfill()
+        #expect(!model.takesPolls && !model.canChangeAccess(state))
+    }
+    
     // MARK: - Photos
     
     @Test
@@ -176,8 +208,14 @@ struct WitlyChatInfoTests {
         try await deferFulfillment(info.viewModel.context.observe(\.viewState), until: condition).fulfill()
     }
     
-    private func makeModel(roomProxy: JoinedRoomProxyMock, visibility: TimelineMediaVisibility = .always) -> WitlyChatInfoModel {
+    private func makeModel(roomProxy: JoinedRoomProxyMock, visibility: TimelineMediaVisibility = .always,
+                           platform: WitlyPlatformIdentity = .unknown) -> WitlyChatInfoModel {
         let clientProxy = ClientProxyMock(.init(timelineMediaVisibility: visibility))
+        clientProxy.roomSummaryForIdentifierClosure = { [flat] _ in
+            var summary = flat.summary
+            summary.platform = platform
+            return summary
+        }
         return .init(parameters: .init(roomProxy: roomProxy,
                                        userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                        analyticsService: AnalyticsServiceMock(.init()),

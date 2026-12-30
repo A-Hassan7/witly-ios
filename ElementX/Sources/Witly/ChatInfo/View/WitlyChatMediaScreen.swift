@@ -23,8 +23,8 @@ struct WitlyChatMediaScreen: View {
                 segments
                 if state.shouldShowEmptyState {
                     WitlyKnowsHero(mascot: .rest, size: 98, title: state.screenMode == .media
-                        ? L10n.screenMediaBrowserMediaEmptyStateTitle
-                        : L10n.screenMediaBrowserFilesEmptyStateTitle)
+                        ? UntranslatedL10n.screenWitlyChatMediaPhotosEmpty
+                        : UntranslatedL10n.screenWitlyChatMediaFilesEmpty)
                         .padding(.top, 24)
                 } else {
                     switch state.screenMode {
