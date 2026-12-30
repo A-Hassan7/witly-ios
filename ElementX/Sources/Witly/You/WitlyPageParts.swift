@@ -1,0 +1,192 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// The frame of a page behind the Board: its title in the bar, and its groups below each other.
+struct WitlyPage<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                content
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.top, 6)
+            .padding(.bottom, 24)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// In the middle at the top of a page: a picture, what it says, and what to do about it.
+struct WitlyPageHero<Art: View, Action: View>: View {
+    let title: String
+    var message: String?
+    @ViewBuilder let art: Art
+    @ViewBuilder let action: Action
+    
+    var body: some View {
+        VStack(spacing: 10) {
+            art
+            VStack(spacing: 6) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.message)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .accessibilityAddTraits(.isHeader)
+                if let message {
+                    Text(message)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            action
+                .padding(.top, 6)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity)
+    }
+}
+
+extension WitlyPageHero where Action == EmptyView {
+    init(title: String, message: String? = nil, @ViewBuilder art: () -> Art) {
+        self.init(title: title, message: message, art: art) { EmptyView() }
+    }
+}
+
+/// The picture of a hero that has no mascot or logo.
+struct WitlyPageHeroIcon: View {
+    @Environment(\.witlyAccent) private var accent
+    
+    let icon: KeyPath<CompoundIcons, Image>
+    
+    var body: some View {
+        CompoundIcon(icon, size: .custom(50), relativeTo: WitlyTokens.Fonts.message)
+            .foregroundStyle(accent.text)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A row with a switch. A tap anywhere on it counts.
+struct WitlyToggleRow: View {
+    let icon: WitlyBoardIcon
+    let title: String
+    var note: String?
+    @Binding var isOn: Bool
+    
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(title)
+            if let note {
+                Text(note)
+            }
+        }
+        .toggleStyle(WitlyToggleRowStyle(icon: icon, title: title, note: note))
+    }
+}
+
+private struct WitlyToggleRowStyle: ToggleStyle {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var isEnabled
+    
+    let icon: WitlyBoardIcon
+    let title: String
+    let note: String?
+    
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 0) {
+                WitlyBoardRow(icon: icon, title: title, note: note)
+                Circle()
+                    .fill(.white)
+                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                    .padding(2)
+                    .frame(width: 48, height: 29, alignment: configuration.isOn ? .trailing : .leading)
+                    .background(configuration.isOn ? accent.text : WitlyTokens.switchOff, in: .capsule)
+                    .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: configuration.isOn)
+                    .opacity(isEnabled ? 1 : 0.4)
+                    .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+}
+
+/// One of several to choose from. In a group without icons.
+struct WitlyChoiceRow: View {
+    @Environment(\.witlyAccent) private var accent
+    
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: WitlyBoardRow.iconSpacing) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.body)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isSelected {
+                    CompoundIcon(\.check, size: .medium, relativeTo: WitlyTokens.Fonts.body)
+                        // The row says itself that it is selected.
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
+            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
+            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+            .frame(minHeight: WitlyTokens.rowHeight)
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A box to type in. The hint is a text of its own, as a field's own stays on one line and is cut there.
+struct WitlyPageField: View {
+    let hint: String
+    @Binding var text: String
+    var minHeight: CGFloat = 50
+    var isMultiline = false
+    
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(hint)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityHidden(true)
+            }
+            TextField(hint, text: $text, prompt: Text(verbatim: ""), axis: isMultiline ? .vertical : .horizontal)
+                .foregroundStyle(WitlyTokens.ink)
+                .focused($isFocused)
+        }
+        .font(WitlyTokens.Fonts.body)
+        .padding(.vertical, 12)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
+        .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
+        .contentShape(.rect)
+        .onTapGesture { isFocused = true }
+    }
+}

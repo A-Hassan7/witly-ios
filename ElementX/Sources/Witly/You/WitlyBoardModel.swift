@@ -46,6 +46,8 @@ final class WitlyBoardModel {
     private(set) var apps = Apps.checking
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
+    /// Nil until the server has said who is blocked.
+    private(set) var blockedCount: Int?
     private(set) var lockName = ""
     private var recoveryCode = RecoveryCode.unknown
     private(set) var credits = WitlyCreditsState.loading
@@ -83,6 +85,10 @@ final class WitlyBoardModel {
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.recoveryCode = Self.recoveryCode($0) }
+            .store(in: &cancellables)
+        clientProxy.ignoredUsersPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.blockedCount = $0?.count }
             .store(in: &cancellables)
     }
     
@@ -163,6 +169,21 @@ final class WitlyBoardModel {
         deviceCount.map { $0 == 1 ? UntranslatedL10n.screenWitlySettingsOneDevice : UntranslatedL10n.screenWitlySettingsDeviceCount($0) }
     }
     
+    // MARK: - Privacy and lock
+    
+    var recoveryCodeText: String? {
+        switch recoveryCode {
+        case .saved: UntranslatedL10n.screenWitlySettingsCodeSaved
+        case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
+        case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
+        case .unknown: nil
+        }
+    }
+    
+    var blockedText: String? {
+        blockedCount.map { $0 == 0 ? UntranslatedL10n.screenWitlySettingsNone : String($0) }
+    }
+    
     // MARK: - Loading
     
     /// Every time the Board appears, as the user may just have changed something. What it said before stays until the answer comes.
@@ -186,10 +207,8 @@ final class WitlyBoardModel {
         credits = loaded ?? .unavailable
     }
     
-    // MARK: - Private
-    
     /// What needs no answer from anywhere.
-    private func updateFromPhone() {
+    func updateFromPhone() {
         lockName = if !appLockService.isEnabled {
             UntranslatedL10n.screenWitlySettingsOff
         } else if appLockService.biometricUnlockEnabled, appLockService.biometryType != .none {
@@ -200,6 +219,8 @@ final class WitlyBoardModel {
         // Witly's technical chats are muted by Witly itself.
         mutedCount = clientProxy.staticRoomSummaryProvider.roomListPublisher.value.count { $0.isMuted && $0.isWitlyCustomerVisible }
     }
+    
+    // MARK: - Private
     
     private func notificationState() async -> Notifications {
         guard appSettings.enableNotifications else { return .off }

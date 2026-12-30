@@ -6,24 +6,46 @@
 #if DEBUG
 import Combine
 import SwiftUI
+import UserNotifications
 
 extension WitlyMadeUp {
     /// The Board's data for the invented account. Everything else about it comes from `WitlyMadeUpServer`.
-    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, hasLock: Bool = true) -> WitlyBoardCoordinatorParameters {
+    static func boardParameters(recoveryState: SecureBackupRecoveryState = .enabled, hasLock: Bool = true,
+                                clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy, appSettings: AppSettings = .volatile(),
+                                alerts: UNAuthorizationStatus = .authorized) -> WitlyBoardCoordinatorParameters {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: recoveryState))
             .asCurrentValuePublisher()
         let notificationCenter = UserNotificationCenterMock()
-        notificationCenter.authorizationStatusReturnValue = .authorized
+        notificationCenter.authorizationStatusReturnValue = alerts
         let appLockService = AppLockServiceMock.mock(pinCode: hasLock ? "2023" : nil, biometryType: .faceID)
         return .init(navigationStackCoordinator: NavigationStackCoordinator(),
                      userSession: userSession,
-                     appSettings: .volatile(),
+                     appSettings: appSettings,
                      appLockService: appLockService,
+                     analytics: AnalyticsServiceMock(.init()),
                      assistant: .inert(),
                      isBugReportServiceEnabled: true,
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter)
+    }
+    
+    /// The invented account with a status, and with one chat that has its own rule.
+    /// - Parameter pairs: the rule of chats with one person, if it isn't that of groups.
+    static func accountProxy(status: UserStatus.Raw?, rule: RoomNotificationModeProxy = .allMessages, pairs: RoomNotificationModeProxy? = nil,
+                             canAlertForMentionsOnly: Bool = true) -> ClientProxyMock {
+        let settings = NotificationSettingsProxyMock(with: .init(defaultRoomMode: rule))
+        if let pairs {
+            settings.getDefaultRoomNotificationModeIsEncryptedIsOneToOneClosure = { _, isOneToOne in isOneToOne ? pairs : rule }
+        }
+        settings.canPushEncryptedEventsToDeviceReturnValue = canAlertForMentionsOnly
+        settings.getRoomsWithUserDefinedRulesReturnValue = chats.filter(\.isMuted).map(\.id)
+        settings.getUserDefinedRoomNotificationModeRoomIdReturnValue = .mute
+        let clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy
+        clientProxy.notificationSettings = settings
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: me.id, displayName: me.name, status: .init(raw: status, call: nil)))
+        clientProxy.ignoredUsersPublisher = .init([])
+        return clientProxy
     }
     
     /// How the backend describes an app, as its health check writes it (`bridge_health.py` in AGChat).

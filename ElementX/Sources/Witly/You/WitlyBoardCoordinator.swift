@@ -16,6 +16,7 @@ struct WitlyBoardCoordinatorParameters {
     let userSession: UserSessionProtocol
     let appSettings: AppSettings
     let appLockService: AppLockServiceProtocol
+    let analytics: AnalyticsServiceProtocol
     let assistant: WitlyAssistant
     let isBugReportServiceEnabled: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
@@ -30,6 +31,7 @@ struct WitlyBoardCoordinatorParameters {
 final class WitlyBoardCoordinator: CoordinatorProtocol {
     private let parameters: WitlyBoardCoordinatorParameters
     private let model: WitlyBoardModel
+    private lazy var pages = WitlyYouPages(parameters: parameters, model: model) { [weak self] in self?.open($0) }
     // periphery:ignore - retaining purpose
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
     
@@ -62,6 +64,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     func open(_ setting: WitlySetting) {
+        guard !pages.open(setting) else { return }
         switch setting {
         case .rules: openRules()
         case .credits, .creations, .pastQuestions: openCredits()
@@ -80,6 +83,11 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         case .report: actionsSubject.send(.bugReport)
         case .developerOptions: actionsSubject.send(.developerOptions)
         }
+    }
+    
+    /// The user's profile, in place of Element's page.
+    func profilePage(_ context: UserDetailsEditScreenViewModel.Context) -> AnyView {
+        pages.profilePage(context)
     }
     
     // MARK: - Private
@@ -107,7 +115,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
 }
 
-private final class WitlyBoardPageCoordinator: CoordinatorProtocol {
+final class WitlyBoardPageCoordinator: CoordinatorProtocol {
     private let view: AnyView
     
     init(view: AnyView) {
