@@ -41,8 +41,8 @@ nonisolated struct WitlyPlusChat: Equatable {
     }
 }
 
-extension WitlyPlusChat {
-    @MainActor init(roomProxy: JoinedRoomProxyProtocol, clientProxy: ClientProxyProtocol) {
+@MainActor extension WitlyPlusChat {
+    init(roomProxy: JoinedRoomProxyProtocol, clientProxy: ClientProxyProtocol) {
         let info = roomProxy.infoPublisher.value
         name = info.displayName
         platform = clientProxy.roomSummaryForIdentifier(roomProxy.id)?.platform ?? .unknown
