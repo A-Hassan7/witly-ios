@@ -4016,6 +4016,7 @@
                       "kind": "group",
                       "path": "View",
                       "children": [
+                        { "path": "WitlyButtonRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyChatField.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyIdeaCardArea.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyIdeaCardView.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -4838,6 +4839,7 @@
             { "path": "WitlyAskWebTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyBoardTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyBridgeNotesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyButtonRowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCanonicalAccountTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyChatLookTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyChatOpenedTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

@@ -9,6 +9,7 @@ import SwiftUI
 struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and swiping it away.
@@ -55,7 +56,8 @@ struct WitlyIdeaCardArea: View {
     }
     
     private var transition: AnyTransition {
-        reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft))
+        reduceMotion ? .identity : .init(WitlyIdeaCardTransition(isRightToLeft: layoutDirection == .rightToLeft,
+                                                                 fieldHeight: dynamicTypeSize.isAccessibilitySize ? card.fieldHeight : nil))
     }
 }
 

@@ -315,6 +315,11 @@ extension WitlyRoomSuggestionsViewModel {
         ideaCard?.isWaiting == true && !isIdeaShowing && idea != nil
     }
     
+    /// Not while a sent message is changed, where an idea would take its place, or while nothing can be sent.
+    var hasFieldMascot: Bool {
+        !isOff && ideaCard?.isFieldFree == true
+    }
+    
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
         if isIdeaShowing || hasWaitingIdea {
