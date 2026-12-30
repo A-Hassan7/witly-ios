@@ -3700,6 +3700,7 @@
                     { "path": "WitlyServiceRoom.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyServiceRoomQuieter.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySessionRestorer.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyShareMediaSender.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUnfinishedRecovery.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyVerificationState.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyWaitingMessages.swift", "target-membership": [ "ElementX/compile-sources" ] },
