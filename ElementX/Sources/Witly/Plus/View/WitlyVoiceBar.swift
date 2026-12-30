@@ -39,7 +39,8 @@ private struct WitlyVoiceBarModifier: ViewModifier {
 }
 
 /// What the buttons of the bar do. Element sends only a recording that was stopped, so while it records, send stops it first.
-struct WitlyVoiceSending {
+@Observable
+final class WitlyVoiceSending {
     private enum Step {
         case ready
         /// Send was tapped while it recorded.
@@ -55,7 +56,12 @@ struct WitlyVoiceSending {
         step != .ready
     }
     
-    mutating func send(in mode: ComposerMode) -> ComposerToolbarViewAction? {
+    /// Element was told, but it doesn't show yet.
+    var isSent: Bool {
+        step == .sent
+    }
+    
+    func send(in mode: ComposerMode) -> ComposerToolbarViewAction? {
         guard step == .ready else { return nil }
         switch mode {
         case .recordVoiceMessage:
@@ -70,7 +76,7 @@ struct WitlyVoiceSending {
     }
     
     /// Also when recording or sending failed: nothing waits then, and it can be sent again by hand.
-    mutating func modeChanged(to mode: ComposerMode) -> ComposerToolbarViewAction? {
+    func modeChanged(to mode: ComposerMode) -> ComposerToolbarViewAction? {
         switch (step, mode) {
         case (.waiting, .recordVoiceMessage), (.sent, .previewVoiceMessage(_, _, isUploading: false)):
             return nil
@@ -86,7 +92,21 @@ struct WitlyVoiceSending {
         }
     }
     
-    mutating func discard() -> ComposerToolbarViewAction {
+    /// So that it can be sent again if it failed without a change of mode. Element makes none if the recording is gone, and if it fails
+    /// at once, "uploading" is over before SwiftUI has seen it.
+    func openIfNothingHappens(after limit: Duration = .seconds(1), mode: () -> ComposerMode) async {
+        while isSent {
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled, isSent else { return }
+            // It is being sent, and this bar only hasn't seen it yet.
+            if case .previewVoiceMessage(_, _, isUploading: true) = mode() {
+                continue
+            }
+            step = .ready
+        }
+    }
+    
+    func discard() -> ComposerToolbarViewAction {
         step = .ready
         return .voiceMessage(.deleteRecording)
     }
@@ -135,6 +155,9 @@ struct WitlyVoiceBar: View {
             if let action = sending.modeChanged(to: mode) {
                 context.send(viewAction: action)
             }
+        }
+        .task(id: sending.isSent) {
+            await sending.openIfNothingHappens { context.viewState.composerMode }
         }
     }
     

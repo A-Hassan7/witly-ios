@@ -319,7 +319,7 @@ struct WitlyPlusMenuTests {
     
     @Test
     func sendWhileItRecordsStopsFirst() {
-        var sending = WitlyVoiceSending()
+        let sending = WitlyVoiceSending()
         let first = sending.send(in: recording)
         #expect(isStop(first))
         #expect(sending.isBusy)
@@ -332,7 +332,7 @@ struct WitlyPlusMenuTests {
     
     @Test
     func aRecordingIsSentOnlyOnce() {
-        var sending = WitlyVoiceSending()
+        let sending = WitlyVoiceSending()
         let stopped = sending.modeChanged(to: review())
         #expect(stopped == nil)
         #expect(!sending.isBusy)
@@ -356,7 +356,7 @@ struct WitlyPlusMenuTests {
     
     @Test
     func afterAFailureItIsSentAgainOnlyByHand() {
-        var sending = WitlyVoiceSending()
+        let sending = WitlyVoiceSending()
         _ = sending.send(in: review())
         _ = sending.modeChanged(to: review(isUploading: true))
         let failed = sending.modeChanged(to: review())
@@ -366,9 +366,50 @@ struct WitlyPlusMenuTests {
         #expect(isSend(again))
     }
     
+    /// The recording is gone, or it failed so fast that "uploading" never showed.
+    @Test
+    func aFailureThatNothingShowsOpensTheLock() async {
+        let sending = WitlyVoiceSending()
+        _ = sending.send(in: review())
+        #expect(sending.isBusy)
+        await sending.openIfNothingHappens(after: .milliseconds(1)) { review() }
+        #expect(!sending.isBusy)
+        let again = sending.send(in: review())
+        #expect(isSend(again))
+        
+        // The same if it was sent by itself after the recording stopped.
+        let stopping = WitlyVoiceSending()
+        _ = stopping.send(in: recording)
+        let sent = stopping.modeChanged(to: review())
+        #expect(isSend(sent))
+        #expect(stopping.isSent)
+        await stopping.openIfNothingHappens(after: .milliseconds(1)) { review() }
+        #expect(!stopping.isBusy)
+    }
+    
+    @Test
+    func theLockStaysWhileItIsBeingSent() async {
+        let sending = WitlyVoiceSending()
+        _ = sending.send(in: review())
+        var looks = 0
+        await sending.openIfNothingHappens(after: .milliseconds(1)) {
+            looks += 1
+            #expect(sending.isBusy)
+            return review(isUploading: looks < 3)
+        }
+        #expect(looks == 3)
+        #expect(!sending.isBusy)
+        
+        // While it still records there is nothing to open: stopping always ends in another mode.
+        let waiting = WitlyVoiceSending()
+        _ = waiting.send(in: recording)
+        await waiting.openIfNothingHappens(after: .milliseconds(1)) { recording }
+        #expect(waiting.isBusy)
+    }
+    
     @Test
     func nothingIsSentAfterTheBinOrAFailure() {
-        var discarded = WitlyVoiceSending()
+        let discarded = WitlyVoiceSending()
         _ = discarded.send(in: recording)
         guard case .voiceMessage(.deleteRecording) = discarded.discard() else {
             Issue.record("The recording should go")
@@ -377,7 +418,7 @@ struct WitlyPlusMenuTests {
         let afterBin = discarded.modeChanged(to: review())
         #expect(afterBin == nil)
         
-        var failed = WitlyVoiceSending()
+        let failed = WitlyVoiceSending()
         _ = failed.send(in: recording)
         let afterFailure = failed.modeChanged(to: .default)
         #expect(afterFailure == nil)
