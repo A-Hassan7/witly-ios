@@ -29,7 +29,7 @@ class ResolveVerifiedUserSendFailureScreenViewModel: ResolveVerifiedUserSendFail
          sendHandle: SendHandleProxy,
          roomProxy: JoinedRoomProxyProtocol,
          userIndicatorController: UserIndicatorControllerProtocol) {
-        let failure = failure.witlyWithoutOwnDevices(ownUserID: roomProxy.ownUserID) // WITLY SEAM (left-out-devices)
+        let failure = failure.witlyWithoutOwnUser(roomProxy.ownUserID) // WITLY SEAM (left-out-devices)
         iterator = switch failure {
         case .hasUnsignedDevice(let devices): UnsignedDeviceFailureIterator(devices: devices)
         case .changedIdentity(let users): ChangedIdentityFailureIterator(users: users)

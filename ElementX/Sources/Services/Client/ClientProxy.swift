@@ -307,7 +307,7 @@ class ClientProxy: ClientProxyProtocol {
                      },
                      accept: { try await encryption.acceptOwnDevice(deviceId: $0.deviceID, ed25519Key: $0.ed25519Key) },
                      clearAccepted: { try await encryption.clearAcceptedOwnDevices() },
-                     retryMessages: { try await encryption.retryMessagesBlockedByOwnDevices() })
+                     retryMessages: { try await encryption.retryMessagesBlockedByOwnDevices(maxAge: WitlyAIDeviceKeeper.maxAgeToSendAgain) })
     }
     
     var deviceID: String? {

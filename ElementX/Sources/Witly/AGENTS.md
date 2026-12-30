@@ -434,6 +434,9 @@ A device of the user that isn't confirmed, such as a second phone that stopped a
 messages, and sending goes on. Once it is confirmed it gets the keys of new messages, and older ones from the message backup. Devices of other people are treated as in
 Element. The SDK does this (`ClientFactory`, seam #90). It needs our build of it (`PATCHES.md`, "The Matrix Rust SDK").
 
+**Only a confirmed phone leaves devices out.** A phone that isn't confirmed itself can't tell which devices are, so it sends the keys to all of
+the user's devices, as in Element.
+
 **The Witly AI device is the exception.** Nobody confirms it, and without the keys Witly can't read what the phone sends. So
 `WitlyAIDeviceKeeper` keeps it accepted for as long as a session lives:
 
@@ -445,10 +448,18 @@ Element. The SDK does this (`ClientFactory`, seam #90). It needs our build of it
   again. The SDK reads them again whenever they change, and then sends its verification state once more, also an unchanged one. So never put
   `removeDuplicates` on that.
 - **No answer keeps the one there is.** `null` means none, and the accepted one is taken back. When something is missing (no answer, a device
-  in the list that the server doesn't name yet, or one whose key doesn't fit) it asks again after 5 seconds, 30 seconds and 2 minutes.
-- **Another device than the saved one:** first every earlier acceptance is taken back, then this one is accepted. The first start after the update
-  does the same, as nothing is saved yet (`WitlyAIDeviceStore.record`). A key that stops fitting is taken back too.
-- **Waiting messages:** after each look, messages that waited only because of the user's own devices are sent again, in all chats. The device comes
-  first, so that it can read them too.
+  in the list that the server doesn't name yet, one that it names and the homeserver doesn't have, or one whose key doesn't fit) it asks again after
+  5 seconds, 30 seconds and 2 minutes, and then only after a new start or once the list is another one. Never ask again right away: accepting
+  a device can make the SDK read the user's devices again, which leads to the next look.
+- **Only an ID of the form `WITLYAI` plus 10 characters is accepted,** whatever our server names.
+- **The first start after the update** takes every earlier acceptance back before anything else, also without a network (nothing is saved yet,
+  `WitlyAIDeviceStore.record`). Until our server has answered, no unconfirmed device is accepted.
+- **Another device than the saved one:** first every earlier acceptance is taken back, then this one is accepted. A key that stops fitting is taken
+  back too.
+- **Waiting messages:** after each look, messages that waited only because of the user's own devices are sent again, in all chats, if they are at
+  most 1 hour old (`maxAgeToSendAgain`). An older one stays "not sent" with Retry, as the user may have written it in WhatsApp meanwhile. The SDK
+  sends a chat's messages in their order, so what was written after it waits until the user sends it again or deletes it. The device comes first,
+  so that it can read what goes out.
 
-"Send message anyway" (`ResolveVerifiedUserSendFailureScreen`) is only offered for devices of other people.
+"Send message anyway" (`ResolveVerifiedUserSendFailureScreen`) is only offered because of other people: never for a device of the user, and
+never when the user's own identity changed. Then the sheet has only its title and Retry, as Element's text under the title offers to send anyway.

@@ -17,12 +17,14 @@ struct ResolveVerifiedUserSendFailureScreenViewState: BindableState {
     var currentMemberDisplayName: String
     var isYou: Bool
     
-    /// WITLY SEAM (left-out-devices): no "Send message anyway" for the user's own devices.
+    /// WITLY SEAM (left-out-devices): no "Send message anyway" because of the user themselves.
     var witlyCanResolve: Bool {
-        switch currentFailure {
-        case .hasUnsignedDevice: !isYou
-        case .changedIdentity: true
-        }
+        !isYou
+    }
+    
+    /// WITLY SEAM (left-out-devices): none without that button, as every subtitle offers what it does.
+    var witlySubtitle: String? {
+        witlyCanResolve ? subtitle : nil
     }
     
     var title: String {

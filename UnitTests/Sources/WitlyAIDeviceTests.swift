@@ -33,6 +33,8 @@ final class WitlyAIDeviceTests {
     private var answer: Result<WitlyAIDevice?, AGChatAPIError> = .success(nil)
     private var ownDevices: [String: String]? = [:]
     private var acceptance = OwnDeviceAcceptance.accepted
+    private var onAccept: () -> Void = { }
+    private var canClear = true
     
     private var store: WitlyAIDeviceStore {
         .init(userID: Self.userID, defaults: defaults)
@@ -52,9 +54,34 @@ final class WitlyAIDeviceTests {
     func theFirstStartTakesBackEarlierAcceptancesAndAcceptsTheDevice() async throws {
         answer = .success(Self.device)
         let keeper = makeKeeper()
-        try await waitUntil { calls.count == 4 }
-        #expect(calls == [.ask, .clear, .accept(Self.device), .retry], "The device can read what goes out after the wait.")
+        try await waitUntil { calls.last == .retry }
+        #expect(calls == [.clear, .ask, .clear, .accept(Self.device), .retry], "The device can read what goes out after the wait.")
         #expect(store.record == .init(device: Self.device))
+        withExtendedLifetime(keeper) { }
+    }
+    
+    @Test(arguments: [HomeserverReachability.reachable, .unreachable])
+    func earlierAcceptancesAreTakenBackWithoutAnAnswer(reachability: HomeserverReachability) async throws {
+        self.reachability.send(reachability)
+        answer = .failure(AGChatAPIError(status: -1, detail: ""))
+        let keeper = makeKeeper()
+        try await waitUntil { store.record == .init(device: nil) }
+        #expect(calls.first == .clear)
+        withExtendedLifetime(keeper) { }
+    }
+    
+    @Test
+    func nothingIsSentAgainWhileEarlierAcceptancesAreThere() async throws {
+        canClear = false
+        let keeper = makeKeeper()
+        try await waitUntil { calls.count(where: { $0 == .clear }) >= 4 }
+        #expect(Set(calls) == [.clear])
+        #expect(store.record == nil)
+        
+        canClear = true
+        becomeActive()
+        try await waitUntil { calls.last == .retry }
+        #expect(store.record == .init(device: nil))
         withExtendedLifetime(keeper) { }
     }
     
@@ -104,6 +131,7 @@ final class WitlyAIDeviceTests {
     
     @Test
     func nothingHappensBeforeTheHomeserverIsReachable() async throws {
+        store.save(nil)
         reachability.send(.unreachable)
         let keeper = makeKeeper()
         try await Task.sleep(for: .milliseconds(100))
@@ -124,6 +152,58 @@ final class WitlyAIDeviceTests {
         try await waitUntil { calls.contains(.retry) }
         #expect(Array(calls.prefix(3)) == [.ask, .accept(Self.device), .clear])
         #expect(store.record == .init(device: nil))
+        withExtendedLifetime(keeper) { }
+    }
+    
+    @Test(arguments: ["instother", "WITLYAI", "witlyaiab12cd34ef", "WITLYAIAB12CD34EF1"])
+    func anythingElseThanAWitlyAIDeviceIsNotAccepted(deviceID: String) async throws {
+        store.save(Self.device)
+        answer = .success(.init(deviceID: deviceID, ed25519Key: "its-key"))
+        ownDevices = [deviceID: "its-key"]
+        let keeper = makeKeeper()
+        try await waitUntil { calls.count(where: { $0 == .ask }) == 4 }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(Set(calls) == [.ask, .clear, .retry])
+        #expect(store.record == .init(device: nil))
+        withExtendedLifetime(keeper) { }
+    }
+    
+    /// To accept a device that it doesn't know, the SDK reads the user's devices again, and says so with its state.
+    @Test
+    func aNamedDeviceThatIsNotThereIsOnlyAskedAboutAfterEachWait() async throws {
+        store.save(nil)
+        acceptance = .unknownDevice
+        onAccept = { [verification] in verification.send(.verified) }
+        answer = .success(Self.device)
+        ownDevices = [Self.replacement.deviceID: Self.replacement.ed25519Key]
+        let keeper = makeKeeper(retryDelays: [.milliseconds(300), .milliseconds(300)])
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(calls.count(where: { $0 == .ask }) == 1)
+        try await waitUntil { calls.count(where: { $0 == .ask }) == 3 }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(calls.count(where: { $0 == .ask }) == 3)
+        
+        // Once the list changes it goes on at once.
+        acceptance = .accepted
+        ownDevices = [Self.device.deviceID: Self.device.ed25519Key]
+        verification.send(.verified)
+        try await waitUntil { store.record == .init(device: Self.device) }
+        #expect(calls.count(where: { $0 == .ask }) == 4)
+        withExtendedLifetime(keeper) { }
+    }
+    
+    /// The same when the user has no such device at all: the wait isn't called off by the SDK's sign.
+    @Test
+    func aNamedDeviceThatComesLaterIsAccepted() async throws {
+        store.save(nil)
+        acceptance = .unknownDevice
+        onAccept = { [verification] in verification.send(.verified) }
+        answer = .success(Self.device)
+        let keeper = makeKeeper(retryDelays: [.milliseconds(200)])
+        try await waitUntil { calls.last == .retry }
+        acceptance = .accepted
+        try await waitUntil { store.record == .init(device: Self.device) }
+        #expect(calls.count(where: { $0 == .ask }) == 2)
         withExtendedLifetime(keeper) { }
     }
     
@@ -234,15 +314,15 @@ final class WitlyAIDeviceTests {
     @Test
     func theClientPassesTheIDAndTheKeyOnToTheSDK() async throws {
         let session = Session(accessToken: "invented-token", refreshToken: nil, userId: Self.userID, deviceId: "instown",
-                              homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+                              homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
         let client = ClientSDKMock(.init(userID: Self.userID, session: session))
         let encryption = EncryptionSDKMock(.init())
         encryption.acceptOwnDeviceDeviceIdEd25519KeyReturnValue = .keyMismatch
         encryption.clearAcceptedOwnDevicesReturnValue = 2
-        encryption.retryMessagesBlockedByOwnDevicesReturnValue = 3
+        encryption.retryMessagesBlockedByOwnDevicesMaxAgeReturnValue = 3
         client.encryptionReturnValue = encryption
         let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
-                                          appSettings: .volatile(), analyticsService: AnalyticsServiceMock(.init()))
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
         
         let actions = proxy.witlyAIDeviceActions(apiClient: AGChatAPIClient(session: WitlySession()))
         #expect(try await actions.accept(Self.device) == .keyMismatch)
@@ -250,6 +330,22 @@ final class WitlyAIDeviceTests {
         #expect(encryption.acceptOwnDeviceDeviceIdEd25519KeyReceivedArguments?.ed25519Key == Self.device.ed25519Key)
         #expect(try await actions.clearAccepted() == 2)
         #expect(try await actions.retryMessages() == 3)
+        #expect(encryption.retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAge == 3600)
+    }
+    
+    /// "Only confirmed devices" has a strategy of its own, which isn't ours.
+    @Test(arguments: [(false, CollectStrategy.errorOnVerifiedUserProblemExcludeOwnUnsigned), (true, .identityBasedStrategy)])
+    func theClientLeavesTheUsersUnconfirmedDevicesOut(onlySignedDevices: Bool, strategy: CollectStrategy) async throws {
+        let builder = ClientBuilderSDKMock(.init())
+        let builderFactory = ClientBuilderFactoryMock()
+        builderFactory.makeBuilderReturnValue = builder
+        let settings = AppSettings.volatile()
+        settings.enableOnlySignedDeviceIsolationMode = onlySignedDevices
+        
+        _ = try await ClientFactory(clientBuilderFactory: builderFactory)
+            .makeInMemoryClient(serverNameOrBaseURL: "one.example.com", clientSessionDelegate: KeychainControllerMock(),
+                                appSettings: settings, appHooks: AppHooks())
+        #expect(builder.roomKeyRecipientStrategyStrategyReceivedInvocations == [strategy])
     }
     
     // MARK: - Private
@@ -273,10 +369,12 @@ final class WitlyAIDeviceTests {
                              ownDevices: { [unowned self] in ownDevices },
                              accept: { [unowned self] in
                                  calls.append(.accept($0))
+                                 onAccept()
                                  return acceptance
                              },
                              clearAccepted: { [unowned self] in
                                  calls.append(.clear)
+                                 guard canClear else { throw ClientBuilderSDKMock.MockError.generic }
                                  return 0
                              },
                              retryMessages: { [unowned self] in

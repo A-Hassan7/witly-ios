@@ -7914,34 +7914,48 @@ open class EncryptionSDKMock: MatrixRustSDK.Encryption, @unchecked Sendable {
 
     //MARK: - retryMessagesBlockedByOwnDevices
 
-    open var retryMessagesBlockedByOwnDevicesThrowableError: Error?
-    private let retryMessagesBlockedByOwnDevicesCallsCountLock = NSLock()
-    private var retryMessagesBlockedByOwnDevicesUnderlyingCallsCount = 0
-    open var retryMessagesBlockedByOwnDevicesCallsCount: Int {
-        get { retryMessagesBlockedByOwnDevicesCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesUnderlyingCallsCount } }
-        set { retryMessagesBlockedByOwnDevicesCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesUnderlyingCallsCount = newValue } }
+    open var retryMessagesBlockedByOwnDevicesMaxAgeThrowableError: Error?
+    private let retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock = NSLock()
+    private var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount = 0
+    open var retryMessagesBlockedByOwnDevicesMaxAgeCallsCount: Int {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount = newValue } }
     }
-    open var retryMessagesBlockedByOwnDevicesCalled: Bool {
-        return retryMessagesBlockedByOwnDevicesCallsCount > 0
+    open var retryMessagesBlockedByOwnDevicesMaxAgeCalled: Bool {
+        return retryMessagesBlockedByOwnDevicesMaxAgeCallsCount > 0
+    }
+    private let retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAgeLock = NSLock()
+    private var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedMaxAge: TimeInterval?
+    open var retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAge: TimeInterval? {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAgeLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedMaxAge } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAgeLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedMaxAge = newValue } }
+    }
+    private let retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock = NSLock()
+    private var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations: [TimeInterval] = []
+    open var retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocations: [TimeInterval] {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations = newValue } }
     }
 
-    private let retryMessagesBlockedByOwnDevicesReturnValueLock = NSLock()
-    open var retryMessagesBlockedByOwnDevicesUnderlyingReturnValue: UInt32!
-    open var retryMessagesBlockedByOwnDevicesReturnValue: UInt32! {
-        get { retryMessagesBlockedByOwnDevicesReturnValueLock.withLock { retryMessagesBlockedByOwnDevicesUnderlyingReturnValue } }
-        set { retryMessagesBlockedByOwnDevicesReturnValueLock.withLock { retryMessagesBlockedByOwnDevicesUnderlyingReturnValue = newValue } }
+    private let retryMessagesBlockedByOwnDevicesMaxAgeReturnValueLock = NSLock()
+    open var retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReturnValue: UInt32!
+    open var retryMessagesBlockedByOwnDevicesMaxAgeReturnValue: UInt32! {
+        get { retryMessagesBlockedByOwnDevicesMaxAgeReturnValueLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReturnValue } }
+        set { retryMessagesBlockedByOwnDevicesMaxAgeReturnValueLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReturnValue = newValue } }
     }
-    open var retryMessagesBlockedByOwnDevicesClosure: (() async throws -> UInt32)?
+    open var retryMessagesBlockedByOwnDevicesMaxAgeClosure: ((TimeInterval) async throws -> UInt32)?
 
-    open override func retryMessagesBlockedByOwnDevices() async throws -> UInt32 {
-        if let error = retryMessagesBlockedByOwnDevicesThrowableError {
+    open override func retryMessagesBlockedByOwnDevices(maxAge: TimeInterval) async throws -> UInt32 {
+        if let error = retryMessagesBlockedByOwnDevicesMaxAgeThrowableError {
             throw error
         }
-        retryMessagesBlockedByOwnDevicesCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesUnderlyingCallsCount += 1 }
-        if let retryMessagesBlockedByOwnDevicesClosure = retryMessagesBlockedByOwnDevicesClosure {
-            return try await retryMessagesBlockedByOwnDevicesClosure()
+        retryMessagesBlockedByOwnDevicesMaxAgeCallsCountLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingCallsCount += 1 }
+        retryMessagesBlockedByOwnDevicesMaxAgeReceivedMaxAge = maxAge
+        retryMessagesBlockedByOwnDevicesMaxAgeReceivedInvocationsLock.withLock { retryMessagesBlockedByOwnDevicesMaxAgeUnderlyingReceivedInvocations.append(maxAge) }
+        if let retryMessagesBlockedByOwnDevicesMaxAgeClosure = retryMessagesBlockedByOwnDevicesMaxAgeClosure {
+            return try await retryMessagesBlockedByOwnDevicesMaxAgeClosure(maxAge)
         } else {
-            return retryMessagesBlockedByOwnDevicesReturnValue
+            return retryMessagesBlockedByOwnDevicesMaxAgeReturnValue
         }
     }
 }

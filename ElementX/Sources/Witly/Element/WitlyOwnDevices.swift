@@ -65,11 +65,16 @@ nonisolated struct WitlyOwnDevices: Sendable {
 }
 
 extension TimelineItemSendFailure.VerifiedUser {
-    /// The failure without the user's own devices, unless there is nothing else in it. "Send message anyway" is about other
-    /// people, and must not accept a device of the user along the way.
-    nonisolated func witlyWithoutOwnDevices(ownUserID: String) -> Self {
-        guard case .hasUnsignedDevice(let devices) = self else { return self }
-        let others = devices.filter { $0.key != ownUserID }
-        return others.isEmpty ? self : .hasUnsignedDevice(devices: others)
+    /// The failure without the user themselves, unless there is nothing else in it. "Send message anyway" is about other people,
+    /// and must not accept a device or a new identity of the user along the way.
+    nonisolated func witlyWithoutOwnUser(_ ownUserID: String) -> Self {
+        switch self {
+        case .hasUnsignedDevice(let devices):
+            let others = devices.filter { $0.key != ownUserID }
+            return others.isEmpty ? self : .hasUnsignedDevice(devices: others)
+        case .changedIdentity(let users):
+            let others = users.filter { $0 != ownUserID }
+            return others.isEmpty ? self : .changedIdentity(users: others)
+        }
     }
 }

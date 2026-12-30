@@ -85,6 +85,19 @@ final class WitlyAIDeviceKeeper {
         var retryMessages: () async throws -> UInt32
     }
     
+    /// How old a message may be, in seconds, to be sent by itself after it waited because of the user's own devices. An older one
+    /// stays "not sent" until the user sends it again: they may have written it elsewhere meanwhile.
+    static let maxAgeToSendAgain: TimeInterval = 60 * 60
+    
+    private enum Outcome {
+        /// Nothing is left to do.
+        case settled
+        /// Something is missing, so it asks again after the next wait.
+        case unsettled
+        /// There was no reason to ask. A wait that is under way goes on.
+        case unchanged
+    }
+    
     private let actions: Actions
     private let store: WitlyAIDeviceStore
     private let retryDelays: [Duration]
@@ -97,9 +110,9 @@ final class WitlyAIDeviceKeeper {
     private var retriesDone = 0
     /// Our server has answered since the session started.
     private var hasAnswer = false
-    /// What looks like a new Witly AI device, but wasn't named by our server in any try. Not asked about again until the next
-    /// start.
-    private var givenUp: [String: String]?
+    /// What looked like a new Witly AI device after an answer that didn't settle it. As long as it is the same, only the waits
+    /// lead to another question: accepting a device can make the SDK read the user's devices again, which leads back here.
+    private var unsettled: [String: String]?
     
     /// - Parameters:
     ///   - verificationState: The SDK also sends it, unchanged, when it has read the user's list of devices again, which it
@@ -121,6 +134,7 @@ final class WitlyAIDeviceKeeper {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.check() }
             .store(in: &cancellables)
+        run()
     }
     
     convenience init?(userSession: UserSessionProtocol) {
@@ -136,6 +150,10 @@ final class WitlyAIDeviceKeeper {
     private func check(asking: Bool = false) {
         isWanted = true
         isAskWanted = isAskWanted || asking
+        run()
+    }
+    
+    private func run() {
         guard task == nil else { return }
         task = Task { [weak self] in
             while !Task.isCancelled, await self?.runIfWanted() == true { }
@@ -144,6 +162,8 @@ final class WitlyAIDeviceKeeper {
     
     /// - Returns: Whether there was something to do.
     private func runIfWanted() async -> Bool {
+        // Doesn't wait for a network or our server.
+        let isCleared = await takeBackEarlierAcceptances()
         guard isWanted else {
             task = nil
             return false
@@ -151,21 +171,44 @@ final class WitlyAIDeviceKeeper {
         let isAskWanted = isAskWanted || !hasAnswer
         (isWanted, self.isAskWanted) = (false, false)
         
-        // The device first, so that it can read the messages which go out now.
-        if await update(isAskWanted: isAskWanted) {
-            retriesDone = 0
-            retryTask = nil
-        } else {
+        guard isCleared else {
             scheduleRetry()
+            return true
+        }
+        
+        // The device first, so that it can read the messages which go out now.
+        switch await update(isAskWanted: isAskWanted) {
+        case .settled:
+            startWaitsOver()
+            unsettled = nil
+        case .unsettled:
+            scheduleRetry()
+        case .unchanged:
+            break
         }
         await retryMessages()
         return true
     }
     
-    /// - Returns: Whether nothing is left to do.
-    private func update(isAskWanted: Bool) async -> Bool {
+    /// Once after the update to this version, whatever our server says later.
+    /// - Returns: Whether nothing is accepted that this version didn't accept.
+    private func takeBackEarlierAcceptances() async -> Bool {
+        guard store.record == nil else { return true }
+        do {
+            try await clearAccepted()
+            return true
+        } catch {
+            WitlyLog.error("Failed taking back accepted devices: \(error)")
+            return false
+        }
+    }
+    
+    private func update(isAskWanted: Bool) async -> Outcome {
+        var unknown: [String: String]?
         if !isAskWanted {
-            guard let unknown = await unknownAIDevices(), !unknown.isEmpty, unknown != givenUp else { return true }
+            unknown = await unknownAIDevices()
+            guard let unknown, !unknown.isEmpty, unknown != unsettled else { return .unchanged }
+            startWaitsOver()
         }
         
         let device: WitlyAIDevice?
@@ -175,44 +218,52 @@ final class WitlyAIDeviceKeeper {
             // Never the error itself: it can hold an address or an answer.
             let status = (error as? AGChatAPIError)?.status
             WitlyLog.warning("Couldn't ask for the Witly AI device (\(status.map(String.init) ?? "no answer")), keeping the one there is")
-            return false
+            return .unsettled
         }
         hasAnswer = true
         
+        var isSettled = false
         do {
-            let isSettled = try await apply(device)
-            // Its keys may be there before our server has confirmed them.
-            guard isSettled, let unknown = await unknownAIDevices(), !unknown.isEmpty else { return isSettled }
-            if retriesDone >= retryDelays.count {
-                givenUp = unknown
-            }
-            return false
+            isSettled = try await apply(device)
         } catch {
             WitlyLog.error("Failed accepting the Witly AI device: \(error)")
-            return false
         }
+        // Its keys may be there before our server has confirmed them.
+        unknown = await unknownAIDevices() ?? unknown
+        if isSettled, unknown?.isEmpty != false {
+            return .settled
+        }
+        unsettled = unknown ?? unsettled
+        return .unsettled
     }
     
     /// - Returns: Whether the phone now accepts just what our server named.
     private func apply(_ device: WitlyAIDevice?) async throws -> Bool {
         if store.record != .init(device: device) {
-            // Starts over, also from what earlier versions of the app accepted.
-            let count = try await actions.clearAccepted()
-            store.save(nil)
-            WitlyLog.info("Took back \(count) accepted devices")
+            try await clearAccepted()
         }
         guard let device else { return true }
+        // Our server says which one it is, but never makes another device of the user an exception.
+        guard WitlyOwnDevices.isWitlyAIDevice(device.deviceID) else {
+            WitlyLog.error("What our server named isn't a Witly AI device")
+            return false
+        }
         
         // Also when it is the saved one: this is what says that the key still fits.
         let acceptance = try await actions.accept(device)
         WitlyLog.info("Witly AI device \(device.deviceID): \(acceptance)")
         guard acceptance == .accepted else {
-            _ = try await actions.clearAccepted()
-            store.save(nil)
+            try await clearAccepted()
             return false
         }
         store.save(device)
         return true
+    }
+    
+    private func clearAccepted() async throws {
+        let count = try await actions.clearAccepted()
+        store.save(nil)
+        WitlyLog.info("Took back \(count) accepted devices")
     }
     
     /// Devices that look like Witly's and aren't exactly the saved one. Nil when the homeserver doesn't say.
@@ -221,6 +272,11 @@ final class WitlyAIDeviceKeeper {
         return await actions.ownDevices()?.filter { deviceID, key in
             WitlyOwnDevices.isWitlyAIDevice(deviceID) && WitlyAIDevice(deviceID: deviceID, ed25519Key: key) != accepted
         }
+    }
+    
+    private func startWaitsOver() {
+        retriesDone = 0
+        retryTask = nil
     }
     
     private func scheduleRetry() {

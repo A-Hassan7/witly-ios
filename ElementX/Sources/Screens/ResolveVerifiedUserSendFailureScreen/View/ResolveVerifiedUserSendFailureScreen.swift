@@ -38,10 +38,12 @@ struct ResolveVerifiedUserSendFailureScreen: View {
                 .multilineTextAlignment(.center)
                 .foregroundColor(.compound.textPrimary)
             
-            Text(context.viewState.subtitle)
-                .font(.compound.bodyMD)
-                .multilineTextAlignment(.center)
-                .foregroundColor(.compound.textSecondary)
+            if let subtitle = context.viewState.witlySubtitle { // WITLY SEAM (left-out-devices)
+                Text(subtitle)
+                    .font(.compound.bodyMD)
+                    .multilineTextAlignment(.center)
+                    .foregroundColor(.compound.textSecondary)
+            }
         }
     }
     
