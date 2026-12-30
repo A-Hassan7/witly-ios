@@ -22,8 +22,9 @@ extension WitlyMadeUp {
     /// The real one, which finds the apps by the bots in these chats.
     static func platformIndex(_ summaries: [RoomSummary]) -> WitlyPlatformIndex {
         let signal = WitlyPlatformIndexSignal(isRoomListLoaded: true, platforms: [:])
+        // Not a Just: that ends at once, and the index's debounce then drops the value.
         return WitlyPlatformIndex(listing: PlatformListing(chats: summaries.map { ($0.id, $0.platform) }), ownUserID: me.id,
-                                  signal: Just(signal).eraseToAnyPublisher(), debounce: .zero)
+                                  signal: CurrentValueSubject(signal).eraseToAnyPublisher(), debounce: .zero)
     }
     
     /// For scrolling. The names count, so that a gap or a wrong place would be seen.
