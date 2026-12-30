@@ -49,7 +49,7 @@ struct WitlyYourDevicesScreen: View {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyDevicesOtherDevices) {
                 ForEach(others) { device in
                     WitlyBoardRow(icon: WitlySetting.devices.icon, title: device.shownName, note: activity(of: device),
-                                  value: UntranslatedL10n.screenWitlyDevicesSignOut, leads: false) {
+                                  value: UntranslatedL10n.screenWitlyDevicesSignOut, needsYou: true, leads: false) {
                         context.send(viewAction: .requestSignOut(.one(device)))
                     }
                 }

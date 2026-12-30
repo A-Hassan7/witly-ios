@@ -59,7 +59,7 @@ struct WitlyAccountScreen: View {
                     WitlyBoardRow(icon: .compound(\.email), title: UntranslatedL10n.screenWitlyAccountIdentityEmail, value: email)
                 }
                 if let phone = identity.verifiedPhone {
-                    WitlyBoardRow(icon: .compound(\.voiceCall), title: UntranslatedL10n.screenWitlyAccountIdentityPhone, value: phone)
+                    WitlyBoardRow(icon: .compound(\.voiceCall), title: UntranslatedL10n.screenWitlyAccountIdentityPhone, value: WitlyContactText.phone(phone))
                 }
             }
         }

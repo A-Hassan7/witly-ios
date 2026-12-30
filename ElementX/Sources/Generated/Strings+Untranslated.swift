@@ -1689,7 +1689,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityNewCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code") }
     /// A new code replaces the old one.
     internal static var screenWitlySecurityNewCodeFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_new_code_foot") }
-    /// Witly hasn’t confirmed that your code is saved. Change it, so you don’t lose your chats if you lose this phone.
+    /// Witly hasn’t confirmed that your code is saved. Get a new one, so you don’t lose your chats if you lose this phone.
     internal static var screenWitlySecurityNotConfirmedChange: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_not_confirmed_change") }
     /// Witly hasn’t confirmed that your code is saved. Enter it, so you don’t lose your chats if you lose this phone.
     internal static var screenWitlySecurityNotConfirmedEnter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_not_confirmed_enter") }

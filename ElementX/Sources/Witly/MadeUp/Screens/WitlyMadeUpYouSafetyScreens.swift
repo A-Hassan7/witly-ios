@@ -96,7 +96,7 @@ class WitlyMadeUpOneAppScreen: WitlyMadeUpScreen {
     
     /// A number that Ofcom keeps for made-up people.
     var accounts: [String] {
-        ["+44 7700 900142"]
+        ["+447700900142"]
     }
     
     override var view: AnyView {

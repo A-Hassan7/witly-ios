@@ -142,7 +142,7 @@ struct WitlyBoardRow: View {
     var value: String?
     /// It deletes something, or leaves.
     var isDanger = false
-    /// The value stands out, as there is something to do.
+    /// The value stands out, as there is something to do or it says what a tap does.
     var needsYou = false
     /// The action opens another page.
     var leads = true
@@ -190,7 +190,8 @@ struct WitlyBoardRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let value {
-                    Text(value)
+                    Text(WitlyContactText.breakable(value))
+                        .accessibilityLabel(value)
                         .font(needsYou ? WitlyTokens.Fonts.heading : WitlyTokens.Fonts.preview)
                         .foregroundStyle(needsYou ? accent.text : WitlyTokens.muted)
                 }

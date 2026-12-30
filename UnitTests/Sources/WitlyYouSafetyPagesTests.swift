@@ -92,8 +92,8 @@ struct WitlyYouSafetyPagesTests {
     private static let states = [SecureBackupRecoveryState.enabled, .disabled, .incomplete]
     private static let copies = [WitlySavedRecoveryCode.Copy.works, .missing, .unknown]
     
-    /// Each text names only what the page can do then: change the code, or enter it.
-    @Test(arguments: [(SecureBackupRecoveryState.enabled, "Change it", nil), (.disabled, "Change it", "Get a new code"),
+    /// Each text names only what the page can do then: get a new code, or enter it.
+    @Test(arguments: [(SecureBackupRecoveryState.enabled, "Get a new one", nil), (.disabled, "Get a new one", "Get a new code"),
                       (.incomplete, "Enter it", "I already have a code")] as [(SecureBackupRecoveryState, String, String?)])
     func aCodeThatIsNotConfirmed(state: SecureBackupRecoveryState, does: String, action: String?) throws {
         for copy in Self.copies {
@@ -157,15 +157,36 @@ struct WitlyYouSafetyPagesTests {
     // MARK: - Blocked people
     
     @Test(arguments: [("@instagram_1001:made.up", "Robin Vale", "Robin Vale"),
-                      ("@whatsapp_447700900142:made.up", "  ", "+447700900142"),
-                      ("@whatsapp_447700900142:made.up", nil, "+447700900142"),
-                      ("@whatsapp_447700900142:made.up", "whatsapp_447700900142", "+447700900142"),
+                      ("@whatsapp_447700900142:made.up", "  ", "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", nil, "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", "whatsapp_447700900142", "+44 7700 900142"),
+                      ("@whatsapp_447700900142:made.up", "+447700900142", "+44 7700 900142"),
                       // WhatsApp hides the number: this is no number, and never shown.
                       ("@whatsapp_lid-1002:made.up", nil, nil),
                       ("@instagram_17841400000:made.up", nil, nil),
                       ("@slack_t1-u2:made.up", "@slack_t1-u2:made.up", nil)] as [(String, String?, String?)])
     func aBlockedPersonHasANameOrANumberButNeverAnID(id: String, name: String?, shown: String?) {
         #expect(WitlyBlockedPeopleScreen.name(of: .init(userID: id, displayName: name)) == shown)
+    }
+    
+    // MARK: - Numbers and addresses
+    
+    @Test(arguments: [("+447700900142", "+44 7700 900142"), ("447700900142", "+44 7700 900142"), ("+12025550142", "+1 202 555 0142"),
+                      ("+33612345678", "+33 612 345 678"), ("+4915112345678", "+49 151 1234 5678"), ("+35312345678", "+353 1234 5678"),
+                      // Nothing that isn't a number with a country code.
+                      ("+44 7700 900142", "+44 7700 900142"), ("07700900142", "07700900142"), ("123", "123"), ("Robin Vale", "Robin Vale"), ("", "")])
+    func aPhoneNumberHasSpaces(number: String, shown: String) {
+        #expect(WitlyContactText.phone(number) == shown)
+    }
+    
+    /// "|" is where a line can end.
+    @Test(arguments: [("sam@example.com", "sam@|example|.com"), ("robin.vale@mail.example", "robin|.vale@|mail|.example"),
+                      ("a@madeupbakery.com", "a@|m|a|d|e|u|p|b|a|k|e|r|y|.com"), ("@robin", "@robin"), ("Made Up Bakery", "Made Up Bakery"),
+                      ("Up to date", "Up to date"), ("+44 7700 900142", "+44 7700 900142")])
+    func anAddressGetsNoHyphen(address: String, shown: String) {
+        let breakable = WitlyContactText.breakable(address)
+        #expect(breakable.replacingOccurrences(of: WitlyContactText.lineEnd, with: "|") == shown)
+        #expect(breakable.replacingOccurrences(of: WitlyContactText.lineEnd, with: "") == address)
     }
     
     // MARK: - Account and devices

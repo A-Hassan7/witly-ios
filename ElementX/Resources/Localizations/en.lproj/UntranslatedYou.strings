@@ -322,7 +322,7 @@
 "screen_witly_security_save_code" = "Save your recovery code";
 "screen_witly_security_message" = "Use it to open old messages on a new phone. Keep it somewhere safe.";
 /* Under "Code not confirmed", where a new code can be made. */
-"screen_witly_security_not_confirmed_change" = "Witly hasn’t confirmed that your code is saved. Change it, so you don’t lose your chats if you lose this phone.";
+"screen_witly_security_not_confirmed_change" = "Witly hasn’t confirmed that your code is saved. Get a new one, so you don’t lose your chats if you lose this phone.";
 /* Under "Code not confirmed", where only the code that there is can be entered. */
 "screen_witly_security_not_confirmed_enter" = "Witly hasn’t confirmed that your code is saved. Enter it, so you don’t lose your chats if you lose this phone.";
 "screen_witly_security_get_code" = "Get my code";

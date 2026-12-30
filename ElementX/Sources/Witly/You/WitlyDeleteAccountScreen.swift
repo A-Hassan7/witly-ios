@@ -143,14 +143,14 @@ struct WitlyDeleteAccountScreen: View {
             WitlyMainButton(title: method.title) { context.send(viewAction: .submitReauthentication) }
                 .disabled(context.viewState.isWorking)
         } else if case .password = method {
-            SecureField(UntranslatedL10n.screenWitlyAccountDeletionPassword, text: $context.secret)
-                .modifier(FieldLook())
+            SecureField(UntranslatedL10n.screenWitlyAccountDeletionPassword, text: $context.secret, prompt: Text(verbatim: ""))
+                .modifier(FieldLook(hint: UntranslatedL10n.screenWitlyAccountDeletionPassword, isEmpty: context.secret.isEmpty))
             verifyButton
         } else if context.viewState.isCodeSent {
-            TextField(UntranslatedL10n.screenWitlyAccountDeletionCode, text: $context.secret)
+            TextField(UntranslatedL10n.screenWitlyAccountDeletionCode, text: $context.secret, prompt: Text(verbatim: ""))
                 .textContentType(.oneTimeCode)
                 .keyboardType(.numberPad)
-                .modifier(FieldLook())
+                .modifier(FieldLook(hint: UntranslatedL10n.screenWitlyAccountDeletionCode, isEmpty: context.secret.isEmpty))
             verifyButton
         } else {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyAccountDeletionSendCode) { context.send(viewAction: .sendCode) }
@@ -182,10 +182,10 @@ struct WitlyDeleteAccountScreen: View {
     private var secondStep: some View {
         card(UntranslatedL10n.screenWitlyAccountDeletionStepTwo, title: UntranslatedL10n.screenWitlyAccountDeletionConfirmHeader,
              message: UntranslatedL10n.screenWitlyAccountDeletionConfirmMessage) {
-            TextField(UntranslatedL10n.screenWitlyAccountDeletionConfirmPlaceholder, text: $context.confirmation)
+            TextField(UntranslatedL10n.screenWitlyAccountDeletionConfirmPlaceholder, text: $context.confirmation, prompt: Text(verbatim: ""))
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
-                .modifier(FieldLook())
+                .modifier(FieldLook(hint: UntranslatedL10n.screenWitlyAccountDeletionConfirmPlaceholder, isEmpty: context.confirmation.isEmpty))
                 .disabled(step != .confirm)
                 .accessibilityIdentifier(WitlyAccountDeletionA11yIdentifiers.confirmationField)
             Button(UntranslatedL10n.screenWitlyAccountDeletionDeleteButton, role: .destructive) {
@@ -221,11 +221,22 @@ struct WitlyDeleteAccountScreen: View {
         }
     }
     
+    /// The hint is a text of its own, as a field's own is too faint, and fainter still while the field is disabled.
     private struct FieldLook: ViewModifier {
+        let hint: String
+        let isEmpty: Bool
+        
         func body(content: Content) -> some View {
             content
-                .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.ink)
+                .background(alignment: .leading) {
+                    if isEmpty {
+                        Text(hint)
+                            .foregroundStyle(WitlyTokens.muted)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .font(WitlyTokens.Fonts.body)
                 .padding(.vertical, 12)
                 .padding(.horizontal, 14)
                 .frame(minHeight: 50)

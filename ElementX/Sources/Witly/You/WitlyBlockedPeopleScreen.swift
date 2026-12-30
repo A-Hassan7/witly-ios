@@ -27,7 +27,8 @@ struct WitlyBlockedPeopleScreen: View {
                 WitlyBoardGroup {
                     ForEach(people, id: \.id) { person in
                         WitlyBoardRow(icon: WitlySetting.blocked.icon, title: Self.name(of: person) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown,
-                                      note: UntranslatedL10n.screenWitlySettingsUnblockNote, value: L10n.screenBlockedUsersUnblockAlertAction, leads: false) {
+                                      note: UntranslatedL10n.screenWitlySettingsUnblockNote, value: L10n.screenBlockedUsersUnblockAlertAction,
+                                      needsYou: true, leads: false) {
                             context.send(viewAction: .unblockUser(person))
                         }
                     }
@@ -42,12 +43,13 @@ struct WitlyBlockedPeopleScreen: View {
     static func name(of person: UserProfile) -> String? {
         let localpart = person.id.dropFirst().prefix { $0 != ":" }
         if let name = person.displayName?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty, name != person.id, name != localpart {
-            return name
+            // The bridge may also have put the number there.
+            return name.hasPrefix("+") ? WitlyContactText.phone(name) : name
         }
         // WhatsApp's bridge names a person after the number, unless WhatsApp hides that.
         let whatsApp = "whatsapp_"
         let number = localpart.dropFirst(whatsApp.count)
         guard localpart.hasPrefix(whatsApp), number.count >= 7, number.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-        return "+\(number)"
+        return WitlyContactText.phone("+\(number)")
     }
 }
