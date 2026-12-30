@@ -150,7 +150,7 @@ final class WitlyCreationStore {
     
     /// Uploads what isn't uploaded yet. Nothing more is once its task is cancelled.
     func prepare(kind: WitlyCreationKind, prompt: String, lettering: String?, agreedCredits: Int?, orderID: UUID?,
-                 origin: Origin) async throws -> WitlyCreationOrder {
+                 ideaID: WitlyIdea.ID? = nil, origin: Origin) async throws -> WitlyCreationOrder {
         // Uploading takes a while, in which more messages may come.
         let afterEventID = origin.scope.roomID.flatMap(newestEventID)
         var photoIDs: [String] = []
@@ -159,7 +159,8 @@ final class WitlyCreationStore {
             try await photoIDs.append(uploadedID(of: photo))
         }
         return .init(kind: kind, prompt: prompt, lettering: lettering, photoIDs: photoIDs, aspectRatio: origin.aspectRatio, seconds: origin.seconds,
-                     roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID, agreedCredits: agreedCredits, orderID: orderID)
+                     roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID, agreedCredits: agreedCredits, orderID: orderID,
+                     ideaID: ideaID)
     }
     
     /// Starts making it.
@@ -176,7 +177,9 @@ final class WitlyCreationStore {
     func find(_ order: WitlyCreationOrder, origin: Origin, besides known: Set<WitlyCreation.ID>) async throws -> WitlyCreation? {
         let list = try await service.creations()
         let isIt = { (creation: WitlyCreation) in
-            list.hasOrderIDs ? order.hasID(of: creation) : !known.contains(creation.id) && order.isFor(creation)
+            // An idea can have been made before, and have failed then.
+            guard order.ideaID == nil else { return !known.contains(creation.id) && order.hasID(of: creation) }
+            return list.hasOrderIDs ? order.hasID(of: creation) : !known.contains(creation.id) && order.isFor(creation)
         }
         guard let creation = list.creations.first(where: isIt) else { return nil }
         WitlyLog.info("create: found the \(order.kind.rawValue) whose answer was lost")
@@ -327,6 +330,9 @@ final class WitlyCreationStore {
     /// Without the request it is still what the user asked for. Without its chat it could be offered in any other, so
     /// `unknown_chat` is a failure.
     private func start(_ order: WitlyCreationOrder, isCancelled: () -> Bool) async throws -> WitlyCreation {
+        if let ideaID = order.ideaID {
+            return try await service.make(ideaID: ideaID, agreedCredits: order.agreedCredits)
+        }
         do {
             return try await service.make(order)
         } catch let error as AGChatAPIError where error.code == "unknown_request" {

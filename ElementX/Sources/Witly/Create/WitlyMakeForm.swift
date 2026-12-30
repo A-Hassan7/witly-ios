@@ -80,6 +80,8 @@ final class WitlyMakeForm {
     let requestID: String?
     /// It was opened from a photo, so it needs one.
     let isFromPhoto: Bool
+    /// It was opened from this idea of Witly.
+    let idea: WitlyIdea?
     
     /// Everything that the user can change.
     var content: Content {
@@ -104,6 +106,9 @@ final class WitlyMakeForm {
     private(set) var isCancelling = false
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
     private var cancelNotice: Notice?
+    /// The idea it was opened from isn't there any more, so there is nothing to make. Nothing the user wrote is lost, as only an
+    /// unchanged idea is ordered by its ID, and nothing can be changed while it is.
+    private(set) var isIdeaGone = false
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
         isShortOfCredits ? .outOfCredits : refusal
@@ -119,7 +124,9 @@ final class WitlyMakeForm {
     /// What the server said there aren't enough credits for, though the balance looked fine.
     private var shortage: (price: WitlyCreationPrice, creditsLeft: Int?)?
     private var lostOrder: LostOrder?
-    /// It is being made, and the sheet closes.
+    /// How long the server makes the idea, once it said so.
+    private var ideaSeconds: Int?
+    /// It is being made, or can't be any more, and the sheet closes.
     private var isDone = false
     @ObservationIgnored private var isCancelled = false
     /// From here on it can only be deleted.
@@ -131,19 +138,24 @@ final class WitlyMakeForm {
     @ObservationIgnored private let credits: WitlyCredits
     @ObservationIgnored private let retryDelay: Duration
     @ObservationIgnored private let cancelLimit: Duration
+    @ObservationIgnored private let priceReadingTime: Duration
+    /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the new price yet.
+    @ObservationIgnored private var newPriceIsReadAt: ContinuousClock.Instant?
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
     init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1),
-         cancelLimit: Duration = WitlyMakeForm.cancelLimit) {
+         cancelLimit: Duration = WitlyMakeForm.cancelLimit, priceReadingTime: Duration = .seconds(1)) {
         scope = draft.scope
         requestID = draft.requestID
         isFromPhoto = draft.needsPhoto
+        idea = draft.idea
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
                         aspectRatio: draft.aspectRatio, seconds: draft.seconds)
         self.store = store
         self.credits = credits
         self.retryDelay = retryDelay
         self.cancelLimit = cancelLimit
+        self.priceReadingTime = priceReadingTime
     }
     
     // MARK: - What can be made
@@ -277,15 +289,18 @@ final class WitlyMakeForm {
     /// Starts making it for the price on the screen. Nil if that didn't work, with everything still filled in.
     func make() async -> WitlyCreation? {
         guard canMake, let kind, let price else { return nil }
+        if let newPriceIsReadAt, newPriceIsReadAt > .now { return nil }
         lastKinds = offeredKinds
         isPriceNew = false
         refusal = nil
         shortage = nil
         let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
+        let ideaID = unchangedIdeaID
         preparing = Task { [store, prompt = text(of: .prompt), lettering = kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil] in
-            try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, orderID: UUID(), origin: origin)
+            try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits,
+                                    orderID: ideaID == nil ? UUID() : nil, ideaID: ideaID, origin: origin)
         }
-        return await start { await self.order(kind.id, origin: origin) }.value
+        return await start { await self.order(kind.id, isIdea: ideaID != nil, origin: origin) }.value
     }
     
     /// Looks once more for an order without an answer, and sends it again if it isn't there. Its creation, if there is one.
@@ -316,13 +331,27 @@ final class WitlyMakeForm {
     /// The shape to ask for, which is the one on the screen. Nil is like the photo.
     private var aspectRatio: String? {
         guard let kind, usedPhotos.isEmpty || !kind.hasShapeOfPhoto else { return nil }
-        let offered = { (ratio: String) -> String? in
-            WitlyMakeShape(closestTo: ratio).map(\.rawValue).flatMap { kind.shapes.contains($0) ? $0 : nil }
-        }
-        if let chosen = content.aspectRatio.flatMap(offered) {
+        if let chosen = content.aspectRatio.flatMap({ offered($0, for: kind) }) {
             return chosen
         }
-        return usedPhotos.isEmpty ? offered(kind.defaultShape) ?? kind.defaultShape : nil
+        return usedPhotos.isEmpty ? defaultAspectRatio(of: kind) : nil
+    }
+    
+    private func offered(_ ratio: String, for kind: WitlyMakeKind) -> String? {
+        WitlyMakeShape(closestTo: ratio).map(\.rawValue).flatMap { kind.shapes.contains($0) ? $0 : nil }
+    }
+    
+    private func defaultAspectRatio(of kind: WitlyMakeKind) -> String {
+        offered(kind.defaultShape, for: kind) ?? kind.defaultShape
+    }
+    
+    /// Nil once anything on the screen isn't as the idea has it: the server makes an idea with its own words, in the usual shape
+    /// and length. Changed back it counts as the idea again.
+    private var unchangedIdeaID: WitlyIdea.ID? {
+        guard let idea, let kind, kind.id == idea.format.kind, usedPhotos.isEmpty,
+              text(of: .prompt) == Self.trimmed(idea.prompt), kind.id != .meme || text(of: .lettering) == Self.trimmed(idea.lettering),
+              aspectRatio == defaultAspectRatio(of: kind), seconds == (ideaSeconds ?? kind.seconds?.default) else { return nil }
+        return idea.id
     }
     
     /// Until the price or the balance is another one.
@@ -365,7 +394,7 @@ final class WitlyMakeForm {
         return false
     }
     
-    private func order(_ kind: WitlyCreationKind, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
+    private func order(_ kind: WitlyCreationKind, isIdea: Bool, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
         do {
             guard let order = try await preparing?.value, !isCancelled else { return nil }
             isOrdered = true
@@ -379,7 +408,7 @@ final class WitlyMakeForm {
             }
         } catch {
             guard !isCancelled else { return nil }
-            await fail(store.problem(of: error, photos: origin.photos), making: kind)
+            await fail(store.problem(of: error, photos: origin.photos), making: kind, isIdea: isIdea)
             return nil
         }
     }
@@ -413,7 +442,7 @@ final class WitlyMakeForm {
                 lostOrder = nil
                 // Made, and deleted by the user since: there is nothing to say.
                 guard !isCancelled, (error as? AGChatAPIError)?.code != "creation_deleted" else { return nil }
-                await fail(store.problem(of: error, photos: lost.origin.photos), making: lost.order.kind)
+                await fail(store.problem(of: error, photos: lost.origin.photos), making: lost.order.kind, isIdea: lost.order.ideaID != nil)
                 return nil
             }
         }
@@ -501,19 +530,27 @@ final class WitlyMakeForm {
     /// As it is sent. The server leaves out the spaces around it too.
     private func text(of field: WitlyMakeKind.Box.Field) -> String {
         switch field {
-        case .prompt: content.prompt.trimmingCharacters(in: .whitespacesAndNewlines)
-        case .lettering: content.lettering.trimmingCharacters(in: .whitespacesAndNewlines)
+        case .prompt: Self.trimmed(content.prompt)
+        case .lettering: Self.trimmed(content.lettering)
         }
     }
     
-    private func fail(_ problem: WitlyCreationProblem, making kind: WitlyCreationKind) async {
+    private static func trimmed(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    
+    private func fail(_ problem: WitlyCreationProblem, making kind: WitlyCreationKind, isIdea: Bool) async {
         switch problem {
         case .priceFirst(let price):
             newPrices[kind] = price
             if let seconds = price.seconds {
                 content.seconds = seconds
+                if isIdea {
+                    ideaSeconds = seconds
+                }
             }
             isPriceNew = true
+            newPriceIsReadAt = .now + priceReadingTime
         case .outOfCredits:
             await credits.refresh()
             await store.refresh()
@@ -521,6 +558,9 @@ final class WitlyMakeForm {
             if case .short = balance { } else if let price {
                 shortage = (price, creditsLeft)
             }
+        case .ideaGone:
+            isDone = true
+            isIdeaGone = true
         default:
             refusal = problem
         }

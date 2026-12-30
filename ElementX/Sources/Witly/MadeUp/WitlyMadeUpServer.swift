@@ -11,6 +11,8 @@ import os
 nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var status = 200
     let json: String
+    /// What to answer instead, by the `kind` that the request asks for.
+    var jsonByKind: [String: String] = [:]
     var file: Data?
     /// Never comes, to keep a screen waiting.
     var isMissing = false
@@ -27,6 +29,14 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     init(file: Data) {
         json = ""
         self.file = file
+    }
+    
+    /// - Parameter body: what was sent with the request.
+    func data(for body: Data?) -> Data {
+        struct Order: Decodable { let kind: String }
+        if let file { return file }
+        guard !jsonByKind.isEmpty, let body, let order = try? JSONDecoder().decode(Order.self, from: body) else { return Data(json.utf8) }
+        return Data((jsonByKind[order.kind] ?? json).utf8)
     }
 }
 
@@ -53,11 +63,23 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
         guard !answer.isMissing, let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1",
                                                                 headerFields: ["Content-Type": "application/json"]) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: answer.file ?? Data(answer.json.utf8))
+        client?.urlProtocol(self, didLoad: answer.data(for: request.httpBody ?? request.httpBodyStream.map(Self.read)))
         client?.urlProtocolDidFinishLoading(self)
     }
     
     override func stopLoading() { }
+    
+    /// The body of a request is a stream by the time it gets here.
+    private static func read(_ stream: InputStream) -> Data {
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+            data.append(contentsOf: buffer[..<count])
+        }
+        return data
+    }
 }
 
 /// Keeps a session while the app runs. All with the same identifier share it, as they do in the keychain.

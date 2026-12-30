@@ -1023,6 +1023,10 @@ extension AccessibilityTests {
         try await performAccessibilityAudit(named: "WitlyIdeaCardArea_Previews")
     }
 
+    func testWitlyIdeaPeek() async throws {
+        try await performAccessibilityAudit(named: "WitlyIdeaPeek_Previews")
+    }
+
     func testWitlyIdeaStickersView() async throws {
         try await performAccessibilityAudit(named: "WitlyIdeaStickersView_Previews")
     }
