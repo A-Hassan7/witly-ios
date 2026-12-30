@@ -339,8 +339,8 @@ struct WitlyInChatTests {
     
     @Test
     func thePageReplacesTheSettingsOfThePanel() {
-        #expect(WitlyPanelTab.shown(withInChatPage: true) == [.suggestions, .askWitly, .wits])
-        #expect(WitlyPanelTab.shown(withInChatPage: false) == WitlyPanelTab.allCases)
+        #expect(WitlyPanelTab.shown(withInChatPage: true) == [.suggestions, .askWitly])
+        #expect(WitlyPanelTab.shown(withInChatPage: false) == [.suggestions, .askWitly, .settings])
     }
     
     @Test

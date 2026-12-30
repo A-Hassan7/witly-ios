@@ -116,6 +116,7 @@ struct LocationSharingScreen: View {
                     .background(.compound.bgCanvasDefault, in: RoundedRectangle(cornerRadius: 6))
             }
         }
+        .accessibilityLabel(L10n.A11y.moveTheMapToMyLocation) // WITLY SEAM (icon names)
         .disabled(context.viewState.isLocationLoading)
         .dynamicTypeSize(.large)
         .padding(13)
