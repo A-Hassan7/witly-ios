@@ -23,7 +23,8 @@ extension WitlyMadeUp.Chat {
                            isSpace: false,
                            avatarURL: nil,
                            heroes: isGroup ? [] : people.map { UserProfile(userID: $0.id, displayName: $0.name) },
-                           activeMembersCount: UInt(people.count + 1),
+                           // With the user and, in a chat from another app, the bridge's bot.
+                           activeMembersCount: UInt(people.count + (platform == .unknown ? 1 : 2)),
                            lastMessage: last.map { AttributedString([sender, $0.text].compactMap(\.self).joined(separator: ": ")) },
                            lastMessageDate: last?.date,
                            lastMessageState: nil,

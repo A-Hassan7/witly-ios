@@ -107,6 +107,11 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     private var timelineController: TimelineControllerProtocol?
     
+    // WITLY SEAM (tabs): opened from Witly's search, on top of it. A child for the stack, but a chat of its own for the user, so it is
+    // used again like one in Chats. Cancelled, it doesn't show any more once it has loaded.
+    var witlyIsFoundChat = false
+    var witlyIsCancelled = false
+    
     init(roomID: String,
          isChildFlow: Bool,
          navigationStackCoordinator: NavigationStackCoordinator,
@@ -586,14 +591,20 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func presentRoom(fromState: State,
                              presentationAction: PresentationAction?,
                              animated: Bool) async {
+        guard !witlyIsCancelled else { return } // WITLY SEAM (tabs)
+        
         // If any sheets are presented dismiss them, rely on their dismissal callbacks to transition the state machine
         // through the correct states before presenting the room
         navigationStackCoordinator.setSheetCoordinator(nil)
         
         // Handle selecting the same room again
-        if !isChildFlow {
+        if !isChildFlow || witlyIsFoundChat { // WITLY SEAM (tabs)
             // First unwind the navigation stack
-            navigationStackCoordinator.popToRoot(animated: animated)
+            if !witlyIsFoundChat { // WITLY SEAM (tabs)
+                navigationStackCoordinator.popToRoot(animated: animated)
+            } else if let roomScreenCoordinator {
+                navigationStackCoordinator.pop(to: roomScreenCoordinator, animated: animated)
+            }
             
             // And then decide if the room actually needs to be presented again
             switch fromState {
@@ -908,6 +919,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentJoinRoomScreen(via: [String], animated: Bool) {
+        guard !witlyIsCancelled else { return } // WITLY SEAM (tabs)
+        
         let coordinator = JoinRoomScreenCoordinator(parameters: .init(source: .generic(roomID: roomID, via: via),
                                                                       userSession: userSession,
                                                                       userIndicatorController: flowParameters.userIndicatorController))
@@ -1073,6 +1086,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (knows): stays in the room details state, as nothing else can start from there. See PATCHES.md.
     private func presentWitlyKnows() {
+        // A second quick tap. The page needs its coordinator for its rows, and to go when the lock closes.
+        guard witlyKnowsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                         knows: flowParameters.witlyAssistant.knows,
                                                         mediaProvider: userSession.mediaProvider)
