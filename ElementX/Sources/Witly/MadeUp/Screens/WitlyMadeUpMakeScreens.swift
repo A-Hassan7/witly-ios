@@ -220,6 +220,21 @@ final class WitlyMadeUpMakeTooLongScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// A card with a text of today's app.
+final class WitlyMadeUpMakeLimitScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-limit"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["POST /create": .init(#"{"detail": {"code": "daily_limit", "message": "m"}}"#, status: 429)]) { $1 }
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        _ = await form.make()
+    }
+}
+
 /// Two are already being made, and Make was tapped.
 final class WitlyMadeUpMakeBusyScreen: WitlyMadeUpMakeScreen {
     override class var name: String {

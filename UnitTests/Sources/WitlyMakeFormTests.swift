@@ -587,6 +587,23 @@ struct WitlyMakeFormTests {
         #expect(WitlyMakeNotice.texts(of: notice).message?.contains(UntranslatedL10n.screenWitlyCreationsTitle) == true)
     }
     
+    /// Some of these texts are today's, with straight ones.
+    @Test(arguments: [.refused(.underAge), .refused(.sexual), .refused(.harmful), .refused(.deceptive), .refused(.other), .failed, .modelError, .tookTooLong,
+                      .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge, .busy, .stillUploading, .dailyLimit, .totalLimit,
+                      .outOfCredits, .unavailable, .expired] as [WitlyCreationProblem], WitlyCreationKind.allCases)
+    func theCardsHaveCurlyApostrophes(problem: WitlyCreationProblem, kind: WitlyCreationKind) {
+        let texts = WitlyMakeNotice.texts(of: .problem(problem), kind: kind)
+        #expect(!texts.title.contains("'"))
+        #expect(texts.message?.contains("'") == false)
+    }
+    
+    @Test
+    func theCardForTheDailyLimitKeepsItsWords() {
+        let texts = WitlyMakeNotice.texts(of: .problem(.dailyLimit))
+        #expect(texts.title == "That’s all for today")
+        #expect(texts.message == WitlyCreationProblem.dailyLimit.message.replacing("'", with: "’"))
+    }
+    
     @Test
     func onlyALostOrderSaysThatItMayHaveGoneThrough() {
         #expect(WitlyMakeNotice.texts(of: .noSignal).message == nil)
