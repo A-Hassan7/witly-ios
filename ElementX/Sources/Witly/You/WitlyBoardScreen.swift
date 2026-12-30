@@ -133,7 +133,7 @@ struct WitlyBoardScreen: View {
     private var needsButton: some View {
         let needs = model.needs
         let isList = needs.count > 1
-        // With the largest text sizes the words go under the icons, and the arrow beside those, as in every row.
+        // With the largest text sizes the words go under the icons, and the arrow beside those, as in the rows.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 11))

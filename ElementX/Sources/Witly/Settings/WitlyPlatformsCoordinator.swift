@@ -16,7 +16,7 @@ enum WitlyPlatformsCoordinatorAction {
 final class WitlyPlatformsCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyPlatformsViewModelProtocol
     private let onClose: (() -> Void)?
-    private let onReport: (() -> Void)?
+    let onReport: (() -> Void)?
     private let userIndicatorController: UserIndicatorControllerProtocol?
     
     var context: WitlyPlatformsViewModelType.Context {
@@ -81,11 +81,11 @@ final class WitlyPlatformsCoordinator: CoordinatorProtocol {
 }
 
 /// One app's page. It shares the list's view model, so status and removal stay in step.
-private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
+final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     private let platform: WitlyPlatform
     private let context: WitlyPlatformsViewModelType.Context
-    private let onReport: (() -> Void)?
-    private let isInSheet: Bool
+    let onReport: (() -> Void)?
+    let isInSheet: Bool
     
     init(platform: WitlyPlatform, context: WitlyPlatformsViewModelType.Context, onReport: (() -> Void)?, isInSheet: Bool) {
         self.platform = platform
@@ -118,7 +118,8 @@ final class WitlyPlatformsFlowCoordinator {
     private let service: any WitlyPlatformsService
     /// Closes the whole sheet, where there is one.
     private var onClose: (() -> Void)?
-    /// Opens "Report a problem", where the app has that. Only the redesign's page of an app shows it.
+    /// Opens "Report a problem", where the app has that. Only the redesign shows it: on the page of an app, and in the list for an app
+    /// whose setup must not be started again.
     var onReport: (() -> Void)?
     /// Shows "Checked just now", which only the redesign has.
     var userIndicatorController: UserIndicatorControllerProtocol?
@@ -150,7 +151,7 @@ final class WitlyPlatformsFlowCoordinator {
     // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
-        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onReport: onReport, onClose: onClose)
+        let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, onReport: reportAction, onClose: onClose)
         coordinator.actionsPublisher
             .sink { [weak self, weak coordinator] action in
                 switch action {
@@ -160,7 +161,7 @@ final class WitlyPlatformsFlowCoordinator {
                     self?.presentConnect(platform, mode: .retrySetup)
                 case .showDetail(let platform):
                     guard let self, let context = coordinator?.context else { return }
-                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: onReport,
+                    let detailCoordinator = WitlyPlatformDetailCoordinator(platform: platform, context: context, onReport: reportAction,
                                                                            isInSheet: onClose != nil)
                     self.detailCoordinator = detailCoordinator
                     navigationStackCoordinator.push(detailCoordinator) {
@@ -174,6 +175,16 @@ final class WitlyPlatformsFlowCoordinator {
             }
             .store(in: &cancellables)
         return coordinator
+    }
+    
+    /// Opens the report once, also after a fast double tap: only while one of the pages here is on top.
+    private var reportAction: (() -> Void)? {
+        guard let onReport else { return nil }
+        return { [weak navigationStackCoordinator] in
+            guard let top = navigationStackCoordinator?.stackCoordinators.last,
+                  top is WitlyPlatformsCoordinator || top is WitlyPlatformDetailCoordinator else { return }
+            onReport()
+        }
     }
     
     private enum ConnectMode {

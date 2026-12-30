@@ -9,6 +9,10 @@ import SwiftUI
 /// What the redesign says about one app, in its row and on its page. Where the drawing has no words, those of
 /// `WitlyPlatformPresentation`, which also says what can be done.
 struct WitlyAppSummary: Equatable {
+    enum Target {
+        case page, report, nothing
+    }
+    
     var value: String?
     var note: String?
     let title: String
@@ -21,9 +25,13 @@ struct WitlyAppSummary: Equatable {
     let canRemove: Bool
     /// Not while it is being removed: the page closes when that is done, and a report that was opened from it would be in the way.
     let canReport: Bool
+    /// Where its row in the list leads.
+    let rowTarget: Target
     
-    /// - Parameter reportsInSettings: Settings is where a problem can be reported, and this isn't in Settings.
-    init(row: WitlyPlatformRow, isConnectable: Bool, reportsInSettings: Bool = false) {
+    /// - Parameters:
+    ///   - opensReport: whether "Report a problem" can be opened from here.
+    ///   - isInSheet: over the inbox, not in Settings, which is where a problem can be reported.
+    init(row: WitlyPlatformRow, isConnectable: Bool, opensReport: Bool = false, isInSheet: Bool = false) {
         let name = row.platform.name
         let presentation = WitlyPlatformPresentation(row: row, isConnectable: isConnectable)
         let status = row.removal == .idle || row.removal == .removed ? row.status : nil
@@ -47,12 +55,13 @@ struct WitlyAppSummary: Equatable {
             title = UntranslatedL10n.screenWitlyPlatformsNotConnected
             message = action == nil ? presentation.note : UntranslatedL10n.screenWitlyPlatformsConnectMessage(name)
         case .needsAttention:
-            value = action?.title
+            // Without a retry its page has nothing but the report.
+            value = isBeyondRetry && opensReport ? WitlySetting.report.title : action?.title
             note = UntranslatedL10n.screenWitlyPlatformsUnfinished
             title = UntranslatedL10n.screenWitlyPlatformsUnfinished
             message = if !isBeyondRetry {
                 UntranslatedL10n.screenWitlyPlatformsUnfinishedMessage(name)
-            } else if reportsInSettings {
+            } else if isInSheet, !opensReport {
                 // Also says where to report it.
                 presentation.note
             } else {
@@ -68,6 +77,7 @@ struct WitlyAppSummary: Equatable {
         if !row.removal.isInFlight {
             opens = row.status.isConnected || row.status.allowsConnect || row.status == .needsAttention
         }
+        rowTarget = isBeyondRetry && opensReport ? .report : opens ? .page : .nothing
     }
 }
 
@@ -102,13 +112,15 @@ struct WitlyAppsScreen: View {
     
     private func appRow(_ row: WitlyPlatformRow) -> some View {
         let platform = row.platform
-        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform))
-        // All that its page has then is the report.
-        let report = summary.isBeyondRetry ? onReport : nil
-        let value = report == nil ? summary.value : WitlySetting.report.title
-        let open: (() -> Void)? = summary.opens ? { onOpen(platform) } : nil
-        return WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: summary.note, value: value,
-                             needsYou: !row.status.isConnected, action: report ?? open)
+        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform), opensReport: onReport != nil)
+        let open = { onOpen(platform) }
+        let action: (() -> Void)? = switch summary.rowTarget {
+        case .page: open
+        case .report: onReport
+        case .nothing: nil
+        }
+        return WitlyBoardRow(icon: .app(platform.identity), title: platform.name, note: summary.note, value: summary.value,
+                             needsYou: !row.status.isConnected, action: action)
             .accessibilityIdentifier("witlyPlatformOpen.\(platform.name)")
     }
 }
@@ -127,7 +139,8 @@ struct WitlyAppScreen: View {
     }
     
     var body: some View {
-        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform), reportsInSettings: isInSheet)
+        let summary = WitlyAppSummary(row: row, isConnectable: context.viewState.connectablePlatforms.contains(platform),
+                                      opensReport: onReport != nil, isInSheet: isInSheet)
         WitlyPage(title: platform.name) {
             WitlyPageHero(title: summary.title, message: summary.message) {
                 WitlyAppLogo(platform: platform.identity, size: 72)

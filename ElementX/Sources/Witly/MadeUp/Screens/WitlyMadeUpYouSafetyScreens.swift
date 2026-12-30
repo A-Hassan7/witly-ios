@@ -16,7 +16,14 @@ private extension WitlyMadeUp {
     /// A view holds its view model weakly. With `WITLY_END=1` the page shows its end, for pictures with the largest text.
     static func page(_ view: some View, keeping viewModel: Any) -> AnyView {
         kept = viewModel
-        return AnyView(ElementNavigationStack { view.defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil) })
+        return AnyView(ElementNavigationStack {
+            if WitlyRedesign.isOn("WITLY_END") {
+                view.defaultScrollAnchor(.bottom)
+            } else {
+                // Without an anchor of its own, which would win over one that a screen sets around this.
+                view
+            }
+        })
     }
     
     static func apps(_ rows: [WitlyPlatformRow], accounts: [String] = []) -> WitlyPlatformsViewModel {
@@ -267,14 +274,13 @@ final class WitlyMadeUpRecoveryShownScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(ElementNavigationStack {
-            WitlyPage(title: WitlySetting.recovery.title) {
-                WitlyBoardGroup {
-                    WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { }
-                        .padding(.top, WitlyTokens.Space.insideRowHorizontal)
-                }
+        let page = WitlyPage(title: WitlySetting.recovery.title) {
+            WitlyBoardGroup {
+                WitlyShownRecoveryCode(code: .init(rawValue: "MADE UPMA DEUP MADE UPMA DEUP MADE UPMA DEUP")) { }
+                    .padding(.top, WitlyTokens.Space.insideRowHorizontal)
             }
-        })
+        }
+        return WitlyMadeUp.page(page, keeping: ())
     }
 }
 
