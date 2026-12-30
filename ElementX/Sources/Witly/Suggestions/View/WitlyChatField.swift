@@ -69,7 +69,10 @@ private struct WitlyChatField<Header: View, Content: View>: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: -6) {
-            header.padding(.horizontal, 15)
+            // The field is narrow, so with larger text the x would touch the name, and little of the message would be left.
+            header
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(.horizontal, 15)
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {
