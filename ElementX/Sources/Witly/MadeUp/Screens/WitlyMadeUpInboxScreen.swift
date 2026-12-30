@@ -223,6 +223,8 @@ private struct WitlyMadeUpInboxView: View {
                              requests: requests,
                              opensAppsMenu: opensAppsMenu)
         }
+        // Only with `WITLY_BAR=1`.
+        .witlyBar(visibility: .visible)
     }
 }
 
