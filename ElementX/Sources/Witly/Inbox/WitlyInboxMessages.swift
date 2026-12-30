@@ -199,6 +199,11 @@ private struct WitlyAppsNotice: View {
     let message: String
     var buttonTitle: String?
     
+    /// In colour only if the user has to do something.
+    private var background: Color {
+        buttonTitle == nil ? WitlyTokens.soft : accent.tint
+    }
+    
     var body: some View {
         // With large text everything goes below each other, so that no word is split.
         let isLarge = dynamicTypeSize.isAccessibilitySize
@@ -213,7 +218,7 @@ private struct WitlyAppsNotice: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 11)
         .frame(minHeight: 54)
-        .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+        .background(background, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
         .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
     }
     
@@ -221,7 +226,7 @@ private struct WitlyAppsNotice: View {
         HStack(spacing: -8) {
             ForEach(apps) { app in
                 WitlyAppLogo(platform: app.identity, size: 34)
-                    .background { Circle().fill(accent.tint).padding(-2) }
+                    .background { Circle().fill(background).padding(-2) }
             }
         }
     }
