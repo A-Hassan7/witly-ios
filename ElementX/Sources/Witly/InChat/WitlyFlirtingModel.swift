@@ -15,6 +15,13 @@ final class WitlyFlirtingModel {
         case stopped(WitlyStoppedApps)
         /// They arrive only from an app that is connected. Not promised while that isn't known, or its setup didn't finish.
         case noChats(willArrive: Bool)
+        
+        /// What the button opens on top of Connected apps, as on Chats: the sign-in of the app that stopped. With several, or
+        /// none, it is only the list.
+        var step: WitlyConnectedAppsStep? {
+            guard case .stopped(let stopped) = self, case .reconnect(let app) = stopped.action else { return nil }
+            return .reconnect(app)
+        }
     }
     
     private(set) var chats: [WitlyKnowsChat]

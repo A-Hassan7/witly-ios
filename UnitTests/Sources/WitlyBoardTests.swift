@@ -208,7 +208,8 @@ struct WitlyBoardTests {
     /// The page of today that each setting opens, by the name of its action. The others open one of `WitlyYouPages`.
     private static let actions: [WitlySetting: String] = [
         .knows: "witlyKnows",
-        .connectedApps: "witlyPlatforms", .slack: "witlyPlatforms", .whatsapp: "witlyPlatforms", .instagram: "witlyPlatforms",
+        .connectedApps: "witlyPlatforms(opening: nil)", .slack: "witlyPlatforms(opening: nil)",
+        .whatsapp: "witlyPlatforms(opening: nil)", .instagram: "witlyPlatforms(opening: nil)",
         .look: "witlyAppearance",
         .blocked: "blockedUsers", .lock: "appLock", .recovery: "secureBackup",
         .account: "witlyAccountManagement", .deleteAccount: "witlyAccountManagement", .devices: "witlyDevices",

@@ -142,22 +142,27 @@ final class WitlyPlatformsFlowCoordinator {
         self.service = service ?? AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
     }
     
-    func start() {
+    func start(opening step: WitlyConnectedAppsStep? = nil) {
         navigationStackCoordinator.push(makeListCoordinator())
+        open(step)
     }
     
     /// Fills a navigation stack of its own, in a sheet that `onClose` closes.
     func startAsRoot(opening step: WitlyConnectedAppsStep? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
         navigationStackCoordinator.setRootCoordinator(makeListCoordinator())
+        open(step)
+    }
+    
+    // MARK: - Private
+    
+    private func open(_ step: WitlyConnectedAppsStep?) {
         switch step {
         case .reconnect(let platform): presentConnect(platform, mode: .existingBridge)
         case .retrySetup(let platform): presentConnect(platform, mode: .retrySetup)
         case nil: break
         }
     }
-    
-    // MARK: - Private
     
     private func makeListCoordinator() -> WitlyPlatformsCoordinator {
         let coordinator = WitlyPlatformsCoordinator(service: service, userIndicatorController: userIndicatorController, canReport: onReport != nil, onClose: onClose)
