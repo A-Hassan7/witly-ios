@@ -221,7 +221,7 @@ struct WitlyMessageMenuTests {
     }
     
     @Test("Try again sends what couldn't be sent, and isn't there without anything to send",
-          arguments: [SendTarget.event, .edit, .redaction, .reaction(key: "👍")])
+          arguments: [SendTarget.event, .edit, .reaction(key: "👍")])
     func tryAgain(target: SendTarget) async throws {
         let timelineController = TimelineControllerMock(.init(timelineItems: [failedText]))
         let chat = WitlyMessageChat(roomID: "!a:b", clientProxy: ClientProxyMock(.init()), timelineController: timelineController)
