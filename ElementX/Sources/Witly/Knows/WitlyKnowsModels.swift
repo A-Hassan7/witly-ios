@@ -125,26 +125,37 @@ struct WitlyKnowsPeople: Equatable {
     /// People that Witly has nothing about.
     var others: [String] = []
     
-    /// "Also here" without those that a line above it is about, for a page that shows both.
+    /// Without the names of those that a line is about, for a page that shows the lines too. Someone with a page of their
+    /// own stays, as this may be the only way there.
+    ///
     /// A line has a name as its title, often only the first one. It counts when just one person can be meant.
     func leavingOut(peopleIn lines: [WitlyKnowsLine]) -> Self {
-        let names = talkMost.map(\.chat.name) + alsoHere.map(\.chat.name) + others
-        let titles = lines.compactMap(\.title)
-        func isIn(_ name: String) -> Bool {
-            titles.contains { title in
-                let exact = names.filter { Self.isSame($0, title) }
-                let meant = exact.isEmpty ? names.filter { Self.isSame(String($0.prefix { !$0.isWhitespace }), title) } : exact
-                return meant == [name]
-            }
-        }
+        let titles = Set(lines.compactMap(\.title).map(Self.key))
+        guard !titles.isEmpty, !others.isEmpty else { return self }
+        
+        // A group can have thousands of people, so every name is looked at once.
+        let names = (talkMost + alsoHere).map(\.chat.name) + others
+        let fullNames = Dictionary(names.map { (Self.key($0), 1) }, uniquingKeysWith: +)
+        let firstNames = Dictionary(names.map { (Self.key(Self.firstName(of: $0)), 1) }, uniquingKeysWith: +)
+        
         var people = self
-        people.alsoHere.removeAll { isIn($0.chat.name) }
-        people.others.removeAll(where: isIn)
+        people.others.removeAll { name in
+            let fullName = Self.key(name)
+            if titles.contains(fullName) {
+                return fullNames[fullName] == 1
+            }
+            let firstName = Self.key(Self.firstName(of: name))
+            return titles.contains(firstName) && fullNames[firstName] == nil && firstNames[firstName] == 1
+        }
         return people
     }
     
-    private static func isSame(_ first: String, _ second: String) -> Bool {
-        first.compare(second, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+    private static func firstName(of name: String) -> String {
+        String(name.prefix { !$0.isWhitespace })
+    }
+    
+    private static func key(_ name: String) -> String {
+        name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
     }
 }
 

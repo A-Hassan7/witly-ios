@@ -32,11 +32,19 @@ final class WitlyKnowsCardModel {
     let subject: WitlyKnowsSubject
     /// Who it is about. Nil on the user's own page.
     let chat: WitlyKnowsChat?
-    private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading
+    private(set) var state: WitlyKnowsState<WitlyKnowsCard> = .loading {
+        didSet { updatePeopleBesideLines() }
+    }
+    
     /// The pictures of the people in a group.
     private(set) var members: [WitlyKnowsMember] = []
     /// The people in a group, with those who have a page of their own. Loaded only for the screen that lists them.
-    private(set) var people: WitlyKnowsPeople?
+    private(set) var people: WitlyKnowsPeople? {
+        didSet { updatePeopleBesideLines() }
+    }
+    
+    /// The same without the names that the lines above them have already. Kept, as working it out takes a while in a large group.
+    private(set) var peopleBesideLines: WitlyKnowsPeople?
     
     /// The text that is open for editing.
     var editor: WitlyKnowsEditor?
@@ -140,6 +148,11 @@ final class WitlyKnowsCardModel {
     func loadPeople() async {
         guard let chat, isGroup else { return }
         people = await (try? loader.people(in: chat.id)) ?? people
+    }
+    
+    private func updatePeopleBesideLines() {
+        guard people != nil || peopleBesideLines != nil else { return }
+        peopleBesideLines = people?.leavingOut(peopleIn: card.topic(.people)?.lines ?? [])
     }
     
     // MARK: - What is on it
