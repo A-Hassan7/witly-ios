@@ -1,0 +1,162 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Pages over the app that scroll with the largest text. A finger that scrolls slowly is still over the button it started on when it
+/// lifts, and must not press it. `WitlyMessageMenuUITests` has the same for the menu of a held message. Run it on an iPhone.
+@MainActor
+final class WitlySlowScrollUITests: XCTestCase {
+    private enum Start {
+        case top
+        /// Scrolled to the end, so the finger goes down.
+        case end
+    }
+    
+    // MARK: - The + menu
+    
+    func testPlusMenuFromAChoice() {
+        checkSlowScroll("plus-own", from: "File")
+    }
+    
+    func testPlusMenuFromTheCamera() {
+        checkSlowScroll("plus-own", from: "Camera")
+    }
+    
+    /// The photos go sideways in a list of their own.
+    func testPlusMenuSideways() {
+        checkSlowScroll("plus-own", from: "Camera", isSideways: true)
+    }
+    
+    func testPlusMenuTap() {
+        checkTap("plus-own", on: "File")
+        checkTap("plus-own", on: "Camera")
+    }
+    
+    // MARK: - The Make sheet
+    
+    func testMakeSheetFromPhotosAndShape() {
+        checkSlowScroll("make-picture", from: "Photos and shape")
+    }
+    
+    /// This one costs credits.
+    func testMakeSheetFromMake() {
+        checkSlowScroll("make-picture", from: "Make", start: .end)
+    }
+    
+    func testMakeOptionsFromWhoGetsMyPhotos() {
+        checkSlowScroll("make-options", from: "Who gets my photos?", start: .end)
+    }
+    
+    func testMakeSheetTap() {
+        checkTap("make-picture", on: "Photos and shape")
+        checkTap("make-picture", on: "Make", start: .end)
+        checkTap("make-options", on: "Who gets my photos?", start: .end)
+    }
+    
+    func testATapStillPutsTheCursorIntoTheMakeSheet() {
+        let app = launch("make-picture")
+        let isField = NSPredicate(format: "elementType == %d OR elementType == %d", XCUIElement.ElementType.textView.rawValue, XCUIElement.ElementType.textField.rawValue)
+        let field = app.descendants(matching: .any).matching(isField).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        field.tap()
+        let hasCursor = XCTNSPredicateExpectation(predicate: .init(format: "hasKeyboardFocus == true"), object: field)
+        XCTAssertEqual(XCTWaiter.wait(for: [hasCursor], timeout: 5), .completed)
+    }
+    
+    // MARK: - A finished creation
+    
+    /// Opened from its card in a chat. This one goes on to sending it there.
+    func testFinishedCreationFromSend() {
+        checkSlowScroll("creation-sheet", from: "Send to Priya", start: .end)
+    }
+    
+    func testFinishedCreationTap() {
+        checkTap("creation-sheet", on: "Send to Priya", start: .end)
+    }
+    
+    // MARK: - The menu of a held chat
+    
+    /// It covers the whole screen and isn't a sheet, so it needs nothing against this.
+    func testHeldChatFromMute() {
+        checkSlowScroll("inbox_held", from: "Mute")
+    }
+    
+    func testHeldChatTap() {
+        checkTap("inbox_held", on: "Mute")
+    }
+    
+    // MARK: - Helpers
+    
+    /// Moves the finger by less than the height of a button, in one and a half seconds.
+    private func checkSlowScroll(_ screen: String, from title: String, start place: Start = .top, isSideways: Bool = false) {
+        // Each distance is tried, also after one that failed.
+        for distance in [34, 60] as [CGFloat] {
+            let app = launch(screen)
+            guard let button = button(title, in: app, at: place) else { continue }
+            let before = button.frame.origin
+            let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            let way = place == .end ? distance : -distance
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(isSideways ? .init(dx: way, dy: 0) : .init(dx: 0, dy: way)),
+                        withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "\(screen)-\(title)-\(Int(distance))")
+            // Each of these buttons closes the page or opens another one over it.
+            guard button.exists, button.isHittable else {
+                XCTFail("Scrolling by \(Int(distance)) points pressed \(title)")
+                continue
+            }
+            let after = button.frame.origin
+            XCTAssertGreaterThan(isSideways ? abs(after.x - before.x) : abs(after.y - before.y), 5, "It has to scroll, or this proves nothing")
+        }
+    }
+    
+    private func checkTap(_ screen: String, on title: String, start place: Start = .top) {
+        let app = launch(screen)
+        guard let button = button(title, in: app, at: place) else { return }
+        button.tap()
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "\(screen)-\(title)-Tap")
+        XCTAssertFalse(button.exists && button.isHittable, "\(title) did nothing")
+    }
+    
+    private func button(_ title: String, in app: XCUIApplication, at place: Start) -> XCUIElement? {
+        // An icon in the button can be read out before its title.
+        let button = app.buttons.matching(NSPredicate(format: "label == %@ OR label ENDSWITH %@", title, ", " + title)).firstMatch
+        let isThere = button.waitForExistence(timeout: 20)
+        // Until the page stands.
+        Thread.sleep(forTimeInterval: 1)
+        if place == .end {
+            // Quickly, which presses nothing.
+            for _ in 0..<4 {
+                app.swipeUp()
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        guard isThere, button.exists, button.isHittable else {
+            attach(app, "\(title)-Missing")
+            XCTFail("\(title) can't be reached")
+            return nil
+        }
+        return button
+    }
+    
+    private func launch(_ screen: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_PLUS": "1", "WITLY_MAKE": "1", "WITLY_INBOX": "1"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

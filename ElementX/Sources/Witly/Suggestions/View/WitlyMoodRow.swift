@@ -153,6 +153,8 @@ private struct WitlyMoodButton: View {
                         Text(mood.name)
                             .font(WitlyTokens.Fonts.mood)
                             .multilineTextAlignment(.center)
+                            // A longer one ends with "…". VoiceOver says it whole, and holding it at the accessibility text sizes shows it whole.
+                            .lineLimit(2)
                             .padding(.vertical, 5)
                     }
                     if asksForMore {
@@ -191,8 +193,12 @@ private struct WitlyMoodButtonStyle: ButtonStyle {
 /// Puts the row at the trailing side, as wide as its moods and at most as wide as fits beside the stickers. They peek out at the
 /// other side.
 struct WitlyMoodRowLayout: Layout {
+    /// The stickers end 74 from the edge and the row 8 further on, of which 12 are the space beside the row. It is free without
+    /// stickers too, so that the row stays as wide as it is when they come and go.
+    nonisolated static let roomForStickers: CGFloat = 70
+    
     nonisolated static func maxWidth(in width: CGFloat) -> CGFloat {
-        max(0, width - 64)
+        max(0, width - roomForStickers)
     }
     
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
