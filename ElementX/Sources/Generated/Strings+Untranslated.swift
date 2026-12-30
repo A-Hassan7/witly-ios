@@ -54,6 +54,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskBusyTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_busy_title") }
     /// Copied
     internal static var screenWitlyAskCopied: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_copied") }
+    /// Draft replaced
+    internal static var screenWitlyAskDraftReplaced: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_draft_replaced") }
     /// Edit idea
     internal static var screenWitlyAskEditIdea: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_edit_idea") }
     /// What could I get %1$@ for their birthday?
@@ -496,6 +498,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxEmptyUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_unknown_message") }
     /// Couldn’t check your apps
     internal static var screenWitlyInboxEmptyUnknownTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_empty_unknown_title") }
+    /// Favourite
+    internal static var screenWitlyInboxFavourite: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_favourite") }
     /// All
     internal static var screenWitlyInboxFilterAll: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_filter_all") }
     /// Search chat names
@@ -504,6 +508,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyInboxFindTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_find_title") }
     /// To start a new chat, send the first message in the other app.
     internal static var screenWitlyInboxFootnote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_footnote") }
+    /// Muted in Witly
+    internal static var screenWitlyInboxMuted: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_muted") }
     /// No chats yet
     internal static var screenWitlyInboxNoChats: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_no_chats") }
     /// Ask Witly instead
@@ -538,6 +544,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// No unread chats
     internal static var screenWitlyInboxOnlyRequestsTitle: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_requests_title") }
+    /// Mute and favourite only change Witly.
+    internal static var screenWitlyInboxOnlyWitly: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_only_witly") }
     /// Open Connected apps
     internal static var screenWitlyInboxOpenConnectedApps: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_open_connected_apps") }
     /// Reconnect
@@ -546,6 +554,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxReconnecting(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_reconnecting", String(describing: p1))
     }
+    /// Goes to your private server. No one may read it.
+    internal static var screenWitlyInboxReportNote: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_report_note") }
     /// %1$@ setup didn't finish
     internal static func screenWitlyInboxSetupUnfinished(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_setup_unfinished", String(describing: p1))
@@ -568,6 +578,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxStoppedTwoApps(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_stopped_two_apps", String(describing: p1), String(describing: p2))
     }
+    /// Read
+    internal static var screenWitlyInboxSwipeRead: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_swipe_read") }
+    /// Unfavourite
+    internal static var screenWitlyInboxUnfavourite: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unfavourite") }
     /// We can't check your apps right now.
     internal static var screenWitlyInboxUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unknown_message") }
     /// Answer

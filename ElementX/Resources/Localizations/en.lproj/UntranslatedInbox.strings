@@ -81,3 +81,9 @@
 "screen_witly_requests_incomplete" = "Some requests may be missing.";
 "screen_witly_inbox_find_title" = "Find a chat";
 "screen_witly_inbox_find_prompt" = "Search chat names";
+"screen_witly_inbox_favourite" = "Favourite";
+"screen_witly_inbox_unfavourite" = "Unfavourite";
+"screen_witly_inbox_swipe_read" = "Read";
+"screen_witly_inbox_muted" = "Muted in Witly";
+"screen_witly_inbox_only_witly" = "Mute and favourite only change Witly.";
+"screen_witly_inbox_report_note" = "Goes to your private server. No one may read it.";

@@ -51,6 +51,31 @@ struct WitlyYouSafetyPagesTests {
         #expect(unavailable.message != nil)
     }
     
+    /// A setup that must not be started again leads to the report, or says where that is.
+    @Test
+    func aFailedSetupLeadsToTheReport() {
+        func failed(opensReport: Bool = false, reportsInSettings: Bool = false, removal: WitlyPlatformRemoval = .idle) -> WitlyAppSummary {
+            .init(row: .init(platform: .slack, status: .needsAttention, removal: removal), isConnectable: true, opensReport: opensReport,
+                  reportsInSettings: reportsInSettings)
+        }
+        #expect(failed(opensReport: true).rowTarget == .report)
+        #expect(failed(opensReport: true).value == "Report a problem")
+        #expect(failed(opensReport: true).message == "Slack couldn’t be set up.")
+        #expect(failed().rowTarget == .page)
+        // Also over the inbox, where Witly can't take reports.
+        #expect(failed().message == "Slack couldn’t be set up.")
+        #expect(failed(reportsInSettings: true).rowTarget == .page)
+        #expect(failed(reportsInSettings: true).message == "Slack couldn’t be set up. You can report this in Settings.")
+        #expect(failed(opensReport: true, removal: .queued).rowTarget == .nothing)
+        
+        // Every other app keeps its page, which has more than the report.
+        for status in [WitlyPlatformStatus.connected, .disconnected, .notConfigured, .needsAttention] {
+            let row = WitlyPlatformRow(platform: .whatsapp, status: status, canRetrySetup: true)
+            #expect(WitlyAppSummary(row: row, isConnectable: true, opensReport: true).rowTarget == .page)
+        }
+        #expect(summary(.checking).rowTarget == .nothing)
+    }
+    
     @Test
     func anAppThatIsBeingRemovedIsNotCalledUpToDate() {
         for removal in [WitlyPlatformRemoval.removing, .queued, .failed] {

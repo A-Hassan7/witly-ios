@@ -133,7 +133,7 @@ struct WitlyBoardScreen: View {
     private var needsButton: some View {
         let needs = model.needs
         let isList = needs.count > 1
-        // With the largest text sizes the words go under the icons.
+        // With the largest text sizes the words go under the icons, and the arrow beside those, as in the rows.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 11))
@@ -150,6 +150,10 @@ struct WitlyBoardScreen: View {
                         ForEach(needs.prefix(2)) { need in
                             WitlyBoardIconView(icon: need.setting.icon)
                         }
+                        if dynamicTypeSize.isAccessibilitySize {
+                            Spacer(minLength: 0)
+                            WitlyBoardChevron()
+                        }
                     }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(isList ? UntranslatedL10n.screenWitlySettingsNeedsCount(needs.count) : needs[0].title)
@@ -164,7 +168,9 @@ struct WitlyBoardScreen: View {
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                WitlyBoardChevron(color: accent.text)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    WitlyBoardChevron()
+                }
             }
             .padding(.vertical, 8)
             .padding(.horizontal, 14)
@@ -202,9 +208,18 @@ struct WitlyBoardScreen: View {
     }
     
     private var rulesTile: some View {
-        Button { onOpen(.rules) } label: {
-            HStack(spacing: 12) {
-                WitlyMascotView(.idea, size: 64, isAnimated: true)
+        // As in the rows: with the largest text sizes the words go under the mascot, with the arrow at its right.
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
+        return Button { onOpen(.rules) } label: {
+            layout {
+                HStack(alignment: .top, spacing: 12) {
+                    WitlyMascotView(.idea, size: 64, isAnimated: true)
+                    if isLarge {
+                        Spacer(minLength: 0)
+                        WitlyBoardChevron()
+                    }
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(WitlySetting.rules.title)
                         .font(WitlyTokens.Fonts.bodyStrong)
@@ -215,7 +230,9 @@ struct WitlyBoardScreen: View {
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                WitlyBoardChevron()
+                if !isLarge {
+                    WitlyBoardChevron()
+                }
             }
             .padding(.vertical, 10)
             .padding(.horizontal, WitlyTokens.Space.insideTile)

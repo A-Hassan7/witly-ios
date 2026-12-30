@@ -146,6 +146,14 @@ final class WitlyTabs {
         }
     }
     
+    /// For something that is shown over the tabs, such as the chat picker of a share. Once its chat is gone, the search would start
+    /// anew behind that, with the keyboard over it. So it ends where the user came from.
+    func leaveSearchWithFoundChat() {
+        guard navigationTabCoordinator.selectedTab == .search, isFoundChatOpen else { return }
+        closeFoundChat()
+        leaveSearch()
+    }
+    
     /// For the ways to Ask Witly from the rest of the app.
     var askTab: WitlyAskTab {
         .init { [weak self] in

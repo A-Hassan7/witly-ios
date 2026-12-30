@@ -88,6 +88,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                        navigationTabCoordinator: navigationTabCoordinator,
                                                                        userIndicatorController: flowParameters.userIndicatorController,
                                                                        diagnosticsURL: userSession.userSettings.app.bugReportSentryURL,
+                                                                       canReport: userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
                                                                        askTab: witlyTabs?.askTab) { [weak self] route in
         guard let self else { return }
         if case .share(let payload) = route, payload.roomID == nil {
@@ -291,6 +292,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     func clearRoute(animated: Bool) {
         guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        witlyTabs?.leaveSearchWithFoundChat() // WITLY SEAM (tabs)
         clearPresentedSheets(animated: animated)
         chatsTabFlowCoordinator.clearRoute(animated: animated)
     }
