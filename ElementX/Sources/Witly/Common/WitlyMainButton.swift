@@ -1,0 +1,76 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+/// The main button of a page or a sheet in the redesign: as wide as it can be, in the colour the user chose. While it is
+/// inactive it is grey. Today's screens have `WitlyPrimaryButton`.
+struct WitlyMainButton: View {
+    let title: String
+    var isBusy = false
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if isBusy {
+                    ProgressView()
+                }
+                Text(title)
+            }
+        }
+        .buttonStyle(WitlyMainButtonStyle())
+    }
+}
+
+/// How `WitlyMainButton` looks, for a button with another label or a role. Use it as it is: `.plain`, or an opacity on top,
+/// would make an inactive button too faint to read.
+struct WitlyMainButtonStyle: ButtonStyle {
+    /// For the button that deletes or blocks.
+    var isDestructive = false
+    
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.witlyAccent) private var accent
+    
+    func makeBody(configuration: Configuration) -> some View {
+        let colors = colors(isEnabled: isEnabled, accent: accent)
+        configuration.label
+            .font(WitlyTokens.Fonts.bodyStrong)
+            .foregroundStyle(colors.text)
+            .tint(colors.text)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(colors.fill, in: .capsule)
+            .contentShape(.capsule)
+            .opacity(configuration.isPressed ? 0.68 : 1)
+    }
+    
+    func colors(isEnabled: Bool, accent: WitlyAccent) -> (text: Color, fill: Color) {
+        if !isEnabled {
+            (WitlyTokens.muted, WitlyTokens.field)
+        } else if isDestructive {
+            (.white, WitlyTokens.destroy)
+        } else {
+            (accent.onFill, accent.fill)
+        }
+    }
+}
+
+// MARK: - Previews
+
+struct WitlyMainButton_Previews: PreviewProvider {
+    static var previews: some View {
+        VStack(spacing: 12) {
+            WitlyMainButton(title: "Save") { }
+            WitlyMainButton(title: "Save") { }.disabled(true)
+            WitlyMainButton(title: "Save", isBusy: true) { }.disabled(true)
+            Button("Forget everything") { }.buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+        }
+        .padding()
+        .background(WitlyTokens.paper)
+    }
+}
