@@ -507,6 +507,7 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | Logo of an app | `WitlyAppLogo(platform:size:)`, white on the app's disc. |
 | A button that is only text | `WitlyTextButton`, in `Common/WitlyTextButton.swift`. As wide as what it stands in, or `isSmall` among text. |
 | A list that scrolls above something that stays, such as "Cancel" | `.witlyFadesWhereCut(height:)` on the scroll view, in `Common/`. One and a half rows high, so that the fade is always over a row. |
+| A low sheet with a grabber whose content scrolls | `.witlyScrollsBelowGrabber()` on the scroll view, in `Common/WitlyFadeWhereCut.swift`: a plain strip behind the grabber, and a short fade below it while the content is scrolled. With Reduce Transparency or Increase Contrast there is only the strip. Count `WitlyGrabberStrip.height` in the height of the sheet, and give `on:` if the sheet isn't `WitlyTokens.paper`. |
 | What the bridge notes about a chat | `ClientProxy.witlyBridgeNotes(of:)`, §8.4. |
 | Main button | `WitlyMainButton(title:)` in `Common/`, or `WitlyMainButtonStyle` for another label or a button that deletes. An inactive one is grey by itself: give it `.disabled`, and no opacity or colour of your own. |
 | Mascot | `WitlyMascotView(.idea, size: 68)`: the one the user chose, in their colour. It is still; give **only one on a screen** `isAnimated: true`. With Reduce Motion that one is still too. On Welcome, `isOnAccent: true`. VoiceOver skips it, so say what it means in words. |

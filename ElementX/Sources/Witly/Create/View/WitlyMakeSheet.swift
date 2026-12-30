@@ -24,8 +24,6 @@ struct WitlyMakeSheet: View {
     let onPopular: (() -> Void)?
     let onMade: (WitlyCreation) -> Void
     
-    private static let grabberHeight: CGFloat = 16
-    
     @State private var form: WitlyMakeForm
     @State private var showsOptions: Bool
     @State private var showsCreations = false
@@ -58,13 +56,12 @@ struct WitlyMakeSheet: View {
                 WitlyFormScrollView {
                     compact
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.top, 26 - Self.grabberHeight)
+                        .padding(.top, 26 - WitlyGrabberStrip.height)
                         .padding(.bottom, 6)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                // Nothing scrolls under the grabber.
-                .padding(.top, Self.grabberHeight)
+                .witlyScrollsBelowGrabber()
             }
         }
         .background(WitlyTokens.paper)

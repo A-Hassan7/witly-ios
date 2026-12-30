@@ -10,6 +10,39 @@ extension View {
     func witlyFadesWhereCut(height: CGFloat) -> some View {
         modifier(WitlyFadeWhereCut(height: height))
     }
+    
+    /// For a scroll view that fills a low sheet with a grabber: nothing scrolls under the grabber, and what is scrolled fades out below it.
+    /// The strip takes `WitlyGrabberStrip.height` above the scroll view, which the height of the sheet has to count.
+    /// - Parameter background: the colour of the sheet.
+    func witlyScrollsBelowGrabber(on background: Color = WitlyTokens.paper) -> some View {
+        modifier(WitlyGrabberStrip(background: background))
+    }
+}
+
+/// A plain strip behind the grabber of a sheet.
+struct WitlyGrabberStrip: ViewModifier {
+    static let height: CGFloat = 16
+    private static let fadeHeight: CGFloat = 16
+    
+    let background: Color
+    
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+    
+    @State private var isScrolled = false
+    
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 1 } action: { isScrolled = $1 }
+            .overlay(alignment: .top) {
+                if isScrolled, !reduceTransparency, contrast != .increased {
+                    LinearGradient(colors: [background, background.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: Self.fadeHeight)
+                        .allowsHitTesting(false)
+                }
+            }
+            .padding(.top, Self.height)
+    }
 }
 
 private struct WitlyFadeWhereCut: ViewModifier {
