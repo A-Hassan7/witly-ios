@@ -305,8 +305,7 @@ private struct WitlyMakeCompactView: View {
                 TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.ink)
-                    // More lines of large text don't fit above the keyboard.
-                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? 3 : 6))
+                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? WitlyMakeForm.allLines : 6))
                     .focused($focus, equals: .prompt)
                     .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateDescription)
                     .padding(3)

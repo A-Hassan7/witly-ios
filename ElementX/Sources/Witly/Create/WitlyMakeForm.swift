@@ -76,6 +76,9 @@ final class WitlyMakeForm {
     /// How long the sheet stays after Cancel for what was ordered to be stopped. A connection that hangs would take minutes.
     static let cancelLimit = Duration.seconds(10)
     
+    /// Of a description in large text, which is never cut. More than any has.
+    static let allLines = 1000
+    
     let scope: WitlyAskScope
     let requestID: String?
     /// It was opened from a photo, so it needs one.
@@ -106,7 +109,7 @@ final class WitlyMakeForm {
     private var cancelNotice: Notice?
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
     var problem: WitlyCreationProblem? {
-        isShortOfCredits ? .outOfCredits : refusal
+        isShortOfCredits ? .outOfCredits : limit ?? refusal
     }
     
     /// Prices that the server gave in place of those in its list.
@@ -116,6 +119,10 @@ final class WitlyMakeForm {
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
     private var refusal: WitlyCreationProblem?
+    /// The kinds of which the server makes no more today. Other words or photos don't help, so these stay.
+    private var limits: [WitlyCreationKind: WitlyCreationProblem] = [:]
+    /// The photos of which the server took no more today.
+    private var photosOverLimit: [WitlyCreationPhoto] = []
     /// What the server said there aren't enough credits for, though the balance looked fine.
     private var shortage: (price: WitlyCreationPrice, creditsLeft: Int?)?
     private var lostOrder: LostOrder?
@@ -216,7 +223,7 @@ final class WitlyMakeForm {
         if case .short = balance {
             return false
         }
-        guard !isShortOfCredits else { return false }
+        guard !isShortOfCredits, limit == nil else { return false }
         guard kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
         return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
     }
@@ -331,6 +338,14 @@ final class WitlyMakeForm {
         shortage.map { $0.price == price && $0.creditsLeft == creditsLeft } ?? false
     }
     
+    /// Only for the kind that the server refused. It doesn't say which others count towards the same limit, so they can be tried.
+    private var limit: WitlyCreationProblem? {
+        if let kind, let limit = limits[kind.id] {
+            return limit
+        }
+        return !usedPhotos.isEmpty && usedPhotos == photosOverLimit ? .dailyLimit : nil
+    }
+    
     private var creditsTiedUp: Int {
         store.creations.filter(\.isInProgress).reduce(0) { sum, creation in
             sum + (store.makeKinds?.first { $0.id == creation.kind }?.price(seconds: creation.seconds) ?? 0)
@@ -367,8 +382,10 @@ final class WitlyMakeForm {
     }
     
     private func order(_ kind: WitlyCreationKind, origin: WitlyCreationStore.Origin) async -> WitlyCreation? {
+        var isUploaded = false
         do {
             guard let order = try await preparing?.value, !isCancelled else { return nil }
+            isUploaded = true
             isOrdered = true
             defer { isOrdered = false }
             let known = Set(store.creations.map(\.id))
@@ -380,7 +397,13 @@ final class WitlyMakeForm {
             }
         } catch {
             guard !isCancelled else { return nil }
-            await fail(store.problem(of: error, photos: origin.photos), making: kind)
+            let problem = store.problem(of: error, photos: origin.photos)
+            if problem == .dailyLimit, !isUploaded {
+                // Without these photos it can still be made.
+                photosOverLimit = origin.photos
+            } else {
+                await fail(problem, making: kind)
+            }
             return nil
         }
     }
@@ -522,6 +545,8 @@ final class WitlyMakeForm {
             if case .short = balance { } else if let price {
                 shortage = (price, creditsLeft)
             }
+        case .dailyLimit, .totalLimit:
+            limits[kind] = problem
         default:
             refusal = problem
         }

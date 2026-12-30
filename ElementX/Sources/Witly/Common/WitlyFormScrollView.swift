@@ -10,6 +10,8 @@ extension EnvironmentValues {
     @Entry var witlyScrollTo: (UUID) -> Void = { _ in }
     /// How much of the form around a view the keyboard covers.
     @Entry var witlyFormBottomInset: CGFloat = 0
+    /// The height of the form around a view that nothing covers.
+    @Entry var witlyFormRoom: CGFloat = .infinity
 }
 
 /// A form with a text field that can grow, which stays above the keyboard with `witlyKeepsAboveKeyboard`.
@@ -17,6 +19,7 @@ struct WitlyFormScrollView<Content: View>: View {
     @ViewBuilder let content: Content
     
     @State private var bottomInset: CGFloat = 0
+    @State private var room: CGFloat = .infinity
     
     var body: some View {
         ScrollViewReader { proxy in
@@ -25,8 +28,10 @@ struct WitlyFormScrollView<Content: View>: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { bottomInset = $1 }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { room = $1 }
             .environment(\.witlyScrollTo) { proxy.scrollTo($0) }
             .environment(\.witlyFormBottomInset, bottomInset)
+            .environment(\.witlyFormRoom, room)
         }
     }
 }
@@ -48,6 +53,7 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     @State private var height: CGFloat = 0
     @Environment(\.witlyScrollTo) private var scrollTo
     @Environment(\.witlyFormBottomInset) private var bottomInset
+    @Environment(\.witlyFormRoom) private var room
     
     func body(content: Content) -> some View {
         content
@@ -68,6 +74,31 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     
     private func scroll() {
         guard isFocused else { return }
-        withAnimation(.easeOut(duration: 0.2)) { scrollTo(id) }
+        guard height + Self.gap > room else {
+            withAnimation(.easeOut(duration: 0.2)) { scrollTo(id) }
+            return
+        }
+        // It doesn't fit as a whole, so the line that is typed in has to be in sight. SwiftUI doesn't say where that is.
+        Task { UIApplication.shared.witlyScrollToCursor(gap: Self.gap) }
+    }
+}
+
+private extension UIApplication {
+    /// Scrolls what is around the field that is typed in, and not at all if the cursor is in sight already.
+    func witlyScrollToCursor(gap: CGFloat) {
+        let windows = connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let field = windows.flatMap(textViews).first(where: \.isFirstResponder), let selection = field.selectedTextRange else { return }
+        let cursor = field.caretRect(for: selection.end)
+        guard !cursor.isNull, !cursor.isInfinite else { return }
+        var around = field.superview
+        while let view = around, !(view is UIScrollView) {
+            around = view.superview
+        }
+        guard let form = around as? UIScrollView else { return }
+        form.scrollRectToVisible(field.convert(cursor.insetBy(dx: 0, dy: -gap), to: form), animated: true)
+    }
+    
+    func textViews(in view: UIView) -> [UITextView] {
+        [view as? UITextView].compactMap(\.self) + view.subviews.flatMap(textViews)
     }
 }

@@ -302,7 +302,7 @@ struct WitlyMakeFormTests {
         #expect(!form.canMake)
     }
     
-    @Test(arguments: [("still_busy", 429, WitlyCreationProblem.busy), ("still_uploading", 429, .stillUploading), ("daily_limit", 429, .dailyLimit), (nil, 422, .failed)]
+    @Test(arguments: [("still_busy", 429, WitlyCreationProblem.busy), ("still_uploading", 429, .stillUploading), (nil, 422, .failed)]
         as [(String?, Int, WitlyCreationProblem)])
     func aRefusalKeepsEverything(code: String?, status: Int, problem: WitlyCreationProblem) async {
         let service = FakeMakeService()
@@ -313,6 +313,53 @@ struct WitlyMakeFormTests {
         #expect(form.canMake)
         form.content.prompt = "Mars"
         #expect(form.problem == nil)
+    }
+    
+    /// The server doesn't say which kinds the limit is for, only that this one was refused.
+    @Test(arguments: [("daily_limit", WitlyCreationProblem.dailyLimit), ("total_limit", .totalLimit)] as [(String, WitlyCreationProblem)])
+    func makeIsOffForTheKindWhoseLimitIsReached(code: String, problem: WitlyCreationProblem) async {
+        let service = FakeMakeService()
+        await service.refuse(with: AGChatAPIError(status: 429, detail: "", code: code))
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(problem))
+        #expect(!form.canMake)
+        // Other words don't help.
+        form.content.prompt = "Mars"
+        #expect(form.notice == .problem(problem))
+        #expect(!form.canMake)
+        #expect(await form.make() == nil)
+        #expect(await service.orders.count == 1)
+        
+        form.content.kind = .video
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+        form.content.kind = .image
+        #expect(form.notice == .problem(problem))
+        #expect(!form.canMake)
+        
+        form.content.kind = .video
+        await service.refuse(with: nil)
+        #expect(await form.make() != nil)
+    }
+    
+    /// That limit is about photos and not about a kind.
+    @Test
+    func withTooManyPhotosTodayItCanStillBeMadeWithoutThem() async {
+        let service = FakeMakeService()
+        await service.refuseUploads(with: AGChatAPIError(status: 429, detail: "", code: "too_many_photos"))
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]), service: service)
+        form.content.isAgreed = true
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(.dailyLimit))
+        #expect(!form.canMake)
+        form.content.prompt = "Mars"
+        #expect(!form.canMake)
+        
+        form.content.photos = []
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+        #expect(await form.make() != nil)
     }
     
     @Test
@@ -868,6 +915,7 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
     private var failingDeletes = 0
     private var isHeld = false
     private var refusal: AGChatAPIError?
+    private var uploadRefusal: AGChatAPIError?
     private var answer = """
     {"creations": [], "kinds": ["image", "video", "meme"], "kind_details": [
       {"kind": "meme", "name": "Meme", "icon": "face.smiling", "credits": 1000, "credits_per_second": null,
@@ -896,6 +944,10 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
     
     func refuse(with error: AGChatAPIError?) {
         refusal = error
+    }
+    
+    func refuseUploads(with error: AGChatAPIError?) {
+        uploadRefusal = error
     }
     
     /// It is made, but nobody hears of it.
@@ -953,6 +1005,9 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
     
     func upload(_ photo: Data) async throws -> WitlyCreationUpload {
         uploads += 1
+        if let uploadRefusal {
+            throw uploadRefusal
+        }
         while isHeld {
             try await Task.sleep(for: .milliseconds(5))
         }
