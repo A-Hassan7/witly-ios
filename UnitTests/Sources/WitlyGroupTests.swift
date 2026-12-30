@@ -125,6 +125,31 @@ struct WitlyGroupTests {
         #expect(makePerson(WitlyMadeUp.jonah.id).witly == .groupOnly(roomID: group.id))
     }
     
+    // MARK: - The app that the person is from
+    
+    @Test("A person's page opens the app that they are from, also from the chat between the two", arguments: [
+        (WitlyPlatformIdentity.whatsapp, "Open WhatsApp", "Opens WhatsApp, not this chat."), (.instagram, "Open Instagram", "Opens Instagram, not this chat."),
+        (.slack, "Open Slack", "Opens Slack, not this chat.")
+    ])
+    func opensTheApp(platform: WitlyPlatformIdentity, title: String, note: String) throws {
+        let opener = WitlyMadeUp.appOpener(installed: [platform])
+        let otherApp = try #require(makePerson(priya.id, in: makeGroup(platform: platform), opener: opener).otherApp)
+        #expect(otherApp.title == title)
+        #expect(otherApp.note == note)
+        
+        let between = makePerson(priya.id, in: makeGroup(platform: platform, chat: priyasChat), opener: opener)
+        #expect(between.isBetweenTwo)
+        #expect(between.otherApp?.title == title)
+    }
+    
+    @Test("Without the app on the phone, or in a group of Witly's own, there is nothing to open")
+    func opensNoApp() {
+        let others = WitlyMadeUp.appOpener(installed: [.instagram, .slack])
+        #expect(makePerson(priya.id, in: makeGroup(platform: .whatsapp), opener: others).otherApp == nil)
+        let all = WitlyMadeUp.appOpener(installed: Set(WitlyPlatformIdentity.selectable))
+        #expect(makePerson(priya.id, in: makeGroup(platform: .unknown), opener: all).otherApp == nil)
+    }
+    
     // MARK: - Removing and banning
     
     @Test("Removing asks today's question, removes only after the yes, and then closes the page")
@@ -370,6 +395,27 @@ struct WitlyGroupTests {
         #expect(stack.stackCoordinators.count == 1)
     }
     
+    @Test("Witly in a chat, opened from a person, offers reply ideas only where the user can write", arguments: [true, false])
+    mutating func personsChatOnlyForReading(canWrite: Bool) async throws {
+        let madeUp = WitlyMadeUpGroup()
+        madeUp.clientProxy.roomForIdentifierClosure = { [priyasChat] id in
+            // The group, below the person, is the other way round.
+            .joined(JoinedRoomProxyMock(.init(id: id, powerLevelsConfiguration: .init(canUserSendMessage: (id == priyasChat.id) == canWrite))))
+        }
+        setupFlow(group: madeUp)
+        flow.witlyShowsIdeaCard = true
+        let findField = try #require(flow.witlyInChatFlowCoordinator.findField)
+        #expect(await findField(priyasChat.id) == canWrite)
+        #expect(await findField(group.id) == !canWrite)
+    }
+    
+    @Test("Without the idea card there is nothing to find out, as its row shows in every chat")
+    mutating func personsChatWithoutIdeaCard() {
+        setupFlow()
+        flow.witlyShowsIdeaCard = false
+        #expect(flow.witlyInChatFlowCoordinator.findField == nil)
+    }
+    
     @Test("Two quick taps on people of the list open the page of the first one only")
     mutating func personTappedTwice() async throws {
         setupFlow()
@@ -468,8 +514,8 @@ struct WitlyGroupTests {
     
     // MARK: - Helpers
     
-    private func makeGroup(platform: WitlyPlatformIdentity) -> WitlyMadeUpGroup {
-        let madeUp = WitlyMadeUpGroup()
+    private func makeGroup(platform: WitlyPlatformIdentity, chat: WitlyMadeUp.Chat = WitlyMadeUp.chats[1]) -> WitlyMadeUpGroup {
+        let madeUp = WitlyMadeUpGroup(chat: chat)
         var summary = madeUp.chat.summary
         summary.platform = platform
         madeUp.clientProxy.roomSummaryForIdentifierClosure = { [summary] _ in summary }
@@ -479,17 +525,19 @@ struct WitlyGroupTests {
     /// - Parameters:
     ///   - group: the chat that the person is opened from.
     ///   - chats: the chats that the user has, the most recent first. Those of the made-up account if nil.
+    ///   - opener: knows which other apps the phone has. None by default.
     ///   - close: closes the page.
-    private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), chats: [WitlyKnowsChat]? = nil, close: @escaping () -> Void = { }) -> WitlyPersonModel {
-        makePerson(userID, in: group, directory: chats.map { WitlyPreviewKnowsDirectory(chats: $0) }, close: close)
+    private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), chats: [WitlyKnowsChat]? = nil,
+                            opener: WitlyAppOpener = WitlyMadeUp.appOpener(installed: []), close: @escaping () -> Void = { }) -> WitlyPersonModel {
+        makePerson(userID, in: group, directory: chats.map { WitlyPreviewKnowsDirectory(chats: $0) }, opener: opener, close: close)
     }
     
     private func makePerson(_ userID: String, in group: WitlyMadeUpGroup = .init(), directory: WitlyKnowsDirectoryProtocol?,
-                            close: @escaping () -> Void = { }) -> WitlyPersonModel {
+                            opener: WitlyAppOpener = WitlyMadeUp.appOpener(installed: []), close: @escaping () -> Void = { }) -> WitlyPersonModel {
         .init(parameters: .init(userID: userID, roomProxy: group.roomProxy, userSession: UserSessionMock(.init(clientProxy: group.clientProxy)),
                                 analytics: AnalyticsServiceMock(.init()), userIndicatorController: UserIndicatorControllerMock()),
               links: .init(hasNews: { _ in false }, openInChat: { _ in }, openKnows: { _ in }),
-              directory: directory, openChat: { _ in }, close: close)
+              directory: directory, opener: opener, openChat: { _ in }, close: close)
     }
     
     private func makeList(isAdmin: Bool = false, isFromAnotherApp: Bool = true, canBan: Bool = false, query: String = "") -> WitlyPeopleList {
@@ -504,11 +552,11 @@ struct WitlyGroupTests {
     }
     
     /// The flow of a group's people with our pages, as with the switch on.
-    private mutating func setupFlow(isAdmin: Bool = false, assistant: WitlyAssistant = .inert()) {
+    private mutating func setupFlow(isAdmin: Bool = false, group: WitlyMadeUpGroup? = nil, assistant: WitlyAssistant = .inert()) {
         stack = NavigationStackCoordinator()
         stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
         stateMachineFactory = PublishedStateMachineFactory()
-        let group = WitlyMadeUpGroup(isAdmin: isAdmin)
+        let group = group ?? WitlyMadeUpGroup(isAdmin: isAdmin)
         let userSession = UserSessionMock(.init(clientProxy: group.clientProxy))
         let parameters = CommonFlowParameters(userSession: userSession,
                                               availableSessionsPublisher: .init([.init(userSession: userSession)]),

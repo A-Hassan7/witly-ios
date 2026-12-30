@@ -72,16 +72,15 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (groups): whether our pages show, from which a second quick tap comes through.
     lazy var witlyShowsGroups = WitlyRedesign.showsGroups(in: roomProxy) // Not private, for the tests.
+    /// WITLY SEAM (groups): whether a reply idea needs a message field to go to.
+    lazy var witlyShowsIdeaCard = WitlyRedesign.showsIdeaCard // Not private, for the tests.
     /// WITLY SEAM (groups): its pages stay in the state of the person's page, as nothing else can start from there.
-    private lazy var witlyInChatFlowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
-                                                                             assistant: flowParameters.witlyAssistant,
-                                                                             mediaProvider: flowParameters.userSession.mediaProvider) { [weak self] roomID in
-        // Held until the end, as this flow is over once its pages are gone.
-        guard let self else { return }
-        // The flow of the chat below opens the chat only from its own pages.
-        clearRoute(animated: false)
-        flowParameters.witlyAssistant.showIdeas(in: roomID)
-    }
+    private(set) lazy var witlyInChatFlowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator, // Not private, for the tests.
+                                                                                  assistant: flowParameters.witlyAssistant,
+                                                                                  mediaProvider: flowParameters.userSession.mediaProvider,
+                                                                                  onShowIdeas: { [weak self] in self?.showWitlyIdeas(roomID: $0) },
+                                                                                  findField: WitlyIdeaCard.findField(clientProxy: flowParameters.userSession.clientProxy,
+                                                                                                                     showsIdeaCard: witlyShowsIdeaCard))
     
     init(entryPoint: RoomMembersFlowCoordinatorEntryPoint,
          roomProxy: JoinedRoomProxyProtocol,
@@ -281,6 +280,14 @@ final class RoomMembersFlowCoordinator: FlowCoordinatorProtocol {
         .init(hasNews: { [knows = flowParameters.witlyAssistant.knows] in await knows.hasNews(in: $0) },
               openInChat: { [weak self] in self?.witlyInChatFlowCoordinator.openChat(roomID: $0) },
               openKnows: { [weak self] in self?.witlyInChatFlowCoordinator.openKnows(.card(.chat(roomID: $0))) })
+    }
+    
+    /// WITLY SEAM (groups): this flow is over once its pages are gone.
+    private func showWitlyIdeas(roomID: String) {
+        let assistant = flowParameters.witlyAssistant
+        // The flow of the chat below opens the chat only from its own pages.
+        clearRoute(animated: false)
+        assistant.showIdeas(in: roomID)
     }
     
     private func presentInviteUsersScreen() {

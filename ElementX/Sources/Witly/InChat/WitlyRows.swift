@@ -9,17 +9,27 @@ import SwiftUI
 /// The frame of a page: its title in the bar, and its groups below each other.
 struct WitlyInChatPage<Content: View>: View {
     let title: String
+    /// Whether the page follows a field that grows while the user types.
+    var isForm = false
     @ViewBuilder let content: Content
     
     var body: some View {
-        ScrollView {
-            VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                content
+        Group {
+            if isForm {
+                WitlyFormScrollView { groups }
+            } else {
+                ScrollView { groups }
             }
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .padding(.bottom, WitlyTokens.Space.screenEdge)
         }
         .witlyChatPage(title: title)
+    }
+    
+    private var groups: some View {
+        VStack(spacing: WitlyTokens.Space.betweenGroups) {
+            content
+        }
+        .padding(.horizontal, WitlyTokens.Space.screenEdge)
+        .padding(.bottom, WitlyTokens.Space.screenEdge)
     }
 }
 

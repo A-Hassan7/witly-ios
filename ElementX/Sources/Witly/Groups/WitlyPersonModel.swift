@@ -48,11 +48,17 @@ final class WitlyPersonModel {
         witly == .thisChat(roomID: roomProxy.id)
     }
     
+    /// Opens the app that the person is from. Nil if they are from none, and while the app isn't installed.
+    var otherApp: WitlyOtherAppLink? {
+        link.flatMap { $0.isInstalled ? $0 : nil }
+    }
+    
     /// Whether the page may say that there is no private chat when it finds none. Only then it also leads to Witly in the group.
     let canRuleOutPrivateChat: Bool
     /// Asks before it removes or bans, as Element's sheet does, and does it. Nil where the user can't.
     private(set) var manage: ManageRoomMemberSheetViewModel?
     
+    @ObservationIgnored private let link: WitlyOtherAppLink?
     @ObservationIgnored private let userID: String
     @ObservationIgnored private let roomProxy: JoinedRoomProxyProtocol
     @ObservationIgnored private let clientProxy: ClientProxyProtocol
@@ -63,16 +69,18 @@ final class WitlyPersonModel {
     
     /// - Parameters:
     ///   - directory: which chat is with whom. That of the session if nil.
+    ///   - opener: opens the app that the person is from.
     ///   - openChat: opens a chat.
     ///   - close: closes the page, as the person isn't in the group any more.
     init(parameters: RoomMemberDetailsScreenCoordinatorParameters, links: WitlyPersonLinks, directory: WitlyKnowsDirectoryProtocol? = nil,
-         openChat: @escaping (String) -> Void, close: @escaping () -> Void) {
+         opener: WitlyAppOpener = .current, openChat: @escaping (String) -> Void, close: @escaping () -> Void) {
         let clientProxy = parameters.userSession.clientProxy
         self.clientProxy = clientProxy
         userID = parameters.userID
         roomProxy = parameters.roomProxy
         let platform = clientProxy.roomSummaryForIdentifier(parameters.roomProxy.id)?.platform ?? .unknown
         self.platform = platform
+        link = .init(platform: platform, opener: opener)
         self.links = links
         self.directory = directory ?? WitlyKnowsDirectory(clientProxy: clientProxy)
         self.openChat = openChat
