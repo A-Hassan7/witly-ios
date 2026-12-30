@@ -13,3 +13,11 @@ settings:
   WITLY_SUPABASE_URL: https://xilcpepscmvgztbmbrhq.supabase.co
   # Public by design, like the one in WitlyConfig.swift.
   WITLY_SUPABASE_KEY: sb_publishable_p4FJ0M1j9dCMory9AqTV6Q_8x3SYznH
+
+targets:
+  ElementX:
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: WitlyDevAppIcon
+    sources:
+    - path: Resources
