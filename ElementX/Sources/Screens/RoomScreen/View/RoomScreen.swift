@@ -132,6 +132,8 @@ struct RoomScreen: View {
                     
                     composer
                         .padding(.top, 8)
+                        // WITLY SEAM (message field)
+                        .witlyMessageField(witlySuggestionsViewModel)
                         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
                         .environmentObject(timelineContext)
                         .environment(\.timelineContext, timelineContext)

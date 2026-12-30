@@ -202,14 +202,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
     /// Unsupported call. Ask the caller to try again using the latest version of the app.
     internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_unsupported_call") }
+    /// Couldn’t get suggestions.
+    internal static var screenWitlyIdeasFailed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_failed") }
     /// Image idea
     internal static var screenWitlyIdeasImageLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_image_label") }
+    /// Reply ideas
+    internal static var screenWitlyIdeasMascot: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_mascot") }
     /// Meme
     internal static var screenWitlyIdeasMeme: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_meme") }
     /// Meme idea
     internal static var screenWitlyIdeasMemeLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_meme_label") }
+    /// Got nothing. This one’s all you.
+    internal static var screenWitlyIdeasNothing: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_nothing") }
     /// Witly has 1 idea
     internal static var screenWitlyIdeasOne: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_one") }
+    /// Put away
+    internal static var screenWitlyIdeasPutAway: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_put_away") }
+    /// Draft replaced
+    internal static var screenWitlyIdeasReplaced: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_replaced") }
     /// Witly has 2 ideas
     internal static var screenWitlyIdeasTwo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_two") }
     /// Video idea

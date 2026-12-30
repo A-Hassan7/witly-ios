@@ -1,0 +1,285 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+import SwiftUI
+import WysiwygComposer
+
+/// When the card with a reply idea shows above the message field, and what a tap on it does to the user's own words.
+///
+/// Which idea is on it, and when ideas are made, is up to `WitlyRoomSuggestionsViewModel`. That has a card only with the
+/// new look, see `WitlyRedesign.showsIdeaCard`.
+@Observable
+final class WitlyIdeaCard {
+    /// Said once in place of a card, and only to somebody who asked.
+    enum Note: Equatable {
+        case nothing
+        case failed
+        case outOfCredits
+    }
+    
+    /// What the user had written, with its mentions and formatting.
+    private enum Draft {
+        case plain(NSAttributedString)
+        case formatted(html: String)
+    }
+    
+    private struct Field: Equatable {
+        var plainText = ""
+        var formattedText = ""
+        var isFormatted = false
+        /// Not recording, and not changing a message that was sent already.
+        var isFree = true
+        
+        var text: String {
+            isFormatted ? formattedText : plainText
+        }
+        
+        var isEmpty: Bool {
+            text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+    
+    private(set) var isOpen = false
+    private(set) var note: Note?
+    private(set) var isFieldFree = true
+    private(set) var isFieldFocused = false
+    /// Whether to show the hint. Element's formatting editor has one of its own.
+    private(set) var needsHint = true
+    var hasReplacedDraft: Bool {
+        replacedDraft != nil
+    }
+    
+    /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
+    @ObservationIgnored var isChatAtBottom = true {
+        didSet {
+            if isChatAtBottom, isWaitingForBottom {
+                open()
+            }
+        }
+    }
+    
+    /// For as long as it can be brought back.
+    private var replacedDraft: Draft?
+    @ObservationIgnored private var replacedDraftTask: Task<Void, Never>?
+    /// The idea that is in the field now, as the field has it.
+    @ObservationIgnored private var insertedText: String?
+    @ObservationIgnored private var isWaitingForBottom = false
+    /// The user asked for the round, and has done nothing else since.
+    @ObservationIgnored private var isExpected = false
+    @ObservationIgnored private var field = Field()
+    @ObservationIgnored private var isInserting = false
+    @ObservationIgnored private let composer: ComposerToolbarViewModelType.Context
+    @ObservationIgnored private let undoStay: Duration
+    @ObservationIgnored private var cancellables = Set<AnyCancellable>()
+    
+    init(composer: ComposerToolbarViewModelType.Context, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
+        self.composer = composer
+        self.undoStay = undoStay
+        
+        composer.$viewState
+            .sink { [weak self] state in
+                guard let self else { return }
+                var field = field
+                field.plainText = state.bindings.plainComposerText.string
+                field.isFormatted = state.bindings.composerFormattingEnabled
+                field.isFree = state.composerMode.isComposingNewMessage
+                fieldChanged(to: field)
+                if isFieldFocused != state.bindings.composerFocused {
+                    isFieldFocused = state.bindings.composerFocused
+                }
+            }
+            .store(in: &cancellables)
+        composer.viewState.wysiwygViewModel.$attributedContent
+            .sink { [weak self] content in
+                guard let self else { return }
+                var field = field
+                field.formattedText = content.text.string
+                fieldChanged(to: field)
+            }
+            .store(in: &cancellables)
+    }
+    
+    // MARK: - The round
+    
+    func roundStarted(isAsked: Bool) {
+        close()
+        isExpected = isAsked
+    }
+    
+    /// The first idea of a round is there. Stays tucked away while the user is busy: a tap on the mascot shows it.
+    func ideaArrived() {
+        guard field.isFree, isExpected || field.isEmpty else { return }
+        if isChatAtBottom || isExpected {
+            open()
+        } else {
+            isWaitingForBottom = true
+        }
+    }
+    
+    func roundEnded(with note: Note) {
+        guard isExpected else { return }
+        self.note = note
+    }
+    
+    /// Without a movement, as when the user types or a new message comes in.
+    func close() {
+        isWaitingForBottom = false
+        isExpected = false
+        if isOpen {
+            isOpen = false
+        }
+        if note != nil {
+            note = nil
+        }
+    }
+    
+    // MARK: - The user
+    
+    func open() {
+        note = nil
+        isWaitingForBottom = false
+        withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.25)) { isOpen = true }
+    }
+    
+    func putAway() {
+        withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
+    }
+    
+    /// Whether a drag on the card was a swipe down. One to the side is not.
+    nonisolated static func isSwipeDown(_ translation: CGSize, predicted: CGSize) -> Bool {
+        translation.height > abs(translation.width) && (translation.height >= 40 || predicted.height >= 120)
+    }
+    
+    /// Puts the idea into the field, to change or send. A reply stays a reply.
+    func use(_ text: String) {
+        if composer.viewState.composerMode.isEdit {
+            // The message that was being changed must not become the idea.
+            composer.send(viewAction: .cancelEdit)
+        }
+        // Trying one idea after another keeps the user's own words.
+        let draft = field.text == insertedText ? replacedDraft : currentDraft
+        if field.isFormatted {
+            insert(.formatted(html: Self.html(text)))
+        } else {
+            insert(.plain(.init(string: text)))
+        }
+        insertedText = field.text
+        offerUndo(draft)
+    }
+    
+    func undo() {
+        guard let replacedDraft else { return }
+        offerUndo(nil)
+        insertedText = nil
+        insert(replacedDraft)
+    }
+    
+    // MARK: - Private
+    
+    private var currentDraft: Draft? {
+        guard !field.isEmpty else { return nil }
+        return field.isFormatted ? .formatted(html: composer.viewState.wysiwygViewModel.content.html) : .plain(composer.plainComposerText)
+    }
+    
+    private func insert(_ draft: Draft) {
+        close()
+        isInserting = true
+        switch draft {
+        case .plain(let text):
+            composer.plainComposerText = text
+        case .formatted(let html):
+            let editor = composer.viewState.wysiwygViewModel
+            editor.textView.flushPills()
+            editor.setHtmlContent(html)
+        }
+        isInserting = false
+        composer.composerFocused = true
+    }
+    
+    private func fieldChanged(to new: Field) {
+        let old = field
+        guard new != old else { return }
+        field = new
+        if isFieldFree != new.isFree {
+            isFieldFree = new.isFree
+        }
+        let needsHint = !new.isFormatted && new.plainText.isEmpty
+        if self.needsHint != needsHint {
+            self.needsHint = needsHint
+        }
+        
+        guard !isInserting else { return }
+        if new.text != old.text || new.isFormatted != old.isFormatted {
+            close()
+            // After an edit, or once it was sent, there is nothing left to undo.
+            insertedText = nil
+            offerUndo(nil)
+        } else if new.isFree != old.isFree {
+            close()
+        }
+    }
+    
+    private func offerUndo(_ draft: Draft?) {
+        replacedDraftTask?.cancel()
+        if replacedDraft != nil || draft != nil {
+            replacedDraft = draft
+        }
+        guard draft != nil else { return }
+        replacedDraftTask = Task { [weak self, undoStay] in
+            try? await Task.sleep(for: undoStay)
+            guard !Task.isCancelled else { return }
+            self?.replacedDraft = nil
+        }
+    }
+    
+    /// An idea is plain text. Its signs must not be read as formatting.
+    private static func html(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\n", with: "<br />")
+    }
+}
+
+extension WitlyRoomSuggestionsViewModel {
+    /// The idea for the card. The others of the round wait for the moods.
+    var idea: WitlySuggestion? {
+        isOff ? nil : state.suggestions.first
+    }
+    
+    var isIdeaShowing: Bool {
+        guard let ideaCard else { return false }
+        return ideaCard.isOpen && ideaCard.isFieldFree && idea != nil
+    }
+    
+    /// The mascot in the message field. It has three states there.
+    var fieldMascot: WitlyMascotState {
+        if isIdeaShowing {
+            .idea
+        } else {
+            state.phase == .generating ? .think : .rest
+        }
+    }
+    
+    /// Shows the card or puts it away. Without an idea it opens the panel, and never spends credits.
+    func fieldMascotTapped() {
+        guard let ideaCard else { return }
+        if isIdeaShowing {
+            ideaCard.putAway()
+        } else if idea != nil {
+            ideaCard.open()
+        } else {
+            panelTab = .suggestions
+            openWitly()
+        }
+    }
+}
+
+extension WitlyRedesign {
+    /// The idea card and the message field with the mascot, in place of the bar with suggestions. Off in every build. A debug
+    /// build can be started with `WITLY_IDEA_CARD=1`.
+    static let showsIdeaCard = isOn("WITLY_IDEA_CARD")
+}

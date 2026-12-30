@@ -121,6 +121,9 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
+        if WitlyRedesign.showsIdeaCard {
+            witlySuggestionsViewModel.ideaCard = .init(composer: composerViewModel.context)
+        }
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in
             composerViewModel?.context.plainComposerText.string ?? ""

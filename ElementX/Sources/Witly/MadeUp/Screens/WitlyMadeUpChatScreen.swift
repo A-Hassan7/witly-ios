@@ -15,5 +15,10 @@ final class WitlyMadeUpChatScreen: WitlyMadeUpAppScreen {
     override var route: AppRoute? {
         .room(roomID: WitlyMadeUp.chats[0].id, via: [])
     }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        guard WitlyRedesign.showsIdeaCard else { return super.answers }
+        return super.answers.merging(WitlyMadeUp.ideaAnswers(WitlyMadeUp.replies.map(\.text))) { $1 }
+    }
 }
 #endif

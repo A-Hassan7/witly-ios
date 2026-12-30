@@ -26,6 +26,15 @@ nonisolated extension WitlyMadeUp {
         "i’ll do it if you come with me"
     ]).map { WitlySuggestion(id: "reply-\($0.id)", text: $1, tone: nil, mood: $0) }
     
+    /// A round with these ideas, for one tap on "Suggest replies".
+    static func ideaAnswers(_ ideas: [String]) -> [String: WitlyMadeUpAnswer] {
+        let cards = ideas.enumerated().map { index, text in
+            "event: suggestion\ndata: {\"index\": \(index), \"id\": \"idea-\(index)\", \"format\": \"text\", \"text\": \"\(text)\"}\n\n"
+        }
+        return ["POST /suggestions": #"{"stream_key": "made-up-ideas", "request_id": "ideas"}"#,
+                "GET /ai/stream/made-up-ideas": .init(cards.joined() + "event: done\ndata: {}\n\n")]
+    }
+    
     static let catalogAnswer = """
     {"prompts": [{"feature": "suggestions/me_wittier", "is_default": true, "style_controls": [
       {"id": "boldness", "name": "Boldness", "description": "How daring vs. cautious the suggestions should be.", "default": "medium",

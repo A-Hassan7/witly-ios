@@ -50,6 +50,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     
+    /// The card of the new look, set by `RoomScreenCoordinator`. Nil with today's bar.
+    var ideaCard: WitlyIdeaCard?
+    
     /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
     @Published private(set) var replacedDraft: String?
     /// The response-style controls (Boldness/Flirt/…) the active "Me + Wittier" prompt supports,
@@ -190,6 +193,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             latestRound = .idle
         }
         replyTarget = target
+        ideaCard?.close()
     }
     
     /// "Suggest a reply" in the menu of a message.
@@ -219,6 +223,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
+        ideaCard?.roundStarted(isAsked: !isAutomatic)
         
         let context = watcher.recentContext()
         let effectiveStyleControls = styleControlsStore.effectiveValues(forRoom: roomID)
@@ -251,11 +256,16 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func turnedOff() {
         cancelRound()
         latestRound = .idle
+        ideaCard?.close()
         offerUndo(nil)
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
         WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
+        if let ideaCard {
+            ideaCard.use(suggestion.text)
+            return
+        }
         let draft = composerDraftTextProvider?() ?? ""
         // Trying one suggestion after another keeps the user's own words.
         let ownDraft = draft == insertedText ? replacedDraft : draft
@@ -382,7 +392,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         switch event {
         case .suggestion(let suggestion):
             WitlyLog.verbose("suggestions: received suggestion \(suggestion.id) (tone: \(suggestion.tone ?? "none"))")
+            let isFirst = latestRound.suggestions.isEmpty
             latestRound.add(suggestion)
+            if isFirst {
+                ideaCard?.ideaArrived()
+            }
         case .skippedSuggestion(let format):
             WitlyLog.info("suggestions: skipped a card with the unknown format \(format)")
             hasSkippedCards = true
@@ -391,8 +405,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             if latestRound.suggestions.isEmpty, hasSkippedCards {
                 // Nothing went wrong, and trying again would only cost credits.
                 latestRound = .init(replyTo: latestRound.replyTo)
+                ideaCard?.roundEnded(with: .nothing)
             } else if latestRound.suggestions.isEmpty {
                 failed(isOutOfCredits: false)
+                ideaCard?.roundEnded(with: .nothing)
             } else {
                 latestRound.phase = .ready
                 hideEndedCards()
@@ -434,6 +450,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private func failed(isOutOfCredits: Bool) {
         latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
+        ideaCard?.roundEnded(with: isOutOfCredits ? .outOfCredits : .failed)
         if isOutOfCredits {
             assistant.credits.requestWasRefused()
         }
@@ -464,6 +481,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard latestRound.replyTo == nil else { return }
         cancelRound()
         latestRound = .idle
+        ideaCard?.close()
     }
 }
 

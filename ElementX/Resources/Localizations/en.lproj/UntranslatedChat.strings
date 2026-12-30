@@ -49,3 +49,8 @@
 "screen_witly_ideas_meme_label" = "Meme idea";
 "screen_witly_ideas_image_label" = "Image idea";
 "screen_witly_ideas_video_label" = "Video idea";
+"screen_witly_ideas_mascot" = "Reply ideas";
+"screen_witly_ideas_put_away" = "Put away";
+"screen_witly_ideas_nothing" = "Got nothing. This one’s all you.";
+"screen_witly_ideas_failed" = "Couldn’t get suggestions.";
+"screen_witly_ideas_replaced" = "Draft replaced";

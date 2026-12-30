@@ -137,6 +137,36 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.state.suggestions.count == 1)
     }
     
+    // MARK: - The idea card
+    
+    @Test("The first card of a round shows above the field, until it ends")
+    func ideaCardUntilItEnds() async throws {
+        let clock = Clock(now: end.addingTimeInterval(-60))
+        let composer = ComposerToolbarViewModel.mock()
+        let viewModel = try await finishedRound([Self.card(0, "First"), Self.card(1, "Second")], clock: clock, composer: composer)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .rest)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        
+        clock.now = end
+        returnFromBackground()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("A round without any card is no failure for the idea card")
+    func ideaCardWithoutCards() async throws {
+        let viewModel = try await finishedRound([], clock: .init(now: end), composer: .mock())
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.ideaCard?.note == .nothing)
+    }
+    
     // MARK: - Helpers
     
     private final class Clock {
@@ -171,7 +201,8 @@ struct WitlyTypedRepliesTests {
         try await finishedRound(cards, clock: .init(now: end.addingTimeInterval(-60))).state
     }
     
-    private func finishedRound(_ cards: [String], clock: Clock) async throws -> WitlyRoomSuggestionsViewModel {
+    private func finishedRound(_ cards: [String], clock: Clock,
+                               composer: ComposerToolbarViewModel? = nil) async throws -> WitlyRoomSuggestionsViewModel {
         let urlSession = makeSession(cards)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
@@ -180,6 +211,7 @@ struct WitlyTypedRepliesTests {
                                                       streamClient: .init(urlSession: urlSession),
                                                       styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
                                                       now: { clock.now })
+        viewModel.ideaCard = composer.map { WitlyIdeaCard(composer: $0.context) }
         viewModel.generate()
         try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
         return viewModel
