@@ -58,6 +58,10 @@ struct WitlyMessageMenu: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 10)
             .padding(.bottom, 8)
+            // For a fault of SwiftUI since iOS 18, Apple's FB18927179: in a sheet, a scroll that starts on a button also presses it
+            // when the finger lifts over it. A tap gesture around the buttons is what others use against that, though Apple doesn't
+            // say why it helps. `WitlyMessageMenuUITests` shows whether it is still needed.
+            .simultaneousGesture(TapGesture())
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
