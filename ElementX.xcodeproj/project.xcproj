@@ -3600,6 +3600,7 @@
                       "kind": "group",
                       "path": "View",
                       "children": [
+                        { "path": "WitlyAskDraftNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskEntryViews.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskHistoryView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyAskNoticeScroll.swift", "target-membership": [ "ElementX/compile-sources" ] },
