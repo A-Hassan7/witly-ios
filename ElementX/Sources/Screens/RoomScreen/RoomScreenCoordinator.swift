@@ -122,6 +122,9 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
+        if WitlyRedesign.showsIdeaCard {
+            witlySuggestionsViewModel.ideaCard = .init(composer: composerViewModel.context)
+        }
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         // WITLY SEAM (in-chat)
         witlySuggestionsViewModel.onMenuItem = { [weak self] item in

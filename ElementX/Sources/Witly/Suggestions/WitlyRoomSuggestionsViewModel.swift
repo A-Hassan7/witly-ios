@@ -55,6 +55,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     
+    /// The card of the new look, set by `RoomScreenCoordinator`. Nil with today's bar.
+    var ideaCard: WitlyIdeaCard?
+    
     /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
     @Published private(set) var replacedDraft: String?
     /// The response-style controls (Boldness/Flirt/…) the active "Me + Wittier" prompt supports,
@@ -71,6 +74,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let ideasService: WitlyIdeasService
     private let apiClient: AGChatAPIClient
     private let now: () -> Date
+    /// Since when the chat is in front of the user.
+    private var openedAt: Date
     private let sendsOnlySwitches: Bool
     private var generationTask: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
@@ -116,6 +121,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
          debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
         self.assistant = assistant
         self.now = now
+        openedAt = now()
         self.sendsOnlySwitches = sendsOnlySwitches
         self.mediaProvider = mediaProvider
         self.roomInfo = roomInfo
@@ -139,6 +145,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // Invalidate immediately — don't wait for the debounce to also clear stale cards.
             self?.invalidateForNewMessage()
         }
+        watcher.onNewOwnMessage = { [weak self] in
+            self?.ideaCard?.userAnswered()
+        }
         watcher.onShouldGenerate = { [weak self] in
             // The user is busy with one message, and these would be about the whole chat.
             guard let self, replyTarget == nil else { return }
@@ -146,7 +155,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         
         NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-            .sink { [weak self] _ in self?.hideEndedCards() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                openedAt = self.now()
+                hideEndedCards()
+            }
             .store(in: &cancellables)
         
         // The server drops the ideas that rest on what was forgotten, without saying which.
@@ -207,6 +220,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             latestRound = .idle
         }
         replyTarget = target
+        ideaCard?.close()
     }
     
     /// "Suggest a reply" in the menu of a message.
@@ -248,6 +262,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
+        ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: watcher.latestInboundDate > openedAt)
         
         let context = watcher.recentContext()
         let draftText = customIntent ?? composerDraftTextProvider?()
@@ -287,11 +302,16 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func turnedOff() {
         cancelRound()
         latestRound = .idle
+        ideaCard?.close()
         offerUndo(nil)
     }
     
     func insertSuggestion(_ suggestion: WitlySuggestion) {
         WitlyLog.info("suggestions: inserted suggestion \(suggestion.id) into composer")
+        if let ideaCard {
+            ideaCard.use(suggestion.text)
+            return
+        }
         let draft = composerDraftTextProvider?() ?? ""
         // Trying one suggestion after another keeps the user's own words.
         let ownDraft = draft == insertedText ? replacedDraft : draft
@@ -423,7 +443,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         switch event {
         case .suggestion(let suggestion):
             WitlyLog.verbose("suggestions: received suggestion \(suggestion.id) (tone: \(suggestion.tone ?? "none"))")
+            let isFirst = latestRound.suggestions.isEmpty
             latestRound.add(suggestion)
+            if isFirst {
+                ideaCard?.ideaArrived()
+            }
         case .skippedSuggestion(let format):
             WitlyLog.info("suggestions: skipped a card with the unknown format \(format)")
             hasSkippedCards = true
@@ -432,8 +456,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             if latestRound.suggestions.isEmpty, hasSkippedCards {
                 // Nothing went wrong, and trying again would only cost credits.
                 latestRound = .init(replyTo: latestRound.replyTo)
+                ideaCard?.roundEnded(with: .nothing)
             } else if latestRound.suggestions.isEmpty {
                 failed(isOutOfCredits: false)
+                ideaCard?.roundEnded(with: .nothing)
             } else {
                 latestRound.phase = .ready
                 hideEndedCards()
@@ -451,8 +477,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         endOfCardsTask?.cancel()
         guard latestRound.phase == .ready else { return }
         let now = now()
+        let first = latestRound.suggestions.first?.id
         latestRound.suggestions.removeAll { $0.hasEnded(at: now) }
         latestRound.ideas.removeAll { $0.hasEnded(at: now) }
+        if latestRound.suggestions.first?.id != first {
+            // Another idea must not take its place while the user reads it.
+            ideaCard?.close()
+        }
         guard !latestRound.suggestions.isEmpty else {
             latestRound = .init(replyTo: latestRound.replyTo)
             return
@@ -475,6 +506,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private func failed(isOutOfCredits: Bool) {
         latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
+        ideaCard?.roundEnded(with: isOutOfCredits ? .outOfCredits : .failed)
         if isOutOfCredits {
             assistant.credits.requestWasRefused()
         }
@@ -505,6 +537,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard latestRound.replyTo == nil else { return }
         cancelRound()
         latestRound = .idle
+        ideaCard?.close()
     }
 }
 
