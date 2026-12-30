@@ -187,4 +187,49 @@ final class WitlyMadeUpKnowsRulesScreen: WitlyMadeUpKnowsWordsScreen {
         ""
     }
 }
+
+// MARK: - Before something is deleted
+
+/// The check before one line is forgotten. Nothing is deleted: the made-up service answers.
+class WitlyMadeUpKnowsForgetScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsForget"
+    }
+    
+    /// What would go, with lines from the invented chat.
+    let service = WitlyPreviewContextService(forgetCheckResult: .init(code: "1", things: 12,
+                                                                      also: [.init(id: "2", text: "Bring a cape, for whoever sings the solo")],
+                                                                      rewritten: [.init(id: "3", text: "You and Priya tease each other")],
+                                                                      media: ["photo": 9], aboutYou: 2, askAnswers: 3))
+    
+    func check(in knows: WitlyKnows) -> WitlyKnowsForgetModel {
+        let line = WitlyKnowsLine(id: "1", memoryID: "1", title: "The six-minute solo", text: "Jonah wants to sing all of it")
+        return .init(roomID: WitlyMadeUp.chats[0].id, chatName: "Priya", line: line, service: service)
+    }
+    
+    override var view: AnyView {
+        let knows = knows
+        return newLook(WitlyKnowsForgetScreen(model: check(in: knows), lock: knows.lock))
+    }
+}
+
+final class WitlyMadeUpKnowsForgetChatScreen: WitlyMadeUpKnowsForgetScreen {
+    override class var name: String {
+        "knowsForgetChat"
+    }
+    
+    override func check(in knows: WitlyKnows) -> WitlyKnowsForgetModel {
+        .init(roomID: WitlyMadeUp.chats[0].id, chatName: "Priya", line: nil, service: service)
+    }
+}
+
+final class WitlyMadeUpKnowsTurnOffScreen: WitlyMadeUpKnowsForgetScreen {
+    override class var name: String {
+        "knowsTurnOff"
+    }
+    
+    override func check(in knows: WitlyKnows) -> WitlyKnowsForgetModel {
+        knows.loader.turnOffModel(roomID: WitlyMadeUp.chats[0].id)
+    }
+}
 #endif

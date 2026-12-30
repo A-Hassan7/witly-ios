@@ -235,7 +235,7 @@ Reads and saves `/context/notes`, reads `/context/brief` and `/context/summary`,
   - Never try the Off calls on a real account: they delete what Witly knows.
 - **Saving an `about_me` or chat note makes the backend write the summary of the user again**, about a minute later. When lines were only added, the old summary stays until then. When one was removed or reworded, it is deleted at once, so Witly's lines on the user's own page are gone until then.
 - **"You talk most with"** in a group is its two people with the most recent chats, as there is no count.
-- **The new look** (§13) is behind `WitlyRedesign.showsKnows`, which is off: start a debug build with `WITLY_KNOWS=1`. It changes looks and words only.
+- **The new look** (§13) is behind `WitlyRedesign.showsKnows`, which is off: start a debug build with `WITLY_KNOWS=1`. It changes looks and words only. The checks before Forget and Off follow it in colours and buttons, and keep today's words.
   - *A screen* (`WitlyKnowsListScreen`, `…CardScreen`, `…TopicsScreen`, `…TopicScreen`, `…EditorScreen`) keeps what it does in both looks: loading, the lock's cover, the sheets and the checks before Forget and Off. It shows either today's form or a page of `View/WitlyKnowsPages.swift`. Never put one of these into a page.
   - *Smaller parts* take their colours and words from `@Environment(\.witlyKnowsLook)`. Its words are the `screen_witly_knows_page_` keys, only where they differ from today's.
   - *Forget and Off:* the pages only open the checks. The check itself (`WitlyKnowsForgetScreen`), the notice when Off fails, and "Why these replies?" still look like today.
