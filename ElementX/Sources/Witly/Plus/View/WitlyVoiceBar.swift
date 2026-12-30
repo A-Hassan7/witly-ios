@@ -219,7 +219,7 @@ private struct WitlyVoiceRecordingTrack: View {
     }
 }
 
-private struct WitlyVoiceReviewTrack: View {
+struct WitlyVoiceReviewTrack: View {
     @ObservedObject var player: AudioPlayerState
     let waveform: WaveformSource
     let isBusy: Bool
@@ -289,11 +289,17 @@ private struct WitlyVoiceReviewTrack: View {
     
     private func seek(to x: CGFloat, width: CGFloat) {
         guard width > 0 else { return }
-        onAction(.seekPlayback(progress: max(0, min(x / width, 1))))
+        onAction(.seekPlayback(progress: Self.progress(at: x, width: width)))
+    }
+    
+    /// Never quite 0, as that means that it hasn't played: at the left end the line would go, and the time jump to the whole length.
+    static func progress(at x: CGFloat, width: CGFloat) -> Double {
+        let place = Double(x / width)
+        return max(0.001, min(place, 1))
     }
 }
 
-private struct WitlyVoiceTime: View {
+struct WitlyVoiceTime: View {
     let seconds: TimeInterval
     
     private var time: String {
@@ -465,7 +471,7 @@ private struct WitlyVoiceWave: View {
 }
 
 /// Round, and at least as large as a finger. It grows with the text, but not so far that the bar has no room left.
-private struct WitlyVoiceButton: View {
+struct WitlyVoiceButton: View {
     let icon: KeyPath<CompoundIcons, Image>
     let title: String
     let color: Color

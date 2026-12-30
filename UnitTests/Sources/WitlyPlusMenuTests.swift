@@ -7,6 +7,7 @@
 @testable import ElementX
 import ImageIO
 import Photos
+import SwiftUI
 import Testing
 import UIKit
 import UniformTypeIdentifiers
@@ -163,6 +164,48 @@ struct WitlyPlusMenuTests {
         #expect(WitlyPlusGrid.widths(count: 3, columns: 3, spacing: 7, width: 314) == [100, 100, 100])
         #expect(WitlyPlusGrid.widths(count: 2, columns: 3, spacing: 7, width: 314) == [100, 207])
         #expect(WitlyPlusGrid.widths(count: 2, columns: 1, spacing: 7, width: 314) == [314, 314])
+    }
+    
+    @Test
+    func twoTilesBesideEachOtherOnlyIfEveryLabelFits() {
+        // Two columns of 150, and the last tile fills its row.
+        let fits = WitlyPlusGrid(columns: 2, spacing: 7, neededWidths: [150, 90, 307])
+        #expect(fits.columns(for: 307) == 2)
+        #expect(fits.columns(for: 306) == 1)
+        let tooLong = WitlyPlusGrid(columns: 2, spacing: 7, neededWidths: [90, 151, 90])
+        #expect(tooLong.columns(for: 307) == 1)
+        // Below the accessibility sizes nothing is asked for.
+        #expect(WitlyPlusGrid(columns: 3, spacing: 7).columns(for: 307) == 3)
+    }
+    
+    @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5])
+    func aLabelNeedsWholeWordsOnTwoLinesWithSpaceAtTheSides(textSize: DynamicTypeSize) {
+        let label = WitlyPlusLabel(textSize: textSize)
+        #expect(label.neededTileWidth("Location") == label.width(of: "Location") + 24)
+        #expect(label.neededTileWidth("Text formatting") == label.width(of: "formatting") + 24)
+        let photos = max(label.width(of: "Photos and"), label.width(of: "videos"))
+        let otherPhotos = max(label.width(of: "Photos"), label.width(of: "and videos"))
+        #expect(label.neededTileWidth("Photos and videos") == min(photos, otherPhotos) + 24)
+        #expect(WitlyPlusLabel(textSize: textSize, isBold: true).width(of: "Location") > label.width(of: "Location"))
+        
+        // It measures with the font that the tile really has.
+        for choice in WitlyPlusChoice.allCases {
+            let text = Text(choice.title).font(WitlyTokens.Fonts.note.weight(.semibold)).fixedSize()
+            let real = UIHostingController(rootView: text.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: 2000, height: 2000))
+            #expect(abs(real.width - label.width(of: choice.title)) <= 2)
+        }
+    }
+    
+    /// 370 is what the tiles have on an iPhone of 402 points.
+    @Test
+    func theLargestTextHasOneTilePerRowAndALandscapeIPhoneTwo() {
+        func columns(_ textSize: DynamicTypeSize, _ width: CGFloat) -> Int {
+            let label = WitlyPlusLabel(textSize: textSize)
+            return WitlyPlusGrid(columns: 2, spacing: 7, neededWidths: WitlyPlusChoice.allCases.map { label.neededTileWidth($0.title) }).columns(for: width)
+        }
+        #expect(columns(.accessibility1, 370) == 2)
+        #expect(columns(.accessibility5, 370) == 1)
+        #expect(columns(.accessibility5, 800) == 2)
     }
     
     // MARK: - Recent photos
@@ -427,7 +470,57 @@ struct WitlyPlusMenuTests {
         #expect(nextRecording == nil)
     }
     
-    /// The largest text on an iPhone.
+    @Test
+    func theLeftEndOfTheWaveIsNotTheStateBeforePlaying() {
+        #expect(WitlyVoiceReviewTrack.progress(at: -20, width: 200) > 0)
+        #expect(WitlyVoiceReviewTrack.progress(at: 0, width: 200) > 0)
+        #expect(WitlyVoiceReviewTrack.progress(at: 0, width: 200) < 0.01)
+        #expect(WitlyVoiceReviewTrack.progress(at: 100, width: 200) == 0.5)
+        #expect(WitlyVoiceReviewTrack.progress(at: 230, width: 200) == 1)
+    }
+    
+    /// As large as the real buttons and the real time are with this text size.
+    private func realParts(_ textSize: DynamicTypeSize) -> [WitlyVoiceBarPart: CGSize] {
+        func size(of view: some View) -> CGSize {
+            UIHostingController(rootView: view.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: 1000, height: 1000))
+        }
+        let button = size(of: WitlyVoiceButton(icon: \.delete, title: "", color: .black) { })
+        return [.button: button, .bin: button, .send: button, .time: size(of: WitlyVoiceTime(seconds: 12))]
+    }
+    
+    /// The widths are those that the bar has on iPhones of 320 to 440 points, and on one on its side.
+    @Test(arguments: [DynamicTypeSize.large, .accessibility1, .accessibility2, .accessibility3, .accessibility4, .accessibility5],
+          [296, 351, 366, 378, 416, 700] as [CGFloat])
+    func everythingFitsWithTheRealMeasures(textSize: DynamicTypeSize, width: CGFloat) throws {
+        let parts = realParts(textSize)
+        let frames = WitlyVoiceBarLayout.frames(width: width, sizes: parts) { _ in 0 }
+        let field = try #require(frames[.field])
+        let wave = try #require(frames[.wave])
+        let time = try #require(frames[.time])
+        let bin = try #require(frames[.bin])
+        let send = try #require(frames[.send])
+        
+        for frame in frames.values {
+            #expect(frame.minX >= 0)
+            #expect(frame.maxX <= width)
+        }
+        #expect(wave.width >= WitlyVoiceBarLayout.narrowestWave)
+        #expect(wave.maxX <= field.maxX)
+        #expect(min(bin.width, bin.height) >= 44)
+        #expect(min(send.width, send.height) >= 44)
+        #expect(time.minX >= bin.maxX)
+        #expect(time.maxX <= send.minX)
+        
+        // The usual size and the two middle ones stay on one line, except on the smallest iPhone.
+        if textSize <= .accessibility2, width > 320 {
+            #expect(bin.minY < field.maxY)
+        }
+        if width == 700 {
+            #expect(bin.minY < field.maxY)
+        }
+    }
+    
+    /// The largest text on an iPhone, about. Round numbers, for the place where one line becomes two.
     private let largeParts: [WitlyVoiceBarPart: CGSize] = [
         .button: .init(width: 52, height: 52), .time: .init(width: 122, height: 53),
         .bin: .init(width: 52, height: 52), .send: .init(width: 52, height: 52)

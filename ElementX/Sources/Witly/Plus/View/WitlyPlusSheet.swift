@@ -44,16 +44,18 @@ struct WitlyPlusSheet: View {
     let onPick: (WitlyPlusPick) -> Void
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.legibilityWeight) private var legibilityWeight
     @State private var height: CGFloat = 400
     @ScaledMetric private var logoSize: CGFloat = 38
     
-    /// The largest text needs the whole width for a word such as "Location".
-    private var columns: Int {
-        if dynamicTypeSize >= .accessibility4 {
-            1
-        } else {
-            dynamicTypeSize.isAccessibilitySize ? 2 : 3
+    /// Three beside each other. At the accessibility sizes two, or one if a label needs more room than that.
+    private var grid: WitlyPlusGrid {
+        let spacing = WitlyTokens.Space.betweenQuickButtons
+        guard dynamicTypeSize.isAccessibilitySize else {
+            return .init(columns: 3, spacing: spacing)
         }
+        let label = WitlyPlusLabel(textSize: dynamicTypeSize, isBold: legibilityWeight == .bold)
+        return .init(columns: 2, spacing: spacing, neededWidths: choices.map { label.neededTileWidth($0.title) })
     }
     
     var body: some View {
@@ -64,7 +66,7 @@ struct WitlyPlusSheet: View {
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 }
                 WitlyRecentPhotosStrip(photos: photos) { onPick(.camera) } onPhoto: { onPick(.photo($0.provider)) }
-                WitlyPlusGrid(columns: columns, spacing: WitlyTokens.Space.betweenQuickButtons) {
+                grid {
                     ForEach(choices) { choice in
                         WitlyPlusTile(title: choice.title, icon: choice.icon) { onPick(.choice(choice)) }
                             .accessibilityIdentifier(choice.accessibilityIdentifier)
@@ -131,7 +133,7 @@ struct WitlyPlusTile: View {
                     .minimumScaleFactor(0.7)
             }
             .padding(.vertical, 9)
-            .padding(.horizontal, dynamicTypeSize >= .accessibility4 ? 12 : 3)
+            .padding(.horizontal, dynamicTypeSize.isAccessibilitySize ? WitlyPlusLabel.sideSpace : 3)
             .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
             .background(isDark ? WitlyTokens.ink : WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
             .contentShape(.rect)
@@ -140,10 +142,44 @@ struct WitlyPlusTile: View {
     }
 }
 
+/// How much room the words of a tile need. Measured by itself, as a view doesn't tell whether it had to break a word.
+struct WitlyPlusLabel {
+    /// Free on each side of the words, at the accessibility sizes.
+    static let sideSpace: CGFloat = 12
+    
+    private let font: UIFont
+    
+    /// - Parameter isBold: whether "Bold Text" is on in Settings.
+    init(textSize: DynamicTypeSize, isBold: Bool = false) {
+        // `WitlyTokens.Fonts.note`, semibold.
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(textSize))
+        let pointSize = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: traits).pointSize
+        font = .systemFont(ofSize: pointSize, weight: isBold ? .heavy : .semibold)
+    }
+    
+    /// For whole words on two lines at most, with the space at the sides.
+    func neededTileWidth(_ title: String) -> CGFloat {
+        let words = title.split(separator: " ").map(String.init)
+        // All on one line, or a second line from any of the words on.
+        let widths: [CGFloat] = words.indices.map { index in
+            let first: CGFloat = width(of: words[..<index].joined(separator: " "))
+            let second: CGFloat = width(of: words[index...].joined(separator: " "))
+            return max(first, second)
+        }
+        return (widths.min() ?? 0) + 2 * Self.sideSpace
+    }
+    
+    func width(of line: String) -> CGFloat {
+        (line as NSString).size(withAttributes: [.font: font]).width.rounded(.up)
+    }
+}
+
 /// Columns of the same width. The last tile takes what is left of its row, and all tiles of a row are as high as the highest.
 struct WitlyPlusGrid: Layout {
     let columns: Int
     let spacing: CGFloat
+    /// Of each tile. If one of them would get less, every tile has a row of its own.
+    var neededWidths = [CGFloat]()
     
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let width = proposal.replacingUnspecifiedDimensions(by: .init(width: 320, height: 0)).width
@@ -159,11 +195,12 @@ struct WitlyPlusGrid: Layout {
     }
     
     private func frames(_ subviews: Subviews, width: CGFloat) -> [CGRect] {
-        let widths = Self.widths(count: subviews.count, columns: columns, spacing: spacing, width: width)
+        let used: Int = columns(for: width)
+        let widths = Self.widths(count: subviews.count, columns: used, spacing: spacing, width: width)
         var frames = [CGRect]()
         var y: CGFloat = 0
-        for start in stride(from: 0, to: subviews.count, by: columns) {
-            let row = start..<min(start + columns, subviews.count)
+        for start in stride(from: 0, to: subviews.count, by: used) {
+            let row = start..<min(start + used, subviews.count)
             let height = row.map { subviews[$0].sizeThatFits(.init(width: widths[$0], height: nil)).height }.max() ?? 0
             var x: CGFloat = 0
             for index in row {
@@ -173,6 +210,12 @@ struct WitlyPlusGrid: Layout {
             y += height + spacing
         }
         return frames
+    }
+    
+    func columns(for width: CGFloat) -> Int {
+        let widths = Self.widths(count: neededWidths.count, columns: columns, spacing: spacing, width: width)
+        let isEnough = zip(widths, neededWidths).allSatisfy { $0 >= $1 }
+        return isEnough ? columns : 1
     }
     
     static func widths(count: Int, columns: Int, spacing: CGFloat, width: CGFloat) -> [CGFloat] {
@@ -187,7 +230,7 @@ struct WitlyPlusGrid: Layout {
     }
 }
 
-@MainActor private extension WitlyPlusChoice {
+@MainActor extension WitlyPlusChoice {
     var title: String {
         switch self {
         case .photos: UntranslatedL10n.screenWitlyChatMediaPhotos
