@@ -254,6 +254,18 @@ final class WitlyIdeaCard {
         return (translation.width < 0) == isRightToLeft ? .previous : .next
     }
     
+    /// Where the card is while a finger drags it. It goes along down and to the sides, but only gives a little where there is no idea.
+    nonisolated static func cardOffset(_ translation: CGSize, hasNext: Bool, hasPrevious: Bool, isRightToLeft: Bool) -> CGSize {
+        if translation.height > abs(translation.width) {
+            return .init(width: 0, height: translation.height)
+        }
+        guard abs(translation.width) > abs(translation.height) else { return .zero }
+        let isToNext = (translation.width < 0) != isRightToLeft
+        guard !(isToNext ? hasNext : hasPrevious) else { return .init(width: translation.width, height: 0) }
+        let limit: CGFloat = 30
+        return .init(width: translation.width * limit / (abs(translation.width) + 2 * limit), height: 0)
+    }
+    
     /// Whether a drag on the card was a swipe down. One to the side is not.
     nonisolated static func isSwipeDown(_ translation: CGSize, predicted: CGSize) -> Bool {
         translation.height > abs(translation.width) && (translation.height >= 40 || predicted.height >= 120)

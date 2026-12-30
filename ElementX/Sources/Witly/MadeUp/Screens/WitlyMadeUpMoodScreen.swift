@@ -116,7 +116,9 @@ private struct WitlyMadeUpMoodView: View {
         case .first, .menuEmpty:
             break
         case .last, .extra:
-            suggestions.stepIdea(by: -1)
+            for _ in suggestions.state.cards.dropFirst() {
+                suggestions.stepIdea(by: 1)
+            }
         case .unknown:
             suggestions.moodTapped(WitlyMadeUpMoodScreen.unknownMood)
         case .more, .thinking, .failed, .credits, .gone:

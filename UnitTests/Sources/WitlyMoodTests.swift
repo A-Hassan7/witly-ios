@@ -27,8 +27,12 @@ struct WitlyIdeaDeckTests {
         #expect(seen == (0..<count).map(String.init))
         #expect(state.topCard?.id == "0")
         
+        // There is nothing before the first.
         state.step(by: -1)
-        #expect(state.topCard?.id == "\(count - 1)")
+        #expect(state.topCard?.id == "0")
+        state.step(by: 1)
+        state.step(by: -1)
+        #expect(state.topCard?.id == "0")
     }
     
     @Test("An older server sends no moods, and its ideas can still be swiped")
@@ -52,7 +56,9 @@ struct WitlyIdeaDeckTests {
         #expect(state.moods.count == 3)
         #expect(state.cards.map(\.id) == ["0", "extra", "1", "2", "none"])
         
-        state.step(by: -1)
+        for _ in 0..<4 {
+            state.step(by: 1)
+        }
         #expect(state.topCard?.id == "none")
         #expect(state.topCard?.mood == nil)
     }
@@ -138,6 +144,26 @@ struct WitlyIdeaDeckTests {
         #expect(WitlyIdeaCard.swipe(.init(width: -20, height: 2), predicted: .init(width: 200, height: 4), isRightToLeft: false) == nil)
     }
     
+    @Test("The card goes along with the finger, and only gives a little where there is no idea",
+          arguments: [(CGSize(width: -100, height: 10), false, true, CGSize(width: -100, height: 0)),
+                      (CGSize(width: 100, height: 10), false, true, CGSize(width: 100, height: 0)),
+                      (CGSize(width: 90, height: 10), false, false, CGSize(width: 18, height: 0)),
+                      (CGSize(width: -90, height: 10), true, false, CGSize(width: -18, height: 0)),
+                      (CGSize(width: 90, height: 10), true, false, CGSize(width: 90, height: 0)),
+                      (CGSize(width: 10, height: 80), false, false, CGSize(width: 0, height: 80)),
+                      (CGSize(width: 10, height: -80), false, true, .zero)] as [(CGSize, Bool, Bool, CGSize)])
+    func dragCard(translation: CGSize, isRightToLeft: Bool, hasPrevious: Bool, offset: CGSize) {
+        #expect(WitlyIdeaCard.cardOffset(translation, hasNext: true, hasPrevious: hasPrevious, isRightToLeft: isRightToLeft) == offset)
+    }
+    
+    @Test("However far the finger goes, a card with nothing beside it stays close")
+    func dragOnlyIdea() {
+        for width in [-2000.0, 2000] {
+            let offset = WitlyIdeaCard.cardOffset(.init(width: width, height: 0), hasNext: false, hasPrevious: false, isRightToLeft: false)
+            #expect(abs(offset.width) > 20 && abs(offset.width) < 30)
+        }
+    }
+    
     // MARK: - The row
     
     @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 336)] as [(CGFloat, CGFloat)])
@@ -187,6 +213,66 @@ struct WitlyIdeaDeckTests {
     
     private func render(_ view: some View) {
         _ = ImageRenderer(content: view).uiImage
+    }
+}
+
+/// A swipe on the card or the moods against Back. That the system asks for all this can only be tried by hand.
+struct WitlySwipeBeforeBackTests {
+    private let recognizer = Pan()
+    private let content = UIViewController()
+    private let navigationController: UINavigationController
+    
+    init() {
+        navigationController = UINavigationController(rootViewController: UIViewController())
+        navigationController.loadViewIfNeeded()
+        // As the navigation controller has them once the page is open.
+        navigationController.addChild(content)
+        navigationController.view.addSubview(content.view)
+        content.view.addGestureRecognizer(recognizer)
+    }
+    
+    @available(iOS 26, *)
+    @Test("Back from anywhere waits for the swipe on the card or the moods, and the one from the edge doesn't", arguments: [true, false])
+    func back(isExclusive: Bool) throws {
+        let coordinator = WitlySwipeBeforeBack.Coordinator(isExclusive: isExclusive)
+        let fromAnywhere = try #require(navigationController.interactiveContentPopGestureRecognizer)
+        let fromEdge = try #require(navigationController.interactivePopGestureRecognizer)
+        #expect(coordinator.gestureRecognizer(recognizer, shouldBeRequiredToFailBy: fromAnywhere))
+        #expect(!coordinator.gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: fromAnywhere))
+        #expect(!coordinator.gestureRecognizer(recognizer, shouldBeRequiredToFailBy: fromEdge))
+    }
+    
+    @Test("The moods scroll during the swipe, and nothing else happens during one on the card")
+    func others() {
+        let scrollView = UIScrollView()
+        #expect(WitlySwipeBeforeBack.Coordinator(isExclusive: false)
+            .gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: scrollView.panGestureRecognizer))
+        #expect(!WitlySwipeBeforeBack.Coordinator(isExclusive: true)
+            .gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: scrollView.panGestureRecognizer))
+    }
+    
+    @Test("A long idea scrolls up and down, and the card takes a swipe to the side or down from its start",
+          arguments: [(CGPoint(x: 200, y: 20), 50, true), (CGPoint(x: -200, y: 20), 0, true), (CGPoint(x: 0, y: 200), 0, true),
+                      (CGPoint(x: 0, y: 200), 50, false), (CGPoint(x: 0, y: -200), 0, false)] as [(CGPoint, CGFloat, Bool)])
+    func longIdea(velocity: CGPoint, scrolled: CGFloat, isSwipe: Bool) {
+        let coordinator = WitlySwipeBeforeBack.Coordinator(isExclusive: true)
+        let scrollView = UIScrollView(frame: .init(x: 0, y: 0, width: 100, height: 100))
+        scrollView.contentSize = .init(width: 100, height: 500)
+        scrollView.contentOffset.y = scrolled
+        recognizer.madeUpVelocity = velocity
+        #expect(coordinator.gestureRecognizerShouldBegin(recognizer), "nothing scrolls in a short idea")
+        
+        coordinator.scrollView = scrollView
+        #expect(coordinator.gestureRecognizerShouldBegin(recognizer) == isSwipe)
+        #expect(coordinator.gestureRecognizer(recognizer, shouldBeRequiredToFailBy: scrollView.panGestureRecognizer))
+    }
+    
+    private final class Pan: UIPanGestureRecognizer {
+        var madeUpVelocity = CGPoint.zero
+        
+        override func velocity(in view: UIView?) -> CGPoint {
+            madeUpVelocity
+        }
     }
 }
 

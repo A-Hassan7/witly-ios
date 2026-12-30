@@ -39,11 +39,11 @@ nonisolated extension WitlyRoomSuggestionsState {
         suggestions.first { $0.id == deck.topID } ?? cards.first
     }
     
-    /// Goes on by one, or back with -1. After the last comes the first.
+    /// Goes on by one, or back with -1. After the last comes the first, but there is nothing before the first.
     mutating func step(by direction: Int) {
         let cards = cards
-        guard cards.count > 1, let index = cards.firstIndex(where: { $0.id == topCard?.id }) else { return }
-        show(cards[(index + direction + cards.count) % cards.count], movesForward: direction > 0)
+        guard cards.count > 1, let index = cards.firstIndex(where: { $0.id == topCard?.id }), index + direction >= 0 else { return }
+        show(cards[(index + direction) % cards.count], movesForward: direction > 0)
     }
     
     /// Goes to the idea in a mood that the user saw last, or to its first.

@@ -20,7 +20,7 @@ struct WitlyIdeaCardView: View {
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.witlyAccent) private var accent
     @ScaledMetric private var emojiSize: CGFloat = 38
-    @GestureState(initialValue: .zero, reset: Self.dragEnded) private var dragged: CGSize
+    @State private var dragged = CGSize.zero
     /// It comes out of the mascot in the mascot's colour.
     @State private var hasGrown = false
     
@@ -62,7 +62,7 @@ struct WitlyIdeaCardView: View {
             }
             .contentShape(shape)
             .onTapGesture(perform: onUse)
-            .gesture(swipe)
+            .witlySwipeBeforeBack(onChange: swiped)
             .offset(dragged)
             .modifier(WitlyNextIdea(id: place?.id, offset: reduceMotion ? nil : arrivalOffset))
             .accessibilityElement(children: .ignore)
@@ -86,6 +86,11 @@ struct WitlyIdeaCardView: View {
     
     private var hasOthers: Bool {
         onStep != nil && (place?.count ?? 0) > 1
+    }
+    
+    /// Back stops at the first idea, though after the last one the first comes again.
+    private var hasPrevious: Bool {
+        hasOthers && (place?.number ?? 1) > 1
     }
     
     /// Where the next idea comes in from: the side it was behind.
@@ -117,32 +122,41 @@ struct WitlyIdeaCardView: View {
             .frame(minHeight: 48)
     }
     
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 12)
-            .updating($dragged) { value, dragged, _ in
-                guard !reduceMotion else { return }
-                let translation = value.translation
-                dragged = if translation.height > abs(translation.width) {
-                    .init(width: 0, height: translation.height)
-                } else if hasOthers, abs(translation.width) > abs(translation.height) {
-                    .init(width: translation.width, height: 0)
-                } else {
-                    .zero
-                }
+    private func swiped(_ recognizer: UIPanGestureRecognizer) {
+        let moved = recognizer.translation(in: nil)
+        let translation = CGSize(width: moved.x, height: moved.y)
+        let isRightToLeft = layoutDirection == .rightToLeft
+        switch recognizer.state {
+        case .began, .changed:
+            guard !reduceMotion else { return }
+            dragged = WitlyIdeaCard.cardOffset(translation, hasNext: hasOthers, hasPrevious: hasPrevious, isRightToLeft: isRightToLeft)
+        case .ended:
+            let velocity = recognizer.velocity(in: nil)
+            // Where the finger would be a quarter of a second later.
+            let predicted = CGSize(width: moved.x + velocity.x / 4, height: moved.y + velocity.y / 4)
+            switch WitlyIdeaCard.swipe(translation, predicted: predicted, isRightToLeft: isRightToLeft) {
+            case .putAway:
+                withElementAnimation(.easeOut(duration: 0.2)) { dragged = .zero }
+                onPutAway()
+            case .next where hasOthers:
+                // The next one comes in instead of this one going back.
+                dragged = .zero
+                onStep?(1)
+            case .previous where hasPrevious:
+                dragged = .zero
+                onStep?(-1)
+            default:
+                springBack()
             }
-            .onEnded { value in
-                switch WitlyIdeaCard.swipe(value.translation, predicted: value.predictedEndTranslation, isRightToLeft: layoutDirection == .rightToLeft) {
-                case .putAway: onPutAway()
-                case .next where hasOthers: onStep?(1)
-                case .previous where hasOthers: onStep?(-1)
-                default: break
-                }
-            }
+        case .cancelled, .failed:
+            springBack()
+        default:
+            break
+        }
     }
     
-    /// The card goes back, except after a swipe to the side: then the next one comes in instead.
-    private nonisolated static func dragEnded(_ dragged: CGSize, _ transaction: inout Transaction) {
-        transaction.animation = abs(dragged.width) >= 40 ? nil : .easeOut(duration: 0.2)
+    private func springBack() {
+        withElementAnimation(.spring(duration: 0.3, bounce: 0.3)) { dragged = .zero }
     }
 }
 

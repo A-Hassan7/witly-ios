@@ -4072,6 +4072,7 @@
                         { "path": "WitlyMoodRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarContainer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarView.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlySwipeBeforeBack.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },
                   ],

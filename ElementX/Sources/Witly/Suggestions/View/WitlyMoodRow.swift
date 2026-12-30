@@ -43,6 +43,8 @@ struct WitlyMoodRow: View {
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .background(WitlyTokens.Chat.paper, in: shape)
                 .clipShape(shape)
+                .contentShape(shape)
+                .witlySwipeBeforeBack()
                 .overlay { shape.stroke(Color(white: 0.53).opacity(0.27), lineWidth: 0.5) }
                 .background { shape.fill(WitlyTokens.Chat.paper).shadow(color: .black.opacity(0.13), radius: 2.5, y: 1) }
             }
