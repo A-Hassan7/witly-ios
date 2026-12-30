@@ -67,6 +67,17 @@ final class WitlySlowScrollUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter.wait(for: [hasCursor], timeout: 5), .completed)
     }
     
+    // MARK: - A finished creation
+    
+    /// Opened from its card in a chat. This one goes on to sending it there.
+    func testFinishedCreationFromSend() {
+        checkSlowScroll("creation-sheet", from: "Send to Priya", start: .end)
+    }
+    
+    func testFinishedCreationTap() {
+        checkTap("creation-sheet", on: "Send to Priya", start: .end)
+    }
+    
     // MARK: - The menu of a held chat
     
     /// It covers the whole screen and isn't a sheet.
