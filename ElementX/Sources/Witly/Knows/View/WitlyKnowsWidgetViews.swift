@@ -173,23 +173,26 @@ struct WitlyKnowsEverythingButton: View {
     let action: () -> Void
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                Text(UntranslatedL10n.screenWitlyKnowsEverything)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundStyle(look.ink)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if isNew, !look.isNew {
-                    WitlyKnowsNewDot()
-                }
-                WitlyKnowsCount(count: count)
-                if look.isNew {
-                    WitlyKnowsChevron()
+            Group {
+                if look.isNew, dynamicTypeSize.isAccessibilitySize {
+                    WitlyKnowsLargeCountRow(count: count, label: UntranslatedL10n.screenWitlyKnowsEverything) { words } icon: { }
                 } else {
-                    ListRowAccessory.navigationLink
+                    HStack(spacing: 8) {
+                        words
+                        if isNew, !look.isNew {
+                            WitlyKnowsNewDot()
+                        }
+                        WitlyKnowsCount(count: count)
+                        if look.isNew {
+                            WitlyKnowsChevron()
+                        } else {
+                            ListRowAccessory.navigationLink
+                        }
+                    }
                 }
             }
             .padding(16)
@@ -198,6 +201,14 @@ struct WitlyKnowsEverythingButton: View {
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+    }
+    
+    private var words: some View {
+        Text(UntranslatedL10n.screenWitlyKnowsEverything)
+            .font(.compound.bodyLGSemibold)
+            .foregroundStyle(look.ink)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

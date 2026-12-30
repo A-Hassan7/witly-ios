@@ -133,6 +133,9 @@ final class WitlyPlatformsFlowCoordinator {
     /// Shows "Checked just now", which only the redesign has.
     var userIndicatorController: UserIndicatorControllerProtocol?
     private weak var detailCoordinator: WitlyPlatformDetailCoordinator?
+    /// Whether the list that `start()` opened is still on the stack. Then the flow has to be kept, as the list needs it for its rows.
+    private(set) var hasScreens = false
+    private var isConnectOpen = false
     private var cancellables = Set<AnyCancellable>()
     
     init(navigationStackCoordinator: NavigationStackCoordinator,
@@ -148,7 +151,10 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     func start() {
-        navigationStackCoordinator.push(makeListCoordinator())
+        hasScreens = true
+        navigationStackCoordinator.push(makeListCoordinator()) { [weak self] in
+            self?.hasScreens = false
+        }
     }
     
     /// Fills a navigation stack of its own, in a sheet that `onClose` closes.
@@ -206,7 +212,8 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     private func presentConnect(_ platform: WitlyPlatform, mode: ConnectMode) {
-        guard WitlyPlatform.connectable(isSlackLoginEnabled: WitlyConfig.isSlackLoginEnabled).contains(platform) else { return }
+        // A second quick tap, also on another app. It would start a sign-in beside the first one.
+        guard !isConnectOpen, WitlyPlatform.connectable(isSlackLoginEnabled: WitlyConfig.isSlackLoginEnabled).contains(platform) else { return }
         var prepareBridge: (@Sendable () async throws -> Void)?
         var prepareInstagramBridge: (@Sendable () async throws -> Void)?
         var prepareSlackBridge: (@Sendable () async throws -> Void)?
@@ -235,7 +242,10 @@ final class WitlyPlatformsFlowCoordinator {
             .sink { [weak self] action in self?.connectEnded(action) }
             .store(in: &cancellables)
         
-        navigationStackCoordinator.push(connectCoordinator)
+        isConnectOpen = true
+        navigationStackCoordinator.push(connectCoordinator) { [weak self] in
+            self?.isConnectOpen = false
+        }
     }
     
     /// "Take me to my chats" leads to the inbox where this is a sheet over it, and back to the list in Settings.

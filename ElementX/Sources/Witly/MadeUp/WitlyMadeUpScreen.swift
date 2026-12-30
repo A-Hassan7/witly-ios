@@ -17,6 +17,7 @@ class WitlyMadeUpScreen {
         let windowManager: SecureWindowManagerProtocol
         let appSettings: AppSettings
         let analytics: AnalyticsServiceProtocol
+        let userIndicatorController: UserIndicatorControllerProtocol
     }
     
     /// For `WITLY_SCREEN`. No two screens may have the same.

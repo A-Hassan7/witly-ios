@@ -12,6 +12,7 @@ import Testing
 /// Swiping and holding a chat in the new inbox.
 struct WitlyChatSwipeTests {
     private let width = WitlyChatSwipe.buttonsWidth
+    private let inbox = UUID()
     
     // MARK: - Swipe
     
@@ -318,15 +319,123 @@ struct WitlyChatSwipeTests {
     
     /// Nothing says "Muted in Witly" before it has happened.
     @Test
-    func aFailedMuteSaysSo() async {
+    func aFailedMuteSaysSo() async throws {
         let (actions, _, settings) = setUp()
         settings.setNotificationModeRoomIdModeThrowableError = RoomProxyError.eventNotFound
-        var failures: [String] = []
-        let cancellable = actions.failures.sink { failures.append($0) }
         await actions.perform(.mute(true), roomID: "a")
+        #expect(hasFailed(actions))
         #expect(actions.muted == nil)
-        #expect(failures == ["Failed muting this chat, please try again."])
-        cancellable.cancel()
+        try actions.closeNotice(#require(actions.notice).id)
+        #expect(actions.notice == nil)
+    }
+    
+    /// "Unmute" would give the chat the usual notifications instead of its own.
+    @Test(arguments: [.mentionsAndKeywordsOnly, nil] as [RoomNotificationModeProxy?])
+    func anUndoThatFailedCanBeTriedAgain(mode: RoomNotificationModeProxy?) async throws {
+        let (actions, _, settings) = setUp(mode: mode)
+        await actions.perform(.mute(true), roomID: "a")
+        let first = try #require(actions.notice)
+        
+        settings.setNotificationModeRoomIdModeThrowableError = RoomProxyError.eventNotFound
+        settings.restoreDefaultNotificationModeRoomIdThrowableError = RoomProxyError.eventNotFound
+        await actions.undoMute()
+        // First only the message. The time of the first notice doesn't end it.
+        #expect(hasFailed(actions))
+        actions.closeNotice(first.id)
+        await actions.undoMute()
+        let message = try #require(actions.notice)
+        #expect(hasFailed(actions))
+        
+        actions.closeNotice(message.id)
+        #expect(!hasFailed(actions))
+        #expect(actions.muted?.roomID == "a")
+        #expect(actions.muted?.previousMode == mode)
+        #expect(actions.notice?.id != first.id)
+        
+        settings.setNotificationModeRoomIdModeThrowableError = nil
+        settings.restoreDefaultNotificationModeRoomIdThrowableError = nil
+        await actions.undoMute()
+        #expect(actions.notice == nil)
+        if let mode {
+            #expect(settings.setNotificationModeRoomIdModeReceivedArguments?.mode == mode)
+        } else {
+            #expect(settings.restoreDefaultNotificationModeRoomIdCallsCount == 1)
+        }
+    }
+    
+    /// The user opened a chat meanwhile. "Undo" would come up whenever they are back.
+    @Test
+    func anUndoThatFailsAwayFromTheInboxOnlySaysSo() async throws {
+        let (actions, _, settings) = setUp()
+        await actions.perform(.mute(true), roomID: "a")
+        settings.restoreDefaultNotificationModeRoomIdClosure = { _ in
+            actions.inboxDisappeared(inbox)
+            throw RoomProxyError.eventNotFound
+        }
+        await actions.undoMute()
+        #expect(hasFailed(actions))
+        #expect(actions.muted == nil)
+        
+        actions.inboxAppeared(inbox)
+        try actions.closeNotice(#require(actions.notice).id)
+        #expect(actions.notice == nil)
+    }
+    
+    @Test
+    func leavingTheInboxEndsTheNotice() async throws {
+        let (actions, _, settings) = setUp()
+        await actions.perform(.mute(true), roomID: "a")
+        actions.inboxDisappeared(inbox)
+        #expect(actions.notice == nil)
+        
+        // Nor does one start there.
+        await actions.perform(.mute(true), roomID: "b")
+        #expect(settings.setNotificationModeRoomIdModeCallsCount == 2)
+        #expect(actions.notice == nil)
+        try await Task.sleep(for: WitlyChatActions.timeToReturn + .milliseconds(100))
+        actions.inboxAppeared(inbox)
+        #expect(actions.notice == nil)
+    }
+    
+    /// The swipe was felt, so the user takes it for done.
+    @Test
+    func readUnreadAndFavouriteSayWhenTheyFail() async throws {
+        let (actions, room, _) = setUp()
+        await actions.perform(.markAsRead, roomID: "a")
+        await actions.perform(.favourite(true), roomID: "a")
+        #expect(actions.notice == nil)
+        
+        // The chat keeps its mark, as nothing has changed.
+        room.markAsReadReceiptTypeReturnValue = .failure(.eventNotFound)
+        try await expectFailure(.markAsRead, actions)
+        #expect(room.flagAsUnreadCallsCount == 1)
+        
+        room.markAsReadReceiptTypeReturnValue = .success(())
+        room.flagAsUnreadReturnValue = .failure(.eventNotFound)
+        try await expectFailure(.markAsRead, actions)
+        try await expectFailure(.markAsUnread, actions)
+        room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
+        try await expectFailure(.favourite(true), actions)
+    }
+    
+    /// The message takes its place for a moment only.
+    @Test
+    func anotherFailureKeepsUndo() async throws {
+        let (actions, room, _) = setUp(mode: .mentionsAndKeywordsOnly)
+        await actions.perform(.mute(true), roomID: "a")
+        room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
+        await actions.perform(.favourite(true), roomID: "b")
+        #expect(hasFailed(actions))
+        try actions.closeNotice(#require(actions.notice).id)
+        #expect(!hasFailed(actions))
+        #expect(actions.muted?.roomID == "a")
+        #expect(actions.muted?.previousMode == .mentionsAndKeywordsOnly)
+        
+        // Once the chat isn't muted any more, there is nothing to offer after the message.
+        await actions.perform(.favourite(true), roomID: "b")
+        await actions.perform(.mute(false), roomID: "a")
+        #expect(hasFailed(actions))
+        #expect(actions.muted == nil)
     }
     
     @Test
@@ -343,24 +452,136 @@ struct WitlyChatSwipeTests {
     func theNoticeOfAnotherChatStays() async throws {
         let (actions, _, _) = setUp()
         await actions.perform(.mute(true), roomID: "a")
-        let first = try #require(actions.muted)
+        let first = try #require(actions.notice)
         await actions.perform(.mute(true), roomID: "b")
         actions.closeNotice(first.id)
-        let second = try #require(actions.muted)
-        #expect(second.roomID == "b")
+        let second = try #require(actions.notice)
+        #expect(second.muted?.roomID == "b")
         actions.closeNotice(second.id)
         #expect(actions.muted == nil)
     }
     
+    // MARK: - How long a notice stays
+    
+    /// "Undo" can fail at once, so that no moment without a notice lies between the two.
+    @Test
+    func afterAFailedUndoTheMessageGoesAndUndoIsBack() async {
+        let (actions, _, settings) = setUp { notice in
+            if case .failed = notice {
+                .milliseconds(50)
+            } else {
+                .seconds(1)
+            }
+        }
+        await actions.perform(.mute(true), roomID: "a")
+        settings.restoreDefaultNotificationModeRoomIdThrowableError = RoomProxyError.eventNotFound
+        await actions.undoMute()
+        #expect(hasFailed(actions))
+        
+        await wait { !hasFailed(actions) }
+        #expect(actions.muted?.roomID == "a")
+        await wait { actions.notice == nil }
+    }
+    
+    @Test
+    func theNoticeOfASecondChatGoesToo() async {
+        let (actions, _, _) = setUp { _ in .milliseconds(300) }
+        await actions.perform(.mute(true), roomID: "a")
+        await actions.perform(.mute(true), roomID: "b")
+        #expect(actions.muted?.roomID == "b")
+        await wait { actions.notice == nil }
+    }
+    
+    @Test
+    func aMessageWaitsUntilTheUserIsBack() async throws {
+        let (actions, room, _) = setUp { _ in .milliseconds(50) }
+        actions.inboxDisappeared(inbox)
+        room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
+        await actions.perform(.favourite(true), roomID: "a")
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(hasFailed(actions))
+        
+        actions.inboxAppeared(inbox)
+        await wait { actions.notice == nil }
+    }
+    
+    // MARK: - When the phone turns
+    
+    /// The new inbox appears before the old one disappears.
+    @Test
+    func aSecondInboxThatOverlapsKeepsTheNotice() async throws {
+        let (actions, _, _) = setUp()
+        await actions.perform(.mute(true), roomID: "a")
+        let first = try #require(actions.notice)
+        let turned = UUID()
+        actions.inboxAppeared(turned)
+        actions.inboxDisappeared(inbox)
+        #expect(actions.isInboxShown)
+        #expect(actions.notice == first)
+        
+        // Another chat that is muted then has its notice too, and that still ends with the inbox.
+        await actions.perform(.mute(true), roomID: "b")
+        #expect(actions.muted?.roomID == "b")
+        actions.inboxDisappeared(turned)
+        #expect(!actions.isInboxShown)
+        #expect(actions.notice == nil)
+    }
+    
+    /// The old one disappears first.
+    @Test
+    func aSecondInboxThatFollowsAtOnceKeepsTheNotice() async throws {
+        let (actions, _, _) = setUp { _ in .milliseconds(300) }
+        await actions.perform(.mute(true), roomID: "a")
+        let first = try #require(actions.notice)
+        actions.inboxDisappeared(inbox)
+        #expect(actions.notice == nil)
+        actions.inboxAppeared(UUID())
+        #expect(actions.notice == first)
+        await wait { actions.notice == nil }
+    }
+    
     // MARK: - Helpers
     
-    private func setUp(mode: RoomNotificationModeProxy? = nil) -> (WitlyChatActions, JoinedRoomProxyMock, NotificationSettingsProxyMock) {
+    private func wait(until isDone: () -> Bool) async {
+        let end = ContinuousClock.now + .seconds(10)
+        while !isDone(), ContinuousClock.now < end {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(isDone())
+    }
+    
+    private func hasFailed(_ actions: WitlyChatActions) -> Bool {
+        if case .failed = actions.notice {
+            true
+        } else {
+            false
+        }
+    }
+    
+    private func expectFailure(_ action: WitlyChatAction, _ actions: WitlyChatActions) async throws {
+        await actions.perform(action, roomID: "a")
+        #expect(hasFailed(actions))
+        try actions.closeNotice(#require(actions.notice).id)
+        #expect(actions.notice == nil)
+    }
+    
+    private func setUp(mode: RoomNotificationModeProxy? = nil,
+                       stay: @escaping (WitlyChatActions.Notice) -> Duration = { $0.stay }) -> (WitlyChatActions, JoinedRoomProxyMock, NotificationSettingsProxyMock) {
         let room = JoinedRoomProxyMock(.init(id: "a"))
         let settings = NotificationSettingsProxyMock(with: .init())
         settings.getUserDefinedRoomNotificationModeRoomIdReturnValue = mode
         let clientProxy = ClientProxyMock(.init())
         clientProxy.notificationSettings = settings
         clientProxy.roomForIdentifierClosure = { _ in .joined(room) }
-        return (WitlyChatActions(clientProxy: clientProxy), room, settings)
+        let actions = WitlyChatActions(clientProxy: clientProxy, stay: stay)
+        actions.inboxAppeared(inbox)
+        return (actions, room, settings)
+    }
+}
+
+private extension WitlyChatActions {
+    /// What "Undo" would take back, now or after the message.
+    var muted: Muted? {
+        notice?.muted
     }
 }

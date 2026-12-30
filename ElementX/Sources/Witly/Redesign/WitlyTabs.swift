@@ -55,6 +55,7 @@ final class WitlyTabs {
                                                      isChatOpen: { [weak self] in self?.isFoundChatOpen == true },
                                                      mediaProvider: userSession.mediaProvider,
                                                      onOpen: { [weak self] in self?.foundChat?.open(roomID: $0) },
+                                                     onAskWitly: { [assistant] in assistant.ask($0) },
                                                      onCancel: { [weak self] in self?.leaveSearch() })
         search = coordinator.search
         searchStack.setRootCoordinator(coordinator)
@@ -146,12 +147,16 @@ final class WitlyTabs {
         }
     }
     
+    /// Whether the search is shown with a chat over it, also while that is still loading.
+    var isFoundChatInFront: Bool {
+        navigationTabCoordinator.selectedTab == .search && isFoundChatOpen
+    }
+    
     /// For something that is shown over the tabs, such as the chat picker of a share. Once its chat is gone, the search would start
-    /// anew behind that, with the keyboard over it. So it ends where the user came from.
-    func leaveSearchWithFoundChat() {
-        guard navigationTabCoordinator.selectedTab == .search, isFoundChatOpen else { return }
-        closeFoundChat()
-        leaveSearch()
+    /// anew behind that, with the keyboard over it. So it ends where the user came from, and that page stays as it was left.
+    func endSearch() {
+        search?.forget()
+        returnFromSearch()
     }
     
     /// For the ways to Ask Witly from the rest of the app.
@@ -205,10 +210,15 @@ final class WitlyTabs {
         youStack.setFullScreenCoverCoordinator(nil)
     }
     
-    /// Goes back to where the user came from.
+    /// The field was closed.
     private func leaveSearch() {
         // The field also closes when the tab is left in another way, and maybe behind a chat.
         guard navigationTabCoordinator.selectedTab == .search, search?.isBehindChat != true else { return }
+        returnFromSearch()
+    }
+    
+    /// Goes back to where the user came from.
+    private func returnFromSearch() {
         let previous = navigationTabCoordinator.previousTab
         navigationTabCoordinator.selectedTab = previous == .search ? .chats : previous ?? .chats
     }

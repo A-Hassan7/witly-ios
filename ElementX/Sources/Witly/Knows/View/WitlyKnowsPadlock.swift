@@ -112,7 +112,23 @@ struct WitlyKnowsPadlock: View {
 struct WitlyKnowsLockCover: View {
     let pose: WitlyKnowsPadlock.Pose
     
+    /// Where the room for the words starts in the window. Nil until it is known.
+    @State private var edge: CGFloat?
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.witlyChatListWidth) private var listWidth
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    private var hiddenWidth: CGFloat {
+        layoutDirection == .leftToRight ? Self.hiddenWidth(listWidth: listWidth, edge: edge) : 0
+    }
+    
+    /// How much of the page the list of chats hides. Beside the page it hides nothing, as the page starts where the list ends. On an upright
+    /// iPad it can also lie over the page, and iOS tells the page nothing about that.
+    static func hiddenWidth(listWidth: CGFloat, edge: CGFloat?) -> CGFloat {
+        guard let edge else { return 0 }
+        return max(0, listWidth - edge)
+    }
     
     var body: some View {
         VStack(spacing: look.isNew ? 16 : 8) {
@@ -134,8 +150,11 @@ struct WitlyKnowsLockCover: View {
             .accessibilityElement(children: .combine)
         }
         .padding(24)
+        .padding(.leading, hiddenWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The colour covers everything, also what lies under the list of chats on an iPad. The words stay beside the list.
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minX } action: { edge = $0 }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: listWidth)
+        // The colour covers everything, also what lies under the list of chats on an iPad. The words stay clear of the list.
         .background {
             (look.isNew ? WitlyTokens.paper : Color.compound.bgSubtleSecondaryLevel0)
                 .ignoresSafeArea()

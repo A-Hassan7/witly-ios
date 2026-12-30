@@ -72,6 +72,7 @@ class MediaEventsTimelineFlowCoordinator: FlowCoordinatorProtocol {
                                                                                                                                                timelineItemFactory: timelineItemFactory,
                                                                                                                                                mediaProvider: userSession.mediaProvider) else {
             MXLog.error("Failed presenting media timeline")
+            actionsSubject.send(.finished) // WITLY SEAM (quick taps): else the chat's flow waits for a page that never came.
             return
         }
         

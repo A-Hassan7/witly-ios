@@ -293,6 +293,29 @@ struct WitlyChatInfoTests {
         #expect(opened == 2)
     }
     
+    @Test("Two quick taps on People or Requests to join open one page, also if they are on both of the rows")
+    func rowsTappedTwice() {
+        let info = WitlyMadeUpChatInfo(chat: flat, isAdmin: true)
+        var opened = 0
+        let cancellable = info.viewModel.actions.sink { action in
+            switch action {
+            case .requestMemberDetailsPresentation, .displayKnockingRequests: opened += 1
+            default: break
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        info.model.open(.processTapPeople, context: info.viewModel.context)
+        info.model.open(.processTapPeople, context: info.viewModel.context)
+        info.model.open(.processTapRequestsToJoin, context: info.viewModel.context)
+        #expect(opened == 1)
+        
+        // Back from it.
+        info.model.pageAppeared()
+        info.model.open(.processTapRequestsToJoin, context: info.viewModel.context)
+        #expect(opened == 2)
+    }
+    
     // MARK: - Photos
     
     @Test

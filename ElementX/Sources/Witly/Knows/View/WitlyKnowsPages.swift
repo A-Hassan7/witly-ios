@@ -43,13 +43,13 @@ struct WitlyKnowsListPage: View {
         let entries = model.entries
         let offChats = model.offChats
         if !model.isSearching {
-            WitlyKnowsGroup {
-                WitlyKnowsPageRow(title: L10n.commonYou, subtitle: UntranslatedL10n.screenWitlyKnowsYourOwnPage, action: { onOpen(.you) },
-                                  icon: { WitlyKnowsYouAvatar(size: WitlyKnowsChatRow.avatarSize) }, details: { })
+            WitlyKnowsGroup(hasPictures: true) {
+                WitlyKnowsPageRow(title: L10n.commonYou, subtitle: UntranslatedL10n.screenWitlyKnowsYourOwnPage, isPicture: true, action: { onOpen(.you) },
+                                  icon: { WitlyKnowsYouPicture(size: WitlyKnowsChatRow.avatarSize) }, details: { })
             }
         }
         if !entries.isEmpty {
-            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsPeopleAndGroups) {
+            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsPeopleAndGroups, hasPictures: true) {
                 ForEach(entries) { WitlyKnowsChatRow(entry: $0, mediaProvider: mediaProvider, onOpen: onOpen) }
             }
         } else if model.isSearching, offChats.isEmpty {
@@ -64,7 +64,7 @@ struct WitlyKnowsListPage: View {
             .padding(.top, 4)
         }
         if !offChats.isEmpty {
-            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyOffListHeading) {
+            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyOffListHeading, hasPictures: true) {
                 ForEach(offChats) { chat in
                     WitlyKnowsChatRow(chat: chat, subtitle: UntranslatedL10n.screenWitlyOffPageListRow, mediaProvider: mediaProvider, onOpen: onOpen)
                         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.offListRow)
@@ -109,10 +109,22 @@ private struct WitlyKnowsChatRow: View {
     let onOpen: (WitlyKnowsSubject) -> Void
     
     var body: some View {
-        WitlyKnowsPageRow(title: chat.name, subtitle: subtitle, action: { onOpen(.chat(roomID: chat.id)) }, icon: {
-            RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(Self.avatarSize), mediaProvider: mediaProvider)
-                .accessibilityHidden(true)
+        WitlyKnowsPageRow(title: chat.name, subtitle: subtitle, isPicture: true, action: { onOpen(.chat(roomID: chat.id)) }, icon: {
+            WitlyRowPicture(avatar: chat.avatar, size: Self.avatarSize, grows: true, mediaProvider: mediaProvider)
         }, details: { })
+    }
+}
+
+/// The user's own, as large as `WitlyRowPicture`.
+private struct WitlyKnowsYouPicture: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    let size: CGFloat
+    
+    var body: some View {
+        let isLarge = dynamicTypeSize.isAccessibilitySize
+        WitlyKnowsYouAvatar(size: isLarge ? WitlyRowPicture.largeSize : size)
+            .dynamicTypeSize(isLarge ? .large : dynamicTypeSize)
     }
 }
 
@@ -308,15 +320,20 @@ private struct WitlyKnowsPageTopicRow: View {
     
     var body: some View {
         Button(action: action) {
-            // Beside the icon there is no room for large words.
-            let layout = dynamicTypeSize.isAccessibilitySize
-                ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                WitlyKnowsTopicIcon(style: look.style(of: topic.kind))
-                HStack(spacing: 12) {
-                    words
-                    WitlyKnowsCount(count: topic.lines.count)
-                    WitlyKnowsChevron()
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    WitlyKnowsLargeCountRow(count: topic.lines.count, label: [title, topic.preview].filter { !$0.isEmpty }.joined(separator: ", ")) {
+                        words
+                    } icon: {
+                        icon
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        icon
+                        words
+                        WitlyKnowsCount(count: topic.lines.count)
+                        WitlyKnowsChevron()
+                    }
                 }
             }
             .padding(.horizontal, 16)
@@ -328,9 +345,17 @@ private struct WitlyKnowsPageTopicRow: View {
         .buttonStyle(.plain)
     }
     
+    private var icon: some View {
+        WitlyKnowsTopicIcon(style: look.style(of: topic.kind))
+    }
+    
+    private var title: String {
+        look.title(of: topic.kind, for: chat)
+    }
+    
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(look.title(of: topic.kind, for: chat))
+            Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(WitlyTokens.ink)
             if !topic.preview.isEmpty {
@@ -401,12 +426,12 @@ struct WitlyKnowsTopicPage: View {
     @ViewBuilder
     private func people(_ people: WitlyKnowsPeople) -> some View {
         if !people.talkMost.isEmpty {
-            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsTalkMost) {
+            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsTalkMost, hasPictures: true) {
                 ForEach(people.talkMost) { WitlyKnowsChatRow(entry: $0, mediaProvider: mediaProvider, onOpen: onOpen) }
             }
         }
         if !people.alsoHere.isEmpty || !people.others.isEmpty {
-            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsAlsoHere) {
+            WitlyKnowsGroup(heading: UntranslatedL10n.screenWitlyKnowsAlsoHere, hasPictures: true) {
                 ForEach(people.alsoHere) { WitlyKnowsChatRow(entry: $0, mediaProvider: mediaProvider, onOpen: onOpen) }
                 if !people.others.isEmpty {
                     Text(people.others.formatted(.list(type: .and, width: .narrow)))
@@ -415,6 +440,7 @@ struct WitlyKnowsTopicPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
                         .padding(.vertical, ListRowPadding.vertical)
+                        .containerValue(\.witlyKnowsHasWordsOnly, true)
                 }
             }
         }

@@ -32,6 +32,8 @@ struct WitlyRowGroup<Content: View>: View {
         /// Where the names do, after a chat's picture, see `WitlyRowPicture`.
         case afterPicture
         case wholeRow
+        /// At this distance from the edge.
+        case from(CGFloat)
     }
     
     var heading: String?
@@ -51,6 +53,7 @@ struct WitlyRowGroup<Content: View>: View {
             WitlyTokens.Space.insideRowHorizontal + WitlyRowPicture.largeSize + WitlyRowPicture.largeSpacing
         case .afterPicture: WitlyTokens.Space.insideRowHorizontal + WitlyFlirtingScreen.pictureSize + WitlyFlirtingScreen.pictureSpacing
         case .wholeRow: WitlyTokens.Space.insideRowHorizontal
+        case .from(let inset): inset
         }
     }
     

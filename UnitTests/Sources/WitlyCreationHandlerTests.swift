@@ -173,6 +173,17 @@ struct WitlyCreationHandlerTests {
     }
     
     @Test
+    func nothingAsksToTryAgainWithoutAButton() {
+        for problem in [WitlyCreationProblem.failed, .modelError, .tookTooLong] {
+            #expect(problem.newMessage(canEdit: true) == problem.newTexts.message)
+            #expect(problem.newMessage(canEdit: false) == nil)
+        }
+        // Why it was refused stays.
+        #expect(WitlyCreationProblem.refused(.harmful).newMessage(canEdit: false) != nil)
+        #expect(WitlyCreationProblem.expired.newMessage(canEdit: false) != nil)
+    }
+    
+    @Test
     func theCompanysWordsStandInCurlyQuoteMarks() {
         #expect(#"Kling said: "No "red" capes.""#.withCurlyQuoteMarks == #"Kling said: “No "red" capes.”"#)
         #expect("No quote".withCurlyQuoteMarks == "No quote")

@@ -12,6 +12,7 @@ import SwiftUI
 struct SendInviteConfirmationView: View {
     let userToInvite: UserToInvite
     let mediaProvider: MediaProviderProtocol?
+    var witlyName: String? // WITLY SEAM (groups): stands in place of the name and ID.
     let onInvite: () -> Void
     
     @Environment(\.dismiss) private var dismiss
@@ -29,7 +30,9 @@ struct SendInviteConfirmationView: View {
     
     private var subtitle: String {
         let string: String
-        if let displayName = userToInvite.displayName {
+        if let witlyName { // WITLY SEAM (groups)
+            string = witlyName
+        } else if let displayName = userToInvite.displayName {
             string = L10n.commonNameAndId(displayName, userToInvite.id)
         } else {
             string = userToInvite.id
