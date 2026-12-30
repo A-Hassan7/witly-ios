@@ -78,13 +78,23 @@ final class WitlyMadeUpKnowsGroupScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
-final class WitlyMadeUpKnowsOffScreen: WitlyMadeUpKnowsScreen {
+class WitlyMadeUpKnowsOffScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
         "knowsOff"
     }
     
     override var destination: WitlyKnowsDestination {
         .card(.chat(roomID: WitlyMadeUp.offChat.id))
+    }
+}
+
+final class WitlyMadeUpKnowsOffLongScreen: WitlyMadeUpKnowsOffScreen {
+    override class var name: String {
+        "knowsOffLong"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(offWords: WitlyMadeUp.longOffWords)
     }
 }
 
@@ -159,6 +169,22 @@ final class WitlyMadeUpKnowsWordsScreen: WitlyMadeUpKnowsInnerScreen {
     
     override func screen(model: WitlyKnowsCardModel, knows: WitlyKnows) -> AnyView {
         let editor = WitlyKnowsEditor(note: .words(about: subject), saved: "My oldest friend. We met at school.\nHates phone calls.", loader: knows.loader)
+        return AnyView(WitlyKnowsEditorScreen(model: model, editor: editor, lock: knows.lock))
+    }
+}
+
+/// Where Witly is off. The words are short, so that the line under the box is in view with the largest text too.
+final class WitlyMadeUpKnowsOffWordsScreen: WitlyMadeUpKnowsInnerScreen {
+    override class var name: String {
+        "knowsOffWords"
+    }
+    
+    override var subject: WitlyKnowsSubject {
+        .chat(roomID: WitlyMadeUp.offChat.id)
+    }
+    
+    override func screen(model: WitlyKnowsCardModel, knows: WitlyKnows) -> AnyView {
+        let editor = WitlyKnowsEditor(note: .words(about: subject), saved: "Keep it short.", loader: knows.loader)
         return AnyView(WitlyKnowsEditorScreen(model: model, editor: editor, lock: knows.lock))
     }
 }

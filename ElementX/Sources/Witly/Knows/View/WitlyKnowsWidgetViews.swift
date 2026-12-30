@@ -103,6 +103,8 @@ struct WitlyKnowsTopicIcon: View {
 
 /// What the user wrote, all of it. A tap opens it for editing.
 struct WitlyKnowsWordsBox: View {
+    static let padding: CGFloat = 16
+    
     let text: String
     let action: () -> Void
     
@@ -125,7 +127,7 @@ struct WitlyKnowsWordsBox: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .multilineTextAlignment(.leading)
-            .padding(16)
+            .padding(Self.padding)
             .background(look.tint, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)

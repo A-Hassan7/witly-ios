@@ -162,7 +162,12 @@ struct WitlyKnowsLookTests {
         #expect(team.people?.others == ["Jonah", "Tess"])
         #expect(team.peopleBesideLines?.others == ["Jonah"])
         
-        #expect(await page(.chat(roomID: WitlyMadeUp.offChat.id)).isOff)
+        let off = await page(.chat(roomID: WitlyMadeUp.offChat.id))
+        #expect(off.isOff)
+        #expect(!off.hasUnusedWords)
+        let offLong = WitlyKnowsCardModel(subject: off.subject, loader: WitlyMadeUp.knows(offWords: WitlyMadeUp.longOffWords).loader)
+        await offLong.load()
+        #expect(offLong.hasUnusedWords)
         
         let list = WitlyKnowsListModel(loader: knows.loader)
         await list.load()
