@@ -55,6 +55,11 @@ final class WitlyKnowsFlowCoordinator {
     
     /// Takes everything this opened off the screen.
     private var close: (() -> Void)?
+    /// Whether something it opened is still there. It has to be kept until then.
+    var hasScreens: Bool {
+        close != nil
+    }
+    
     private var isOpening = false
     private var cancellables = Set<AnyCancellable>()
     

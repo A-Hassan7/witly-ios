@@ -147,11 +147,15 @@ struct WitlyChatInfoTests {
         
         state.notificationSettingsState = .loaded(settings: rule(.mentionsAndKeywordsOnly, isUsual: false))
         #expect(state.witlyChoices == WitlyChatAlertChoice.all)
-        #expect(state.witlyNote(for: mentions) == "Doesn’t work in this chat. You won’t get alerts.")
-        #expect(state.witlyNote(for: .own(.mute)) == nil)
+        #expect(state.witlyNote(for: mentions, usualMode: .allMessages) == "Doesn’t work in this chat. You won’t get alerts.")
+        #expect(state.witlyNote(for: .own(.mute), usualMode: .allMessages) == nil)
+        #expect(state.witlyNote(for: .usual, usualMode: .allMessages) == nil)
+        #expect(state.witlyNote(for: .usual, usualMode: nil) == nil, "The usual rule isn't known yet")
+        #expect(state.witlyNote(for: .usual, usualMode: .mentionsAndKeywordsOnly) == "Doesn’t work in this chat. You won’t get alerts.")
         
         state.shouldDisplayMentionsOnlyDisclaimer = false
-        #expect(state.witlyNote(for: mentions) == nil)
+        #expect(state.witlyNote(for: mentions, usualMode: .allMessages) == nil)
+        #expect(state.witlyNote(for: .usual, usualMode: .mentionsAndKeywordsOnly) == nil)
     }
     
     // MARK: - What the Board says
