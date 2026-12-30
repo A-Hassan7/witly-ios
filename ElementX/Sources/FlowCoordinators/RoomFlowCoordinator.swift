@@ -1072,6 +1072,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     
     /// WITLY SEAM (knows): stays in the room details state, as nothing else can start from there. See PATCHES.md.
     private func presentWitlyKnows() {
+        // A second quick tap. The page needs its coordinator for its rows, and to go when the lock closes.
+        guard witlyKnowsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                         knows: flowParameters.witlyAssistant.knows,
                                                         mediaProvider: userSession.mediaProvider)

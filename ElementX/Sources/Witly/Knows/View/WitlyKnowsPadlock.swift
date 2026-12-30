@@ -130,12 +130,17 @@ struct WitlyKnowsLockCover: View {
                     .foregroundStyle(look.muted)
             }
             .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityElement(children: .combine)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(look.isNew ? WitlyTokens.paper : .compound.bgSubtleSecondaryLevel0)
-        .ignoresSafeArea()
+        // The colour covers everything, also what lies under the list of chats on an iPad. The words stay beside the list.
+        .background {
+            (look.isNew ? WitlyTokens.paper : Color.compound.bgSubtleSecondaryLevel0)
+                .ignoresSafeArea()
+        }
+        .ignoresSafeArea(edges: .vertical)
     }
 }
 

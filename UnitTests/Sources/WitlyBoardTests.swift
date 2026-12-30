@@ -250,6 +250,25 @@ struct WitlyBoardTests {
         }
     }
     
+    @Test("A second quick tap on Your rules opens nothing more, also while the lock is open")
+    func rulesTappedTwice() {
+        let parameters = WitlyMadeUp.boardParameters()
+        let stack = parameters.navigationStackCoordinator
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        stack.setRootCoordinator(board)
+        parameters.assistant.knows.lock.open()
+        #expect(stack.stackCoordinators.isEmpty)
+        
+        board.open(.rules)
+        board.open(.rules)
+        #expect(stack.stackCoordinators.count == 1)
+        
+        stack.pop(animated: false)
+        #expect(stack.stackCoordinators.isEmpty)
+        board.open(.rules)
+        #expect(stack.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
     @Test
     func askingAboutAChatClosesTheSettingsFirst() async throws {
         let parameters = WitlyMadeUp.boardParameters()
