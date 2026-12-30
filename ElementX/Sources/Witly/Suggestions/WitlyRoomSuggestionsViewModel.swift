@@ -197,6 +197,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             invalidateForNewMessage()
         }
         watcher.onNewOwnMessage = { [weak self] in
+            // Reading again would bring ideas from before the user's answer.
+            self?.forgetPaidAnswers()
             self?.ideaCard?.userAnswered()
         }
         watcher.onShouldGenerate = { [weak self] in
@@ -511,13 +513,30 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             do {
                 try await read(service.events(streamKey: paidRound.streamKey))
+                guard !Task.isCancelled, latestRound.phase == .failed else { return }
+                // It closed without a word again.
+                self.paidRound = nil
             } catch {
                 guard !Task.isCancelled else { return }
                 WitlyLog.warning("suggestions: reading again failed: \(type(of: error))")
+                if Self.isSilence(error) {
+                    self.paidRound = nil
+                }
                 failed(isOutOfCredits: false)
             }
         }
         return true
+    }
+    
+    /// The server said nothing for a minute. When that happens again on the second read it is most likely not going to: what was
+    /// asked for is no longer being made, and the next try has to ask anew. A broken connection says nothing about the server.
+    private static func isSilence(_ error: Error) -> Bool {
+        (error as? URLError)?.code == .timedOut
+    }
+    
+    private func forgetPaidAnswers() {
+        paidRound = nil
+        paidIdeas = [:]
     }
     
     /// A card that just came up can be under a finger that was meant for the chat, or for the mascot.
@@ -570,9 +589,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 }
                 guard !Task.isCancelled else { return }
                 // The connection closed without a word.
+                if paid != nil {
+                    paidIdeas[mood.id] = nil
+                }
                 oneMoreFailed(in: mood, code: nil)
             } catch {
                 guard !Task.isCancelled else { return }
+                if paid != nil, Self.isSilence(error) {
+                    paidIdeas[mood.id] = nil
+                }
                 let refusal = error as? AGChatAPIError
                 oneMoreFailed(in: mood, code: refusal?.status == 402 ? "credit_exceeded" : refusal?.code)
             }
@@ -716,8 +741,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func cancelRound() {
-        paidRound = nil
-        paidIdeas = [:]
+        forgetPaidAnswers()
         generationTask?.cancel()
         ideasTask?.cancel()
         endOneMore()
@@ -825,8 +849,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func failed(isOutOfCredits: Bool) {
-        // Its idea would have no round to go into.
+        // Its idea would have no round to go into, and "Try again" is for the round now.
         endOneMore()
+        failedMood = nil
         latestRound = WitlyRoomSuggestionsState(phase: isOutOfCredits ? .outOfCredits : .failed,
                                                 request: latestRound.request, replyTo: latestRound.replyTo)
         ideaCard?.roundEnded(with: isOutOfCredits ? .outOfCredits : .failed)

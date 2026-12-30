@@ -627,6 +627,88 @@ struct WitlyMoodTests {
         #expect(MoodURLProtocol.server.read == ["replies", "replies"])
     }
     
+    @Test("When one more fails and then the round it was for, \"Try again\" brings back the whole round")
+    func lostRoundAfterOneMore() async throws {
+        // The first idea comes, then nothing until the connection breaks.
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        MoodURLProtocol.server.moreLosses = 1
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.idea?.text == "First" }
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == "dry")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(viewModel.state.phase == .generating || viewModel.state.phase == .streaming)
+        MoodURLProtocol.server.isLossHeld = false
+        try await waitUntil { viewModel.state.phase == .failed }
+        
+        viewModel.tryAgain()
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.moodInProgress == nil)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("After the user has written themselves a lost round isn't read again, as it is from before that")
+    func lostRoundThenOwnMessage() async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        let theirs = message("theirs", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [theirs]))
+        let viewModel = makeViewModel(timelineController: timeline)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed }
+        
+        update(timeline, [theirs, message("mine", at: clock.now.addingTimeInterval(1), isOutgoing: true)])
+        viewModel.getIdea()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        viewModel.stop()
+    }
+    
+    @Test("When the server stays silent on the second read too, the next try asks anew. A broken connection never leads to that",
+          arguments: [(.timedOut, 2), (.networkConnectionLost, 1)] as [(URLError.Code, Int)])
+    func silentRound(loss: URLError.Code, asked: Int) async throws {
+        MoodURLProtocol.server.loss = loss
+        MoodURLProtocol.server.repliesLosses = 2
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed }
+        viewModel.tryAgain()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .failed }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+        
+        viewModel.tryAgain()
+        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
+    @Test("The same for one more", arguments: [(.timedOut, 3), (.networkConnectionLost, 2)] as [(URLError.Code, Int)])
+    func silentOneMore(loss: URLError.Code, asked: Int) async throws {
+        MoodURLProtocol.server.loss = loss
+        MoodURLProtocol.server.moreLosses = 2
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        viewModel.tryAgain()
+        #expect(viewModel.moodInProgress == "dry")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        viewModel.tryAgain()
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
     @Test("A round whose connection closes without a last word has failed, or is done with the ideas that came", arguments: [false, true])
     func closedWithoutAWord(hasIdea: Bool) async throws {
         MoodURLProtocol.server.repliesEvents = hasIdea ? "event: suggestion\ndata: \(Self.card("r1:0", "First", mood: "dry"))\n\n" : ""
@@ -806,9 +888,9 @@ struct WitlyMoodTests {
             + #""mood":{"id":"\#(mood)","name":"\#(mood.capitalized)","emoji":"🙂"}}"#
     }
     
-    private func message(_ id: String, at date: Date) -> TextRoomTimelineItem {
-        .init(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID(id)), timestamp: date, isOutgoing: false,
-              isEditable: false, canBeRepliedTo: true, sender: .init(id: "@sam:b"), content: .init(body: id))
+    private func message(_ id: String, at date: Date, isOutgoing: Bool = false) -> TextRoomTimelineItem {
+        .init(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID(id)), timestamp: date, isOutgoing: isOutgoing,
+              isEditable: false, canBeRepliedTo: true, sender: .init(id: isOutgoing ? "@me:b" : "@sam:b"), content: .init(body: id))
     }
     
     private func update(_ timeline: TimelineControllerMock, _ items: [RoomTimelineItemProtocol]) {
@@ -857,6 +939,10 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
         var repliesEvents: String?
         /// How often the connection is lost while they are read.
         var repliesLosses = 0
+        /// The first of them comes, and the connection is lost once this is false again.
+        var isLossHeld = false
+        /// What a lost connection looks like.
+        var loss = URLError.Code.networkConnectionLost
         var moreStatus = 202
         var more = #"{"index":0,"id":"r2:0","format":"text","text":"One more","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#
         /// In place of `more`.
@@ -903,7 +989,10 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
             Self.state.withLock { $0.read.append("replies") }
             guard server.repliesLosses == 0 else {
                 Self.state.withLock { $0.repliesLosses -= 1 }
-                return loseConnection()
+                if server.isLossHeld {
+                    send(200, server.replies.prefix(1).map(Self.event).joined())
+                }
+                return loseConnectionOnceReleased()
             }
             answer(200, server.repliesEvents ?? Self.stream(server.replies))
         case let path where path.hasSuffix("/ai/stream/more"):
@@ -922,21 +1011,39 @@ private final nonisolated class MoodURLProtocol: URLProtocol {
         }
     }
     
-    override func stopLoading() { }
+    override func stopLoading() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
+    }
     
     private func answer(_ status: Int, _ body: String) {
-        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: Data(body.utf8))
+        send(status, body)
         client?.urlProtocolDidFinishLoading(self)
     }
     
+    /// With a type, or the system holds the first bytes back to guess one.
+    private func send(_ status: Int, _ body: String) {
+        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                                                    headerFields: ["Content-Type": "text/event-stream"]) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+    }
+    
+    /// All requests share a thread, so it can't wait there.
+    @objc private func loseConnectionOnceReleased() {
+        guard !Self.server.isLossHeld else { return perform(#selector(loseConnectionOnceReleased), with: nil, afterDelay: 0.02) }
+        loseConnection()
+    }
+    
     private func loseConnection() {
-        client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+        client?.urlProtocol(self, didFailWithError: URLError(Self.server.loss))
     }
     
     private static func stream(_ cards: [String]) -> String {
-        cards.map { "event: suggestion\ndata: \($0)\n\n" }.joined() + "event: done\ndata: {\"total\":\(cards.count),\"tokens_used\":0}\n\n"
+        cards.map(event).joined() + "event: done\ndata: {\"total\":\(cards.count),\"tokens_used\":0}\n\n"
+    }
+    
+    private static func event(_ card: String) -> String {
+        "event: suggestion\ndata: \(card)\n\n"
     }
     
     /// A request's body reaches a `URLProtocol` as a stream.

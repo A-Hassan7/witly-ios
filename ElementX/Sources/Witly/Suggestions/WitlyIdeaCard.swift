@@ -92,7 +92,8 @@ final class WitlyIdeaCard {
     /// Whether the mascot may move for the idea. It must not wink at somebody who is writing.
     private(set) var movesForIdea = true
     
-    /// The user has sent something after using an idea of this round, so the card has no more to offer. The panel still has them.
+    /// The user has sent something after using an idea of this round, so the card has no more to offer: the others are for a message that is answered.
+    /// "Get an idea" in the menu of the mascot makes a new round.
     private(set) var isDone = false
     
     /// "New idea · Uses AI credits", for a moment after a tap that costs some.
