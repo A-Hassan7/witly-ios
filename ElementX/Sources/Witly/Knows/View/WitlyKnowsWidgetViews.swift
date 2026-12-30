@@ -243,6 +243,7 @@ private struct WitlyKnowsWidgetView: View {
     let action: () -> Void
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         Button(action: action) {
@@ -299,7 +300,7 @@ private struct WitlyKnowsWidgetView: View {
             Text(title ?? line.text)
                 .font(title == nil ? .compound.bodyLG : .compound.bodyLGSemibold)
                 .foregroundStyle(look.ink)
-                .lineLimit(title == nil ? 2 : 3)
+                .lineLimit(look.lineLimit(title == nil ? 2 : 3, at: dynamicTypeSize))
             guessMark(line)
         case .timeline(let lines):
             WitlyKnowsTimeline(lines: lines)
@@ -321,6 +322,7 @@ private struct WitlyKnowsTimeline: View {
     let lines: [WitlyKnowsLine]
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric private var dotSize = 8.0
     
     var body: some View {
@@ -340,7 +342,7 @@ private struct WitlyKnowsTimeline: View {
                         Text(line.headline)
                             .font(.compound.bodyLG)
                             .foregroundStyle(look.ink)
-                            .lineLimit(2)
+                            .lineLimit(look.lineLimit(2, at: dynamicTypeSize))
                             .fixedSize(horizontal: false, vertical: true)
                         if line.isGuess {
                             WitlyKnowsGuessMark()
