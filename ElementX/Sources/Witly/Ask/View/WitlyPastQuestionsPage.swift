@@ -44,7 +44,6 @@ struct WitlyPastQuestionsPage: View {
         .navigationTitle(UntranslatedL10n.screenWitlyAskPastTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)
-        .toolbar(.hidden, for: .tabBar)
         .alert(deletion?.title ?? "", isPresented: $isDeletionPresented, presenting: deletion) { deletion in
             Button(L10n.actionDelete, role: .destructive) {
                 Task { await delete(deletion) }

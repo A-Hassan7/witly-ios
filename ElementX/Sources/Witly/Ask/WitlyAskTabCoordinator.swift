@@ -21,6 +21,8 @@ final class WitlyAskTabCoordinator: CoordinatorProtocol {
     @Observable
     final class Visit {
         var id = UUID()
+        /// Whether the page shows another one, such as the past questions. The bar goes then.
+        var hasPushedPage = false
     }
     
     let visit = Visit()
@@ -35,6 +37,7 @@ final class WitlyAskTabCoordinator: CoordinatorProtocol {
     /// Closes what the page has open over it, such as Create.
     func renew() {
         visit.id = UUID()
+        visit.hasPushedPage = false
     }
     
     func toPresentable() -> AnyView {
@@ -52,7 +55,8 @@ private struct WitlyAskTabView: View {
         VStack(spacing: 0) {
             if WitlyRedesign.showsAskPage {
                 ElementNavigationStack {
-                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider)
+                    WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider,
+                                 onPushedPage: { visit.hasPushedPage = $0 })
                 }
             } else {
                 WitlyAskScreen(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: mediaProvider)

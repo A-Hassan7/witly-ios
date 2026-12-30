@@ -32,9 +32,9 @@ final class WitlyChatSearch {
         }
     }
     
-    /// Also a moment longer, as the system may only close the field once the chat is gone.
+    /// From the tap on, and a moment longer than the chat, as the system may only close the field or put the cursor back once it is gone.
     var isBehindChat: Bool {
-        isChatOpen() || chatClosedAt.map { ContinuousClock.now - $0 < .milliseconds(700) } == true
+        isChatOpen() || chatClosedAt.map { ContinuousClock.now - $0 < .seconds(1) } == true
     }
     
     /// Until the page is left. A chat that was opened from here only covers it.
@@ -188,7 +188,7 @@ struct WitlyChatSearchScreen: View {
                     .padding(.vertical, 8)
                 
                 ForEach(search.chats) { chat in
-                    WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { onOpen(chat.id) }
+                    WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { open(chat) }
                         .onAppear {
                             if chat.id == search.chats.last?.id {
                                 search.reachedEnd()
@@ -209,11 +209,26 @@ struct WitlyChatSearchScreen: View {
         // Also called when the tab is selected and left, and when a chat covers the page.
         .onAppear {
             // Back from a chat, the words and the chats are still there, without the keyboard.
-            guard !search.isShown else { return }
+            guard !search.isShown else {
+                isFocused = false
+                return
+            }
             search.appeared()
             isFocused = true
         }
         .onDisappear(perform: search.disappeared)
+        // The system puts the cursor back after a chat. The field stands at the top then, without its x, and the keyboard covers the bar.
+        .onChange(of: isFocused) { _, isFocused in
+            if isFocused, search.isBehindChat {
+                self.isFocused = false
+            }
+        }
+    }
+    
+    private func open(_ chat: HomeScreenRoom) {
+        onOpen(chat.id)
+        // After that, as the search would end without a chat to open.
+        isFocused = false
     }
 }
 

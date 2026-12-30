@@ -64,6 +64,25 @@ struct WitlyBarTests {
         #expect(details.barVisibility(in: .regular) == .automatic)
     }
     
+    /// The new page brings a stack of its own, which the tab can't see.
+    @Test
+    func theBarGoesOnThePastQuestionsOfAskWitly() throws {
+        let app = App()
+        let witlyTabs = WitlyTabs(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))), assistant: .preview(), navigationTabCoordinator: app.tabs)
+        let tabs = witlyTabs.tabs(chats: .init(coordinator: BlankCoordinator(),
+                                               details: .init(tag: .chats, title: "Chats", icon: \.chat, selectedIcon: \.chatSolid)))
+        let tab = try #require(tabs.first { $0.details.tag == .witlyAsk })
+        let ask = try #require(tab.coordinator as? WitlyAskTabCoordinator)
+        #expect(tab.details.barVisibility(in: .compact) == .automatic)
+        
+        ask.visit.hasPushedPage = true
+        #expect(tab.details.barVisibility(in: .compact) == .hidden)
+        #expect(tab.details.barVisibility(in: .regular) == .automatic)
+        
+        ask.renew()
+        #expect(tab.details.barVisibility(in: .compact) == .automatic)
+    }
+    
     @Test
     func youShowsTheUsersPicture() async throws {
         let profile = CurrentValueSubject<UserProfile, Never>(.init(userID: "@me:example.com", displayName: "Me"))
@@ -578,6 +597,10 @@ struct WitlyBarTests {
         }
         app.tabs.selectedTab = .search
         try app.searchCoordinator().onOpen("2")
+        // The keyboard goes with the tap, which must not end the search.
+        #expect(try app.search().isBehindChat)
+        try app.searchCoordinator().onCancel()
+        #expect(app.tabs.selectedTab == .search)
         
         app.flow.handleAppRoute(route(.notification), animated: false)
         

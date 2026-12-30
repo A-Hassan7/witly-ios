@@ -52,7 +52,7 @@ final class WitlyTabs {
                                                      invitations: userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher,
                                                      hidesInviteAvatars: { userSession.clientProxy.hideInviteAvatarsPublisher.value },
                                                      requests: { [weak self] in self?.requests() },
-                                                     isChatOpen: { [weak searchStack] in Self.hasPushedPages(searchStack) },
+                                                     isChatOpen: { [weak self] in self?.isFoundChatOpen == true },
                                                      mediaProvider: userSession.mediaProvider,
                                                      onOpen: { [weak self] in self?.foundChat?.open(roomID: $0) },
                                                      onCancel: { [weak self] in self?.leaveSearch() })
@@ -89,7 +89,8 @@ final class WitlyTabs {
         let askDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyAsk, title: UntranslatedL10n.screenWitlyAskTitle,
                                                                       icon: \.chat, selectedIcon: \.chatSolid,
                                                                       accessibilityIdentifier: WitlyTabsA11yIdentifiers.ask)
-        askDetails.witly = WitlyTab(icon: .dub, shrinksBar: false) // The message field is right above it.
+        // The message field is right above the bar.
+        askDetails.witly = WitlyTab(icon: .dub, shrinksBar: false) { [weak visit = ask.visit] in visit?.hasPushedPage == true }
         
         let youDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyYou, title: L10n.commonYou,
                                                                       icon: \.userProfile, selectedIcon: \.userProfileSolid,
@@ -137,9 +138,9 @@ final class WitlyTabs {
     /// Closes the chat that was opened from the search, and the search with it.
     func closeFoundChat() {
         // The search notices by itself when it is left, but not behind a chat.
-        let isChatOpen = Self.hasPushedPages(searchStack)
+        let isUnnoticed = Self.hasPushedPages(searchStack) || navigationTabCoordinator.selectedTab != .search
         foundChat?.close(animated: false)
-        if isChatOpen {
+        if isUnnoticed {
             search?.forget()
         }
     }
@@ -161,6 +162,10 @@ final class WitlyTabs {
     }
     
     // MARK: - Private
+    
+    private var isFoundChatOpen: Bool {
+        foundChat?.isOpen == true || Self.hasPushedPages(searchStack)
+    }
     
     /// Whatever You has over it is left alone, like Settings when that is a sheet.
     private var canLeave: Bool {

@@ -30,6 +30,11 @@ final class WitlyFoundChatFlowCoordinator {
         self.onClosed = onClosed
     }
     
+    /// From the tap on, so also while it is loading.
+    var isOpen: Bool {
+        room != nil
+    }
+    
     func isShowing(roomID: String) -> Bool {
         self.roomID == roomID
     }
