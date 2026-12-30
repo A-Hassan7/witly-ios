@@ -67,5 +67,7 @@
 "screen_witly_chat_flirting_connect_title" = "Bring your chats here";
 "screen_witly_chat_flirting_connect_message" = "Connect WhatsApp, Instagram or Slack to get started.";
 "screen_witly_chat_flirting_no_chats_message" = "They’ll appear here as they arrive.";
+"screen_witly_chat_flirting_reconnect" = "Reconnect";
+"screen_witly_chat_flirting_stopped_message" = "New messages aren’t arriving.";
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";

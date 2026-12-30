@@ -9,10 +9,13 @@ import Observation
 /// The chats on "Flirting", and what the page says while there are none.
 @Observable
 final class WitlyFlirtingModel {
-    enum Empty {
+    enum Empty: Equatable {
         /// No app is connected.
         case connectFirst
-        case noChats
+        /// This app was connected, and has to be again.
+        case stopped(app: String)
+        /// They arrive only from an app that is connected. Not promised while that isn't known, or its setup didn't finish.
+        case noChats(willArrive: Bool)
     }
     
     private(set) var chats: [WitlyKnowsChat]
@@ -20,7 +23,12 @@ final class WitlyFlirtingModel {
     /// Nil until it is known, so that nobody with an app is asked to connect their first one.
     var empty: Empty? {
         guard chats.isEmpty, let state = apps.state else { return nil }
-        return state.kind == .connectFirst ? .connectFirst : .noChats
+        return switch state.kind {
+        case .connectFirst: .connectFirst
+        case .disconnected: .stopped(app: state.platform.name)
+        case .setupUnfinished, .unknown: .noChats(willArrive: false)
+        case .bringingIn, .reconnecting, .connected: .noChats(willArrive: true)
+        }
     }
     
     @ObservationIgnored private let currentChats: () -> [WitlyKnowsChat]

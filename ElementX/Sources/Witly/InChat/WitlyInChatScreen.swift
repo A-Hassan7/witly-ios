@@ -117,7 +117,7 @@ enum WitlyInChatA11yIdentifiers {
     static let why = "witly-in_chat-why"
     static let turnOn = "witly-in_chat-turn_on"
     static let turnOff = "witly-in_chat-turn_off"
-    /// On "Flirting", without an app.
+    /// On "Flirting", without an app or with one that stopped.
     static let connectApp = "witly-flirting-connect_app"
     
     static func control(_ id: String) -> String {

@@ -203,6 +203,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatFlirtingNoChatsMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_no_chats_message") }
     /// On
     internal static var screenWitlyChatFlirtingOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_on") }
+    /// Reconnect
+    internal static var screenWitlyChatFlirtingReconnect: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_reconnect") }
+    /// New messages aren’t arriving.
+    internal static var screenWitlyChatFlirtingStoppedMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_stopped_message") }
     /// Public chat
     internal static var screenWitlyChatInfoBadgePublic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_badge_public") }
     /// Leave chat

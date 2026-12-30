@@ -47,18 +47,27 @@ struct WitlyFlirtingScreen: View {
     }
     
     private func emptyPage(_ empty: WitlyFlirtingModel.Empty) -> some View {
-        let isFirst = empty == .connectFirst
+        let (title, message, actionTitle): (String, String?, String?) = switch empty {
+        case .connectFirst:
+            (UntranslatedL10n.screenWitlyChatFlirtingConnectTitle, UntranslatedL10n.screenWitlyChatFlirtingConnectMessage, UntranslatedL10n.screenWitlyInboxConnectApp)
+        case .stopped(let app):
+            (UntranslatedL10n.screenWitlySettingsAppStopped(app), UntranslatedL10n.screenWitlyChatFlirtingStoppedMessage, UntranslatedL10n.screenWitlyChatFlirtingReconnect)
+        case .noChats(let willArrive):
+            (UntranslatedL10n.screenWitlyInboxNoChats, willArrive ? UntranslatedL10n.screenWitlyChatFlirtingNoChatsMessage : nil, nil)
+        }
         return VStack(spacing: 10) {
-            WitlyMascotView(isFirst ? .idea : .rest, size: 96, isAnimated: true)
-            Text(isFirst ? UntranslatedL10n.screenWitlyChatFlirtingConnectTitle : UntranslatedL10n.screenWitlyInboxNoChats)
+            WitlyMascotView(empty == .connectFirst ? .idea : .rest, size: 96, isAnimated: true)
+            Text(title)
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text(isFirst ? UntranslatedL10n.screenWitlyChatFlirtingConnectMessage : UntranslatedL10n.screenWitlyChatFlirtingNoChatsMessage)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-            if isFirst {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyInboxConnectApp, action: onConnectApp)
+            if let message {
+                Text(message)
+                    .font(WitlyTokens.Fonts.body)
+                    .foregroundStyle(WitlyTokens.muted)
+            }
+            if let actionTitle {
+                WitlyMainButton(title: actionTitle, action: onConnectApp)
                     .frame(maxWidth: 240)
                     .padding(.top, 12)
                     .accessibilityIdentifier(WitlyInChatA11yIdentifiers.connectApp)

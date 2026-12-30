@@ -34,7 +34,7 @@ struct WitlyEmptyInboxState: Hashable {
     /// The apps in this state, in the usual order, as far as this build can connect them.
     let logos: [WitlyPlatform]
     /// The app that the title or the text names.
-    private let platform: WitlyPlatform
+    let platform: WitlyPlatform
     /// More than one app is in this state.
     private let isSeveral: Bool
     private let canConnectAnother: Bool

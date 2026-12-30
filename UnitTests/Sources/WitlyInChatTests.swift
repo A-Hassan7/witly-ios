@@ -168,10 +168,13 @@ struct WitlyInChatTests {
     @Test
     func withoutAnAppFlirtingAsksToConnectOne() {
         #expect(emptyFlirting([:]).empty == .connectFirst)
-        #expect(emptyFlirting([.whatsapp: .connected]).empty == .noChats)
-        #expect(emptyFlirting([.instagram: .connectedImportingHistory]).empty == .noChats)
+        #expect(emptyFlirting([.whatsapp: .connected]).empty == .noChats(willArrive: true))
+        #expect(emptyFlirting([.instagram: .connectedImportingHistory]).empty == .noChats(willArrive: true))
+        #expect(emptyFlirting([.whatsapp: .interrupted]).empty == .noChats(willArrive: true))
+        #expect(emptyFlirting([.whatsapp: .connected, .slack: .disconnected]).empty == .stopped(app: "Slack"))
+        #expect(emptyFlirting([.whatsapp: .needsAttention]).empty == .noChats(willArrive: false))
         // It isn't known whether there is one.
-        #expect(emptyFlirting([.slack: .unknown]).empty == .noChats)
+        #expect(emptyFlirting([.slack: .unknown]).empty == .noChats(willArrive: false))
         #expect(WitlyFlirtingModel(chats: { [] }, apps: .inert()).empty == nil)
     }
     
