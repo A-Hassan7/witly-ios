@@ -98,8 +98,15 @@ struct WitlyPageField: View {
     @Binding var text: String
     var minHeight: CGFloat = 50
     var isMultiline = false
+    /// Whether a text of one line, such as a name, takes more of them at the accessibility text sizes instead of being cut.
+    var wrapsLargeText = false
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var isFocused: Bool
+    
+    private var wraps: Bool {
+        isMultiline || (wrapsLargeText && dynamicTypeSize.isAccessibilitySize)
+    }
     
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -109,9 +116,18 @@ struct WitlyPageField: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityHidden(true)
             }
-            TextField(hint, text: $text, prompt: Text(verbatim: ""), axis: isMultiline ? .vertical : .horizontal)
+            TextField(hint, text: $text, prompt: Text(verbatim: ""), axis: wraps ? .vertical : .horizontal)
                 .foregroundStyle(WitlyTokens.ink)
                 .focused($isFocused)
+                .onChange(of: text) { old, new in
+                    // In a field that wraps, Return writes a new line instead of closing the keyboard.
+                    guard wraps, !isMultiline, new.contains(where: \.isNewline) else { return }
+                    let line = Self.oneLine(new, replacing: old)
+                    text = line
+                    if line == old {
+                        isFocused = false
+                    }
+                }
         }
         .font(WitlyTokens.Fonts.body)
         .padding(.vertical, 12)
@@ -120,5 +136,13 @@ struct WitlyPageField: View {
         .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
         .contentShape(.rect)
         .onTapGesture { isFocused = true }
+    }
+    
+    /// What was there if only Return was tapped, also with some of it selected. New lines in a pasted text become spaces.
+    static func oneLine(_ text: String, replacing old: String) -> String {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        let isReturn = lines.count == 2 && !old.contains(where: \.isNewline)
+            && old.hasPrefix(lines[0]) && old.hasSuffix(lines[1]) && lines[0].count + lines[1].count <= old.count
+        return isReturn ? old : lines.filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

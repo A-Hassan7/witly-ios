@@ -372,6 +372,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatSecurityTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_title") }
     /// Unsupported call. Ask the caller to try again using the latest version of the app.
     internal static var screenWitlyChatUnsupportedCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_unsupported_call") }
+    /// Add topic
+    internal static var screenWitlyDetailsAddTopic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_add_topic") }
+    /// Change picture
+    internal static var screenWitlyDetailsChangePicture: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_change_picture") }
+    /// Changes may also appear in %1$@.
+    internal static func screenWitlyDetailsFoot(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_foot", String(describing: p1))
+    }
     /// Couldn’t get suggestions.
     internal static var screenWitlyIdeasFailed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_failed") }
     /// Image idea
@@ -396,6 +404,42 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyIdeasTwo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_two") }
     /// Video idea
     internal static var screenWitlyIdeasVideoLabel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_video_label") }
+    /// Requests to join this Witly group appear here.
+    internal static var screenWitlyJoinRequestsEmptyMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_message") }
+    /// No requests
+    internal static var screenWitlyJoinRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_title") }
+    /// Group admin
+    internal static var screenWitlyPeopleGroupAdmin: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_people_group_admin") }
+    /// Nobody found.
+    internal static var screenWitlyPeopleNobodyFound: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_people_nobody_found") }
+    /// Search people
+    internal static var screenWitlyPeopleSearch: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_people_search") }
+    /// Ban in Witly
+    internal static var screenWitlyPersonBan: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_person_ban") }
+    /// Doesn’t change %1$@.
+    internal static func screenWitlyPersonBanNote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_person_ban_note", String(describing: p1))
+    }
+    /// You have no private chat with %1$@.
+    internal static func screenWitlyPersonNoPrivateChat(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_person_no_private_chat", String(describing: p1))
+    }
+    /// Witly in your chat with %1$@
+    internal static func screenWitlyPersonPrivateChat(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_person_private_chat", String(describing: p1))
+    }
+    /// Remove from group
+    internal static var screenWitlyPersonRemove: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_person_remove") }
+    /// Witly in this group
+    internal static var screenWitlyPersonWitlyInGroup: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_person_witly_in_group") }
+    /// Edit group details
+    internal static var screenWitlyRolesEditDetails: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_roles_edit_details") }
+    /// These permissions apply in Witly only. Manage %1$@ permissions in %1$@.
+    internal static func screenWitlyRolesOnlyWitly(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_roles_only_witly", String(describing: p1))
+    }
+    /// These permissions apply in Witly only.
+    internal static var screenWitlyRolesOnlyWitlyNoApp: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_roles_only_witly_no_app") }
     /// Suggest replies
     internal static var screenWitlySuggestionsAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_action") }
     /// Back to suggestions for this chat

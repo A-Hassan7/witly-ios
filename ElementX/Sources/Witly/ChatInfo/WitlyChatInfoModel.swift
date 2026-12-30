@@ -149,12 +149,17 @@ final class WitlyChatInfoModel {
         openPage(openInChat)
     }
     
+    /// A page of Element's that its flow would open twice. Not for a sheet: chat info doesn't appear again after one.
+    func open(_ action: RoomDetailsScreenViewAction, context: RoomDetailsScreenViewModel.Context) {
+        openPage { context.send(viewAction: action) }
+    }
+    
     /// Chat info, or a page that leads on from it, is in front again.
     func pageAppeared() {
         isOpeningPage = false
     }
     
-    /// Element's state machine stops a second quick tap for its own pages, but doesn't know ours.
+    /// Element's state machine stops a second quick tap for most of its own pages, but doesn't know ours.
     private func openPage(_ page: () -> Void) {
         guard !isOpeningPage else { return }
         isOpeningPage = true

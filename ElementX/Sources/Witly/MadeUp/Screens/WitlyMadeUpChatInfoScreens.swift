@@ -377,7 +377,7 @@ struct WitlyMadeUpChatInfo {
 }
 
 /// Keeps the view models alive, as a coordinator does in the app.
-private struct WitlyMadeUpKept: ViewModifier {
+struct WitlyMadeUpKept: ViewModifier {
     let objects: [AnyObject]
     
     func body(content: Content) -> some View {

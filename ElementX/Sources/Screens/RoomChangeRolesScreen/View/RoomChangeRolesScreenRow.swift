@@ -18,9 +18,11 @@ struct RoomChangeRolesScreenRow: View {
     let action: () -> Void
     
     var body: some View {
-        ListRow(label: .avatar(title: member.name ?? member.id,
+        // WITLY SEAM (groups): by name with the switch on, without an ID.
+        let isWitly = WitlyRedesign.showsChatInfo
+        ListRow(label: .avatar(title: isWitly ? member.witlyName : member.name ?? member.id,
                                status: member.isInvited ? L10n.screenRoomMemberListPendingStatus : nil,
-                               description: member.name == nil ? nil : member.id,
+                               description: isWitly || member.name == nil ? nil : member.id,
                                icon: avatar),
                 kind: .multiSelection(isSelected: isSelected, action: action))
     }
