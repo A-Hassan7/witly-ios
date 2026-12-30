@@ -231,6 +231,8 @@ struct WitlyKnowsGroup<Content: View>: View {
     var footer: String?
     /// Where the lines start.
     var lineInset: CGFloat = 50
+    /// Whether the rows begin with the picture of a chat or a person.
+    var hasPictures = false
     @ViewBuilder let content: Content
     
     @Environment(\.witlyKnowsSurface) private var surface
@@ -245,7 +247,7 @@ struct WitlyKnowsGroup<Content: View>: View {
                     ForEach(rows) { row in
                         row.overlay(alignment: .top) {
                             if row.id != rows.first?.id {
-                                WitlyKnowsRowLine(inset: lineInset)
+                                WitlyKnowsRowLine(inset: lineInset, hasPictures: hasPictures)
                             }
                         }
                     }
@@ -262,14 +264,19 @@ struct WitlyKnowsGroup<Content: View>: View {
 
 struct WitlyKnowsRowLine: View {
     let inset: CGFloat
+    var hasPictures = false
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    /// With large text the words go under the icon, but stay beside a picture, as in `WitlyBoardGroup`.
+    private var largeInset: CGFloat {
+        WitlyTokens.Space.insideRowHorizontal + (hasPictures ? WitlyRowPicture.largeSize + WitlyRowPicture.largeSpacing : 0)
+    }
     
     var body: some View {
         WitlyTokens.edge
             .frame(height: 1)
-            // With large text the words don't start there any more.
-            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? WitlyTokens.Space.insideRowHorizontal : inset)
+            .padding(.leading, dynamicTypeSize.isAccessibilitySize ? largeInset : inset)
             .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
     }
 }
@@ -310,6 +317,8 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
     let title: String
     var subtitle = ""
     var color = WitlyTokens.ink
+    /// Whether the icon is the picture of a chat or a person, which with large text stays beside the name.
+    var isPicture = false
     let action: () -> Void
     @ViewBuilder let icon: Icon
     @ViewBuilder let details: Details
@@ -318,30 +327,37 @@ struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
-                icon
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(color)
-                    if !subtitle.isEmpty {
-                        Text(subtitle)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    WitlyBoardRowLayout(isPicture: isPicture) { words } icon: { icon } end: { details }
+                } else {
+                    HStack(spacing: 11) {
+                        icon
+                        words
+                        details
                     }
+                    .modifier(WitlyRowFrame())
                 }
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                details
             }
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .frame(minHeight: WitlyTokens.rowHeight)
-            .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+    }
+    
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(color)
+            if !subtitle.isEmpty {
+                Text(subtitle)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
