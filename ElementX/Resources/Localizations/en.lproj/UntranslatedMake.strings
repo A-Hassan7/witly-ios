@@ -128,7 +128,7 @@
 /* A kind and its price, such as "Meme · 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_sum" = "%1$@ · %2$@ credits";
 /* A length and what a second costs, such as "5 seconds × 3,000 credits". Localazy: change %x$@ -> %x$s */
-"screen_witly_create_sheet_sum_seconds" = "%1$@ seconds × %2$@ credits";
+"screen_witly_create_sheet_sum_seconds" = "%1$@ seconds ×\U00A0%2$@ credits";
 /* The credits before and after. Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_left" = "%1$@ credits left now · %2$@ after";
 /* The credits left, and a kind in small letters. Localazy: change %x$@ -> %x$s */

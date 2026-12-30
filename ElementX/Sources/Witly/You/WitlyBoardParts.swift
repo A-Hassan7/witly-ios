@@ -12,6 +12,8 @@ enum WitlyBoardIcon {
     case compound(KeyPath<CompoundIcons, Image>)
     case system(SFSymbol)
     case app(WitlyPlatformIdentity)
+    /// The picture of a chat or a person.
+    case picture(AnyView)
 }
 
 /// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place.
@@ -29,9 +31,11 @@ struct WitlyBoardIconView: View {
     private var width = WitlyBoardIconWidth()
     
     let icon: WitlyBoardIcon
+    let isDanger: Bool
     
-    init(icon: WitlyBoardIcon) {
+    init(icon: WitlyBoardIcon, isDanger: Bool = false) {
         self.icon = icon
+        self.isDanger = isDanger
     }
     
     var body: some View {
@@ -40,9 +44,10 @@ struct WitlyBoardIconView: View {
             case .compound(let icon): CompoundIcon(icon)
             case .system(let symbol): Image(systemSymbol: symbol).font(.system(size: systemSize))
             case .app(let platform): WitlyAppLogo(platform: platform, size: width.value + 1)
+            case .picture(let picture): picture
             }
         }
-        .foregroundStyle(accent.text)
+        .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
         .accessibilityHidden(true)
     }
 }
@@ -52,11 +57,20 @@ struct WitlyBoardGroup<Content: View>: View {
     private var iconWidth = WitlyBoardIconWidth()
     
     private let title: String?
+    private let foot: String?
+    private let hasIcons: Bool
     private let content: Content
     
-    init(title: String? = nil, @ViewBuilder content: () -> Content) {
+    /// - Parameter hasIcons: whether the text of the rows begins after an icon.
+    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.foot = foot
+        self.hasIcons = hasIcons
         self.content = content()
+    }
+    
+    private var lineInset: CGFloat {
+        WitlyTokens.Space.insideRowHorizontal + (hasIcons ? iconWidth.value + WitlyBoardRow.iconSpacing : 0)
     }
     
     var body: some View {
@@ -71,7 +85,7 @@ struct WitlyBoardGroup<Content: View>: View {
                             if row.id != rows.first?.id {
                                 WitlyTokens.edge
                                     .frame(height: 1)
-                                    .padding(.leading, WitlyTokens.Space.insideRowHorizontal + iconWidth.value + WitlyBoardRow.iconSpacing)
+                                    .padding(.leading, lineInset)
                                     .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
                             }
                         }
@@ -80,7 +94,24 @@ struct WitlyBoardGroup<Content: View>: View {
             }
             .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
             .clipShape(RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
+            if let foot {
+                WitlyBoardFoot(text: foot)
+            }
         }
+    }
+}
+
+/// Under a group, or alone at the top of a page.
+struct WitlyBoardFoot: View {
+    let text: String
+    
+    var body: some View {
+        Text(text)
+            .font(WitlyTokens.Fonts.note)
+            .foregroundStyle(WitlyTokens.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
     }
 }
 
@@ -101,6 +132,7 @@ struct WitlyBoardHeading: View {
 struct WitlyBoardRow: View {
     static let iconSpacing: CGFloat = 10
     
+    @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
     
@@ -108,14 +140,24 @@ struct WitlyBoardRow: View {
     let title: String
     var note: String?
     var value: String?
+    /// It deletes something, or leaves.
+    var isDanger = false
+    /// The value stands out, as there is something to do or it says what a tap does.
+    var needsYou = false
+    /// The action opens another page.
+    var leads = true
     /// Nil for a row that only tells something.
     var action: (() -> Void)?
     
-    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, action: (() -> Void)? = nil) {
+    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, isDanger: Bool = false,
+         needsYou: Bool = false, leads: Bool = true, action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
         self.note = note
         self.value = value
+        self.isDanger = isDanger
+        self.needsYou = needsYou
+        self.leads = leads
         self.action = action
     }
     
@@ -130,7 +172,7 @@ struct WitlyBoardRow: View {
     
     private var content: some View {
         HStack(spacing: Self.iconSpacing) {
-            WitlyBoardIconView(icon: icon)
+            WitlyBoardIconView(icon: icon, isDanger: isDanger)
                 .frame(width: iconWidth.value)
             let layout = dynamicTypeSize.isAccessibilitySize
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
@@ -139,7 +181,7 @@ struct WitlyBoardRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(WitlyTokens.Fonts.body)
-                        .foregroundStyle(WitlyTokens.ink)
+                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
                     if let note {
                         Text(note)
                             .font(WitlyTokens.Fonts.note)
@@ -148,13 +190,14 @@ struct WitlyBoardRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let value {
-                    Text(value)
-                        .font(WitlyTokens.Fonts.preview)
-                        .foregroundStyle(WitlyTokens.muted)
+                    Text(WitlyContactText.breakable(value))
+                        .accessibilityLabel(value)
+                        .font(needsYou ? WitlyTokens.Fonts.heading : WitlyTokens.Fonts.preview)
+                        .foregroundStyle(needsYou ? accent.text : WitlyTokens.muted)
                 }
             }
             .multilineTextAlignment(.leading)
-            if action != nil {
+            if action != nil, leads {
                 WitlyBoardChevron()
             }
         }

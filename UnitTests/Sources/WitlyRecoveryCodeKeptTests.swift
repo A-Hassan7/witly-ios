@@ -237,6 +237,40 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(await WitlyRecoveryCodeCheck { _ in Data("{}".utf8) }.check(.init(rawValue: Self.key)) == .unknown)
     }
     
+    // MARK: What a page may call saved
+    
+    @Test
+    func onlyACodeThatWorksIsCalledSaved() async throws {
+        #expect(await savedCode().copy() == .missing)
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        #expect(await savedCode().copy() == .works)
+        
+        isOffline = true
+        #expect(await savedCode().copy() == .unknown)
+        isOffline = false
+        // Another device changed it.
+        currentKey = "changed-code"
+        #expect(await savedCode().copy() == .missing)
+        
+        // Get a new code.
+        _ = await makeController().generateRecoveryKey(withPassphrase: nil)
+        #expect(await savedCode().copy() == .works)
+    }
+    
+    @Test
+    func aKeychainThatCanNotBeReadDoesNotMeanThatThereIsNoCode() async {
+        let unreadable = WitlySavedRecoveryCode(account: account, recoveryCodes: UnreadableCodes(), stagedPassphrases: staged) { _ in false }
+        #expect(await unreadable.copy() == .unknown)
+    }
+    
+    private nonisolated struct UnreadableCodes: WitlyRecoveryCodeStoring {
+        func loadCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? {
+            throw TestError.refused
+        }
+        
+        func saveCode(_ code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) throws { }
+    }
+    
     // MARK: - Private
     
     /// Stands for the homeserver: a change makes "changed-code" the key, and only the present key is accepted.

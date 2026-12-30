@@ -159,6 +159,12 @@ struct WitlyCreationHandlerTests {
         #expect(WitlyCreationProblem.refused(.other).newTexts.title == "Witly can’t make this one")
     }
     
+    @Test
+    func theCompanysWordsStandInCurlyQuoteMarks() {
+        #expect(#"Kling said: "No "red" capes.""#.withCurlyQuoteMarks == #"Kling said: “No "red" capes.”"#)
+        #expect("No quote".withCurlyQuoteMarks == "No quote")
+    }
+    
     // MARK: - Helpers
     
     private final class Sent {

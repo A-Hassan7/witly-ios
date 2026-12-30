@@ -193,8 +193,13 @@ struct WitlyCreationDeliveryTests {
         memory.asked(for: "1")
         #expect(WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("1"))
         #expect(!WitlyCreationMemory(userID: "@me:example.com", defaults: defaults, now: .now.addingTimeInterval(9 * 86400)).isAwaited("1"))
-        
-        // Or at a sign-out, and not at that of another account.
+        #expect(!WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("1"))
+    }
+    
+    @Test
+    func whatThePhoneRemembersGoesAtASignOut() {
+        WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).asked(for: "1")
+        // Not at that of another account.
         WitlyCreationMemory.remove(userID: "@other:example.com", from: defaults)
         #expect(WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("1"))
         WitlyCreationMemory.remove(userID: "@me:example.com", from: defaults)

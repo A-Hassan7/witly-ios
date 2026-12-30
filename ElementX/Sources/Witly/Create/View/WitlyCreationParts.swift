@@ -400,6 +400,12 @@ extension String {
     nonisolated var withCurlyApostrophes: String {
         replacing("'", with: "’")
     }
+    
+    /// The same for the quote marks around someone's words. Those inside of them stay as they are.
+    nonisolated var withCurlyQuoteMarks: String {
+        guard let first = firstIndex(of: "\""), let last = lastIndex(of: "\""), first < last else { return self }
+        return self[..<first] + "“" + self[index(after: first)..<last] + "”" + self[index(after: last)...]
+    }
 }
 
 /// What went wrong with the last action, or what came of Cancel.
@@ -485,7 +491,8 @@ struct WitlyCreationFailedView: View {
                     if let suggestion {
                         self.suggestion(suggestion)
                     }
-                    Text(UntranslatedL10n.screenWitlyCreateRefusedByModelSaid(refusal.maker ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMaker, refusal.said))
+                    Text(UntranslatedL10n.screenWitlyCreateRefusedByModelSaid(refusal.maker ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMaker, refusal.said)
+                        .withCurlyQuoteMarks)
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                     if let onEdit {
