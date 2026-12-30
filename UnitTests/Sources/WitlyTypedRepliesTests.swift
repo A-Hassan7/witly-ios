@@ -160,6 +160,19 @@ struct WitlyTypedRepliesTests {
         #expect(viewModel.fieldMascot == .rest)
     }
     
+    @Test("A round that starts by itself without a message since the opening leaves its idea waiting")
+    func ideaCardAfterOpening() async throws {
+        let viewModel = try await finishedRound([#"{"index":0,"text":"First"}"#], clock: .init(now: .distantFuture), composer: .mock(), isAutomatic: true)
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
     @Test("A round without any card is no failure for the idea card")
     func ideaCardWithoutCards() async throws {
         let viewModel = try await finishedRound([], clock: .init(now: end), composer: .mock())
@@ -202,7 +215,7 @@ struct WitlyTypedRepliesTests {
     }
     
     private func finishedRound(_ cards: [String], clock: Clock,
-                               composer: ComposerToolbarViewModel? = nil) async throws -> WitlyRoomSuggestionsViewModel {
+                               composer: ComposerToolbarViewModel? = nil, isAutomatic: Bool = false) async throws -> WitlyRoomSuggestionsViewModel {
         let urlSession = makeSession(cards)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
         let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
@@ -212,7 +225,7 @@ struct WitlyTypedRepliesTests {
                                                       styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())),
                                                       now: { clock.now })
         viewModel.ideaCard = composer.map { WitlyIdeaCard(composer: $0.context) }
-        viewModel.generate()
+        viewModel.generate(isAutomatic: isAutomatic)
         try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
         return viewModel
     }

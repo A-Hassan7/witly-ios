@@ -52,23 +52,24 @@ final class WitlyIdeaCard {
         replacedDraft != nil
     }
     
+    /// The user hasn't seen the idea yet. The card stays away until they tap the mascot, which has the face for it meanwhile.
+    private(set) var isWaiting = false
+    /// Whether the mascot may move for the idea. It must not wink at somebody who is writing.
+    private(set) var movesForIdea = true
+    
     /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
-    @ObservationIgnored var isChatAtBottom = true {
-        didSet {
-            if isChatAtBottom, isWaitingForBottom {
-                open()
-            }
-        }
-    }
+    @ObservationIgnored var isChatAtBottom = true
     
     /// For as long as it can be brought back.
     private var replacedDraft: Draft?
     @ObservationIgnored private var replacedDraftTask: Task<Void, Never>?
     /// The idea that is in the field now, as the field has it.
     @ObservationIgnored private var insertedText: String?
-    @ObservationIgnored private var isWaitingForBottom = false
     /// The user asked for the round, and has done nothing else since.
     @ObservationIgnored private var isExpected = false
+    /// The round is for a message that came in while the user had the chat open.
+    @ObservationIgnored private var isForNews = false
+    @ObservationIgnored private var isAnswered = false
     @ObservationIgnored private var field = Field()
     @ObservationIgnored private var isInserting = false
     @ObservationIgnored private let composer: ComposerToolbarViewModelType.Context
@@ -104,18 +105,29 @@ final class WitlyIdeaCard {
     
     // MARK: - The round
     
-    func roundStarted(isAsked: Bool) {
+    func roundStarted(isAsked: Bool, isForNews: Bool) {
         close()
+        forgetWaiting()
         isExpected = isAsked
+        self.isForNews = isForNews
+        isAnswered = false
     }
     
-    /// The first idea of a round is there. Stays tucked away while the user is busy: a tap on the mascot shows it.
+    /// The user wrote back. An idea they haven't seen comes too late, though a tap on the mascot still shows it.
+    func userAnswered() {
+        forgetWaiting()
+        isAnswered = true
+    }
+    
+    /// The first idea of a round is there. The card comes up by itself only for somebody who asked, or for a message that came
+    /// in before their eyes, at the end of the chat and without a draft.
     func ideaArrived() {
-        guard field.isFree, isExpected || field.isEmpty else { return }
-        if isChatAtBottom || isExpected {
+        guard !isAnswered else { return }
+        movesForIdea = field.isEmpty
+        if field.isFree, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
             open()
         } else {
-            isWaitingForBottom = true
+            isWaiting = true
         }
     }
     
@@ -124,9 +136,15 @@ final class WitlyIdeaCard {
         self.note = note
     }
     
-    /// Without a movement, as when the user types or a new message comes in.
+    /// The idea is seen, or no longer worth it.
+    func forgetWaiting() {
+        if isWaiting {
+            isWaiting = false
+        }
+    }
+    
+    /// Without a movement, as when the user types. An idea that nobody has seen goes on waiting.
     func close() {
-        isWaitingForBottom = false
         isExpected = false
         if isOpen {
             isOpen = false
@@ -140,7 +158,8 @@ final class WitlyIdeaCard {
     
     func open() {
         note = nil
-        isWaitingForBottom = false
+        forgetWaiting()
+        movesForIdea = field.isEmpty
         withElementAnimation(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.25)) { isOpen = true }
     }
     
@@ -186,6 +205,7 @@ final class WitlyIdeaCard {
     
     private func insert(_ draft: Draft) {
         close()
+        forgetWaiting()
         isInserting = true
         switch draft {
         case .plain(let text):
@@ -255,9 +275,13 @@ extension WitlyRoomSuggestionsViewModel {
         return ideaCard.isOpen && ideaCard.isFieldFree && idea != nil
     }
     
+    var hasWaitingIdea: Bool {
+        ideaCard?.isWaiting == true && !isIdeaShowing && idea != nil
+    }
+    
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
-        if isIdeaShowing {
+        if isIdeaShowing || hasWaitingIdea {
             .idea
         } else {
             state.phase == .generating ? .think : .rest

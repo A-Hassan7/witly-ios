@@ -69,11 +69,9 @@ private struct WitlyMessageField<Header: View, Content: View>: View {
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {
                     if card.needsHint {
-                        // Gives the field the height it needs where it takes more than one line.
-                        Text(hint == L10n.richTextEditorComposerPlaceholder ? L10n.commonMessage : hint)
+                        hintText
                             .font(WitlyTokens.Fonts.body)
                             .foregroundStyle(WitlyTokens.muted)
-                            .fixedSize(horizontal: false, vertical: true)
                             .allowsHitTesting(false)
                             .accessibilityHidden(true)
                     }
@@ -83,7 +81,9 @@ private struct WitlyMessageField<Header: View, Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
                 
                 if hasMascot {
-                    WitlyFieldMascotButton(state: viewModel.fieldMascot, action: viewModel.fieldMascotTapped)
+                    WitlyFieldMascotButton(state: viewModel.fieldMascot, isWaiting: viewModel.hasWaitingIdea,
+                                           isAnimated: viewModel.fieldMascot != .idea || card.movesForIdea,
+                                           action: viewModel.fieldMascotTapped)
                 }
             }
             .padding(.leading, 15)
@@ -97,21 +97,45 @@ private struct WitlyMessageField<Header: View, Content: View>: View {
             }
         }
     }
+    
+    /// A single word gets smaller until it fits, as it must not be broken. A longer hint takes the lines it needs.
+    @ViewBuilder
+    private var hintText: some View {
+        if hint == L10n.richTextEditorComposerPlaceholder {
+            Text(L10n.commonMessage)
+                .lineLimit(1)
+                .minimumScaleFactor(0.2)
+        } else {
+            Text(hint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
 }
 
 /// The mascot that shows the idea card and puts it away.
 struct WitlyFieldMascotButton: View {
     let state: WitlyMascotState
+    /// There is an idea, but not on a card yet.
+    let isWaiting: Bool
+    let isAnimated: Bool
     let action: () -> Void
     
     var body: some View {
         Button(action: action) {
-            WitlyMascotView(state, size: 28, isAnimated: true)
+            WitlyMascotView(state, size: 28, isAnimated: isAnimated)
                 .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(state == .idea ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
-        .accessibilityValue(state == .think ? UntranslatedL10n.screenWitlyAskStepThinking : "")
+        .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
+        .accessibilityValue(value)
+    }
+    
+    private var value: String {
+        if isWaiting {
+            UntranslatedL10n.screenWitlyIdeasReady
+        } else {
+            state == .think ? UntranslatedL10n.screenWitlyAskStepThinking : ""
+        }
     }
 }

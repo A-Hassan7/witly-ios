@@ -21,42 +21,60 @@ struct WitlyIdeaCardTests {
     
     // MARK: - When it shows
     
-    @Test("An idea shows by itself over an empty field, and not before it is there")
+    @Test("An idea for a message that just came in shows by itself")
     func automaticIdea() {
-        #expect(!card.isOpen)
-        card.roundStarted(isAsked: false)
+        card.roundStarted(isAsked: false, isForNews: true)
         #expect(!card.isOpen)
         card.ideaArrived()
         #expect(card.isOpen)
+        #expect(!card.isWaiting)
     }
     
-    @Test("An idea nobody asked for stays away from a draft until the mascot is tapped")
-    func automaticIdeaWithDraft() {
-        composer.context.plainComposerText = .init(string: "My own words")
-        card.roundStarted(isAsked: false)
+    @Test("An idea for a message from before the chat was opened waits until the mascot is tapped")
+    func automaticIdeaAfterOpening() {
+        card.roundStarted(isAsked: false, isForNews: false)
         card.ideaArrived()
         #expect(!card.isOpen)
+        #expect(card.isWaiting)
+        #expect(card.movesForIdea)
         
-        // The mascot shows it.
         card.open()
         #expect(card.isOpen)
-        #expect(text == "My own words")
+        #expect(!card.isWaiting)
+        
+        card.putAway()
+        #expect(!card.isWaiting)
+    }
+    
+    @Test("An idea nobody asked for waits beside a draft, without a wink")
+    func automaticIdeaWithDraft() {
+        composer.context.plainComposerText = .init(string: "My own words")
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.ideaArrived()
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
+        #expect(!card.movesForIdea)
+        
+        composer.context.plainComposerText = .init(string: "My own words, longer")
+        #expect(card.isWaiting)
+        #expect(!card.isOpen)
     }
     
     @Test("An idea the user asked for shows over a draft")
     func requestedIdeaWithDraft() {
         composer.context.plainComposerText = .init(string: "My own words")
-        card.roundStarted(isAsked: true)
+        card.roundStarted(isAsked: true, isForNews: true)
         card.ideaArrived()
         #expect(card.isOpen)
     }
     
     @Test("Typing while Witly thinks keeps the idea away")
     func typingDuringRound() {
-        card.roundStarted(isAsked: true)
+        card.roundStarted(isAsked: true, isForNews: true)
         composer.context.plainComposerText = .init(string: "Never mind")
         card.ideaArrived()
         #expect(!card.isOpen)
+        #expect(card.isWaiting)
     }
     
     @Test("Typing puts the card away")
@@ -89,7 +107,7 @@ struct WitlyIdeaCardTests {
         #expect(!card.isOpen)
         #expect(!card.isFieldFree)
         
-        card.roundStarted(isAsked: false)
+        card.roundStarted(isAsked: false, isForNews: true)
         card.ideaArrived()
         #expect(!card.isOpen)
         
@@ -102,30 +120,45 @@ struct WitlyIdeaCardTests {
     func ideaDuringReply() {
         composer.process(timelineAction: .setMode(mode: reply))
         #expect(card.isFieldFree)
-        card.roundStarted(isAsked: true)
+        card.roundStarted(isAsked: true, isForNews: true)
         card.ideaArrived()
         #expect(card.isOpen)
     }
     
-    @Test("An idea waits while the user reads further up")
+    @Test("An idea waits while the user reads further up, also once they are back down")
     func ideaWhileScrolledUp() {
         card.isChatAtBottom = false
-        card.roundStarted(isAsked: false)
+        card.roundStarted(isAsked: false, isForNews: true)
         card.ideaArrived()
-        #expect(!card.isOpen)
+        #expect(card.isWaiting)
         
         card.isChatAtBottom = true
-        #expect(card.isOpen)
+        #expect(!card.isOpen)
+        #expect(card.isWaiting)
     }
     
-    @Test("An idea that went meanwhile isn't waiting further down")
-    func ideaGoneWhileScrolledUp() {
-        card.isChatAtBottom = false
-        card.roundStarted(isAsked: false)
+    @Test("An idea the user hasn't seen goes once they have answered, also one that comes after that")
+    func answerBeforeSeeingTheIdea() {
+        card.roundStarted(isAsked: false, isForNews: false)
         card.ideaArrived()
-        card.close()
-        card.isChatAtBottom = true
+        #expect(card.isWaiting)
+        card.userAnswered()
+        #expect(!card.isWaiting)
+        
+        card.roundStarted(isAsked: false, isForNews: true)
+        card.userAnswered()
+        card.ideaArrived()
         #expect(!card.isOpen)
+        #expect(!card.isWaiting)
+    }
+    
+    @Test("A new round takes the place of an idea that waits")
+    func newRoundWhileWaiting() {
+        card.roundStarted(isAsked: false, isForNews: false)
+        card.ideaArrived()
+        #expect(card.isWaiting)
+        card.roundStarted(isAsked: false, isForNews: true)
+        #expect(!card.isWaiting)
     }
     
     @Test("Only a swipe down puts the card away", arguments: [(CGSize(width: 0, height: 60), true),
@@ -147,18 +180,18 @@ struct WitlyIdeaCardTests {
     
     @Test("Only somebody who asked is told that there is nothing")
     func roundWithoutIdea() {
-        card.roundStarted(isAsked: false)
+        card.roundStarted(isAsked: false, isForNews: true)
         card.roundEnded(with: .nothing)
         #expect(card.note == nil)
         
-        card.roundStarted(isAsked: true)
+        card.roundStarted(isAsked: true, isForNews: true)
         card.roundEnded(with: .nothing)
         #expect(card.note == .nothing)
     }
     
     @Test("The note goes when the user types")
     func typingBelowNote() {
-        card.roundStarted(isAsked: true)
+        card.roundStarted(isAsked: true, isForNews: true)
         card.roundEnded(with: .failed)
         composer.context.plainComposerText = .init(string: "M")
         #expect(card.note == nil)

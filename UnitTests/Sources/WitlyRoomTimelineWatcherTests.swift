@@ -92,6 +92,16 @@ final class WitlyRoomTimelineWatcherTests {
         #expect(chat.roundCount == 0)
     }
     
+    @Test("The user's own message is news once, and not again with the same items")
+    func ownMessage() async throws {
+        let chat = try await openChat([message("Dinner?", at: 30)])
+        #expect(chat.ownMessageCount == 0)
+        try await chat.receive(message("Yes!", at: 60, isOwn: true))
+        #expect(chat.ownMessageCount == 1)
+        try await chat.show(chat.items)
+        #expect(chat.ownMessageCount == 1)
+    }
+    
     @Test
     func leavingBeforeTheRoundLeavesItForTheNextTime() async throws {
         let stored = [message("Dinner?", at: 30)]
@@ -201,6 +211,7 @@ private final class OpenChat {
     let watcher: WitlyRoomTimelineWatcher
     private(set) var roundCount = 0
     private(set) var newMessageCount = 0
+    private(set) var ownMessageCount = 0
     
     private let timelineController: TimelineControllerProtocol
     private let provider: ItemProvider?
@@ -215,6 +226,7 @@ private final class OpenChat {
         watcher = WitlyRoomTimelineWatcher(roomID: "!a:b", timelineController: timelineController, answered: answered, debounce: debounce)
         watcher.onShouldGenerate = { [weak self] in self?.roundCount += 1 }
         watcher.onNewInboundMessage = { [weak self] in self?.newMessageCount += 1 }
+        watcher.onNewOwnMessage = { [weak self] in self?.ownMessageCount += 1 }
     }
     
     /// Waits for the timeline to have them, and for a round that would follow.

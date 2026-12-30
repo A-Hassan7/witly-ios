@@ -218,6 +218,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyIdeasOne: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_one") }
     /// Put away
     internal static var screenWitlyIdeasPutAway: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_put_away") }
+    /// idea ready
+    internal static var screenWitlyIdeasReady: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_ready") }
     /// Draft replaced
     internal static var screenWitlyIdeasReplaced: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_ideas_replaced") }
     /// Witly has 2 ideas

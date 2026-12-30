@@ -17,6 +17,10 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         /// The longest that Witly writes.
         case long
         case emoji
+        /// The user hasn't seen the idea: the message was there before the chat was opened.
+        case waiting
+        /// The same, with a draft.
+        case waitingTyping
         case nothing
         case failed
         case credits
@@ -119,6 +123,11 @@ private final class OpenChat {
             break
         case .thinking, .idea, .long, .emoji, .nothing, .failed, .credits:
             suggestions.generate()
+        case .waiting:
+            suggestions.generate(isAutomatic: true)
+        case .waitingTyping:
+            composer.context.plainComposerText = .init(string: "not me, i like my knees")
+            suggestions.generate(isAutomatic: true)
         case .replaced:
             composer.context.plainComposerText = .init(string: "not me")
             suggestions.generate()

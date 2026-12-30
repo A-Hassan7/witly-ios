@@ -69,6 +69,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private let ideasService: WitlyIdeasService
     private let apiClient: AGChatAPIClient
     private let now: () -> Date
+    /// Since when the chat is in front of the user.
+    private var openedAt: Date
     private var generationTask: Task<Void, Never>?
     private var ideasTask: Task<Void, Never>?
     private var endOfCardsTask: Task<Void, Never>?
@@ -110,6 +112,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
          now: @escaping () -> Date = { .now }) {
         self.assistant = assistant
         self.now = now
+        openedAt = now()
         self.mediaProvider = mediaProvider
         self.roomInfo = roomInfo
         self.roomID = roomID
@@ -132,6 +135,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // Invalidate immediately — don't wait for the debounce to also clear stale cards.
             self?.invalidateForNewMessage()
         }
+        watcher.onNewOwnMessage = { [weak self] in
+            self?.ideaCard?.userAnswered()
+        }
         watcher.onShouldGenerate = { [weak self] in
             // The user is busy with one message, and these would be about the whole chat.
             guard let self, replyTarget == nil else { return }
@@ -139,7 +145,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         
         NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
-            .sink { [weak self] _ in self?.hideEndedCards() }
+            .sink { [weak self] _ in
+                guard let self else { return }
+                openedAt = self.now()
+                hideEndedCards()
+            }
             .store(in: &cancellables)
         
         // The server drops the ideas that rest on what was forgotten, without saying which.
@@ -223,7 +233,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
-        ideaCard?.roundStarted(isAsked: !isAutomatic)
+        ideaCard?.roundStarted(isAsked: !isAutomatic, isForNews: watcher.latestInboundDate > openedAt)
         
         let context = watcher.recentContext()
         let effectiveStyleControls = styleControlsStore.effectiveValues(forRoom: roomID)
