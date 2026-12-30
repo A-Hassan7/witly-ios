@@ -315,7 +315,7 @@ Off in every build until the bottom bar is on. A debug build can be started with
 
 ### 8.4 Requests (`Requests/`, `Element/WitlyBridgeNotes.swift`)
 
-One page for what waits for the user's yes: message requests on Instagram, and invitations. Part of the redesign's inbox, so off with it (seam #75). Its number is on the button at the top of Chats.
+One page for what waits for the user's yes: message requests on Instagram, and invitations. Part of the redesign's inbox, so off with it (seam #82). Its number is on the button at the top of Chats.
 
 - **What is a request** only the bridge knows. It writes `com.beeper.message_request` into its `m.bridge` event in the chat (`backend/guides/bridges.md` §7.7 in the private repo). The SDK has no way to read that event. `WitlyBridgeNotes` asks the user's own homeserver instead, and gives a `WitlyBridgeNote` for each chat: `isRequest`, and `isBlocked` for blocking. Use it for anything else in these notes.
 - **How it asks:** one `POST …/org.matrix.simplified_msc3575/sync` for up to 100 chats, with a `conn_id` of its own, no position and no extensions. So it can't disturb the SDK's sync or take keys from it. Https only, no redirects, 10 seconds, and the token is read from the SDK's session each time and kept nowhere. Never log the token, a chat's ID, a user's ID or a note.
