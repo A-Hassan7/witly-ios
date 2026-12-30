@@ -958,6 +958,28 @@ final class WitlyFirstDeviceRecoveryTests {
         #expect(check.state == .settled)
     }
     
+    /// Finishing a sign-up makes a code, so nobody may hear yet that it isn't saved. An identity alone makes none, and an earlier try
+    /// may have left a code in doubt.
+    @Test(arguments: [true, false], [true, false])
+    func onlyASignUpThatIsFinishedWithoutAnEarlierTryIsAFirstTry(isIdentityMissing: Bool, isPending: Bool) async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.hasIdentity = !isIdentityMissing }
+        if isPending {
+            try stores.pending.markStoragePending(for: session.userId, deviceID: session.deviceId)
+        }
+        let controller = SecureBackupController(encryption: server.encryption())
+        var isOnFirstTry = [Bool]()
+        let cancellable = controller.recoveryState.sink { _ in isOnFirstTry.append(controller.witlyIsOnFirstTry) }
+        isOnFirstTry = []
+        
+        _ = await WitlyMissingIdentity.replace(with: recovery(), controller: controller)
+        
+        #expect(isOnFirstTry.first == (!isIdentityMissing && !isPending))
+        #expect(isOnFirstTry.last == false)
+        #expect(server.resetCalls == (isIdentityMissing ? 1 : 0))
+        cancellable.cancel()
+    }
+    
     @Test
     func theSavedCodeIsNotTriedMeanwhile() async throws {
         try codes.saveCode(.init(rawValue: "invented-code"), for: recovery().account)

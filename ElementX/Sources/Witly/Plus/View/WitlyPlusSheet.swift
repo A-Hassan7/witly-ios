@@ -76,6 +76,8 @@ struct WitlyPlusSheet: View {
             }
             .padding(.top, 24 - WitlyGrabberStrip.height)
             .padding(.bottom, 16)
+            // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+            .simultaneousGesture(TapGesture())
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
