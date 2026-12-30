@@ -1,0 +1,80 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+/// Opens "Witly in this chat" and "Flirting" on a navigation stack, and what they lead to. Keep it while they are open.
+final class WitlyInChatFlowCoordinator {
+    private let navigationStackCoordinator: NavigationStackCoordinator
+    private let assistant: WitlyAssistant
+    private let mediaProvider: MediaProviderProtocol?
+    private let apiClient: AGChatAPIClient
+    private let knowsFlowCoordinator: WitlyKnowsFlowCoordinator
+    private let onShowIdeas: (String) -> Void
+    
+    /// - Parameter onShowIdeas: brings the user to the chat with this ID and shows its reply ideas. What this opened is gone by then.
+    init(navigationStackCoordinator: NavigationStackCoordinator, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?,
+         apiClient: AGChatAPIClient = .init(session: WitlySession()), onShowIdeas: @escaping (String) -> Void) {
+        self.navigationStackCoordinator = navigationStackCoordinator
+        self.assistant = assistant
+        self.mediaProvider = mediaProvider
+        self.apiClient = apiClient
+        self.onShowIdeas = onShowIdeas
+        knowsFlowCoordinator = .init(navigationStackCoordinator: navigationStackCoordinator, knows: assistant.knows, mediaProvider: mediaProvider)
+    }
+    
+    func openChat(roomID: String) {
+        openChat(roomID: roomID, from: currentCoordinator)
+    }
+    
+    /// - Parameter chats: those on the phone right now. Asked again while there are none.
+    func openFlirting(chats: @escaping () -> [WitlyKnowsChat]) {
+        let previous = currentCoordinator
+        Task { await assistant.styleControls.loadSwitches(from: apiClient) }
+        let model = WitlyFlirtingModel(chats: chats, apps: .init(service: apiClient))
+        push(WitlyFlirtingScreen(model: model, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [assistant] in
+            assistant.actions.send(.showConnectedApps)
+        } onChoose: { [weak self] chat in
+            self?.openChat(roomID: chat.id, from: previous)
+        })
+    }
+    
+    // MARK: - Private
+    
+    private var currentCoordinator: CoordinatorProtocol? {
+        navigationStackCoordinator.stackCoordinators.last ?? navigationStackCoordinator.rootCoordinator
+    }
+    
+    private func openChat(roomID: String, from previous: CoordinatorProtocol?) {
+        let model = WitlyInChatModel(roomID: roomID, assistant: assistant, apiClient: apiClient)
+        push(WitlyInChatScreen(model: model) { [weak self, weak previous] in
+            guard let self else { return }
+            if let previous {
+                navigationStackCoordinator.pop(to: previous)
+            }
+            onShowIdeas(roomID)
+        } onOpenKnows: { [weak self] in
+            self?.knowsFlowCoordinator.open(.card(.chat(roomID: roomID)))
+        } onOpenWhy: { [weak self] in
+            self?.knowsFlowCoordinator.open(.trace(.replies(roomID: roomID)))
+        })
+    }
+    
+    private func push(_ view: some View) {
+        navigationStackCoordinator.push(WitlyInChatScreenCoordinator(view: AnyView(view)))
+    }
+}
+
+private final class WitlyInChatScreenCoordinator: CoordinatorProtocol {
+    private let view: AnyView
+    
+    init(view: AnyView) {
+        self.view = view
+    }
+    
+    func toPresentable() -> AnyView {
+        view
+    }
+}

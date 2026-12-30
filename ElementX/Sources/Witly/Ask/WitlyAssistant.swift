@@ -28,6 +28,8 @@ final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
     @ObservationIgnored let knows: WitlyKnows
+    /// How the replies sound, one for all chats, so that every page and an open chat agree.
+    @ObservationIgnored let styleControls: WitlyStyleControlsStore
     @ObservationIgnored let area: WitlyAskArea
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
     @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
@@ -58,6 +60,7 @@ final class WitlyAssistant {
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          sources: WitlyAskSourceLoaderProtocol,
          knows: WitlyKnows = .inert(),
+         styleControls: WitlyStyleControlsStore = .init(),
          photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager(),
          area: WitlyAskArea = .inert(),
          answeredMessages: WitlyAnsweredMessages = WitlyAnsweredMessages(),
@@ -72,6 +75,7 @@ final class WitlyAssistant {
         history = WitlyAskHistory(service: historyService)
         self.sources = sources
         self.knows = knows
+        self.styleControls = styleControls
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
         creations = WitlyCreationStore(service: creationService, pollingInterval: creationPollingInterval)
@@ -100,6 +104,7 @@ final class WitlyAssistant {
                   loadCredits: { try await apiClient.getCredits() },
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
                   knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
+                  styleControls: WitlyStyleControlsStore(clientProxy: clientProxy),
                   area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
@@ -209,9 +214,10 @@ final class WitlyAssistant {
 
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
-    static func inert(knows: WitlyKnows = .inert()) -> WitlyAssistant {
+    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init()) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
-                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader(), knows: knows)
+                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader(), knows: knows,
+                       styleControls: styleControls)
     }
     
     private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {
