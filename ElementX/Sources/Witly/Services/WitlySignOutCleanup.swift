@@ -162,6 +162,7 @@ final class WitlySignOutCleanup {
     /// server too: otherwise the next sign-in needs them to log the old device out.
     private func removeDevice(of departure: Departure, userID: String?, isDeleted: Bool, isGone: Bool) {
         guard let deviceID = departure.deviceID else { return }
+        defaults.removeObject(forKey: WitlyBackupLetGo.key(departure.account.userID, deviceID))
         if isDeleted {
             cryptoIdentities.remove(deviceID: deviceID)
             if let userID {
