@@ -956,6 +956,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlyHasKnowsNews: { [knows = flowParameters.witlyAssistant.knows, roomID = roomProxy.id] in
                                                                 await knows.hasNews(in: roomID)
                                                             },
+                                                            // WITLY SEAM (chat-info): stays in the room details state, as `presentWitlyKnows` does.
+                                                            witlyPush: { [weak self] in self?.navigationStackCoordinator.push($0) },
                                                             witlyChatSwitch: .init(roomID: roomProxy.id, // WITLY SEAM (off)
                                                                                    loader: flowParameters.witlyAssistant.knows.loader))
         let coordinator = RoomDetailsScreenCoordinator(parameters: params)
@@ -1352,7 +1354,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func presentNotificationSettingsScreen() {
         let parameters = RoomNotificationSettingsScreenCoordinatorParameters(notificationSettingsProxy: userSession.clientProxy.notificationSettings,
                                                                              roomProxy: roomProxy,
-                                                                             displayAsUserDefinedRoomSettings: false)
+                                                                             displayAsUserDefinedRoomSettings: false,
+                                                                             witlyMediaProvider: userSession.mediaProvider) // WITLY SEAM (chat-info)
         
         let coordinator = RoomNotificationSettingsScreenCoordinator(parameters: parameters)
         coordinator.actions.sink { [weak self] actions in

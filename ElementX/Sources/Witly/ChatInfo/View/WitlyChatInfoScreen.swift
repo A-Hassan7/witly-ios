@@ -1,0 +1,445 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SFSafeSymbols
+import SwiftUI
+
+/// Chat info, "the Board": who it is, quick buttons, what matters most as tiles, then the rest as rows. What the buttons do
+/// is that of Element's `RoomDetailsScreenViewModel`.
+struct WitlyChatInfoScreen: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    @Bindable var context: RoomDetailsScreenViewModel.Context
+    let model: WitlyChatInfoModel
+    
+    @State private var hasNews = false
+    /// A page over this one has the same switch, and only one of them may open its sheet.
+    @State private var isInFront = true
+    
+    private var state: RoomDetailsScreenViewState {
+        context.viewState
+    }
+    
+    private var isLargeText: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                identity
+                quickButtons
+                WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyChatInfoOnlyWitly)
+                tiles
+                moreRows
+                peopleRows
+                lastRows
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.bottom, 24)
+        }
+        .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoTitle)
+        .witlyMutedNotice(model.alerts)
+        .onChange(of: state.areNotificationsMuted) { _, isMuted in model.alerts.changed(isMuted: isMuted) }
+        .modifier(WitlyChatInfoQuestions(context: context))
+        .witlyChatSwitch(isInFront ? model.chatSwitch : nil)
+        .environment(\.witlyShowsNewKnows, true)
+        .track(screen: .RoomDetails)
+        .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
+        .onAppear { isInFront = true }
+        .onDisappear { isInFront = false }
+        // Again each time, so that the dot goes once the user has looked.
+        .task { hasNews = await model.hasNews?() ?? false }
+        .task { await model.loadPhotos() }
+    }
+    
+    // MARK: - Who it is
+    
+    private var identity: some View {
+        let layout = isLargeText
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 14))
+        return layout {
+            RoomAvatarImage(avatar: state.details.avatar, avatarSize: .custom(72), mediaProvider: context.mediaProvider) { url in
+                context.send(viewAction: .displayAvatar(url))
+            }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(state.details.name ?? "")
+                    .font(WitlyTokens.Fonts.message)
+                    .foregroundStyle(WitlyTokens.ink)
+                    .accessibilityAddTraits(.isHeader)
+                appAndPeople
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.vertical, 10)
+        .padding(.horizontal, 6)
+    }
+    
+    /// "WhatsApp · 7 people". With the largest text each has a line of its own, without the dot.
+    private var appAndPeople: some View {
+        let app = model.platform.displayName
+        let people = state.witlyIsGroup ? peopleCount : nil
+        return HStack(alignment: isLargeText ? .top : .center, spacing: 6) {
+            WitlyAppLogo(platform: model.platform, size: 17)
+            Text([app, people].compactMap(\.self).joined(separator: isLargeText ? "\n" : " · "))
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+        }
+    }
+    
+    private var peopleCount: String {
+        UntranslatedL10n.screenWitlyChatInfoPeople(max(state.joinedMembersCount - model.botCount, 0))
+    }
+    
+    // MARK: - Quick buttons
+    
+    /// Three beside each other. With the largest text two, and the third below them over the whole width.
+    /// In a chat between two there is room for one that opens the other app (step 24 of the redesign).
+    private var quickButtons: some View {
+        let layout = isLargeText
+            ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
+            : AnyLayout(HStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
+        return layout {
+            if isLargeText {
+                HStack(spacing: WitlyTokens.Space.betweenQuickButtons) {
+                    muteButton
+                    favouriteButton
+                }
+            } else {
+                muteButton
+                favouriteButton
+            }
+            if state.witlyIsGroup, state.canInviteUsers {
+                quickButton(L10n.actionInvite, icon: \.userAdd) { context.send(viewAction: .processTapInvite) }
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.invite)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    private var muteButton: some View {
+        quickButton(state.notificationShortcutButtonTitle, icon: state.areNotificationsMuted ? \.notifications : \.notificationsOff) {
+            if case .loaded(let settings) = state.notificationSettingsState {
+                model.alerts.willMute(from: settings)
+            }
+            context.send(viewAction: .processToggleMuteNotifications)
+        }
+        .disabled(state.isProcessingMuteToggleAction || !state.notificationSettingsState.isLoaded)
+        .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.mute)
+    }
+    
+    private var favouriteButton: some View {
+        quickButton(context.isFavourite ? UntranslatedL10n.screenWitlyChatInfoUnfavourite : L10n.commonFavourite,
+                    icon: context.isFavourite ? \.favouriteSolid : \.favourite, isOn: context.isFavourite) {
+            context.isFavourite.toggle()
+            context.send(viewAction: .toggleFavourite(isFavourite: context.isFavourite))
+        }
+        .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.favourite)
+    }
+    
+    private func quickButton(_ title: String, icon: KeyPath<CompoundIcons, Image>, isOn: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
+                    .foregroundStyle(accent.text)
+                    .accessibilityHidden(true)
+                Text(title)
+                    .font(WitlyTokens.Fonts.note.weight(.semibold))
+                    .foregroundStyle(isOn ? accent.text : WitlyTokens.ink)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(.vertical, 9)
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
+            .background(isOn ? accent.tint : WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+    }
+    
+    // MARK: - Tiles
+    
+    private var tiles: some View {
+        VStack(spacing: WitlyTokens.Space.betweenTiles) {
+            mediaTile
+            if isLargeText {
+                witlyTile
+                alertsTile
+                knowsTile
+                pinsTile
+            } else {
+                Grid(horizontalSpacing: WitlyTokens.Space.betweenTiles, verticalSpacing: WitlyTokens.Space.betweenTiles) {
+                    GridRow {
+                        // Without the switch of today's app there is nothing to say about Witly here.
+                        if model.chatSwitch == nil { pinsTile } else { witlyTile }
+                        alertsTile
+                    }
+                    GridRow {
+                        knowsTile
+                        if model.chatSwitch != nil { pinsTile }
+                    }
+                }
+            }
+        }
+    }
+    
+    private var mediaTile: some View {
+        Button { context.send(viewAction: .processTapMediaEvents) } label: {
+            HStack(spacing: 9) {
+                tileText(UntranslatedL10n.screenWitlyChatInfoMedia, value: UntranslatedL10n.screenWitlyChatInfoMediaAll)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                fan
+                WitlyBoardChevron()
+            }
+            .padding(.vertical, 10)
+            .padding(.horizontal, WitlyTokens.Space.insideTile)
+            .frame(minHeight: 92)
+            .background(accent.tint, in: .rect(cornerRadius: WitlyTokens.Radius.tile))
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.media)
+    }
+    
+    /// The newest photo is on top.
+    private var fan: some View {
+        let photos = Array(model.photos.prefix(isLargeText ? 2 : 3).reversed())
+        return HStack(spacing: -18) {
+            ForEach(Array(photos.enumerated()), id: \.element.id) { index, photo in
+                LoadableImage(mediaSource: photo.source, blurhash: photo.blurhash, size: photo.size, mediaProvider: context.mediaProvider) {
+                    $0.scaledToFill()
+                } placeholder: {
+                    WitlyTokens.field
+                }
+                .frame(width: 43, height: 54)
+                .clipShape(.rect(cornerRadius: 10))
+                .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(accent.tint, lineWidth: 2) }
+                .rotationEffect(.degrees(index == photos.count - 1 ? 10 : index == 0 ? -9 : 0))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+    
+    /// Until the page "Witly in this chat" is there (pull request 78), this is today's switch: off asks first, on turns it on.
+    @ViewBuilder
+    private var witlyTile: some View {
+        if let chatSwitch = model.chatSwitch {
+            tile(UntranslatedL10n.screenWitlyOffSwitchTitle, value: chatSwitch.isOn ? UntranslatedL10n.screenWitlySettingsOn : UntranslatedL10n.screenWitlySettingsOff) {
+                WitlyMascotView(chatSwitch.isOn ? .rest : .doze, size: 38, isAnimated: true)
+            } action: {
+                chatSwitch.set(!chatSwitch.isOn)
+            }
+            .disabled(chatSwitch.isTurningOn)
+            .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.witly)
+        }
+    }
+    
+    private var alertsTile: some View {
+        tile(L10n.screenRoomDetailsNotificationTitle, value: state.witlyAlertsText) {
+            tileIcon(state.areNotificationsMuted ? \.notificationsOff : \.notifications)
+        } action: {
+            context.send(viewAction: .processTapNotifications)
+        }
+        .disabled(state.notificationSettingsState.isLoading)
+        .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.notifications)
+    }
+    
+    private var knowsTile: some View {
+        tile(UntranslatedL10n.screenWitlyKnowsTitle, value: UntranslatedL10n.screenWitlySettingsLocked, isNew: hasNews) {
+            tileIcon(\.lock)
+        } action: {
+            context.send(viewAction: .processTapWitlyKnows)
+        }
+        .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.chatInfoRow)
+    }
+    
+    private var pinsTile: some View {
+        tile(UntranslatedL10n.screenWitlyChatInfoPins, value: state.witlyPinsText) {
+            tileIcon(\.pin)
+        } action: {
+            context.send(viewAction: .processTapPinnedEvents)
+        }
+        .disabled(state.pinnedEventsActionState.isLoading)
+        .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.pins)
+    }
+    
+    private func tileIcon(_ icon: KeyPath<CompoundIcons, Image>) -> some View {
+        CompoundIcon(icon, size: .custom(25), relativeTo: WitlyTokens.Fonts.body)
+            .foregroundStyle(accent.text)
+    }
+    
+    private func tile(_ title: String, value: String, isNew: Bool = false, @ViewBuilder art: () -> some View, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                art()
+                    .frame(minHeight: 30)
+                    .accessibilityHidden(true)
+                Spacer(minLength: 0)
+                tileText(title, value: value)
+            }
+            .padding(WitlyTokens.Space.insideTile)
+            .frame(maxWidth: .infinity, minHeight: 114, maxHeight: .infinity, alignment: .topLeading)
+            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.tile))
+            .overlay(alignment: .topTrailing) {
+                if isNew {
+                    Circle()
+                        .fill(WitlyTokens.ink)
+                        .frame(width: 8, height: 8)
+                        .padding(14)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel([title, isNew ? UntranslatedL10n.screenWitlyKnowsNew : nil, value].compactMap(\.self).joined(separator: ", "))
+    }
+    
+    private func tileText(_ title: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(WitlyTokens.ink)
+            Text(value)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+        }
+        .multilineTextAlignment(.leading)
+    }
+    
+    // MARK: - Rows
+    
+    private var moreRows: some View {
+        WitlyBoardGroup {
+            row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
+                .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
+            if state.hasImagePacks {
+                row(\.reaction, L10n.screenRoomImagePacksTitle, .processTapImagePacks)
+            }
+            WitlyBoardRow(icon: .system(.shield), title: UntranslatedL10n.screenWitlyChatInfoSecurity) {
+                model.push(WitlyChatSecurityCoordinator(context: context, model: model))
+            }
+            .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.security)
+        }
+    }
+    
+    /// Today's pages, each only where today's chat info offers it. They get their new look in step 23 of the redesign.
+    @ViewBuilder
+    private var peopleRows: some View {
+        if state.dmRecipientInfo != nil {
+            WitlyBoardGroup {
+                row(\.userProfile, L10n.screenRoomDetailsProfileRowTitle, .processTapRecipientProfile)
+            }
+        } else if state.witlyIsGroup {
+            WitlyBoardGroup(title: UntranslatedL10n.screenWitlyChatInfoGroup) {
+                row(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
+                    .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.people)
+                if state.canEditBaseInfo {
+                    row(\.edit, UntranslatedL10n.screenWitlyChatInfoGroupDetails, .processTapEdit)
+                }
+                if state.canEditRolesOrPermissions {
+                    row(\.admin, UntranslatedL10n.screenWitlyChatInfoRoles, .processTapRolesAndPermissions)
+                }
+                if state.canSeeKnockingRequests {
+                    row(\.askToJoin, L10n.screenRoomDetailsRequestsToJoinTitle, value: state.knockRequestsCount > 0 ? "\(state.knockRequestsCount)" : nil,
+                        .processTapRequestsToJoin)
+                }
+            }
+        }
+    }
+    
+    /// Report, block and leave as today, with today's conditions and questions. Steps 25 and 26 of the redesign change them.
+    private var lastRows: some View {
+        WitlyBoardGroup {
+            if let person = state.dmRecipientInfo?.member {
+                actionRow(\.block, person.isIgnored ? L10n.screenDmDetailsUnblockUser : L10n.screenDmDetailsBlockUser, isDanger: !person.isIgnored,
+                          person.isIgnored ? .processTapUnignore : .processTapIgnore)
+                    .disabled(state.isProcessingIgnoreRequest)
+            } else if state.reportRoomEnabled {
+                actionRow(\.chatProblem, UntranslatedL10n.screenWitlyChatInfoReportAction, note: UntranslatedL10n.screenWitlyChatInfoReportNote,
+                          isDanger: false, .processTapReport)
+            }
+            actionRow(\.leave, UntranslatedL10n.screenWitlyChatInfoLeaveAction, .processTapLeave)
+        }
+    }
+    
+    private func row(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, value: String? = nil, _ action: RoomDetailsScreenViewAction) -> some View {
+        WitlyBoardRow(icon: .compound(icon), title: title, value: value) { context.send(viewAction: action) }
+    }
+    
+    /// One that does something here, so it has no arrow.
+    private func actionRow(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, note: String? = nil, isDanger: Bool = true,
+                           _ action: RoomDetailsScreenViewAction) -> some View {
+        WitlyChatActionRow(icon: icon, title: title, note: note, isDanger: isDanger) { context.send(viewAction: action) }
+    }
+}
+
+private struct WitlyChatActionRow: View {
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.isEnabled) private var isEnabled
+    @ScaledMetric(relativeTo: .body) private var iconWidth = 24.0
+    
+    let icon: KeyPath<CompoundIcons, Image>
+    let title: String
+    let note: String?
+    let isDanger: Bool
+    let action: () -> Void
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: WitlyBoardRow.iconSpacing) {
+                CompoundIcon(icon)
+                    .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
+                    // As wide as in the rows with an arrow.
+                    .frame(width: max(26, iconWidth))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
+                    if let note {
+                        Text(note)
+                            .font(WitlyTokens.Fonts.note)
+                            .foregroundStyle(WitlyTokens.muted)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if !isEnabled {
+                    ProgressView()
+                }
+            }
+            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
+            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+            .frame(minHeight: WitlyTokens.rowHeight)
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+    }
+}
+
+/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`.
+private struct WitlyChatInfoQuestions: ViewModifier {
+    @Bindable var context: RoomDetailsScreenViewModel.Context
+    
+    func body(content: Content) -> some View {
+        content
+            .alert(item: $context.alertInfo)
+            .alert(item: $context.leaveRoomAlertItem) { item in
+                Button(item.cancelTitle, role: .cancel) { }
+                Button(item.confirmationTitle, role: .destructive) { context.send(viewAction: .confirmLeave) }
+            } message: { item in
+                Text(item.subtitle)
+            }
+            .alert(item: $context.ignoreUserRoomAlertItem) { item in
+                Button(item.cancelTitle, role: .cancel) { }
+                Button(item.confirmationTitle, role: item.action == .ignore ? .destructive : nil) { context.send(viewAction: item.viewAction) }
+            } message: { item in
+                Text(item.description)
+            }
+    }
+}

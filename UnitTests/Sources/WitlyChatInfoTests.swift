@@ -1,0 +1,189 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+@testable import ElementX
+import Foundation
+import MatrixRustSDKMocks
+import Testing
+
+/// Every person, chat and message is invented.
+struct WitlyChatInfoTests {
+    private let priya = WitlyMadeUp.chats[0]
+    private let flat = WitlyMadeUp.chats[1]
+    
+    // MARK: - Muting, and undoing it
+    
+    @Test
+    func undoBringsBackTheUsualRule() async {
+        let settings = NotificationSettingsProxyMock(with: .init())
+        let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: settings)
+        alerts.willMute(from: rule(.allMessages, isUsual: true))
+        #expect(!alerts.showsMuted)
+        alerts.changed(isMuted: true)
+        #expect(alerts.showsMuted)
+        
+        await alerts.undo()
+        #expect(!alerts.showsMuted)
+        #expect(settings.restoreDefaultNotificationModeRoomIdReceivedRoomId == priya.id)
+        #expect(!settings.setNotificationModeRoomIdModeCalled)
+        #expect(!alerts.isUndoFailed)
+    }
+    
+    @Test
+    func undoBringsBackAChatsOwnRule() async {
+        let settings = NotificationSettingsProxyMock(with: .init())
+        let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: settings)
+        alerts.willMute(from: rule(.mentionsAndKeywordsOnly, isUsual: false))
+        alerts.changed(isMuted: true)
+        await alerts.undo()
+        
+        #expect(settings.setNotificationModeRoomIdModeReceivedArguments?.mode == .mentionsAndKeywordsOnly)
+        #expect(!settings.restoreDefaultNotificationModeRoomIdCalled)
+        
+        // Only once.
+        await alerts.undo()
+        #expect(settings.setNotificationModeRoomIdModeCallsCount == 1)
+    }
+    
+    @Test
+    func aFailedUndoSaysSo() async {
+        let settings = NotificationSettingsProxyMock(with: .init())
+        settings.restoreDefaultNotificationModeRoomIdClosure = { _ in throw URLError(.notConnectedToInternet) }
+        let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: settings)
+        alerts.willMute(from: rule(.allMessages, isUsual: true))
+        alerts.changed(isMuted: true)
+        await alerts.undo()
+        #expect(alerts.isUndoFailed)
+    }
+    
+    @Test
+    func onlyMutingItHereShowsTheNotice() {
+        let alerts = WitlyChatAlerts(roomProxy: priya.roomProxy, settings: NotificationSettingsProxyMock(with: .init()))
+        // On another device, or from the start.
+        alerts.changed(isMuted: true)
+        #expect(!alerts.showsMuted)
+        
+        // It was muted already, so the tap unmutes it.
+        alerts.willMute(from: rule(.mute, isUsual: false))
+        alerts.changed(isMuted: true)
+        #expect(!alerts.showsMuted)
+        
+        alerts.willMute(from: rule(.allMessages, isUsual: true))
+        alerts.changed(isMuted: true)
+        alerts.changed(isMuted: false)
+        #expect(!alerts.showsMuted)
+    }
+    
+    // MARK: - The page Notifications
+    
+    @Test
+    func theUsualRuleIsNamedOnceItIsKnown() async {
+        let settings = NotificationSettingsProxyMock(with: .init(defaultRoomMode: .mentionsAndKeywordsOnly))
+        let alerts = WitlyChatAlerts(roomProxy: flat.roomProxy, settings: settings)
+        #expect(WitlyChatAlertChoice.all.map { $0.title(usualMode: alerts.usualMode) }
+            == ["Use the usual rule", "All messages", "Mentions and replies", "Mute in Witly"])
+        
+        await alerts.loadUsualMode()
+        #expect(WitlyChatAlertChoice.usual.title(usualMode: alerts.usualMode) == "Use the usual rule · Mentions and replies")
+        // Seven people are no chat between two.
+        #expect(settings.getDefaultRoomNotificationModeIsEncryptedIsOneToOneReceivedArguments?.isOneToOne == false)
+    }
+    
+    @Test
+    func theTickFollowsTheTap() {
+        var state = RoomNotificationSettingsScreenViewState(bindings: .init(), navigationTitle: "", customSettingsSectionHeader: "")
+        #expect(state.witlyChoice == nil)
+        
+        state.notificationSettingsState = .loaded(settings: rule(.allMessages, isUsual: true))
+        #expect(state.witlyChoice == .usual)
+        state.pendingCustomMode = .mute
+        #expect(state.witlyChoice == .own(.mute))
+        
+        state.pendingCustomMode = nil
+        state.notificationSettingsState = .loaded(settings: rule(.allMessages, isUsual: false))
+        #expect(state.witlyChoice == .own(.allMessages))
+        state.isRestoringDefaultSetting = true
+        #expect(state.witlyChoice == .usual)
+    }
+    
+    // MARK: - What the Board says
+    
+    @Test
+    func aChatBetweenTwoIsNoGroup() async throws {
+        let info = WitlyMadeUpChatInfo(chat: priya)
+        // From the start, before its members are known.
+        #expect(!info.viewModel.context.viewState.witlyIsGroup)
+        try await wait(for: info) { $0.dmRecipientInfo != nil && $0.notificationSettingsState.isLoaded && !$0.pinnedEventsActionState.isLoading }
+        
+        let state = info.viewModel.context.viewState
+        #expect(!state.witlyIsGroup)
+        #expect(state.witlyAlertsText == "All messages")
+        #expect(state.witlyPinsText == "3 · Only you")
+        #expect(state.bindings.isFavourite)
+        #expect(info.model.platform == .whatsapp)
+    }
+    
+    @Test
+    func aGroupIsOne() async throws {
+        let info = WitlyMadeUpChatInfo(chat: flat, isAdmin: true)
+        try await wait(for: info) { $0.accountOwner != nil && $0.notificationSettingsState.isLoaded }
+        
+        let state = info.viewModel.context.viewState
+        #expect(state.witlyIsGroup)
+        #expect(state.witlyAlertsText == "Muted")
+        #expect(state.canEditBaseInfo && state.canEditRolesOrPermissions && state.canSeeKnockingRequests)
+    }
+    
+    @Test
+    func theBridgesBotIsNobody() async throws {
+        let ids = ["@sam:example.com", "@whatsapp_1:example.com", "@whatsapp_2:example.com", "@whatsappbot-1a2b3c4d:example.com"]
+        let members = ids.map { RoomMemberProxyMock(with: .init(userID: $0, membership: .join)) }
+        let model = makeModel(roomProxy: JoinedRoomProxyMock(.init(id: flat.id, members: members, ownUserID: ids[0])))
+        let deferred = deferFulfillment(model.observe(\.botCount)) { $0 == 1 }
+        try await deferred.fulfill()
+    }
+    
+    // MARK: - Photos
+    
+    @Test
+    func theNewestThreePhotosShow() {
+        // The last item is a video, and there are separators between them.
+        #expect(WitlyChatPhoto.latest(in: WitlyMadeUp.mediaItems).map(\.id) == ["photo-10", "photo-9", "photo-8"])
+        #expect(WitlyChatPhoto.latest(in: WitlyMadeUp.fileItems).isEmpty)
+    }
+    
+    @Test
+    func hiddenPhotosAreNotEvenLoaded() async {
+        let cases: [(TimelineMediaVisibility, Bool)] = [(.never, false), (.privateOnly, true), (.always, true)]
+        for (visibility, isLoaded) in cases {
+            let roomProxy = priya.roomProxy
+            await makeModel(roomProxy: roomProxy, visibility: visibility).loadPhotos()
+            #expect(roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationCalled == isLoaded)
+        }
+    }
+    
+    // MARK: - Helpers
+    
+    private func rule(_ mode: RoomNotificationModeProxy, isUsual: Bool) -> RoomNotificationSettingsProxyMock {
+        .init(with: .init(mode: mode, isDefault: isUsual))
+    }
+    
+    private func wait(for info: WitlyMadeUpChatInfo, until condition: @escaping (RoomDetailsScreenViewState) -> Bool) async throws {
+        try await deferFulfillment(info.viewModel.context.observe(\.viewState), until: condition).fulfill()
+    }
+    
+    private func makeModel(roomProxy: JoinedRoomProxyMock, visibility: TimelineMediaVisibility = .always) -> WitlyChatInfoModel {
+        let clientProxy = ClientProxyMock(.init(timelineMediaVisibility: visibility))
+        return .init(parameters: .init(roomProxy: roomProxy,
+                                       userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                       analyticsService: AnalyticsServiceMock(.init()),
+                                       userIndicatorController: UserIndicatorControllerMock(),
+                                       notificationSettings: NotificationSettingsProxyMock(with: .init()),
+                                       attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), permalinkBuilder: .mock)))
+    }
+}
+#endif

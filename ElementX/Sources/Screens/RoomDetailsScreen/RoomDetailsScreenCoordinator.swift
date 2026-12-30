@@ -17,6 +17,7 @@ struct RoomDetailsScreenCoordinatorParameters {
     let notificationSettings: NotificationSettingsProxyProtocol
     let attributedStringBuilder: AttributedStringBuilderProtocol
     var witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
+    var witlyPush: ((CoordinatorProtocol) -> Void)? // WITLY SEAM (chat-info)
     var witlyChatSwitch: WitlyChatSwitch? // WITLY SEAM (off)
 }
 
@@ -45,6 +46,7 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
     private let isSpace: Bool
     private let witlyHasKnowsNews: (() async -> Bool)? // WITLY SEAM (knows)
     private let witlyChatSwitch: WitlyChatSwitch? // WITLY SEAM (off)
+    private let witlyChatInfo: WitlyChatInfoModel? // WITLY SEAM (chat-info)
     
     private let actionsSubject: PassthroughSubject<RoomDetailsScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -57,6 +59,7 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
         isSpace = parameters.roomProxy.infoPublisher.value.isSpace
         witlyHasKnowsNews = parameters.witlyHasKnowsNews
         witlyChatSwitch = parameters.witlyChatSwitch
+        witlyChatInfo = WitlyRedesign.showsChatInfo && !isSpace ? .init(parameters: parameters) : nil // WITLY SEAM (chat-info)
         viewModel = RoomDetailsScreenViewModel(roomProxy: parameters.roomProxy,
                                                userSession: parameters.userSession,
                                                analyticsService: parameters.analyticsService,
@@ -119,6 +122,8 @@ final class RoomDetailsScreenCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         if isSpace {
             AnyView(SpaceSettingsScreen(context: viewModel.context))
+        } else if let witlyChatInfo { // WITLY SEAM (chat-info)
+            AnyView(WitlyChatInfoScreen(context: viewModel.context, model: witlyChatInfo))
         } else {
             AnyView(RoomDetailsScreen(context: viewModel.context, witlyHasKnowsNews: witlyHasKnowsNews, witlyChatSwitch: witlyChatSwitch))
         }
