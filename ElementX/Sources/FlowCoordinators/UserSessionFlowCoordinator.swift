@@ -307,12 +307,14 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     func witlyMakeRoom(animated: Bool) -> Bool {
         let isTabCovered = switch navigationTabCoordinator.selectedTab {
         case .witlyAsk, .witlyYou: witlyTabs?.isPageCovered() == true
-        case .chats, .spaces, .search, nil: false // The sheets of a chat close by themselves.
+        case .chats, .spaces, .search, nil: false // What a chat has open closes by itself once a creation is sent.
         }
         guard isTabCovered || navigationTabCoordinator.sheetCoordinator != nil || navigationTabCoordinator.fullScreenCoverCoordinator != nil else {
             return false
         }
         clearPresentedSheets(animated: animated)
+        // One that a chat leaves open, such as the page about the backup before a log-out.
+        navigationTabCoordinator.setSheetCoordinator(nil, animated: animated)
         return true
     }
     

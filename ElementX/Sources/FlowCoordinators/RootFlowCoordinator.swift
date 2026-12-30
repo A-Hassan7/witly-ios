@@ -793,7 +793,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    private func handleUserSessionRoute(_ appRoute: AppRoute, userID: String?, awaitsRoom: Bool, animated: Bool, witlyHasRoom: Bool = false) {
+    private func handleUserSessionRoute(_ appRoute: AppRoute, userID: String?, awaitsRoom: Bool, animated: Bool, witlyRounds: Int = 0) {
         guard let userSession = userSessionManager.activeSession else {
             fatalError("User session not setup")
         }
@@ -835,14 +835,14 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         if case .share(let payload) = appRoute, payload.roomID == nil {
-            // WITLY SEAM (assistant): such as what was made, which is open over You.
-            if witly != nil, !witlyHasRoom, userSessionFlowCoordinator?.witlyMakeRoom(animated: animated) == true {
-                Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(600)) // As in `openRouteHeldByWitly`.
-                    guard let self, case .userSessionFlow = stateMachine.state else { return }
-                    handleUserSessionRoute(appRoute, userID: userID, awaitsRoom: awaitsRoom, animated: animated, witlyHasRoom: true)
+            if witly != nil { // WITLY SEAM (assistant)
+                // Such as what was made, which is open over You. Three rounds, as an alert of the system may stay.
+                if witlyRounds < 3, userSessionFlowCoordinator?.witlyMakeRoom(animated: animated) == true {
+                    pendingAppRouteService.store(appRoute, userID: userID, awaitsRoom: awaitsRoom)
+                    openRouteHeldByWitly(rounds: witlyRounds + 1)
+                    return
                 }
-                return
+                _ = pendingAppRouteService.takeRoute() // An older one that still waits for room.
             }
             stateMachine.tryEvent(.startShareSheetFlow, userInfo: EventUserInfo(animated: animated, sharePayload: payload))
             return
@@ -851,9 +851,10 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         userSessionFlowCoordinator?.handleAppRoute(appRoute, animated: animated)
     }
     
-    /// WITLY SEAM (onboarding): opens the route that waited for the first pages, if there is one. It goes on waiting
+    /// WITLY SEAM (onboarding): opens the route that waited for the first pages or for room, if there is one. It goes on waiting
     /// if they are back by then, or if a verification is on screen, which would drop it.
-    private func openRouteHeldByWitly() {
+    /// - Parameter rounds: how often what was open has been closed for it.
+    private func openRouteHeldByWitly(rounds: Int = 0) {
         guard witly != nil else { return }
         
         Task { [weak self] in
@@ -862,7 +863,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
                   case .userSessionFlow = stateMachine.state,
                   !stateMachine.state.isPresenting(.sessionVerification),
                   let route = pendingAppRouteService.takeRoute() else { return }
-            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true)
+            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true, witlyRounds: rounds)
         }
     }
     

@@ -819,6 +819,32 @@ struct WitlySignOutFlowTests {
         #expect(tabCoordinator?.sheetCoordinator == nil)
     }
     
+    /// It closes that as well and waits once more.
+    @Test
+    func theChatPickerWaitsForASheetThatOpensMeanwhile() async throws {
+        rootFlowCoordinator.handleAppRoute(.settings, animated: false)
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        #expect(tabCoordinator?.sheetCoordinator == nil)
+        
+        tabCoordinator?.setSheetCoordinator(BlankSheetCoordinator())
+        try await waitUntil { tabCoordinator?.sheetCoordinator == nil }
+        #expect(!isChatPickerShown) // It waits again.
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+    }
+    
+    @Test
+    func theNewerOfTwoSharesStays() async throws {
+        rootFlowCoordinator.handleAppRoute(.settings, animated: false)
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        rootFlowCoordinator.handleAppRoute(.share(.text(roomID: nil, text: "Newer")), animated: false)
+        #expect(isChatPickerShown)
+        let picker = navigationRootCoordinator.sheetCoordinator
+        
+        try await Task.sleep(for: .seconds(1)) // Longer than the first would wait.
+        #expect(navigationRootCoordinator.sheetCoordinator === picker)
+    }
+    
     // MARK: Routes that wait
     
     /// Such as a photo shared to Witly from another app. Element's own sign-in drops it.
@@ -870,18 +896,40 @@ struct WitlySignOutFlowTests {
         rootFlowCoordinator.handleAppRoute(share, animated: false)
         let returning = signIn()
         
-        let clientProxy = returning.clientProxy as? ClientProxyMock
-        clientProxy?.sessionVerificationController = SessionVerificationControllerProxyMock.configureMock()
-        verificationActions.send(.receivedRequest(.init(userSession: returning,
-                                                        kind: .fromOwnDevice(.init(senderProfile: UserProfile(userID: "@returning:example.com"),
-                                                                                   flowID: "flow",
-                                                                                   deviceID: "device",
-                                                                                   deviceDisplayName: nil,
-                                                                                   firstSeenDate: .now)))))
+        requestVerification(in: returning)
         #expect(isVerificationShown)
         
         try finishFirstPages { #expect(isVerificationShown) }
         try await Task.sleep(for: .seconds(1)) // Longer than it takes to open a route after the first pages.
+        #expect(isVerificationShown)
+        
+        navigationRootCoordinator.setSheetCoordinator(nil)
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+    }
+    
+    /// While Settings closes for it.
+    @Test
+    func aShareThatWaitsForRoomSurvivesASignOut() async throws {
+        rootFlowCoordinator.handleAppRoute(.settings, animated: false)
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        try await loseSession(userSession)
+        #expect(isOnboardingShown)
+        try await Task.sleep(for: .seconds(1)) // Longer than it would have waited.
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        signIn(hasSeenFirstPages: true)
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+    }
+    
+    @Test
+    func aShareThatWaitsForRoomSurvivesAVerification() async throws {
+        rootFlowCoordinator.handleAppRoute(.settings, animated: false)
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        requestVerification(in: userSession)
+        #expect(isVerificationShown)
+        try await Task.sleep(for: .seconds(1)) // Longer than it would have waited.
         #expect(isVerificationShown)
         
         navigationRootCoordinator.setSheetCoordinator(nil)
@@ -951,6 +999,18 @@ struct WitlySignOutFlowTests {
     
     private var isVerificationShown: Bool {
         (navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SessionVerificationScreenCoordinator
+    }
+    
+    /// From another device of the account.
+    private func requestVerification(in userSession: UserSessionMock) {
+        let clientProxy = userSession.clientProxy as? ClientProxyMock
+        clientProxy?.sessionVerificationController = SessionVerificationControllerProxyMock.configureMock()
+        verificationActions.send(.receivedRequest(.init(userSession: userSession,
+                                                        kind: .fromOwnDevice(.init(senderProfile: UserProfile(userID: userSession.clientProxy.userID),
+                                                                                   flowID: "flow",
+                                                                                   deviceID: "device",
+                                                                                   deviceDisplayName: nil,
+                                                                                   firstSeenDate: .now)))))
     }
     
     private func loseSession(_ userSession: UserSessionMock) async throws {
@@ -1233,3 +1293,5 @@ private final nonisolated class StubURLProtocol: URLProtocol {
     
     override func stopLoading() { }
 }
+
+private final class BlankSheetCoordinator: CoordinatorProtocol { }
