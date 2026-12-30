@@ -142,18 +142,23 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
-                ZStack(alignment: .topLeading) {
-                    if card.needsHint {
-                        hintText
-                            .font(WitlyTokens.Fonts.body)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .allowsHitTesting(false)
-                            .accessibilityHidden(true)
+                ZStack(alignment: .leading) {
+                    // Not a frame with a least height, in which the field would get lower than its line where there is little room.
+                    Color.clear.frame(width: 0, height: WitlyTokens.tapSize)
+                    
+                    ZStack(alignment: .topLeading) {
+                        if card.needsHint {
+                            hintText
+                                .font(WitlyTokens.Fonts.body)
+                                .foregroundStyle(WitlyTokens.muted)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                        text.tint(accent.text)
                     }
-                    text.tint(accent.text)
+                    .padding(.vertical, 11)
                 }
-                .padding(.vertical, 11)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 
                 if hasMascot {
                     WitlyFieldMascotButton(viewModel: viewModel, card: card)
@@ -201,11 +206,6 @@ struct WitlyFieldMascotButton: View {
         viewModel.fieldMascot
     }
     
-    /// There is an idea, but not on a card yet.
-    private var isWaiting: Bool {
-        viewModel.hasWaitingIdea
-    }
-    
     var body: some View {
         let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
@@ -216,17 +216,17 @@ struct WitlyFieldMascotButton: View {
                 .exclusively(before: TapGesture().onEnded(viewModel.fieldMascotTapped)))
             .accessibilityElement(children: .ignore)
             .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(state == .idea && !isWaiting ? UntranslatedL10n.screenWitlyIdeasPutAway : UntranslatedL10n.screenWitlyIdeasMascot)
+            .accessibilityLabel(viewModel.fieldMascotLabel)
             .accessibilityValue(value)
             .accessibilityAction(.default, viewModel.fieldMascotTapped)
-            .accessibilityAction(named: "Witly", viewModel.fieldMascotHeld)
+            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasMascot, viewModel.fieldMascotHeld)
     }
     
     private var value: String {
-        if isWaiting {
-            UntranslatedL10n.screenWitlyIdeasReady
+        if state == .think {
+            UntranslatedL10n.screenWitlyAskStepThinking
         } else {
-            state == .think ? UntranslatedL10n.screenWitlyAskStepThinking : ""
+            viewModel.hasWaitingIdea ? UntranslatedL10n.screenWitlyIdeasReady : ""
         }
     }
 }

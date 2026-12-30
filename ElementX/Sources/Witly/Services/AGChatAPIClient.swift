@@ -457,8 +457,13 @@ nonisolated struct AGChatAPIClient: Sendable {
     /// identifiers only, never prompt text. The backend resolves these against the active prompt's
     /// own `style_controls_schema` and ignores anything it doesn't recognise.
     func postSuggestions(feature: String, variables: [String: Any], version: String? = nil,
-                         roomId: String? = nil, styleControls: [String: String]? = nil) async throws -> SuggestionsResponse {
+                         roomId: String? = nil, styleControls: [String: String]? = nil,
+                         oneMore: WitlySuggestionsService.OneMore? = nil) async throws -> SuggestionsResponse {
         var body: [String: Any] = ["feature": feature, "variables": variables]
+        if let oneMore {
+            body["mood"] = oneMore.mood
+            body["shown"] = oneMore.shown
+        }
         if let version {
             body["version"] = version
         }

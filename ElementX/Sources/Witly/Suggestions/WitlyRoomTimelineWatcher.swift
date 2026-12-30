@@ -71,6 +71,10 @@ final class WitlyRoomTimelineWatcher {
         }
     }
     
+    var hasMessages: Bool {
+        newestMessage != nil
+    }
+    
     /// Calls it once, as soon as the chat has a message to go by: a chat that was just opened has none yet, and
     /// the server refuses a request without any.
     func whenLoaded(_ action: @escaping () -> Void) {

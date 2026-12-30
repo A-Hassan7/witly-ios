@@ -19,6 +19,7 @@ struct WitlyIdeaStickersContainer: View {
     /// The newest item once its bubble has had the time to say where it is. One without a bubble never does.
     @State private var settledID: TimelineItemIdentifier.UniqueID?
     @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var isHidden: Bool {
         hasWarning
@@ -53,10 +54,17 @@ struct WitlyIdeaStickersContainer: View {
                     }
             }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-            viewModel.ideaCard?.roomHeight = height
+        // At the top of the chat, so that it isn't in the way of the newest message.
+        .overlay(alignment: .top) {
+            if viewModel.ideaCard?.saysUsesCredits == true {
+                WitlyUsesCreditsNotice()
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 8)
+                    .transition(.opacity)
+            }
         }
         .onChange(of: hasWarning, initial: true) { viewModel.ideaCard?.hasWarning = hasWarning }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: viewModel.ideaCard?.saysUsesCredits)
         .onChange(of: timelineContext.viewState.isAtBottomAndLive, initial: true) { _, isAtBottom in
             viewModel.ideaCard?.isChatAtBottom = isAtBottom
         }

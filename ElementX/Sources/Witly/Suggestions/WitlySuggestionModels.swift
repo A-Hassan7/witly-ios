@@ -17,7 +17,7 @@ nonisolated struct WitlySuggestion: Identifiable, Equatable, Sendable {
     let tone: String?
     /// When the card stops being worth offering. Nil from an older server.
     var expiresAt: Date?
-    /// The mood it is in. Nil from an older server, and for a reply without one. Not shown yet, and nor is `shape`.
+    /// The mood it is in. Nil from an older server, and for a reply without one, which shows all the same.
     var mood: WitlyMood?
     var shape = WitlyReplyShape.line
     
@@ -61,6 +61,8 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var request: String?
     /// The message these suggestions answer. Nil for suggestions about the chat itself.
     var replyTo: WitlyReplyTarget?
+    /// Which of `suggestions` is on the idea card.
+    var deck = WitlyIdeaDeck()
     
     static let idle = WitlyRoomSuggestionsState()
     static let maxIdeas = 2
