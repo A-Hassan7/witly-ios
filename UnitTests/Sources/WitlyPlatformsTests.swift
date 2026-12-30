@@ -723,6 +723,45 @@ struct WitlyPlatformsTests {
         #expect(viewModel.state.detailPlatform == nil)
     }
     
+    @Test
+    func aDoubleTapOpensOneReport() throws {
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
+        flow.onReport = { stack.push(BlankFormCoordinator()) }
+        flow.start()
+        
+        // From the list.
+        let list = try #require(stack.stackCoordinators.last as? WitlyPlatformsCoordinator)
+        list.onReport?()
+        list.onReport?()
+        #expect(stack.stackCoordinators.count == 2)
+        stack.pop()
+        
+        // From the page of an app.
+        list.context.send(viewAction: .openPage(.slack))
+        let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
+        #expect(!page.isInSheet)
+        page.onReport?()
+        page.onReport?()
+        #expect(stack.stackCoordinators.count == 3)
+        #expect(stack.stackCoordinators.last is BlankFormCoordinator)
+    }
+    
+    @Test
+    func theSheetOverTheInboxHasNoReport() throws {
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 diagnostics: .live(dsn: nil), service: FakePlatformsService(loads: []))
+        flow.startAsRoot { }
+        let list = try #require(stack.rootCoordinator as? WitlyPlatformsCoordinator)
+        #expect(list.onReport == nil)
+        list.context.send(viewAction: .openPage(.slack))
+        let page = try #require(stack.stackCoordinators.last as? WitlyPlatformDetailCoordinator)
+        #expect(page.isInSheet)
+        #expect(page.onReport == nil)
+    }
+    
     /// Such as a report that the user is writing.
     @Test(arguments: [false, true])
     func aFinishedRemovalClosesOnlyThePageOfTheApp(isCovered: Bool) async throws {
