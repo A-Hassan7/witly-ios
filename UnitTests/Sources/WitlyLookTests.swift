@@ -48,6 +48,15 @@ final class WitlyLookTests {
         #expect(WitlyLook(defaults: defaults).accent == accent)
     }
     
+    /// Today's Appearance page stays for everyone until the switch is on.
+    @Test
+    func theAppearanceRowOpensLookOnlyWhenItIsSwitchedOn() {
+        let parameters = WitlyAppearanceScreenCoordinatorParameters(appSettings: .volatile())
+        #expect(!WitlyRedesign.showsLook)
+        #expect(WitlyAppearanceScreenCoordinator(parameters: parameters).look == nil)
+        #expect(WitlyAppearanceScreenCoordinator(parameters: parameters, showsLook: true).look != nil)
+    }
+    
     @Test
     func everyChoiceOnThePageCountsAtOnce() {
         let look = WitlyLook(defaults: defaults)
