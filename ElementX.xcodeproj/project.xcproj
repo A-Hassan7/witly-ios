@@ -3635,6 +3635,7 @@
                   "path": "Chat",
                   "children": [
                     { "path": "WitlyBubble.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyBubbleLayouts.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatTitle.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {

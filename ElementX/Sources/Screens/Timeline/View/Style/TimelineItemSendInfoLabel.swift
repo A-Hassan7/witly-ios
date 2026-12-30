@@ -28,12 +28,16 @@ extension View {
 
 /// Adds the send info to a view with the correct layout.
 private struct TimelineItemSendInfoModifier: ViewModifier {
+    @Environment(\.witlyStacksInBubble) private var witlyStacksInBubble // WITLY SEAM (chat look)
+    
     let sendInfo: TimelineItemSendInfo
     let isAccessibilityHidden: Bool
     let context: TimelineViewModel.Context
     
     var layout: AnyLayout {
         switch sendInfo.layoutType {
+        case .horizontal where witlyStacksInBubble: // WITLY SEAM (chat look)
+            AnyLayout(WitlyTimeBelowLayout())
         case .horizontal(let spacing):
             AnyLayout(HStackLayout(alignment: .bottom, spacing: spacing))
         case .vertical(let spacing):
@@ -114,7 +118,7 @@ private struct TimelineItemSendInfoLabel: View {
         // WITLY SEAM (chat look)
         if let witlyBubble {
             WitlySendInfo(text: sendInfo.localizedString, icon: statusIcon, iconLabel: statusIconAccessibilityLabel,
-                          isWarning: sendInfo.isWarning, isFailed: sendInfo.isFailed, isOverText: sendInfo.isOverText,
+                          isWarning: sendInfo.isWarning, isFailed: sendInfo.isFailed,
                           bubble: sendInfo.isOnPicture ? nil : witlyBubble)
         } else {
             HStack(spacing: 4) {
@@ -238,10 +242,6 @@ private extension TimelineItemSendInfo {
     
     var isOnPicture: Bool {
         if case .overlay(capsuleStyle: true) = layoutType { true } else { false }
-    }
-    
-    var isOverText: Bool {
-        if case .overlay(capsuleStyle: false) = layoutType { true } else { false }
     }
 }
 

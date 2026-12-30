@@ -104,6 +104,7 @@ struct MediaFileRoomTimelineContent: View {
         } icon: {
             FileTypeIconView(icon: icon, isScanning: isScanning)
         }
+        .witlyFileInBubble() // WITLY SEAM (chat look)
         .labelStyle(.custom(spacing: 8, alignment: .center))
         .padding(.horizontal, 4) // Add to the styler's padding of 8, as we use the default insets for the caption.
     }
