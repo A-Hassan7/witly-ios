@@ -8,12 +8,15 @@ import SwiftUI
 
 /// "People" of a group, by name. A tap opens the person's page, which has what Element's sheet offers.
 struct WitlyPeopleScreen: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var context: RoomMembersListScreenViewModel.Context
+    let ownUserID: String
     
     @State private var query: String
     
-    init(context: RoomMembersListScreenViewModel.Context, query: String = "") {
+    init(context: RoomMembersListScreenViewModel.Context, ownUserID: String, query: String = "") {
         self.context = context
+        self.ownUserID = ownUserID
         _query = State(initialValue: query)
     }
     
@@ -40,7 +43,7 @@ struct WitlyPeopleScreen: View {
     @ViewBuilder
     private func group(_ members: [RoomMemberDetails], heading: String?, isFromAnotherApp: Bool) -> some View {
         if !members.isEmpty {
-            WitlyRowGroup(heading: heading, lines: .afterPicture) {
+            WitlyRowGroup(heading: heading, lines: .from(WitlyPersonRow.nameInset(at: dynamicTypeSize))) {
                 ForEach(members) { member in
                     row(member, role: member.witlyRole(isFromAnotherApp: isFromAnotherApp))
                 }
@@ -48,28 +51,31 @@ struct WitlyPeopleScreen: View {
         }
     }
     
+    @ViewBuilder
     private func row(_ member: RoomMemberDetails, role: String?) -> some View {
-        Button { open(member) } label: {
-            HStack(spacing: WitlyFlirtingScreen.pictureSpacing) {
-                LoadableAvatarImage(url: member.avatarURL, name: member.witlyName, contentID: member.id,
-                                    avatarSize: .custom(WitlyFlirtingScreen.pictureSize), mediaProvider: context.mediaProvider)
-                    // Leaves the room to the names.
-                    .dynamicTypeSize(.large)
-                    .accessibilityHidden(true)
-                WitlyRowText(title: member.witlyName, subtitle: role)
-                    .foregroundStyle(WitlyTokens.ink)
-                WitlyRowChevron(color: WitlyTokens.muted)
+        let person = WitlyPersonRow(name: member.witlyName, note: role, userID: member.id, avatarURL: member.avatarURL, mediaProvider: context.mediaProvider)
+        if member.id == ownUserID {
+            // The user's own page would have nothing to offer.
+            person
+                .modifier(WitlyRowFrame())
+                .accessibilityElement(children: .combine)
+        } else {
+            Button { open(member) } label: {
+                HStack(spacing: dynamicTypeSize.isAccessibilitySize ? WitlyBoardRow.iconSpacing : WitlyFlirtingScreen.pictureSpacing) {
+                    person
+                    WitlyRowChevron(color: WitlyTokens.muted)
+                }
+                .modifier(WitlyRowFrame())
             }
-            .modifier(WitlyRowFrame())
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(WitlyGroupsA11yIdentifiers.person)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(WitlyGroupsA11yIdentifiers.person)
     }
     
     /// The flow lets only the first of several quick taps through. `WitlyOneTap` would miss the end of the sheet to invite people.
     private func open(_ member: RoomMemberDetails) {
         context.send(viewAction: .selectMember(member))
-        // Element shows a sheet first, for everybody but the user. This is its "View profile".
+        // Element shows a sheet first. This is its "View profile".
         context.manageMemeberViewModel?.context.send(viewAction: .displayDetails)
     }
 }

@@ -49,14 +49,7 @@ private struct WitlyJoinRequestCard: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 14) {
-                LoadableAvatarImage(url: request.avatarURL, name: name, contentID: request.userID,
-                                    avatarSize: .custom(WitlyFlirtingScreen.pictureSize), mediaProvider: mediaProvider)
-                    .dynamicTypeSize(.large)
-                    .accessibilityHidden(true)
-                WitlyRowText(title: name, subtitle: request.timestamp)
-                    .foregroundStyle(WitlyTokens.ink)
-            }
+            WitlyPersonRow(name: name, note: request.timestamp, userID: request.userID, avatarURL: request.avatarURL, mediaProvider: mediaProvider, spacing: 14)
             if let reason = request.reason, !reason.isBlank {
                 Text(reason)
                     .font(WitlyTokens.Fonts.body)
@@ -66,11 +59,11 @@ private struct WitlyJoinRequestCard: View {
             // With the largest text a word needs all of the width.
             let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
+                if state.canAccept {
+                    WitlyMainButton(title: L10n.actionAccept) { onAnswer(.acceptRequest(eventID: request.eventID)) }
+                }
                 if state.canDecline {
                     WitlyTextButton(title: L10n.actionDecline) { onAnswer(.declineRequest(eventID: request.eventID)) }
-                }
-                if state.canAccept {
-                    WitlyTextButton(title: L10n.actionAccept) { onAnswer(.acceptRequest(eventID: request.eventID)) }
                 }
             }
             if state.canBan {

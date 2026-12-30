@@ -11,6 +11,7 @@ struct WitlyPersonScreen: View {
     @ObservedObject var context: RoomMemberDetailsScreenViewModel.Context
     let model: WitlyPersonModel
     
+    @ScaledMetric(relativeTo: .body) private var iconSize = 24.0
     @State private var hasNews = false
     @State private var oneTap = WitlyOneTap()
     
@@ -29,10 +30,12 @@ struct WitlyPersonScreen: View {
                     witlyRows(model.witly, name: person.witlyName)
                         // Again each time, so that the dot goes once the user has looked.
                         .task(id: model.witly) { await loadNews(model.witly) }
-                    WitlyBoardGroup {
-                        messageRow(model.witly)
-                        if let manage = model.manage?.context {
-                            manageRows(manage)
+                    if !model.isBetweenTwo {
+                        WitlyBoardGroup {
+                            messageRow(model.witly)
+                            if let manage = model.manage?.context {
+                                manageRows(manage)
+                            }
                         }
                     }
                     lastRows(person)
@@ -57,8 +60,7 @@ struct WitlyPersonScreen: View {
     
     private func identity(_ person: RoomMemberDetails) -> some View {
         VStack(spacing: 10) {
-            LoadableAvatarImage(url: person.avatarURL, name: person.witlyName, contentID: person.id, avatarSize: .custom(72),
-                                mediaProvider: context.mediaProvider) { url in
+            WitlyPersonPicture(name: person.witlyName, userID: person.id, avatarURL: person.avatarURL, size: 72, mediaProvider: context.mediaProvider) { url in
                 context.send(viewAction: .displayAvatar(url))
             }
             .accessibilityLabel(person.avatarURL == nil ? L10n.a11yAvatar : L10n.a11yViewAvatar)
@@ -112,7 +114,7 @@ struct WitlyPersonScreen: View {
     }
     
     private func witlyRow(title: String, mascot: WitlyMascotState, size: CGFloat, roomID: String) -> some View {
-        WitlyBoardRow(icon: .picture(AnyView(WitlyMascotView(mascot, size: size))), title: title) {
+        WitlyBoardRow(icon: .picture(AnyView(WitlyMascotView(mascot, size: max(size, iconSize)))), title: title) {
             oneTap.open { model.links.openInChat(roomID) }
         }
         .accessibilityIdentifier(WitlyGroupsA11yIdentifiers.witly)
@@ -238,6 +240,18 @@ private struct WitlyManageQuestions: View {
     
     var body: some View {
         Color.clear
-            .alert(item: $context.alertInfo)
+            .alert(item: Binding(get: { context.alertInfo?.witlyRed }, set: { context.alertInfo = $0 }))
+    }
+}
+
+extension AlertInfo<ManageRoomMemberSheetViewAlertType> {
+    /// With the button in red that removes or bans, which Element leaves in the usual colour.
+    var witlyRed: Self {
+        var question = self
+        switch id {
+        case .kick, .ban: question.secondaryButton?.role = .destructive
+        case .unban: break
+        }
+        return question
     }
 }

@@ -39,7 +39,7 @@ struct WitlyGroupRolesScreen: View {
                 }
             }
             WitlyBoardGroup {
-                WitlyBoardRow(icon: .compound(\.delete), title: L10n.screenRoomRolesAndPermissionsReset, isDanger: true, leads: false) {
+                WitlyBoardRow(icon: .compound(\.restart), title: L10n.screenRoomRolesAndPermissionsReset, isDanger: true, leads: false) {
                     context.send(viewAction: .reset)
                 }
             }

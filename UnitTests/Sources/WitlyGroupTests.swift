@@ -114,6 +114,8 @@ struct WitlyGroupTests {
         let newer = known("!priya-new:example.com", contactID: priya.id)
         let person = makePerson(priya.id, in: .init(chat: priyasChat), chats: [newer, known(priyasChat)])
         #expect(person.witly == .thisChat(roomID: priyasChat.id))
+        #expect(person.isBetweenTwo, "Message would lead back to the chat")
+        #expect(!makePerson(priya.id).isBetweenTwo)
     }
     
     @Test("The app's own directory knows whose chat is whose")
@@ -142,6 +144,9 @@ struct WitlyGroupTests {
         #expect(question.title == "Are you sure you want to remove this member?")
         #expect(question.message == "They will be able to join this chat again if invited.")
         #expect(question.secondaryButton?.title == "Remove")
+        #expect(question.secondaryButton?.role == nil)
+        #expect(question.witlyRed.secondaryButton?.role == .destructive)
+        #expect(question.witlyRed.primaryButton.role == .cancel)
         #expect(!group.roomProxy.kickUserReasonCalled)
         
         let deferred = deferFulfillment(closed) { true }
@@ -217,6 +222,30 @@ struct WitlyGroupTests {
         #expect(KnockRequestProxyMock(.init(eventID: "$1", userID: "@ines:example.com")).witlyName == "Unknown person")
     }
     
+    @Test("Only a name gives a letter for the picture; a number and somebody unknown get the sign for a person", arguments: [
+        ("Priya", true), ("Unknown", true), ("+44 7700 900142", false), ("Unknown person", false)
+    ])
+    func pictureWithoutName(name: String, hasLetter: Bool) {
+        #expect(WitlyPersonPicture.hasLetter(name) == hasLetter)
+    }
+    
+    @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [
+        ("@whatsapp_447700900142:example.com", false), ("@instagram_1234:example.com", false), ("@slack_t01-u1234:example.com", false), ("@jonah:example.com", true)
+    ])
+    func verify(userID: String, isOffered: Bool) {
+        let state = RoomMemberDetailsScreenViewState(userID: userID, verificationState: .notVerified, bindings: .init())
+        #expect(state.showVerifyIdentitySection == isOffered)
+    }
+    
+    @Test("A word in large text stays whole, as the text may get smaller, but never smaller than usual")
+    func wholeWords() {
+        #expect(WitlyWholeWords.words(in: "Unknown person") == ["Unknown", "person"])
+        #expect(WitlyWholeWords.words(in: "😭 Anne-Marie") == ["😭", "Anne-", "Marie"])
+        #expect(WitlyWholeWords.words(in: "").isEmpty)
+        #expect(WitlyWholeWords.sizes(from: .accessibility2) == [.accessibility2, .accessibility1, .xxxLarge, .xxLarge, .xLarge, .large])
+        #expect(WitlyWholeWords.sizes(from: .small) == [.small])
+    }
+    
     @Test("The bridge's bot is not among the people")
     func bot() {
         let members = WitlyMadeUpGroup().roomProxy.membersPublisher.value
@@ -275,6 +304,13 @@ struct WitlyGroupTests {
         #expect(WitlyPlatformIdentity.whatsapp.witlyHasGroupPictures && WitlyPlatformIdentity.whatsapp.witlyHasTopics)
         #expect(WitlyPlatformIdentity.instagram.witlyHasGroupPictures && !WitlyPlatformIdentity.instagram.witlyHasTopics)
         #expect(!WitlyPlatformIdentity.slack.witlyHasGroupPictures && WitlyPlatformIdentity.slack.witlyHasTopics)
+    }
+    
+    @Test("A name that takes several lines has no new line in it: Return changes nothing, and in a pasted text it becomes a space", arguments: [
+        ("Flat 4\n", "Flat 4", "Flat 4"), ("Fl\nat 4", "Flat 4", "Flat 4"), ("Flat 4\nno drama", "Flat 4", "Flat 4 no drama"), ("\n", "", "")
+    ])
+    func nameOnSeveralLines(text: String, old: String, name: String) {
+        #expect(WitlyPageField.oneLine(text, replacing: old) == name)
     }
     
     @Test("The bridge's bot, an admin in Element's eyes, is neither counted among the admins nor listed for a new role")

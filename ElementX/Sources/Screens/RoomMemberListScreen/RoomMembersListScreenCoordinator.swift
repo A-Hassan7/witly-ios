@@ -23,7 +23,7 @@ enum RoomMembersListScreenCoordinatorAction {
 
 final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
     private(set) var viewModel: RoomMembersListScreenViewModelProtocol // WITLY SEAM (groups): read by a test.
-    private let witlyShowsPeople: Bool // WITLY SEAM (groups)
+    private let witlyOwnUserID: String? // WITLY SEAM (groups): nil where Element's page shows.
     
     private let actionsSubject: PassthroughSubject<RoomMembersListScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -33,7 +33,7 @@ final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: RoomMembersListScreenCoordinatorParameters) {
-        witlyShowsPeople = WitlyRedesign.showsGroups(in: parameters.roomProxy) // WITLY SEAM (groups)
+        witlyOwnUserID = WitlyRedesign.showsGroups(in: parameters.roomProxy) ? parameters.roomProxy.ownUserID : nil // WITLY SEAM (groups)
         viewModel = RoomMembersListScreenViewModel(userSession: parameters.userSession,
                                                    roomProxy: parameters.roomProxy,
                                                    userIndicatorController: parameters.userIndicatorController,
@@ -60,7 +60,7 @@ final class RoomMembersListScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        if witlyShowsPeople { return AnyView(WitlyPeopleScreen(context: viewModel.context)) } // WITLY SEAM (groups)
+        if let witlyOwnUserID { return AnyView(WitlyPeopleScreen(context: viewModel.context, ownUserID: witlyOwnUserID)) } // WITLY SEAM (groups)
         return AnyView(RoomMembersListScreen(context: viewModel.context))
     }
 }

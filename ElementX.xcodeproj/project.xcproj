@@ -3768,6 +3768,7 @@
                         { "path": "WitlyGroupRolesScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyJoinRequestsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPeopleScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyPersonRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPersonScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },

@@ -43,6 +43,11 @@ final class WitlyPersonModel {
     let openChat: (String) -> Void
     /// Of several private chats the most recent, which stays the same while the page is open, so that every row leads to the same one.
     private(set) var witly: Witly
+    /// Opened from the chat between the two, so "Message" would only lead back there.
+    var isBetweenTwo: Bool {
+        witly == .thisChat(roomID: roomProxy.id)
+    }
+    
     /// Whether the page may say that there is no private chat when it finds none.
     let canRuleOutPrivateChat: Bool
     /// Asks before it removes or bans, as Element's sheet does, and does it. Nil where the user can't.

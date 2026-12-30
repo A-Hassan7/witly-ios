@@ -105,6 +105,21 @@ final class WitlyMadeUpPersonGroupOnlySlackScreen: WitlyMadeUpPersonScreen {
     }
 }
 
+/// Somebody who uses Witly too, in a group of its own, so that the user can verify them.
+final class WitlyMadeUpPersonOwnScreen: WitlyMadeUpPersonScreen {
+    override class var name: String {
+        "personOwn"
+    }
+    
+    override var group: WitlyMadeUpGroup {
+        .init(isAdmin: true, isFromAnotherApp: false)
+    }
+    
+    override var userID: String {
+        WitlyMadeUp.jonah.id
+    }
+}
+
 /// Whom the user can remove and ban.
 final class WitlyMadeUpPersonAdminScreen: WitlyMadeUpPersonScreen {
     override class var name: String {
@@ -249,6 +264,7 @@ final class WitlyMadeUpGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
             id == group.chat.id ? .joined(group.roomProxy) : WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.roomProxy) }
         }
         clientProxy.directRoomForUserIDReturnValue = .success(nil)
+        clientProxy.userIdentityForFallBackToServerReturnValue = .success(nil)
         return clientProxy
     }
 }
@@ -312,6 +328,10 @@ struct WitlyMadeUpGroup {
             return summary
         }
         clientProxy.directRoomForUserIDReturnValue = .success(nil)
+        if isFromAnotherApp {
+            // Only somebody who uses Witly or another Matrix app has one, and can be verified.
+            clientProxy.userIdentityForFallBackToServerReturnValue = .success(nil)
+        }
     }
     
     private var userSession: UserSessionMock {
@@ -321,7 +341,7 @@ struct WitlyMadeUpGroup {
     func people(query: String = "") -> some View {
         let viewModel = RoomMembersListScreenViewModel(userSession: userSession, roomProxy: roomProxy, userIndicatorController: UserIndicatorControllerMock(),
                                                        analytics: AnalyticsServiceMock(.init()))
-        return WitlyPeopleScreen(context: viewModel.context, query: query)
+        return WitlyPeopleScreen(context: viewModel.context, ownUserID: roomProxy.ownUserID, query: query)
             .modifier(WitlyMadeUpKept(objects: [viewModel]))
     }
     
