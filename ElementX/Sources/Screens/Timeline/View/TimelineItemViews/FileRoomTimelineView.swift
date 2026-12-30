@@ -91,7 +91,7 @@ struct MediaFileRoomTimelineContent: View {
     func filePreview(isScanning: Bool) -> some View {
         Label {
             VStack(alignment: .leading, spacing: 0) {
-                Text(filename)
+                WitlyAddressText(filename, isFileName: true) // WITLY SEAM (chat look)
                     .foregroundStyle(.compound.textPrimary)
                     .font(.compound.bodyLG)
                 Text(fileDescription)

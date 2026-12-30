@@ -1,0 +1,38 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+extension WitlyRedesign {
+    /// The menu of a held message, "Seen by" and "Forward" of the redesign, in place of Element's. Off in every build.
+    static let showsMessageMenu = isOn("WITLY_MESSAGE_MENU")
+    
+    /// Whether "Make something" opens the Make sheet with the message above it, also for words. Otherwise it is only for a photo,
+    /// and opens today's page.
+    static let makesFromMessages = showsMessageMenu && showsMakeSheet
+}
+
+nonisolated extension EventBasedTimelineItemProtocol {
+    /// What stands for the message where it is quoted: its words, else what it is. Never the name of a file that the phone made up.
+    var witlyQuote: String {
+        guard let message = self as? EventBasedMessageTimelineItemProtocol else { return timelineMenuDescription }
+        if let caption = message.mediaCaption?.trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty {
+            return caption
+        }
+        return switch message.contentType {
+        case .image: UntranslatedL10n.screenWitlyMessagePhoto
+        case .video: L10n.commonVideo
+        case .audio: L10n.commonAudio
+        case .voice: L10n.commonVoiceMessage
+        case .location: L10n.commonSharedLocation
+        case .text, .emote, .notice, .file, .gallery: timelineMenuDescription
+        }
+    }
+    
+    /// Whether something can be made from it: a photo, or words if those count too.
+    func witlyCanMakeSomething(fromWords: Bool) -> Bool {
+        self is ImageRoomTimelineItem || fromWords && isRemoteMessage && isCopyable && !body.isBlank
+    }
+}

@@ -55,6 +55,22 @@ struct WitlyChatTitle: View {
     }
 }
 
+@available(iOS 26.0, *)
+extension View {
+    /// The glass of a chat's top bar. What stands in glass gets brighter in dark mode, and an app's logo has to have the same
+    /// colour as in Chats. So with the new look the glass is behind it.
+    @ViewBuilder
+    func witlyTitleGlass(isBehind: Bool) -> some View {
+        if isBehind {
+            background {
+                Color.clear.glassEffect(.regular.interactive())
+            }
+        } else {
+            glassEffect(.regular.interactive())
+        }
+    }
+}
+
 extension WitlyRoomSuggestionsViewModel {
     /// Itself, once the top bar of a chat has its new look.
     var forChatTitle: WitlyRoomSuggestionsViewModel? {

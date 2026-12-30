@@ -145,11 +145,16 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         // A second quick tap. The page needs its coordinator to open a chat.
         guard inChatFlowCoordinator?.hasScreens != true else { return }
         let assistant = parameters.assistant
+        let findField: (String) async -> Bool = { [clientProxy = parameters.userSession.clientProxy] roomID in
+            guard case .joined(let room) = await clientProxy.roomForIdentifier(roomID) else { return true }
+            return WitlyIdeaCard.canTakeIdea(in: room.infoPublisher.value)
+        }
         let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: parameters.navigationStackCoordinator,
                                                          assistant: assistant, mediaProvider: parameters.userSession.mediaProvider,
                                                          onConnectApp: { [weak self] in self?.open(.connectedApps) },
                                                          onAsk: { [weak self] in self?.ask(about: $0) },
-                                                         onShowIdeas: { assistant.showIdeas(in: $0) })
+                                                         onShowIdeas: { assistant.showIdeas(in: $0) },
+                                                         findField: WitlyRedesign.showsIdeaCard ? findField : nil)
         inChatFlowCoordinator = flowCoordinator
         let directory = WitlyKnowsDirectory(clientProxy: parameters.userSession.clientProxy)
         flowCoordinator.openFlirting { directory.chats }

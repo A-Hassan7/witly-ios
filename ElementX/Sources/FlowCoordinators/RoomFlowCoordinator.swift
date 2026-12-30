@@ -784,7 +784,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
             let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                              assistant: flowParameters.witlyAssistant,
                                                              mediaProvider: userSession.mediaProvider,
-                                                             onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } })
+                                                             onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } },
+                                                             hasField: WitlyIdeaCard.canTakeIdea(in: roomProxy.infoPublisher.value))
             witlyInChatFlowCoordinator = flowCoordinator
             flowCoordinator.openChat(roomID: roomProxy.id)
         }

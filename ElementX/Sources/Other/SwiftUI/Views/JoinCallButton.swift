@@ -31,7 +31,7 @@ struct JoinCallButton: View {
                     .padding(.trailing, 4)
             }
             .font(.compound.bodyLG.weight(.medium))
-            .foregroundStyle(.compound.textOnSolidPrimary)
+            .foregroundStyle(.compound._onAccentFill) // WITLY SEAM (on-accent text)
         }
         .tint(.compound.bgActionPrimaryRest)
         .backportButtonStyleGlassProminent()

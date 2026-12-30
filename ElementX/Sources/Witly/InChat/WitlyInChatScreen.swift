@@ -10,7 +10,7 @@ import SwiftUI
 struct WitlyInChatScreen: View {
     let model: WitlyInChatModel
     @ObservedObject var styleControls: WitlyStyleControlsStore
-    /// Nil while an idea has nowhere to go in the chat, such as in one that is only for reading.
+    /// Nil while an idea has nowhere to go in the chat, such as while a message is edited.
     let onShowIdeas: (() -> Void)?
     let onAsk: () -> Void
     let onOpenKnows: () -> Void
@@ -36,9 +36,11 @@ struct WitlyInChatScreen: View {
             if chatSwitch.isOn {
                 switches
                 WitlyRowGroup {
-                    WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas ?? { })
-                        .disabled(onShowIdeas == nil)
-                        .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
+                    if model.hasField {
+                        WitlyRow(icon: CompoundIcon(\.chat), title: UntranslatedL10n.screenWitlyChatPageIdeas, action: onShowIdeas ?? { })
+                            .disabled(onShowIdeas == nil)
+                            .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ideas)
+                    }
                     WitlyRow(icon: CompoundIcon(\.search), title: UntranslatedL10n.screenWitlyChatAskAbout, action: onAsk)
                         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.ask)
                 }

@@ -26,10 +26,11 @@ extension EnvironmentValues {
         dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
     }
     
-    /// Of the text in the field, before it scrolls: three lines, or two on an iPhone on its side. Nil for Element's.
+    /// Of the text in the field, before it scrolls: three lines, or two on an iPhone on its side, where there may be room for
+    /// only one (`witlyFieldTextHeight(in:)`). Nil for Element's.
     var witlyFieldTextHeight: CGFloat? {
         guard witlyHasLargeText else { return nil }
-        return ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight * (witlyHasButtonRow ? 3 : 2))
+        return UIFont.preferredFont(forTextStyle: .body).witlyFieldLine * (witlyHasButtonRow ? 3 : 2)
     }
 }
 

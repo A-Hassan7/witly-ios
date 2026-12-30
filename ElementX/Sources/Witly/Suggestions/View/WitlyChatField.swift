@@ -19,7 +19,8 @@ extension View {
     @ViewBuilder
     func witlyMessageField(_ viewModel: WitlyRoomSuggestionsViewModel, hasField: Bool, isShown: Bool) -> some View {
         if let ideaCard = viewModel.ideaCard {
-            background(WitlyTokens.Chat.paper.ignoresSafeArea())
+            frame(maxWidth: .infinity)
+                .background(WitlyTokens.Chat.paper.ignoresSafeArea())
                 .environment(\.witlyMessageField, viewModel)
                 .onChange(of: hasField, initial: true) { ideaCard.hasField = hasField }
                 .onChange(of: isShown, initial: true) { ideaCard.isFieldShown = isShown }
@@ -35,6 +36,52 @@ extension View {
     ///   - hint: What an empty field says.
     func witlyMessageFieldStyle(header: some View, hint: String) -> some View {
         modifier(WitlyMessageFieldStyle(header: header, hint: hint))
+    }
+    
+    /// On the x of the message that is replied to or changed: it can be tapped on 44 by 44, however small the sign is.
+    func witlyHeaderCloseArea() -> some View {
+        modifier(WitlyHeaderCloseArea())
+    }
+}
+
+private struct WitlyHeaderCloseArea: ViewModifier {
+    @Environment(\.witlyMessageField) private var viewModel
+    
+    func body(content: Content) -> some View {
+        if viewModel?.ideaCard == nil {
+            content
+        } else {
+            content.contentShape(WitlyHeaderCloseShape())
+        }
+    }
+}
+
+/// From the sign's top corner at the trailing side, which is the field's own corner, down and to the leading side.
+nonisolated struct WitlyHeaderCloseShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let width = max(WitlyTokens.tapSize, rect.width)
+        return Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: max(WitlyTokens.tapSize, rect.height)))
+    }
+}
+
+/// What stands in place of the message field in a chat that is only for reading. Without the idea card it is Element's.
+struct WitlyNoFieldText: View {
+    @Environment(\.witlyMessageField) private var viewModel
+    
+    var body: some View {
+        if viewModel?.ideaCard == nil {
+            ComposerDisabledView()
+        } else {
+            Text(UntranslatedL10n.screenWitlyChatNoPermissionToPost)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .padding(.bottom, 22)
+        }
     }
 }
 
@@ -58,6 +105,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.witlyAccent) private var accent
     @Environment(\.witlyHasButtonRow) private var hasButtonRow
+    @Environment(\.witlyHasLargeText) private var hasLargeText
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     let hint: String
@@ -71,12 +119,27 @@ private struct WitlyChatField<Header: View, Content: View>: View {
         viewModel.hasFieldMascot && !hasButtonRow
     }
     
+    /// On an iPhone on its side the keyboard leaves no room for the header above a line of large text, but there is some beside it.
+    private var hasHeaderBeside: Bool {
+        hasLargeText && !hasButtonRow
+    }
+    
+    /// One layout or the other around the same views, so that the text and the keyboard stay when the phone is turned.
+    private var layout: AnyLayout {
+        hasHeaderBeside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(alignment: .leading, spacing: -6))
+    }
+    
     var body: some View {
-        VStack(alignment: .leading, spacing: -6) {
+        layout {
             // The field is narrow, so with larger text the x would touch the name, and little of the message would be left.
             header
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.horizontal, 15)
+                // Beside the text the field's own edge is space enough.
+                .padding(.vertical, hasHeaderBeside ? -6 : 0)
+                .frame(maxWidth: hasHeaderBeside ? 230 : nil)
+                // The text would take the taps on the lower edge of the x.
+                .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {
@@ -94,6 +157,8 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 
                 if hasMascot {
                     WitlyFieldMascotButton(viewModel: viewModel, card: card)
+                        // Its middle is on one line with those of the buttons beside the field, which are higher with large text.
+                        .padding(.bottom, hasLargeText ? (WitlyFieldMascotButton.sizeInRow - WitlyTokens.tapSize) / 2 : 0)
                 }
             }
             .padding(.leading, 15)

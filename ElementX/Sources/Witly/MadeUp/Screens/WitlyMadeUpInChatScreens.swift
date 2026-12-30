@@ -6,7 +6,7 @@
 #if DEBUG
 import SwiftUI
 
-/// "Witly in this chat", with Flirting off.
+/// "Witly in this chat", with Flirting off. With `WITLY_CHAT=reading` and `WITLY_IDEA_CARD=1` for a chat that is only for reading.
 class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
     fileprivate let coordinator = NavigationStackCoordinator()
     private var flow: WitlyInChatFlowCoordinator?
@@ -28,7 +28,8 @@ class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
     override func start(in context: Context) -> CoordinatorProtocol? {
         Self.shown = self
         let assistant = assistant
-        let flow = WitlyInChatFlowCoordinator(navigationStackCoordinator: coordinator, assistant: assistant, mediaProvider: nil) { _ in }
+        let flow = WitlyInChatFlowCoordinator(navigationStackCoordinator: coordinator, assistant: assistant, mediaProvider: nil, onShowIdeas: { _ in },
+                                              hasField: WitlyIdeaCard.canTakeIdea(in: WitlyMadeUp.chats[0].roomProxy.infoPublisher.value))
         self.flow = flow
         coordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
         open(flow, assistant)
