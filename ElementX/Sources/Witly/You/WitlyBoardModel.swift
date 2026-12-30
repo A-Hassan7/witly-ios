@@ -120,6 +120,13 @@ final class WitlyBoardModel {
         return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
     }
     
+    /// What opens on top of Connected apps, by the rule of Chats: the sign-in of the one app that stopped. With several it is
+    /// only the list.
+    func step(for need: Need) -> WitlyConnectedAppsStep? {
+        guard case .reconnect = need else { return nil }
+        return WitlyStoppedApps(platforms(.disconnected))?.step
+    }
+    
     // MARK: - The tiles
     
     /// The apps that are certainly set up, however they are doing.

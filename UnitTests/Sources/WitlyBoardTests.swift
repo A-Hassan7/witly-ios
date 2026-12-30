@@ -251,6 +251,39 @@ struct WitlyBoardTests {
         }
     }
     
+    /// "Reconnect Slack", as the notice on Chats.
+    @Test
+    func reconnectOpensTheSignInOfTheOneAppThatStopped() async {
+        let one = await opened(.reconnect(.slack), .init([.whatsapp: .unfinished, .instagram: .connected, .slack: .stopped]))
+        #expect(one == [.reconnect(.slack)])
+        // Each has its own button in Connected apps.
+        let several = await opened(.reconnect(.slack), .init([.whatsapp: .stopped, .slack: .stopped]))
+        #expect(several == [nil])
+        let setup = await opened(.finishSetup(.whatsapp), .init([.whatsapp: .unfinished, .slack: .stopped]))
+        #expect(setup == [nil])
+    }
+    
+    /// What lies on top of Connected apps, for each time that it was opened.
+    private func opened(_ need: WitlyBoardModel.Need, _ platforms: FakePlatforms) async -> [WitlyConnectedAppsStep?] {
+        var parameters = WitlyMadeUp.boardParameters()
+        parameters.platformsService = platforms
+        // Neither asks a real server.
+        parameters.accountService = FakeAccount(result: .success(.unavailable))
+        parameters.devicesService = FakeDevices(result: .success([]))
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        await board.model.refresh()
+        #expect(board.model.needs.contains(need))
+        var steps = [WitlyConnectedAppsStep?]()
+        let cancellable = board.actions.sink { action in
+            if case .witlyPlatforms(let step) = action {
+                steps.append(step)
+            }
+        }
+        board.openNeed(need)
+        cancellable.cancel()
+        return steps
+    }
+    
     @Test
     func askingAboutAChatClosesTheSettingsFirst() async throws {
         let parameters = WitlyMadeUp.boardParameters()
