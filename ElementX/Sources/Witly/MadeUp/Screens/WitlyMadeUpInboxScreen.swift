@@ -58,13 +58,18 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         ""
     }
     
+    /// Answers what is done to a chat.
+    var actionsProxy: ClientProxyMock {
+        WitlyMadeUp.clientProxy
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer(bridges))]) { $1 }
     }
     
     override var view: AnyView {
         AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, selection: selection, opensAppsMenu: opensAppsMenu, hasAllChats: hasAllChats,
-                                     search: search, isOffline: isOffline, canReport: canReport, opened: opened,
+                                     search: search, isOffline: isOffline, canReport: canReport, opened: opened, actionsProxy: actionsProxy,
                                      emptyInbox: .init(service: AGChatAPIClient(session: WitlySession()))))
     }
 }
@@ -496,6 +501,23 @@ final class WitlyMadeUpInboxHeldMutedScreen: WitlyMadeUpInboxHeldScreen {
     }
 }
 
+/// A chat can be muted, and nothing else works: not "Undo" either.
+final class WitlyMadeUpInboxFailingScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_failing"
+    }
+    
+    override var actionsProxy: ClientProxyMock {
+        let settings = NotificationSettingsProxyMock(with: .init())
+        settings.getUserDefinedRoomNotificationModeRoomIdReturnValue = nil
+        settings.restoreDefaultNotificationModeRoomIdThrowableError = RoomProxyError.eventNotFound
+        let clientProxy = super.actionsProxy
+        clientProxy.notificationSettings = settings
+        clientProxy.roomForIdentifierClosure = { _ in nil }
+        return clientProxy
+    }
+}
+
 // MARK: - Search
 
 /// Nothing found, with the field at the top of Chats, as before iOS 26.
@@ -529,14 +551,14 @@ private struct WitlyMadeUpInboxView: View {
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
          hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, canReport: Bool = true, opened: WitlyInboxOpened? = nil,
-         emptyInbox: WitlyEmptyInbox = .inert()) {
+         actionsProxy: ClientProxyMock = WitlyMadeUp.clientProxy, emptyInbox: WitlyEmptyInbox = .inert()) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
         self.search = search
         self.canReport = canReport
         self.opened = opened
-        _chatActions = .init(initialValue: .init(clientProxy: WitlyMadeUp.clientProxy))
+        _chatActions = .init(initialValue: .init(clientProxy: actionsProxy))
         isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
         _emptyInbox = .init(initialValue: emptyInbox)
         

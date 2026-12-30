@@ -87,6 +87,9 @@ struct WitlyInboxScreen: View {
     @State private var isAddingApp = false
     @State private var isOffline = false
     @State private var isOnScreen = false
+    /// Tells this inbox from the one that takes its place when the phone turns.
+    @State private var inboxID = UUID()
+    @State private var place = WitlyInboxPlace()
     @State private var searchAnswer = WitlyChatSearchAnswer()
     @State private var swipe = WitlyChatSwipe()
     @State private var heldChat: HomeScreenRoom?
@@ -143,6 +146,7 @@ struct WitlyInboxScreen: View {
                 }
                 .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
+            .background { WitlyInboxPlaceView(place: place) }
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
             // For the way back from a chat.
@@ -162,15 +166,15 @@ struct WitlyInboxScreen: View {
                 }
             }
             .onChange(of: heldChat != nil) { _, isMenuShown in swipe.isMenuShown = isMenuShown }
-            .overlay(alignment: .bottom) { undoNotice }
+            .overlay(alignment: .bottom) { notice }
             .sensoryFeedback(.impact(weight: .light), trigger: swipe.ticks)
-            .onReceive(chatActions.failures) { context.alertInfo = .init(id: UUID(), title: L10n.commonError, message: $0) }
             // The page Requests shows them while it is open: a screen that isn't on top can't.
             .alert(item: requests.isPageOpen ? .constant(nil) : $context.alertInfo)
             .track(screen: .Home)
             .onAppear {
                 isOnScreen = true
-                WitlyNoSignal.isShownByInbox.send(!isCovered)
+                chatActions.inboxAppeared(inboxID)
+                updateNoSignal()
                 listAnswered()
                 if opensAppsMenu {
                     isAppsMenuShown = true
@@ -178,11 +182,12 @@ struct WitlyInboxScreen: View {
             }
             .onDisappear {
                 isOnScreen = false
-                WitlyNoSignal.isShownByInbox.send(false)
+                chatActions.inboxDisappeared(inboxID)
+                WitlyNoSignal.inboxes.remove(inboxID)
             }
             .onChange(of: isCovered) {
                 if isOnScreen {
-                    WitlyNoSignal.isShownByInbox.send(!isCovered)
+                    updateNoSignal()
                 }
             }
     }
@@ -375,23 +380,24 @@ struct WitlyInboxScreen: View {
             .padding(.bottom, 12)
     }
     
-    private var undoNotice: some View {
+    private var notice: some View {
         ZStack {
-            if let muted = chatActions.muted {
-                WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxMuted) {
-                    Task { await chatActions.undoMute() }
+            // `WitlyChatActions` takes it away again.
+            if isOnScreen, let notice = chatActions.notice {
+                Group {
+                    switch notice {
+                    case .muted:
+                        WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxMuted) { Task { await chatActions.undoMute() } }
+                    case .failed:
+                        WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxActionFailed)
+                    }
                 }
                 .padding(.bottom, 16)
-                .id(muted.id)
+                .id(notice.id)
                 .transition(.opacity)
-                .task {
-                    // It also ends when the user leaves the inbox, and shouldn't be back later.
-                    try? await Task.sleep(for: WitlyTokens.Stay.messageWithUndo)
-                    chatActions.closeNotice(muted.id)
-                }
             }
         }
-        .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.muted)
+        .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: chatActions.notice)
     }
     
     // MARK: - One chat
@@ -432,6 +438,14 @@ struct WitlyInboxScreen: View {
     }
     
     // MARK: - Updates
+    
+    private func updateNoSignal() {
+        if isCovered {
+            WitlyNoSignal.inboxes.remove(inboxID)
+        } else {
+            WitlyNoSignal.inboxes.add(inboxID, at: place)
+        }
+    }
     
     private func listAnswered() {
         answeredRequest = request
