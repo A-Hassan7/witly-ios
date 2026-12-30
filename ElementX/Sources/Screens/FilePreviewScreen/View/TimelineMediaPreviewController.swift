@@ -454,6 +454,7 @@ private struct DetailsButton: View {
             Button { context.send(viewAction: .showItemDetails(mediaItem)) } label: {
                 CompoundIcon(\.info)
             }
+            .accessibilityLabel(L10n.a11yInfo) // WITLY SEAM (icon names)
         }
     }
 }

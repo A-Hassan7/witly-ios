@@ -171,6 +171,7 @@ private struct KnockRequestsBannerDismissButton: View {
             CompoundIcon(\.close, size: .medium, relativeTo: .compound.bodySMSemibold)
                 .foregroundColor(.compound.iconTertiary)
         }
+        .accessibilityLabel(L10n.actionClose) // WITLY SEAM (icon names)
         .alignmentGuide(.top) { _ in
             3
         }
