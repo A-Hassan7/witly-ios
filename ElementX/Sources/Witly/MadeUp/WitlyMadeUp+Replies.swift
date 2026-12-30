@@ -14,6 +14,9 @@ nonisolated extension WitlyMadeUp {
     /// Of "How Witly sounds": one with three choices, and Flirting, which is a switch.
     static let styleControls = catalog?.styleControls ?? []
     
+    /// The longest that Witly writes.
+    static let longReply = "we let him do it on one condition: he wears the cape, we stand in the front row with lighters, "
+        + "and nobody, whatever happens in the guitar solo, looks him in the eye until it’s over"
     /// One reply to Priya in each of the `manyMoods`.
     static let replies = zip(manyMoods, [
         "six minutes. someone warn the neighbours",

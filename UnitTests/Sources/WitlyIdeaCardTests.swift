@@ -461,6 +461,37 @@ struct WitlyIdeaCardLayoutTests {
         #expect(card.rowHeights[.notices, default: 0] == 0)
     }
     
+    @Test("The line under the card says how high it is, so that the card gives way to it")
+    func noteUnderCard() async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                      timelineController: TimelineControllerMock(.init()),
+                                                      apiClient: AGChatAPIClient(session: WitlySession()),
+                                                      styleControlsStore: assistant.styleControls,
+                                                      assistant: assistant)
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        viewModel.ideaCard = card
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        card.roomHeight = 600
+        card.fieldHeight = 60
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        try await waitUntil { card.rowHeights[.note, default: 0] > 40 }
+        let maxHeight = try #require(card.maxHeight(isOnSide: true))
+        let noteHeight = try #require(card.rowHeights[.note])
+        // 8 above the card and 13 below it.
+        let whole = maxHeight + noteHeight + 21
+        #expect(abs(whole - 540) < 1, "the two together have the room above the field")
+        
+        card.clearNote()
+        try await waitUntil { card.rowHeights[.note] == 0 }
+    }
+    
     @Test("With the moods under it a card takes no more room than by itself, upright and on its side")
     func maxHeightAboveMoods() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)

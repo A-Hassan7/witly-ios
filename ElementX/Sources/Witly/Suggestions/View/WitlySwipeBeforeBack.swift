@@ -4,16 +4,19 @@
 //
 
 import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
 
 extension View {
     /// Lets a swipe that starts here do its own thing instead of leaving the chat, which since iOS 26 a swipe from anywhere does.
     /// The one from the edge of the screen isn't touched, so nothing that uses this may reach that edge.
     /// - Parameters:
     ///   - isExclusive: Whether nothing else happens during the swipe. Else what is inside, such as something that scrolls, goes on as always.
-    ///   - onTouch: A finger comes down here.
+    ///   - onTouch: A finger comes down here, and none was there before.
+    ///   - onTouchEnd: The last finger is gone.
     ///   - onChange: What the swipe does.
-    func witlySwipeBeforeBack(isExclusive: Bool, onTouch: (() -> Void)? = nil, onChange: @escaping (UIPanGestureRecognizer) -> Void) -> some View {
-        gesture(WitlySwipeBeforeBack(isExclusive: isExclusive, onTouch: onTouch, onChange: onChange))
+    func witlySwipeBeforeBack(isExclusive: Bool, onTouch: (() -> Void)? = nil, onTouchEnd: (() -> Void)? = nil,
+                              onChange: @escaping (UIPanGestureRecognizer) -> Void) -> some View {
+        gesture(WitlySwipeBeforeBack(isExclusive: isExclusive, onTouch: onTouch, onTouchEnd: onTouchEnd, onChange: onChange))
     }
 }
 
@@ -21,20 +24,22 @@ extension View {
 struct WitlySwipeBeforeBack: UIGestureRecognizerRepresentable {
     let isExclusive: Bool
     let onTouch: (() -> Void)?
+    let onTouchEnd: (() -> Void)?
     let onChange: (UIPanGestureRecognizer) -> Void
     
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
         .init(isExclusive: isExclusive, onTouch: onTouch)
     }
     
-    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let recognizer = UIPanGestureRecognizer()
+    func makeUIGestureRecognizer(context: Context) -> WitlyPanGestureRecognizer {
+        let recognizer = WitlyPanGestureRecognizer()
+        recognizer.onTouchEnd = onTouchEnd
         recognizer.delegate = context.coordinator
         recognizer.cancelsTouchesInView = isExclusive
         return recognizer
     }
     
-    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+    func handleUIGestureRecognizerAction(_ recognizer: WitlyPanGestureRecognizer, context: Context) {
         onChange(recognizer)
     }
     
@@ -78,6 +83,28 @@ struct WitlySwipeBeforeBack: UIGestureRecognizerRepresentable {
             guard #available(iOS 26, *) else { return false }
             return sequence(first: recognizer.view as UIResponder?, next: { $0?.next })
                 .contains { ($0 as? UINavigationController)?.interactiveContentPopGestureRecognizer === other }
+        }
+    }
+}
+
+/// Also says when the finger is gone, which a pan doesn't after a tap.
+final class WitlyPanGestureRecognizer: UIPanGestureRecognizer {
+    var onTouchEnd: (() -> Void)?
+    
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        checkTouches(event.touches(for: self))
+    }
+    
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        checkTouches(event.touches(for: self))
+    }
+    
+    /// - Parameter touches: All that belong to it, with those that have just ended.
+    func checkTouches(_ touches: Set<UITouch>?) {
+        if (touches ?? []).allSatisfy({ $0.phase == .ended || $0.phase == .cancelled }) {
+            onTouchEnd?()
         }
     }
 }

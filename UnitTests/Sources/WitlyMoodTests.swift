@@ -258,35 +258,62 @@ struct WitlySwipeBeforeBackTests {
     @Test("After a swipe over the moods the one under the finger isn't tapped, wherever the finger comes up")
     func swipeIsNoTap() {
         let touch = WitlyMoodTouch()
-        let end = Date.now
-        touch.began()
-        #expect(touch.isTap(at: end), "the finger hasn't moved")
+        let start = Date.now
+        #expect(touch.isTap(at: start, isHoldToRead: false), "no finger was here yet")
+        touch.began(at: start)
+        #expect(touch.isTap(at: start, isHoldToRead: false), "the finger hasn't moved")
         
-        touch.swiped(.began, at: end)
-        touch.swiped(.changed, at: end)
+        touch.swiped(.began)
+        touch.swiped(.changed)
         #expect(touch.isSwipe)
-        #expect(!touch.isTap(at: end.addingTimeInterval(60)), "the finger rests, and is still down")
-        touch.swiped(.ended, at: end)
-        #expect(!touch.isTap(at: end))
-        #expect(!touch.isTap(at: end.addingTimeInterval(0.2)))
-        // VoiceOver taps without a finger.
-        #expect(touch.isTap(at: end.addingTimeInterval(1)))
+        let end = start.addingTimeInterval(60)
+        #expect(!touch.isTap(at: end, isHoldToRead: false), "the finger rests, and is still down")
+        touch.swiped(.ended)
+        touch.ended(at: end)
+        #expect(!touch.isTap(at: end, isHoldToRead: false))
+        #expect(!touch.isTap(at: end.addingTimeInterval(0.2), isHoldToRead: false))
+        #expect(touch.isTap(at: end.addingTimeInterval(1), isHoldToRead: false), "that can't be the finger")
         
-        touch.began()
+        touch.began(at: end)
         #expect(!touch.isSwipe)
-        #expect(touch.isTap(at: end))
+        #expect(touch.isTap(at: end, isHoldToRead: false))
     }
     
-    @Test("When something else takes over the swipe, it still is no tap until the next touch")
+    @Test("A swipe that something else takes over is no tap while the finger is there, and blocks nothing after it")
     func cancelledSwipeIsNoTap() {
         let touch = WitlyMoodTouch()
-        let end = Date.now
-        touch.began()
-        touch.swiped(.began, at: end)
-        touch.swiped(.cancelled, at: end)
-        #expect(!touch.isTap(at: end.addingTimeInterval(60)))
-        touch.began()
-        #expect(touch.isTap(at: end))
+        let start = Date.now
+        touch.began(at: start)
+        touch.swiped(.began)
+        touch.swiped(.cancelled)
+        let end = start.addingTimeInterval(60)
+        #expect(!touch.isTap(at: end, isHoldToRead: false))
+        touch.ended(at: end)
+        #expect(touch.isTap(at: end.addingTimeInterval(1), isHoldToRead: false))
+    }
+    
+    @Test("Where holding a mood shows it large, a hold is no tap. Elsewhere a slow tap counts",
+          arguments: [(0.2, true, true), (0.6, true, false), (0.6, false, true)] as [(TimeInterval, Bool, Bool)])
+    func hold(seconds: TimeInterval, isHoldToRead: Bool, isTap: Bool) {
+        let touch = WitlyMoodTouch()
+        let start = Date.now
+        let end = start.addingTimeInterval(seconds)
+        touch.began(at: start)
+        #expect(touch.isTap(at: end, isHoldToRead: isHoldToRead) == isTap, "the button comes before the end of the touch")
+        touch.ended(at: end)
+        #expect(touch.isTap(at: end.addingTimeInterval(0.1), isHoldToRead: isHoldToRead) == isTap, "or after it")
+        #expect(touch.isTap(at: end.addingTimeInterval(1), isHoldToRead: isHoldToRead))
+    }
+    
+    @Test("The row hears when the last finger is gone")
+    func touchEnds() {
+        var count = 0
+        let recognizer = WitlyPanGestureRecognizer()
+        recognizer.onTouchEnd = { count += 1 }
+        recognizer.checkTouches([UITouch()])
+        #expect(count == 0, "this one has only begun")
+        recognizer.checkTouches([])
+        #expect(count == 1)
     }
     
     @Test("A finger that comes down begins a new touch")

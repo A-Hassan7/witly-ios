@@ -70,6 +70,7 @@ struct WitlyIdeaCardArea: View {
                                   onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
                 }
             }
+            .witlyRowAboveCard(.note, card)
         }
         .frame(maxWidth: .infinity)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)

@@ -21,6 +21,8 @@ struct WitlyMoodRow: View {
     var moodInProgress: WitlyMood.ID?
     let onTap: (WitlyMood) -> Void
     
+    /// Before the limit for this row, so whether holding a mood shows it large.
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var width: CGFloat?
     @State private var touch = WitlyMoodTouch()
     
@@ -30,7 +32,7 @@ struct WitlyMoodRow: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 4) {
                         ForEach(moods) { mood in
-                            WitlyMoodButton(touch: touch, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
+                            WitlyMoodButton(touch: touch, isHoldToRead: dynamicTypeSize.isAccessibilitySize, mood: mood, isChosen: mood.id == chosen, canMakeMore: !endedMoods.contains(mood.id),
                                             isInProgress: mood.id == moodInProgress,
                                             maxWidth: width.map { WitlyMoodRowLayout.maxWidth(in: $0) - WitlyMoodButton.roomBeside }) { onTap(mood) }
                                 .id(mood.id)
@@ -45,7 +47,8 @@ struct WitlyMoodRow: View {
                 .background(WitlyTokens.Chat.paper, in: shape)
                 .clipShape(shape)
                 .contentShape(shape)
-                .witlySwipeBeforeBack(isExclusive: false, onTouch: touch.began) { touch.swiped($0.state) }
+                .witlySwipeBeforeBack(isExclusive: false, onTouch: { touch.began() }, onTouchEnd: { touch.ended() },
+                                      onChange: { touch.swiped($0.state) })
                 .overlay { shape.stroke(Color(white: 0.53).opacity(0.27), lineWidth: 0.5) }
                 .background { shape.fill(WitlyTokens.Chat.paper).shadow(color: .black.opacity(0.13), radius: 2.5, y: 1) }
             }
@@ -69,40 +72,44 @@ struct WitlyMoodRow: View {
     }
 }
 
-/// Tells a tap on a mood from a swipe that ends near where it began. A button takes a finger that has moved 60 or even 100 points for a tap,
-/// and one more idea costs credits.
+/// Tells a tap on a mood from a swipe that ends near where it began, and from holding it. A button takes a finger that has moved 60 or even
+/// 100 points for a tap, and one that rests for any time. One more idea costs credits.
 @Observable final class WitlyMoodTouch {
     /// The finger has moved further than in a tap, which is about 10 points. It stays a swipe wherever the finger goes after that.
     private(set) var isSwipe = false
+    @ObservationIgnored private var beganAt: Date?
+    /// Nil while a finger is there.
     @ObservationIgnored private var endedAt: Date?
     
-    func began() {
+    func began(at date: Date = .now) {
+        beganAt = date
         endedAt = nil
         if isSwipe {
             isSwipe = false
         }
     }
     
+    func ended(at date: Date = .now) {
+        endedAt = date
+    }
+    
     /// - Parameter state: Of the recognizer for swipes over the row.
-    func swiped(_ state: UIGestureRecognizer.State, at date: Date = .now) {
-        switch state {
-        case .began, .changed:
-            endedAt = nil
-            if !isSwipe {
-                isSwipe = true
-            }
-        case .ended:
-            endedAt = date
-        default:
-            break
+    func swiped(_ state: UIGestureRecognizer.State) {
+        if [.began, .changed].contains(state), !isSwipe {
+            isSwipe = true
         }
     }
     
-    /// Whether a button that is triggered now is meant. The one under the finger is triggered at the end of the swipe. Later it can be
-    /// VoiceOver, which triggers it without a finger.
-    func isTap(at date: Date = .now) -> Bool {
-        guard isSwipe else { return true }
-        return endedAt.map { date.timeIntervalSince($0) > 0.3 } ?? false
+    /// Whether a button that is triggered now is meant. The one under the finger is triggered as the finger goes, just before or after
+    /// `ended`. Later it can only be something without a finger, such as a keyboard.
+    /// - Parameter isHoldToRead: Whether holding a mood shows it large, as at the accessibility text sizes.
+    func isTap(at date: Date = .now, isHoldToRead: Bool) -> Bool {
+        guard let beganAt else { return true }
+        if let endedAt, date.timeIntervalSince(endedAt) > 0.3 {
+            return true
+        }
+        let isHold = (endedAt ?? date).timeIntervalSince(beganAt) >= 0.5
+        return !isSwipe && !(isHoldToRead && isHold)
     }
 }
 
@@ -114,6 +121,7 @@ private struct WitlyMoodButton: View {
     @ScaledMetric(relativeTo: .body) private var emojiSize: CGFloat = 23
     
     let touch: WitlyMoodTouch
+    let isHoldToRead: Bool
     let mood: WitlyMood
     let isChosen: Bool
     let canMakeMore: Bool
@@ -127,7 +135,7 @@ private struct WitlyMoodButton: View {
     
     var body: some View {
         Button {
-            if touch.isTap() {
+            if touch.isTap(isHoldToRead: isHoldToRead) {
                 action()
             }
         } label: {
@@ -155,6 +163,8 @@ private struct WitlyMoodButton: View {
             .contentShape(.rect(cornerRadius: WitlyTokens.tapSize / 2))
         }
         .buttonStyle(WitlyMoodButtonStyle(isSwipe: touch.isSwipe))
+        // For VoiceOver and all others that need no finger, whatever the last one did.
+        .accessibilityAction { action() }
         .accessibilityLabel(asksForMore ? UntranslatedL10n.screenWitlyIdeasMoodMore(mood.name) : mood.name)
         .accessibilityValue(isInProgress ? UntranslatedL10n.screenWitlyAskStepThinking : "")
         .accessibilityAddTraits(isChosen ? .isSelected : [])

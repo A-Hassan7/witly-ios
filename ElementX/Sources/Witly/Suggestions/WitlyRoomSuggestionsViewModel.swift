@@ -529,7 +529,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     /// The server said nothing for a minute. When that happens again on the second read it is most likely not going to: what was
-    /// asked for is no longer being made, and the next try has to ask anew. A broken connection says nothing about the server.
+    /// asked for is no longer being made, and the next try has to ask anew. A connection that breaks says nothing about the server. A very weak
+    /// network can look like silence too, which this can't tell apart.
     private static func isSilence(_ error: Error) -> Bool {
         (error as? URLError)?.code == .timedOut
     }

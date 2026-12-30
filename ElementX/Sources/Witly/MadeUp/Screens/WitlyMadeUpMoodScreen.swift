@@ -8,7 +8,7 @@ import Combine
 import SwiftUI
 
 /// Priya's chat with an idea in each of several moods, whatever the switch says. `WITLY_MOODS` is how many: 0, 1, 3, 5 (without it
-/// as well) or 8. `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
+/// as well) or 8. `WITLY_IDEA=long` makes the first idea a long one. `WITLY_MOOD=<case>` says what has happened. A tap on the chosen mood gets a new idea every time, or what the case says.
 final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
     enum Case: String {
         /// The first mood is chosen.
@@ -54,6 +54,9 @@ final class WitlyMadeUpMoodScreen: WitlyMadeUpScreen {
         var ideas = WitlyMadeUp.replies.map(\.text)
         // Without moods a round has three.
         ideas = Array(ideas.prefix(moods.isEmpty ? 3 : moods.count))
+        if ProcessInfo.witlySetting("WITLY_IDEA") == "long" {
+            ideas[0] = WitlyMadeUp.longReply
+        }
         switch shown {
         case .extra:
             moods.append(contentsOf: moods.prefix(1))

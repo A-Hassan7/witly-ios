@@ -35,13 +35,45 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// With large text that shows the mood large, to read it.
+    func testHoldingTheChosenMoodMakesNoIdea() {
+        let app = launch(moods: 3, hasLargeText: true)
+        let mood = app.buttons["witly-mood-dry"].firstMatch
+        XCTAssertTrue(mood.waitForExistence(timeout: 20))
+        XCTAssertTrue(idea(1, of: 3, in: app).waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        for duration in [0.7, 1.5, 3] {
+            mood.press(forDuration: duration)
+            checkNoNewIdea(in: app, moods: 3, "held for \(duration) s")
+        }
+        mood.tap()
+        XCTAssertTrue(idea(2, of: 4, in: app).waitForExistence(timeout: 10), "a real tap still makes one")
+    }
+    
+    /// Its first row costs credits, and that is where a finger that closes the menu often starts.
+    func testDraggingTheMenuDownMakesNoIdea() {
+        for velocity in [150.0, 1500] {
+            let app = launch(moods: 3, mood: "menu")
+            let refresh = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Refresh this idea")).firstMatch
+            XCTAssertTrue(refresh.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            let start = refresh.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 400)), withVelocity: .init(velocity), thenHoldForDuration: 0)
+            XCTAssertTrue(refresh.waitForNonExistence(timeout: 5), "the menu closes")
+            checkNoNewIdea(in: app, moods: 3, "the menu dragged down with \(velocity) points a second")
+        }
+    }
+    
     // MARK: - Helpers
     
-    private func launch(moods: Int) -> XCUIApplication {
+    private func launch(moods: Int, mood: String = "first", hasLargeText: Bool = false) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-moods",
-                                 "WITLY_MOODS": "\(moods)", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"]
+                                 "WITLY_MOODS": "\(moods)", "WITLY_MOOD": mood, "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"]
+        if hasLargeText {
+            app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        }
         app.launch()
         return app
     }
