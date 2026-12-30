@@ -13,8 +13,9 @@ final class WitlyMakeUITests: XCTestCase {
         let scene = app.textFields["Meme scene"].firstMatch
         XCTAssertTrue(scene.waitForExistence(timeout: 10))
         assertScrolls(app, from: scene)
-        assertScrolls(app, from: app.textFields["Words on the meme"].firstMatch)
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.exists, "The sheet itself stays open.")
+        let words = app.textFields["Words on the meme"].firstMatch
+        assertScrolls(app, from: words)
+        XCTAssertTrue(words.exists, "The sheet itself stays open.")
         attach(app, "Make-Scrolled-From-Fields")
     }
     
@@ -84,8 +85,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertGreaterThan(visible.height, 20, "The field has to be in sight.", line: line)
         let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: visible.midX, dy: visible.midY))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -120)), withVelocity: .default, thenHoldForDuration: 0.2)
-        // One that was scrolled out of sight isn't there any more, and has no frame.
-        XCTAssertTrue(!field.exists || field.frame.minY < before.minY - 50, line: line)
+        XCTAssertLessThan(field.frame.minY, before.minY - 50, line: line)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A drag isn't a tap.", line: line)
     }
     
