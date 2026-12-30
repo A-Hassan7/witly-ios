@@ -59,7 +59,8 @@ final class RoomSummaryProviderTests {
         await Task.yield()
         
         // Then the search should be restricted to joined rooms too.
-        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == .all(filters: [.normalizedMatchRoomName(pattern: "Foundation")] + baseFilters + [.joined]))
+        // WITLY SEAM: fuzzy search is on by default.
+        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == .all(filters: [.fuzzyMatchRoomName(pattern: "Foundation")] + baseFilters + [.joined]))
     }
     
     @Test
@@ -74,7 +75,8 @@ final class RoomSummaryProviderTests {
         
         // Then the filter should be applied instead of the default one.
         #expect(dynamicEntriesController.setFilterKindCallsCount == 1)
-        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == .all(filters: [.normalizedMatchRoomName(pattern: "Foundation")] + baseFilters))
+        // WITLY SEAM: fuzzy search is on by default.
+        #expect(dynamicEntriesController.setFilterKindReceivedInvocations.last == .all(filters: [.fuzzyMatchRoomName(pattern: "Foundation")] + baseFilters))
     }
     
     @Test

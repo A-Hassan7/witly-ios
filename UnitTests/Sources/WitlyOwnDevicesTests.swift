@@ -201,7 +201,8 @@ struct WitlyOwnDevicesTests {
         
         var showsRecoveryKeyWarning: Bool {
             let tabs = root.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
-            return tabs?.sheetCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+            let sheet = tabs?.sheetCoordinator as? NavigationStackCoordinator
+            return sheet?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
         }
         
         init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration) {
