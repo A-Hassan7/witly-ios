@@ -219,7 +219,7 @@ struct WitlyYouPagesTests {
             let model = WitlyBoardModel(userSession: parameters.userSession, appSettings: parameters.appSettings, appLockService: parameters.appLockService,
                                         notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                         accountService: parameters.accountService, devicesService: parameters.devicesService,
-                                        recoveryStorage: parameters.recoveryStorage) { savedCopy }
+                                        recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage)) { savedCopy }
             // Nothing is claimed before the homeserver has answered.
             #expect(model.recoveryCodeText != "Saved")
             await model.refreshSavedCopy()

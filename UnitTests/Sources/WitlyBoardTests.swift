@@ -125,14 +125,26 @@ struct WitlyBoardTests {
     }
     
     @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .settingUp, .unknown])
-    func aCodeThatMayNotBeSavedIsNeitherCalledSavedNorAskedFor(recovery: SecureBackupRecoveryState) async {
-        let model = makeModel(recoveryState: recovery, isCodeConfirmed: false)
+    func aCodeThatMayNotBeSavedIsToBeChecked(recovery: SecureBackupRecoveryState) async {
+        let model = makeModel(platforms: .init([.slack: .stopped]), recoveryState: recovery, isCodeConfirmed: false)
         #expect(model.privacyText == "Face ID · Code not confirmed")
-        #expect(model.needs.isEmpty)
+        #expect(model.needs == [.checkCode])
+        #expect(model.needs.map(\.title) == ["Check recovery code"])
+        #expect(model.needs.map(\.note) == ["Witly hasn’t confirmed that it’s saved."])
+        #expect(model.needs.map(\.setting) == [.recovery])
         
         await model.refresh()
-        #expect(model.privacyText == "Face ID · Code not confirmed")
-        #expect(model.needs.isEmpty)
+        #expect(model.needs == [.checkCode, .reconnect(.slack)])
+        #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code and Slack")
+    }
+    
+    @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete])
+    func nothingIsSaidWhileWitlyFirstSetsTheCodeUp(recovery: SecureBackupRecoveryState) {
+        for isCodeConfirmed in [true, false] {
+            let model = makeModel(recoveryState: recovery, isCodeConfirmed: isCodeConfirmed, isOnFirstTry: true)
+            #expect(model.privacyText == "Face ID")
+            #expect(model.needs.isEmpty)
+        }
     }
     
     // MARK: - Tiles
@@ -314,7 +326,7 @@ struct WitlyBoardTests {
                                                                              .init(id: "2", name: "iPad", lastActiveAt: nil, isThisDevice: false)]),
                            clientProxy: ClientProxyMock = .init(.init(deviceID: "PHONE")),
                            verificationState: SessionVerificationState = .verified, recoveryState: SecureBackupRecoveryState = .enabled,
-                           isCodeConfirmed: Bool = true,
+                           isCodeConfirmed: Bool = true, isOnFirstTry: Bool = false,
                            notifications: UNAuthorizationStatus = .authorized, areNotificationsEnabled: Bool = true,
                            appLock: AppLockServiceMock = .mock()) -> WitlyBoardModel {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
@@ -326,7 +338,8 @@ struct WitlyBoardTests {
         notificationCenter.authorizationStatusReturnValue = notifications
         return .init(userSession: userSession, appSettings: appSettings, appLockService: appLock, notificationCenter: notificationCenter,
                      platformsService: platforms, accountService: FakeAccount(result: credits), devicesService: FakeDevices(result: devices),
-                     recoveryStorage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed)) { .works }
+                     recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
+                                              isOnFirstTry: { isOnFirstTry })) { .works }
     }
 }
 
