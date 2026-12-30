@@ -4,7 +4,6 @@
 //
 
 #if DEBUG
-import Compound
 import ObjectiveC
 import SwiftUI
 
@@ -56,7 +55,7 @@ class WitlyMadeUpScreen {
     
     /// Shows the one that `WITLY_SCREEN` asks for, or the whole app.
     static func startRequested(in context: Context) -> CoordinatorProtocol? {
-        WitlyCompoundHook().override(colors: Color.compound, uiColors: UIColor.compound)
+        WitlyCompoundHook().configure()
         // Element's UI test mode turns them off.
         UIView.setAnimationsEnabled(true)
         
