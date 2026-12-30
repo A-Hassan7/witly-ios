@@ -42,6 +42,17 @@ struct WitlyBoardTests {
         #expect(WitlyBoardModel.Need.names([.reconnect(.whatsapp), .reconnect(.slack)]) == "WhatsApp and Slack")
     }
     
+    /// Opening Slack's sign-in already starts it, and the user may leave it again.
+    @Test
+    func aStoppedAppStaysWhileItsSignInIsOpen() async {
+        let model = makeModel(platforms: .init(inTurn: [[.slack: .stopped], [.slack: .stoppedSigningIn]]))
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.slack)])
+        await model.refresh()
+        #expect(model.needs == [.reconnect(.slack)])
+        #expect(model.appsText == "Slack stopped")
+    }
+    
     @Test
     func anAppThatDidNotFinishNeedsSetup() async {
         let model = makeModel(platforms: .init([.whatsapp: .unfinished]))
@@ -205,14 +216,10 @@ struct WitlyBoardTests {
     
     // MARK: - Asking again
     
-    /// Opening Slack's sign-in already starts it, so after going back the server can't say for a moment how Slack is doing.
     @Test(.timeLimit(.minutes(1)))
-    func aStoppedAppIsBackAfterItsSignInWasOnlyLookedAt() async throws {
-        let platforms = FakePlatforms(inTurn: [[.slack: .stopped], [.slack: .stoppedSigningIn], [.slack: .stoppedSigningIn], [.slack: .stopped]])
+    func theBoardAsksAgainUntilAnAppIsKnown() async throws {
+        let platforms = FakePlatforms(inTurn: [[.slack: .unheardOf], [.slack: .unheardOf], [.slack: .stopped]])
         let model = makeModel(platforms: platforms)
-        await model.refresh()
-        #expect(model.needs == [.reconnect(.slack)])
-        // Back on the Board.
         await model.refresh()
         #expect(model.needs.isEmpty)
         
@@ -221,7 +228,7 @@ struct WitlyBoardTests {
         
         // Now all is known, so it doesn't ask any more.
         let askCount = platforms.askCount
-        #expect(askCount == 4)
+        #expect(askCount == 3)
         try await Task.sleep(for: .milliseconds(100))
         #expect(platforms.askCount == askCount)
         board.cancel()
@@ -241,7 +248,7 @@ struct WitlyBoardTests {
     /// What is known about the others stays when there is no answer.
     @Test(.timeLimit(.minutes(1)))
     func askingAgainInVainTakesNothingAway() async throws {
-        let platforms = FakePlatforms(inTurn: [[.whatsapp: .stopped, .slack: .stoppedSigningIn], nil])
+        let platforms = FakePlatforms(inTurn: [[.whatsapp: .stopped, .slack: .unheardOf], nil])
         let model = makeModel(platforms: platforms)
         
         let board = Task { await model.keepCurrent() }
