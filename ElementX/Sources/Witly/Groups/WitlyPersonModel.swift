@@ -105,14 +105,18 @@ final class WitlyPersonModel {
             .map { [userID = parameters.userID] members in members.first { $0.userID == userID }.map { RoomMemberDetails(withProxy: $0) } }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.newest = $0 }
+            .sink { [weak self] newest in
+                guard let self else { return }
+                self.newest = newest.map { $0.keepingName(of: self.newest) }
+            }
             .store(in: &cancellables)
         appeared()
     }
     
     /// The person with their newest name and picture. Everything else stays as Element's page has it, which the questions and rows go by.
     func shown(_ person: RoomMemberDetails) -> RoomMemberDetails {
-        newest.map { person.named($0.name, avatarURL: $0.avatarURL) } ?? person
+        guard let newest = newest?.keepingName(of: person) else { return person }
+        return person.named(newest.name, avatarURL: newest.avatarURL)
     }
     
     /// The page is in front, perhaps again: the user may have started the chat between the two meanwhile.
@@ -171,6 +175,13 @@ private extension RoomMemberDetails {
     /// "Removing …" says the name, or else the ID.
     var namedForWitly: RoomMemberDetails {
         named(witlyName, avatarURL: avatarURL)
+    }
+    
+    /// The entry of somebody who left or was banned may come without the name and picture that they had.
+    func keepingName(of older: RoomMemberDetails?) -> RoomMemberDetails {
+        let name = WitlyBridgeIdentity.knownName(name, of: id) ?? ""
+        guard name.isBlank, let older else { return self }
+        return named(older.name, avatarURL: avatarURL ?? older.avatarURL)
     }
     
     func named(_ name: String?, avatarURL: URL?) -> RoomMemberDetails {

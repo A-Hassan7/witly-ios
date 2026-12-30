@@ -290,10 +290,10 @@ struct WitlyGroupTests {
     @Test("A name that the bridge learns later shows at once among the people and on the open page of the person")
     func nameThatComesLater() async throws {
         let userID = "@instagram_1001:example.com"
-        let member = { (name: String) -> [RoomMemberProxyProtocol] in
-            [RoomMemberProxyMock(with: .init(userID: userID, displayName: name, membership: .join))]
+        let member = { (name: String?, membership: MembershipState) -> [RoomMemberProxyProtocol] in
+            [RoomMemberProxyMock(with: .init(userID: userID, displayName: name, membership: membership))]
         }
-        let members = CurrentValueSubject<[RoomMemberProxyProtocol], Never>(member("Unknown user"))
+        let members = CurrentValueSubject<[RoomMemberProxyProtocol], Never>(member("Unknown user", .join))
         let group = WitlyMadeUpGroup()
         group.roomProxy.membersPublisher = members.asCurrentValuePublisher()
         
@@ -309,11 +309,19 @@ struct WitlyGroupTests {
         try await deferFulfillment(list.context.$viewState) { names($0) == ["Unknown person"] }.fulfill()
         
         let renamed = deferFulfillment(list.context.$viewState) { names($0) == ["Robin Vale"] }
-        members.send(member("Robin Vale"))
+        members.send(member("Robin Vale", .join))
         try await renamed.fulfill()
         try await wait { person.newest?.name == "Robin Vale" }
         #expect(person.shown(loaded).witlyName == "Robin Vale")
         #expect(person.shown(loaded).isIgnored)
+        
+        // An entry without the name doesn't take it away again, neither the one that came later nor the one from the opening.
+        members.send(member(nil, .ban))
+        try await wait { person.newest?.isBanned == true }
+        #expect(person.shown(loaded).witlyName == "Robin Vale")
+        let reopened = makePerson(userID, in: group)
+        try await wait { reopened.newest != nil }
+        #expect(try reopened.shown(#require(person.newest)).witlyName == "Robin Vale")
     }
     
     @Test("Seen by goes by the members as they are now")
