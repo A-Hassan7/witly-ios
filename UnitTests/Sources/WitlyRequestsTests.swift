@@ -319,6 +319,19 @@ struct WitlyRequestsTests {
     }
     
     @Test
+    func anInvitationSaysTheNameOnceTheBridgeHasLearnedIt() async throws {
+        let id = "@instagram_1001:example.com"
+        let bridge = Bridge()
+        let requests = bridge.makeRequests(chats: [WitlyMadeUp.invitation(to: "Park run", from: .init(name: "Unknown user", id: id))])
+        try await expect(requests) { $0.count == 1 }
+        let nameless = try #require(requests.invitations.first)
+        #expect(WitlyInvitation(room: nameless).message == nil)
+        
+        bridge.chats.send([WitlyMadeUp.invitation(to: "Park run", from: .init(name: "Nina", id: id))])
+        try await expect(requests) { $0.invitations.first.map { WitlyInvitation(room: $0).message } == "Nina invited you" }
+    }
+    
+    @Test
     func theWordsAreThoseOfTheDrawing() {
         #expect(UntranslatedL10n.screenWitlyRequestsTitleCount(3) == "Requests · 3")
         #expect(UntranslatedL10n.screenWitlyRequestsFootnote("Instagram") == "Replying accepts the request on Instagram.")

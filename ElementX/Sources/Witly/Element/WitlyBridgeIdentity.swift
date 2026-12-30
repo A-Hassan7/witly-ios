@@ -49,14 +49,10 @@ nonisolated enum WitlyBridgeIdentity {
     private static let placeholderName = "Unknown user"
     private static let placeholderLocalpartPrefixes = ["instagram_", "messenger_"]
     
-    /// Whether a name says nothing about who it is. For the name of a chat too, which the bridge takes from the person.
-    static func isPlaceholderName(_ name: String?) -> Bool {
-        name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName
-    }
-    
-    /// The name, or nil if the bridge made it up. Somebody on Matrix may call themselves so, and then it is their name.
+    /// The name, or nil if the bridge made it up. Somebody on Matrix may call themselves so, and then it is their name, as it is that
+    /// of a chat whose own ID is given.
     static func knownName(_ name: String?, of userID: String) -> String? {
-        guard isPlaceholderName(name), let localpart = localpart(of: userID),
+        guard name?.trimmingCharacters(in: .whitespacesAndNewlines) == placeholderName, let localpart = localpart(of: userID),
               placeholderLocalpartPrefixes.contains(where: { localpart.hasPrefix($0) }) else { return name }
         return nil
     }

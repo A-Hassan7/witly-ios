@@ -249,18 +249,79 @@ struct WitlyGroupTests {
     }
     
     @Test("Only a name gives a letter for the picture; a number and somebody unknown get the sign for a person", arguments: [
-        ("Priya", true), ("Unknown", true), ("+44 7700 900142", false), ("Unknown person", false), ("Unknown user", false)
+        ("Priya", "@priya:example.com", true), ("Unknown", "@instagram_1001:example.com", true),
+        ("+44 7700 900142", "@whatsapp_447700900142:example.com", false), ("Unknown person", "@ines:example.com", false),
+        ("Unknown user", "@instagram_1001:example.com", false), ("Unknown user", "@ines:example.com", true)
     ])
-    func pictureWithoutName(name: String, hasLetter: Bool) {
-        #expect(WitlyPersonPicture.hasLetter(name) == hasLetter)
+    func pictureWithoutName(name: String, userID: String, hasLetter: Bool) {
+        #expect(WitlyPersonPicture.hasLetter(name, of: userID) == hasLetter)
     }
     
     @Test("In the new look every picture of somebody without a name is the sign for a person, and today's app keeps the letter")
     func pictureOfTheNameless() {
-        #expect(WitlyNamelessPicture.stands(for: "Unknown user", showsLook: true))
-        #expect(!WitlyNamelessPicture.stands(for: "Unknown user", showsLook: false))
-        #expect(!WitlyNamelessPicture.stands(for: "Priya", showsLook: true))
-        #expect(!WitlyNamelessPicture.stands(for: nil, showsLook: true))
+        let nameless = "@instagram_1001:example.com"
+        #expect(WitlyNamelessPicture.stands(for: "Unknown user", of: nameless, showsLook: true))
+        #expect(WitlyNamelessPicture.stands(for: "Unknown user", of: "@messenger_1001:example.com", showsLook: true))
+        #expect(!WitlyNamelessPicture.stands(for: "Unknown user", of: nameless, showsLook: false))
+        // Also once the bridge has learned the name.
+        #expect(!WitlyNamelessPicture.stands(for: "Priya", of: nameless, showsLook: true))
+        #expect(!WitlyNamelessPicture.stands(for: nil, of: nameless, showsLook: true))
+    }
+    
+    @Test("Somebody who chose the name \"Unknown user\" keeps the letter, and so does a chat whose own ID is all there is", arguments: [
+        "@ines:example.com", "@whatsapp_447700900142:example.com", "@slack_t01-u1234:example.com", "!instagram_1001:example.com"
+    ])
+    func pictureOfSomebodyWithThatName(contentID: String) {
+        #expect(!WitlyNamelessPicture.stands(for: "Unknown user", of: contentID, showsLook: true))
+    }
+    
+    @Test("A chat with somebody without a name has their ID for its picture, so that the rule finds it")
+    func pictureOfAChatWithTheNameless() throws {
+        let chat = try #require(WitlyMadeUpInboxUnknownUserScreen().chats.first)
+        guard case .heroes(let people) = chat.summary.avatar, let person = people.first else {
+            Issue.record("The chat has a picture of its own")
+            return
+        }
+        #expect(WitlyNamelessPicture.stands(for: person.displayName, of: person.id, showsLook: true))
+    }
+    
+    // MARK: - A name that comes later
+    
+    @Test("A name that the bridge learns later shows at once among the people and on the open page of the person")
+    func nameThatComesLater() async throws {
+        let userID = "@instagram_1001:example.com"
+        let member = { (name: String) -> [RoomMemberProxyProtocol] in
+            [RoomMemberProxyMock(with: .init(userID: userID, displayName: name, membership: .join))]
+        }
+        let members = CurrentValueSubject<[RoomMemberProxyProtocol], Never>(member("Unknown user"))
+        let group = WitlyMadeUpGroup()
+        group.roomProxy.membersPublisher = members.asCurrentValuePublisher()
+        
+        let person = makePerson(userID, in: group)
+        // What Element's page has from its opening, with the block that the list of members doesn't have yet.
+        var loaded = try details(userID, in: group)
+        loaded.isIgnored = true
+        #expect(person.shown(loaded).witlyName == "Unknown person")
+        
+        let list = RoomMembersListScreenViewModel(userSession: UserSessionMock(.init(clientProxy: group.clientProxy)), roomProxy: group.roomProxy,
+                                                  userIndicatorController: UserIndicatorControllerMock(), analytics: AnalyticsServiceMock(.init()))
+        let names = { (state: RoomMembersListScreenViewState) in WitlyPeopleList(state: state, query: "").joined.map(\.witlyName) }
+        try await deferFulfillment(list.context.$viewState) { names($0) == ["Unknown person"] }.fulfill()
+        
+        let renamed = deferFulfillment(list.context.$viewState) { names($0) == ["Robin Vale"] }
+        members.send(member("Robin Vale"))
+        try await renamed.fulfill()
+        try await wait { person.newest?.name == "Robin Vale" }
+        #expect(person.shown(loaded).witlyName == "Robin Vale")
+        #expect(person.shown(loaded).isIgnored)
+    }
+    
+    @Test("Seen by goes by the members as they are now")
+    func seenByAfterTheNameCame() {
+        let userID = "@instagram_1001:example.com"
+        let members = { (name: String) in [userID: RoomMemberState(displayName: name, avatarURL: nil, status: .init())] }
+        #expect(WitlySeenBySheet.name(of: userID, in: members("Unknown user")) == "Unknown person")
+        #expect(WitlySeenBySheet.name(of: userID, in: members("Robin Vale")) == "Robin Vale")
     }
     
     @Test("Somebody from another app can't be verified, somebody who uses Matrix can", arguments: [
@@ -596,6 +657,14 @@ struct WitlyGroupTests {
         let member = try #require(context.viewState.visibleJoinedMembers.first { $0.member.id == person.id }).member
         context.send(viewAction: .selectMember(member))
         context.manageMemeberViewModel?.context.send(viewAction: .displayDetails)
+    }
+    
+    private func wait(until isRight: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !isRight(), ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        try #require(isRight())
     }
     
     private func details(_ userID: String, in group: WitlyMadeUpGroup) throws -> RoomMemberDetails {

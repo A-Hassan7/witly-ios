@@ -87,7 +87,7 @@ struct LoadableAvatarImage: View {
     /// WITLY SEAM (no name): the sign for a person in place of the letter.
     @ViewBuilder
     private var placeholder: some View {
-        if WitlyNamelessPicture.stands(for: name) {
+        if WitlyNamelessPicture.stands(for: name, of: contentID) {
             WitlyNamelessPicture(contentID: contentID)
         } else {
             PlaceholderAvatarImage(name: name, contentID: contentID)
