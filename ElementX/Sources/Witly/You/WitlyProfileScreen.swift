@@ -22,6 +22,8 @@ struct WitlyProfileScreen: View {
             photo
             VStack(alignment: .leading, spacing: 8) {
                 WitlyBoardHeading(title: L10n.screenEditProfileDisplayName)
+                    // The field has the same name.
+                    .accessibilityHidden(true)
                 WitlyPageField(hint: L10n.screenEditProfileDisplayNamePlaceholder, name: L10n.screenEditProfileDisplayName,
                                text: Binding { context.name } set: {
                                    context.name = $0
