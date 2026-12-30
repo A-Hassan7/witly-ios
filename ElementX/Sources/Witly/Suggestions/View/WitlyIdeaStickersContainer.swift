@@ -37,6 +37,9 @@ struct WitlyIdeaStickersContainer: View {
                 let peek = peek(for: ideas.count, freeWidth: freeWidth)
                 WitlyIdeaStickersView(ideas: ideas, edge: geometry[edge].y, peek: peek ?? .full, freeWidth: freeWidth,
                                       isHidden: isHidden || peek == nil, isFannedOut: $isFannedOut)
+                    .onChange(of: isHidden || peek == nil ? [] : ideas, initial: true) { _, visible in
+                        viewModel.assistant.creations.counts.shown(visible)
+                    }
                     .onChange(of: peek == .raised && !isHidden && !ideas.isEmpty) { _, needsRoom in
                         if needsRoom {
                             setRoom(true)

@@ -770,7 +770,7 @@ struct WitlyPlatformsTests {
         #expect(presentation(.disconnected).action == .reconnect)
         #expect(presentation(.needsAttention, canRetry: true).action == .retrySetup)
         #expect(presentation(.needsAttention, platform: .slack).action == nil)
-        #expect(presentation(.needsAttention, platform: .slack).note == "Slack couldn't be set up. You can report this in Settings.")
+        #expect(presentation(.needsAttention, platform: .slack).note == "Slack couldn’t be set up. You can report this in Settings.")
         #expect(presentation(.unknown).action == .refresh)
         for status in [WitlyPlatformStatus.checking, .settingUp, .connected, .connectedImportingHistory, .interrupted, .removing] {
             #expect(presentation(status).action == nil)

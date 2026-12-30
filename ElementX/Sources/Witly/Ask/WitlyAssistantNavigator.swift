@@ -100,14 +100,17 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingPanel { $0.present(.creation(id)) }
         case .openMessage(let roomID, let eventID):
             leaving { $0.openRoute(.event(eventID: eventID, roomID: roomID, via: [])) }
+        case .showIdeas(let roomID):
+            // Closes Settings as well, or what You has open.
+            openRoute(.room(roomID: roomID, via: []))
         case .send(let file, let roomID):
             afterDismissingSheets { $0.openRoute(.share(.mediaFiles(roomID: roomID, mediaFiles: [.init(url: file, suggestedName: nil)]))) }
         case .showCredits:
             leaving { $0.showCredits() }
         case .showKnows(let destination):
             afterDismissingPanel { $0.present(destination) }
-        case .showConnectedApps:
-            presentConnectedApps()
+        case .showConnectedApps(let step):
+            presentConnectedApps(opening: step)
         }
     }
     
@@ -149,7 +152,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     }
     
     /// The page from Settings, over the inbox.
-    private func presentConnectedApps() {
+    private func presentConnectedApps(opening step: WitlyConnectedAppsStep?) {
         guard canPresent else { return }
         let stackCoordinator = NavigationStackCoordinator()
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator,
@@ -159,7 +162,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         flowCoordinator.userIndicatorController = userIndicatorController
         platformsFlowCoordinator = flowCoordinator
         sheetCoordinator = stackCoordinator
-        flowCoordinator.startAsRoot { [weak self] in
+        flowCoordinator.startAsRoot(opening: step) { [weak self] in
             self?.dismissSheet(animated: true)
         }
         navigationTabCoordinator.setSheetCoordinator(stackCoordinator) { [weak self, weak flowCoordinator] in
@@ -194,6 +197,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         if let scope = assistant.scope(showing: creation.id), assistant.shownScopes.contains(scope) {
             return
         }
+        guard !assistant.isShownInItsChat(creation) else { return }
         Task { [weak self] in
             guard let thumbnail = await self?.assistant.creations.image(for: creation), let self else { return }
             let id = "witly-creation-ready-\(creation.id)"

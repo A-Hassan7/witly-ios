@@ -218,6 +218,53 @@ struct WitlyKnowsOffTests {
         #expect(list.offChats.map(\.id) == [sam])
     }
     
+    @Test
+    func ownWordsAreUnusedOnlyWhileWitlyIsOff() async {
+        let service = ForgetService()
+        let loader = makeLoader(service)
+        let page = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        await page.load()
+        #expect(page.card.words == "Old friend")
+        #expect(!page.hasUnusedWords)
+        
+        loader.chatsOff.changed(sam, isOff: true)
+        #expect(page.hasUnusedWords)
+        
+        loader.chatsOff.changed(sam, isOff: false)
+        #expect(!page.hasUnusedWords)
+    }
+    
+    /// "Describe …" stands there then, and there is nothing to say about words.
+    @Test
+    func withoutOwnWordsNoneAreUnused() async {
+        let loader = WitlyKnowsLoader(service: WitlyPreviewContextService(), directory: WitlyPreviewKnowsDirectory.samples)
+        loader.chatsOff.changed(sam, isOff: true)
+        let page = WitlyKnowsCardModel(subject: .chat(roomID: sam), loader: loader)
+        await page.load()
+        
+        #expect(page.isOff)
+        #expect(page.state.value != nil)
+        #expect(!page.hasUnusedWords)
+    }
+    
+    @Test
+    func theBoxForOwnWordsSaysThatWitlyIsOff() {
+        let loader = makeLoader(ForgetService())
+        let look = WitlyKnowsLook(isNew: true)
+        let words = WitlyKnowsEditor(note: .words(about: .chat(roomID: sam)), saved: "Old friend", loader: loader)
+        let empty = WitlyKnowsEditor(note: .words(about: .chat(roomID: sam)), saved: "", loader: loader)
+        let aboutMe = WitlyKnowsEditor(note: .words(about: .you), saved: "", loader: loader)
+        #expect(look.footer(for: words) == "Up to 2,000 characters. Your words take priority.")
+        
+        loader.chatsOff.changed(sam, isOff: true)
+        #expect(look.footer(for: words) == "Up to 2,000 characters. Witly is off in this chat.")
+        #expect(look.footer(for: empty) == look.footer(for: words))
+        #expect(look.footer(for: aboutMe) == "Up to 2,000 characters. Used by Ask Witly only.")
+        
+        loader.chatsOff.changed(sam, isOff: false)
+        #expect(look.footer(for: words) == "Up to 2,000 characters. Your words take priority.")
+    }
+    
     /// Not even from a server that still has one: what Witly learned, such as who someone is to the user, must not show.
     @Test
     func theBriefOfAChatThatIsOffIsNeverAskedFor() async throws {

@@ -47,6 +47,11 @@ private func apiError(_ status: Int, _ code: String? = nil) -> AGChatAPIError {
 struct WitlyDevicesTests {
     // MARK: - The list
     
+    @Test(arguments: [("iPad Air", true), ("iPad Pro (11-inch) (M4)", true), ("iPhone 17", false), (nil, false)] as [(String?, Bool)])
+    func anIPadIsATablet(name: String?, isTablet: Bool) {
+        #expect(WitlyDevice(id: "made-up", name: name, lastActiveAt: nil, isThisDevice: false).isTablet == isTablet)
+    }
+    
     @Test
     func theServerAnswerDecodes() throws {
         let json = """

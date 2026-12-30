@@ -30,6 +30,15 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         }
     }
     
+    /// The same app as the chats name it.
+    var identity: WitlyPlatformIdentity {
+        switch self {
+        case .whatsapp: .whatsapp
+        case .instagram: .instagram
+        case .slack: .slack
+        }
+    }
+    
     var service: BridgeService {
         switch self {
         case .whatsapp: .whatsapp
@@ -310,7 +319,7 @@ struct WitlyPlatformPresentation: Equatable {
         case .queued:
             self.init(status: "Removing…", tone: .progress, note: "This can take a few minutes.")
         case .failed:
-            self.init(status: "Couldn't remove \(name)", tone: .critical, note: "Please try again.")
+            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: "Please try again.")
         case .removed, .idle:
             if !isConnectable, row.status.allowsConnect {
                 self.init(status: row.status == .disconnected ? "Disconnected" : "Not connected",
@@ -327,10 +336,10 @@ struct WitlyPlatformPresentation: Equatable {
                 self.init(status: "Setting up…", tone: .progress, note: "You can leave this screen.")
             case .needsAttention:
                 if row.canRetrySetup, isConnectable {
-                    self.init(status: "Setup didn't finish", tone: .critical, action: .retrySetup)
+                    self.init(status: "Setup didn’t finish", tone: .critical, action: .retrySetup)
                 } else {
-                    self.init(status: "Setup didn't finish", tone: .critical,
-                              note: "\(name) couldn't be set up. You can report this in Settings.")
+                    self.init(status: "Setup didn’t finish", tone: .critical,
+                              note: "\(name) couldn’t be set up. You can report this in Settings.")
                 }
             case .connected:
                 self.init(status: "Connected", tone: .positive)
