@@ -59,6 +59,10 @@ private extension WitlyMadeUp {
         if step == .confirm {
             viewModel.state.bindings.confirmation = WitlyAccountDeletionScreenViewState.confirmationPhrase
         }
+        if step == .reauthenticate {
+            viewModel.state.methods = [.password(email: "alex@example.com")]
+            viewModel.state.selectedMethod = viewModel.state.methods.first
+        }
         return page(WitlyDeleteAccountScreen(context: viewModel.context), keeping: viewModel)
     }
 }
@@ -388,6 +392,17 @@ final class WitlyMadeUpDeleteAccountScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.deletion(.explain)
+    }
+}
+
+/// The first step, with the box for the password, from its end.
+final class WitlyMadeUpDeleteAccountPasswordScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountPassword"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUp.deletion(.reauthenticate).defaultScrollAnchor(.bottom))
     }
 }
 

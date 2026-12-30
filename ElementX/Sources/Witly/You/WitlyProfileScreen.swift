@@ -22,7 +22,7 @@ struct WitlyProfileScreen: View {
             photo
             VStack(alignment: .leading, spacing: 8) {
                 WitlyBoardHeading(title: L10n.screenEditProfileDisplayName)
-                WitlyPageField(hint: L10n.screenEditProfileDisplayNamePlaceholder,
+                WitlyPageField(hint: L10n.screenEditProfileDisplayNamePlaceholder, name: L10n.screenEditProfileDisplayName,
                                text: Binding { context.name } set: {
                                    context.name = $0
                                    typedName = $0
