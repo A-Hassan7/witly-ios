@@ -18,6 +18,16 @@ nonisolated enum WitlyIdentityReset {
         }
         return await (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery?.missingIdentity.isIdentityMissing() ?? false
     }
+    
+    /// Element's page says that nothing is lost when the account has no encrypted chats. Here the reset is only offered
+    /// because a message backup or recovery would go, so the page always says what is lost.
+    @MainActor
+    static func mode(hasConfirmationOptions: Bool, hasEncryptedRooms: @MainActor () async -> Bool) async -> EncryptionResetScreenMode {
+        await .init(hasConfirmationOptions: hasConfirmationOptions) {
+            guard isOffered else { return true }
+            return await hasEncryptedRooms()
+        }
+    }
 }
 
 /// What `WitlyMissingIdentityRepair` found and did.

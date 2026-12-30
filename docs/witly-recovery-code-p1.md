@@ -75,6 +75,8 @@ The homeserver only shows the newest version of the backup. An older one by anot
 | No identity, but a default key | Nothing by itself. The page offers to enter the recovery key and doesn't look for the identity, so it doesn't offer "Can't confirm?" either |
 | An identity, or no clear answer | Nothing, and the reset stays closed |
 
+Element's page of the reset says that nothing is lost if the account has no encrypted chats. Here it never says so (`WitlyIdentityReset.mode`), as there is always a backup or recovery that would go.
+
 The page only looks if it has no other way to offer: no other device and no recovery to confirm with. When "Can't confirm?" is tapped it looks again, and the reset itself asks once more after "Yes, reset now", right before it starts. If the account has an identity by then, or the answer isn't clear, nothing is reset: Element's short message for an unknown error shows, and the user is back on the page.
 
 A few cases stay open:

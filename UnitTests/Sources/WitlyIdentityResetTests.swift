@@ -172,6 +172,14 @@ struct WitlyIdentityResetTests {
     
     // MARK: The page of the reset
     
+    /// The reset is only offered because of a message backup or recovery that would go, whatever the chats say.
+    @Test
+    func thePageNeverSaysThatNothingIsLost() async {
+        let mode = await WitlyIdentityReset.mode(hasConfirmationOptions: false) { false }
+        #expect(mode == .noOptionsWithEncryptedRooms)
+        #expect(await WitlyIdentityReset.mode(hasConfirmationOptions: true) { false } == .hasConfirmationOptions)
+    }
+    
     @Test
     func theResetStartsWhileTheIdentityIsMissing() async throws {
         let reset = resetScreen(mayStart: true)

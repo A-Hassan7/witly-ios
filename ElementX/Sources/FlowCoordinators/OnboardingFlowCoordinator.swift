@@ -357,8 +357,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func startEncryptionResetFlow(hasConfirmationOptions: Bool) async {
-        let mode = await EncryptionResetScreenMode(hasConfirmationOptions: hasConfirmationOptions,
-                                                   hasEncryptedRooms: hasEncryptedRooms)
+        let mode = await WitlyIdentityReset.mode(hasConfirmationOptions: hasConfirmationOptions, // WITLY SEAM (identity-reset)
+                                                 hasEncryptedRooms: hasEncryptedRooms)
         
         let resetNavigationStackCoordinator = NavigationStackCoordinator()
         let coordinator = EncryptionResetFlowCoordinator(parameters: .init(userSession: userSession,
