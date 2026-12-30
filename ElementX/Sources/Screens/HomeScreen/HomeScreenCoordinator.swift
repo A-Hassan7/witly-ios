@@ -44,6 +44,7 @@ enum HomeScreenCoordinatorAction {
 final class HomeScreenCoordinator: CoordinatorProtocol {
     private var viewModel: HomeScreenViewModelProtocol
     private let witlyEmptyInbox = WitlyEmptyInbox(service: AGChatAPIClient(session: WitlySession())) // WITLY SEAM (empty-inbox)
+    private let witlyPlatformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never> // WITLY SEAM (inbox-screen)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -53,6 +54,7 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: HomeScreenCoordinatorParameters) {
+        witlyPlatformIndex = parameters.userSession.clientProxy.platformIndex.snapshotPublisher // WITLY SEAM (inbox-screen)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,
                                         selectedRoomPublisher: parameters.selectedRoomPublisher,
                                         appSettings: parameters.appSettings,
@@ -104,10 +106,17 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     // MARK: - Public
     
     func toPresentable() -> AnyView {
+        // WITLY SEAM (inbox-screen)
+        if WitlyRedesign.showsInbox {
+            return AnyView(WitlyInboxScreen(context: viewModel.context, platformIndex: witlyPlatformIndex, emptyInbox: witlyEmptyInbox) { [weak self] in
+                self?.actionsSubject.send(.presentWitlyConnectedApps)
+            })
+        }
+        
         // WITLY SEAM (assistant, empty-inbox)
-        AnyView(HomeScreen(context: viewModel.context,
-                           onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly) },
-                           emptyInbox: witlyEmptyInbox,
-                           onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
+        return AnyView(HomeScreen(context: viewModel.context,
+                                  onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly) },
+                                  emptyInbox: witlyEmptyInbox,
+                                  onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
     }
 }

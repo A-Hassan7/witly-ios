@@ -36,7 +36,7 @@ Remotes: `origin` → `A-Hassan7/witly-ios` · `upstream` → `element-hq/elemen
 | `Panel/` | The Witly bottom sheet (§7.5): `WitlyPanelTab.swift` + `WitlyPanelView.swift` (tab shell: Suggestions · Ask Witly · Wits · Settings; Wits is a `WitlyPanelPlaceholderView` shell), `Suggestions/WitlyPanelSuggestionsView.swift` (full suggestion list + regenerate + custom-intent field), `Settings/WitlyStyleControlsView.swift` + `WitlyStyleControlsStore.swift` (response-style controls: Boldness/Flirt/Bluntness/Dryness, global default + per-room override via Matrix account data). |
 | `Redesign/` | What the redesign has ready but doesn't show yet (§13): `WitlyRedesign` (the switches), `WitlyBarView` (the bottom bar). |
 | `MadeUp/` | Invented chats, people, ideas and creations, to show a screen without a server (§13). Debug builds only. |
-| `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. |
+| `Inbox/` | The inbox without chats (§8.2): `WitlyEmptyInbox` (what it says, and when it asks the backend), `WitlyEmptyInboxView`. The inbox of the redesign (§8.3): `WitlyInboxScreen`, `WitlyInboxRow`, `WitlyInboxFilterBar` with the apps menu, `WitlyInboxModels` (its rules, without views). |
 | `Settings/` | The native Settings destinations Witly adds (§12; seams #22, #38–#43 in `PATCHES.md`): `WitlyPlatformsCoordinator` / `WitlyPlatformsScreen` / `WitlyPlatformsViewModel` / `WitlyBridgeList` (Settings → Connected apps: WhatsApp, Instagram and Slack, status from `GET /bridges`, Connect / Reconnect / Try again, and a page per app with removal, §4.1), `WitlyAccountManagementScreen*` + `WitlyAccountModels` (AI credits, Log out, gated Delete account), `WitlyAccountDeletion*` (the verified, single-page deletion flow), `WitlyAppearanceScreen*` (display mode and Violet/Midnight theme, opened straight from Settings), `WitlyPrivacySecurityScreen*` (routes to Element's recovery, screen lock and analytics screens) and `WitlyProfileIdentitySection` (the verified sign-in method and email/phone, read-only, on the Profile screen). |
 
 ## 4. Onboarding flow, in order
@@ -300,6 +300,17 @@ Matrix infrastructure rooms must never look like conversations: the homeserver a
 - **The last chat goes:** the homeserver (Tuwunel 1.9.1) leaves a list without rooms out of its sync answer instead of sending a count of 0, so the SDK keeps the old count, also after a restart. `RoomSummaryProvider.updateState` (seam #59) reports 0 when the rooms on the phone say there is nothing to list (`witlyHasListableRooms`). After a restart it waits for the first sync, since chats may still come with it.
 - "Bringing in your chats…" can end before the first chat is on the phone. The backend only estimates it: 3 minutes after a login, then 5 minutes after the bridge last logged an import. The inbox then says that the app is connected, until the first chat arrives.
 
+### 8.3 The inbox of the redesign (`Inbox/WitlyInbox{Screen,Row,FilterBar,Models}.swift`)
+
+Off in every build until the bottom bar is on. A debug build can be started with `WITLY_INBOX=1` (§13). It takes the place of Element's `HomeScreen` view (seam #73) and keeps its `HomeScreenViewModel`, so opening a chat, invitations, warnings, service rooms (§8.1) and the inbox without chats (§8.2) work as before.
+
+- **Filters:** `WitlyInboxSelection` holds the filters that are on, which all have to fit, and one app or none. It is a view on the view model's own `filtersState` and `selectedPlatforms`, so the room list still filters before it pages (`WitlyInboxFilter`). All takes every filter and the app off. The order of the chats is the room list's, newest first; favourites don't move up.
+- **Apps menu:** lists the apps that have chats on the phone, from the platform index and, until that is done, from the chats in the list. An app that is connected but has no chats yet isn't in it. The button shows at most three logos, the menu all.
+- **No chat fits:** "All read" with its joke only if Unread is the only filter. With another filter there may be unread chats elsewhere, so it says "Try another filter." While the index still looks for an app's chats it says so, instead of "No chats here".
+- **Search:** a field at the top, only where the bottom bar has no search tab (`WitlyRedesign.hasSearchTab`). `witlySearch` sets what the view model takes for "focused", as that is when it searches.
+- **Scrolling:** the visible rows go to the room list, which loads the next chats and the last messages by them. When chats change places the list is moved by a point and back, which Element needs too: without it a tap can open the wrong chat.
+- **Not in it yet:** requests (invitations are still rows), swipe and hold (today's menu on a chat isn't there either), notices about a stopped app or no signal, and what a search without a match says. Each is a step of its own.
+
 ## 9. What landed when
 
 **On `witly-dev`, December 2026, not yet in `witly`:** What Witly knows (§7.8, seam #54), suggestions for one chosen message (§7, seam #52a), Your devices, the connected apps as one list, the regrouped Settings, the new look of the inbox, which apps are still bringing in chats, the later changes to creating images and videos, and Ask Witly's answers in a bubble. To see what else there is: `git log --merges origin/witly..origin/witly-dev`.
@@ -431,11 +442,13 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 |---|---|
 | The colour the user chose | `@Environment(\.witlyAccent)`, a `WitlyAccent`. `fill` is for fills only; text, icons and lines take `text`, and what stands on a fill takes `onFill`. |
 | Other colours, corners, spaces, fonts, movements, and how long a message stays | `WitlyTokens`: `Radius`, `Space`, `Fonts`, `Motion`, `Stay`. An open chat has a few darker colours, `WitlyTokens.Chat`. With Reduce Motion, swap at once and use none of `Motion`. |
+| Logo of an app | `WitlyAppLogo(platform:size:)`, white on the app's disc. |
 | Mascot | `WitlyMascotView(.idea, size: 68)`. On Welcome, `isOnAccent: true`. A placeholder: every state and every `WitlyMascot` looks the same so far. |
 | Moods, and how Witly sounds | `WitlyCatalogResponse.replies`, from `AGChatAPIClient.getCatalog()`: `moods` and `styleControls`. A control with `isSwitch`, such as Flirting, is drawn as a switch. Show `value(saved:)`, as a control can lose the option that was saved. The mood on a reply, `WitlySuggestion.mood`, isn't sent yet. |
 | What can be made | `WitlyCreationStore.makeKinds`. Nil from an older server. |
 | Making something | `WitlyCreationStore.make`, with the price on the screen as `agreedCredits` and, for a meme, `lettering`. One of Witly's ideas: `WitlyCreationService.make(ideaID:agreedCredits:)`. If the price changed nothing is made, and `WitlyCreationProblem.priceFirst` brings the new one. |
 | Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
+| Inbox | `Inbox/WitlyInboxScreen.swift`, §8.3. Start a debug build with `WITLY_INBOX=1`, alone or with the bar. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
 | A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |
 
@@ -462,6 +475,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 ```
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds.
+- `inbox` is the new inbox by itself, `inbox_apps` with the apps menu open, `inbox_many_apps` that menu with twelve apps, `inbox_groups`, `inbox_favourites` and `inbox_all_read` with filters on, `inbox_many_chats` with 1,000 chats.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
 - **It never uses the account that the simulator is signed in with,** as the pictures are public. `WitlySession()` holds `WitlyMadeUp.account`, and `WitlyMadeUpServer` answers every request through `URLSession.witly`. Keep both: use no other `URLSession` for Witly's services, and make a `KeychainWitlySessionPersistence` nowhere else. What has no answer is a 404. Add one in `answers` of your screen, such as `"POST /create": .init(json, status: 409)`.
 - Movements work, except `Animation.elementDefault`, which Element turns off in its UI test mode.

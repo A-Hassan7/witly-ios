@@ -1,0 +1,150 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import SwiftUI
+
+/// Our own inbox on the invented chats. It is shown here also with `WITLY_INBOX` off.
+class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "inbox"
+    }
+    
+    var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.chats
+    }
+    
+    var selection: WitlyInboxSelection {
+        .init()
+    }
+    
+    var opensAppsMenu: Bool {
+        false
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpInboxView(chats: chats, selection: selection, opensAppsMenu: opensAppsMenu))
+    }
+}
+
+final class WitlyMadeUpInboxAppsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_apps"
+    }
+    
+    override var opensAppsMenu: Bool {
+        true
+    }
+}
+
+/// "Show chats from" with twelve apps.
+final class WitlyMadeUpInboxManyAppsScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "inbox_many_apps"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyTokens.paper.ignoresSafeArea().sheet(isPresented: .constant(true)) {
+            WitlyInboxAppsSheet(app: .constant(nil), apps: WitlyMadeUpInboxView.manyApps) { }
+        })
+    }
+}
+
+/// One app and one filter.
+final class WitlyMadeUpInboxGroupsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_groups"
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(filters: [.rooms], app: .whatsapp)
+    }
+}
+
+final class WitlyMadeUpInboxFavouritesScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_favourites"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        super.chats.filter { !$0.isFavourite }
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(filters: [.favourites])
+    }
+}
+
+final class WitlyMadeUpInboxAllReadScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_all_read"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        super.chats.filter { $0.unread == 0 }
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(filters: [.unreads])
+    }
+}
+
+final class WitlyMadeUpInboxManyChatsScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_many_chats"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        WitlyMadeUp.manyChats(1000)
+    }
+}
+
+private struct WitlyMadeUpInboxView: View {
+    static let manyApps = WitlyInboxApp.list(Set(WitlyPlatformIdentity.selectable)) + (4...12).map {
+        WitlyInboxApp(platform: WitlyPlatformIdentity.selectable[$0 % 3], name: "App \($0)")
+    }
+    
+    @State private var viewModel: HomeScreenViewModel
+    private let index: WitlyPlatformIndex
+    private let opensAppsMenu: Bool
+    
+    init(chats: [WitlyMadeUp.Chat], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false) {
+        let summaries = chats.map(\.summary)
+        index = WitlyMadeUp.platformIndex(summaries)
+        self.opensAppsMenu = opensAppsMenu
+        
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
+        clientProxy.platformIndex = index
+        let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                            selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
+                                            appSettings: .volatile(),
+                                            analyticsService: AnalyticsServiceMock(.init()),
+                                            bugReportService: BugReportServiceMock(.init()),
+                                            notificationManager: NotificationManagerMock(),
+                                            userIndicatorController: UserIndicatorControllerMock())
+        viewModel.context.witlySelection = selection
+        _viewModel = .init(initialValue: viewModel)
+    }
+    
+    var body: some View {
+        NavigationStack {
+            WitlyInboxScreen(context: viewModel.context, platformIndex: index.snapshotPublisher, opensAppsMenu: opensAppsMenu)
+        }
+    }
+}
+
+struct WitlyInboxScreen_Previews: PreviewProvider {
+    static var previews: some View {
+        WitlyMadeUpInboxView(chats: WitlyMadeUp.chats).previewDisplayName("Chats")
+        WitlyMadeUpInboxView(chats: WitlyMadeUp.chats).preferredColorScheme(.dark).previewDisplayName("Chats, dark")
+        WitlyMadeUpInboxView(chats: WitlyMadeUp.chats).dynamicTypeSize(.accessibility5).previewDisplayName("Chats, largest text")
+        WitlyMadeUpInboxView(chats: WitlyMadeUp.chats, opensAppsMenu: true).previewDisplayName("Apps")
+        WitlyMadeUpInboxView(chats: [WitlyMadeUp.chats[1]], selection: .init(filters: [.favourites])).previewDisplayName("No favourites")
+        WitlyMadeUpInboxView(chats: [WitlyMadeUp.chats[3]], selection: .init(filters: [.unreads])).previewDisplayName("All read")
+        WitlyInboxAppsSheet(app: .constant(nil), apps: WitlyMadeUpInboxView.manyApps) { }.previewDisplayName("Twelve apps")
+    }
+}
+#endif

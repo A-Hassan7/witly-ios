@@ -1,0 +1,176 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Testing
+
+struct WitlyInboxScreenTests {
+    @Test
+    func theScreenIsOffUnlessADebugBuildAsksForIt() {
+        #expect(!WitlyRedesign.showsInbox)
+    }
+    
+    // MARK: - Filters
+    
+    @Test
+    func filtersAddUpAndGoOffAgain() {
+        var selection = WitlyInboxSelection()
+        #expect(selection.isAll)
+        
+        selection.toggle(.unreads)
+        selection.toggle(.rooms)
+        selection.app = .slack
+        #expect(selection == .init(filters: [.unreads, .rooms], app: .slack))
+        #expect(!selection.isAll)
+        
+        selection.toggle(.unreads)
+        selection.toggle(.rooms)
+        #expect(!selection.isAll)
+        selection.app = nil
+        #expect(selection.isAll)
+    }
+    
+    @Test
+    func theSelectionIsWhatElementsViewModelFiltersBy() {
+        var bindings = HomeScreenViewStateBindings(filtersState: .init(appSettings: .volatile()))
+        #expect(bindings.witlySelection.isAll)
+        
+        bindings.witlySelection = .init(filters: [.unreads, .rooms, .favourites], app: .instagram)
+        #expect(bindings.filtersState.activeFilters.set == [.unreads, .rooms, .favourites])
+        #expect(bindings.selectedPlatforms == [.instagram])
+        #expect(bindings.witlySelection == .init(filters: [.unreads, .rooms, .favourites], app: .instagram))
+        
+        bindings.witlySelection.app = .slack
+        #expect(bindings.selectedPlatforms == [.slack])
+        #expect(bindings.filtersState.activeFilters.count == 3)
+        
+        bindings.witlySelection = .init()
+        #expect(!bindings.filtersState.isFiltering)
+        #expect(bindings.selectedPlatforms.isEmpty)
+    }
+    
+    @Test
+    func onlyTextStartsASearch() {
+        var bindings = HomeScreenViewStateBindings(filtersState: .init(appSettings: .volatile()))
+        bindings.witlySearch = "  "
+        #expect(!bindings.isSearchFieldFocused)
+        bindings.witlySearch = "flat"
+        #expect(bindings.isSearchFieldFocused)
+        #expect(bindings.searchQuery == "flat")
+        bindings.witlySearch = ""
+        #expect(!bindings.isSearchFieldFocused)
+    }
+    
+    @Test
+    func itSaysAllReadOnlyWhenEveryChatWasLookedAt() {
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads])) == .allRead)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads], app: .slack)) == .allReadHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.unreads, .favourites])) == .allReadHere)
+        #expect(WitlyInboxNoMatch(.init(filters: [.favourites])) == .nothingHere)
+        #expect(WitlyInboxNoMatch(.init(app: .slack)) == .nothingHere)
+        
+        #expect(WitlyInboxNoMatch.allRead.message == "Go outside 🌤️")
+        #expect(WitlyInboxNoMatch.allReadHere.title == "All read")
+        #expect(WitlyInboxNoMatch.allReadHere.message == "Try another filter.")
+        #expect(WitlyInboxNoMatch.nothingHere.title == "No chats here")
+    }
+    
+    // MARK: - Apps
+    
+    @Test
+    func theAppsAreThoseWithChatsInTheUsualOrder() {
+        let index = WitlyPlatformIndexSnapshot(status: .ready, roomIDs: [.slack: ["!a:example.com"], .whatsapp: ["!b:example.com"], .instagram: []])
+        let platforms = WitlyInboxApp.platforms(known: [], index: index, listed: [.unknown])
+        #expect(WitlyInboxApp.list(platforms).map(\.name) == ["WhatsApp", "Slack"])
+    }
+    
+    @Test
+    func anAppGoesOnlyOnceTheIndexIsDone() {
+        let known: Set<WitlyPlatformIdentity> = [.whatsapp, .slack]
+        // A filter leaves only chats of one app in the list.
+        #expect(WitlyInboxApp.platforms(known: known, index: .init(), listed: [.slack]) == known)
+        #expect(WitlyInboxApp.platforms(known: known, index: .init(status: .partial(unresolvedRooms: 1)), listed: []) == known)
+        #expect(WitlyInboxApp.platforms(known: known, index: .init(status: .ready, roomIDs: [.slack: ["!a:example.com"]]), listed: []) == [.slack])
+        // The start, before the index knows anything.
+        #expect(WitlyInboxApp.platforms(known: [], index: .init(), listed: [.whatsapp, .whatsapp, .unknown]) == [.whatsapp])
+    }
+    
+    // MARK: - Visible rows
+    
+    @Test
+    func theVisibleRowsFollowTheScrolling() {
+        func range(_ offset: CGFloat, count: Int = 100) -> Range<Int> {
+            WitlyInboxVisibleRows.range(offset: offset, viewport: 740, content: 120 + CGFloat(count) * 74, header: 120, count: count)
+        }
+        #expect(range(0) == 0..<9)
+        #expect(range(120) == 0..<10)
+        #expect(range(120 + 74 * 50) == 50..<60)
+        #expect(range(120 + 74 * 95) == 95..<100)
+        // Pulled down, and beyond the end.
+        #expect(range(-200).lowerBound == 0)
+        #expect(range(100_000) == 99..<100)
+        #expect(range(0, count: 3) == 0..<3)
+        #expect(range(0, count: 0).isEmpty)
+        #expect(WitlyInboxVisibleRows.range(offset: 0, viewport: 0, content: 0, header: 120, count: 5).isEmpty)
+    }
+    
+    #if DEBUG
+    
+    // MARK: - With Element's view model
+    
+    @Test
+    func theListKeepsTheOrderAndShowsWhatFits() async throws {
+        let viewModel = try await makeViewModel()
+        let all = WitlyMadeUp.chats.map(\.name)
+        #expect(names(viewModel.context.viewState) == all)
+        
+        try await expect(["Priya", "Kofi"], in: viewModel) { $0.witlySelection = .init(filters: [.unreads]) }
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side", "Design team"], in: viewModel) { $0.witlySelection = .init(filters: [.rooms]) }
+        try await expect(["Priya"], in: viewModel) { $0.witlySelection = .init(filters: [.favourites]) }
+        try await expect([], in: viewModel) { $0.witlySelection = .init(filters: [.unreads, .rooms]) }
+        try await expect(["Kofi", "Leila"], in: viewModel) { $0.witlySelection = .init(app: .instagram) }
+        try await expect(["Flat 4 (no drama)", "Sunday five-a-side"], in: viewModel) { $0.witlySelection = .init(filters: [.rooms], app: .whatsapp) }
+        try await expect(all, in: viewModel) { $0.witlySelection = .init() }
+    }
+    
+    @Test
+    func searchLooksThroughAllChatsAndComesBack() async throws {
+        let viewModel = try await makeViewModel()
+        try await expect(["Sunday five-a-side"], in: viewModel) { $0.witlySearch = "five" }
+        try await expect(WitlyMadeUp.chats.map(\.name), in: viewModel) { $0.witlySearch = "" }
+    }
+    
+    // MARK: - Private
+    
+    /// Once the index knows the apps.
+    private func makeViewModel() async throws -> HomeScreenViewModel {
+        let summaries = WitlyMadeUp.chats.map(\.summary)
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(summaries)
+        clientProxy.platformIndex = WitlyMadeUp.platformIndex(summaries)
+        let viewModel = HomeScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                            selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
+                                            appSettings: .volatile(),
+                                            analyticsService: AnalyticsServiceMock(.init()),
+                                            bugReportService: BugReportServiceMock(.init()),
+                                            notificationManager: NotificationManagerMock(),
+                                            userIndicatorController: UserIndicatorControllerMock())
+        let ready = deferFulfillment(viewModel.context.$viewState) { $0.platformIndexStatus == .ready && !$0.rooms.isEmpty }
+        try await ready.fulfill()
+        return viewModel
+    }
+    
+    private func expect(_ names: [String], in viewModel: HomeScreenViewModel, after change: (HomeScreenViewModel.Context) -> Void) async throws {
+        let shown = deferFulfillment(viewModel.context.$viewState, message: "\(names)") { self.names($0) == names }
+        change(viewModel.context)
+        try await shown.fulfill()
+    }
+    
+    private func names(_ state: HomeScreenViewState) -> [String] {
+        state.rooms.map(\.name)
+    }
+    #endif
+}
