@@ -7,6 +7,7 @@
 //
 
 import Compound
+import MatrixRustSDKMocks
 import SwiftUI
 
 struct QRCodeLoginScreen: View {
@@ -31,6 +32,7 @@ struct QRCodeLoginScreen: View {
             .backgroundStyle(backgroundStyle)
             .interactiveDismissDisabled()
             .navigationBarBackButtonHidden(!context.viewState.shouldDisplayBackButton)
+            .alert(item: $context.alertInfo)
     }
     
     @ViewBuilder
@@ -322,8 +324,6 @@ private struct QRScannerViewOverlay: View {
 }
 
 // MARK: - Previews
-
-import MatrixRustSDKMocks
 
 struct QRCodeLoginScreen_Previews: PreviewProvider, TestablePreview {
     // Instructions

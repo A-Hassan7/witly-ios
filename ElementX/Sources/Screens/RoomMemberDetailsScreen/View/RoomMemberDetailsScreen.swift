@@ -119,7 +119,7 @@ struct RoomMemberDetailsScreen: View {
                 .buttonStyle(FormActionButtonStyle(title: L10n.commonVideo))
             }
             
-            if let permalink = context.viewState.memberDetails?.permalink {
+            if let permalink = context.viewState.permalink {
                 ShareLink(item: permalink) {
                     CompoundIcon(\.shareIos)
                 }
@@ -239,7 +239,6 @@ struct RoomMemberDetailsScreen_Previews: PreviewProvider, TestablePreview {
         return RoomMemberDetailsScreenViewModel(userID: member.userID,
                                                 roomProxy: roomProxyMock,
                                                 userSession: UserSessionMock(.init(clientProxy: clientProxyMock)),
-                                                appHooks: AppHooks(),
                                                 analytics: AnalyticsServiceMock(.init()),
                                                 userIndicatorController: UserIndicatorControllerMock())
     }

@@ -70,19 +70,16 @@ struct WitlyKnowsSettingsRouteTests {
     
     private func makeSession(root: NavigationRootCoordinator, appLock: AppLockServiceMock, knows: WitlyKnows) -> UserSessionFlowCoordinator {
         let clientProxy = ClientProxyMock(.init(userID: "@me:example.com", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded([])))))
-        let appSettings = AppSettings.volatile()
-        let parameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        let parameters = CommonFlowParameters(userSession: userSession,
+                                              availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                               bugReportService: BugReportServiceMock(.init()),
-                                              elementCallService: ElementCallServiceMock(.init()),
                                               timelineControllerFactory: TimelineControllerFactoryMock(.init()),
-                                              emojiProvider: EmojiProvider(appSettings: appSettings),
-                                              linkMetadataProvider: LinkMetadataProvider(),
+                                              emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                              linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                               appMediator: AppMediatorMock(.init()),
-                                              appSettings: appSettings,
-                                              appHooks: AppHooks(),
                                               analytics: AnalyticsServiceMock(.init()),
                                               userIndicatorController: UserIndicatorControllerMock(),
-                                              notificationManager: NotificationManagerMock(),
                                               stateMachineFactory: PublishedStateMachineFactory(),
                                               witlyAssistant: .inert(knows: knows))
         return UserSessionFlowCoordinator(isNewLogin: false, navigationRootCoordinator: root, appLockService: appLock, flowParameters: parameters)

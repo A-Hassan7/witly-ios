@@ -6,7 +6,7 @@
 import Foundation
 
 /// Why a sign-out is happening. Only the user's own request, here or on another device, may revoke the Witly (Supabase)
-/// session; token invalidation, `didReceiveAuthError`, app-lock force logout and soft logout are
+/// session; token invalidation (`didReceiveAuthError`) and app-lock force logout are
 /// `system` and must never contact Supabase.
 nonisolated enum WitlyLogoutIntent: Sendable, Equatable {
     case explicitCustomerRequest

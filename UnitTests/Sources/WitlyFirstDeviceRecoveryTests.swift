@@ -630,9 +630,9 @@ final class WitlyFirstDeviceRecoveryTests {
         client.encryptionReturnValue = server.encryption()
         let clientFactory = ClientFactoryMock()
         clientFactory.makeAppClientCredentialsClientSessionDelegateAppSettingsAppHooksReturnValue = client
-        let userSessionStore = UserSessionStoreMock(.init())
-        userSessionStore.clientSessionDelegate = SavedSession(session: session)
-        let restorer = WitlySessionRestorer(userSessionStore: userSessionStore, appSettings: .volatile(), appHooks: AppHooks(),
+        let userSessionManager = UserSessionManagerMock(.init())
+        userSessionManager.clientSessionDelegate = SavedSession(session: session)
+        let restorer = WitlySessionRestorer(userSessionManager: userSessionManager, appSettings: .volatile(), appHooks: AppHooks(),
                                             clientFactory: clientFactory,
                                             cryptoIdentityStore: .init(keychainService: "tests.\(id).crypto"),
                                             recoveryStores: stores,

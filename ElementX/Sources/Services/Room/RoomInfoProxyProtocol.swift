@@ -37,6 +37,7 @@ nonisolated protocol RoomInfoProxyProtocol: BaseRoomInfoProxyProtocol {
     var avatarURL: URL? { get }
     
     var isEncrypted: Bool { get }
+    var isKnownUnencrypted: Bool { get }
     var isDirect: Bool { get }
     var isDM: Bool { get }
     var isSpace: Bool { get }
@@ -69,7 +70,6 @@ nonisolated protocol RoomInfoProxyProtocol: BaseRoomInfoProxyProtocol {
     var unreadNotificationsCount: UInt { get }
     // periphery:ignore - might be useful to have
     var unreadMentionsCount: UInt { get }
-    var fullyReadEventID: String? { get }
     var pinnedEventIDs: Set<String> { get }
     var joinRule: JoinRule? { get }
     var historyVisibility: RoomHistoryVisibility { get }
@@ -121,6 +121,11 @@ extension RoomInfoProxyProtocol {
     /// Checks if the other person left the room in a direct chat
     var isUserAloneInDirectRoom: Bool {
         isDirect && activeMembersCount == 1
+    }
+    
+    /// The room's name, falling back to its identifier when it doesn't have one.
+    var displayNameOrID: String {
+        displayName ?? id
     }
     
     /// Find the first alias that matches the given homeserver

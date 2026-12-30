@@ -17,28 +17,25 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
                                  verificationState: SessionVerificationState,
                                  hasRunIdentityConfirmationOnboarding: Bool,
                                  observedVerifiedFirstInstall: Bool,
-                                 appSettings: AppSettings) -> (coordinator: OnboardingFlowCoordinator, navigationStackCoordinator: NavigationStackCoordinator) {
-        appSettings.hasRunIdentityConfirmationOnboarding = hasRunIdentityConfirmationOnboarding
+                                 userSettings: UserSettings) -> (coordinator: OnboardingFlowCoordinator, navigationStackCoordinator: NavigationStackCoordinator) {
+        userSettings.account.hasRunIdentityConfirmationOnboarding = hasRunIdentityConfirmationOnboarding
         // Isolate from the other onboarding steps so routing is driven purely by identity
         // confirmation in these tests.
-        appSettings.hasRunNotificationPermissionsOnboarding = true
+        userSettings.app.hasRunNotificationPermissionsOnboarding = true
         
         let clientProxy = ClientProxyMock(.init(deviceID: deviceID))
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
         userSession.sessionSecurityStatePublisher = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: verificationState, recoveryState: .enabled)).asCurrentValuePublisher()
         
         let flowParameters = CommonFlowParameters(userSession: userSession,
+                                                  availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                   bugReportService: BugReportServiceMock(.init()),
-                                                  elementCallService: ElementCallServiceMock(.init()),
                                                   timelineControllerFactory: TimelineControllerFactoryMock(.init()),
-                                                  emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                  linkMetadataProvider: LinkMetadataProvider(),
+                                                  emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                                  linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: AppMediatorMock(.init()),
-                                                  appSettings: appSettings,
-                                                  appHooks: AppHooks(),
                                                   analytics: AnalyticsServiceMock(.init()),
                                                   userIndicatorController: UserIndicatorControllerMock(),
-                                                  notificationManager: NotificationManagerMock(),
                                                   stateMachineFactory: StateMachineFactory())
         
         let firstInstallVerificationSignal = WitlyFirstInstallVerificationSignal()
@@ -61,18 +58,18 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
     /// Classic-app-import precedent) so future launches don't re-prompt either.
     @Test
     func happyPathSkipsIdentityConfirmationAndPersistsFlag() {
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         let (coordinator, navigationStackCoordinator) = makeCoordinator(deviceID: "FIRST_PHONE",
                                                                         verificationState: .verified,
                                                                         hasRunIdentityConfirmationOnboarding: false,
                                                                         observedVerifiedFirstInstall: true,
-                                                                        appSettings: appSettings)
+                                                                        userSettings: userSettings)
         
         coordinator.start(animated: false)
         
         #expect(!(navigationStackCoordinator.rootCoordinator is IdentityConfirmationScreenCoordinator))
-        #expect(appSettings.hasRunIdentityConfirmationOnboarding)
+        #expect(userSettings.account.hasRunIdentityConfirmationOnboarding)
     }
     
     /// False claim: the signal says this device was verified, but the *live* SDK state says
@@ -81,18 +78,18 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
     /// screen is still shown, and the global flag is never persisted.
     @Test
     func falseClaimStillRequiresVerification() {
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         let (coordinator, navigationStackCoordinator) = makeCoordinator(deviceID: "FIRST_PHONE",
                                                                         verificationState: .unverified,
                                                                         hasRunIdentityConfirmationOnboarding: false,
                                                                         observedVerifiedFirstInstall: true,
-                                                                        appSettings: appSettings)
+                                                                        userSettings: userSettings)
         
         coordinator.start(animated: false)
         
         #expect(navigationStackCoordinator.rootCoordinator is IdentityConfirmationScreenCoordinator)
-        #expect(!appSettings.hasRunIdentityConfirmationOnboarding)
+        #expect(!userSettings.account.hasRunIdentityConfirmationOnboarding)
     }
     
     /// Timeout: the bounded wait in `WitlyOnboardingFlowCoordinator` never observed `.verified`
@@ -100,18 +97,18 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
     /// verification path applies even though the SDK has since caught up to `.verified`.
     @Test
     func timedOutBootstrapStillRequiresVerification() {
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         let (coordinator, navigationStackCoordinator) = makeCoordinator(deviceID: "FIRST_PHONE",
                                                                         verificationState: .verified,
                                                                         hasRunIdentityConfirmationOnboarding: false,
                                                                         observedVerifiedFirstInstall: false,
-                                                                        appSettings: appSettings)
+                                                                        userSettings: userSettings)
         
         coordinator.start(animated: false)
         
         #expect(navigationStackCoordinator.rootCoordinator is IdentityConfirmationScreenCoordinator)
-        #expect(!appSettings.hasRunIdentityConfirmationOnboarding)
+        #expect(!userSettings.account.hasRunIdentityConfirmationOnboarding)
     }
     
     /// Untrusted / second device: `isFirstInstall` is only ever `true` for the one authorized
@@ -119,17 +116,17 @@ struct OnboardingFlowCoordinatorWitlyFirstInstallTests {
     /// always see the normal verification screen, regardless of its own live verification state.
     @Test
     func secondDeviceAlwaysRequiresVerification() {
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         let (coordinator, navigationStackCoordinator) = makeCoordinator(deviceID: "SECOND_PHONE",
                                                                         verificationState: .unverified,
                                                                         hasRunIdentityConfirmationOnboarding: false,
                                                                         observedVerifiedFirstInstall: false,
-                                                                        appSettings: appSettings)
+                                                                        userSettings: userSettings)
         
         coordinator.start(animated: false)
         
         #expect(navigationStackCoordinator.rootCoordinator is IdentityConfirmationScreenCoordinator)
-        #expect(!appSettings.hasRunIdentityConfirmationOnboarding)
+        #expect(!userSettings.account.hasRunIdentityConfirmationOnboarding)
     }
 }

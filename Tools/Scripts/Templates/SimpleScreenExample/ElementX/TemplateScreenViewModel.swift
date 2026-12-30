@@ -1,5 +1,5 @@
 //
-// Copyright 2025 Element Creations Ltd.
+// Copyright 2026 Element Creations Ltd.
 //
 // SPDX-License-Identifier: AGPL-3.0-only OR LicenseRef-Element-Commercial.
 // Please see LICENSE files in the repository root for full details.
@@ -33,13 +33,13 @@ class TemplateScreenViewModel: TemplateScreenViewModelType, TemplateScreenViewMo
         case .textChanged:
             MXLog.info("View model: composer text changed to: \(state.bindings.composerText)")
         case .incrementCounter:
-            _ = Task {
-                try await Task.sleep(for: .seconds(.random(in: 1.0...2.0)))
+            Task {
+                try? await Task.sleep(for: .seconds(.random(in: 0.1...0.2)))
                 state.counter += 1
             }
         case .decrementCounter:
-            _ = Task {
-                try await Task.sleep(for: .seconds(.random(in: 1.0...2.0)))
+            Task {
+                try? await Task.sleep(for: .seconds(.random(in: 0.1...0.2)))
                 state.counter -= 1
             }
         }

@@ -234,8 +234,7 @@ struct SettingsScreen: View {
     
     private var versionText: Text {
         // Let's not snapshot a changing version string.
-        let shortVersion =
-            ProcessInfo.isRunningTests ? "0.0.0" : InfoPlistReader.main.bundleShortVersionString
+        let shortVersion = ProcessInfo.isRunningTests ? "0.0.0" : InfoPlistReader.main.bundleShortVersionString
         let version = ProcessInfo.isRunningTests ? "1" : InfoPlistReader.main.bundleVersion
         return Text(L10n.settingsVersionNumber(shortVersion, version))
     }
@@ -279,13 +278,17 @@ struct SettingsScreen_Previews: PreviewProvider, TestablePreview {
     }
     
     static func makeViewModel(isBugReportServiceEnabled: Bool = true) -> SettingsScreenViewModel {
+        let userSettings = UserSettings.mock()
+        if !isBugReportServiceEnabled {
+            userSettings.account.bugReportRageshakeConfiguration.applyRemoteValue(.disabled)
+        }
         let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@alice:example.com",
                                                                                    deviceID: "AAAAAAAAAAA",
                                                                                    displayName: "Alice Liddell",
-                                                                                   status: .mockFocussing))))
+                                                                                   status: .mockFocussing)),
+                                                userSettings: userSettings))
         return SettingsScreenViewModel(userSession: userSession,
-                                       appSettings: .volatile(),
-                                       isBugReportServiceEnabled: isBugReportServiceEnabled,
+                                       availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                        isInSecondaryWindow: false,
                                        userIndicatorController: UserIndicatorControllerMock())
     }

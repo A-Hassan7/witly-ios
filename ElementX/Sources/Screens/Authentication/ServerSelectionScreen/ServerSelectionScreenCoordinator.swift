@@ -19,7 +19,7 @@ struct ServerSelectionScreenCoordinatorParameters {
 }
 
 enum ServerSelectionScreenCoordinatorAction {
-    case continueWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow)
+    case continueWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow, continuation: OAuthAuthenticationPresenter.Continuation)
     case continueWithPassword
 }
 
@@ -41,7 +41,7 @@ final class ServerSelectionScreenCoordinator: CoordinatorProtocol {
         let mode: ServerSelectionScreenMode = if parameters.appSettings.allowOtherAccountProviders {
             .userInput
         } else {
-            .picker(parameters.appSettings.accountProviders)
+            .picker(parameters.appSettings.accountProviders.map(\.serverNameOrBaseURL))
         }
         
         viewModel = ServerSelectionScreenViewModel(authenticationService: parameters.authenticationService,
@@ -60,8 +60,8 @@ final class ServerSelectionScreenCoordinator: CoordinatorProtocol {
                 guard let self else { return }
                 
                 switch action {
-                case .continueWithOAuth(let oAuthData, let window):
-                    actionsSubject.send(.continueWithOAuth(data: oAuthData, window: window))
+                case .continueWithOAuth(let oAuthData, let window, let continuation):
+                    actionsSubject.send(.continueWithOAuth(data: oAuthData, window: window, continuation: continuation))
                 case .continueWithPassword:
                     actionsSubject.send(.continueWithPassword)
                 }

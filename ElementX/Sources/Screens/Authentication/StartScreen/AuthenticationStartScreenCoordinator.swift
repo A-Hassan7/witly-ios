@@ -12,7 +12,7 @@ import SwiftUI
 struct AuthenticationStartScreenParameters {
     let authenticationService: AuthenticationServiceProtocol
     let provisioningParameters: AccountProvisioningParameters?
-    let isBugReportServiceEnabled: Bool
+    let isAddingAccount: Bool
     let appMediator: AppMediatorProtocol
     let appSettings: AppSettings
     let mediaProvider: MediaProviderProtocol?
@@ -24,8 +24,10 @@ enum AuthenticationStartScreenCoordinatorAction {
     case login
     case register
     
-    case loginDirectlyWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow)
+    case loginDirectlyWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow, continuation: OAuthAuthenticationPresenter.Continuation)
     case loginDirectlyWithPassword(loginHint: String?)
+    
+    case cancelAddingAccount
     
     case reportProblem
     case developerOptions
@@ -43,7 +45,7 @@ final class AuthenticationStartScreenCoordinator: CoordinatorProtocol {
     init(parameters: AuthenticationStartScreenParameters) {
         viewModel = AuthenticationStartScreenViewModel(authenticationService: parameters.authenticationService,
                                                        provisioningParameters: parameters.provisioningParameters,
-                                                       isBugReportServiceEnabled: parameters.isBugReportServiceEnabled,
+                                                       isAddingAccount: parameters.isAddingAccount,
                                                        appMediator: parameters.appMediator,
                                                        appSettings: parameters.appSettings,
                                                        mediaProvider: parameters.mediaProvider,
@@ -65,10 +67,13 @@ final class AuthenticationStartScreenCoordinator: CoordinatorProtocol {
                 case .register:
                     actionsSubject.send(.register)
                     
-                case .loginDirectlyWithOAuth(let data, let window):
-                    actionsSubject.send(.loginDirectlyWithOAuth(data: data, window: window))
+                case .loginDirectlyWithOAuth(let data, let window, let continuation):
+                    actionsSubject.send(.loginDirectlyWithOAuth(data: data, window: window, continuation: continuation))
                 case .loginDirectlyWithPassword(let loginHint):
                     actionsSubject.send(.loginDirectlyWithPassword(loginHint: loginHint))
+                    
+                case .cancelAddingAccount:
+                    actionsSubject.send(.cancelAddingAccount)
                     
                 case .reportProblem:
                     actionsSubject.send(.reportProblem)

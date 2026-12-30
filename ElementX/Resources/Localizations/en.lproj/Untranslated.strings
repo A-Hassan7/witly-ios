@@ -1,14 +1,8 @@
-"screen_home_tab_search" = "Search";
 "screen_roomlist_filter_groups" = "Groups";
 "screen_roomlist_filter_platforms" = "Apps";
 "screen_roomlist_platforms_indexing" = "Finding your chats…";
 "screen_roomlist_platforms_partial" = "Some chats couldn’t be checked yet, so they may be missing.";
 "screen_roomlist_search_prompt" = "Search chats";
-"screen_search_empty_state_message" = "Search for chats and messages";
-"screen_search_empty_state_title" = "Start searching...";
-"screen_search_no_results_message" = "There are no results for “%1$@.” Try a new search term.";
-"screen_search_tab_chats" = "Chats";
-"screen_search_tab_messages" = "Messages";
 "screen_witly_chat_continuation_message" = "This chat is a continuation of another chat";
 "screen_witly_chat_info_badge_public" = "Public chat";
 "screen_witly_chat_info_leave_action" = "Leave chat";
@@ -205,14 +199,6 @@
 "screen_witly_privacy_security_share_analytics" = "Share analytics";
 "screen_witly_privacy_security_share_analytics_subtitle" = "Control whether you share optional analytics.";
 "screen_witly_privacy_security_title" = "Privacy and security";
-"soft_logout_clear_data_dialog_content" = "Clear all data currently stored on this device?\nSign in again to access your account data and messages.";
-"soft_logout_clear_data_dialog_title" = "Clear data";
-"soft_logout_clear_data_notice" = "Warning: Your personal data (including encryption keys) is still stored on this device.\n\nClear it if you’re finished using this device, or want to sign in to another account.";
-"soft_logout_clear_data_submit" = "Clear all data";
-"soft_logout_clear_data_title" = "Clear personal data";
-"soft_logout_signin_e2e_warning_notice" = "Sign in to recover encryption keys stored exclusively on this device. You need them to read all of your secure messages on any device.";
-"soft_logout_signin_notice" = "Your homeserver (%1$s) admin has signed you out of your account %2$s (%3$s).";
-"soft_logout_signin_title" = "Sign in";
 "untranslated" = "Untranslated";
 
 /* Ask Witly and Create */

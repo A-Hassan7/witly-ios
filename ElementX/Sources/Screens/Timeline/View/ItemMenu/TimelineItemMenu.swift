@@ -128,13 +128,11 @@ struct TimelineItemMenu: View {
             .readFrame($reactionsFrame)
             .overlay {
                 if horizontalSizeClass == .compact {
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0.0),
-                        .init(color: .clear, location: 0.9),
-                        .init(color: .compound.bgCanvasDefault, location: 1.0)
-                    ],
-                    startPoint: .leading,
-                    endPoint: .trailing)
+                    LinearGradient(stops: [.init(color: .clear, location: 0.0),
+                                           .init(color: .clear, location: 0.9),
+                                           .init(color: .compound.bgCanvasDefault, location: 1.0)],
+                                   startPoint: .leading,
+                                   endPoint: .trailing)
                         .allowsHitTesting(false)
                 }
             }
@@ -143,7 +141,7 @@ struct TimelineItemMenu: View {
                 dismiss()
                 // Otherwise we get errors that a sheet is already presented
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                    context.send(viewAction: .displayEmojiPicker(itemID: item.id))
+                    context.send(viewAction: .displayExpressionPicker(itemID: item.id))
                 }
             } label: {
                 CompoundIcon(\.reactionAdd, size: .medium, relativeTo: .compound.headingLG)
@@ -228,9 +226,7 @@ private struct VerifiedUserSendFailureView: View {
     var title: String {
         switch failure {
         case .hasUnsignedDevice:
-            isYou
-                ? L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice
-                : L10n.screenTimelineItemMenuSendFailureUnsignedDevice(memberDisplayName)
+            isYou ? L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice : L10n.screenTimelineItemMenuSendFailureUnsignedDevice(memberDisplayName)
         case .changedIdentity:
             L10n.screenTimelineItemMenuSendFailureChangedIdentity(memberDisplayName)
         }
@@ -239,8 +235,7 @@ private struct VerifiedUserSendFailureView: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Label(title, icon: \.errorSolid, iconSize: .small,
-                      relativeTo: .compound.bodySMSemibold)
+                Label(title, icon: \.errorSolid, iconSize: .small, relativeTo: .compound.bodySMSemibold)
                     .font(.compound.bodySMSemibold)
                     .foregroundStyle(.compound.textCriticalPrimary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -346,9 +341,8 @@ struct TimelineItemMenu_Previews: PreviewProvider, TestablePreview {
                                                       pinnedEventIDs: [],
                                                       isViewSourceEnabled: true,
                                                       areThreadsEnabled: true,
-                                                      isMultiSelectEnabled: false,
                                                       timelineKind: .live,
-                                                      emojiProvider: EmojiProvider(appSettings: .volatile()))
+                                                      emojiProvider: EmojiProvider(userSettings: .mock()))
         guard let actions = provider.makeActions() else { return nil }
         
         if var textItem = item as? TextRoomTimelineItem {

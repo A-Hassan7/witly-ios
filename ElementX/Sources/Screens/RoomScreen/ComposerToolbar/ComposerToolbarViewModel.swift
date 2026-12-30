@@ -22,6 +22,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private let roomProxy: JoinedRoomProxyProtocol
     private let analyticsService: AnalyticsServiceProtocol
     private let draftService: ComposerDraftServiceProtocol
+    private let permalinkBuilder: PermalinkBuilder
     private var identityPinningViolations = [String: RoomMemberProxyProtocol]()
     
     private let mentionBuilder: MentionBuilderProtocol
@@ -42,6 +43,23 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private var currentLinkData: WysiwygLinkData?
     
+    private struct ComposerContent: Equatable {
+        // periphery:ignore - used via the synthesized Equatable conformance
+        let plain: String
+        // periphery:ignore - used via the synthesized Equatable conformance
+        let html: String?
+    }
+    
+    private var originalEditContent: ComposerContent?
+    
+    private var currentContent: ComposerContent {
+        if context.composerFormattingEnabled {
+            .init(plain: wysiwygViewModel.content.markdown, html: wysiwygViewModel.content.html)
+        } else {
+            .init(plain: plainComposerContent.text, html: nil)
+        }
+    }
+    
     private var replyLoadingTask: Task<Void, Never>?
     
     init(initialText: String? = nil,
@@ -50,23 +68,24 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
          completionSuggestionService: CompletionSuggestionServiceProtocol,
          mediaProvider: MediaProviderProtocol,
          mentionDisplayHelper: MentionDisplayHelper,
-         appSettings: AppSettings,
+         userSettings: UserSettings,
          analyticsService: AnalyticsServiceProtocol,
-         composerDraftService: ComposerDraftServiceProtocol) {
+         composerDraftService: ComposerDraftServiceProtocol,
+         imagePackProvider: ImagePackProviderProtocol? = nil) {
         self.initialText = initialText
         self.wysiwygViewModel = wysiwygViewModel
         self.completionSuggestionService = completionSuggestionService
         self.analyticsService = analyticsService
         self.roomProxy = roomProxy
         draftService = composerDraftService
+        permalinkBuilder = PermalinkBuilder(userSettings: userSettings)
         
         mentionBuilder = MentionBuilder()
-        attributedStringBuilder = AttributedStringBuilder(cacheKey: "Composer", mentionBuilder: mentionBuilder)
+        attributedStringBuilder = AttributedStringBuilder(cacheKey: "Composer", mentionBuilder: mentionBuilder, permalinkBuilder: permalinkBuilder)
         
         super.init(initialViewState: ComposerToolbarViewState(wysiwygViewModel: wysiwygViewModel,
                                                               isRoomEncrypted: roomProxy.infoPublisher.value.isEncrypted,
-                                                              isLocationSharingEnabled: appSettings.mapTilerConfiguration.publisher.value
-                                                                  .isEnabled,
+                                                              isLocationSharingEnabled: userSettings.account.mapTilerConfiguration.publisher.value.isEnabled,
                                                               bindings: .init()),
                    mediaProvider: mediaProvider)
         
@@ -75,6 +94,13 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 self?.process(viewAction: .sendMessage)
             }
         ]
+        
+        if let imagePackProvider {
+            Task { [weak self] in
+                guard case let .success(packs) = await imagePackProvider.imagePacks() else { return }
+                self?.state.hasStickerPacks = packs.contains { $0.isStickerPack && !$0.images.isEmpty }
+            }
+        }
         
         roomProxy.infoPublisher
             .map(\.isEncrypted)
@@ -95,8 +121,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         context.$viewState
             .map(\.bindings.composerFocused)
             .removeDuplicates()
-            .sink { [weak self] in self?.actionsSubject.send(.composerFocusedChanged(isFocused: $0))
-            }
+            .sink { [weak self] in self?.actionsSubject.send(.composerFocusedChanged(isFocused: $0)) }
             .store(in: &cancellables)
         
         wysiwygViewModel.$isContentEmpty
@@ -160,8 +185,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         }
         .store(in: &cancellables)
         
-        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification).sink {
-            [weak self] _ in
+        NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification).sink { [weak self] _ in
             self?.saveDraft()
         }
         .store(in: &cancellables)
@@ -191,16 +215,21 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             
             switch state.composerMode {
             case .previewVoiceMessage:
-                actionsSubject.send(.voiceMessage(.send))
+                actionsSubject.send(.voiceMessage(.send(inReplyToEventID: state.voiceMessageReply?.eventID)))
             case .recordVoiceMessage:
                 MXLog.warning("Ignoring send action while recording a voice message.")
             default:
+                if state.composerMode.isEdit, currentContent == originalEditContent {
+                    MXLog.info("Edit content is unchanged, cancelling the edit instead of sending it.")
+                    cancelEdit()
+                    return
+                }
+                
                 if context.composerFormattingEnabled {
                     actionsSubject.send(.sendMessage(plain: wysiwygViewModel.content.markdown,
                                                      html: wysiwygViewModel.content.html,
                                                      mode: state.composerMode,
-                                                     intentionalMentions: wysiwygViewModel.getMentionsState()
-                                                         .toIntentionalMentions()))
+                                                     intentionalMentions: wysiwygViewModel.getMentionsState().toIntentionalMentions()))
                 } else {
                     sendPlainComposerText()
                 }
@@ -208,15 +237,13 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .editLastMessage:
             actionsSubject.send(.editLastMessage)
         case .cancelReply:
-            set(mode: .default)
-        case .cancelEdit:
-            if let draft = draftService.loadVolatileDraft() {
-                handleLoadDraft(draft)
-                draftService.clearVolatileDraft()
+            if state.isVoiceMessageModeActivated {
+                state.voiceMessageReply = nil
             } else {
-                set(text: "")
                 set(mode: .default)
             }
+        case .cancelEdit:
+            cancelEdit()
         case .attach(let attachment):
             state.bindings.composerFocused = false
             actionsSubject.send(.attach(attachment))
@@ -238,11 +265,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .voiceMessage(let voiceMessageAction):
             processVoiceMessageAction(voiceMessageAction)
         case .plainComposerTextChanged:
-            completionSuggestionService.processTextMessage(state.bindings.plainComposerText.string,
-                                                           selectedRange: context.viewState.bindings.selectedRange)
+            completionSuggestionService.processTextMessage(state.bindings.plainComposerText.string, selectedRange: context.viewState.bindings.selectedRange)
         case .selectedTextChanged:
-            completionSuggestionService.processTextMessage(state.bindings.plainComposerText.string,
-                                                           selectedRange: context.viewState.bindings.selectedRange)
+            completionSuggestionService.processTextMessage(state.bindings.plainComposerText.string, selectedRange: context.viewState.bindings.selectedRange)
         case .didToggleFormattingOptions:
             if context.composerFormattingEnabled {
                 guard !context.plainComposerText.string.isEmpty else {
@@ -271,6 +296,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             } else {
                 set(text: plainText)
             }
+            
+            if state.composerMode.isEdit {
+                originalEditContent = currentContent
+            }
         case .setFocus:
             state.bindings.composerFocused = true
         case .removeFocus:
@@ -292,9 +321,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             set(mode: .default)
             state.bindings.composerFocused = true
         } else {
-            guard case .success(let draft) = await draftService.loadDraft(),
-                  let draft
-            else {
+            guard case let .success(draft) = await draftService.loadDraft(),
+                  let draft else {
                 return
             }
             handleLoadDraft(draft)
@@ -326,20 +354,24 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .reply(let eventID):
             set(mode: .reply(eventID: eventID, replyDetails: .loading(eventID: eventID), isThread: false))
             replyLoadingTask = Task {
-                let reply =
-                    switch await draftService.getReply(eventID: eventID) {
-                    case .success(let reply):
-                        reply
-                    case .failure:
-                        TimelineItemReply(details: .error(eventID: eventID, message: L10n.commonSomethingWentWrong),
-                                          isThreaded: false)
-                    }
+                let reply = switch await draftService.getReply(eventID: eventID) {
+                case .success(let reply):
+                    reply
+                case .failure:
+                    TimelineItemReply(details: .error(eventID: eventID, message: L10n.commonSomethingWentWrong), isThreaded: false)
+                }
                 
                 guard !Task.isCancelled else {
                     return
                 }
                 
-                set(mode: .reply(eventID: eventID, replyDetails: reply.details, isThread: reply.isThreaded))
+                let replyMode = ComposerMode.reply(eventID: eventID, replyDetails: reply.details, isThread: reply.isThreaded)
+                // A voice message may have been started while the reply was loading.
+                if state.voiceMessageReply?.eventID == eventID {
+                    state.voiceMessageReply = replyMode.reply
+                } else if state.composerMode.replyEventID == eventID {
+                    set(mode: replyMode)
+                }
             }
         }
     }
@@ -348,9 +380,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         let plainText: String
         let htmlText: String?
         let type: ComposerDraftProxy.ComposerDraftType
+        // Keep the reply of a voice message being recorded.
+        let composerMode = state.voiceMessageReply?.composerMode ?? state.composerMode
         
         if context.composerFormattingEnabled {
-            if wysiwygViewModel.isContentEmpty, state.composerMode == .default {
+            if wysiwygViewModel.isContentEmpty, composerMode == .default {
                 if isVolatile {
                     draftService.clearVolatileDraft()
                 } else {
@@ -363,7 +397,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             plainText = wysiwygViewModel.content.markdown
             htmlText = wysiwygViewModel.content.html
         } else {
-            if context.plainComposerText.string.isEmpty, state.composerMode == .default {
+            if context.plainComposerText.string.isEmpty, composerMode == .default {
                 if isVolatile {
                     draftService.clearVolatileDraft()
                 } else {
@@ -377,7 +411,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             htmlText = nil
         }
         
-        switch state.composerMode {
+        switch composerMode {
         case .default:
             type = .newMessage
         case .edit(.eventID(let originalEventID), .default):
@@ -437,8 +471,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         
         repeat {
             shouldMakeAnotherPass = false
-            attributedString.enumerateAttribute(.MatrixAllUsersMention, in: .init(location: 0, length: attributedString.length),
-                                                options: []) { value, range, stop in
+            attributedString.enumerateAttribute(.MatrixAllUsersMention, in: .init(location: 0, length: attributedString.length), options: []) { value, range, stop in
                 guard value != nil else { return }
                 
                 shouldMakeAnotherPass = true
@@ -453,16 +486,24 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             }
         } while shouldMakeAnotherPass
         
-        return .init(text: attributedString.string, mentionedUserIDs: userIDs,
-                     containsAtRoomMention: containsAtRoom)
+        return .init(text: attributedString.string, mentionedUserIDs: userIDs, containsAtRoomMention: containsAtRoom)
     }
     
     private func sendPlainComposerText() {
         let plainComposerContent = plainComposerContent
         actionsSubject.send(.sendMessage(plain: plainComposerContent.text, html: nil,
                                          mode: state.composerMode,
-                                         intentionalMentions: .init(userIDs: plainComposerContent.mentionedUserIDs,
-                                                                    atRoom: plainComposerContent.containsAtRoomMention)))
+                                         intentionalMentions: .init(userIDs: plainComposerContent.mentionedUserIDs, atRoom: plainComposerContent.containsAtRoomMention)))
+    }
+    
+    private func cancelEdit() {
+        if let draft = draftService.loadVolatileDraft() {
+            handleLoadDraft(draft)
+            draftService.clearVolatileDraft()
+        } else {
+            set(text: "")
+            set(mode: .default)
+        }
     }
     
     private func processVoiceMessageAction(_ action: ComposerToolbarVoiceMessageAction) {
@@ -492,8 +533,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private func setupMentionsHandling(mentionDisplayHelper: MentionDisplayHelper) {
         wysiwygViewModel.mentionDisplayHelper = mentionDisplayHelper
         
-        wysiwygViewModel.mentionReplacer = ComposerMentionReplacer {
-            [weak self] urlString, string in
+        wysiwygViewModel.mentionReplacer = ComposerMentionReplacer { [weak self] urlString, string in
             guard let self else {
                 return NSMutableAttributedString(string: string)
             }
@@ -516,8 +556,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private func handleSuggestion(_ suggestion: SuggestionItem) {
         switch suggestion.suggestionType {
-        case .user(let user):
-            guard let url = try? URL(string: matrixToUserPermalink(userId: user.id)) else {
+        case let .user(user):
+            guard let url = permalinkBuilder.fromUserID(user.id) else {
                 MXLog.error("Could not build user permalink")
                 return
             }
@@ -526,12 +566,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 wysiwygViewModel.setMention(url: url.absoluteString, name: user.id, mentionType: .user)
             } else {
                 let attributedString = NSMutableAttributedString(attributedString: state.bindings.plainComposerText)
-                mentionBuilder.handleUserMention(for: attributedString, in: suggestion.range, url: url, userID: user.id,
-                                                 userDisplayName: user.displayName)
+                mentionBuilder.handleUserMention(for: attributedString, in: suggestion.range, url: url, userID: user.id, userDisplayName: user.displayName)
                 state.bindings.plainComposerText = attributedString
                 
-                let newSelectedRange = NSRange(location: state.bindings.selectedRange.location
-                    - suggestion.rawSuggestionText.count, length: 0)
+                let newSelectedRange = NSRange(location: state.bindings.selectedRange.location - suggestion.rawSuggestionText.count, length: 0)
                 state.bindings.selectedRange = newSelectedRange
             }
         case .allUsers:
@@ -542,14 +580,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 mentionBuilder.handleAllUsersMention(for: attributedString, in: suggestion.range)
                 state.bindings.plainComposerText = attributedString
                 
-                let newSelectedRange = NSRange(location: state.bindings.selectedRange.location
-                    - suggestion.rawSuggestionText.count, length: 0)
+                let newSelectedRange = NSRange(location: state.bindings.selectedRange.location - suggestion.rawSuggestionText.count, length: 0)
                 state.bindings.selectedRange = newSelectedRange
             }
-        case .room(let room):
-            guard
-                let url = try? URL(string: matrixToRoomAliasPermalink(roomAlias: room.canonicalAlias))
-            else {
+        case let .room(room):
+            guard let url = permalinkBuilder.fromRoomAlias(room.canonicalAlias) else {
                 MXLog.error("Could not build alias permalink")
                 return
             }
@@ -558,12 +593,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 wysiwygViewModel.setMention(url: url.absoluteString, name: room.name, mentionType: .room)
             } else {
                 let attributedString = NSMutableAttributedString(attributedString: state.bindings.plainComposerText)
-                mentionBuilder.handleRoomAliasMention(for: attributedString, in: suggestion.range, url: url,
-                                                      roomAlias: room.canonicalAlias, roomDisplayName: room.name)
+                mentionBuilder.handleRoomAliasMention(for: attributedString, in: suggestion.range, url: url, roomAlias: room.canonicalAlias, roomDisplayName: room.name)
                 state.bindings.plainComposerText = attributedString
                 
-                let newSelectedRange = NSRange(location: state.bindings.selectedRange.location
-                    - suggestion.rawSuggestionText.count, length: 0)
+                let newSelectedRange = NSRange(location: state.bindings.selectedRange.location - suggestion.rawSuggestionText.count, length: 0)
                 state.bindings.selectedRange = newSelectedRange
             }
         }
@@ -580,8 +613,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             
             switch change.changedTo {
             case .verificationViolation:
-                guard case .success(let member) = await roomProxy.getMember(userID: change.userId)
-                else {
+                guard case let .success(member) = await roomProxy.getMember(userID: change.userId) else {
                     MXLog.error("Failed retrieving room member for identity status change: \(change)")
                     continue
                 }
@@ -597,13 +629,34 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     private func set(mode: ComposerMode) {
-        if state.composerMode.isLoadingReply, state.composerMode.replyEventID != mode.replyEventID {
+        if state.composerMode.isLoadingReply, state.composerMode.replyEventID != mode.replyEventID, mode.isTextEditingEnabled {
             replyLoadingTask?.cancel()
         }
         
         guard mode != state.composerMode else { return }
         
+        switch (state.composerMode, mode) {
+        case (.reply, .recordVoiceMessage):
+            state.voiceMessageReply = state.composerMode.reply
+        case (_, .recordVoiceMessage), (_, .previewVoiceMessage):
+            break
+        case (.recordVoiceMessage, .reply), (.previewVoiceMessage(_, _, isUploading: false), .reply):
+            // Replying to another message keeps the voice message and sends it as a reply to that one instead.
+            state.voiceMessageReply = mode.reply
+            return
+        case (.recordVoiceMessage, .default), (.previewVoiceMessage(_, _, isUploading: false), .default):
+            guard let voiceMessageReply = state.voiceMessageReply else { break }
+            // The voice message was discarded, go back to replying without popping the keyboard.
+            state.voiceMessageReply = nil
+            state.composerMode = voiceMessageReply.composerMode
+            return
+        default:
+            // Any other mode (sent voice message or edit) drops the stored reply.
+            state.voiceMessageReply = nil
+        }
+        
         state.composerMode = mode
+        originalEditContent = nil
         switch mode {
         case .default:
             break
@@ -640,7 +693,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private func parseUserMentionsMarkdown(_ text: String, callback: (NSRange, URL) -> Void) {
         // Define the regex pattern
-        let pattern = "\\[(.*?)\\]\\(https://matrix\\.to/#/(@.*?)\\)"
+        let pattern = "\\[(.*?)\\]\\((https://matrix\\.to/#/@.*?|matrix:u/.*?)\\)"
         
         // Create the regex
         guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else {
@@ -653,16 +706,15 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         
         // Process each match
         for match in matches.sorted(by: { $0.range.length > $1.range.length }) {
-            // Extract the display name, user ID, and full URL
+            // Extract the full range and URL
             guard match.numberOfRanges == 3 else { continue }
             
-            let userIDRange = match.range(at: 2)
+            let urlRange = match.range(at: 2)
             let fullRange = match.range(at: 0)
             
-            let userID = nsText.substring(with: userIDRange)
-            let fullURLString = "https://matrix.to/#/\(userID)"
+            let urlString = nsText.substring(with: urlRange)
             
-            if let url = URL(string: fullURLString) {
+            if let url = URL(string: urlString) {
                 callback(fullRange, url)
             }
         }
@@ -709,16 +761,14 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                       self.createLinkWithText()
                       
                   },
-                  textFields: [
-                      AlertInfo<UUID>.AlertTextField(placeholder: L10n.commonText,
-                                                     text: textBinding,
-                                                     autoCapitalization: .never,
-                                                     autoCorrectionDisabled: false),
-                      AlertInfo<UUID>.AlertTextField(placeholder: L10n.richTextEditorUrlPlaceholder,
-                                                     text: urlBinding,
-                                                     autoCapitalization: .never,
-                                                     autoCorrectionDisabled: true)
-                  ])
+                  textFields: [AlertInfo<UUID>.AlertTextField(placeholder: L10n.commonText,
+                                                              text: textBinding,
+                                                              autoCapitalization: .never,
+                                                              autoCorrectionDisabled: false),
+                               AlertInfo<UUID>.AlertTextField(placeholder: L10n.richTextEditorUrlPlaceholder,
+                                                              text: urlBinding,
+                                                              autoCapitalization: .never,
+                                                              autoCorrectionDisabled: true)])
     }
     
     private func makeSetUrlAlertInfo(urlBinding: Binding<String>, isEdit: Bool) -> AlertInfo<UUID> {
@@ -732,12 +782,10 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                       self.setLink()
                       
                   },
-                  textFields: [
-                      AlertInfo<UUID>.AlertTextField(placeholder: L10n.richTextEditorUrlPlaceholder,
-                                                     text: urlBinding,
-                                                     autoCapitalization: .never,
-                                                     autoCorrectionDisabled: true)
-                  ])
+                  textFields: [AlertInfo<UUID>.AlertTextField(placeholder: L10n.richTextEditorUrlPlaceholder,
+                                                              text: urlBinding,
+                                                              autoCapitalization: .never,
+                                                              autoCorrectionDisabled: true)])
     }
     
     private func makeEditChoiceAlertInfo(urlBinding: Binding<String>) -> AlertInfo<UUID> {
@@ -785,8 +833,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             state.bindings.composerFocused = true
         }
         
-        NotificationCenter.default.addObserver(self, selector: #selector(hardwareKeyboardDidConnect), name: .GCKeyboardDidConnect,
-                                               object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(hardwareKeyboardDidConnect), name: .GCKeyboardDidConnect, object: nil)
         #endif
     }
     
@@ -831,36 +878,24 @@ private final class ComposerMentionReplacer: MentionReplacer {
 // MARK: - Mocks
 
 extension ComposerToolbarViewModel {
-    enum MockMode {
-        case editing, recordVoiceMessage
-        case previewVoiceMessage(isUploading: Bool)
-        case reply(isLoading: Bool)
-    }
+    enum MockMode { case editing, recordVoiceMessage, previewVoiceMessage(isUploading: Bool, isReplying: Bool = false), reply(isLoading: Bool) }
     
     static func mock(focused: Bool = false,
                      message: String = "",
                      mockMode: MockMode? = nil,
                      hasSuggestions: Bool = false,
                      canSend: Bool = true) -> ComposerToolbarViewModel {
-        let suggestions: [SuggestionItem] =
-            if hasSuggestions {
-                [
-                    .init(suggestionType: .user(.init(id: "@user_mention_1:matrix.org", displayName: "User 1",
-                                                      avatarURL: nil)), range: .init(), rawSuggestionText: ""),
-                    .init(suggestionType: .user(.init(id: "@user_mention_2:matrix.org", displayName: "User 2",
-                                                      avatarURL: .mockMXCUserAvatar)), range: .init(),
-                          rawSuggestionText: "")
-                ]
-            } else {
-                []
-            }
+        let suggestions: [SuggestionItem] = if hasSuggestions {
+            [.init(suggestionType: .user(.init(id: "@user_mention_1:matrix.org", displayName: "User 1", avatarURL: nil)), range: .init(), rawSuggestionText: ""),
+             .init(suggestionType: .user(.init(id: "@user_mention_2:matrix.org", displayName: "User 2", avatarURL: .mockMXCUserAvatar)), range: .init(), rawSuggestionText: "")]
+        } else {
+            []
+        }
         
         let roomProxy = JoinedRoomProxyMock(.init())
         
         if !canSend {
-            roomProxy.identityStatusChangesPublisher = .init([
-                .init(userId: RoomMemberProxyMock.mockAlice.userID, changedTo: .verificationViolation)
-            ])
+            roomProxy.identityStatusChangesPublisher = .init([.init(userId: RoomMemberProxyMock.mockAlice.userID, changedTo: .verificationViolation)])
         }
         
         let wysiwygViewModel = WysiwygComposerViewModel()
@@ -869,32 +904,36 @@ extension ComposerToolbarViewModel {
                                                  completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init(suggestions: suggestions)),
                                                  mediaProvider: MediaProviderMock(.init()),
                                                  mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                                 appSettings: .volatile(),
+                                                 userSettings: .mock(),
                                                  analyticsService: AnalyticsServiceMock(.init()),
                                                  composerDraftService: ComposerDraftServiceMock(.init()))
         viewModel.state.bindings.composerFocused = focused
         viewModel.state.bindings.plainComposerText = NSAttributedString(string: message)
+        
+        let loadedReplyDetails = TimelineItemReplyDetails.loaded(sender: .init(id: "", displayName: "Test"),
+                                                                 eventID: "",
+                                                                 eventContent: .message(.text(.init(body: "Hello World!"))))
         
         switch mockMode {
         case .editing:
             viewModel.state.composerMode = .edit(originalEventOrTransactionID: .eventID(""), type: .default)
         case .recordVoiceMessage:
             viewModel.state.composerMode = .recordVoiceMessage(state: AudioRecorderState())
-        case .previewVoiceMessage(let isUploading):
+        case .previewVoiceMessage(let isUploading, let isReplying):
+            if isReplying {
+                viewModel.state.voiceMessageReply = .init(eventID: UUID().uuidString, replyDetails: loadedReplyDetails, isThread: false)
+            }
             viewModel.state.composerMode = .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview,
                                                                                         title: L10n.commonVoiceMessage,
                                                                                         duration: 10.0),
                                                                 waveform: .data(Array(repeating: 1.0, count: 1000)),
                                                                 isUploading: isUploading)
         case .reply(let isLoading):
-            let replyDetails: TimelineItemReplyDetails =
-                if isLoading {
-                    .loading(eventID: "")
-                } else {
-                    .loaded(sender: .init(id: "", displayName: "Test"),
-                            eventID: "",
-                            eventContent: .message(.text(.init(body: "Hello World!"))))
-                }
+            let replyDetails: TimelineItemReplyDetails = if isLoading {
+                .loading(eventID: "")
+            } else {
+                loadedReplyDetails
+            }
             viewModel.state.composerMode = .reply(eventID: UUID().uuidString, replyDetails: replyDetails, isThread: false)
         case nil:
             break

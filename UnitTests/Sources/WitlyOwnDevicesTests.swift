@@ -208,22 +208,19 @@ struct WitlyOwnDevicesTests {
             let clientProxy = ClientProxyMock(.init(userID: session.userId))
             clientProxy.secureBackupController = SecureBackupControllerMock(backup)
             clientProxy.isOnlyDeviceLeftClosure = { await .success(devices(deviceIDs).isOnlyDevice(session)) }
-            let appSettings = AppSettings.volatile()
+            let userSession = UserSessionMock(.init(clientProxy: clientProxy))
             coordinator = UserSessionFlowCoordinator(isNewLogin: false,
                                                      navigationRootCoordinator: root,
                                                      appLockService: AppLockServiceMock(),
-                                                     flowParameters: .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                     flowParameters: .init(userSession: userSession,
+                                                                           availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                                            bugReportService: BugReportServiceMock(.init()),
-                                                                           elementCallService: ElementCallServiceMock(.init()),
                                                                            timelineControllerFactory: TimelineControllerFactoryMock(.init()),
-                                                                           emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                                           linkMetadataProvider: LinkMetadataProvider(),
+                                                                           emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                                                           linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                                            appMediator: AppMediatorMock(.init()),
-                                                                           appSettings: appSettings,
-                                                                           appHooks: AppHooks(),
                                                                            analytics: AnalyticsServiceMock(.init()),
                                                                            userIndicatorController: UserIndicatorControllerMock(),
-                                                                           notificationManager: NotificationManagerMock(),
                                                                            stateMachineFactory: StateMachineFactory()))
             coordinator.start()
         }

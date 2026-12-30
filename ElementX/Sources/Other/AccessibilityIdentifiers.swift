@@ -9,6 +9,7 @@
 import Foundation
 
 enum A11yIdentifiers {
+    static let accountPicker = AccountPicker()
     static let alertInfo = AlertInfo()
     static let analyticsPromptScreen = AnalyticsPromptScreen()
     static let appLockScreen = AppLockScreen()
@@ -20,27 +21,32 @@ enum A11yIdentifiers {
     static let encryptionResetScreen = EncryptionResetScreen()
     static let encryptionResetPasswordScreen = EncryptionResetPasswordScreen()
     static let homeScreen = HomeScreen()
+    static let homeTabs = HomeTabs()
     static let loginScreen = LoginScreen()
+    static let mediaUploadPreviewScreen = MediaUploadPreviewScreen()
     static let authenticationStartScreen = AuthenticationStartScreen()
     static let reportContent = ReportContent()
     static let joinRoomScreen = JoinRoomScreen()
+    static let remoteLogoutScreen = RemoteLogoutScreen()
     static let roomScreen = RoomScreen()
     static let roomDetailsScreen = RoomDetailsScreen()
     static let roomNotificationSettingsScreen = RoomNotificationSettingsScreen()
     static let roomRolesAndPermissionsScreen = RoomRolesAndPermissionsScreen()
+    static let roomSelectionScreen = RoomSelectionScreen()
     static let secureBackupScreen = SecureBackupScreen()
     static let secureBackupKeyBackupScreen = SecureBackupKeyBackupScreen()
+    static let secureBackupLogoutConfirmationScreen = SecureBackupLogoutConfirmationScreen()
     static let secureBackupRecoveryKeyScreen = SecureBackupRecoveryKeyScreen()
     static let serverConfirmationScreen = ServerConfirmationScreen()
     static let sessionVerificationScreen = SessionVerificationScreen()
     static let settingsScreen = SettingsScreen()
-    static let softLogoutScreen = SoftLogoutScreen()
     static let startChatScreen = StartChatScreen()
     static let roomMemberDetailsScreen = RoomMemberDetailsScreen()
     static let createRoomScreen = CreateRoomScreen()
     static let inviteUsersScreen = InviteUsersScreen()
     static let notificationSettingsScreen = NotificationSettingsScreen()
     static let notificationSettingsEditScreen = NotificationSettingsEditScreen()
+    static let permalinkAccountSelectionScreen = PermalinkAccountSelectionScreen()
     static let pollFormScreen = PollFormScreen()
     static let roomPollsHistoryScreen = RoomPollsHistoryScreen()
     static let roomMembersListScreen = RoomMembersListScreen()
@@ -48,8 +54,16 @@ enum A11yIdentifiers {
     static let spacesScreen = SpacesScreen()
     static let spaceScreen = SpaceScreen()
     static let spaceAddRoomsScreen = SpaceAddRoomsScreen()
+    static let searchScreen = SearchScreen()
     static let spaceSettingsScreen = SpaceSettingsScreen()
     static let linkNewDeviceScreen = LinkNewDeviceScreen()
+    
+    struct AccountPicker {
+        let otherAccountPrefix = "account_picker-other_account"
+        func otherAccount(_ userID: String) -> String {
+            "\(otherAccountPrefix):\(userID)"
+        }
+    }
     
     struct AlertInfo {
         let primaryButton = "alert_info-primary_button"
@@ -96,11 +110,12 @@ enum A11yIdentifiers {
     struct ChangeServer {
         let server = "change_server-server"
         let `continue` = "change_server-continue"
-        let dismiss = "change_server-dismiss"
     }
     
     struct EncryptionResetScreen {
         let continueReset = "encryption_reset-continue_reset"
+        let signOut = "encryption_reset-sign_out"
+        let cancel = "encryption_reset-cancel"
     }
     
     struct EncryptionResetPasswordScreen {
@@ -120,6 +135,12 @@ enum A11yIdentifiers {
         }
     }
     
+    struct HomeTabs {
+        let chats = "home_tabs-chats"
+        let spaces = "home_tabs-spaces"
+        let search = "home_tabs-search"
+    }
+    
     struct InviteUsersScreen {
         let proceed = "invite_users-proceed"
         let userProfile = "invite_users-user_profile"
@@ -132,11 +153,17 @@ enum A11yIdentifiers {
         let unsupportedServer = "login-unsupported_server"
     }
     
+    struct MediaUploadPreviewScreen {
+        let send = "media_upload_preview-send"
+        let cancel = "media_upload_preview-cancel"
+    }
+    
     struct AuthenticationStartScreen {
         let signIn = "authentication_start-sign_in"
         let signInWithQr = "authentication_start-sign_in_with_qr"
         let appVersion = "authentication_start-app_version"
         let hidden = "authentication_start-hidden"
+        let cancel = "authentication_start-cancel"
     }
     
     struct ReportContent {
@@ -155,6 +182,7 @@ enum A11yIdentifiers {
         let attachmentPickerCamera = "room-attachment_picker_camera"
         let attachmentPickerLocation = "room-attachment_picker_location"
         let attachmentPickerPoll = "room-attachment_picker_poll"
+        let attachmentPickerSticker = "room-attachment_picker_sticker"
         let attachmentPickerTextFormatting = "room-attachment_picker_text_formatting"
         let timelineItemActionMenu = "room-timeline_item_action_menu"
         let joinCall = "room-join_call"
@@ -202,6 +230,15 @@ enum A11yIdentifiers {
         let favourite = "room_details-favourite"
     }
     
+    struct RemoteLogoutScreen {
+        let done = "remote_logout-done"
+        
+        let accountPrefix = "remote_logout-account"
+        func account(_ userID: String) -> String {
+            "\(accountPrefix):\(userID)"
+        }
+    }
+    
     struct RoomMemberDetailsScreen {
         let ignore = "room_member_details-ignore"
         let unignore = "room_member_details-unignore"
@@ -218,6 +255,15 @@ enum A11yIdentifiers {
         let permissions = "room_roles_and_permissions-permissions"
     }
     
+    struct RoomSelectionScreen {
+        let share = "room_selection_screen-share"
+        
+        let roomNamePrefix = "room_selection_screen-room_name"
+        func roomName(_ name: String) -> String {
+            "\(roomNamePrefix):\(name)"
+        }
+    }
+    
     struct SecureBackupScreen {
         let keyStorage = "secure_backup-key_storage"
         let recoveryKey = "secure_backup-recovery_key"
@@ -227,17 +273,19 @@ enum A11yIdentifiers {
         let deleteKeyStorage = "secure_backup_key_backup-delete_key_storage"
     }
     
+    struct SecureBackupLogoutConfirmationScreen {
+        let logout = "secure_backup_logout_confirmation-logout"
+    }
+    
     struct SecureBackupRecoveryKeyScreen {
-        let generateRecoveryKey = "secure_backup_recovery_key-generate_recovery_key"
         let copyRecoveryKey = "secure_backup_recovery_key-copy_recovery_key"
         let done = "secure_backup_recovery_key-done"
+        let finish = "secure_backup_recovery_key-finish"
         let recoveryKeyField = "secure_backup_recovery_key-recovery_key_field"
         let confirm = "secure_backup_recovery_key-confirm"
     }
     
     struct ServerConfirmationScreen {
-        let `continue` = "server_confirmation-continue"
-        let changeServer = "server_confirmation-change_server"
         let serverPicker = "server_confirmation-server_picker"
     }
     
@@ -254,27 +302,21 @@ enum A11yIdentifiers {
     struct SettingsScreen {
         let done = "settings-done"
         let account = "settings-account"
+        let addAccount = "settings-add_account"
+        
+        let otherAccountPrefix = "settings-other_account"
+        func otherAccount(_ userID: String) -> String {
+            "\(otherAccountPrefix):\(userID)"
+        }
+        
         let secureBackup = "settings-secure_backup"
         let notifications = "settings-notifications"
         let analytics = "settings-analytics"
         let screenLock = "settings-screen_lock"
         let reportBug = "settings-report_bug"
         let about = "settings_about"
-        let blockedUsers = "settings_blocked-users"
-        let advancedSettings = "settings_advanced-settings"
         let developerOptions = "settings_developer-options"
         let logout = "settings-logout"
-    }
-    
-    struct SoftLogoutScreen {
-        let title = "soft_logout-title"
-        let message = "soft_logout-message"
-        let password = "soft_logout-password"
-        let forgotPassword = "soft_logout-forgot_password"
-        let next = "soft_logout-next"
-        let clearDataTitle = "soft_logout-clear_data_title"
-        let clearDataMessage = "soft_logout-clear_data_message"
-        let clearData = "soft_logout-clear_data"
     }
     
     struct StartChatScreen {
@@ -292,6 +334,11 @@ enum A11yIdentifiers {
         let roomTopic = "create_room-room_topic"
         let mediaPicker = "create_room-media_picker"
         let filePicker = "create_room-file_picker"
+    }
+    
+    struct PermalinkAccountSelectionScreen {
+        let `continue` = "permalink_account_selection-continue"
+        let close = "permalink_account_selection-close"
     }
     
     struct PollFormScreen {
@@ -346,14 +393,17 @@ enum A11yIdentifiers {
     
     struct SpaceScreen {
         let moreMenu = "space_screen-more_menu"
-        let createRoom = "space_screen-create_room"
-        let addExistingRooms = "space_screen-add_existing_rooms"
-        let viewMembers = "space_screen-view_members"
-        let settings = "space_screen-settings"
     }
     
     struct SpaceAddRoomsScreen {
         let cancel = "space_add_rooms_screen-cancel"
+    }
+    
+    struct SearchScreen {
+        let roomNamePrefix = "search_screen-room_name"
+        func roomName(_ name: String) -> String {
+            "\(roomNamePrefix):\(name)"
+        }
     }
     
     struct SpaceSettingsScreen {

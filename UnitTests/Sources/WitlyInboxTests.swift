@@ -50,17 +50,14 @@ struct WitlyInboxTests {
     @Test
     func newInstallDefaultsAreOn() {
         let settings = AppSettings.volatile()
-        #expect(settings.roomListNotificationCountEnabled)
         #expect(settings.fuzzyRoomListSearchEnabled)
     }
     
     @Test
     func explicitExistingPreferencesAreKept() {
         let settings = AppSettings.volatile()
-        settings.roomListNotificationCountEnabled = false
         settings.fuzzyRoomListSearchEnabled = false
         
-        #expect(!settings.roomListNotificationCountEnabled)
         #expect(!settings.fuzzyRoomListSearchEnabled)
     }
     
@@ -74,7 +71,7 @@ struct WitlyInboxTests {
     
     @Test
     func unreadCountIsReadOut() {
-        #expect(WitlyInbox.unreadCountLabel("5") == "\(L10n.a11yNotificationsNewMessages), 5")
+        #expect(WitlyInbox.unreadCountLabel(5) == "\(L10n.a11yNotificationsNewMessages), 5")
     }
     
     // The same predicate `HomeScreenContent` passes to `RoomListFiltersView`.

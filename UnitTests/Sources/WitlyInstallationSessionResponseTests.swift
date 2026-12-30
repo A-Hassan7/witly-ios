@@ -109,6 +109,22 @@ struct WitlyInstallationSessionProvisioningTests {
         }
     }
     
+    /// Until Element X 26.12 the key was a Base64 `String`. Reading it wrongly would lock users out of their messages.
+    @Test
+    func aKeyThatAnEarlierVersionStoredIsReadUnchanged() throws {
+        struct EarlierIdentity: Codable {
+            let sessionDirectories: SessionDirectories
+            let passphrase: String
+        }
+        let key = EncryptionKeyProvider().generateKey()
+        let earlier = EarlierIdentity(sessionDirectories: SessionDirectories(), passphrase: key.base64EncodedString())
+        
+        let identity = try JSONDecoder().decode(WitlyCryptoIdentity.self, from: JSONEncoder().encode(earlier))
+        #expect(identity.passphrase == key)
+        // An earlier version can read what this one writes too.
+        #expect(try JSONDecoder().decode(EarlierIdentity.self, from: JSONEncoder().encode(identity)).passphrase == earlier.passphrase)
+    }
+    
     // MARK: - Helpers
     
     /// Like the backend, derives the device ID from the secret.
@@ -127,7 +143,7 @@ struct WitlyInstallationSessionProvisioningTests {
         let directories = SessionDirectories()
         try FileManager.default.createDirectory(at: directories.dataDirectory, withIntermediateDirectories: true)
         try Data().write(to: directories.dataDirectory.appending(component: "matrix-sdk-crypto.sqlite3"))
-        cryptoIdentityStore.save(WitlyCryptoIdentity(sessionDirectories: directories, passphrase: "test"), deviceID: deviceID)
+        cryptoIdentityStore.save(WitlyCryptoIdentity(sessionDirectories: directories, passphrase: Data("test".utf8)), deviceID: deviceID)
         return directories
     }
 }

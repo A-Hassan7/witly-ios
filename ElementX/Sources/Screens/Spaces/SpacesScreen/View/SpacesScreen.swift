@@ -95,15 +95,12 @@ struct SpacesScreen: View {
     private var toolbar: some ToolbarContent {
         // Use the title placement on iOS 26 to match the chats tab and fix a weird animation.
         ToolbarItem(placement: Compound.supportsGlass ? .title : .navigationBarLeading) {
-            Button {
-                context.send(viewAction: .showSettings)
-            } label: {
-                AvatarSettingsButtonLabel(userProfile: context.viewState.userProfile,
-                                          mediaProvider: context.mediaProvider)
+            AvatarSettingsButton(userProfile: context.viewState.userProfile,
+                                 availableSessions: context.viewState.availableSessions,
+                                 mediaProvider: context.mediaProvider) { action in
+                context.send(viewAction: .avatarAction(action))
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(L10n.commonSettings)
-            .accessibilityIdentifier(A11yIdentifiers.homeScreen.userAvatar)
         }
         .backportSharedBackgroundVisibility(.hidden)
         
@@ -150,6 +147,7 @@ struct SpacesScreen_Previews: PreviewProvider, TestablePreview {
         clientProxy.spaceService = SpaceServiceProxyMock(.init(topLevelSpaces: isEmpty ? [] : .mockJoinedSpaces))
         
         return SpacesScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                     availableSessionsPublisher: .init([]),
                                      selectedSpacePublisher: .init(nil),
                                      userIndicatorController: UserIndicatorControllerMock())
     }

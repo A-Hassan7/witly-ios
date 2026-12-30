@@ -8,6 +8,7 @@
 
 @preconcurrency import Combine
 import CryptoKit
+import ElementCall
 import Foundation
 import MatrixRustSDK
 import OrderedCollections
@@ -16,7 +17,7 @@ import OrderedCollections
 class ClientProxy: ClientProxyProtocol {
     private let client: ClientProtocol
     private let networkMonitor: NetworkMonitorProtocol
-    private let appSettings: AppSettings
+    private let userSettings: UserSettings
     private let analyticsService: AnalyticsServiceProtocol
     
     let mediaLoader: MediaLoaderProtocol
@@ -32,7 +33,6 @@ class ClientProxy: ClientProxyProtocol {
     // periphery: ignore - only for retain
     private var syncServiceStateUpdateTaskHandle: TaskHandle?
     
-    // periphery:ignore - required for instance retention in the rust codebase
     private var userProfileListenerTaskHandle: TaskHandle?
     
     // periphery:ignore - required for instance retention in the rust codebase
@@ -55,10 +55,13 @@ class ClientProxy: ClientProxyProtocol {
     
     private var delegateHandle: TaskHandle?
     
+    private var searchBackfillTaskHandle: TaskHandle?
+    
     // These following summary providers both operate on the same allRooms() list but
     // can apply their own filtering and pagination
     private(set) var roomSummaryProvider: RoomSummaryProviderProtocol
     private(set) var alternateRoomSummaryProvider: RoomSummaryProviderProtocol
+    private(set) var globalSearchSummaryProvider: RoomSummaryProviderProtocol
     
     private(set) var staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol
     
@@ -71,70 +74,16 @@ class ClientProxy: ClientProxyProtocol {
     
     private(set) var sessionVerificationController: SessionVerificationControllerProxyProtocol?
     
-    let spaceService: SpaceServiceProxyProtocol
+    private let spaceServiceProxy: SpaceServiceProxy
+    var spaceService: SpaceServiceProxyProtocol {
+        spaceServiceProxy
+    }
+    
     let searchService: SearchServiceProxyProtocol
     
     let capabilities: HomeserverCapabilitiesProxyProtocol
     
     let eventStringBuilder: RoomEventStringBuilder
-    
-    private static var roomCreationPowerLevelOverrides: PowerLevels {
-        .init(usersDefault: nil,
-              eventsDefault: nil,
-              stateDefault: nil,
-              ban: nil,
-              kick: nil,
-              redact: nil,
-              invite: Int32(0),
-              notifications: nil,
-              users: [:],
-              events: [
-                  "m.call.member": Int32(0),
-                  "org.matrix.msc3401.call.member": Int32(0)
-              ])
-    }
-    
-    private static var knockingRoomCreationPowerLevelOverrides: PowerLevels {
-        .init(usersDefault: nil,
-              eventsDefault: nil,
-              stateDefault: nil,
-              ban: nil,
-              kick: nil,
-              redact: nil,
-              invite: Int32(50),
-              notifications: nil,
-              users: [:],
-              events: [
-                  "m.call.member": Int32(0),
-                  "org.matrix.msc3401.call.member": Int32(0)
-              ])
-    }
-    
-    private static var standardSpaceCreationPowerLevelOverrides: PowerLevels {
-        .init(usersDefault: nil,
-              eventsDefault: Int32(100),
-              stateDefault: nil,
-              ban: nil,
-              kick: nil,
-              redact: nil,
-              invite: Int32(50),
-              notifications: nil,
-              users: [:],
-              events: [:])
-    }
-    
-    private static var publicSpaceCreationPowerLevelOverrides: PowerLevels {
-        .init(usersDefault: nil,
-              eventsDefault: Int32(100),
-              stateDefault: nil,
-              ban: nil,
-              kick: nil,
-              redact: nil,
-              invite: Int32(0),
-              notifications: nil,
-              users: [:],
-              events: [:])
-    }
     
     private var loadCachedAvatarURLTask: Task<Void, Never>?
     private let userProfileSubject: CurrentValueSubject<UserProfile, Never>
@@ -208,11 +157,11 @@ class ClientProxy: ClientProxyProtocol {
     
     init(client: ClientProtocol,
          networkMonitor: NetworkMonitorProtocol,
-         appSettings: AppSettings,
+         userSettings: UserSettings,
          analyticsService: AnalyticsServiceProtocol) async throws {
         self.client = client
         self.networkMonitor = networkMonitor
-        self.appSettings = appSettings
+        self.userSettings = userSettings
         self.analyticsService = analyticsService
         
         userProfileSubject = .init(UserProfile(userID: (try? client.userId()) ?? ""))
@@ -221,10 +170,7 @@ class ClientProxy: ClientProxyProtocol {
         
         // Route media downloads through a content scanner when one has been configured for the server,
         // and expose a proxy for the active scanning of content in the timeline.
-        if let contentScannerURL = appSettings.contentScannerURL.publisher.value,
-           let client = client as? Client {
-            let scanner = ContentScanner(scannerUrl: contentScannerURL.absoluteString)
-            await client.setContentScanner(contentScanner: scanner)
+        if let client = client as? Client, let scanner = await client.contentScanner() {
             contentScanner = ContentScannerProxy(contentScanner: scanner, client: client)
         } else {
             contentScanner = nil
@@ -236,25 +182,28 @@ class ClientProxy: ClientProxyProtocol {
             await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
         }
         
-        spaceService = await SpaceServiceProxy(spaceService: client.spaceService())
+        spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
         let searchUserID = try client.userId()
         searchService = SearchServiceProxy(searchService: client.searchService(),
                                            timelineItemFactory: RoomTimelineItemFactory(userID: searchUserID,
                                                                                         attributedStringBuilder: AttributedStringBuilder(cacheKey: "search",
-                                                                                                                                         mentionBuilder: PlainMentionBuilder()),
+                                                                                                                                         mentionBuilder: PlainMentionBuilder(),
+                                                                                                                                         permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
+                                                                                                                                         rendersEmoticonsAsImages: false),
                                                                                         stateEventStringBuilder: RoomStateEventStringBuilder(userID: searchUserID)))
         
         capabilities = HomeserverCapabilitiesProxy(underlyingCapabilities: client.homeserverCapabilities())
         
         let configuredAppService = try await ClientProxyServices(client: client,
                                                                  notificationSettings: notificationSettings,
-                                                                 appSettings: appSettings)
+                                                                 userSettings: userSettings)
         
         syncService = configuredAppService.syncService
         roomListService = configuredAppService.roomListService
         roomSummaryProvider = configuredAppService.roomSummaryProvider
         alternateRoomSummaryProvider = configuredAppService.alternateRoomSummaryProvider
+        globalSearchSummaryProvider = configuredAppService.globalSearchSummaryProvider
         staticRoomSummaryProvider = configuredAppService.staticRoomSummaryProvider
         eventStringBuilder = configuredAppService.eventStringBuilder
         
@@ -274,11 +223,11 @@ class ClientProxy: ClientProxyProtocol {
         roomListStateUpdateTaskHandle = createRoomListServiceObserver(roomListService)
         roomListStateLoadingStateUpdateTaskHandle = createRoomListLoadingStateUpdateObserver(roomListService)
         
-        delegateHandle = try client.setDelegate(delegate: ClientDelegateWrapper { [weak self] isSoftLogout in
+        delegateHandle = try client.setDelegate(delegate: ClientDelegateWrapper { [weak self] in
             // Called by the SDK from arbitrary threads, hop to the main actor where the proxy lives.
             Task { @MainActor in
                 self?.hasEncounteredAuthError = true
-                self?.actionsSubject.send(.receivedAuthError(isSoftLogout: isSoftLogout))
+                self?.actionsSubject.send(.receivedAuthError)
             }
         } backgroundTaskErrorCallback: { error in
             switch error {
@@ -294,12 +243,11 @@ class ClientProxy: ClientProxyProtocol {
         
         try await client.setUtdDelegate(utdDelegate: ClientDecryptionErrorDelegate(actionsSubject: actionsSubject))
         
-        let canSubscribeToUserProfile =
-            if await (try? client.isProfilesSlidingSyncExtensionSupported()) == true {
-                true
-            } else {
-                false
-            }
+        let canSubscribeToUserProfile = if await (try? client.isProfilesSlidingSyncExtensionSupported()) == true {
+            true
+        } else {
+            false
+        }
         
         if !canSubscribeToUserProfile {
             loadUserAvatarURLFromCache()
@@ -368,6 +316,10 @@ class ClientProxy: ClientProxyProtocol {
         client.canDeactivateAccount()
     }
     
+    var totalUnreadNotifications: UInt64 {
+        client.totalUnreadNotifications()
+    }
+    
     var userIDServerName: String? {
         do {
             return try client.userIdServerName()
@@ -397,6 +349,10 @@ class ClientProxy: ClientProxyProtocol {
                 return false
             }
         }
+    }
+    
+    func makeNativeCallBackend() -> (any ElementCallMatrixBackendProtocol)? {
+        (client as? Client).flatMap { SDKMatrixBackend(client: $0, logger: NativeCallStack.Logger()) }
     }
     
     var isLoginWithQRCodeSupported: Bool {
@@ -455,6 +411,15 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func hasEncryptedRooms() async -> Result<Bool, ClientProxyError> {
+        do {
+            return try await .success(client.hasEncryptedRooms(timeout: 5))
+        } catch {
+            MXLog.error("Failed checking hasEncryptedRooms with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
     func resumeServices() async {
         MXLog.info("Resuming services")
         
@@ -499,6 +464,25 @@ class ClientProxy: ClientProxyProtocol {
         await transitionServices(to: .suspended).value
     }
     
+    func startSearchBackfill(strategy: SearchBackfillStrategy) {
+        if strategy == .foreground, isSearchBackfillRunning {
+            return
+        }
+        
+        MXLog.info("Starting search backfill with strategy: \(strategy)")
+        searchBackfillTaskHandle?.cancel()
+        searchBackfillTaskHandle = client.runSearchBackfill(strategy: strategy)
+    }
+    
+    func stopSearchBackfill() {
+        searchBackfillTaskHandle?.cancel()
+        searchBackfillTaskHandle = nil
+    }
+    
+    var isSearchBackfillRunning: Bool {
+        searchBackfillTaskHandle?.isFinished() == false
+    }
+    
     func expireSyncSessions() async {
         await syncService.expireSessions()
     }
@@ -517,74 +501,21 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func createDirectRoom(with userID: String, expectedRoomName: String?) async -> Result<String, ClientProxyError> {
+    func createRoom(_ parameters: CreateRoomParameters) async -> Result<String, ClientProxyError> {
         do {
-            let parameters = CreateRoomParameters(name: nil,
-                                                  topic: nil,
-                                                  isEncrypted: !appSettings.forceDisableE2EE.publisher.value,
-                                                  isDirect: true,
-                                                  visibility: .private,
-                                                  preset: .trustedPrivateChat,
-                                                  invite: [userID],
-                                                  avatar: nil,
-                                                  powerLevelContentOverride: Self.roomCreationPowerLevelOverrides,
-                                                  historyVisibilityOverride: .invited)
-            let roomID = try await client.createRoom(request: parameters)
+            let roomID = try await client.createRoom(request: parameters.rustValue)
             
             await waitForRoomToSync(roomID: roomID)
             
             return .success(roomID)
         } catch {
-            MXLog.error("Failed creating direct room for userID: \(userID) with error: \(error)")
-            return .failure(.sdkError(error))
-        }
-    }
-    
-    func createRoom(name: String?,
-                    topic: String?,
-                    accessType: CreateRoomAccessType,
-                    isSpace: Bool,
-                    userIDs: [String],
-                    avatarURL: URL?,
-                    aliasLocalPart: String?) async -> Result<String, ClientProxyError> {
-        do {
-            let powerLevelContentOverride =
-                if isSpace {
-                    if accessType == .public {
-                        Self.publicSpaceCreationPowerLevelOverrides
-                    } else {
-                        Self.standardSpaceCreationPowerLevelOverrides
-                    }
-                } else {
-                    if accessType.isAskToJoin {
-                        Self.knockingRoomCreationPowerLevelOverrides
-                    } else {
-                        Self.roomCreationPowerLevelOverrides
-                    }
-                }
-            
-            let parameters = CreateRoomParameters(name: name,
-                                                  topic: topic,
-                                                  isEncrypted: !appSettings.forceDisableE2EE.publisher.value
-                                                      && accessType.isEncrypted,
-                                                  isDirect: false,
-                                                  visibility: accessType.visibility,
-                                                  preset: accessType.preset,
-                                                  invite: userIDs,
-                                                  avatar: avatarURL?.absoluteString,
-                                                  powerLevelContentOverride: powerLevelContentOverride,
-                                                  joinRuleOverride: accessType.joinRuleOverride?.rustValue,
-                                                  historyVisibilityOverride: accessType.historyVisibilityOverride,
-                                                  // This is an FFI naming mistake, what is required is the `aliasLocalPart` not the whole alias
-                                                  canonicalAlias: aliasLocalPart,
-                                                  isSpace: isSpace)
-            let roomID = try await client.createRoom(request: parameters)
-            
-            await waitForRoomToSync(roomID: roomID)
-            
-            return .success(roomID)
-        } catch {
-            MXLog.error("Failed creating room with error: \(error)")
+            if parameters.isDirect {
+                MXLog.error("Failed creating direct room for userID: \(parameters.userIDs.joined(separator: ", ")) with error: \(error)")
+            } else if parameters.isSpace {
+                MXLog.error("Failed creating space with error: \(error)")
+            } else {
+                MXLog.error("Failed creating room with error: \(error)")
+            }
             return .failure(.sdkError(error))
         }
     }
@@ -651,7 +582,7 @@ class ClientProxy: ClientProxyProtocol {
     
     func canJoinRoom(with rules: [AllowRule]) -> Bool {
         for rule in rules {
-            if case .roomMembership(let roomID) = rule,
+            if case let .roomMembership(roomID) = rule,
                let room = try? client.getRoom(roomId: roomID),
                room.membership() == .joined {
                 return true
@@ -712,14 +643,26 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func hasJoinedRoom(_ roomID: String) -> Bool {
+        do {
+            return try client.getRoom(roomId: roomID)?.membership() == .joined
+        } catch {
+            MXLog.error("Failed checking membership of room: \(roomID), with error: \(error)")
+            return false
+        }
+    }
+    
     func roomSummaryForIdentifier(_ identifier: String) -> RoomSummary? {
         staticRoomSummaryProvider.roomListPublisher.value.first { $0.id == identifier }
     }
     
+    func imagePackProvider(roomID: String) -> ImagePackProviderProtocol? {
+        guard let room = try? client.getRoom(roomId: roomID) else { return nil }
+        return ImagePackProvider(room: room, spaceService: spaceServiceProxy.spaceService)
+    }
+    
     func roomSummaryForAlias(_ alias: String) -> RoomSummary? {
-        staticRoomSummaryProvider.roomListPublisher.value.first {
-            $0.canonicalAlias == alias || $0.alternativeAliases.contains(alias)
-        }
+        staticRoomSummaryProvider.roomListPublisher.value.first { $0.canonicalAlias == alias || $0.alternativeAliases.contains(alias) }
     }
     
     func reportRoomForIdentifier(_ identifier: String, reason: String) async -> Result<Void, ClientProxyError> {
@@ -788,7 +731,7 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     func setUserAvatar(media: MediaInfo) async -> Result<Void, ClientProxyError> {
-        guard case .image(let imageURL, _, _) = media, let mimeType = media.mimeType else {
+        guard case let .image(imageURL, _, _) = media, let mimeType = media.mimeType else {
             MXLog.error("Failed uploading, invalid media: \(media)")
             return .failure(.invalidMedia)
         }
@@ -850,12 +793,9 @@ class ClientProxy: ClientProxyProtocol {
         LinkNewDeviceService(handler: client.newGrantLoginWithQrCodeHandler())
     }
     
-    func deactivateAccount(password: String?, eraseData: Bool) async -> Result<Void, ClientProxyError> {
+    func deactivateAccount(password: String, eraseData: Bool) async -> Result<Void, ClientProxyError> {
         do {
-            try await client.deactivateAccount(authData: password.map {
-                .password(passwordDetails: .init(identifier: userID, password: $0))
-            },
-            eraseData: eraseData)
+            try await client.deactivateAccount(password: password, eraseData: eraseData)
             return .success(())
         } catch {
             return .failure(.sdkError(error))
@@ -879,7 +819,11 @@ class ClientProxy: ClientProxyProtocol {
                                    deviceDisplayName: configuration.deviceDisplayName,
                                    profileTag: configuration.profileTag,
                                    lang: configuration.lang,
-                                   append: false)
+                                   append: configuration.append)
+    }
+    
+    func deletePusher(with identifiers: PusherIdentifiers) async throws {
+        try await client.deletePusher(identifiers: identifiers)
     }
     
     func searchUsers(searchTerm: String, limit: UInt) async -> Result<SearchUsersResults, ClientProxyError> {
@@ -933,20 +877,24 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
+    func urlPreview(for url: URL) async -> Result<URLPreview, ClientProxyError> {
+        do {
+            guard let json = try await client.getUrlPreview(url: url.absoluteString, ts: nil) else {
+                return .failure(.urlPreviewUnavailable)
+            }
+            return try .success(JSONDecoder().decode(URLPreview.self, from: Data(json.utf8)))
+        } catch {
+            // The error isn't logged as it can contain the link, which may come from an encrypted room.
+            MXLog.info("Failed fetching URL preview")
+            return .failure(.sdkError(error))
+        }
+    }
+    
     func clearCaches() async -> Result<Void, ClientProxyError> {
         do {
             return try await .success(client.clearCaches(syncService: syncService))
         } catch {
             MXLog.error("Failed clearing client caches with error: \(error)")
-            return .failure(.sdkError(error))
-        }
-    }
-    
-    func optimizeStores() async -> Result<Void, ClientProxyError> {
-        do {
-            return try await .success(client.optimizeStores())
-        } catch {
-            MXLog.error("Failed optimizing client stores with error: \(error)")
             return .failure(.sdkError(error))
         }
     }
@@ -1013,20 +961,28 @@ class ClientProxy: ClientProxyProtocol {
         }
     }
     
-    func recentlyVisitedRooms(filter: @Sendable (JoinedRoomProxyProtocol) -> Bool) async
-        -> [JoinedRoomProxyProtocol] {
+    func recentlyVisitedRoomIDs() async -> Result<[String], ClientProxyError> {
+        do {
+            let result = try await client.getRecentlyVisitedRooms()
+            return .success(result)
+        } catch {
+            MXLog.error("Failed retrieving recently visited rooms with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
+    func recentlyVisitedRooms(filter: @Sendable (JoinedRoomProxyProtocol) async -> Bool) async -> [JoinedRoomProxyProtocol] {
         let maxResultsToReturn = 5
         
-        guard case .success(let roomIdentifiers) = await recentlyVisitedRoomIDs() else {
+        guard case let .success(roomIdentifiers) = await recentlyVisitedRoomIDs() else {
             return []
         }
         
         var rooms: [JoinedRoomProxyProtocol] = []
         
         for roomID in roomIdentifiers {
-            guard case .joined(let roomProxy) = await roomForIdentifier(roomID),
-                  filter(roomProxy)
-            else {
+            guard case let .joined(roomProxy) = await roomForIdentifier(roomID),
+                  await filter(roomProxy) else {
                 continue
             }
             
@@ -1043,23 +999,22 @@ class ClientProxy: ClientProxyProtocol {
     func recentConversationCounterparts() async -> [UserProfile] {
         let maxResultsToReturn = 5
         
-        guard case .success(let roomIdentifiers) = await recentlyVisitedRoomIDs() else {
+        guard case let .success(roomIdentifiers) = await recentlyVisitedRoomIDs() else {
             return []
         }
         
         var users: OrderedSet<UserProfile> = []
         
         for roomID in roomIdentifiers {
-            guard case .joined(let roomProxy) = await roomForIdentifier(roomID),
+            guard case let .joined(roomProxy) = await roomForIdentifier(roomID),
                   roomProxy.infoPublisher.value.isDirect,
-                  let members = await roomProxy.members()
-            else {
+                  // Wait for the members to load given its a fresh room proxy.
+                  let members = await roomProxy.members() else {
                 continue
             }
             
             for member in members where member.isActive && member.userID != userID {
-                users.append(.init(userID: member.userID, displayName: member.displayName,
-                                   avatarURL: member.avatarURL))
+                users.append(.init(userID: member.userID, displayName: member.displayName, avatarURL: member.avatarURL))
                 
                 // Return early to avoid unnecessary work
                 if users.count >= maxResultsToReturn {
@@ -1069,16 +1024,6 @@ class ClientProxy: ClientProxyProtocol {
         }
         
         return users.elements
-    }
-    
-    private func recentlyVisitedRoomIDs() async -> Result<[String], ClientProxyError> {
-        do {
-            let result = try await client.getRecentlyVisitedRooms()
-            return .success(result)
-        } catch {
-            MXLog.error("Failed retrieving recently visited rooms with error: \(error)")
-            return .failure(.sdkError(error))
-        }
     }
     
     // MARK: Moderation & Safety
@@ -1099,6 +1044,18 @@ class ClientProxy: ClientProxyProtocol {
             return .success(())
         } catch {
             MXLog.error("Failed to set hide invite avatars: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
+    // MARK: Retention
+    
+    func fetchRetentionConfiguration() async -> Result<Void, ClientProxyError> {
+        do {
+            _ = try await client.fetchRetentionConfiguration()
+            return .success(())
+        } catch {
+            MXLog.error("Failed fetching retention configuration with error: \(error)")
             return .failure(.sdkError(error))
         }
     }
@@ -1169,8 +1126,7 @@ class ClientProxy: ClientProxyProtocol {
                 
                 // Don't restart the send queue unless the client is meant to be running; doing so while
                 // suspended would generate network activity in the window we paused to keep quiet.
-                if enabled == false, reachability == .reachable,
-                   case .running = self?.desiredServiceState {
+                if enabled == false, reachability == .reachable, case .running = self?.desiredServiceState {
                     MXLog.info("Enabling all send queues")
                     Task {
                         await client.enableAllSendQueues(enable: true)
@@ -1190,10 +1146,7 @@ class ClientProxy: ClientProxyProtocol {
     
     // MARK: - Pausing and resuming
     
-    private enum ServiceState {
-        case running(offline: Bool)
-        case suspended
-    }
+    private enum ServiceState { case running(offline: Bool), suspended }
     
     /// The state the sync service and client *should* be in, updated by ``resumeServices()`` and ``pauseServices()``.
     private var desiredServiceState: ServiceState = .suspended
@@ -1219,7 +1172,7 @@ class ClientProxy: ClientProxyProtocol {
     private func reconcileServiceState() async {
         switch desiredServiceState {
         case .running(let offline):
-            if appSettings.clientPausingAndResumingEnabled {
+            if userSettings.app.clientPausingAndResumingEnabled {
                 do {
                     MXLog.info("Resuming client")
                     try await client.resume()
@@ -1249,11 +1202,13 @@ class ClientProxy: ClientProxyProtocol {
         case .suspended:
             updateHomeserverReachability()
             
+            stopSearchBackfill()
+            
             MXLog.info("Stopping sync")
             await syncService.stop()
             MXLog.info("Sync stopped")
             
-            if appSettings.clientPausingAndResumingEnabled {
+            if userSettings.app.clientPausingAndResumingEnabled {
                 do {
                     MXLog.info("Pausing client")
                     try await client.pause()
@@ -1272,15 +1227,14 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     private func updateVerificationState(_ verificationState: VerificationState) async {
-        let verificationState: SessionVerificationState =
-            switch verificationState {
-            case .unknown:
-                .unknown
-            case .unverified:
-                .unverified
-            case .verified:
-                .verified
-            }
+        let verificationState: SessionVerificationState = switch verificationState {
+        case .unknown:
+            .unknown
+        case .unverified:
+            .unverified
+        case .verified:
+            .verified
+        }
         
         // The session verification controller requires the user's identity which
         // isn't available before a keys query response. Use the verification
@@ -1342,14 +1296,13 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     private func updateHomeserverReachability() {
-        let reachability: HomeserverReachability =
-            if case .suspended = desiredServiceState {
-                .suspended
-            } else if syncServiceState == .offline {
-                .unreachable
-            } else {
-                .reachable
-            }
+        let reachability: HomeserverReachability = if case .suspended = desiredServiceState {
+            .suspended
+        } else if syncServiceState == .offline {
+            .unreachable
+        } else {
+            .reachable
+        }
         
         homeserverReachabilitySubject.send(reachability)
     }
@@ -1411,19 +1364,17 @@ class ClientProxy: ClientProxyProtocol {
         })
     }
     
-    private func createRoomListLoadingStateUpdateObserver(_ roomListService: RoomListService)
-        -> TaskHandle {
-        roomListService.syncIndicator(delayBeforeShowingInMs: 1000, delayBeforeHidingInMs: 0,
-                                      listener: SDKListener.onMainActor { [weak self] state in
-                                          guard let self else { return }
-                                          
-                                          switch state {
-                                          case .show:
-                                              loadingStateSubject.send(.loading)
-                                          case .hide:
-                                              loadingStateSubject.send(.notLoading)
-                                          }
-                                      })
+    private func createRoomListLoadingStateUpdateObserver(_ roomListService: RoomListService) -> TaskHandle {
+        roomListService.syncIndicator(delayBeforeShowingInMs: 1000, delayBeforeHidingInMs: 0, listener: SDKListener.onMainActor { [weak self] state in
+            guard let self else { return }
+            
+            switch state {
+            case .show:
+                loadingStateSubject.send(.loading)
+            case .hide:
+                loadingStateSubject.send(.notLoading)
+            }
+        })
     }
     
     private func buildRoomForIdentifier(_ roomID: String) async -> RoomProxyType? {
@@ -1440,7 +1391,7 @@ class ClientProxy: ClientProxyProtocol {
             case .joined:
                 let roomProxy = try await JoinedRoomProxy(roomListService: roomListService,
                                                           room: room,
-                                                          appSettings: appSettings,
+                                                          userSettings: userSettings,
                                                           analyticsService: analyticsService,
                                                           eventStringBuilder: eventStringBuilder)
                 
@@ -1501,9 +1452,7 @@ class ClientProxy: ClientProxyProtocol {
         MXLog.info("Pinning current identity for user: \(userID)")
         
         do {
-            guard
-                let userIdentity = try await client.encryption().userIdentity(userId: userID, fallbackToServer: true)
-            else {
+            guard let userIdentity = try await client.encryption().userIdentity(userId: userID, fallbackToServer: true) else {
                 MXLog.error("Failed retrieving identity for user: \(userID)")
                 return .failure(.failedRetrievingUserIdentity)
             }
@@ -1519,9 +1468,7 @@ class ClientProxy: ClientProxyProtocol {
         MXLog.info("Withdrawing current identity verification for user: \(userID)")
         
         do {
-            guard
-                let userIdentity = try await client.encryption().userIdentity(userId: userID, fallbackToServer: true)
-            else {
+            guard let userIdentity = try await client.encryption().userIdentity(userId: userID, fallbackToServer: true) else {
                 MXLog.error("Failed retrieving identity for user: \(userID)")
                 return .failure(.failedRetrievingUserIdentity)
             }
@@ -1543,8 +1490,7 @@ class ClientProxy: ClientProxyProtocol {
     
     func userIdentity(for userID: String, fallBackToServer: Bool) async -> Result<UserIdentityProxyProtocol?, ClientProxyError> {
         do {
-            return try await .success(client.encryption().userIdentity(userId: userID, fallbackToServer: fallBackToServer)
-                .map(UserIdentityProxy.init))
+            return try await .success(client.encryption().userIdentity(userId: userID, fallbackToServer: fallBackToServer).map(UserIdentityProxy.init))
         } catch {
             MXLog.error("Failed retrieving user identity: \(error)")
             return .failure(.sdkError(error))
@@ -1553,13 +1499,11 @@ class ClientProxy: ClientProxyProtocol {
 }
 
 private final class ClientDelegateWrapper: ClientDelegate {
-    private let authErrorCallback: @Sendable (Bool) -> Void
-    private let backgroundTaskErrorCallback:
-        @Sendable (MatrixRustSDK.BackgroundTaskFailureReason) -> Void
+    private let authErrorCallback: @Sendable () -> Void
+    private let backgroundTaskErrorCallback: @Sendable (MatrixRustSDK.BackgroundTaskFailureReason) -> Void
     
-    init(authErrorCallback: @escaping @Sendable (Bool) -> Void,
-         backgroundTaskErrorCallback:
-         @escaping @Sendable (MatrixRustSDK.BackgroundTaskFailureReason) -> Void) {
+    init(authErrorCallback: @escaping @Sendable () -> Void,
+         backgroundTaskErrorCallback: @escaping @Sendable (MatrixRustSDK.BackgroundTaskFailureReason) -> Void) {
         self.authErrorCallback = authErrorCallback
         self.backgroundTaskErrorCallback = backgroundTaskErrorCallback
     }
@@ -1568,7 +1512,8 @@ private final class ClientDelegateWrapper: ClientDelegate {
     
     func didReceiveAuthError(isSoftLogout: Bool) {
         MXLog.error("Received authentication error, softlogout=\(isSoftLogout)")
-        authErrorCallback(isSoftLogout)
+        // Note: soft logout isn't supported by MAS so we don't use it.
+        authErrorCallback()
     }
     
     // periphery:ignore - required by the SDK's delegate protocol
@@ -1598,23 +1543,25 @@ private struct ClientProxyServices {
     let roomListService: RoomListService
     let roomSummaryProvider: RoomSummaryProviderProtocol
     let alternateRoomSummaryProvider: RoomSummaryProviderProtocol
+    let globalSearchSummaryProvider: RoomSummaryProviderProtocol
     let staticRoomSummaryProvider: StaticRoomSummaryProviderProtocol
     let eventStringBuilder: RoomEventStringBuilder
     
     init(client: ClientProtocol,
          notificationSettings: NotificationSettingsProxyProtocol,
-         appSettings: AppSettings) async throws {
-        let syncService =
-            try await client
-                .syncService()
-                .withOfflineMode()
-                .withSharePos(enable: true)
-                .finish()
+         userSettings: UserSettings) async throws {
+        let syncService = try await client
+            .syncService()
+            .withOfflineMode()
+            .withSharePos(enable: true)
+            .finish()
         
         let roomListService = syncService.roomListService()
         
         let roomMessageEventStringBuilder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(cacheKey: "roomList",
-                                                                                                                           mentionBuilder: PlainMentionBuilder()),
+                                                                                                                           mentionBuilder: PlainMentionBuilder(),
+                                                                                                                           permalinkBuilder: PermalinkBuilder(userSettings: userSettings),
+                                                                                                                           rendersEmoticonsAsImages: false),
                                                                           style: .senderPrefixed)
         
         eventStringBuilder = try RoomEventStringBuilder(stateEventStringBuilder: RoomStateEventStringBuilder(userID: client.userId()),
@@ -1626,26 +1573,35 @@ private struct ClientProxyServices {
                                                   name: "AllRooms",
                                                   shouldUpdateVisibleRange: true,
                                                   notificationSettings: notificationSettings,
-                                                  appSettings: appSettings,
+                                                  userSettings: userSettings,
                                                   hasListableRooms: { client.witlyHasListableRooms })
         try await roomSummaryProvider.setRoomList(roomListService.allRooms())
         
         alternateRoomSummaryProvider = RoomSummaryProvider(roomListService: roomListService,
                                                            eventStringBuilder: eventStringBuilder,
                                                            name: "AlternateAllRooms",
+                                                           includesOnlyJoinedRooms: true,
                                                            notificationSettings: notificationSettings,
-                                                           appSettings: appSettings)
+                                                           userSettings: userSettings)
+        
+        // Separate from the alternate provider: global search holds its filter all session and would override the pickers' filters.
+        globalSearchSummaryProvider = RoomSummaryProvider(roomListService: roomListService,
+                                                          eventStringBuilder: eventStringBuilder,
+                                                          name: "GlobalSearchAllRooms",
+                                                          includesOnlyJoinedRooms: true,
+                                                          notificationSettings: notificationSettings,
+                                                          userSettings: userSettings)
         
         staticRoomSummaryProvider = RoomSummaryProvider(roomListService: roomListService,
                                                         eventStringBuilder: eventStringBuilder,
                                                         name: "StaticAllRooms",
                                                         roomListPageSize: .max,
                                                         notificationSettings: notificationSettings,
-                                                        appSettings: appSettings)
+                                                        userSettings: userSettings)
         
         // Setting a provider's room list will create summaries for every room so
-        // wait until the app is fully running for the alternate and static providers.
-        Task { [roomSummaryProvider, alternateRoomSummaryProvider, staticRoomSummaryProvider] in
+        // wait until the app is fully running for the alternate, search and static providers.
+        Task { [roomSummaryProvider, alternateRoomSummaryProvider, globalSearchSummaryProvider, staticRoomSummaryProvider] in
             // Wait for actual content (or a loaded-but-empty account) as the loading state
             // doesn't take into account the app having build and published any summaries.
             for await rooms in roomSummaryProvider.roomListPublisher.values {
@@ -1660,6 +1616,7 @@ private struct ClientProxyServices {
             
             do {
                 try await alternateRoomSummaryProvider.setRoomList(roomListService.allRooms())
+                try await globalSearchSummaryProvider.setRoomList(roomListService.allRooms())
                 try await staticRoomSummaryProvider.setRoomList(roomListService.allRooms())
             } catch {
                 fatalError("Failed setting up the deferred room summary providers: \(error)")
@@ -1719,51 +1676,6 @@ private extension ClientProxyPresence {
             .unavailable
         case .offline:
             .offline
-        }
-    }
-}
-
-private extension CreateRoomAccessType {
-    var isEncrypted: Bool {
-        switch self {
-        case .public:
-            false
-        default:
-            true
-        }
-    }
-    
-    var visibility: RoomVisibility {
-        isVisibilityPrivate ? .private : .public
-    }
-    
-    var preset: RoomPreset {
-        isVisibilityPrivate ? .privateChat : .publicChat
-    }
-    
-    var historyVisibilityOverride: RoomHistoryVisibility? {
-        isVisibilityPrivate ? .invited : nil
-    }
-    
-    var joinRuleOverride: JoinRule? {
-        switch self {
-        case .askToJoin:
-            .knock
-        case .spaceMembers(let spaceID):
-            .restricted(rules: [.roomMembership(roomID: spaceID)])
-        case .askToJoinWithSpaceMembers(let spaceID):
-            .knockRestricted(rules: [.roomMembership(roomID: spaceID)])
-        case .private, .public:
-            nil
-        }
-    }
-    
-    var isAskToJoin: Bool {
-        switch self {
-        case .askToJoin, .askToJoinWithSpaceMembers:
-            true
-        default:
-            false
         }
     }
 }

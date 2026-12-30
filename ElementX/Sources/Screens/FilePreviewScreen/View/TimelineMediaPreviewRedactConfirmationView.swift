@@ -8,6 +8,7 @@
 
 import Compound
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct TimelineMediaPreviewRedactConfirmationView: View {
     @Environment(\.dismiss) private var dismiss
@@ -74,7 +75,7 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
                                       mediaProvider: context.mediaProvider) {
                             Color.compound.bgSubtleSecondary
                         }
-                        .aspectRatio(contentMode: .fill)
+                        .scaledToFill()
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .accessibilityHidden(true)
@@ -122,8 +123,6 @@ struct TimelineMediaPreviewRedactConfirmationView: View {
 
 // MARK: - Previews
 
-import UniformTypeIdentifiers
-
 struct TimelineMediaPreviewRedactConfirmationView_Previews: PreviewProvider, TestablePreview {
     static let viewModel = makeViewModel(contentType: .jpeg)
     
@@ -143,8 +142,8 @@ struct TimelineMediaPreviewRedactConfirmationView_Previews: PreviewProvider, Tes
                                                        displayName: "Alice",
                                                        avatarURL: .mockMXCUserAvatar),
                                          content: .init(filename: "Amazing Image.jpeg",
-                                                        imageInfo: .mockImage,
-                                                        thumbnailInfo: .mockThumbnail,
+                                                        source: .mockImage,
+                                                        imageInfo: .mockImage(),
                                                         contentType: contentType))
         
         let timelineController = TimelineControllerMock(.init(timelineKind: .media(.mediaFilesScreen), timelineItems: [item]))

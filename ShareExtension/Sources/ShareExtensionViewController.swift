@@ -12,7 +12,7 @@ import SwiftUI
 
 class ShareExtensionViewController: UIViewController {
     private static var targetConfiguration: Target.ConfigurationResult?
-    private let appSettings: CommonSettingsProtocol = {
+    private let appSettings: AppSettings = {
         guard let userDefaults = TrackedUserDefaults(suiteName: AppSettings.suiteName) else {
             fatalError("Catastrophic error retrieving user defaults for \(AppSettings.suiteName)")
         }
@@ -32,11 +32,14 @@ class ShareExtensionViewController: UIViewController {
         appHooks = AppHooks()
         appHooks.setUp()
         
-        if Self.targetConfiguration == nil {
+        if let targetConfiguration = Self.targetConfiguration {
+            // Make sure the target's configuration is kept up-to-date across runs.
+            targetConfiguration.context.update()
+        } else {
             Self.targetConfiguration = Target.shareExtension.configure(logLevel: appSettings.logLevel,
                                                                        traceLogPacks: appSettings.traceLogPacks,
                                                                        sentryURL: nil,
-                                                                       rageshakeURL: appSettings.bugReportRageshakeURL,
+                                                                       keychainController: keychainController,
                                                                        appHooks: appHooks)
         }
         
@@ -50,7 +53,7 @@ class ShareExtensionViewController: UIViewController {
         
         if let credentials = keychainController.restorationTokens().first {
             let homeserverURL = credentials.restorationToken.session.homeserverUrl
-            appHooks.remoteSettingsHook.loadCache(forHomeserver: homeserverURL, applyingTo: appSettings)
+            _ = appHooks.userSessionHook.configure(appSettings.userSettings(for: credentials.userID), forHomeserver: homeserverURL)
         } else {
             // We should really show a different state when there isn't a logged in user, but for now this is fine.
             MXLog.error("Not logged in, launching app to show the authentication flow.")
@@ -74,23 +77,33 @@ class ShareExtensionViewController: UIViewController {
             return nil
         }
         
-        let roomID = (extensionContext.intent as? INSendMessageIntent)?.conversationIdentifier
+        // A share made from a suggestion comes with the room and the account that room was used with.
+        // That's the sender of a message we sent, or a recipient of a notification we received, never the other person.
+        let intent = extensionContext.intent as? INSendMessageIntent
+        let roomID = intent?.conversationIdentifier
+        let me: INPerson? = if let sender = intent?.sender, sender.isMe {
+            sender
+        } else {
+            intent?.recipients?.first(where: \.isMe)
+        }
+        let userID = me?.personHandle?.value
+        MXLog.info("Preparing a share for room: \(roomID ?? "none"), account: \(userID ?? "none"), sender: \(intent?.sender?.personHandle?.value ?? "none")")
         
         var mediaFiles = [ShareExtensionMediaFile]()
         for itemProvider in itemProviders {
             if let fileURL = await itemProvider.storeData(withinAppGroupContainer: true) {
                 mediaFiles.append(.init(url: fileURL, suggestedName: fileURL.lastPathComponent))
             } else if let url = await itemProvider.loadTransferable(type: URL.self) {
-                return .text(roomID: roomID, text: url.absoluteString)
+                return .text(roomID: roomID, userID: userID, text: url.absoluteString)
             } else if let string = await itemProvider.loadString() {
-                return .text(roomID: roomID, text: string)
+                return .text(roomID: roomID, userID: userID, text: string)
             } else {
                 MXLog.error("Failed loading NSItemProvider data: \(itemProvider)")
             }
         }
         
         if !mediaFiles.isEmpty {
-            return .mediaFiles(roomID: roomID, mediaFiles: mediaFiles)
+            return .mediaFiles(roomID: roomID, userID: userID, mediaFiles: mediaFiles)
         }
         
         return nil

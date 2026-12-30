@@ -7,7 +7,6 @@
 //
 
 import Combine
-import Compound
 import SwiftUI
 
 struct HomeScreenRecoveryKeyConfirmationBanner: View {
@@ -47,64 +46,30 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         }
     }
     
+    var primaryButton: AnnouncementView.ButtonDetails? {
+        guard let actionTitle, let primaryAction else { return nil }
+        return .init(title: actionTitle,
+                     accessibilityIdentifier: A11yIdentifiers.homeScreen.recoveryKeyConfirmationBannerContinue) {
+            context.send(viewAction: primaryAction)
+        }
+    }
+    
+    var secondaryButton: AnnouncementView.ButtonDetails? {
+        guard state == .recoveryOutOfSync else { return nil }
+        return .init(title: L10n.confirmRecoveryKeyBannerSecondaryButtonTitle) { context.send(viewAction: .resetEncryption) }
+    }
+    
+    var dismissAction: (() -> Void)? {
+        guard state == .setUpRecovery else { return nil }
+        return { context.send(viewAction: .skipRecoveryKeyConfirmation) }
+    }
+    
     var body: some View {
-        VStack(spacing: 16) {
-            content
-            buttons
-        }
-        .padding(16)
-        .background(Color.compound.bgSubtleSecondary)
-        .cornerRadius(14)
-        .padding(.horizontal, 16)
-    }
-    
-    var content: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .center, spacing: 16) {
-                Text(title)
-                    .font(.compound.bodyLGSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                
-                if state == .setUpRecovery {
-                    Button {
-                        context.send(viewAction: .skipRecoveryKeyConfirmation)
-                    } label: {
-                        CompoundIcon(\.close, size: .medium, relativeTo: .compound.bodyLGSemibold)
-                            .foregroundColor(.compound.iconSecondary)
-                    }
-                }
-            }
-            
-            Text(message)
-                .font(.compound.bodyMD)
-                .foregroundColor(.compound.textSecondary)
-        }
-    }
-    
-    var buttons: some View {
-        VStack(spacing: 16) {
-            if let actionTitle, let primaryAction {
-                Button {
-                    context.send(viewAction: primaryAction)
-                } label: {
-                    Text(actionTitle)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.compound(.primary, size: .medium))
-                .accessibilityIdentifier(A11yIdentifiers.homeScreen.recoveryKeyConfirmationBannerContinue)
-            }
-            
-            if state == .recoveryOutOfSync {
-                Button {
-                    context.send(viewAction: .resetEncryption)
-                } label: {
-                    Text(L10n.confirmRecoveryKeyBannerSecondaryButtonTitle)
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.compound(.tertiary, size: .medium))
-            }
-        }
+        AnnouncementView(title: title,
+                         message: message,
+                         primaryButton: primaryButton,
+                         secondaryButton: secondaryButton,
+                         dismissAction: dismissAction)
     }
 }
 
@@ -114,9 +79,11 @@ struct HomeScreenRecoveryKeyConfirmationBanner_Previews: PreviewProvider, Testab
     static var previews: some View {
         HomeScreenRecoveryKeyConfirmationBanner(state: .setUpRecovery,
                                                 context: viewModel.context)
+            .padding(.horizontal, 16)
             .previewDisplayName("Set up recovery")
         HomeScreenRecoveryKeyConfirmationBanner(state: .recoveryOutOfSync,
                                                 context: viewModel.context)
+            .padding(.horizontal, 16)
             .previewDisplayName("Out of sync")
     }
     
@@ -127,11 +94,10 @@ struct HomeScreenRecoveryKeyConfirmationBanner_Previews: PreviewProvider, Testab
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         
         return HomeScreenViewModel(userSession: userSession,
+                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                    selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
-                                   appSettings: .volatile(),
                                    analyticsService: AnalyticsServiceMock(.init()),
                                    bugReportService: BugReportServiceMock(.init()),
-                                   notificationManager: NotificationManagerMock(),
                                    userIndicatorController: UserIndicatorControllerMock())
     }
 }

@@ -90,12 +90,12 @@ private extension WitlyBackgroundPattern {
     }
 }
 
+@MainActor
 extension WitlyRoomBackground {
     /// A UIKit-hostable view for `UITableView.backgroundView` — the timeline is UIKit, not SwiftUI
     /// (see `TimelineTableViewController`). Counter-rotates the hosting view since the table itself
     /// is flipped 180° to anchor newest messages at the bottom, so directional gradients/patterns
     /// render the right way up instead of mirrored.
-    @MainActor
     func makeBackgroundView() -> UIView {
         let host = UIHostingController(rootView: WitlyRoomBackgroundView(background: self))
         host.view.transform = CGAffineTransform(scaleX: 1, y: -1)
