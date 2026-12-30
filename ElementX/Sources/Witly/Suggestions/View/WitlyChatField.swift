@@ -39,28 +39,38 @@ extension View {
     }
     
     /// On the x of the message that is replied to or changed: it can be tapped on 44 by 44, however small the sign is.
-    func witlyHeaderCloseArea() -> some View {
-        modifier(WitlyHeaderCloseArea())
+    /// - Parameter isInCorner: Whether the sign is in the corner of a quoted message, and not on a line with other words.
+    func witlyHeaderCloseArea(isInCorner: Bool = false) -> some View {
+        modifier(WitlyHeaderCloseArea(isInCorner: isInCorner))
     }
 }
 
 private struct WitlyHeaderCloseArea: ViewModifier {
     @Environment(\.witlyMessageField) private var viewModel
     
+    let isInCorner: Bool
+    
     func body(content: Content) -> some View {
         if viewModel?.ideaCard == nil {
             content
         } else {
-            content.contentShape(WitlyHeaderCloseShape())
+            // The button itself is that large. With only a larger shape, taps to the left of the sign didn't reach it.
+            content
+                .frame(minWidth: WitlyTokens.tapSize,
+                       minHeight: isInCorner ? WitlyTokens.tapSize : WitlyHeaderCloseShape.lineHeight,
+                       alignment: isInCorner ? .topTrailing : .trailing)
+                .contentShape(WitlyHeaderCloseShape())
         }
     }
 }
 
-/// From the sign's top corner at the trailing side, which is the field's own corner, down and to the leading side.
+/// All of the button, and at least 44 high.
 nonisolated struct WitlyHeaderCloseShape: Shape {
+    /// Of a line above the text. The text starts 5 below it, where the area ends, and would take the taps from there on.
+    static let lineHeight = WitlyTokens.tapSize - 5
+    
     func path(in rect: CGRect) -> Path {
-        let width = max(WitlyTokens.tapSize, rect.width)
-        return Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: max(WitlyTokens.tapSize, rect.height)))
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: max(WitlyTokens.tapSize, rect.height)))
     }
 }
 
@@ -138,8 +148,6 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 // Beside the text the field's own edge is space enough.
                 .padding(.vertical, hasHeaderBeside ? -6 : 0)
                 .frame(maxWidth: hasHeaderBeside ? 230 : nil)
-                // The text would take the taps on the lower edge of the x.
-                .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {
