@@ -16,11 +16,11 @@ nonisolated enum WitlyIdentityReset {
         if isOffered {
             return true
         }
-        return await (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery?.isIdentityMissing() ?? false
+        return await (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery?.missingIdentity.isIdentityMissing() ?? false
     }
 }
 
-/// What `WitlyFirstDeviceRecovery.replaceMissingIdentity()` found and did.
+/// What `WitlyMissingIdentityRepair` found and did.
 nonisolated enum WitlyMissingIdentity {
     /// The account has an identity, or that isn't clear, or making one failed.
     case notMissing
@@ -39,10 +39,10 @@ extension WitlyMissingIdentity {
     static func replace(for clientProxy: ClientProxyProtocol) async -> WitlyMissingIdentity {
         guard let clientProxy = clientProxy as? ClientProxy, let recovery = clientProxy.witlyFirstDeviceRecovery,
               let controller = clientProxy.secureBackupController as? SecureBackupController,
-              await recovery.isIdentityMissing() else { return .notMissing }
+              await recovery.missingIdentity.isIdentityMissing() else { return .notMissing }
         var outcome = WitlyMissingIdentity.notMissing
         _ = await controller.witlySetUpRecovery {
-            outcome = await recovery.replaceMissingIdentity()
+            outcome = await recovery.missingIdentity.run()
             return outcome == .replaced
         }
         return outcome

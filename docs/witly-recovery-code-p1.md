@@ -55,14 +55,18 @@ A few seconds stay open: another phone can still reset the identity between this
 
 The SDK uploads the identity right after it made it, at the sign-up, tries three times within about two seconds, and never again. If the connection is lost in that moment, the phone keeps an identity that the homeserver doesn't have, and a message backup signed with it. Whether the SDK takes the device for confirmed depends on which of its uploads came last. So the user is either stuck on "Confirm your digital identity" or sees nothing at all, and recovery can't be set up in both cases.
 
-`WitlyFirstDeviceRecovery.replaceMissingIdentity()` then makes a new identity, with the SDK's reset. The homeserver takes it without a password, as it has none. The reset also deletes every version of the message backup and empties the default key, so it runs only if:
+`WitlyMissingIdentityRepair` then makes a new identity, with the SDK's reset. The homeserver takes it without a password, as it has none. The reset also deletes every version of the message backup and empties the default key, so it runs only if:
 
 - the SDK is done with its own uploads (its recovery state is known);
 - the homeserver lists this device and none of an identity's three keys, asked again before every step that deletes something;
 - it has no default key;
-- it has no backup, or only ones that this device made: the newest may hold keys if the SDK has its key, any older one must be empty. The SDK then puts the phone's keys into the new backup.
+- it has no backup, or only ones that this device made: the one that the SDK uses may hold keys, any other one must be empty. The SDK then puts the phone's keys into the new backup.
 
-The homeserver only shows the newest version of the backup. An older one by another phone can lie under it: the SDK makes a backup only if it sees none, but two phones can look in the same moment. So the repair doesn't leave the deletion to the SDK. It deletes this phone's own version by its number and asks again, until no backup is left. If one shows up that this phone can't open, it stops there. That one stays and is the account's backup again, and the keys of the deleted one are still on this phone.
+The homeserver only shows the newest version of the backup. An older one by another phone can lie under it: the SDK makes a backup only if it sees none, but two phones can look in the same moment. So the repair doesn't leave that to the reset. It first has the SDK delete the one version that it uses, and asks again. An own empty one that is left goes by its number. If one shows up that this phone can't open, it stops there. That one stays and is the account's backup again, and the keys of the deleted one are still on this phone.
+
+**The SDK has to know that its backup is gone.** It stores on the phone which backup it uses and which keys are in it, also across restarts, and looks at the server only when it has a key to upload. If the app deleted that backup itself, the SDK would go on believing in it: a recovery key made then would open nothing, and a log-out wouldn't warn. So the SDK deletes it (`disableRecovery()`, the only call for that) and counts all keys as not backed up in the same step. The call also switches backups off for the whole account, which `WitlyOwnKeys.switchBackupsOn()` takes back at once.
+
+**The SDK doesn't make a new one by itself afterwards.** It makes one at a start of the app only if it has never stored one. A deleted one stays stored: at each start the SDK reports it again, tries to upload the keys, notices that it is gone and leaves it at that. The same happens when anybody else deletes the backup. So if the repair ends without a new identity, `WitlyMissingIdentityRepair` has the SDK make a new backup. `WitlyBackupLetGo` remembers from before the deletion until then that this is still to be done. If the app is closed or offline meanwhile, the next start does it, also on a phone that isn't confirmed.
 
 | The homeserver says | Then |
 |---|---|
@@ -77,7 +81,8 @@ A few cases stay open:
 
 - If the connection is lost again after the homeserver has the new identity and before it has this device's signature, the account has an identity that the phone may not be confirmed with. The same can happen at any sign-up.
 - Another phone can still upload an identity, or make a backup, in the moment between the last question and the reset. With an identity the homeserver wants a password, and the app leaves it at that, but the backup is gone by then.
-- **After a repair that was cut off, the account can be without a backup for a while.** If the identity is still missing, the next try goes on with the repair, and that ends with a new backup. If it isn't, the first device's set-up makes one, as long as it is unfinished. On any other phone nothing in Witly does. Only the SDK tries, once at each start of the app, and not if backups were switched off. A phone that still takes the deleted backup for its own notices that only when it has keys to upload, so it can take one more start. Until then new keys are only on the phone.
+- **Another phone's backup shows up and this phone's own is deleted by then.** This phone has no backup until the user confirms it or taps "Can't confirm?". The SDK counts its keys as not backed up, so a log-out warns.
+- **The app was closed or offline in the very moment of the deletion, another phone's backup lies under it, and that phone has made an identity before the next start.** Only then the SDK goes on believing in the deleted backup, until it has a new key to upload or the phone is confirmed. The app doesn't correct that: the call would also empty the recovery that the other phone may have set up.
 
 The recovery credential is the staged high-entropy passphrase in both the initial and reconciliation paths. The SDK's returned export key is not persisted as a second app credential.
 

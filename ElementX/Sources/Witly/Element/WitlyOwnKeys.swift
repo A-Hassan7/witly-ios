@@ -73,6 +73,15 @@ nonisolated struct WitlyOwnKeys: Sendable {
         }
     }
     
+    /// The SDK switches them off for the whole account when it deletes the backup that it uses.
+    func switchBackupsOn(for session: Session) async -> Bool {
+        let path = "user/\(session.userId)/account_data/"
+        // The second one is the older name for the same.
+        guard case .content = await answer(session, path + "m.key_backup", method: "PUT", body: ["enabled": true]),
+              case .content = await answer(session, path + "m.org.matrix.custom.backup_disabled", method: "PUT", body: ["disabled": false]) else { return false }
+        return true
+    }
+    
     enum Deletion {
         /// Something didn't hold or couldn't be checked, so the homeserver wasn't asked to.
         case notTried
@@ -139,7 +148,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
     }
     
     /// Nil for anything but a clear answer.
-    private func answer(_ session: Session, _ path: String, method: String = "GET", body: [String: [String: [String]]]? = nil) async -> Answer? {
+    private func answer(_ session: Session, _ path: String, method: String = "GET", body: (any Encodable & Sendable)? = nil) async -> Answer? {
         guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
         
         var request = URLRequest(url: homeserver.appending(path: "_matrix/client/v3/\(path)"))

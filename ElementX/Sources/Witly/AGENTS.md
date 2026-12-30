@@ -338,7 +338,7 @@ can't be finished in Witly, as the homeserver then asks for a password that nobo
 another device or a recovery to confirm with. A device that is confirmed meanwhile goes on by itself. Decided by the owner on
 29 December 2026, until Witly's own reset is there.
 
-**An account without an identity gets a new one by itself** (`WitlyFirstDeviceRecovery.replaceMissingIdentity()`): that is
+**An account without an identity gets a new one by itself** (`WitlyMissingIdentityRepair`): that is
 what a connection lost during the sign-up leaves behind, see `docs/witly-recovery-code-p1.md`. The page looks for it once
 when it opens and with every "Try again", and the first device's recovery set-up before it starts. Only if a message backup
 would go that this phone can't open, the page offers "Can't confirm?" after all. The homeserver is asked again when that

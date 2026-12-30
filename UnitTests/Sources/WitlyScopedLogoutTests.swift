@@ -641,6 +641,7 @@ final class WitlySignOutCleanupTests {
             _ = try staged.stagePassphraseIfNeeded(code, for: account, deviceID: deviceID)
             _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
             try pending.markStoragePending(for: account.userID, deviceID: deviceID)
+            defaults.set("7", forKey: WitlyBackupLetGo.key(account.userID, deviceID))
             if savesCode {
                 try codes.saveCode(.init(rawValue: code), for: account)
             }
@@ -669,6 +670,7 @@ final class WitlySignOutCleanupTests {
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)
         #expect(try !staged.hasAttemptedMarker(for: account, deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(!pending.isStoragePending(for: account.userID, deviceID: deviceID), sourceLocation: sourceLocation)
+        #expect(defaults.string(forKey: WitlyBackupLetGo.key(account.userID, deviceID)) == nil, sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: account) == (isLeft ? .init(rawValue: code) : nil), sourceLocation: sourceLocation)
     }
     
@@ -677,6 +679,7 @@ final class WitlySignOutCleanupTests {
         #expect(identities.hasLostIdentity(deviceID: otherDeviceID), sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)
+        #expect(defaults.string(forKey: WitlyBackupLetGo.key(otherAccount.userID, otherDeviceID)) == "7", sourceLocation: sourceLocation)
         #expect(try codes.loadCode(for: otherAccount) == .init(rawValue: code), sourceLocation: sourceLocation)
     }
     
