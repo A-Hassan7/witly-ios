@@ -39,6 +39,7 @@ struct ComposerToolbar: View {
     var body: some View {
         VStack(spacing: 8) {
             topBar
+                .witlyVoiceBar(context) // WITLY SEAM (plus menu)
             
             if context.composerFormattingEnabled {
                 if verticalSizeClass != .compact,

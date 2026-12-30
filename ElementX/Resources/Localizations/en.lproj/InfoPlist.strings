@@ -3,4 +3,4 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
 "NSLocationWhenInUseUsageDescription" = "This lets you send your current location or nearby places in chats, and lets Ask Witly find results near you if you turn that on.";
 "NSMicrophoneUsageDescription" = "To record and send messages with audio, Element X needs to access the microphone.";
-"NSPhotoLibraryUsageDescription" = "This lets you save images and videos to your photo library.";
+"NSPhotoLibraryUsageDescription" = "This shows your recent photos when you tap + in a chat. Only the ones you choose are sent.";

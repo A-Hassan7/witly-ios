@@ -22,9 +22,9 @@ struct WitlyMakeSheet: View {
     let quote: String?
     /// Opens the popular memes and GIFs. Nil while the server has them switched off.
     let onPopular: (() -> Void)?
+    /// The idea it was filled in from has gone, and the sheet closes by itself. Whoever opened it says why.
+    let onIdeaGone: () -> Void
     let onMade: (WitlyCreation) -> Void
-    
-    private static let grabberHeight: CGFloat = 16
     
     @State private var form: WitlyMakeForm
     @State private var showsOptions: Bool
@@ -34,17 +34,18 @@ struct WitlyMakeSheet: View {
     
     /// - Parameter draft: what is filled in already.
     init(assistant: WitlyAssistant, draft: WitlyCreationDraft, isInChat: Bool, quote: String? = nil,
-         onPopular: (() -> Void)? = nil, onMade: @escaping (WitlyCreation) -> Void) {
+         onPopular: (() -> Void)? = nil, onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
         self.init(assistant: assistant, form: .init(draft: draft, store: assistant.creations, credits: assistant.credits), isInChat: isInChat,
-                  quote: quote, onPopular: onPopular, onMade: onMade)
+                  quote: quote, onPopular: onPopular, onIdeaGone: onIdeaGone, onMade: onMade)
     }
     
     init(assistant: WitlyAssistant, form: WitlyMakeForm, isInChat: Bool, quote: String? = nil, showsOptions: Bool = false,
-         onPopular: (() -> Void)? = nil, onMade: @escaping (WitlyCreation) -> Void) {
+         onPopular: (() -> Void)? = nil, onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
         self.assistant = assistant
         self.isInChat = isInChat
         self.quote = quote
         self.onPopular = onPopular
+        self.onIdeaGone = onIdeaGone
         self.onMade = onMade
         _showsOptions = State(initialValue: showsOptions)
         _form = State(initialValue: form)
@@ -58,13 +59,12 @@ struct WitlyMakeSheet: View {
                 WitlyFormScrollView {
                     compact
                         .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.top, 26 - Self.grabberHeight)
+                        .padding(.top, 26 - WitlyGrabberStrip.height)
                         .padding(.bottom, 6)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                // Nothing scrolls under the grabber.
-                .padding(.top, Self.grabberHeight)
+                .witlyScrollsBelowGrabber()
             }
         }
         .background(WitlyTokens.paper)
@@ -79,6 +79,12 @@ struct WitlyMakeSheet: View {
         }
         // Prices and limits can have changed since the last time.
         .task { await assistant.refresh() }
+        .onChange(of: form.isIdeaGone) { _, isGone in
+            if isGone {
+                onIdeaGone()
+                dismiss()
+            }
+        }
         .onChange(of: form.changedPriceLine) { _, line in
             if let line {
                 AccessibilityNotification.Announcement(line).post()
@@ -141,8 +147,7 @@ struct WitlyMakeSheet: View {
                 .font(WitlyTokens.Fonts.body)
                 .foregroundStyle(WitlyTokens.muted)
                 .padding(.top, 6)
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, action: showCredits)
-                .fixedSize(horizontal: true, vertical: false)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, isCompact: true, action: showCredits)
                 .padding(.top, 18)
         }
         .multilineTextAlignment(.center)
@@ -305,8 +310,7 @@ private struct WitlyMakeCompactView: View {
                 TextField(text: $form.content.prompt, prompt: Text(UntranslatedL10n.screenWitlyCreateSheetPlaceholder).foregroundStyle(WitlyTokens.muted), axis: .vertical) { }
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(WitlyTokens.ink)
-                    // More lines of large text don't fit above the keyboard.
-                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? 3 : 6))
+                    .lineLimit(3...(dynamicTypeSize.isAccessibilitySize ? WitlyMakeForm.allLines : 6))
                     .focused($focus, equals: .prompt)
                     .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateDescription)
                     .padding(3)

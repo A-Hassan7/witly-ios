@@ -59,6 +59,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     private let userSettings: UserSettings
     // WITLY SEAM: per-room suggestion state/orchestration, mounted above the composer in RoomScreen.
     let witlySuggestionsViewModel: WitlyRoomSuggestionsViewModel
+    private let witlyPlusChat: @MainActor () -> WitlyPlusChat // WITLY SEAM (plus menu)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -69,6 +70,10 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: RoomScreenCoordinatorParameters) {
         userSettings = parameters.userSession.userSettings
+        // WITLY SEAM (plus menu)
+        witlyPlusChat = { [roomProxy = parameters.roomProxy, clientProxy = parameters.userSession.clientProxy] in
+            .init(roomProxy: roomProxy, clientProxy: clientProxy)
+        }
         
         var selectedPinnedEventID: String?
         if let focussedEvent = parameters.focussedEvent {
@@ -306,7 +311,8 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         return AnyView(RoomScreen(context: roomViewModel.context,
                                   timelineContext: timelineViewModel.context,
                                   composerToolbar: composerToolbar,
-                                  witlySuggestionsViewModel: witlySuggestionsViewModel))
+                                  witlySuggestionsViewModel: witlySuggestionsViewModel)
+                .environment(\.witlyPlusChat, witlyPlusChat)) // WITLY SEAM (plus menu)
     }
 }
 

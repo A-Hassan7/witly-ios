@@ -56,6 +56,9 @@ struct WitlyCreationTests {
                       // Without the price there is nothing to show.
                       (409, "price_first", .failed),
                       (503, nil, .unavailable),
+                      // Of one idea, and nothing about whether others can be made.
+                      (503, "try_again", .notNow),
+                      (404, "idea_gone", .ideaGone),
                       (500, nil, .failed)] as [(Int, String?, WitlyCreationProblem)])
     func errorsBecomeProblems(status: Int, code: String?, problem: WitlyCreationProblem) {
         #expect(WitlyCreationProblem(AGChatAPIError(status: status, detail: "", code: code)) == problem)

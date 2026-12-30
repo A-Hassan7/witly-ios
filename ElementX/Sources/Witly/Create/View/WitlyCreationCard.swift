@@ -98,7 +98,7 @@ struct WitlyCreationCard: View {
     
     /// Not when the page asks for another photo instead.
     private func canEditDescription(after problem: WitlyCreationProblem) -> Bool {
-        store.canStartNew && problem != .expired && !(problem.isAboutPhoto && creation.photoIDs?.isEmpty == false)
+        store.canStartNew && problem != .expired && problem != .ideaGone && !(problem.isAboutPhoto && creation.photoIDs?.isEmpty == false)
     }
     
     private func line(_ title: String, _ note: String?, @ViewBuilder picture: () -> some View) -> some View {

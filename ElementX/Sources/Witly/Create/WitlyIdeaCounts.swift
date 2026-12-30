@@ -63,7 +63,7 @@ final class WitlyIdeaCounts {
     }
 }
 
-private extension WitlyIdea.Format {
+extension WitlyIdea.Format {
     var kind: WitlyCreationKind {
         switch self {
         case .meme: .meme

@@ -28,6 +28,8 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     var agreedCredits: Int?
     /// The same each time this order is sent, so that the server makes and charges it once. An older server ignores it.
     var orderID: UUID?
+    /// The idea of Witly that this is, unchanged. The server has its words, and knows it again by itself.
+    var ideaID: WitlyIdea.ID?
     
     /// The backend refuses a setting that doesn't fit.
     var jsonObject: [String: Any] {
@@ -59,7 +61,10 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
 
 nonisolated extension WitlyCreationOrder {
     func hasID(of creation: WitlyCreation) -> Bool {
-        orderID != nil && creation.orderID.flatMap(UUID.init(uuidString:)) == orderID
+        if let ideaID {
+            return creation.ideaID == ideaID
+        }
+        return orderID != nil && creation.orderID.flatMap(UUID.init(uuidString:)) == orderID
     }
     
     /// Whether this is what came of it. The backend makes one space of several, and of a line break.

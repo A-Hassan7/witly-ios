@@ -59,6 +59,23 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The app the chat is from, for its top bar.
     @Published var platform = WitlyPlatformIdentity.unknown
     
+    /// The idea in the Make sheet.
+    @Published var ideaToMake: WitlyIdea? {
+        didSet {
+            sheetsChanged()
+            if let ideaToMake { ideaInSheet = ideaToMake }
+        }
+    }
+    
+    /// The sticker that came to the front after the other one's sheet was closed. Nil for the round's best.
+    @Published private(set) var ideaInFront: WitlyIdea.ID?
+    /// For a moment after the Make sheet closed because its idea has gone.
+    @Published private(set) var saysIdeaIsGone = false
+    /// Stays until the sheet is off the screen, which is later than `ideaToMake`.
+    private var ideaInSheet: WitlyIdea?
+    private var hasIdeaInSheetGone = false
+    private var ideaIsGoneTask: Task<Void, Never>?
+    
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     
@@ -194,6 +211,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 guard let self else { return }
                 isPanelPresented = false
                 photoToMakeFrom = nil
+                ideaToMake = nil
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
@@ -211,6 +229,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func stop() {
         isPanelPresented = false
         photoToMakeFrom = nil
+        ideaToMake = nil
+        ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
         if !isMakingWayForSource {
             assistant.forgetOpenedSource(in: roomID)
@@ -382,6 +402,30 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func makeSomething(from item: ImageRoomTimelineItem) {
         photoToMakeFrom = .init(id: item.id.uniqueID.value) { [mediaProvider] in
             try? await mediaProvider?.loadImageDataFromSource(item.content.source).get()
+        }
+    }
+    
+    /// It is being made, or it has gone.
+    func removeIdea(_ id: WitlyIdea.ID) {
+        latestRound.ideas.removeAll { $0.id == id }
+    }
+    
+    /// The sheet found that its idea has gone, and closes. The chat then says why.
+    func ideaInSheetHasGone(_ id: WitlyIdea.ID) {
+        removeIdea(id)
+        hasIdeaInSheetGone = true
+    }
+    
+    /// The Make sheet is off the screen, and only now can the user see what changes in the chat. If its idea is still there, the
+    /// other one comes to the front.
+    func ideaSheetClosed() {
+        guard let closed = ideaInSheet else { return }
+        ideaInSheet = nil
+        if hasIdeaInSheetGone {
+            hasIdeaInSheetGone = false
+            sayIdeaIsGone()
+        } else if state.ideas.contains(closed) {
+            ideaInFront = state.ideas.first { $0.id != closed.id }?.id
         }
     }
     
@@ -564,11 +608,21 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || isCreationPresented
+        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || ideaToMake != nil || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in
             self?.roomID == roomID ? self?.watcher.newestEventID : nil
+        }
+    }
+    
+    private func sayIdeaIsGone() {
+        ideaIsGoneTask?.cancel()
+        saysIdeaIsGone = true
+        ideaIsGoneTask = Task { [weak self] in
+            try? await Task.sleep(for: WitlyTokens.Stay.shortMessage)
+            guard !Task.isCancelled else { return }
+            self?.saysIdeaIsGone = false
         }
     }
     

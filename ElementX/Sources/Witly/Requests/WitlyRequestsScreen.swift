@@ -145,8 +145,7 @@ struct WitlyRequestsScreen: View {
                     .font(WitlyTokens.Fonts.message)
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
-                WitlyMainButton(title: L10n.actionTryAgain) { requests.lookAgain() }
-                    .fixedSize(horizontal: true, vertical: false)
+                WitlyMainButton(title: L10n.actionTryAgain, isCompact: true) { requests.lookAgain() }
                     .padding(.top, 12)
                     .accessibilityIdentifier(WitlyRequestsA11yIdentifiers.tryAgain)
             }

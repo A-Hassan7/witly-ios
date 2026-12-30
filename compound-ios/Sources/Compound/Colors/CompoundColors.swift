@@ -112,6 +112,28 @@ public class CompoundColors {
         _fillColors?.onDisabled ?? self[dynamicMember: \.iconOnSolidPrimary]
     }
     
+    // A theme with page colours of its own keeps green for what is good, and writes what is chosen and what a row does in its accent.
+    
+    /// The tick of what is chosen in a multiple choice.
+    public var _iconMultiSelected: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.iconAccentPrimary] : self[dynamicMember: \.iconSuccessPrimary]
+    }
+    
+    /// The title of a row that does something, instead of opening a page or showing a value.
+    public var _textRowAction: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.textActionAccent] : self[dynamicMember: \.textPrimary]
+    }
+    
+    /// The icon of a row that does something.
+    public var _iconRowAction: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.iconAccentPrimary] : self[dynamicMember: \.iconTertiaryAlpha]
+    }
+    
+    /// The clock beside a chat's name, which says that new members see older messages.
+    public var _iconSharedHistory: Color {
+        _hasOwnPageColors ? self[dynamicMember: \.iconSecondary] : self[dynamicMember: \.iconInfoPrimary]
+    }
+    
     // MARK: - Awaiting Semantic Tokens
     
     // swiftformat:disable numberFormatting

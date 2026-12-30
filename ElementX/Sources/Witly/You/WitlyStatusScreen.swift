@@ -78,9 +78,9 @@ struct WitlyStatusScreen: View {
                     dismiss()
                 }
                 .disabled(newStatus == nil || newStatus == savedStatus)
-                WitlyBoardQuietButton(title: L10n.actionCancel) { dismiss() }
+                WitlyBoardTextButton(title: L10n.actionCancel) { dismiss() }
                 if savedStatus != nil {
-                    WitlyBoardQuietButton(title: UntranslatedL10n.screenWitlySettingsStatusClear) {
+                    WitlyBoardTextButton(title: UntranslatedL10n.screenWitlySettingsStatusClear) {
                         context.send(viewAction: .userStatus(.clear))
                         dismiss()
                     }
