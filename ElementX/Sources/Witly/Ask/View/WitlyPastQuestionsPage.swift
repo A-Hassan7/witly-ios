@@ -42,6 +42,8 @@ struct WitlyPastQuestionsPage: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 12)
+            // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+            .simultaneousGesture(TapGesture())
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
         .scrollBounceBehavior(.basedOnSize)

@@ -86,15 +86,87 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Past questions"].exists)
     }
     
+    // MARK: - Slow scrolls in the sheet of a chat
+    
+    // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.
+    
+    func testASlowScrollDoesNotOpenTheSources() {
+        let app = launch("chat", textSize: Self.largestText)
+        openAsk(in: app)
+        let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+        field.firstMatch.tapWhenThere()
+        field.firstMatch.typeText("When is karaoke?")
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+        
+        let sources = app.buttons["Sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 20))
+        checkSlowScroll(app, from: sources, isAtEnd: true)
+        sources.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch.waitForExistence(timeout: 10),
+                      "A tap still opens them")
+    }
+    
+    func testASlowScrollDoesNotOpenAPastQuestion() {
+        let app = launch("chat", textSize: Self.largestText)
+        openAsk(in: app)
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        
+        let question = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        checkSlowScroll(app, from: question, isAtEnd: false)
+        question.tap()
+        XCTAssertTrue(app.buttons["Sources"].firstMatch.waitForExistence(timeout: 10), "A tap still opens it")
+    }
+    
     // MARK: - Helpers
     
-    private func launch(_ screen: String) -> XCUIApplication {
+    private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    
+    private func openAsk(in app: XCUIApplication) {
+        app.buttons["Chat options"].firstMatch.tapWhenThere()
+        let ask = app.buttons["Ask about this chat"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !ask.isHittable {
+            app.swipeUp()
+        }
+        ask.tap()
+        XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    /// Moves the finger by less than the height of a button, in one and a half seconds. Either button opens another page when it is pressed.
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool) {
+        for distance in [34, 60] as [CGFloat] {
+            // Quickly, which presses nothing. The other way it would close the sheet.
+            for _ in 0..<4 where isAtEnd {
+                app.swipeUp()
+            }
+            Thread.sleep(forTimeInterval: 1)
+            guard button.exists, button.isHittable else {
+                attach(app, "Slow-Scroll-Missing")
+                XCTFail("\(button) can't be reached")
+                return
+            }
+            let before = button.frame.minY
+            let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
+                        withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Slow-Scroll-\(Int(distance))")
+            guard button.exists, button.isHittable else {
+                XCTFail("Scrolling by \(Int(distance)) points pressed \(button)")
+                return
+            }
+            XCTAssertGreaterThan(abs(button.frame.minY - before), 5, "It has to scroll, or this proves nothing")
+        }
+    }
+    
+    private func launch(_ screen: String, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
         for name in ["LOOK", "BAR", "ASK", "BOARD", "IN_CHAT", "IDEA_CARD", "MAKE"] {
             app.launchEnvironment["WITLY_\(name)"] = "1"
         }
-        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
     }
