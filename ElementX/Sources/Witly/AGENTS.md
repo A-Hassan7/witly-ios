@@ -492,7 +492,6 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | The Make sheet | `WitlyMakeSheet`, opened with a `WitlyCreationDraft`. See "The Make sheet" below. |
 | Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
 | Ask Witly | `Ask/View/WitlyAskPage.swift` (§7.6), in a navigation stack. |
-| A button that is only text | `WitlyTextButton`, in `Common/WitlyTextButton.swift`. As wide as what it stands in, or `isSmall` among text. |
 | A quiet page or state: the mascot, a few words, one button | `WitlyQuietState(.think, title: …)`, in `Ask/View/WitlyAskPageEntries.swift`. |
 | Inbox | `Inbox/WitlyInboxScreen.swift`, §8.3. Start a debug build with `WITLY_INBOX=1`, alone or with the bar. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
