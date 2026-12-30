@@ -14,7 +14,7 @@ import WysiwygComposer
 @Observable
 final class WitlyIdeaCard {
     /// Said once in place of a card, and only to somebody who asked.
-    enum Note: Equatable {
+    enum Note: CaseIterable {
         case nothing
         case failed
         case outOfCredits
@@ -46,6 +46,8 @@ final class WitlyIdeaCard {
     
     private(set) var isOpen = false
     private(set) var note: Note?
+    /// One that came while there was no room for it, for VoiceOver to say at once.
+    private(set) var noteToSay: Note?
     private(set) var isFieldFree = true
     private(set) var isFieldFocused = false
     /// Not in a chat that is only for reading or was replaced. No round starts there, as it costs credits and an idea has nowhere
@@ -77,8 +79,10 @@ final class WitlyIdeaCard {
     var rowHeights: [Row: CGFloat] = [:]
     /// Of a card with one whole line of any idea of the round. Set by `WitlyIdeaCardArea`, as it depends on the text size.
     var leastHeight: CGFloat = 48
-    /// Of a note with one whole line and its button. Set by `WitlyIdeaCardArea` too.
-    var leastNoteHeight: CGFloat = 72
+    /// Of each note with one whole line and its button. Set by `WitlyIdeaCardArea` too.
+    var leastNoteHeights: [Note: CGFloat] = [:]
+    /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
+    var isOnSide = false
     
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight. On an iPhone on its
     /// side that is too little for a few words of large text, so there it may go up to the top bar.
@@ -110,7 +114,13 @@ final class WitlyIdeaCard {
     
     /// Not with the keyboard open on an iPhone on its side. The note is there once the keyboard is gone.
     var hasRoomForNote: Bool {
-        roomWithoutNote.map { $0 >= leastNoteHeight } ?? true
+        guard let note, let roomWithoutNote else { return true }
+        return roomWithoutNote >= leastNoteHeights[note, default: 72]
+    }
+    
+    /// Whether a tap on the mascot brings a note, as it takes the keyboard away.
+    var hasWaitingNote: Bool {
+        note != nil && !hasRoomForNote && isFieldFocused && canTakeIdea
     }
     
     /// The text of a note scrolls when it is higher, so that it never pushes the message field away. The card doesn't count, as it gives
@@ -180,6 +190,8 @@ final class WitlyIdeaCard {
     @ObservationIgnored private var insertedText: String?
     /// The user asked for the round, and has done nothing else since.
     @ObservationIgnored private var isExpected = false
+    /// The same, but typing doesn't end it. On an iPhone on its side there is an answer even then.
+    @ObservationIgnored private var isAsked = false
     /// The round is for a message that came in while the user had the chat open.
     @ObservationIgnored private var isForNews = false
     @ObservationIgnored private var isAnswered = false
@@ -244,18 +256,35 @@ final class WitlyIdeaCard {
     func roundStarted(isAsked: Bool, isForNews: Bool) {
         close()
         forgetWaiting()
-        isExpected = isAsked
         self.isForNews = isForNews
         isAnswered = false
         hasUsedIdea = false
         isDone = false
+        if isAsked {
+            waitForAnswer()
+        }
     }
     
     /// The user asks for an idea while the round that brings it is under way.
     func expectIdea() {
-        note = nil
-        isExpected = true
+        clearNote()
         isAnswered = false
+        waitForAnswer()
+    }
+    
+    /// On an iPhone on its side the keyboard goes, so that there is room for the idea, or for the reason why there is none. What the user
+    /// has typed stays. When they open it again meanwhile, that is up to them, and the answer waits.
+    private func waitForAnswer() {
+        isExpected = true
+        isAsked = true
+        if isFieldFocused, isOnSide || !hasRoom(besideNote: 0) {
+            putKeyboardAway()
+        }
+    }
+    
+    private func putKeyboardAway() {
+        keyboardPutAwayAt = .now
+        composer.composerFocused = false
     }
     
     /// The user wrote back, or sent a photo or anything else. An idea they haven't seen comes too late, though a tap on the
@@ -271,6 +300,7 @@ final class WitlyIdeaCard {
     /// in before their eyes, at the end of the chat and without a draft.
     /// - Parameter isForField: false when the user has begun or ended a reply since the round started.
     func ideaArrived(isForField: Bool = true) {
+        isAsked = false
         guard !isAnswered else { return }
         movesForIdea = field.isEmpty
         if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
@@ -281,14 +311,16 @@ final class WitlyIdeaCard {
     }
     
     func roundEnded(with note: Note) {
-        guard isExpected else { return }
+        guard isExpected || (isAsked && isOnSide) else { return }
         self.note = note
+        noteToSay = hasWaitingNote ? note : nil
     }
     
     /// One more idea is there. If the card is still up it is on it. Else the card comes up only if the user has done nothing else
     /// since they asked.
     /// - Parameter isForField: false when the user has begun or ended a reply meanwhile.
     func oneMoreArrived(isForField: Bool) {
+        isAsked = false
         guard !isOpen, !isAnswered else { return }
         if isForField, canTakeIdea, isExpected {
             open()
@@ -320,6 +352,9 @@ final class WitlyIdeaCard {
         if note != nil {
             note = nil
         }
+        if noteToSay != nil {
+            noteToSay = nil
+        }
     }
     
     /// The idea is seen, or no longer worth it.
@@ -329,21 +364,32 @@ final class WitlyIdeaCard {
         }
     }
     
-    /// Without a movement, as when the user types. An idea that nobody has seen goes on waiting.
+    /// Without a movement. An idea that nobody has seen goes on waiting.
     func close() {
         isExpected = false
+        isAsked = false
         if isOpen {
             isOpen = false
         }
-        if note != nil {
-            note = nil
+        clearNote()
+    }
+    
+    /// The user types. A note that they couldn't see goes on waiting too.
+    private func closeForTyping() {
+        if isOpen, !hasRoom {
+            waitForTap()
+        }
+        guard hasWaitingNote || (note == nil && isAsked && isOnSide) else { return close() }
+        isExpected = false
+        if isOpen {
+            isOpen = false
         }
     }
     
     // MARK: - The user
     
     func open() {
-        note = nil
+        clearNote()
         if hasRoom {
             forgetWaiting()
         } else {
@@ -356,12 +402,16 @@ final class WitlyIdeaCard {
     
     /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes. What the user has typed stays.
     func openWithRoom() {
-        note = nil
+        clearNote()
         if !hasRoom, isFieldFocused {
-            keyboardPutAwayAt = .now
-            composer.composerFocused = false
+            putKeyboardAway()
         }
         open()
+    }
+    
+    /// After a tap on the mascot, for a note that had no room beside the keyboard.
+    func showNote() {
+        putKeyboardAway()
     }
     
     func putAway() {
@@ -467,10 +517,7 @@ final class WitlyIdeaCard {
         guard !isInserting else { return }
         if new.text != old.text || new.isFormatted != old.isFormatted {
             if !isLastCorrection(new) {
-                if isOpen, !hasRoom {
-                    waitForTap()
-                }
-                close()
+                closeForTyping()
             }
             // After an edit, or once it was sent, there is nothing left to undo.
             insertedText = nil
@@ -557,7 +604,7 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// For VoiceOver: what a tap on the mascot does.
     var fieldMascotLabel: String {
-        if hasWaitingIdea, ideaCard?.canGetRoom == true {
+        if ideaCard?.hasWaitingNote == true || (hasWaitingIdea && ideaCard?.canGetRoom == true) {
             UntranslatedL10n.screenWitlyChatPageIdeas
         } else if isIdeaShowing {
             UntranslatedL10n.screenWitlyIdeasPutAway
@@ -566,11 +613,13 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
-    /// Shows the card or puts it away. Without an idea, or where the card can't get room, it opens the menu. It never spends credits.
+    /// Shows the card or puts it away. A note that waits for room comes first. Without an idea, or where the card can't get room, it opens the menu. It never spends credits.
     func fieldMascotTapped() {
         guard let ideaCard else { return }
         if isIdeaShowing {
             ideaCard.putAway()
+        } else if ideaCard.hasWaitingNote {
+            ideaCard.showNote()
         } else if idea != nil, ideaCard.canGetRoom {
             ideaCard.openWithRoom()
         } else {

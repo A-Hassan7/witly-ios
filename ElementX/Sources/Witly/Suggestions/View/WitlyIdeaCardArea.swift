@@ -76,7 +76,13 @@ struct WitlyIdeaCardArea: View {
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
         .onChange(of: leastHeight, initial: true) { card.leastHeight = leastHeight }
-        .onChange(of: leastNoteHeight, initial: true) { card.leastNoteHeight = leastNoteHeight }
+        .onChange(of: leastNoteHeights, initial: true) { card.leastNoteHeights = leastNoteHeights }
+        .onChange(of: isOnSide, initial: true) { card.isOnSide = isOnSide }
+        .onChange(of: card.noteToSay) {
+            if let note = card.noteToSay {
+                AccessibilityNotification.Announcement(WitlyIdeaNote.text(note)).post()
+            }
+        }
         .onChange(of: viewModel.isIdeaShowing, initial: true) {
             if viewModel.isIdeaShowing {
                 viewModel.cardIsThere()
@@ -94,8 +100,10 @@ struct WitlyIdeaCardArea: View {
             ?? WitlyIdeaCardView.leastHeight(for: "a", dynamicTypeSize: dynamicTypeSize, emojiSize: emojiSize)
     }
     
-    private var leastNoteHeight: CGFloat {
-        WitlyIdeaNote.leastHeight(for: card.note ?? .nothing, dynamicTypeSize: dynamicTypeSize, isOnSide: isOnSide)
+    private var leastNoteHeights: [WitlyIdeaCard.Note: CGFloat] {
+        .init(uniqueKeysWithValues: WitlyIdeaCard.Note.allCases.map { note in
+            (note, WitlyIdeaNote.leastHeight(for: note, dynamicTypeSize: dynamicTypeSize, isOnSide: isOnSide))
+        })
     }
     
     /// Undo would change a field that is used for something else.
@@ -149,7 +157,8 @@ struct WitlyIdeaNote: View {
     let onTryAgain: () -> Void
     let onOpenCredits: () -> Void
     
-    private var text: String {
+    /// The first line, which VoiceOver says.
+    static func text(_ note: WitlyIdeaCard.Note) -> String {
         switch note {
         case .nothing: UntranslatedL10n.screenWitlyIdeasNothing
         case .failed: UntranslatedL10n.screenWitlyIdeasFailed
@@ -178,12 +187,12 @@ struct WitlyIdeaNote: View {
         .dynamicTypeSize(textSize)
         // Part of the message field, and not of the chat as the card is.
         .background(WitlyTokens.Chat.paper)
-        .onAppear { AccessibilityNotification.Announcement(text).post() }
+        .onAppear { AccessibilityNotification.Announcement(Self.text(note)).post() }
     }
     
     private var words: some View {
         VStack(spacing: 0) {
-            Text(text)
+            Text(Self.text(note))
                 .foregroundStyle(note == .outOfCredits ? WitlyTokens.ink : WitlyTokens.muted)
                 .fixedSize(horizontal: false, vertical: true)
             if note == .outOfCredits {

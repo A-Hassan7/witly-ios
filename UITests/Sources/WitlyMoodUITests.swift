@@ -88,6 +88,28 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// The menu is a sheet, and iOS may open the keyboard again when it closes.
+    func testAskingOnItsSidePutsTheKeyboardAway() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for mood in ["first", "credits"] {
+            let app = launch(moods: 5, mood: mood)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+            openKeyboard(in: app)
+            field(in: app).typeText("ok")
+            
+            app.buttons["Show reply ideas"].press(forDuration: 1)
+            let refresh = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Refresh this idea")).firstMatch
+            XCTAssertTrue(refresh.waitForExistence(timeout: 5))
+            refresh.tap()
+            let answer = mood == "first" ? idea(2, of: 6, in: app) : app.buttons["See credits"]
+            XCTAssertTrue(answer.waitForExistence(timeout: 10), mood)
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), mood)
+            XCTAssertEqual((field(in: app).value as? String)?.lowercased(), "ok", "what was typed stays")
+            checkNothingIsCovered(in: app, "after asking, \(mood)", note: "See credits")
+        }
+    }
+    
     /// Run it on the smallest iPhone too, where this is the least room that there is upright.
     func testANoteGivesWayToTheMessageField() {
         defer { XCUIDevice.shared.orientation = .portrait }

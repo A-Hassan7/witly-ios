@@ -423,6 +423,8 @@ struct WitlyMoodTests {
         card.roomHeight = 115
         card.fieldHeight = 60
         viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
         try await waitUntil { viewModel.state.phase == .ready }
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.hasWaitingIdea)
@@ -457,6 +459,8 @@ struct WitlyMoodTests {
         viewModel.ideaCard?.roomHeight = 115
         viewModel.ideaCard?.fieldHeight = 60
         viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
         try await waitUntil { viewModel.state.phase == .ready }
         
         composer.context.plainComposerText = .init(string: "My own words")
@@ -573,6 +577,162 @@ struct WitlyMoodTests {
         return view.subviews.lazy.compactMap { textView(in: $0) }.first
     }
     
+    @Test("The card comes back when the note beside it goes, and with a draft it waits")
+    func theNoteGoes() async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.plainComposerText = .init(string: "My draft")
+        card.roomHeight = 300
+        card.fieldHeight = 100
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        for isTyping in [false, true] {
+            card.expectIdea()
+            card.roundEnded(with: .failed)
+            card.rowHeights[.note] = 170
+            #expect(!viewModel.isIdeaShowing)
+            #expect(viewModel.fieldMascot == .idea)
+            if isTyping {
+                composer.context.plainComposerText = .init(string: "My draft and more")
+            } else {
+                card.clearNote()
+            }
+            #expect(card.note == nil)
+            #expect(viewModel.isIdeaShowing == !isTyping)
+            #expect(viewModel.fieldMascot == .idea)
+        }
+    }
+    
+    // MARK: - Asking on an iPhone on its side
+    
+    /// The keyboard is open, and leaves room for the field alone.
+    private func onSide(_ viewModel: WitlyRoomSuggestionsViewModel) throws -> WitlyIdeaCard {
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        openKeyboard(card)
+        return card
+    }
+    
+    private func openKeyboard(_ card: WitlyIdeaCard) {
+        composer.context.composerFocused = true
+        card.roomHeight = 110
+    }
+    
+    /// Every way to ask for an idea.
+    enum Ask: CaseIterable {
+        case get, refresh, oneMore, hint
+    }
+    
+    @Test("On an iPhone on its side asking for an idea puts the keyboard away, and what was typed stays", arguments: Ask.allCases)
+    func askingPutsTheKeyboardAway(ask: Ask) async throws {
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("$1", at: .now)])))
+        if ask != .get {
+            viewModel.generate()
+            try await waitUntil { viewModel.state.phase == .ready }
+        }
+        clock.now += 1
+        composer.context.plainComposerText = .init(string: "Give me teh")
+        let card = try onSide(viewModel)
+        switch ask {
+        case .get: viewModel.getIdea()
+        case .refresh: viewModel.refreshIdea()
+        case .oneMore: viewModel.moodTapped(Self.mood("dry"))
+        case .hint: viewModel.generate(customIntent: "that I can't come")
+        }
+        try await waitUntil { !composer.context.composerFocused }
+        card.roomHeight = 315
+        // The keyboard corrects the last word as it goes.
+        composer.context.plainComposerText = .init(string: "Give me the")
+        
+        let text = ask == .refresh || ask == .oneMore ? "One more" : "First"
+        try await waitUntil { viewModel.isIdeaShowing && viewModel.idea?.text == text }
+        #expect(composer.context.plainComposerText.string == "Give me the")
+    }
+    
+    @Test("Upright the keyboard stays when there is room for the idea beside it")
+    func askingUprightKeepsTheKeyboard() throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.composerFocused = true
+        card.roomHeight = 400
+        card.fieldHeight = 60
+        viewModel.generate()
+        #expect(composer.context.composerFocused)
+    }
+    
+    @Test("A round that starts by itself leaves the keyboard alone")
+    func automaticRoundKeepsTheKeyboard() throws {
+        let viewModel = makeViewModel()
+        _ = try onSide(viewModel)
+        viewModel.generate(isAutomatic: true)
+        #expect(composer.context.composerFocused)
+    }
+    
+    @Test("When the user opens the keyboard again before the answer, it stays, and the answer waits for a tap on the mascot", arguments: [false, true])
+    func keyboardOpenedAgain(isTyping: Bool) throws {
+        let viewModel = makeViewModel()
+        let card = try onSide(viewModel)
+        card.expectIdea()
+        #expect(!composer.context.composerFocused)
+        openKeyboard(card)
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My own words")
+        }
+        card.roundEnded(with: .outOfCredits)
+        #expect(composer.context.composerFocused)
+        #expect(card.hasWaitingNote)
+        #expect(card.noteToSay == .outOfCredits)
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My own words, and more")
+            #expect(card.hasWaitingNote, "typing doesn't end what the user hasn't seen")
+        }
+        let draft = composer.context.plainComposerText.string
+        viewModel.fieldMascotTapped()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 315
+        #expect(card.note == .outOfCredits)
+        #expect(card.hasRoomForNote)
+        #expect(!card.hasWaitingNote)
+        #expect(!viewModel.isMascotMenuPresented)
+        #expect(composer.context.plainComposerText.string == draft)
+    }
+    
+    @Test("An idea waits in the same way when the keyboard is open again")
+    func ideaWhileTheKeyboardIsOpenAgain() async throws {
+        let viewModel = makeViewModel()
+        let card = try onSide(viewModel)
+        viewModel.generate()
+        #expect(!composer.context.composerFocused)
+        openKeyboard(card)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(composer.context.composerFocused)
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        viewModel.fieldMascotTapped()
+        card.roomHeight = 315
+        #expect(viewModel.isIdeaShowing)
+    }
+    
+    @Test("A note that waits goes once the user has sent something, and one that comes later is not shown")
+    func answeredWhileTheNoteWaits() throws {
+        let card = try onSide(makeViewModel())
+        card.expectIdea()
+        openKeyboard(card)
+        card.roundEnded(with: .failed)
+        #expect(card.hasWaitingNote)
+        card.userAnswered()
+        #expect(card.note == nil)
+        #expect(card.noteToSay == nil)
+        
+        card.expectIdea()
+        card.userAnswered()
+        card.roundEnded(with: .failed)
+        #expect(card.note == nil)
+    }
+    
     @Test("Where nothing can make room for the card, a tap on the mascot opens the menu")
     func noRoomAtAll() async throws {
         let viewModel = makeViewModel()
@@ -629,6 +789,8 @@ struct WitlyMoodTests {
         viewModel.ideaCard?.roomHeight = 115
         viewModel.ideaCard?.fieldHeight = 60
         viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
         try await waitUntil { viewModel.state.phase == .ready }
         viewModel.ideaCard?.roomHeight = 500
         #expect(!viewModel.isIdeaShowing)
@@ -645,6 +807,8 @@ struct WitlyMoodTests {
         viewModel.ideaCard?.roomHeight = 115
         viewModel.ideaCard?.fieldHeight = 60
         viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
         try await waitUntil { viewModel.state.phase == .ready }
         let draft = NSAttributedString(string: "Give me teh", attributes: [.link: URL(filePath: "/a")])
         composer.context.plainComposerText = draft

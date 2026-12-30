@@ -580,6 +580,14 @@ struct WitlyIdeaCardLayoutTests {
         }
     }
     
+    @Test("The buttons of a note can be tapped on 44 at every text size", arguments: [DynamicTypeSize.xSmall, .large, .accessibility3, .accessibility5])
+    func noteButton(textSize: DynamicTypeSize) {
+        for title in ["See credits", "Try again"] {
+            let controller = UIHostingController(rootView: WitlyTextButton(title: title, isSmall: true) { }.dynamicTypeSize(textSize))
+            #expect(controller.sizeThatFits(in: .init(width: 340, height: 1000)).height >= 44)
+        }
+    }
+    
     @Test("The room doesn't grow with a chat that doesn't fit, and its lower end stays in sight",
           arguments: [(50, 315), (400, 315), (50, 110), (300, 110)] as [(CGFloat, CGFloat)])
     func roomOfAChatThatDoesNotFit(content: CGFloat, room: CGFloat) async throws {
@@ -603,7 +611,9 @@ struct WitlyIdeaCardLayoutTests {
         
         try await waitUntil { card.roomHeight != nil && field.withLock { $0 } != nil }
         #expect(card.roomHeight == room)
-        #expect(field.withLock { $0?.maxY } == room)
+        let end = try #require(field.withLock { $0?.maxY })
+        // Places are rounded to pixels.
+        #expect(abs(end - room) < 0.5)
     }
     
     @Test("The least height has room for one whole line, whatever the idea is made of", arguments: ["six minutes", "💀"])
