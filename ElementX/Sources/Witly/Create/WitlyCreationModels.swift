@@ -151,6 +151,8 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     case photoTooLarge
     /// Two are already being made.
     case busy
+    /// Another photo of the user is being uploaded, which takes seconds. Only the Make sheet has words of its own for it.
+    case stillUploading
     case dailyLimit
     /// Nobody can make more today.
     case totalLimit
@@ -177,7 +179,8 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
         case "photo_too_narrow": .photoTooNarrow
         case "photo_too_large": .photoTooLarge
         case "photo_gone": .photoGone
-        case "still_busy", "still_uploading": .busy
+        case "still_busy": .busy
+        case "still_uploading": .stillUploading
         case "daily_limit", "too_many_photos": .dailyLimit
         case "total_limit": .totalLimit
         case "credit_exceeded": .outOfCredits
@@ -190,13 +193,13 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     var isAboutPhoto: Bool {
         switch self {
         case .refused, .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: true
-        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .outOfCredits, .priceFirst, .unavailable, .expired: false
+        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .stillUploading, .dailyLimit, .totalLimit, .outOfCredits, .priceFirst, .unavailable, .expired: false
         }
     }
     
     var canTryAgain: Bool {
         switch self {
-        case .failed, .modelError, .tookTooLong, .busy: true
+        case .failed, .modelError, .tookTooLong, .busy, .stillUploading: true
         default: false
         }
     }
@@ -210,7 +213,7 @@ extension WitlyCreationProblem {
             refusal.maker.map { UntranslatedL10n.screenWitlyCreateRefusedByModelTitle($0) } ?? UntranslatedL10n.screenWitlyCreateRefusedTitle
         case .failed, .modelError, .tookTooLong, .priceFirst: UntranslatedL10n.screenWitlyCreateFailedTitle
         case .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoProblemTitle
-        case .busy: UntranslatedL10n.screenWitlyCreateBusyTitle
+        case .busy, .stillUploading: UntranslatedL10n.screenWitlyCreateBusyTitle
         case .dailyLimit, .totalLimit: UntranslatedL10n.screenWitlyCreateLimitTitle
         case .outOfCredits: UntranslatedL10n.screenWitlyCreateOutOfCreditsTitle
         case .unavailable: UntranslatedL10n.screenWitlyCreateUnavailableTitle
@@ -240,7 +243,7 @@ extension WitlyCreationProblem {
         case .photoTooSmall: UntranslatedL10n.screenWitlyCreatePhotoTooSmall
         case .photoTooNarrow: UntranslatedL10n.screenWitlyCreatePhotoTooNarrow
         case .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoTooLarge
-        case .busy: UntranslatedL10n.screenWitlyCreateBusyMessage
+        case .busy, .stillUploading: UntranslatedL10n.screenWitlyCreateBusyMessage
         case .dailyLimit: UntranslatedL10n.screenWitlyCreateDailyLimitMessage
         case .totalLimit: UntranslatedL10n.screenWitlyCreateTotalLimitMessage
         case .outOfCredits: UntranslatedL10n.screenWitlyCreateOutOfCreditsMessage

@@ -101,3 +101,61 @@
 "screen_witly_creations_delete_title" = "Delete this for good?";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_gone" = "Gone %1$@";
+"screen_witly_create_sheet_make" = "Make";
+/* A kind in small letters, such as "Make picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_make_kind" = "Make %1$@";
+"screen_witly_create_sheet_placeholder" = "Try ‘A singer in a red cape’";
+"screen_witly_create_sheet_scene" = "Meme scene";
+"screen_witly_create_sheet_lettering" = "Words on the meme";
+"screen_witly_create_sheet_scene_and_lettering_missing" = "Add a scene and the words for the meme.";
+"screen_witly_create_sheet_scene_missing" = "Describe the scene for the meme.";
+"screen_witly_create_sheet_lettering_missing" = "Add the words for the meme.";
+/* A kind in small letters, such as "Describe the picture." Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_description_missing" = "Describe the %1$@.";
+"screen_witly_create_sheet_description_too_long" = "Shorten the description to continue.";
+"screen_witly_create_sheet_lettering_too_long" = "Shorten the words on the meme.";
+"screen_witly_create_sheet_agree_photo" = "Everyone in the photo agrees to this.";
+"screen_witly_create_sheet_agree_photos" = "Everyone in the photos agrees to this.";
+"screen_witly_create_sheet_agree_photo_missing" = "Confirm that everyone in the photo agrees.";
+"screen_witly_create_sheet_agree_photos_missing" = "Confirm that everyone in the photos agrees.";
+/* The new price, such as 17,500. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_price_changed" = "The price changed to %1$@ credits. Nothing was used.";
+"screen_witly_create_sheet_plenty" = "You have plenty";
+/* The credits left once it is made. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_large_share" = "Large share · %1$@ left after";
+/* The credits that are missing. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_short" = "Short by %1$@";
+/* A kind and its price, such as "Meme · 1,000 credits". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_sum" = "%1$@ · %2$@ credits";
+/* A length and what a second costs, such as "5 seconds × 3,000 credits". Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_sum_seconds" = "%1$@ seconds × %2$@ credits";
+/* The credits before and after. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_left" = "%1$@ credits left now · %2$@ after";
+/* The credits left, and a kind in small letters. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_left_short" = "%1$@ credits left · Not enough for this %2$@";
+"screen_witly_create_sheet_words_shared" = "Your words go to the provider.";
+"screen_witly_create_sheet_photo_shared" = "Your photo and words go to the provider.";
+"screen_witly_create_sheet_you_send" = "You choose whether to send it.";
+"screen_witly_create_sheet_only_you" = "Only you see the result.";
+"screen_witly_create_sheet_options" = "Photos and shape";
+/* A length in seconds, such as "5 sec · Options" */
+"screen_witly_create_sheet_options_seconds" = "%1$d sec · Options";
+"screen_witly_create_sheet_popular" = "Popular memes and GIFs";
+/* How many are used, and how many can be, such as "Photos to use · 1 of 4" */
+"screen_witly_create_sheet_photos" = "Photos to use · %1$d of %2$d";
+"screen_witly_create_sheet_add" = "Add";
+"screen_witly_create_sheet_try_idea" = "Try an idea";
+"screen_witly_create_sheet_try_video" = "Switches to video · See the price before making it";
+"screen_witly_create_sheet_shape_tall" = "Tall";
+"screen_witly_create_sheet_shape_wide" = "Wide";
+"screen_witly_create_sheet_shape_of_photo" = "The video follows your photo’s shape.";
+"screen_witly_create_sheet_shared" = "Making this shares your description and photos with the provider. Photos stay in Witly for 24 hours.";
+"screen_witly_create_sheet_who" = "Who gets my photos?";
+"screen_witly_create_sheet_failed_title" = "Nothing was made";
+"screen_witly_create_sheet_failed_message" = "Your photo and description are still here. Try again or change them.";
+"screen_witly_create_sheet_no_credits_title" = "Out of AI credits";
+/* The day there are more, such as 1 January. Localazy: change %x$@ -> %x$s */
+"screen_witly_create_sheet_no_credits_more" = "More on %1$@.";
+"screen_witly_create_sheet_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";
+"screen_witly_create_sheet_busy_title" = "Witly is busy";
+"screen_witly_create_sheet_busy_message" = "Wait a few seconds and try again. No credits were used.";

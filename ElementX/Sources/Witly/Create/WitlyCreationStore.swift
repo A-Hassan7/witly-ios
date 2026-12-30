@@ -237,7 +237,7 @@ final class WitlyCreationStore {
     func draft(toChange creation: WitlyCreation, scope: WitlyAskScope) async -> WitlyCreationDraft {
         let photos = creation.kind == .image ? await photos(for: .image, from: creation.id) : await originalPhotos(of: creation.id)
         let origin = origins[creation.id]
-        return .init(scope: scope, kind: creation.kind, prompt: creation.prompt ?? "", photos: photos,
+        return .init(scope: scope, kind: creation.kind, prompt: creation.prompt ?? "", lettering: creation.lettering ?? "", photos: photos,
                      aspectRatio: origin?.aspectRatio ?? creation.aspectRatio, seconds: origin?.seconds ?? creation.seconds)
     }
     

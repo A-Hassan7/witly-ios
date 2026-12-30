@@ -145,9 +145,10 @@ nonisolated struct WitlyPreviewCreationService: WitlyCreationServiceProtocol {
     ]
     
     var creations = Self.samples
+    var makeKinds: [WitlyMakeKind]?
     
     func creations() async throws -> WitlyCreationList {
-        .init(creations: creations)
+        .init(creations: creations, makeKinds: makeKinds)
     }
     
     func creation(id: String) async throws -> WitlyCreation {
