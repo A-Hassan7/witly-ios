@@ -1593,6 +1593,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsProfileSubtitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_profile_subtitle") }
     /// Not confirmed
     internal static var screenWitlySettingsRecoveryNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_recovery_not_confirmed") }
+    /// Not on this phone
+    internal static var screenWitlySettingsRecoveryNotHere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_recovery_not_here") }
     /// You can contact me
     internal static var screenWitlySettingsReportContact: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_report_contact") }
     /// Only about this report.

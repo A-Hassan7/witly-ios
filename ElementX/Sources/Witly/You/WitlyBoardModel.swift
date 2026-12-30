@@ -52,6 +52,8 @@ final class WitlyBoardModel {
     private(set) var blockedCount: Int?
     private(set) var lockName = ""
     private var recoveryCode = RecoveryCode.unknown
+    /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
+    private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
     private(set) var credits = WitlyCreditsState.loading
     private(set) var deviceCount: Int?
     
@@ -64,13 +66,14 @@ final class WitlyBoardModel {
     @ObservationIgnored private let accountService: WitlyAccountServiceProtocol
     @ObservationIgnored private let devicesService: WitlyDevicesService
     @ObservationIgnored private let recoveryStorage: WitlyRecoveryStoragePendingIndicating
+    @ObservationIgnored private let checkSavedCopy: () async -> WitlySavedRecoveryCode.Copy
     @ObservationIgnored private let securityState: CurrentValuePublisher<SessionSecurityState, Never>
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     init(userSession: UserSessionProtocol, appSettings: AppSettings, appLockService: AppLockServiceProtocol,
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
          accountService: WitlyAccountServiceProtocol, devicesService: WitlyDevicesService,
-         recoveryStorage: WitlyRecoveryStoragePendingIndicating) {
+         recoveryStorage: WitlyRecoveryStoragePendingIndicating, checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
         profile = userSession.clientProxy.userProfilePublisher.value
@@ -81,6 +84,7 @@ final class WitlyBoardModel {
         self.accountService = accountService
         self.devicesService = devicesService
         self.recoveryStorage = recoveryStorage
+        self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
         updateFromPhone()
         
@@ -152,7 +156,7 @@ final class WitlyBoardModel {
     
     var privacyText: String {
         let code: String? = switch recoveryCode {
-        case .saved: UntranslatedL10n.screenWitlySettingsCodeSaved
+        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
         case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .notConfirmed: UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
         case .unknown: nil
@@ -189,11 +193,14 @@ final class WitlyBoardModel {
     
     // MARK: - Privacy and lock
     
-    /// - Parameter holdsWorkingCode: whether this phone has a code that works. Matrix also calls recovery set up where it
-    /// doesn't, and then nothing here says that the code is saved.
-    func recoveryCodeText(holdsWorkingCode: Bool) -> String? {
+    var recoveryCodeText: String? {
         switch recoveryCode {
-        case .saved: holdsWorkingCode ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
+        case .saved:
+            switch savedCopy {
+            case .works: UntranslatedL10n.screenWitlySettingsCodeSaved
+            case .missing: UntranslatedL10n.screenWitlySettingsRecoveryNotHere
+            case .unknown: nil
+            }
         case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
         case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .notConfirmed: UntranslatedL10n.screenWitlySettingsRecoveryNotConfirmed
@@ -215,11 +222,19 @@ final class WitlyBoardModel {
         async let bridges = try? platformsService.bridgeList()
         async let devices = try? devicesService.devices()
         async let creditsLoaded: Void = refreshCredits()
+        async let copyChecked: Void = refreshSavedCopy()
         let (list, count, _) = await (bridges, devices?.count, creditsLoaded)
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
         guard !Task.isCancelled else { return }
         apps = list.map { .known(Self.statuses(in: $0)) } ?? .unavailable
         deviceCount = count
+        await copyChecked
+    }
+    
+    func refreshSavedCopy() async {
+        let copy = await checkSavedCopy()
+        guard !Task.isCancelled else { return }
+        savedCopy = copy
     }
     
     func refreshCredits() async {

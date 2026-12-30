@@ -32,6 +32,15 @@ final class WitlySavedRecoveryCode {
         case unknown
     }
     
+    enum Copy {
+        /// Only then is the code "saved".
+        case works
+        /// There is none here, or it was replaced on another device.
+        case missing
+        /// Offline, no answer yet, or the keychain can't be read.
+        case unknown
+    }
+    
     let account: WitlyCanonicalAccount
     private let recoveryCodes: WitlyRecoveryCodeStoring
     private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
@@ -70,12 +79,14 @@ final class WitlySavedRecoveryCode {
         return canTell ? .outdated : .unknown
     }
     
-    /// Only then may a page say that the code is saved.
-    func isWorking() async -> Bool {
-        if case .works = await current() {
-            true
-        } else {
-            false
+    /// What a page may say about the code on this phone.
+    func copy() async -> Copy {
+        let (codes, isUnreadable) = savedCodes()
+        guard !codes.isEmpty else { return isUnreadable ? .unknown : .missing }
+        return switch await current() {
+        case .works: .works
+        case .outdated: .missing
+        case .unknown: .unknown
         }
     }
     
