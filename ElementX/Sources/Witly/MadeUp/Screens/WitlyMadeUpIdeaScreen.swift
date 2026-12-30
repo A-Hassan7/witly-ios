@@ -5,7 +5,6 @@
 
 #if DEBUG
 import SwiftUI
-import WysiwygComposer
 
 /// Priya's chat with the idea card and the new message field, whatever the switch says. `WITLY_IDEA=<case>` says what they show.
 final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
@@ -27,6 +26,10 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         /// The idea has taken the place of the user's words, with Undo. It stays for the picture.
         case replaced
         case typing
+        /// More than the field shows at once with large text.
+        case typingLong
+        /// With the formatting bar.
+        case formatting
         case reply
         case edit
         case voice
@@ -64,60 +67,20 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
 }
 
 private struct WitlyMadeUpIdeaView: View {
-    @State private var chat: OpenChat
-    
-    init(shown: WitlyMadeUpIdeaScreen.Case) {
-        _chat = State(initialValue: OpenChat(shown: shown))
-    }
+    let shown: WitlyMadeUpIdeaScreen.Case
+    @State private var chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], showsIdeaCard: true)
     
     var body: some View {
-        ElementNavigationStack {
-            RoomScreen(context: chat.room.context,
-                       timelineContext: chat.timeline.context,
-                       composerToolbar: ComposerToolbar(context: chat.composer.context),
-                       witlySuggestionsViewModel: chat.suggestions)
-        }
-        .task { await chat.start() }
+        chat.screen
+            .task {
+                await chat.waitUntilOpen()
+                await chat.start(shown)
+            }
     }
 }
 
-/// What `RoomScreenCoordinator` puts together, on made-up data.
-private final class OpenChat {
-    let room: RoomScreenViewModel
-    let timeline: TimelineViewModel
-    let composer = ComposerToolbarViewModel.mock()
-    let suggestions: WitlyRoomSuggestionsViewModel
-    private let shown: WitlyMadeUpIdeaScreen.Case
-    
-    init(shown: WitlyMadeUpIdeaScreen.Case) {
-        self.shown = shown
-        let chat = WitlyMadeUp.chats[0]
-        let roomProxy = chat.roomProxy
-        let clientProxy = WitlyMadeUp.clientProxy
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
-        let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: chat.timelineItems,
-                                                              paginationState: .init(backward: .endReached, forward: .endReached)))
-        room = RoomScreenViewModel.mock(roomProxyMock: roomProxy, userSession: userSession)
-        timeline = TimelineViewModel(roomProxy: roomProxy,
-                                     timelineController: timelineController,
-                                     userSession: userSession,
-                                     mediaPlayerProvider: MediaPlayerProviderMock(),
-                                     userIndicatorController: UserIndicatorControllerMock(),
-                                     appMediator: AppMediatorMock(.init()),
-                                     analyticsService: AnalyticsServiceMock(.init()),
-                                     emojiProvider: EmojiProvider(userSettings: .mock()),
-                                     linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
-                                     timelineControllerFactory: TimelineControllerFactoryMock(.init()))
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
-        suggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
-                                                    timelineController: timelineController,
-                                                    apiClient: AGChatAPIClient(session: WitlySession()),
-                                                    styleControlsStore: assistant.styleControls,
-                                                    assistant: assistant)
-        suggestions.ideaCard = .init(composer: composer.context, undoStay: .seconds(3600))
-    }
-    
-    func start() async {
+private extension WitlyMadeUpOpenChat {
+    func start(_ shown: WitlyMadeUpIdeaScreen.Case) async {
         let answered = WitlyMadeUp.chats[0].messages[4]
         switch shown {
         case .resting:
@@ -141,6 +104,12 @@ private final class OpenChat {
         case .typing:
             composer.context.plainComposerText = .init(string: "not me, i like my knees")
             composer.process(timelineAction: .setFocus)
+        case .typingLong:
+            composer.context.plainComposerText = .init(string: "not me, i like my knees. ask the neighbours, they have been through this twice and "
+                + "they still talk to him, which is more than i can say for the people from the karaoke bar")
+            composer.process(timelineAction: .setFocus)
+        case .formatting:
+            composer.context.composerFormattingEnabled = true
         case .reply:
             composer.process(timelineAction: .setMode(mode: .reply(eventID: answered.id,
                                                                    replyDetails: .loaded(sender: .init(id: WitlyMadeUp.priya.id, displayName: WitlyMadeUp.priya.name),

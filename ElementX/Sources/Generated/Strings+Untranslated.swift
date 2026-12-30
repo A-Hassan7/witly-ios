@@ -312,6 +312,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatMenuTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_menu_title") }
     /// You do not have permission to post to this chat
     internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_no_permission_to_post") }
+    /// Not sent
+    internal static var screenWitlyChatNotSent: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_not_sent") }
     /// Show reply ideas
     internal static var screenWitlyChatPageIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_ideas") }
     /// Locked

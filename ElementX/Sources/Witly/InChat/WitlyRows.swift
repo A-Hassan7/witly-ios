@@ -110,6 +110,7 @@ struct WitlyRowText: View {
 /// A row to tap, with an icon: the shared row, with a dot for what is new.
 struct WitlyRow: View {
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.isEnabled) private var isEnabled
     
     let icon: CompoundIcon
     let title: String
@@ -122,13 +123,18 @@ struct WitlyRow: View {
     var isDanger = false
     let action: () -> Void
     
+    private func color(_ color: Color) -> Color {
+        guard isEnabled else { return WitlyTokens.muted }
+        return isDanger ? WitlyTokens.danger : color
+    }
+    
     var body: some View {
         Button(action: action) {
             WitlyBoardRowLayout {
-                WitlyBoardRowText(title: title, note: subtitle, value: value, isDanger: isDanger)
+                WitlyBoardRowText(title: title, note: subtitle, value: value, isDanger: isDanger, isMuted: !isEnabled)
             } icon: {
                 icon
-                    .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
+                    .foregroundStyle(color(accent.text))
                     .accessibilityHidden(true)
             } end: {
                 if isNew {

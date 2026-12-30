@@ -1,0 +1,71 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+/// Who a chat is with and in which app, in its top bar.
+struct WitlyChatTitle: View {
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
+    let name: String
+    let avatar: RoomAvatar
+    let details: RoomHeaderView.DMRecipientDetails
+    let mediaProvider: MediaProviderProtocol?
+    
+    var body: some View {
+        HStack(spacing: 10) {
+            RoomAvatarImage(avatar: avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
+                .accessibilityHidden(true)
+                .accessibilityIdentifier(A11yIdentifiers.roomScreen.avatar)
+            
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Text(name)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .foregroundStyle(WitlyTokens.ink)
+                    if let statusEmoji = details.statusEmoji {
+                        Text(String(statusEmoji))
+                            .font(WitlyTokens.Fonts.body)
+                    }
+                    // Says that somebody's identity is confirmed, or no longer is.
+                    if let verification = details.verification {
+                        VerificationBadge(verificationState: verification, size: .xSmall, relativeTo: WitlyTokens.Fonts.bodyStrong)
+                    }
+                }
+                if let app = viewModel.platform.displayName {
+                    HStack(spacing: 5) {
+                        WitlyAppLogo(platform: viewModel.platform, size: 17)
+                        Text(app)
+                            .font(WitlyTokens.Fonts.note)
+                            .foregroundStyle(WitlyTokens.muted)
+                    }
+                }
+            }
+            .lineLimit(1)
+        }
+        // The bar doesn't grow with the text, so holding it shows the text large.
+        .dynamicTypeSize(.large)
+        .accessibilityShowsLargeContentViewer {
+            Text(viewModel.platform.displayName.map { "\(name)\n\($0)" } ?? name)
+        }
+        // One stop for VoiceOver, with the name and the app.
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(A11yIdentifiers.roomScreen.name)
+    }
+}
+
+extension WitlyRoomSuggestionsViewModel {
+    /// Itself, once the top bar of a chat has its new look.
+    var forChatTitle: WitlyRoomSuggestionsViewModel? {
+        WitlyRedesign.chatAccent() == nil ? nil : self
+    }
+    
+    /// Finds out which app the chat is from. Just after the start of the app that may take a moment.
+    func followPlatform(in index: WitlyPlatformIndex) {
+        index.snapshotPublisher
+            .map { [roomID] snapshot in snapshot.roomIDs.first { $0.value.contains(roomID) }?.key ?? .unknown }
+            .removeDuplicates()
+            .assign(to: &$platform)
+    }
+}

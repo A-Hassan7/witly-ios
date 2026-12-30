@@ -67,6 +67,11 @@ class ChatsTabFlowCoordinator: FlowCoordinatorProtocol {
         stateMachine.processEvent(.start)
     }
     
+    /// WITLY SEAM (tabs): the chat that is opened here, told before it loads. Nil for none.
+    var witlySelectedRoomPublisher: AnyPublisher<String?, Never> {
+        selectedRoomSubject.eraseToAnyPublisher()
+    }
+    
     func isDisplayingRoomScreen(withRoomID roomID: String) -> Bool {
         stateMachine.isDisplayingRoomScreen(withRoomID: roomID)
     }

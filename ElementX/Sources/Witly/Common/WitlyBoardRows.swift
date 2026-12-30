@@ -250,6 +250,13 @@ struct WitlyBoardRowText: View {
     var value: String?
     var isDanger = false
     var needsYou = false
+    /// Its action can't be used now.
+    var isMuted = false
+    
+    private var titleColor: Color {
+        guard !isMuted else { return WitlyTokens.muted }
+        return isDanger ? WitlyTokens.danger : WitlyTokens.ink
+    }
     
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
@@ -259,7 +266,7 @@ struct WitlyBoardRowText: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
                     .font(WitlyTokens.Fonts.body)
-                    .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
+                    .foregroundStyle(titleColor)
                 if let note {
                     Text(note)
                         .font(WitlyTokens.Fonts.note)

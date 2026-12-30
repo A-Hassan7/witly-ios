@@ -22,6 +22,30 @@ final class WitlyChatSearch {
         }
     }
     
+    /// What the field has. The system may empty it behind a chat that was opened from here, which doesn't count.
+    var typed: String {
+        get { query }
+        set {
+            if !(newValue.isEmpty && isBehindChat && !isFieldTouched) {
+                query = newValue
+            }
+        }
+    }
+    
+    /// From the tap on, and a moment longer than the chat, as the system may only close or empty the field once it is gone.
+    var isBehindChat: Bool {
+        isChatOpen() || chatClosedAt.map { ContinuousClock.now - $0 < .seconds(1) } == true
+    }
+    
+    /// Until the page is left. A chat that was opened from here only covers it.
+    @ObservationIgnored private(set) var isShown = false
+    
+    /// Whether the last touch on the screen was on the field. Then what the field does is the user's, and not the system's.
+    @ObservationIgnored var isFieldTouched = false
+    
+    @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var hasGivenUpCursor = false
+    
     private var found: [HomeScreenRoom] = []
     private var invitations: [HomeScreenRoom] = []
     private var requestIDs: Set<String> = []
@@ -30,7 +54,7 @@ final class WitlyChatSearch {
     @ObservationIgnored private let allChats: AnyPublisher<[RoomSummary], Never>
     @ObservationIgnored private let hidesInviteAvatars: () -> Bool
     @ObservationIgnored private let requests: () -> WitlyRequests?
-    @ObservationIgnored private var isShown = false
+    @ObservationIgnored private let isChatOpen: () -> Bool
     @ObservationIgnored private var cancellable: AnyCancellable?
     @ObservationIgnored private var requestsCancellable: AnyCancellable?
     @ObservationIgnored private var invitationsCancellable: AnyCancellable?
@@ -39,15 +63,18 @@ final class WitlyChatSearch {
     ///   - roomSummaryProvider: only for this search, as it sets the filter. It has no invitations.
     ///   - invitations: a list of all chats that has the invitations too.
     ///   - hidesInviteAvatars: what the user chose under Privacy.
-    ///   - requests: the inbox's, asked for whenever the page appears.
+    ///   - requests: the inbox's, asked for whenever the page is opened.
+    ///   - isChatOpen: whether a chat covers the page.
     init(roomSummaryProvider: RoomSummaryProviderProtocol,
          invitations: some Publisher<[RoomSummary], Never> = Empty(),
          hidesInviteAvatars: @escaping () -> Bool = { false },
-         requests: @escaping () -> WitlyRequests? = { nil }) {
+         requests: @escaping () -> WitlyRequests? = { nil },
+         isChatOpen: @escaping () -> Bool = { false }) {
         self.roomSummaryProvider = roomSummaryProvider
         allChats = invitations.eraseToAnyPublisher()
         self.hidesInviteAvatars = hidesInviteAvatars
         self.requests = requests
+        self.isChatOpen = isChatOpen
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.show($0) }
@@ -64,8 +91,36 @@ final class WitlyChatSearch {
         show(roomSummaryProvider.roomListPublisher.value)
     }
     
+    /// Behind a chat everything stays as it is.
     func disappeared() {
+        // A touch from before the chat, such as while it was loading, says nothing about the cursor after it.
+        isFieldTouched = false
+        if !isChatOpen() {
+            forget()
+        }
+    }
+    
+    /// The chat that was opened from here is gone.
+    func chatClosed() {
+        chatClosedAt = .now
+        hasGivenUpCursor = false
+    }
+    
+    /// Asked when the field gets the cursor. After a chat the system puts it back by itself, but never after a touch on the field, and
+    /// only once: without a touch, such as with VoiceOver, the next time it was the user.
+    func shouldGiveUpCursor() -> Bool {
+        guard isBehindChat, !isFieldTouched else { return false }
+        guard !isChatOpen() else { return true }
+        guard !hasGivenUpCursor else { return false }
+        hasGivenUpCursor = true
+        // Giving it up can close the field a moment later, which must not end the search either.
+        chatClosedAt = .now
+        return true
+    }
+    
+    func forget() {
         isShown = false
+        chatClosedAt = nil
         query = ""
         search()
         requestsCancellable = nil
@@ -111,16 +166,16 @@ final class WitlyChatSearch {
 }
 
 final class WitlyChatSearchCoordinator: CoordinatorProtocol {
-    private let search: WitlyChatSearch
+    let search: WitlyChatSearch
+    let onOpen: (_ roomID: String) -> Void
+    let onCancel: () -> Void
     private let mediaProvider: MediaProviderProtocol?
-    private let onOpen: (_ roomID: String) -> Void
-    private let onCancel: () -> Void
     
     init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
-         hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, mediaProvider: MediaProviderProtocol?,
-         onOpen: @escaping (_ roomID: String) -> Void, onCancel: @escaping () -> Void) {
+         hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, isChatOpen: @escaping () -> Bool,
+         mediaProvider: MediaProviderProtocol?, onOpen: @escaping (_ roomID: String) -> Void, onCancel: @escaping () -> Void) {
         search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
-                                 hidesInviteAvatars: hidesInviteAvatars, requests: requests)
+                                 hidesInviteAvatars: hidesInviteAvatars, requests: requests, isChatOpen: isChatOpen)
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onCancel = onCancel
@@ -152,7 +207,7 @@ struct WitlyChatSearchScreen: View {
                     .padding(.vertical, 8)
                 
                 ForEach(search.chats) { chat in
-                    WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { onOpen(chat.id) }
+                    WitlyInboxRow(room: chat, mediaProvider: mediaProvider) { open(chat) }
                         .onAppear {
                             if chat.id == search.chats.last?.id {
                                 search.reachedEnd()
@@ -165,17 +220,38 @@ struct WitlyChatSearchScreen: View {
         .scrollDismissesKeyboard(.immediately)
         .background(WitlyTokens.paper)
         .background { WitlySearchFieldObserver(onClose: onCancel) }
-        .searchable(text: $search.query, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
+        .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }
+        .searchable(text: $search.typed, placement: .toolbarPrincipal, prompt: UntranslatedL10n.screenWitlyInboxFindPrompt)
         .searchFocused($isFocused)
         .autocorrectionDisabled()
         // The keyboard's button only puts the keyboard away.
         .onSubmit(of: .search) { isFocused = false }
-        // Also called when the tab is selected and left.
+        // Also called when the tab is selected and left, and when a chat covers the page.
         .onAppear {
+            // Back from a chat, the words and the chats are still there, without the keyboard.
+            guard !search.isShown else {
+                if !search.isFieldTouched {
+                    isFocused = false
+                }
+                return
+            }
             search.appeared()
             isFocused = true
         }
         .onDisappear(perform: search.disappeared)
+        // The system puts the cursor back after a chat. The field stands at the top then, without its x, and the keyboard covers the bar.
+        .onChange(of: isFocused) { _, isFocused in
+            if isFocused, search.shouldGiveUpCursor() {
+                self.isFocused = false
+            }
+        }
+    }
+    
+    private func open(_ chat: HomeScreenRoom) {
+        search.isFieldTouched = false
+        onOpen(chat.id)
+        // After that, as the search would end without a chat to open.
+        isFocused = false
     }
 }
 

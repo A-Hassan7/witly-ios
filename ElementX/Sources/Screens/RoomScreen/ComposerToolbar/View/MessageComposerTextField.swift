@@ -20,12 +20,13 @@ struct MessageComposerTextField: View {
     let pasteHandler: PasteHandler
     // WITLY SEAM (message field): it has the hint itself, which needs more room at large text sizes.
     @Environment(\.witlyMessageField) private var witlyMessageField
+    @Environment(\.witlyFieldTextHeight) private var witlyFieldTextHeight // WITLY SEAM (large text)
     
     var body: some View {
         UITextViewWrapper(text: $text,
                           presendCallback: $presendCallback,
                           selectedRange: $selectedRange,
-                          maxHeight: maxHeight,
+                          maxHeight: witlyFieldTextHeight ?? maxHeight,
                           keyHandler: keyHandler,
                           pasteHandler: pasteHandler)
             .accessibilityLabel(placeholder)
