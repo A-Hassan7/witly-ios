@@ -362,6 +362,7 @@ struct WitlyAskPage: View {
     
     private var foot: some View {
         VStack(spacing: 4) {
+            WitlyAskDraftNotice(conversation: conversation)
             // The keyboard leaves no room for them.
             if !isFocused, !chips.isEmpty {
                 WitlyAskChips(questions: chips) { question in

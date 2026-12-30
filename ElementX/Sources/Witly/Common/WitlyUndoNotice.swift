@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// Says for a moment what was done, with a way to take it back. For what silences or removes a chat.
+/// Says for a moment what was done, with a way to take it back. For what silences or removes a chat, or replaces a draft.
 struct WitlyUndoNotice: View {
     let text: String
     let onUndo: () -> Void
