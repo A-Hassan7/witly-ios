@@ -598,6 +598,61 @@ struct WitlyPlusMenuTests {
         #expect(wave.maxY <= field.maxY)
     }
     
+    @Test
+    func theAnsweredMessageGetsTheRoomThereIs() {
+        #expect(WitlyVoiceQuoteStyle(textSize: .large, isOnItsSide: false) == .box)
+        #expect(WitlyVoiceQuoteStyle(textSize: .accessibility3, isOnItsSide: false) == .box)
+        #expect(WitlyVoiceQuoteStyle(textSize: .accessibility4, isOnItsSide: false) == .wideBox)
+        #expect(WitlyVoiceQuoteStyle(textSize: .accessibility5, isOnItsSide: false) == .wideBox)
+        #expect(WitlyVoiceQuoteStyle(textSize: .xxxLarge, isOnItsSide: true) == .box)
+        #expect(WitlyVoiceQuoteStyle(textSize: .accessibility1, isOnItsSide: true) == .line)
+        #expect(WitlyVoiceQuoteStyle(textSize: .accessibility5, isOnItsSide: true) == .line)
+    }
+    
+    /// 378 is what the bar has on an iPhone of 402 points, where this text size alone would leave it on one line.
+    @Test
+    func aQuoteInVeryLargeTextTakesTheWholeWidth() throws {
+        let parts = realParts(.accessibility4)
+        let alone = WitlyVoiceBarLayout.frames(width: 378, sizes: parts) { _ in 0 }
+        let aloneBin = try #require(alone[.bin])
+        let aloneField = try #require(alone[.field])
+        #expect(aloneBin.minY < aloneField.maxY)
+        
+        let answering = WitlyVoiceBarLayout.frames(width: 378, sizes: parts, stacks: true) { _ in 80 }
+        let field = try #require(answering[.field])
+        let bin = try #require(answering[.bin])
+        let send = try #require(answering[.send])
+        #expect(field.width == 370)
+        #expect(answering[.reply]?.width == 370)
+        #expect(bin.minY >= field.maxY)
+        #expect(send.minY >= field.maxY)
+    }
+    
+    /// 165 is less than an iPhone on its side has above the keyboard. The bar keeps 12 below and 8 above.
+    @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5])
+    func onItsSideTheQuoteIsOneLineAndTheBarFits(textSize: DynamicTypeSize) throws {
+        func height(of text: String) -> CGFloat {
+            let line = WitlyVoiceQuoteLine(name: "Priya", text: text) { }
+            return UIHostingController(rootView: line.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: 500, height: 1000)).height
+        }
+        let short = height(of: "ok")
+        let long = height(of: String(repeating: "who is telling him\n", count: 20))
+        #expect(short >= 44)
+        #expect(abs(short - long) <= 1)
+        
+        let frames = WitlyVoiceBarLayout.frames(width: 640, sizes: realParts(textSize)) { _ in long }
+        let bottom = try #require(frames.values.map(\.maxY).max())
+        #expect(bottom + 12 + 8 <= 165)
+    }
+    
+    @Test
+    func theQuoteSaysWhatElementsSays() {
+        #expect(WitlyVoiceQuoteLine.words(of: .message(.text(.init(body: "ok")))).plain == "ok")
+        #expect(WitlyVoiceQuoteLine.words(of: .poll(question: "Pizza?")).plain == "Pizza?")
+        #expect(WitlyVoiceQuoteLine.words(of: .redacted).plain == L10n.commonMessageRemoved)
+        #expect(WitlyVoiceQuoteLine.words(of: .liveLocation).plain == L10n.commonSharedLiveLocation)
+    }
+    
     private func isStop(_ action: ComposerToolbarViewAction?) -> Bool {
         if case .voiceMessage(.stopRecording) = action {
             true
