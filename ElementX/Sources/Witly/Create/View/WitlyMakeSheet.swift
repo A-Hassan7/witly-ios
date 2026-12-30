@@ -7,7 +7,8 @@ import Compound
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The Make sheet in place of today's Create sheet, which Ask Witly and "Your creations" open.
+    /// The Make sheet in place of today's Create sheet, which Ask Witly, "Your creations" and a finished creation open. Not
+    /// before the server recognises a repeated order (`order_id`).
     static let showsMakeSheet = isOn("WITLY_MAKE")
 }
 

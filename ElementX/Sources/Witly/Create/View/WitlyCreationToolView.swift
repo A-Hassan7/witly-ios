@@ -330,6 +330,8 @@ struct WitlyCreateScreen: View {
     let assistant: WitlyAssistant
     /// The name of the chat it was opened in.
     var recipientName: String?
+    /// See `WitlyMakeSheet`.
+    var isInChat = false
     let onMade: (WitlyCreation) -> Void
     
     @State var draft: WitlyCreationDraft
@@ -338,7 +340,7 @@ struct WitlyCreateScreen: View {
     
     var body: some View {
         if WitlyRedesign.showsMakeSheet {
-            WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: false, onMade: onMade)
+            WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: isInChat, onMade: onMade)
         } else {
             tool
         }

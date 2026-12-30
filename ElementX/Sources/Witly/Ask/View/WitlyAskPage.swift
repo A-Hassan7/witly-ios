@@ -398,7 +398,8 @@ struct WitlyAskPage: View {
                 assistant.open(source, from: conversation.scope)
             }
         case .creations:
-            WitlyCreationsScreen(assistant: assistant) { self.sheet = nil }
+            WitlyCreationsScreen(assistant: assistant, roomID: conversation.creationsRoomID, recipientName: room?.name,
+                                 isFromAskWitly: true) { self.sheet = nil }
         }
     }
 }
