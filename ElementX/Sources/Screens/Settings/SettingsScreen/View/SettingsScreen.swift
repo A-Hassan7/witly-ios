@@ -168,7 +168,7 @@ struct SettingsScreen: View {
                         kind: .navigationLink {
                             context.send(viewAction: .blockedUsers)
                         })
-                        .accessibilityIdentifier(A11yIdentifiers.settingsScreen.blockedUsers)
+                        .accessibilityIdentifier(WitlyPrivacySecurityA11yIdentifiers.blockedUsersRow)
             }
             
             if context.viewState.showLinkNewDeviceButton {

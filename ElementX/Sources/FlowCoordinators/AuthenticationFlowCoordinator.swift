@@ -464,7 +464,7 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
                 switch action {
                 case .clearCache:
                     break // Not sent when clientProxy == nil
-                case .labs:
+                case .labs, .moderationAndSafety, .mediaUploadQuality, .locationSharing: // WITLY SEAM (developer)
                     break // Not shown when signed out
                 }
             }

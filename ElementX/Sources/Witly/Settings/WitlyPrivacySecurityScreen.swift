@@ -7,6 +7,7 @@ import Compound
 import SwiftUI
 
 enum WitlyPrivacySecurityA11yIdentifiers {
+    static let blockedUsersRow = "settings_blocked-users"
     static let settingsRow = "witly-settings-privacy_security"
 }
 
