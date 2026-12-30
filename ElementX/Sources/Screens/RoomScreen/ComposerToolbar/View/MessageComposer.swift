@@ -146,7 +146,7 @@ struct MessageComposerReplyHeader: View {
                     CompoundIcon(\.close, size: .small, relativeTo: .compound.bodySMSemibold)
                         .foregroundColor(.compound.iconTertiary)
                         .padding(4.0)
-                        .witlyHeaderCloseArea() // WITLY SEAM (message field)
+                        .witlyHeaderCloseArea(isInCorner: true) // WITLY SEAM (message field)
                 }
                 .accessibilityLabel(L10n.actionClose)
             }

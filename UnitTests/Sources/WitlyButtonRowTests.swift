@@ -108,12 +108,17 @@ struct WitlyButtonRowTests {
         #expect(textView(in: controller.view) === field)
     }
     
-    @Test("The x of a quoted message can be tapped on 44 by 44")
-    func closeArea() {
-        let sign = CGRect(x: 100, y: 10, width: 28, height: 28)
-        #expect(WitlyHeaderCloseShape().path(in: sign).boundingRect == CGRect(x: 84, y: 4.5, width: 44, height: 44))
-        let large = CGRect(x: 0, y: 0, width: 50, height: 60)
-        #expect(WitlyHeaderCloseShape().path(in: large).boundingRect == large)
+    @Test("The x of a reply or an edit is a button of 44, which only the line above the text shortens", arguments: [(true, 44), (false, 39)] as [(Bool, CGFloat)])
+    func closeArea(isInCorner: Bool, height: CGFloat) throws {
+        let sign = Color.blue.frame(width: 28, height: 28).witlyHeaderCloseArea(isInCorner: isInCorner)
+        let image = try #require(render(sign))
+        #expect(image.size == CGSize(width: 44, height: height))
+        // The sign stays where it was.
+        #expect(try color(image, x: 40, y: isInCorner ? 2 : 20) == .blue)
+        #expect(try color(image, x: 5, y: 20) == .nothing)
+        
+        let button = CGRect(x: 0, y: 0, width: 44, height: height)
+        #expect(WitlyHeaderCloseShape().path(in: button).boundingRect == CGRect(x: 0, y: 0, width: 44, height: 44))
     }
     
     /// `WitlyFieldUITests` taps there.
