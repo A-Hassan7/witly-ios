@@ -58,7 +58,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     private var composerViewModel: ComposerToolbarViewModelProtocol
     private let userSettings: UserSettings
     // WITLY SEAM: per-room suggestion state/orchestration, mounted above the composer in RoomScreen.
-    private let witlySuggestionsViewModel: WitlyRoomSuggestionsViewModel
+    let witlySuggestionsViewModel: WitlyRoomSuggestionsViewModel
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -122,6 +122,9 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
+        if WitlyRedesign.showsIdeaCard {
+            witlySuggestionsViewModel.ideaCard = .init(composer: composerViewModel.context)
+        }
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         // WITLY SEAM (in-chat)
         witlySuggestionsViewModel.onMenuItem = { [weak self] item in
@@ -267,6 +270,10 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         composerViewModel.process(timelineAction: .setMode(mode: .default)) // Make sure we're not e.g. replying.
         composerViewModel.process(timelineAction: .setText(plainText: string, htmlText: nil))
         composerViewModel.process(timelineAction: .setFocus)
+    }
+    
+    func showWitlyIdeas() { // WITLY SEAM (chat-info)
+        witlySuggestionsViewModel.showIdeas()
     }
     
     func clearMessageSelection() {

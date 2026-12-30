@@ -109,6 +109,8 @@ final class PinnedEventsTimelineScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(PinnedEventsTimelineScreen(context: viewModel.context, timelineContext: timelineViewModel.context))
+        // WITLY SEAM (chat-info)
+        if WitlyRedesign.showsChatInfo { return AnyView(WitlyChatPinsScreen(context: viewModel.context, timelineContext: timelineViewModel.context)) }
+        return AnyView(PinnedEventsTimelineScreen(context: viewModel.context, timelineContext: timelineViewModel.context))
     }
 }

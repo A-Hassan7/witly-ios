@@ -27,6 +27,11 @@ final class WitlyChatSwitch {
         self.loader = loader
     }
     
+    /// Asks the server, as another device may have switched. False when it couldn't say.
+    func refresh() async -> Bool {
+        await loader.chatsOff.load()
+    }
+    
     func set(_ isOn: Bool) {
         if isOn {
             Task { await turnOn() }

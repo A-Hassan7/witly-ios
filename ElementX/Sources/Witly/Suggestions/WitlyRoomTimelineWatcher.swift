@@ -40,13 +40,18 @@ final class WitlyRoomTimelineWatcher {
     private var lastFireDate: Date?
     /// The date of the newest message from someone else so far. An older one never counts as new: it can be from history that
     /// was just loaded.
-    private var latestInboundDate: Date
+    private(set) var latestInboundDate: Date
+    /// The user's newest message so far. When it is deleted, the one before it is no news.
+    private var latestOwn: (id: TimelineItemIdentifier.UniqueID, date: Date)?
+    private var waitingForMessages: (() -> Void)?
     
     /// Fires once the debounce window elapses after new inbound activity — time to generate.
     var onShouldGenerate: (() -> Void)?
     /// Fires the instant a new inbound message arrives, even before the debounce completes, so the
     /// caller can invalidate/clear whatever suggestions are currently on screen right away.
     var onNewInboundMessage: (() -> Void)?
+    /// Fires when a message of the user becomes the last one.
+    var onNewOwnMessage: (() -> Void)?
     
     init(roomID: String, timelineController: TimelineControllerProtocol, answered: WitlyAnsweredMessages,
          debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
@@ -60,12 +65,21 @@ final class WitlyRoomTimelineWatcher {
         cancellable = timelineController.callbacks.sink { [weak self] callback in
             guard case .updatedTimelineItems(let items, _) = callback else { return }
             self?.processUpdate(items: items)
+            self?.stopWaitingIfThereAreMessages()
         }
     }
     
     func stop() {
         cancellable?.cancel()
         debounceTask?.cancel()
+        waitingForMessages = nil
+    }
+    
+    /// Does it now, or in a chat that was only just opened once its first messages are there. The server refuses a request
+    /// without any.
+    func onceThereAreMessages(_ action: @escaping () -> Void) {
+        waitingForMessages = action
+        stopWaitingIfThereAreMessages()
     }
     
     /// Suggestions about the chat as it is now are being made, so the messages in it need no others.
@@ -114,6 +128,12 @@ final class WitlyRoomTimelineWatcher {
     
     // MARK: - Private
     
+    private func stopWaitingIfThereAreMessages() {
+        guard let action = waitingForMessages, !recentContext(limit: 1).isEmpty else { return }
+        waitingForMessages = nil
+        action()
+    }
+    
     private func processUpdate(items: [RoomTimelineItemProtocol]) {
         // An older part of the chat has no news. What came in meanwhile is there when the user is back.
         guard timelineController.timelineKind == .live else { return }
@@ -125,6 +145,10 @@ final class WitlyRoomTimelineWatcher {
             .first(where: { $0.isOutgoing || !$0.body.isEmpty }) else { return }
         
         if newest.isOutgoing {
+            if latestOwn.map({ $0.id != newest.id.uniqueID && $0.date < newest.timestamp }) ?? true {
+                latestOwn = (newest.id.uniqueID, newest.timestamp)
+                onNewOwnMessage?()
+            }
             guard debounceTask != nil else { return }
             // The user replied before Witly fired — the pending suggestion round is moot.
             WitlyLog.info("suggestions: own message sent — cancelling any pending generation")
