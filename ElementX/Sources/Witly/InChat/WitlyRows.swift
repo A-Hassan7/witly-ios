@@ -42,7 +42,7 @@ struct WitlyInChatPage<Content: View>: View {
 struct WitlyRowGroup<Content: View>: View {
     /// Where the line between two rows starts.
     enum Lines {
-        /// Where the titles do, after an icon, which grows with the text.
+        /// Where the titles do, after or below an icon, which grows with the text.
         case afterIcon
         /// Where the names do, after a chat's picture, which keeps its size.
         case afterPicture
@@ -54,11 +54,14 @@ struct WitlyRowGroup<Content: View>: View {
     var lines = Lines.afterIcon
     @ViewBuilder let content: Content
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 24
     
     private var lineInset: CGFloat {
         switch lines {
-        case .afterIcon: 26 + iconWidth
+        // As in `WitlyBoardGroup`.
+        case .afterIcon where dynamicTypeSize.isAccessibilitySize: WitlyTokens.Space.insideRowHorizontal
+        case .afterIcon: WitlyTokens.Space.insideRowHorizontal + max(26, iconWidth) + WitlyBoardRow.iconSpacing
         case .afterPicture: WitlyTokens.Space.insideRowHorizontal + WitlyFlirtingScreen.pictureSize + WitlyFlirtingScreen.pictureSpacing
         case .wholeRow: WitlyTokens.Space.insideRowHorizontal
         }
@@ -119,10 +122,9 @@ struct WitlyRowText: View {
     }
 }
 
-/// A row to tap, with an icon.
+/// A row to tap, with an icon: the shared row, with a dot for what is new.
 struct WitlyRow: View {
     @Environment(\.witlyAccent) private var accent
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let icon: CompoundIcon
     let title: String
@@ -132,38 +134,27 @@ struct WitlyRow: View {
     var isNew = false
     /// It opens another page.
     var leads = false
-    /// Of the arrow that says so. Nil for the accent.
-    var arrowColor: Color?
     var isDanger = false
     let action: () -> Void
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 11) {
+            WitlyBoardRowLayout {
+                WitlyBoardRowText(title: title, note: subtitle, value: value, isDanger: isDanger)
+            } icon: {
                 icon
                     .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
                     .accessibilityHidden(true)
-                // With large text the value goes below the title.
-                let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 8))
-                layout {
-                    WitlyRowText(title: title, subtitle: subtitle)
-                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
-                    if let value {
-                        Text(value)
-                            .font(WitlyTokens.Fonts.preview)
-                            .foregroundStyle(WitlyTokens.muted)
-                    }
-                }
+            } end: {
                 if isNew {
                     Circle()
                         .fill(WitlyTokens.ink)
                         .frame(width: 8, height: 8)
                 }
                 if leads {
-                    WitlyRowChevron(color: arrowColor ?? accent.text)
+                    WitlyBoardChevron(color: accent.text)
                 }
             }
-            .modifier(WitlyRowFrame())
         }
         .buttonStyle(.plain)
         // VoiceOver says what is new before the value.
@@ -172,44 +163,14 @@ struct WitlyRow: View {
     }
 }
 
-struct WitlyRowChevron: View {
-    let color: Color
-    
-    var body: some View {
-        CompoundIcon(\.chevronRight, size: .small, relativeTo: WitlyTokens.Fonts.body)
-            .foregroundStyle(color)
-            .accessibilityHidden(true)
-    }
-}
-
-/// The space in a row, all of which can be tapped.
-struct WitlyRowFrame: ViewModifier {
-    func body(content: Content) -> some View {
-        content
-            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
-            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .frame(maxWidth: .infinity, minHeight: WitlyTokens.rowHeight, alignment: .leading)
-            .contentShape(.rect)
-    }
-}
-
-/// A row with a switch in Witly's colours. A tap anywhere on it counts.
+/// A row with a switch in Witly's colours and without an icon, so the switch stays beside the text. A tap anywhere on it counts.
 struct WitlySwitchStyle: ToggleStyle {
-    @Environment(\.witlyAccent) private var accent
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    
     func makeBody(configuration: Configuration) -> some View {
         Button { configuration.isOn.toggle() } label: {
             HStack(spacing: 11) {
                 configuration.label
                     .foregroundStyle(WitlyTokens.ink)
-                Circle()
-                    .fill(.white)
-                    .shadow(color: .black.opacity(0.25), radius: 2, y: 1)
-                    .padding(2)
-                    .frame(width: 48, height: 29, alignment: configuration.isOn ? .trailing : .leading)
-                    .background(configuration.isOn ? accent.text : WitlyTokens.switchOff, in: .capsule)
-                    .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: configuration.isOn)
+                WitlySwitchMark(isOn: configuration.isOn)
             }
             .modifier(WitlyRowFrame())
         }
