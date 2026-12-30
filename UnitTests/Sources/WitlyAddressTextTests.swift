@@ -45,13 +45,11 @@ struct WitlyAddressTextTests {
         "booked it: https://example.com/table", "please send it to karaoke.friday@example.com"
     ])
     func drawnMessage(text: String) async throws {
-        let address = (text as NSString).range(of: text.components(separatedBy: " ").last ?? "")
-        let newLook = try await lines(of: text, keepsAddresses: true)
-        #expect(newLook.hyphens.filter { NSLocationInRange($0, address) }.isEmpty)
-        // Today's look has them, so this test sees hyphens where there are some. Without them the lines end elsewhere.
-        let todaysLook = try await lines(of: text, keepsAddresses: false)
-        #expect(!todaysLook.hyphens.filter { NSLocationInRange($0, address) }.isEmpty)
-        #expect(newLook.starts != todaysLook.starts)
+        let newLook = try await hyphens(in: text, keepsAddresses: true)
+        #expect(newLook.isEmpty)
+        // Today's look has them, so this test sees a hyphen where there is one.
+        let todaysLook = try await hyphens(in: text, keepsAddresses: false)
+        #expect(!todaysLook.isEmpty)
     }
     
     @Test("Without the switches a message is Element's")
@@ -88,11 +86,12 @@ struct WitlyAddressTextTests {
     
     // MARK: - Helpers
     
-    /// Shows the message as the chat does. Gives the first character of each line that it drew, and those before which its text
-    /// view lets iOS add a hyphen.
-    private func lines(of text: String, keepsAddresses: Bool) async throws -> (starts: [Int], hyphens: [Int]) {
+    /// Shows the message as the chat does. Gives the lines that end inside its last word with a hyphen that isn't in the text:
+    /// those are drawn wider than their own characters.
+    private func hyphens(in text: String, keepsAddresses: Bool) async throws -> [String] {
         var attributedText = AttributedString(text)
-        attributedText.uiKit.font = .systemFont(ofSize: 53)
+        let font = UIFont.systemFont(ofSize: 53)
+        attributedText.uiKit.font = font
         let message = MessageText(attributedString: attributedText, witlyKeepsAddresses: keepsAddresses).frame(width: 235)
         let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
         window.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
@@ -107,13 +106,21 @@ struct WitlyAddressTextTests {
         let layoutManager = textView.layoutManager
         try #require(textView.text == text)
         try #require(layoutManager.delegate === textView)
+        // iOS decides itself when to hyphenate. Here it always may, so that only the rule can stop it.
+        layoutManager.usesDefaultHyphenation = true
+        layoutManager.invalidateLayout(forCharacterRange: NSRange(location: 0, length: textView.textStorage.length), actualCharacterRange: nil)
         layoutManager.ensureLayout(for: textView.textContainer)
-        var starts = [Int]()
-        layoutManager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layoutManager.numberOfGlyphs)) { _, _, _, glyphs, _ in
-            starts.append(layoutManager.characterIndexForGlyph(at: glyphs.location))
+        
+        var lines = [(text: String, width: CGFloat)]()
+        layoutManager.enumerateLineFragments(forGlyphRange: NSRange(location: 0, length: layoutManager.numberOfGlyphs)) { _, used, _, glyphs, _ in
+            let characters = layoutManager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+            lines.append(((text as NSString).substring(with: characters), used.width))
         }
-        try #require(starts.count > 2)
-        return (starts, starts.filter { $0 > 0 && textView.layoutManager(layoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt: $0) })
+        try #require(lines.count > 2)
+        return lines.dropLast().filter { line in
+            !line.text.hasSuffix(" ") && line.width > (line.text as NSString).size(withAttributes: [.font: font]).width + 8
+        }
+        .map(\.text)
     }
     
     private func textView(in view: UIView) -> MessageTextView? {
