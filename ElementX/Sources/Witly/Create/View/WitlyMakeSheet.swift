@@ -108,7 +108,7 @@ struct WitlyMakeSheet: View {
             } else {
                 // Also with an older server, which says no prices.
                 WitlyMakeNotice(notice: assistant.creations.isOffline ? .noSignal : .problem(.unavailable),
-                                action: assistant.creations.loadState == .failed ? (title: L10n.actionTryAgain, isOn: true, perform: reload) : nil)
+                                action: assistant.creations.loadState == .failed ? .init(title: L10n.actionTryAgain, perform: reload) : nil)
             }
             WitlyMakeTextButton(title: L10n.actionCancel) {
                 Task {
