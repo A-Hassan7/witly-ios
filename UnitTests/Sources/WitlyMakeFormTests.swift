@@ -728,6 +728,38 @@ struct WitlyMakeFormTests {
     }
     
     @Test
+    func makeIsOffAfterARefusalForCreditsUntilSomethingChanges() async {
+        let service = FakeMakeService()
+        await service.refuse(with: AGChatAPIError(status: 402, detail: "", code: "credit_exceeded"))
+        var left: Int? = 5000
+        let credits = WitlyCredits { .init(tokensRemaining: left, tokensAllocated: 2_000_000) }
+        let store = WitlyCreationStore(service: service)
+        await store.refresh()
+        await credits.refresh()
+        let form = WitlyMakeForm(draft: .init(scope: .inbox, prompt: "Moon"), store: store, credits: credits, retryDelay: .zero)
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(.outOfCredits))
+        #expect(!form.canMake)
+        form.content.prompt = "Mars"
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+        
+        #expect(await form.make() == nil)
+        #expect(!form.canMake)
+        left = 9000
+        await credits.refresh()
+        #expect(form.notice == nil)
+        #expect(form.canMake)
+        
+        // Then nobody could tell that there are more.
+        left = nil
+        await credits.refresh()
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(.outOfCredits))
+        #expect(form.canMake)
+    }
+    
+    @Test
     func aPhotoThatCanNotBeReadIsNotAdded() async {
         let form = await form(.init(scope: .inbox, prompt: "Moon"))
         await form.addPhoto(Data("no photo".utf8))

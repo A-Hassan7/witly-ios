@@ -86,7 +86,7 @@ final class WitlyMakeForm {
         didSet {
             guard content != oldValue else { return }
             isPriceNew = false
-            problem = nil
+            refusal = nil
             if content.isAgreed, usedPhotos(of: content) != usedPhotos(of: oldValue) {
                 content.isAgreed = false
             }
@@ -101,7 +101,10 @@ final class WitlyMakeForm {
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
     private var cancelNotice: Notice?
     /// Why it wasn't made. A new price isn't one: see `changedPriceLine`.
-    private(set) var problem: WitlyCreationProblem?
+    var problem: WitlyCreationProblem? {
+        // There may be enough again, such as when something else was cancelled.
+        refusal == .outOfCredits && creditsLeft != creditsWhenRefused ? nil : refusal
+    }
     
     /// Prices that the server gave in place of those in its list.
     private var newPrices: [WitlyCreationKind: WitlyCreationPrice] = [:]
@@ -109,6 +112,8 @@ final class WitlyMakeForm {
     private var isPriceNew = false
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
     private var lastKinds: [WitlyMakeKind] = []
+    private var refusal: WitlyCreationProblem?
+    private var creditsWhenRefused: Int?
     private var lostOrder: LostOrder?
     /// It is being made, and the sheet closes.
     private var isDone = false
@@ -207,6 +212,8 @@ final class WitlyMakeForm {
         if case .short = balance {
             return false
         }
+        // Without a balance there would be no way to tell that there are more.
+        guard problem != .outOfCredits || creditsLeft == nil else { return false }
         guard kind.boxes.allSatisfy({ !text(of: $0.id).isEmpty && $0.left(in: text(of: $0.id)) >= 0 }) else { return false }
         return usedPhotos.isEmpty ? !isFromPhoto : content.isAgreed
     }
@@ -259,7 +266,7 @@ final class WitlyMakeForm {
             guard remainingPhotos > 0 else { return }
             content.photos.append(photo)
         } catch {
-            problem = WitlyCreationProblem(error)
+            refusal = WitlyCreationProblem(error)
         }
     }
     
@@ -270,7 +277,7 @@ final class WitlyMakeForm {
         guard canMake, let kind, let price else { return nil }
         lastKinds = offeredKinds
         isPriceNew = false
-        problem = nil
+        refusal = nil
         let origin = WitlyCreationStore.Origin(photos: usedPhotos, scope: scope, aspectRatio: aspectRatio, seconds: seconds, requestID: requestID)
         preparing = Task { [store, prompt = text(of: .prompt), lettering = kind.boxes.contains { $0.id == .lettering } ? text(of: .lettering) : nil] in
             try await store.prepare(kind: kind.id, prompt: prompt, lettering: lettering, agreedCredits: price.credits, orderID: UUID(), origin: origin)
@@ -504,10 +511,11 @@ final class WitlyMakeForm {
             await store.refresh()
             // Then the price says it.
             if case .short = balance { } else {
-                self.problem = problem
+                creditsWhenRefused = creditsLeft
+                refusal = problem
             }
         default:
-            self.problem = problem
+            refusal = problem
         }
     }
 }
