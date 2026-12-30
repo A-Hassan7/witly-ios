@@ -94,7 +94,9 @@ struct WitlyPersonScreen: View {
             privateRows(title: UntranslatedL10n.screenWitlyPersonPrivateChat(name), roomID: roomID)
         case .groupOnly(let roomID):
             VStack(spacing: 8) {
-                WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyPersonNoPrivateChat(name))
+                if model.canRuleOutPrivateChat {
+                    WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyPersonNoPrivateChat(name))
+                }
                 WitlyBoardGroup {
                     witlyRow(title: UntranslatedL10n.screenWitlyPersonWitlyInGroup, mascot: .rest, size: 26, roomID: roomID)
                 }

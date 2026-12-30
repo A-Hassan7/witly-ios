@@ -43,6 +43,8 @@ final class WitlyPersonModel {
     let openChat: (String) -> Void
     /// Of several private chats the most recent, which stays the same while the page is open, so that every row leads to the same one.
     private(set) var witly: Witly
+    /// Whether the page may say that there is no private chat when it finds none.
+    let canRuleOutPrivateChat: Bool
     /// Asks before it removes or bans, as Element's sheet does, and does it. Nil where the user can't.
     private(set) var manage: ManageRoomMemberSheetViewModel?
     
@@ -70,6 +72,8 @@ final class WitlyPersonModel {
         self.openChat = openChat
         self.close = close
         witly = .groupOnly(roomID: parameters.roomProxy.id)
+        // Without a name, only an ID that is a phone number gives one. WhatsApp's bridge may know that person by a hidden ID in the private chat.
+        canRuleOutPrivateChat = WitlyBlockedPeopleScreen.name(of: UserProfile(userID: parameters.userID)) == nil
         makeManage = { member, permissions in
             .init(memberDetails: .memberDetails(roomMember: member),
                   permissions: permissions,

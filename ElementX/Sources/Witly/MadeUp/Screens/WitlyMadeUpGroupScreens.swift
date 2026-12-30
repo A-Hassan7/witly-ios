@@ -115,6 +115,17 @@ final class WitlyMadeUpPersonBannedScreen: WitlyMadeUpPersonScreen {
     }
 }
 
+/// Known by the number only, so that a private chat can't be ruled out.
+final class WitlyMadeUpPersonNumberScreen: WitlyMadeUpPersonScreen {
+    override class var name: String {
+        "personNumber"
+    }
+    
+    override var userID: String {
+        WitlyMadeUpGroup.numberID
+    }
+}
+
 /// Without a name or a number.
 final class WitlyMadeUpPersonUnknownScreen: WitlyMadeUpPersonScreen {
     override class var name: String {

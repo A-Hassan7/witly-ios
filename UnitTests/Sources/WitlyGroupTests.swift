@@ -40,6 +40,22 @@ struct WitlyGroupTests {
         #expect(person.witly.privateRoomID == nil)
     }
     
+    @Test("Only somebody whose ID is a phone number may have a private chat that isn't found, so the page doesn't deny it", arguments: [
+        ("@whatsapp_447700900142:example.com", false), ("@whatsapp_lid-447700900142:example.com", true), ("@instagram_447700900142:example.com", true),
+        ("@slack_t01-u447700900:example.com", true), ("@jonah:example.com", true)
+    ])
+    func noPrivateChatFound(userID: String, isCertain: Bool) {
+        let person = makePerson(userID, chats: [known(group), known(priyasChat)])
+        #expect(person.witly == .groupOnly(roomID: group.id))
+        #expect(person.canRuleOutPrivateChat == isCertain)
+    }
+    
+    @Test("A private chat that is found under a phone number counts as any other")
+    func privateChatByNumber() {
+        let chat = known("!number:example.com", contactID: WitlyMadeUpGroup.numberID)
+        #expect(makePerson(WitlyMadeUpGroup.numberID, chats: [known(group), chat]).witly == .privateChat(roomID: chat.id))
+    }
+    
     @Test("Of two private chats with the same person the most recent counts, and it stays the same while the page is open")
     func twoPrivateChats() {
         let older = known("!priya-old:example.com", contactID: priya.id)
