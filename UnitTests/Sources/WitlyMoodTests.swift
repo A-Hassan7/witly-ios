@@ -494,7 +494,7 @@ struct WitlyMoodTests {
         #expect(!viewModel.isMascotMenuPresented)
     }
     
-    /// A phone as large as this one, with the keyboard open or not. The room is what the real chat screen measures.
+    /// A phone of this size, with the keyboard open or not. The room is what the real chat screen measures.
     nonisolated struct Phone: CustomTestStringConvertible {
         let testDescription: String
         let size: CGSize
@@ -524,36 +524,23 @@ struct WitlyMoodTests {
         let viewModel = makeViewModel()
         let card = try #require(viewModel.ideaCard)
         let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], composer: composer, suggestions: viewModel)
-        let controller = UIHostingController(rootView: chat.screen)
-        controller.additionalSafeAreaInsets.bottom = phone.keyboard
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(origin: .zero, size: phone.size)
-        window.traitOverrides.verticalSizeClass = phone.isOnSide ? .compact : .regular
-        window.traitOverrides.horizontalSizeClass = .compact
-        window.traitOverrides.preferredContentSizeCategory = phone.textSize
-        window.rootViewController = controller
-        window.isHidden = false
+        let screen = try PhoneScreen(chat.screen, size: phone.size, isOnSide: phone.isOnSide, textSize: phone.textSize)
+        let window = screen.window
         defer { window.isHidden = true }
+        // The clock of an iPhone 17 is 62 high.
+        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: phone.keyboard, right: 0))
         
         try await waitUntil { card.roomHeight != nil && card.fieldHeight > 0 && textView(in: window) != nil }
         try await Task.sleep(for: .seconds(1))
-        // The window has the clock of the phone that runs this at its top, 62 on an iPhone 17 and 20 on an iPhone SE. With less there it is
-        // lower by the difference, so that the room is the same on each.
-        let missing = 62 - window.safeAreaInsets.top
-        if missing > 0 {
-            window.frame.size.height -= missing
-            try await Task.sleep(for: .seconds(0.5))
-        }
         let room = try #require(card.roomHeight)
-        #expect(room < window.bounds.height - phone.keyboard)
+        #expect(room < phone.size.height - 62 - phone.keyboard)
         try checkField(in: window, phone)
         
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         try await Task.sleep(for: .seconds(0.5))
         #expect(card.roomHeight == room, "the room is the same with the card")
-        #expect(viewModel.isIdeaShowing == phone.hasRoom)
+        #expect(viewModel.isIdeaShowing == phone.hasRoom, "room \(room), field \(card.fieldHeight), rows \(card.rowHeights), card \(card.leastHeight)")
         #expect(viewModel.fieldMascot == .idea)
         try checkField(in: window, phone)
         
@@ -570,10 +557,10 @@ struct WitlyMoodTests {
         guard phone.isOnSide, phone.hasRoom else { return }
         // The keyboard comes and goes, with the note as high as the view makes it.
         let noteHeight = try #require(card.rowHeights[.note])
-        controller.additionalSafeAreaInsets.bottom = 230
+        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: 230, right: 0))
         try await waitUntil { card.rowHeights[.note] == 0 }
         #expect(!viewModel.isIdeaShowing)
-        controller.additionalSafeAreaInsets.bottom = phone.keyboard
+        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: phone.keyboard, right: 0))
         try await waitUntil { card.rowHeights[.note] == noteHeight }
         #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote)
         #expect(viewModel.fieldMascot == .idea)
@@ -583,7 +570,7 @@ struct WitlyMoodTests {
     private func checkField(in window: UIWindow, _ phone: Phone) throws {
         let text = try #require(textView(in: window))
         let frame = text.convert(text.bounds, to: window)
-        #expect(frame.maxY <= window.bounds.height - phone.keyboard, "above the keyboard")
+        #expect(frame.maxY <= phone.size.height - phone.keyboard, "above the keyboard")
         let line = try #require(text.font).lineHeight
         #expect(frame.height >= line - 1, "a whole line")
     }
@@ -1541,7 +1528,7 @@ extension WitlyMoodTests {
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.state.moods.count == names.count)
         
-        let window = try window(of: viewModel, card, size: .init(width: width, height: 402), safeArea: safeArea, textSize: textSize)
+        let window = try await window(of: viewModel, card, size: .init(width: width, height: 402), safeArea: safeArea, textSize: textSize)
         defer { window.isHidden = true }
         
         try await waitUntil { sideScroller(in: window) != nil }
@@ -1553,16 +1540,10 @@ extension WitlyMoodTests {
     
     /// The card with the moods and the line, without a chat.
     private func window(of viewModel: WitlyRoomSuggestionsViewModel, _ card: WitlyIdeaCard, size: CGSize, safeArea: CGFloat = 0,
-                        textSize: UIContentSizeCategory) throws -> UIWindow {
-        let controller = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card))
-        controller.additionalSafeAreaInsets = .init(top: 0, left: safeArea, bottom: 0, right: safeArea)
-        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
-        let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(origin: .zero, size: size)
-        window.traitOverrides.preferredContentSizeCategory = textSize
-        window.rootViewController = controller
-        window.isHidden = false
-        return window
+                        textSize: UIContentSizeCategory) async throws -> UIWindow {
+        let screen = try PhoneScreen(WitlyIdeaCardArea(viewModel: viewModel, card: card), size: size, textSize: textSize)
+        try await screen.setSafeArea(.init(top: 62, left: safeArea, bottom: 0, right: safeArea))
+        return screen.window
     }
     
     /// Of what scrolls to the side here there is only the row.
@@ -1638,7 +1619,7 @@ extension WitlyMoodTests {
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         // Higher than the phone, so that all of it is there whatever the room is said to be.
-        let window = try window(of: viewModel, card, size: .init(width: 375, height: 1200), textSize: .accessibilityExtraExtraExtraLarge)
+        let window = try await window(of: viewModel, card, size: .init(width: 375, height: 1200), textSize: .accessibilityExtraExtraExtraLarge)
         defer { window.isHidden = true }
         try await waitUntil { card.leastHeightBesideNote != nil && card.leastHeight > 48 }
         #expect(card.note == nil, "it is measured before a line comes")
@@ -1694,6 +1675,57 @@ extension WitlyMoodTests {
             return scroller
         }
         return view.subviews.lazy.compactMap { scroller(in: $0) }.first
+    }
+}
+
+/// The screen of a phone of any size, with a safe area of its own, so that neither depends on the phone that runs the test. A window of that
+/// size isn't enough: on an iPhone 17 with iOS 27.3 one of 874 x 402 is as high as the phone held upright.
+@MainActor
+private final class PhoneScreen {
+    /// Larger than any iPhone, upright and on its side. The screen is at its top left, so places in the two are the same.
+    let window: UIWindow
+    private let size: CGSize
+    private let screen = UIViewController()
+    
+    init(_ content: some View, size: CGSize, isOnSide: Bool = false, textSize: UIContentSizeCategory) throws {
+        window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 1000, height: 1400)
+        self.size = size
+        let root = UIViewController()
+        window.rootViewController = root
+        root.addChild(screen)
+        screen.view.autoresizingMask = []
+        screen.view.frame = CGRect(origin: .zero, size: size)
+        root.view.addSubview(screen.view)
+        screen.didMove(toParent: root)
+        screen.traitOverrides.verticalSizeClass = isOnSide ? .compact : .regular
+        screen.traitOverrides.horizontalSizeClass = .compact
+        screen.traitOverrides.preferredContentSizeCategory = textSize
+        
+        let controller = UIHostingController(rootView: content)
+        // Not the keyboard of the phone that runs the test, which another test may have opened.
+        controller.safeAreaRegions = .container
+        screen.addChild(controller)
+        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controller.view.frame = screen.view.bounds
+        screen.view.addSubview(controller.view)
+        controller.didMove(toParent: screen)
+        window.isHidden = false
+    }
+    
+    /// What the window has there already, such as the clock, is part of it.
+    func setSafeArea(_ safeArea: UIEdgeInsets) async throws {
+        for _ in 0..<5 where screen.view.safeAreaInsets != safeArea {
+            let current = screen.view.safeAreaInsets
+            screen.additionalSafeAreaInsets.top += safeArea.top - current.top
+            screen.additionalSafeAreaInsets.left += safeArea.left - current.left
+            screen.additionalSafeAreaInsets.bottom += safeArea.bottom - current.bottom
+            screen.additionalSafeAreaInsets.right += safeArea.right - current.right
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(screen.view.safeAreaInsets == safeArea)
+        try #require(screen.view.frame == CGRect(origin: .zero, size: size))
     }
 }
 
