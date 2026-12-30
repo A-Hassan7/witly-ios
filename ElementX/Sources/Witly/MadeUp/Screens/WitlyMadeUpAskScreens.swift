@@ -1,0 +1,234 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import SwiftUI
+
+/// Ask Witly before the first question. Its subclasses show it in every other state.
+class WitlyMadeUpAskScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "ask"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpAskView(state: Self.state))
+    }
+    
+    fileprivate class var state: WitlyMadeUpAskView.State {
+        .empty
+    }
+}
+
+final class WitlyMadeUpAskChatScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-chat"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .chat
+    }
+}
+
+final class WitlyMadeUpAskThinkingScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-thinking"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .thinking
+    }
+}
+
+final class WitlyMadeUpAskAnswerScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-answer"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .answer
+    }
+}
+
+final class WitlyMadeUpAskSourcesScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-sources"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .sources
+    }
+}
+
+final class WitlyMadeUpAskGeneralScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-general"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .general
+    }
+}
+
+final class WitlyMadeUpAskAreaScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-area"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .area
+    }
+}
+
+/// The answer opens today's Make sheet by itself. Closed, it leaves "Edit idea" under the answer.
+final class WitlyMadeUpAskMakeScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-make"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .make
+    }
+}
+
+final class WitlyMadeUpAskPastScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-past"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .past
+    }
+}
+
+final class WitlyMadeUpAskNoPastScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-past-empty"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .noPast
+    }
+}
+
+final class WitlyMadeUpAskBusyScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-busy"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .busy
+    }
+}
+
+final class WitlyMadeUpAskFailedScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-failed"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .failed
+    }
+}
+
+final class WitlyMadeUpAskNotReadyScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-not-ready"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .notReady
+    }
+}
+
+final class WitlyMadeUpAskOfflineScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-offline"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .offline
+    }
+}
+
+final class WitlyMadeUpAskNoCreditsScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-no-credits"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .noCredits
+    }
+}
+
+private struct WitlyMadeUpAskView: View {
+    enum State: CaseIterable {
+        case empty, chat, thinking, answer, sources, general, area, make, past, noPast, busy, failed, notReady, offline, noCredits
+    }
+    
+    let state: State
+    let assistant: WitlyAssistant
+    
+    private var room: WitlyAskRoom? {
+        guard state == .chat else { return nil }
+        return .init(id: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name, isDirect: true)
+    }
+    
+    private var conversation: WitlyAskConversation {
+        assistant.conversation(for: room.map { .room(id: $0.id) } ?? .inbox)
+    }
+    
+    init(state: State) {
+        self.state = state
+        assistant = switch state {
+        case .empty, .chat, .noPast: WitlyMadeUp.askAssistant()
+        case .thinking: WitlyMadeUp.askAssistant(events: [.step(.searching)], isEndless: true)
+        case .answer: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.answer)])
+        case .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
+        case .general: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.generalAnswer)])
+        case .area: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
+        case .make: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
+        case .past: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
+        case .busy: WitlyMadeUp.askAssistant(error: .busy)
+        case .failed: WitlyMadeUp.askAssistant(error: .failed)
+        case .notReady: WitlyMadeUp.askAssistant(error: .unavailable)
+        case .offline: WitlyMadeUp.askAssistant(error: .offline)
+        case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
+        }
+        let question: String? = switch state {
+        case .empty, .chat, .past, .noPast, .noCredits: nil
+        case .general: "Help me say no politely"
+        case .area: "Where can we sing karaoke nearby?"
+        case .make: "Make me a picture of Jonah in a cape at karaoke"
+        default: WitlyMadeUp.question
+        }
+        if let question {
+            conversation.ask(question)
+        }
+    }
+    
+    var body: some View {
+        ElementNavigationStack {
+            switch state {
+            case .past, .noPast:
+                WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
+            default:
+                WitlyAskPage(conversation: conversation, assistant: assistant, room: room, mediaProvider: nil, onBack: { })
+            }
+        }
+        .sheet(isPresented: .constant(state == .sources)) {
+            WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: assistant.sources, mediaProvider: nil) { _ in }
+        }
+    }
+}
+
+struct WitlyAskPage_Previews: PreviewProvider {
+    static var previews: some View {
+        ForEach(WitlyMadeUpAskView.State.allCases, id: \.self) { state in
+            WitlyMadeUpAskView(state: state)
+                .previewDisplayName(String(describing: state))
+        }
+    }
+}
+#endif

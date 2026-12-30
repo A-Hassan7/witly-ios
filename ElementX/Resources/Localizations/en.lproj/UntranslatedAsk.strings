@@ -54,3 +54,30 @@
 "screen_witly_ask_history_failed_message" = "Check your connection, then try again.";
 "screen_witly_ask_history_delete_all" = "Delete all";
 "screen_witly_ask_history_delete_all_title" = "Delete all past questions and answers?";
+/* Ask Witly as a chat, of the redesign. Letter for letter from the drawing. */
+"screen_witly_ask_hello" = "What’s up?";
+"screen_witly_ask_message_witly" = "Message Witly";
+"screen_witly_ask_send_question" = "Send question";
+"screen_witly_ask_add_or_make" = "Add or make";
+"screen_witly_ask_edit_idea" = "Edit idea";
+"screen_witly_ask_why_this_answer" = "Why this answer?";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_ask_back_to_chat" = "Back to %1$@";
+"screen_witly_ask_sources" = "Sources";
+"screen_witly_ask_sources_messages" = "Messages";
+"screen_witly_ask_sources_websites" = "Websites";
+"screen_witly_ask_wait_title" = "Witly is busy";
+"screen_witly_ask_wait_message" = "Wait a few seconds and try again. No credits were used.";
+"screen_witly_ask_offline" = "No signal";
+"screen_witly_ask_no_credits_title" = "Out of AI credits";
+"screen_witly_ask_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_ask_no_credits_message_date" = "More on %1$@. Reply ideas and Ask Witly share the same balance.";
+"screen_witly_ask_past_title" = "Past questions";
+"screen_witly_ask_past_this_chat" = "Only this chat";
+"screen_witly_ask_past_empty_message" = "What you ask is kept here until you delete it.";
+"screen_witly_ask_past_delete" = "Delete question";
+"screen_witly_ask_past_delete_title" = "Delete this answer?";
+"screen_witly_ask_past_delete_message" = "This cannot be undone.";
+"screen_witly_ask_past_delete_all" = "Delete all questions and answers";
+"screen_witly_ask_past_delete_all_title" = "Delete all answers?";

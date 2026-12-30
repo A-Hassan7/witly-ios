@@ -47,6 +47,8 @@ final class WitlyAskConversation {
     private(set) var isSlow = false
     /// The last question was refused. Not kept: asking again or opening the screen again tries the server again.
     private(set) var isUnavailable = false
+    /// The question in the field couldn't be sent, see `takeBackUnsentQuestion()`.
+    private(set) var isOffline = false
     /// The references that show below each answer. None do until the user asks for them.
     var references: [Entry.ID: WitlyAskReferences] = [:]
     /// The one answer under which the user is asked for their general area, once per conversation.
@@ -129,6 +131,7 @@ final class WitlyAskConversation {
         isAnswering = false
         isSlow = false
         isUnavailable = false
+        isOffline = false
         text = ""
         photo = nil
         photoProblem = nil
@@ -140,6 +143,35 @@ final class WitlyAskConversation {
     /// A refusal may be over by now, such as once a new account is set up. Nothing is sent by itself.
     func screenOpened() {
         isUnavailable = false
+    }
+    
+    /// Puts a question that never left the phone back into the field, where it can be sent as it was. If something else
+    /// was typed meanwhile, both stay where they are.
+    func takeBackUnsentQuestion() {
+        guard !isAnswering, text.isEmpty, entries.count >= 2, case .problem(.offline) = entries.last?.content,
+              case let .question(question, _) = entries[entries.count - 2].content else { return }
+        entries.removeLast(2)
+        text = question
+        isOffline = true
+    }
+    
+    /// The Make sheet that Witly suggested in its latest answer, until something was made with it.
+    var latestTool: (id: Entry.ID, draft: WitlyCreationDraft)? {
+        guard let entry = entries.last, case let .tool(draft) = entry.content else { return nil }
+        return (entry.id, draft)
+    }
+    
+    /// The Make sheet that belongs to this answer.
+    func tool(after id: Entry.ID) -> (id: Entry.ID, draft: WitlyCreationDraft)? {
+        guard let index = entries.firstIndex(where: { $0.id == id }), entries.indices.contains(index + 1),
+              case .answer = entries[index].content, case let .tool(draft) = entries[index + 1].content else { return nil }
+        return (entries[index + 1].id, draft)
+    }
+    
+    /// Whether a tool has no answer above it that could show it.
+    func isToolOnItsOwn(_ id: Entry.ID) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }), index > 0, case .answer = entries[index - 1].content else { return true }
+        return false
     }
     
     // MARK: - General area
@@ -248,6 +280,7 @@ final class WitlyAskConversation {
         isAnswering = true
         isSlow = false
         isUnavailable = false
+        isOffline = false
         save()
         
         task = Task { [weak self, service, roomID, areaStore = area] in

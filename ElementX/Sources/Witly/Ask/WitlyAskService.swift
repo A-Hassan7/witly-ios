@@ -15,6 +15,7 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
     /// An answer may take 150 seconds, during which the stream can be silent.
     private static let idleTimeout: TimeInterval = 170
     private static let maxConnections = 4
+    private static let offlineCodes: Set<URLError.Code> = [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff]
     
     private let apiClient: AGChatAPIClient
     private let streamClient: WitlyAIStreamClient
@@ -30,7 +31,13 @@ nonisolated struct WitlyAskService: WitlyAskServiceProtocol {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
-                    let request = try await apiClient.postQuestion(question, roomID: roomID, history: history, area: area)
+                    let request: WitlyAskRequest
+                    do {
+                        request = try await apiClient.postQuestion(question, roomID: roomID, history: history, area: area)
+                    } catch let error as URLError where Self.offlineCodes.contains(error.code) {
+                        // Only here: once the question was taken, asking it again costs credits again.
+                        throw WitlyAskError.offline
+                    }
                     try await readAnswer(to: request, into: continuation)
                     continuation.finish()
                 } catch {

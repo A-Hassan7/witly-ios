@@ -184,6 +184,8 @@ nonisolated enum WitlyAskError: Error, Equatable {
     case outOfCredits
     /// Ask Witly isn't switched on for this account.
     case unavailable
+    /// There is no connection, so the question never left the phone.
+    case offline
 }
 
 /// One earlier message of the conversation, as the backend wants it.

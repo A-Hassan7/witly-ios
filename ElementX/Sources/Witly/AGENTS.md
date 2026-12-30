@@ -179,6 +179,13 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
 - **Leaving Witly's screens** goes through `WitlyAssistant.actions`: `WitlyAssistantNavigator` closes the sheets and then opens the route. `openedSource` drives "Back to answer".
 - **What is sent along** (`history(from:)`) has at most 20 turns, always with text, and leaves out questions without an answer.
 - **Past conversations** live on the backend, encrypted, until the user deletes them; nothing is kept on the device. `WitlyAskConversation` saves itself as a whole after every change through `WitlyAskHistory`, one save at a time. Photos aren't saved. Status 410 means it was deleted, so it stops saving. `WitlyAskHistoryButton` lists all of them over the inbox and only a chat's own in its panel.
+- **The new page, not shown yet:** `WitlyAskPage` (`View/WitlyAskPage*.swift`, `WitlyAskSourcesSheet`, `WitlyPastQuestionsPage`) is the page of the Ask Witly tab and of "Ask about this chat", on the same conversation, history and sources as today's screens. All the rules above hold for it. What to know before you mount it or change it:
+  - It needs a navigation stack around it, as it pushes the past questions, and it hides the navigation bar on itself. `room` and `onBack` are only for a chat.
+  - After `openMessage`, "Back to answer" still sends `showConversation`, which shows today's sheet. Send it to this page once the tab is there.
+  - A question chip only fills the field in, so a tap costs nothing. The chips are today's.
+  - `error == .offline` means that the question never left the phone. The page then puts it back into the field (`takeBackUnsentQuestion()`). Losing the connection later is `.failed`, as asking again costs credits again. Today's screens show both the same way.
+  - The Make sheet is opened in one place, `sheetView(_:)`, which still shows today's `WitlyCreateScreen`. When Witly suggests something to make, it opens by itself if the page is on the screen, and "Edit idea" under the answer opens it again.
+  - Photos can't be added to a question here.
 
 ### 7.7 Images and videos (`Create/`)
 
@@ -436,6 +443,8 @@ Two pull requests often meet in generated files: the project, `Untranslated*.swi
 | What can be made | `WitlyCreationStore.makeKinds`. Nil from an older server. |
 | Making something | `WitlyCreationStore.make`, with the price on the screen as `agreedCredits` and, for a meme, `lettering`. One of Witly's ideas: `WitlyCreationService.make(ideaID:agreedCredits:)`. If the price changed nothing is made, and `WitlyCreationProblem.priceFirst` brings the new one. |
 | Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
+| Ask Witly | `Ask/View/WitlyAskPage.swift` (§7.6), in a navigation stack. |
+| A quiet page or state: the mascot, a few words, one button | `WitlyQuietState(.think, title: …)`, in `Ask/View/WitlyAskPageEntries.swift`. |
 | Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
 | A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |
 
@@ -462,6 +471,7 @@ SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CH
 ```
 
 - `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds.
+- `ask` is Ask Witly before the first question, and `ask-answer`, `ask-sources`, `ask-past`, `ask-busy` and others in `WitlyMadeUpAskScreens.swift` are its other states.
 - For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
 - Ask Witly, Make and What Witly knows are the app's own in `app`, `chat` and `settings`, on `WitlyMadeUp.assistantAnswers`. To open one of them at once, give a subclass of `WitlyMadeUpAppScreen` an `assistantAction`, such as `.showConversation(.inbox)` or `.showKnows(.list)`. Forgetting something and switching Witly off in a chat have no answers yet. Forget even looks as if it worked, because the app takes a 404 for "already gone", so don't take a picture of it before your screen has answers for it.
 - Leave `WitlyMadeUpAppScreen.swift` alone, as several steps build on it: put your screen and its answers, merged with `super.answers`, into a file of your own. **One exception:** if you change the `init` of `WitlyAssistant`, or `WitlyAssistantAction`, repair that file in the same pull request, or no debug build compiles.
