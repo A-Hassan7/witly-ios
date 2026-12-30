@@ -7,17 +7,29 @@ import Compound
 import SwiftUI
 
 // The message field at the accessibility text sizes. It has a line of its own, and under it are the buttons in a row, with the
-// mascot among them. Beside the buttons a long word would be broken into pieces.
+// mascot among them. Beside the buttons a long word would be broken into pieces. An iPhone on its side has the width for them
+// beside the field, but not the height for a row.
 
 extension EnvironmentValues {
-    /// Whether the buttons are in a row under the field of this chat. Only with the idea card.
-    var witlyHasButtonRow: Bool {
+    /// Whether the text is that large in this chat. Only with the idea card.
+    var witlyHasLargeText: Bool {
         witlyMessageField?.ideaCard != nil && dynamicTypeSize.isAccessibilitySize
     }
     
-    /// Of the text in the field, before it scrolls: three lines there. Nil for Element's.
+    /// Whether the buttons are in a row under the field.
+    var witlyHasButtonRow: Bool {
+        witlyHasLargeText && witlyNeedsButtonRow
+    }
+    
+    /// The same for a chat that is known to have the idea card.
+    var witlyNeedsButtonRow: Bool {
+        dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+    }
+    
+    /// Of the text in the field, before it scrolls: three lines, or two on an iPhone on its side. Nil for Element's.
     var witlyFieldTextHeight: CGFloat? {
-        witlyHasButtonRow ? ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight * 3) : nil
+        guard witlyHasLargeText else { return nil }
+        return ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight * (witlyHasButtonRow ? 3 : 2))
     }
 }
 
@@ -54,32 +66,43 @@ struct WitlyFieldAboveButtons: Layout {
 }
 
 extension View {
-    /// A round button of the composer. In the row it is never larger than 52.
-    func witlyRoundButton() -> some View {
-        modifier(WitlyRoundButtonModifier(isRowStart: false))
+    /// A round button of the composer. At the accessibility text sizes it is between 44 and 52.
+    /// - Parameter isSmall: Element has it at 30 and not at 36 before iOS 26.
+    func witlyRoundButton(isSmall: Bool = false) -> some View {
+        modifier(WitlyRoundButtonModifier(isSmall: isSmall, isRowStart: false))
     }
     
     /// The first round button of the row, with the mascot after it.
     func witlyButtonRowStart() -> some View {
-        modifier(WitlyRoundButtonModifier(isRowStart: true))
+        modifier(WitlyRoundButtonModifier(isSmall: true, isRowStart: true))
     }
 }
 
 private struct WitlyRoundButtonModifier: ViewModifier {
+    @Environment(\.witlyHasLargeText) private var hasLargeText
     @Environment(\.witlyHasButtonRow) private var hasRow
     @Environment(\.witlyMessageField) private var viewModel
     
+    let isSmall: Bool
     let isRowStart: Bool
     
-    /// The last text size at which Element's buttons are no larger than 52. Before iOS 26 they are smaller.
-    private var limit: DynamicTypeSize {
-        guard hasRow else { return .accessibility5 }
-        return Compound.supportsGlass ? .xxLarge : .accessibility1
+    /// The button is drawn as at one text size, the last at which it is no larger than 52.
+    private var textSizes: ClosedRange<DynamicTypeSize> {
+        guard hasLargeText else { return .xSmall ... .accessibility5 }
+        let size: DynamicTypeSize = if Compound.supportsGlass {
+            .xxLarge
+        } else {
+            isSmall ? .accessibility2 : .accessibility1
+        }
+        return size...size
     }
     
     func body(content: Content) -> some View {
         HStack(spacing: 12) {
-            content.dynamicTypeSize(...limit)
+            content
+                .dynamicTypeSize(textSizes)
+                // One height, so that their middles are on one line.
+                .frame(height: hasLargeText ? WitlyFieldMascotButton.sizeInRow : nil)
             if isRowStart, hasRow, let viewModel, let card = viewModel.ideaCard {
                 WitlyRowMascot(viewModel: viewModel, card: card)
             }

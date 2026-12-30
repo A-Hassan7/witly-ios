@@ -84,7 +84,7 @@ struct ComposerToolbar: View {
     }
     
     private var topBar: some View {
-        WitlyComposerLayout.outer(topBarLayout, hasRow: hasWitlyButtonRow) { // WITLY SEAM (large text)
+        witlyOuterLayout { // WITLY SEAM (large text)
             mainTopBarContent
             
             if !context.composerFormattingEnabled {
@@ -131,9 +131,17 @@ struct ComposerToolbar: View {
         witlyHasButtonRow && !context.composerFormattingEnabled && !context.viewState.isVoiceMessageModeActivated
     }
     
+    private var witlyOuterLayout: AnyLayout {
+        WitlyComposerLayout.outer(topBarLayout, hasRow: hasWitlyButtonRow)
+    }
+    
+    private var witlyInnerLayout: AnyLayout {
+        WitlyComposerLayout.inner(topBarLayout, hasRow: hasWitlyButtonRow)
+    }
+    
     private var mainTopBarContent: some View {
         ZStack(alignment: .bottom) {
-            WitlyComposerLayout.inner(topBarLayout, hasRow: hasWitlyButtonRow) { // WITLY SEAM (large text)
+            witlyInnerLayout { // WITLY SEAM (large text)
                 if !context.composerFormattingEnabled {
                     RoomAttachmentPicker(context: context)
                         .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
@@ -282,7 +290,7 @@ struct ComposerToolbar: View {
             topBarLayout {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
-                    .witlyRoundButton() // WITLY SEAM (large text)
+                    .witlyRoundButton(isSmall: true) // WITLY SEAM (large text)
                 VoiceMessageRecordingComposer(recorderState: state)
                     .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
@@ -290,7 +298,7 @@ struct ComposerToolbar: View {
             topBarLayout {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
-                    .witlyRoundButton() // WITLY SEAM (large text)
+                    .witlyRoundButton(isSmall: true) // WITLY SEAM (large text)
                 voiceMessagePreviewComposer(audioPlayerState: state, waveform: waveform)
                     .modifier(VoiceMessageComposerStyleModifier(context: context))
             }

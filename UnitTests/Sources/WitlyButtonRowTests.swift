@@ -26,6 +26,9 @@ struct WitlyButtonRowTests {
     func hasRow(size: DynamicTypeSize) {
         #expect(environment(size).witlyHasButtonRow == (size >= .accessibility1))
         #expect((environment(size).witlyFieldTextHeight != nil) == (size >= .accessibility1))
+        // An iPhone on its side.
+        #expect(!environment(size, height: .compact).witlyHasButtonRow)
+        #expect(environment(size, height: .compact).witlyHasLargeText == (size >= .accessibility1))
     }
     
     @Test("Without the idea card, and in threads, everything is Element's")
@@ -39,12 +42,43 @@ struct WitlyButtonRowTests {
         #expect(!environment(.accessibility5).witlyHasButtonRow)
     }
     
-    @Test("The field shows three lines at most")
-    func threeLines() throws {
+    @Test("The field shows three lines at most, and two on an iPhone on its side", arguments: [(.regular, 3), (.compact, 2)] as [(UserInterfaceSizeClass, CGFloat)])
+    func lines(verticalSize: UserInterfaceSizeClass, lines: CGFloat) throws {
         let line = UIFont.preferredFont(forTextStyle: .body).lineHeight
-        let height = try #require(environment(.accessibility3).witlyFieldTextHeight)
-        #expect(height >= line * 3)
-        #expect(height < line * 3 + 1)
+        let height = try #require(environment(.accessibility3, height: verticalSize).witlyFieldTextHeight)
+        #expect(height >= line * lines)
+        #expect(height < line * lines + 1)
+    }
+    
+    @Test("Turning the phone keeps the draft, the cursor and the text view, and so the keyboard")
+    func turnPhone() async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.context.plainComposerText = .init(string: "not me, i like my knees")
+        let phone = Phone()
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 800)
+        let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { textView(in: controller.view)?.text == "not me, i like my knees" }
+        let field = try #require(textView(in: controller.view))
+        try await waitUntil { field.frame.width > 300 }
+        field.selectedRange = NSRange(location: 3, length: 0)
+        
+        phone.height = .compact
+        // The buttons are beside it now.
+        try await waitUntil { field.frame.width < 300 }
+        #expect(textView(in: controller.view) === field)
+        #expect(field.text == "not me, i like my knees")
+        #expect(field.selectedRange == NSRange(location: 3, length: 0))
+        
+        phone.height = .regular
+        try await waitUntil { field.frame.width > 300 }
+        #expect(textView(in: controller.view) === field)
+        #expect(composer.context.plainComposerText.string == "not me, i like my knees")
     }
     
     @Test("The field has the full width, and the button is under it at the left")
@@ -61,52 +95,81 @@ struct WitlyButtonRowTests {
         #expect(try color(image, x: 200, y: 123) == .nothing)
     }
     
-    @Test("A round button is never larger than 52 in the row", arguments: DynamicTypeSize.allCases.filter(\.isAccessibilitySize))
-    func largestButton(size: DynamicTypeSize) throws {
-        let image = try #require(render(button.witlyRoundButton(), size: size))
+    @Test("A round button is between 44 and 52 in the row", arguments: DynamicTypeSize.allCases.filter(\.isAccessibilitySize), [true, false])
+    func largestButton(size: DynamicTypeSize, isSmall: Bool) throws {
+        let image = try #require(render(button(isSmall: isSmall).witlyRoundButton(isSmall: isSmall), size: size))
         #expect(image.size.width >= 44)
         #expect(image.size.width <= 52)
+        #expect(image.size.height == 52)
+        #expect(render(button(isSmall: isSmall).witlyRoundButton(isSmall: isSmall), size: size, height: .compact)?.size == image.size)
     }
     
     @Test("Below AX1 a round button is as large as Element's", arguments: DynamicTypeSize.allCases.filter { !$0.isAccessibilitySize })
     func buttonBelow(size: DynamicTypeSize) throws {
-        let elements = try #require(render(button, size: size))
-        #expect(render(button.witlyRoundButton(), size: size)?.size == elements.size)
-        #expect(render(button.witlyButtonRowStart(), size: size)?.size == elements.size)
+        let elements = try #require(render(button(isSmall: true), size: size))
+        #expect(render(button(isSmall: true).witlyRoundButton(isSmall: true), size: size)?.size == elements.size)
+        #expect(render(button(isSmall: true).witlyButtonRowStart(), size: size)?.size == elements.size)
     }
     
     @Test("The mascot is after the first button, and isn't there while Witly is off")
     func mascot() throws {
-        let alone = try #require(render(button.witlyRoundButton(), size: .accessibility1))
-        let first = try #require(render(button.witlyButtonRowStart(), size: .accessibility1))
+        let alone = try #require(render(button(isSmall: true).witlyRoundButton(isSmall: true), size: .accessibility1))
+        let first = try #require(render(button(isSmall: true).witlyButtonRowStart(), size: .accessibility1))
         #expect(abs(first.size.width - alone.size.width - 12 - WitlyFieldMascotButton.sizeInRow) <= 1)
+        
+        // In the field, on an iPhone on its side.
+        #expect(render(button(isSmall: true).witlyButtonRowStart(), size: .accessibility1, height: .compact)?.size.width == alone.size.width)
         
         viewModel.assistant.knows.loader.chatsOff.changed(viewModel.roomID, isOff: true)
         #expect(!viewModel.hasFieldMascot)
-        #expect(render(button.witlyButtonRowStart(), size: .accessibility1)?.size.width == alone.size.width)
+        #expect(render(button(isSmall: true).witlyButtonRowStart(), size: .accessibility1)?.size.width == alone.size.width)
     }
     
     // MARK: - Helpers
+    
+    @Observable
+    final class Phone {
+        var height = UserInterfaceSizeClass.regular
+    }
+    
+    private struct TurningField: View {
+        let phone: Phone
+        let viewModel: WitlyRoomSuggestionsViewModel
+        let context: ComposerToolbarViewModel.Context
+        
+        var body: some View {
+            ComposerToolbar(context: context)
+                .environment(\.witlyMessageField, viewModel)
+                .environment(\.dynamicTypeSize, .accessibility1)
+                .environment(\.verticalSizeClass, phone.height)
+        }
+    }
+    
+    private func textView(in view: UIView) -> UITextView? {
+        view as? UITextView ?? view.subviews.lazy.compactMap { textView(in: $0) }.first
+    }
     
     private enum Seen {
         case red, blue, nothing
     }
     
-    /// As large as the largest of Element's.
-    private var button: some View {
-        Color.blue.scaledFrame(size: Compound.supportsGlass ? 44 : 36, relativeTo: .compound.headingLG)
+    /// As large as Element's: plus is a small one.
+    private func button(isSmall: Bool) -> some View {
+        Color.blue.scaledFrame(size: Compound.supportsGlass ? 44 : isSmall ? 30 : 36, relativeTo: .compound.headingLG)
     }
     
-    private func environment(_ size: DynamicTypeSize) -> EnvironmentValues {
+    private func environment(_ size: DynamicTypeSize, height: UserInterfaceSizeClass = .regular) -> EnvironmentValues {
         var values = EnvironmentValues()
+        values.verticalSizeClass = height
         values.dynamicTypeSize = size
         values.witlyMessageField = viewModel
         return values
     }
     
-    private func render(_ view: some View, size: DynamicTypeSize = .large) -> UIImage? {
+    private func render(_ view: some View, size: DynamicTypeSize = .large, height: UserInterfaceSizeClass = .regular) -> UIImage? {
         ImageRenderer(content: view
             .environment(\.witlyMessageField, viewModel)
+            .environment(\.verticalSizeClass, height)
             .environment(\.dynamicTypeSize, size)).uiImage
     }
     
