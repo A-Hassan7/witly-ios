@@ -43,7 +43,7 @@ struct WitlyKnowsTraceTests {
         
         #expect(trace.topics.flatMap(\.lines).map(\.title) == ["Five-a-side", "Marcus", "Won for once"])
         #expect(sentence(trace) == "Witly used this chat, your words, your rules and 3 things it knows about this group.")
-        #expect(trace.openPageTitle == "Open on the group's page")
+        #expect(trace.openPageTitle == "Open on the group’s page")
     }
     
     @Test
