@@ -199,6 +199,8 @@
 "screen_witly_knows_page_placeholder_rules" = "What should Witly always do or never do?";
 /* Under the box for the user's own words about a person or a group. */
 "screen_witly_knows_page_footer_chat" = "Up to 2,000 characters. Your words take priority.";
+/* The same while Witly is off in the chat. */
+"screen_witly_knows_page_footer_off" = "Up to 2,000 characters. Witly is off in this chat.";
 /* Under the box for what the user wrote about themselves. */
 "screen_witly_knows_page_footer_you" = "Up to 2,000 characters. Used by Ask Witly only.";
 "screen_witly_knows_page_generate" = "Generate a draft";

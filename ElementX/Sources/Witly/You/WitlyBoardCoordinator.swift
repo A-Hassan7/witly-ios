@@ -31,11 +31,16 @@ struct WitlyBoardCoordinatorParameters {
 /// The Board and the pages of its own: Find a setting, AI credits and Your rules. For every other page it sends the action
 /// that Element's settings list sends.
 final class WitlyBoardCoordinator: CoordinatorProtocol {
+    /// Long enough for the settings to be gone, as in `WitlyAssistantNavigator`.
+    private static let sheetDismissal = Duration.milliseconds(600)
+    
     private let parameters: WitlyBoardCoordinatorParameters
     private let model: WitlyBoardModel
     private lazy var pages = WitlyYouPages(parameters: parameters, model: model) { [weak self] in self?.open($0) }
     // periphery:ignore - retaining purpose
     private var knowsFlowCoordinator: WitlyKnowsFlowCoordinator?
+    // periphery:ignore - retaining purpose
+    private var inChatFlowCoordinator: WitlyInChatFlowCoordinator?
     
     private let actionsSubject: PassthroughSubject<SettingsScreenCoordinatorAction, Never> = .init()
     var actions: AnyPublisher<SettingsScreenCoordinatorAction, Never> {
@@ -50,6 +55,9 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         }
         if !parameters.appSettings.developerOptionsEnabled {
             hidden.insert(.developerOptions)
+        }
+        if !WitlyRedesign.showsWitlyInChat {
+            hidden.insert(.flirting)
         }
         return hidden
     }
@@ -71,6 +79,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         guard !pages.open(setting) else { return }
         switch setting {
         case .rules: openRules()
+        case .flirting: openFlirting()
         case .credits, .creations, .pastQuestions: openCredits()
         case .notifications, .sound, .allChats: actionsSubject.send(.notifications)
         case .knows: actionsSubject.send(.witlyKnows)
@@ -86,6 +95,15 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         case .help: actionsSubject.send(.about)
         case .report: actionsSubject.send(.bugReport)
         case .developerOptions: actionsSubject.send(.developerOptions)
+        }
+    }
+    
+    /// The settings are a sheet, which nothing else can be shown over. So this closes them first.
+    func ask(about roomID: String) {
+        actionsSubject.send(.dismiss)
+        Task { [assistant = parameters.assistant] in
+            try? await Task.sleep(for: Self.sheetDismissal)
+            assistant.actions.send(.showConversation(.room(id: roomID)))
         }
     }
     
@@ -122,6 +140,18 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
             userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlySettingsSaved, icon: \.check))
         }
         knowsFlowCoordinator.open(.rules)
+    }
+    
+    private func openFlirting() {
+        let assistant = parameters.assistant
+        let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: parameters.navigationStackCoordinator,
+                                                         assistant: assistant, mediaProvider: parameters.userSession.mediaProvider,
+                                                         onConnectApp: { [weak self] in self?.open(.connectedApps) },
+                                                         onAsk: { [weak self] in self?.ask(about: $0) },
+                                                         onShowIdeas: { assistant.showIdeas(in: $0) })
+        inChatFlowCoordinator = flowCoordinator
+        let directory = WitlyKnowsDirectory(clientProxy: parameters.userSession.clientProxy)
+        flowCoordinator.openFlirting { directory.chats }
     }
     
     private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View) {

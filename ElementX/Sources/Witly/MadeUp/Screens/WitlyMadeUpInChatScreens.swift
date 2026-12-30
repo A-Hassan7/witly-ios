@@ -105,6 +105,39 @@ final class WitlyMadeUpFlirtingNoAppScreen: WitlyMadeUpFlirtingNoChatsScreen {
     }
 }
 
+/// "Flirting" with an app that has to be connected again.
+final class WitlyMadeUpFlirtingStoppedScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-stopped"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .stopped]))]) { $1 }
+    }
+}
+
+/// The same with two of them.
+final class WitlyMadeUpFlirtingStoppedSeveralScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-stopped-several"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .stopped, .slack: .stopped]))]) { $1 }
+    }
+}
+
+/// "Flirting" while it isn't known which apps are connected.
+final class WitlyMadeUpFlirtingUnknownScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-unknown"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .unheardOf]))]) { $1 }
+    }
+}
+
 /// The page with the check before Witly is turned off.
 final class WitlyMadeUpInChatTurnOffScreen: WitlyMadeUpScreen {
     override class var name: String {

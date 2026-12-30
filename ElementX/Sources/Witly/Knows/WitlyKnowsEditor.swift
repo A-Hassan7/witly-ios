@@ -104,9 +104,14 @@ final class WitlyKnowsEditor: Identifiable {
     
     // MARK: - Drafts
     
+    /// Whether Witly is off in the chat that the text is about.
+    var isOff: Bool {
+        note.roomID.map(loader.chatsOff.isOff) ?? false
+    }
+    
     /// Witly has no drafts for the user's rules.
     var canGenerate: Bool {
-        note.kind != .instructions && !(note.roomID.map(loader.chatsOff.isOff) ?? false)
+        note.kind != .instructions && !isOff
     }
     
     var hasDraft: Bool {
