@@ -12,8 +12,7 @@ final class WitlyFlirtingModel {
     enum Empty: Equatable {
         /// No app is connected.
         case connectFirst
-        /// These apps were connected, and have to be again.
-        case stopped([WitlyPlatform])
+        case stopped(WitlyStoppedApps)
         /// They arrive only from an app that is connected. Not promised while that isn't known, or its setup didn't finish.
         case noChats(willArrive: Bool)
     }
@@ -24,8 +23,9 @@ final class WitlyFlirtingModel {
     var empty: Empty? {
         guard chats.isEmpty, let state = apps.state else { return nil }
         // As on Chats without chats, an app that stopped comes first, whatever the others do.
-        let stopped = WitlyPlatform.allCases.filter { state.kinds[$0] == .disconnected }
-        guard stopped.isEmpty else { return .stopped(stopped) }
+        if let stopped = WitlyStoppedApps(WitlyPlatform.allCases.filter { state.kinds[$0] == .disconnected }) {
+            return .stopped(stopped)
+        }
         let kinds = Set(state.kinds.values)
         if !kinds.isDisjoint(with: [.connected, .bringingIn, .reconnecting]) {
             return .noChats(willArrive: true)

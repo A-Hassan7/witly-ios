@@ -164,6 +164,16 @@ extension WitlyBridgeList {
         statuses().values.count { $0 == .disconnected || $0 == .needsAttention }
     }
     
+    /// Apps that failed after they had been linked. Nothing is wrong with the user's account.
+    func failedLinkedPlatforms() -> Set<WitlyPlatform> {
+        let statuses = statuses()
+        var result: Set<WitlyPlatform> = []
+        for case .platform(let platform, let row?) in entries where statuses[platform] == .needsAttention && !row.isNeverLinked {
+            result.insert(platform)
+        }
+        return result
+    }
+    
     /// Apps whose setup failed and that were never linked. Slack is never set up again from the app.
     func retryableSetupPlatforms() -> Set<WitlyPlatform> {
         let statuses = statuses()

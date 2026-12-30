@@ -21,7 +21,7 @@ enum WitlyAssistantAction {
     case showCredits
     /// Shows a screen of What Witly knows, covered until the lock is open.
     case showKnows(WitlyKnowsDestination)
-    case showConnectedApps
+    case showConnectedApps(opening: WitlyConnectedAppsStep? = nil)
 }
 
 /// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.
@@ -139,6 +139,12 @@ final class WitlyAssistant {
         let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area)
         conversations[scope] = conversation
         return conversation
+    }
+    
+    /// Opens Ask Witly about all chats with this in its field, not sent. It takes the place of a draft.
+    func ask(_ question: String) {
+        conversation(for: .inbox).text = question
+        actions.send(.showConversation(.inbox))
     }
     
     // MARK: - Reply ideas
