@@ -28,6 +28,38 @@
 "screen_witly_inbox_only_requests_title" = "No unread chats";
 "screen_witly_inbox_show_all" = "Show all chats";
 "screen_witly_inbox_footnote" = "To start a new chat, send the first message in the other app.";
+"screen_witly_inbox_stopped_message" = "New messages aren’t arriving.";
+"screen_witly_inbox_stopped_several_title" = "%1$d apps stopped";
+/* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s */
+"screen_witly_inbox_stopped_two_apps" = "%1$@ and %2$@";
+/* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s, %3$@ -> %3$s */
+"screen_witly_inbox_stopped_three_apps" = "%1$@, %2$@ and %3$@";
+"screen_witly_inbox_reconnect" = "Reconnect";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_inbox_not_working_title" = "%1$@ isn’t working right now";
+"screen_witly_inbox_not_working_several_title" = "%1$d apps aren’t working right now";
+"screen_witly_inbox_not_working_message" = "The problem is on our side. New messages may be missing.";
+"screen_witly_inbox_no_signal" = "No signal";
+"screen_witly_inbox_empty_first_title" = "Bring your chats here";
+"screen_witly_inbox_empty_first_message" = "Connect WhatsApp, Instagram or Slack to get started.";
+"screen_witly_inbox_empty_setup_title" = "Setup didn’t finish";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_inbox_empty_setup_message" = "Try setting up %1$@ again.";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_inbox_empty_setup_stuck_message" = "%1$@ couldn’t be set up.";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_inbox_empty_reconnecting_title" = "%1$@ is reconnecting…";
+"screen_witly_inbox_empty_reconnecting_message" = "New messages will arrive once it’s back.";
+"screen_witly_inbox_empty_bringing_in_title" = "Bringing in your chats";
+"screen_witly_inbox_empty_bringing_in_message" = "They’ll appear as they arrive. This takes a few minutes.";
+"screen_witly_inbox_empty_none_title" = "No chats yet";
+"screen_witly_inbox_empty_none_message" = "They’ll appear here as they arrive.";
+"screen_witly_inbox_empty_unknown_title" = "Couldn’t check your apps";
+"screen_witly_inbox_empty_unknown_message" = "We can’t confirm whether messages are arriving.";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_inbox_no_hits_title" = "No “%1$@”";
+"screen_witly_inbox_no_hits_message" = "Search looks at chat names. Ask Witly to look inside messages.";
+"screen_witly_inbox_no_hits_ask" = "Ask Witly instead";
 "screen_witly_requests_title" = "Requests";
 "screen_witly_requests_title_count" = "Requests · %1$d";
 "screen_witly_requests_answer" = "Answer";

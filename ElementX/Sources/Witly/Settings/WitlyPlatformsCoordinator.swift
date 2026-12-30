@@ -105,6 +105,13 @@ private final class WitlyPlatformDetailCoordinator: CoordinatorProtocol {
     }
 }
 
+/// A step of Connected apps that something else can open at once, with the list below it.
+enum WitlyConnectedAppsStep: Equatable {
+    case reconnect(WitlyPlatform)
+    /// Only for an app that `retryableSetupPlatforms()` has.
+    case retrySetup(WitlyPlatform)
+}
+
 /// Connected apps, from Settings or as a sheet over the inbox: shows the platforms list and, for Connect/Reconnect, the existing onboarding
 /// Connect step for just that platform. Reconnecting reuses the existing bridge (status reads only);
 /// only a platform with no bridge goes through the idempotent provisioning `POST`.
@@ -140,9 +147,14 @@ final class WitlyPlatformsFlowCoordinator {
     }
     
     /// Fills a navigation stack of its own, in a sheet that `onClose` closes.
-    func startAsRoot(onClose: @escaping () -> Void) {
+    func startAsRoot(opening step: WitlyConnectedAppsStep? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
         navigationStackCoordinator.setRootCoordinator(makeListCoordinator())
+        switch step {
+        case .reconnect(let platform): presentConnect(platform, mode: .existingBridge)
+        case .retrySetup(let platform): presentConnect(platform, mode: .retrySetup)
+        case nil: break
+        }
     }
     
     // MARK: - Private

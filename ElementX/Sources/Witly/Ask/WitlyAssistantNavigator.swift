@@ -97,8 +97,8 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
             afterDismissingSheets { $0.showCredits() }
         case .showKnows(let destination):
             afterDismissingPanel { $0.present(destination) }
-        case .showConnectedApps:
-            presentConnectedApps()
+        case .showConnectedApps(let step):
+            presentConnectedApps(opening: step)
         }
     }
     
@@ -133,7 +133,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     }
     
     /// The page from Settings, over the inbox.
-    private func presentConnectedApps() {
+    private func presentConnectedApps(opening step: WitlyConnectedAppsStep?) {
         guard canPresent else { return }
         let stackCoordinator = NavigationStackCoordinator()
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator,
@@ -143,7 +143,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         flowCoordinator.userIndicatorController = userIndicatorController
         platformsFlowCoordinator = flowCoordinator
         sheetCoordinator = stackCoordinator
-        flowCoordinator.startAsRoot { [weak self] in
+        flowCoordinator.startAsRoot(opening: step) { [weak self] in
             self?.dismissSheet(animated: true)
         }
         navigationTabCoordinator.setSheetCoordinator(stackCoordinator) { [weak self, weak flowCoordinator] in
