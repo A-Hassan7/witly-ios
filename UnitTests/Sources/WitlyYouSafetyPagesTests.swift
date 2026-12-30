@@ -112,7 +112,10 @@ struct WitlyYouSafetyPagesTests {
         #expect(summary(.connected).canRemove)
         #expect(!summary(.connected).canReport)
         #expect(summary(.connected, removal: .failed).canRemove)
-        for status in [WitlyPlatformStatus.disconnected, .notConfigured, .needsAttention] {
+        #expect(summary(.disconnected).canRemove)
+        #expect(summary(.disconnected).canReport)
+        #expect(summary(.disconnected, removal: .failed).canRemove)
+        for status in [WitlyPlatformStatus.notConfigured, .readyToLink, .needsAttention] {
             #expect(summary(status).canReport)
             #expect(!summary(status).canRemove)
         }

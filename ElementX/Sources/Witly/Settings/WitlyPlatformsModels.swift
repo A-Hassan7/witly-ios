@@ -165,6 +165,11 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         self == .connected || self == .connectedImportingHistory
     }
     
+    /// A stopped app doesn't have to be connected again first.
+    var allowsRemoval: Bool {
+        isConnected || self == .disconnected
+    }
+    
     var allowsConnect: Bool {
         switch self {
         case .notConfigured, .readyToLink, .disconnected: true

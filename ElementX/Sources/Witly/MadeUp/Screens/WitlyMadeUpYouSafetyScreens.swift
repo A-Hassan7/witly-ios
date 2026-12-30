@@ -92,6 +92,31 @@ final class WitlyMadeUpAppsBusyScreen: WitlyMadeUpScreen {
     }
 }
 
+/// Today's list, with an app that stopped.
+final class WitlyMadeUpAppsTodayScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "appsToday"
+    }
+    
+    override var view: AnyView {
+        let viewModel = WitlyMadeUp.apps([.init(platform: .whatsapp, status: .connected), .init(platform: .instagram, status: .disconnected),
+                                          .init(platform: .slack, status: .notConfigured)])
+        return WitlyMadeUp.page(WitlyPlatformsScreen(context: viewModel.context), keeping: viewModel)
+    }
+}
+
+/// Today's page of an app that stopped.
+final class WitlyMadeUpOneAppStoppedTodayScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "oneAppStoppedToday"
+    }
+    
+    override var view: AnyView {
+        let viewModel = WitlyMadeUp.apps([.init(platform: .slack, status: .disconnected)], accounts: ["Made Up Bakery"])
+        return WitlyMadeUp.page(WitlyPlatformDetailScreen(platform: .slack, context: viewModel.context), keeping: viewModel)
+    }
+}
+
 /// A setup that must not be started again.
 final class WitlyMadeUpAppsFailedScreen: WitlyMadeUpScreen {
     override class var name: String {

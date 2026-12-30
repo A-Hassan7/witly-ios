@@ -445,8 +445,8 @@ struct WitlyPlatformsTests {
     // MARK: - Removal
     
     @Test
-    func removalNeedsAConnectedPlatformAndExplicitConfirmation() async {
-        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"), bridgeJSON("instagram", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))])
+    func removalNeedsAPlatformThatWasConnectedAndExplicitConfirmation() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp")))])
         await viewModel.refresh()
         
         viewModel.process(viewAction: .requestRemoval(.instagram))
@@ -462,7 +462,68 @@ struct WitlyPlatformsTests {
     }
     
     @Test
-    func aPendingConfirmationIsDroppedWhenThePlatformIsNoLongerConnected() async {
+    func aStoppedAppIsRemovedWithoutConnectingItAgain() async {
+        let stopped = bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")
+        let service = FakePlatformsService(loads: [.init(result: success(stopped, bridgeJSON("instagram"))),
+                                                   .init(result: success(bridgeJSON("instagram")))],
+                                           removals: [.success(.completed)])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        #expect(status(.whatsapp, in: viewModel) == .disconnected)
+        
+        // Its page opens from today's list too.
+        viewModel.process(viewAction: .openDetail(.whatsapp))
+        #expect(viewModel.state.detailPlatform == .whatsapp)
+        
+        viewModel.process(viewAction: .requestRemoval(.whatsapp))
+        #expect(viewModel.state.bindings.platformPendingRemoval == .whatsapp)
+        #expect(await service.removedServices.isEmpty)
+        
+        await viewModel.remove(.whatsapp)
+        #expect(await service.removedServices == [.whatsapp])
+        #expect(row(.whatsapp, in: viewModel).removal == .removed)
+        #expect(status(.whatsapp, in: viewModel) == .notConfigured)
+        #expect(viewModel.state.detailPlatform == nil)
+        #expect(status(.instagram, in: viewModel) == .connected)
+    }
+    
+    /// The server may need a while.
+    @Test
+    func thePageOfAStoppedAppClosesOnceItIsGone() async {
+        let stopped = bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")
+        let service = FakePlatformsService(loads: [.init(result: success(stopped)),
+                                                   .init(result: success(bridgeJSON("whatsapp", deploy: "DELETING"))),
+                                                   .init(result: success())],
+                                           removals: [.success(.queued)])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        viewModel.process(viewAction: .openPage(.whatsapp))
+        
+        await viewModel.remove(.whatsapp)
+        #expect(row(.whatsapp, in: viewModel).removal == .queued)
+        #expect(viewModel.state.detailPlatform == .whatsapp)
+        
+        await viewModel.refresh()
+        #expect(row(.whatsapp, in: viewModel).removal == .removed)
+        #expect(viewModel.state.detailPlatform == nil)
+    }
+    
+    /// It is asked the same way for both, so the question can stay.
+    @Test
+    func aPendingConfirmationStaysWhenThePlatformStops() async {
+        let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"))),
+                                              .init(result: success(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "BAD_CREDENTIALS")))])
+        await viewModel.refresh()
+        viewModel.process(viewAction: .requestRemoval(.whatsapp))
+        
+        await viewModel.refresh()
+        
+        #expect(status(.whatsapp, in: viewModel) == .disconnected)
+        #expect(viewModel.state.bindings.platformPendingRemoval == .whatsapp)
+    }
+    
+    @Test
+    func aPendingConfirmationIsDroppedWhenNothingIsKnownAnyMore() async {
         let viewModel = makeViewModel(loads: [.init(result: success(bridgeJSON("whatsapp"))),
                                               .init(result: success(bridgeJSON("whatsapp", stale: true)))])
         await viewModel.refresh()
