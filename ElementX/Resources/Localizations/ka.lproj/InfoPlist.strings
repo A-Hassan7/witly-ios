@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
 "NSLocationWhenInUseUsageDescription" = "მიანიჭეთ Element X-ს წვდომა ადგილმდებარეობასთან მისი გასაზიარებლად";
 "NSMicrophoneUsageDescription" = "ხმოვანი შეტყობინების გასაგზავნად Element X-ს თქვენს მიკროფონთან წვდომა სჭირდება.";
-"NSPhotoLibraryUsageDescription" = "ეს გაძლევთ საშუალებას, შეინახოთ სურათები და ვიდეოები თქვენს ფოტო ბიბლიოთეკაში.";

@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Az élő tartózkodási hely megosztásához az Element X alkalmazásnak a háttérben futva is hozzáférésre van szüksége a helyadatokhoz.";
 "NSLocationWhenInUseUsageDescription" = "Ez lehetővé teszi, hogy a csevegésekben megossza aktuális tartózkodási helyét vagy a közelben található helyeket.";
 "NSMicrophoneUsageDescription" = "A hangüzenetek készítéséhez és elküldéséhez az Element X számára hozzáférést kell biztosítania a mikrofonhoz.";
-"NSPhotoLibraryUsageDescription" = "Lehetővé teszi a fényképek és videók fényképtárba mentését.";
