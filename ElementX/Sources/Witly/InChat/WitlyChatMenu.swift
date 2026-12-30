@@ -34,7 +34,7 @@ enum WitlyChatMenuItem: CaseIterable, Identifiable {
     fileprivate var icon: CompoundIcon {
         switch self {
         case .info: CompoundIcon(\.info)
-        case .witly: CompoundIcon(customImage: Image(systemName: "slider.horizontal.3"))
+        case .witly: CompoundIcon(customImage: Image(asset: Asset.witlyTune))
         case .media: CompoundIcon(\.image)
         case .ask: CompoundIcon(\.search)
         }

@@ -15,3 +15,15 @@
 "screen_witly_inbox_connect_app" = "Connect an app";
 "screen_witly_inbox_connect_another" = "Connect another app";
 "screen_witly_inbox_open_connected_apps" = "Open Connected apps";
+"screen_witly_inbox_filter_all" = "All";
+"screen_witly_inbox_apps_accessibility_label" = "Filter by app or add an app";
+"screen_witly_inbox_apps_title" = "Show chats from";
+"screen_witly_inbox_apps_all" = "All apps";
+"screen_witly_inbox_apps_add" = "Add an app";
+"screen_witly_inbox_all_read_title" = "All read";
+"screen_witly_inbox_all_read_message" = "Go outside 🌤️";
+"screen_witly_inbox_only_quiet_message" = "New messages are only in chats that don’t notify you.";
+"screen_witly_inbox_no_match_title" = "No chats here";
+"screen_witly_inbox_no_match_message" = "Try another filter.";
+"screen_witly_inbox_show_all" = "Show all chats";
+"screen_witly_inbox_footnote" = "To start a new chat, send the first message in the other app.";
