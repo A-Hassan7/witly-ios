@@ -1,0 +1,437 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+extension WitlyRedesign {
+    /// What Witly knows in the new look. Off in every build. A debug build can be started with `WITLY_KNOWS=1`.
+    static let showsKnows = isOn("WITLY_KNOWS")
+}
+
+extension EnvironmentValues {
+    @Entry var witlyShowsNewKnows = WitlyRedesign.showsKnows
+    
+    var witlyKnowsLook: WitlyKnowsLook {
+        .init(isNew: witlyShowsNewKnows, accent: witlyAccent)
+    }
+}
+
+/// The colours and words of What Witly knows: today's, or those of the redesign. The screens do the same in both.
+/// Today's go with the switch, once the redesign is in.
+struct WitlyKnowsLook: Equatable {
+    var isNew = false
+    var accent = WitlyAccent.coral
+    
+    // MARK: - Colours
+    
+    var ink: Color {
+        isNew ? WitlyTokens.ink : .compound.textPrimary
+    }
+    
+    var muted: Color {
+        isNew ? WitlyTokens.muted : .compound.textSecondary
+    }
+    
+    var danger: Color {
+        isNew ? WitlyTokens.danger : .compound.textCriticalPrimary
+    }
+    
+    /// Text and icons in the accent.
+    var accentText: Color {
+        isNew ? accent.text : WitlyBrand.colorScheme.accentText
+    }
+    
+    var tint: Color {
+        isNew ? accent.tint : WitlyBrand.colorScheme.accentTint
+    }
+    
+    var fill: Color {
+        isNew ? accent.fill : WitlyBrand.colorScheme.accent
+    }
+    
+    var onFill: Color {
+        isNew ? accent.onFill : WitlyBrand.colorScheme.onAccent
+    }
+    
+    /// A box on a page.
+    var box: Color {
+        isNew ? WitlyTokens.input : .compound.bgCanvasDefaultLevel1
+    }
+    
+    /// Something grey in a box: the place of a picture, or a message that is quoted.
+    var quiet: Color {
+        isNew ? WitlyTokens.field : .compound.bgSubtlePrimary
+    }
+    
+    /// The dots of what happened.
+    var timeline: Color {
+        isNew ? WitlyTokens.Knows.jade : .compound.iconSuccessPrimary
+    }
+    
+    /// The line between those dots.
+    var timelineLine: Color {
+        isNew ? WitlyTokens.muted : .compound.borderInteractiveSecondary
+    }
+    
+    // MARK: - Words
+    
+    var guess: String {
+        isNew ? UntranslatedL10n.screenWitlyKnowsPageGuess : UntranslatedL10n.screenWitlyKnowsGuess
+    }
+    
+    /// "Describe Priya". Without a name, or on the user's own page, both looks say the same.
+    func describeTitle(for chat: WitlyKnowsChat?) -> String {
+        guard let chat else { return UntranslatedL10n.screenWitlyKnowsDescribeYourself }
+        return isNew && !chat.name.isEmpty ? UntranslatedL10n.screenWitlyKnowsDescribePerson(chat.name) : chat.describeTitle
+    }
+    
+    func title(of kind: WitlyKnowsTopic.Kind, for chat: WitlyKnowsChat?) -> String {
+        guard isNew else { return kind.title(for: chat) }
+        return switch kind {
+        case .people where chat != nil: UntranslatedL10n.screenWitlyKnowsPageTopicPeople
+        case .happened: chat == nil ? UntranslatedL10n.screenWitlyKnowsPageTopicNow : UntranslatedL10n.screenWitlyKnowsPageTopicHappened
+        default: kind.title(for: chat)
+        }
+    }
+    
+    func text(of message: WitlyKnowsCardModel.Message) -> String {
+        isNew && message == .saved ? UntranslatedL10n.screenWitlyKnowsPageSaved : message.text
+    }
+    
+    // MARK: - Topics
+    
+    func style(of kind: WitlyKnowsTopic.Kind) -> WitlyKnowsTopicStyle {
+        guard isNew else { return kind.style }
+        return switch kind {
+        case .relationship: .init(systemImage: "heart", color: WitlyTokens.Knows.rose, tintOpacity: 0.15)
+        case .group: .init(systemImage: "info.circle", color: WitlyTokens.Knows.blue, tintOpacity: 0.15)
+        case .people: .init(systemImage: "person.2", color: WitlyTokens.Knows.lilac, tintOpacity: 0.15)
+        case .talk: .init(systemImage: "ellipsis.bubble", color: WitlyTokens.Knows.blue, tintOpacity: 0.15)
+        case .jokes: .init(systemImage: "face.smiling", color: WitlyTokens.Knows.rust, tintOpacity: 0.15)
+        case .happened: .init(systemImage: "clock.arrow.circlepath", color: WitlyTokens.Knows.jade, tintOpacity: 0.15)
+        case .me: .init(systemImage: "person", color: WitlyTokens.Knows.lilac, tintOpacity: 0.15)
+        case .other: .init(systemImage: "ellipsis", color: WitlyTokens.muted, tintOpacity: 0.15)
+        }
+    }
+}
+
+// MARK: - Parts of a page
+
+/// What a page and its groups are filled with.
+enum WitlyKnowsSurface {
+    /// White, with grey groups.
+    case paper
+    /// Grey, with white groups. The pages with boxes on them.
+    case soft
+    
+    var page: Color {
+        switch self {
+        case .paper: WitlyTokens.paper
+        case .soft: WitlyTokens.soft
+        }
+    }
+    
+    var group: Color {
+        switch self {
+        case .paper: WitlyTokens.soft
+        case .soft: WitlyTokens.input
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var witlyKnowsSurface = WitlyKnowsSurface.paper
+}
+
+/// A page in the new look, that scrolls.
+struct WitlyKnowsPage<Content: View>: View {
+    let surface: WitlyKnowsSurface
+    @ViewBuilder let content: Content
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 0) { content }
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.bottom, 40)
+                .frame(maxWidth: .infinity)
+        }
+        .witlyKnowsSurface(surface)
+    }
+}
+
+extension View {
+    func witlyKnowsSurface(_ surface: WitlyKnowsSurface) -> some View {
+        environment(\.witlyKnowsSurface, surface)
+            .scrollContentBackground(.hidden)
+            .background(surface.page.ignoresSafeArea())
+            .preference(key: CompoundBackgroundPreferenceKey.self, value: .color(surface.page))
+    }
+}
+
+/// Rows on a rounded fill, with lines between them.
+struct WitlyKnowsGroup<Content: View>: View {
+    var heading: String?
+    var footer: String?
+    /// Where the lines start.
+    var lineInset: CGFloat = 50
+    @ViewBuilder let content: Content
+    
+    @Environment(\.witlyKnowsSurface) private var surface
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let heading {
+                WitlyKnowsGroupHeading(text: heading)
+            }
+            LazyVStack(spacing: 0) {
+                Group(subviews: content) { rows in
+                    ForEach(rows) { row in
+                        row.overlay(alignment: .top) {
+                            if row.id != rows.first?.id {
+                                WitlyKnowsRowLine(inset: lineInset)
+                            }
+                        }
+                    }
+                }
+            }
+            .background(surface.group, in: .rect(cornerRadius: WitlyTokens.Radius.group))
+            if let footer {
+                WitlyKnowsGroupFooter(text: footer)
+            }
+        }
+        .padding(.top, WitlyTokens.Space.betweenGroups)
+    }
+}
+
+struct WitlyKnowsRowLine: View {
+    let inset: CGFloat
+    
+    var body: some View {
+        WitlyTokens.edge
+            .frame(height: 1)
+            .padding(.leading, inset)
+            .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
+    }
+}
+
+struct WitlyKnowsGroupHeading: View {
+    let text: String
+    
+    var body: some View {
+        Text(text)
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(WitlyTokens.muted)
+            .padding(.horizontal, 12)
+            .padding(.top, 7)
+            .padding(.bottom, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+struct WitlyKnowsGroupFooter: View {
+    let text: String
+    
+    var body: some View {
+        Text(text)
+            .font(WitlyTokens.Fonts.note)
+            .foregroundStyle(WitlyTokens.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// An icon or a picture, a title, a second line, and what stands at the end.
+struct WitlyKnowsPageRow<Icon: View, Details: View>: View {
+    let title: String
+    var subtitle = ""
+    var color = WitlyTokens.ink
+    let action: () -> Void
+    @ViewBuilder let icon: Icon
+    @ViewBuilder let details: Details
+    
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                icon
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(color)
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .font(WitlyTokens.Fonts.note)
+                            .foregroundStyle(WitlyTokens.muted)
+                            .lineLimit(2)
+                    }
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                details
+            }
+            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+            .padding(.vertical, WitlyTokens.Space.insideRowVertical)
+            .frame(minHeight: WitlyTokens.rowHeight)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+extension WitlyKnowsPageRow where Icon == WitlyKnowsRowIcon {
+    init(title: String, subtitle: String = "", systemImage: String, color: Color = WitlyTokens.ink, iconColor: Color,
+         action: @escaping () -> Void, @ViewBuilder details: () -> Details) {
+        self.init(title: title, subtitle: subtitle, color: color, action: action,
+                  icon: { WitlyKnowsRowIcon(systemImage: systemImage, color: iconColor) }, details: details)
+    }
+}
+
+struct WitlyKnowsRowIcon: View {
+    let systemImage: String
+    let color: Color
+    
+    @ScaledMetric private var width = 24.0
+    
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(WitlyTokens.Fonts.body)
+            .foregroundStyle(color)
+            .frame(width: width)
+            .accessibilityHidden(true)
+    }
+}
+
+struct WitlyKnowsChevron: View {
+    var color = WitlyTokens.muted
+    
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(color)
+            .accessibilityHidden(true)
+    }
+}
+
+/// One message in the middle of a page, with the mascot and at most one thing to do about it.
+struct WitlyKnowsHero<Action: View>: View {
+    let mascot: WitlyMascotState
+    var size: CGFloat = 86
+    let title: String
+    var message: String?
+    @ViewBuilder let action: Action
+    
+    var body: some View {
+        VStack(spacing: 10) {
+            WitlyMascotView(mascot, size: size, isAnimated: true)
+            VStack(spacing: 10) {
+                Text(title)
+                    .font(WitlyTokens.Fonts.message)
+                    .foregroundStyle(WitlyTokens.ink)
+                if let message {
+                    Text(message)
+                        .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            action
+                .padding(.top, 2)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 14)
+        .padding(.top, 20)
+        .padding(.bottom, 14)
+    }
+}
+
+extension WitlyKnowsHero where Action == EmptyView {
+    init(mascot: WitlyMascotState, size: CGFloat = 86, title: String, message: String? = nil) {
+        self.init(mascot: mascot, size: size, title: title, message: message) { }
+    }
+}
+
+struct WitlyKnowsMainButton: View {
+    let title: String
+    let action: () -> Void
+    
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(accent.onFill)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(accent.fill, in: .capsule)
+                .opacity(isEnabled ? 1 : 0.46)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// A button that is only its words, in the accent.
+struct WitlyKnowsTextButton: View {
+    let title: String
+    let action: () -> Void
+    
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(accent.text)
+                .padding(.vertical, 9)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .contentShape(Rectangle())
+                .opacity(isEnabled ? 1 : 0.46)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// What a page shows until it has something: grey shapes, or why there is nothing.
+struct WitlyKnowsPageStatus<Value>: View {
+    let state: WitlyKnowsState<Value>
+    let onRetry: () -> Void
+    
+    @Environment(\.witlyKnowsSurface) private var surface
+    
+    var body: some View {
+        switch state {
+        case .loading:
+            VStack(spacing: WitlyTokens.Space.betweenTiles) {
+                ForEach([[0.4, 0.7], [0.5, 0.9], [0.4, 0.6]], id: \.self) { widths in
+                    WitlySkeletonLines(widths: widths)
+                        .padding(16)
+                        .background(surface.group, in: .rect(cornerRadius: WitlyTokens.Radius.group))
+                }
+            }
+            .padding(.top, WitlyTokens.Space.betweenGroups)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(L10n.commonLoading)
+        case .offline:
+            WitlyKnowsHero(mascot: .off, title: UntranslatedL10n.screenWitlyKnowsOfflineTitle, message: UntranslatedL10n.screenWitlyKnowsOfflineMessage) {
+                WitlyKnowsMainButton(title: L10n.actionTryAgain, action: onRetry)
+            }
+        case .failed:
+            WitlyKnowsHero(mascot: .off, title: UntranslatedL10n.screenWitlyKnowsFailedTitle) {
+                WitlyKnowsMainButton(title: L10n.actionTryAgain, action: onRetry)
+            }
+        case .loaded:
+            EmptyView()
+        }
+    }
+}

@@ -12,7 +12,22 @@ struct WitlyKnowsTopicsScreen: View {
     let lock: WitlyKnowsLock
     let onOpen: (WitlyKnowsTopic.Kind) -> Void
     
+    @Environment(\.witlyShowsNewKnows) private var isNewLook
+    
     var body: some View {
+        Group {
+            if isNewLook {
+                WitlyKnowsTopicsPage(model: model, onOpen: onOpen)
+            } else {
+                form
+            }
+        }
+        .navigationTitle(UntranslatedL10n.screenWitlyKnowsEverything)
+        .navigationBarTitleDisplayMode(.inline)
+        .witlyKnowsPrivacy(lock)
+    }
+    
+    private var form: some View {
         Form {
             Section {
                 ForEach(model.card.topics) { topic in
@@ -23,9 +38,6 @@ struct WitlyKnowsTopicsScreen: View {
             }
         }
         .compoundList()
-        .navigationTitle(UntranslatedL10n.screenWitlyKnowsEverything)
-        .navigationBarTitleDisplayMode(.inline)
-        .witlyKnowsPrivacy(lock)
     }
 }
 
@@ -44,23 +56,52 @@ struct WitlyKnowsTopicScreen: View {
     @State private var openLineID: WitlyKnowsLine.ID?
     /// The check before a line is forgotten.
     @State private var forgetting: WitlyKnowsForgetModel?
+    @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var lines: [WitlyKnowsLine] {
         model.card.topic(kind)?.lines ?? []
     }
     
+    private var canAskWhy: Bool {
+        sources != nil && lines.contains { !$0.sources.isEmpty }
+    }
+    
     var body: some View {
+        Group {
+            if look.isNew {
+                WitlyKnowsTopicPage(title: look.title(of: kind, for: model.chat), lines: lines, canAskWhy: canAskWhy,
+                                    people: kind == .people ? model.people : nil, mediaProvider: mediaProvider, onOpen: onOpen, row: row)
+            } else {
+                form
+            }
+        }
+        .navigationTitle(look.title(of: kind, for: model.chat))
+        .navigationBarTitleDisplayMode(.inline)
+        .witlyKnowsForget($forgetting, model: model, lock: lock)
+        .witlyKnowsPrivacy(lock)
+        .task(id: lock.isOpen) {
+            guard lock.isOpen, kind == .people else { return }
+            await model.loadPeople()
+        }
+    }
+    
+    private func row(_ line: WitlyKnowsLine) -> WitlyKnowsFoundLineRow {
+        WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, isNew: model.isNew(line), loader: sources,
+                               onTap: {
+                                   withAnimation(look.isNew && reduceMotion ? nil : .default) { openLineID = openLineID == line.id ? nil : line.id }
+                               },
+                               onOpenMessage: onOpenMessage,
+                               onForget: line.memoryID == nil ? nil : { forgetting = model.forgetModel(for: line) })
+    }
+    
+    private var form: some View {
         Form {
             if !lines.isEmpty {
                 Section {
-                    ForEach(lines) { line in
-                        WitlyKnowsFoundLineRow(line: line, isOpen: openLineID == line.id, isNew: model.isNew(line), loader: sources,
-                                               onTap: { withAnimation { openLineID = openLineID == line.id ? nil : line.id } },
-                                               onOpenMessage: onOpenMessage,
-                                               onForget: line.memoryID == nil ? nil : { forgetting = model.forgetModel(for: line) })
-                    }
+                    ForEach(lines) { row($0) }
                 } footer: {
-                    if sources != nil, lines.contains(where: { !$0.sources.isEmpty }) {
+                    if canAskWhy {
                         WitlyKnowsFooter(text: UntranslatedL10n.screenWitlyKnowsLinesFooter)
                     }
                 }
@@ -70,14 +111,6 @@ struct WitlyKnowsTopicScreen: View {
             }
         }
         .compoundList()
-        .navigationTitle(kind.title(for: model.chat))
-        .navigationBarTitleDisplayMode(.inline)
-        .witlyKnowsForget($forgetting, model: model, lock: lock)
-        .witlyKnowsPrivacy(lock)
-        .task(id: lock.isOpen) {
-            guard lock.isOpen, kind == .people else { return }
-            await model.loadPeople()
-        }
     }
     
     @ViewBuilder
@@ -230,10 +263,12 @@ struct WitlyKnowsTopicRow: View {
 struct WitlyKnowsCount: View {
     let count: Int
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         Text(count.formatted())
             .font(.compound.bodyMDSemibold)
-            .foregroundStyle(.compound.textSecondary)
+            .foregroundStyle(look.muted)
             .fixedSize()
             .accessibilityLabel(WitlyKnowsTrace.things(count))
     }

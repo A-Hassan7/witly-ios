@@ -129,31 +129,41 @@ struct WitlyKnowsSetPINScreen: View {
     let onSet: () -> Void
     let onCancel: () -> Void
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                WitlyKnowsPadlock(pose: .resting, size: 96)
+                if look.isNew {
+                    WitlyMascotView(.lock, size: 98, isAnimated: true)
+                } else {
+                    WitlyKnowsPadlock(pose: .resting, size: 96)
+                }
                 VStack(spacing: 8) {
                     Text(UntranslatedL10n.screenWitlyKnowsSetPinTitle)
                         .font(.compound.headingMDBold)
-                        .foregroundStyle(.compound.textPrimary)
+                        .foregroundStyle(look.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(UntranslatedL10n.screenWitlyKnowsSetPinMessage)
                         .font(.compound.bodyLG)
-                        .foregroundStyle(.compound.textSecondary)
+                        .foregroundStyle(look.muted)
                 }
                 .multilineTextAlignment(.center)
                 VStack(spacing: 16) {
-                    WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                    if look.isNew {
+                        WitlyKnowsMainButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                    } else {
+                        WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                    }
                     Button(L10n.actionNotNow, action: onCancel)
                         .font(.compound.bodyLGSemibold)
-                        .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                        .foregroundStyle(look.accentText)
                 }
             }
             .padding(24)
             .padding(.top, 24)
         }
-        .background(Color.compound.bgCanvasDefault)
+        .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
         .toolbarVisibility(.hidden, for: .navigationBar)
     }
 }
@@ -237,6 +247,7 @@ struct WitlyKnowsNotice: View {
 // MARK: - Rows
 
 struct WitlyKnowsYouAvatar: View {
+    @Environment(\.witlyKnowsLook) private var look
     /// Grows with the text, as the pictures of chats do.
     @ScaledMetric private var size: CGFloat
     
@@ -247,9 +258,9 @@ struct WitlyKnowsYouAvatar: View {
     var body: some View {
         Text(L10n.commonYou)
             .font(.system(size: size * 0.35, weight: .bold))
-            .foregroundStyle(WitlyBrand.colorScheme.onAccent)
+            .foregroundStyle(look.onFill)
             .frame(width: size, height: size)
-            .background(WitlyBrand.colorScheme.accent, in: Circle())
+            .background(look.fill, in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -307,30 +318,54 @@ struct WitlyKnowsEntryRow: View {
 struct WitlyKnowsLineRow<Details: View>: View {
     let line: WitlyKnowsLine
     var isNew = false
+    /// Whether the details show.
+    var isOpen = false
     /// Nil when there is nothing to do with it.
     var onTap: (() -> Void)?
     /// Shown under the line.
     @ViewBuilder let details: Details
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
-        ListRow(kind: .custom {
-            VStack(alignment: .leading, spacing: 8) {
-                if let onTap {
-                    Button(action: onTap) { content }
-                        .buttonStyle(.plain)
-                } else {
-                    content
-                }
-                details
+        if look.isNew {
+            row
+                .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+                .padding(.vertical, ListRowPadding.vertical)
+                .witlyKnowsNewTint(isNew)
+        } else {
+            ListRow(kind: .custom {
+                row
+                    .padding(ListRowPadding.insets)
+                    .witlyKnowsNewTint(isNew)
+            })
+        }
+    }
+    
+    private var row: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let onTap {
+                Button(action: onTap) { content }
+                    .buttonStyle(.plain)
+            } else {
+                content
             }
-            .padding(ListRowPadding.insets)
-            .witlyKnowsNewTint(isNew)
-        })
+            details
+        }
     }
     
     private var content: some View {
-        WitlyKnowsLineText(line: line, isNew: isNew)
-            .contentShape(Rectangle().inset(by: -8))
+        HStack(spacing: 11) {
+            if look.isNew {
+                WitlyKnowsRowIcon(systemImage: "ellipsis.bubble", color: look.accentText)
+            }
+            WitlyKnowsLineText(line: line, isNew: isNew)
+            if look.isNew, onTap != nil {
+                WitlyKnowsChevron(color: look.accentText)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+        }
+        .contentShape(Rectangle().inset(by: -8))
     }
 }
 
@@ -339,6 +374,7 @@ struct WitlyKnowsLineText: View {
     let line: WitlyKnowsLine
     var isNew = false
     
+    @Environment(\.witlyKnowsLook) private var look
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
@@ -346,12 +382,12 @@ struct WitlyKnowsLineText: View {
             if let date = line.date {
                 Text(date.witlyKnowsDay)
                     .font(.compound.bodySM)
-                    .foregroundStyle(.compound.textSecondary)
+                    .foregroundStyle(look.muted)
             }
             layout {
                 Text(line.headline)
                     .font(line.title == nil ? .compound.bodyLG : .compound.bodyLGSemibold)
-                    .foregroundStyle(.compound.textPrimary)
+                    .foregroundStyle(look.ink)
                 if line.isGuess {
                     WitlyKnowsGuessMark()
                 }
@@ -362,7 +398,7 @@ struct WitlyKnowsLineText: View {
             if line.title != nil {
                 Text(line.text)
                     .font(.compound.bodyMD)
-                    .foregroundStyle(.compound.textSecondary)
+                    .foregroundStyle(look.muted)
             }
         }
         .multilineTextAlignment(.leading)
@@ -380,13 +416,15 @@ struct WitlyKnowsLineText: View {
 
 /// On something that Witly worked out, and nobody said.
 struct WitlyKnowsGuessMark: View {
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
-        Text(UntranslatedL10n.screenWitlyKnowsGuess)
-            .font(.compound.bodySMSemibold)
-            .foregroundStyle(WitlyBrand.colorScheme.accentText)
+        Text(look.guess)
+            .font(look.isNew ? .compound.bodyXSSemibold : .compound.bodySMSemibold)
+            .foregroundStyle(look.accentText)
             .padding(.horizontal, 8)
             .padding(.vertical, 1)
-            .overlay { Capsule().strokeBorder(WitlyBrand.colorScheme.accentText, style: .init(lineWidth: 1.5, dash: [4, 3])) }
+            .overlay { Capsule().strokeBorder(look.accentText, style: .init(lineWidth: look.isNew ? 1 : 1.5, dash: [4, 3])) }
             .fixedSize()
     }
 }

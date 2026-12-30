@@ -10,10 +10,11 @@ import SwiftUI
 struct WitlyKnowsTopicStyle {
     let systemImage: String
     let color: Color
+    var tintOpacity = 0.14
     
     /// Soft enough for the colour itself to be read on it, in light and dark.
     var tint: Color {
-        color.opacity(0.14)
+        color.opacity(tintOpacity)
     }
     
     static var words: Self {
@@ -91,6 +92,8 @@ struct WitlyKnowsWordsBox: View {
     let text: String
     let action: () -> Void
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 6) {
@@ -101,15 +104,15 @@ struct WitlyKnowsWordsBox: View {
                     CompoundIcon(\.edit, size: .xSmall, relativeTo: .compound.bodySMSemibold)
                         .accessibilityHidden(true)
                 }
-                .foregroundStyle(WitlyBrand.colorScheme.accentText)
+                .foregroundStyle(look.accentText)
                 Text(text)
                     .font(.compound.bodyLG)
-                    .foregroundStyle(.compound.textPrimary)
+                    .foregroundStyle(look.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .multilineTextAlignment(.leading)
             .padding(16)
-            .background(WitlyBrand.colorScheme.accentTint, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
+            .background(look.tint, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -123,6 +126,8 @@ struct WitlyKnowsDescribeButton: View {
     let title: String
     let action: () -> Void
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
@@ -131,13 +136,13 @@ struct WitlyKnowsDescribeButton: View {
                 Text(title)
                     .font(.compound.bodyLGSemibold)
             }
-            .foregroundStyle(WitlyBrand.colorScheme.accentText)
+            .foregroundStyle(look.accentText)
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, minHeight: 52)
             .overlay {
                 RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius)
-                    .strokeBorder(WitlyBrand.colorScheme.accentText.opacity(0.6), style: .init(lineWidth: 1.5, dash: [5, 4]))
+                    .strokeBorder(look.accentText.opacity(look.isNew ? 0.52 : 0.6), style: .init(lineWidth: look.isNew ? 2 : 1.5, dash: [5, 4]))
             }
             .contentShape(Rectangle())
         }
@@ -151,22 +156,24 @@ struct WitlyKnowsEverythingButton: View {
     let isNew: Bool
     let action: () -> Void
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Text(UntranslatedL10n.screenWitlyKnowsEverything)
                     .font(.compound.bodyLGSemibold)
-                    .foregroundStyle(.compound.textPrimary)
+                    .foregroundStyle(look.ink)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if isNew {
+                if isNew, !look.isNew {
                     WitlyKnowsNewDot()
                 }
                 WitlyKnowsCount(count: count)
                 ListRowAccessory.navigationLink
             }
             .padding(16)
-            .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
+            .background(look.box, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -217,15 +224,17 @@ private struct WitlyKnowsWidgetView: View {
     let mediaProvider: MediaProviderProtocol?
     let action: () -> Void
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
-                    WitlyKnowsTopicIcon(style: widget.kind.style, size: 24)
+                    WitlyKnowsTopicIcon(style: look.style(of: widget.kind), size: 24)
                     Text(title)
                         .font(.compound.bodySMSemibold)
-                        .foregroundStyle(.compound.textSecondary)
-                    if model.card.topic(widget.kind)?.lines.contains(where: model.isNew) == true {
+                        .foregroundStyle(look.muted)
+                    if !look.isNew, model.card.topic(widget.kind)?.lines.contains(where: model.isNew) == true {
                         WitlyKnowsNewDot()
                     }
                 }
@@ -234,7 +243,7 @@ private struct WitlyKnowsWidgetView: View {
             .multilineTextAlignment(.leading)
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Color.compound.bgCanvasDefaultLevel1, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
+            .background(look.box, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -247,7 +256,7 @@ private struct WitlyKnowsWidgetView: View {
         case .chips: UntranslatedL10n.screenWitlyKnowsTopicTone
         case .highlight(.talk, _): UntranslatedL10n.screenWitlyKnowsTopicTone
         case .highlight(.jokes, _): UntranslatedL10n.screenWitlyKnowsTopicJoke
-        default: widget.kind.title(for: model.chat)
+        default: look.title(of: widget.kind, for: model.chat)
         }
     }
     
@@ -259,10 +268,10 @@ private struct WitlyKnowsWidgetView: View {
                 ForEach(words, id: \.self) { word in
                     Text(word)
                         .font(.compound.bodyMDSemibold)
-                        .foregroundStyle(widget.kind.style.color)
+                        .foregroundStyle(look.style(of: widget.kind).color)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
-                        .background(widget.kind.style.tint, in: Capsule())
+                        .background(look.style(of: widget.kind).tint, in: Capsule())
                 }
             }
             guessMark(line)
@@ -271,7 +280,7 @@ private struct WitlyKnowsWidgetView: View {
             let title = line == model.card.role ? nil : line.title
             Text(title ?? line.text)
                 .font(title == nil ? .compound.bodyLG : .compound.bodyLGSemibold)
-                .foregroundStyle(.compound.textPrimary)
+                .foregroundStyle(look.ink)
                 .lineLimit(title == nil ? 2 : 3)
             guessMark(line)
         case .timeline(let lines):
@@ -293,6 +302,7 @@ private struct WitlyKnowsWidgetView: View {
 private struct WitlyKnowsTimeline: View {
     let lines: [WitlyKnowsLine]
     
+    @Environment(\.witlyKnowsLook) private var look
     @ScaledMetric private var dotSize = 8.0
     
     var body: some View {
@@ -300,18 +310,18 @@ private struct WitlyKnowsTimeline: View {
             ForEach(lines) { line in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Circle()
-                        .fill(Color.compound.iconSuccessPrimary)
+                        .fill(look.timeline)
                         .frame(width: dotSize, height: dotSize)
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                     VStack(alignment: .leading, spacing: 2) {
                         if let date = line.date {
                             Text(date.witlyKnowsDay)
                                 .font(.compound.bodySM)
-                                .foregroundStyle(.compound.textSecondary)
+                                .foregroundStyle(look.muted)
                         }
                         Text(line.headline)
                             .font(.compound.bodyLG)
-                            .foregroundStyle(.compound.textPrimary)
+                            .foregroundStyle(look.ink)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
                         if line.isGuess {
@@ -322,7 +332,7 @@ private struct WitlyKnowsTimeline: View {
                 .padding(.bottom, line == lines.last ? 0 : 12)
                 .background(alignment: .topLeading) {
                     if line != lines.last {
-                        Color.compound.borderInteractiveSecondary
+                        look.timelineLine
                             .frame(width: 1.5)
                             .padding(.top, dotSize * 2)
                             .padding(.leading, dotSize / 2 - 0.75)
@@ -341,6 +351,7 @@ private struct WitlyKnowsFaces: View {
     let mediaProvider: MediaProviderProtocol?
     
     private static let maxFaces = 5
+    @Environment(\.witlyKnowsLook) private var look
     @ScaledMetric private var size = 36.0
     
     /// The last place is for the number when not everyone fits.
@@ -353,7 +364,7 @@ private struct WitlyKnowsFaces: View {
             if members.isEmpty {
                 ForEach(0..<min(count, Self.maxFaces), id: \.self) { _ in
                     Circle()
-                        .fill(Color.compound.bgSubtlePrimary)
+                        .fill(look.quiet)
                         .frame(width: size, height: size)
                         .modifier(Ring())
                 }
@@ -366,9 +377,9 @@ private struct WitlyKnowsFaces: View {
                 if members.count > shown.count {
                     Text(verbatim: "+\(members.count - shown.count)")
                         .font(.system(size: size * 0.36, weight: .bold))
-                        .foregroundStyle(.compound.textSecondary)
+                        .foregroundStyle(look.muted)
                         .frame(width: size, height: size)
-                        .background(Color.compound.bgSubtlePrimary, in: Circle())
+                        .background(look.quiet, in: Circle())
                         .modifier(Ring())
                 }
             }
@@ -381,10 +392,12 @@ private struct WitlyKnowsFaces: View {
     
     /// Keeps overlapping pictures apart.
     private struct Ring: ViewModifier {
+        @Environment(\.witlyKnowsLook) private var look
+        
         func body(content: Content) -> some View {
             content
                 .padding(2)
-                .background(Color.compound.bgCanvasDefaultLevel1, in: Circle())
+                .background(look.box, in: Circle())
         }
     }
 }

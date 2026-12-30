@@ -10,18 +10,20 @@ import SwiftUI
 struct WitlyKnowsLengthLabel: View {
     let length: Int
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         if length > WitlyKnowsNote.maxLength * 9 / 10 {
             Text(verbatim: "\(length.formatted())/\(WitlyKnowsNote.maxLength.formatted())")
                 .font(.compound.bodySM)
-                .foregroundStyle(length > WitlyKnowsNote.maxLength ? .compound.textCriticalPrimary : .compound.textSecondary)
+                .foregroundStyle(length > WitlyKnowsNote.maxLength ? look.danger : look.muted)
         }
     }
 }
 
-private struct WitlyKnowsLink: View {
+struct WitlyKnowsLink: View {
     let title: String
-    var color = WitlyBrand.colorScheme.accentText
+    let color: Color
     let action: () -> Void
     
     var body: some View {
@@ -49,31 +51,33 @@ struct WitlyKnowsFoundLineRow: View {
     /// Nil on a line that can't be forgotten on its own.
     var onForget: (() -> Void)?
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     private var sources: [WitlyContextSource] {
         loader == nil ? [] : Array(line.sources.prefix(5))
     }
     
     var body: some View {
-        WitlyKnowsLineRow(line: line, isNew: isNew, onTap: sources.isEmpty && onForget == nil ? nil : onTap) {
+        WitlyKnowsLineRow(line: line, isNew: isNew, isOpen: isOpen, onTap: sources.isEmpty && onForget == nil ? nil : onTap) {
             if isOpen, let loader, !sources.isEmpty {
                 if showsSources {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(UntranslatedL10n.screenWitlyKnowsGotThisFrom)
                             .font(.compound.bodyMD)
-                            .foregroundStyle(.compound.textSecondary)
+                            .foregroundStyle(look.muted)
                         ForEach(Array(sources.enumerated()), id: \.element) { index, source in
                             WitlyKnowsSourceView(source: .init(number: index + 1, roomID: source.roomID, eventID: source.eventID),
                                                  loader: loader) { onOpenMessage(source) }
                         }
                     }
                 } else {
-                    WitlyKnowsLink(title: UntranslatedL10n.screenWitlyKnowsWhy) {
+                    WitlyKnowsLink(title: UntranslatedL10n.screenWitlyKnowsWhy, color: look.accentText) {
                         withAnimation { showsSources = true }
                     }
                 }
             }
             if isOpen, let onForget {
-                WitlyKnowsLink(title: UntranslatedL10n.screenWitlyKnowsForgetThis, color: .compound.textCriticalPrimary, action: onForget)
+                WitlyKnowsLink(title: UntranslatedL10n.screenWitlyKnowsForgetThis, color: look.danger, action: onForget)
                     .padding(.vertical, 8)
             }
         }
@@ -101,6 +105,7 @@ private struct WitlyKnowsSourceView: View {
     let onOpen: () -> Void
     
     @State private var content = Content.loading
+    @Environment(\.witlyKnowsLook) private var look
     
     var body: some View {
         Button(action: onOpen) {
@@ -111,23 +116,23 @@ private struct WitlyKnowsSourceView: View {
                 case .message(let preview):
                     Text(verbatim: "\"\(preview.text)\"")
                         .font(.compound.bodyMD)
-                        .foregroundStyle(.compound.textPrimary)
+                        .foregroundStyle(look.ink)
                         .lineLimit(4)
                     Text([preview.name, preview.platform.displayName, preview.date.formatted(.dateTime.day().month(.abbreviated))]
                         .compactMap { $0 }.joined(separator: " · "))
                         .font(.compound.bodySM)
-                        .foregroundStyle(.compound.textSecondary)
+                        .foregroundStyle(look.muted)
                 case .unavailable:
                     Text(UntranslatedL10n.screenWitlyAskSourceUnavailable)
                         .font(.compound.bodyMD)
-                        .foregroundStyle(.compound.textSecondary)
+                        .foregroundStyle(look.muted)
                 }
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
             .padding(.horizontal, 12)
-            .background(Color.compound.bgSubtlePrimary, in: RoundedRectangle(cornerRadius: 12))
+            .background(look.quiet, in: RoundedRectangle(cornerRadius: look.isNew ? WitlyTokens.Radius.smallPicture : 12))
             .contentShape(Rectangle())
             .accessibilityElement(children: .combine)
         }
@@ -144,10 +149,12 @@ private struct WitlyKnowsSourceView: View {
 struct WitlyKnowsMessageBar: View {
     let model: WitlyKnowsCardModel
     
+    @Environment(\.witlyKnowsLook) private var look
+    
     var body: some View {
         if let message = model.message {
             HStack(spacing: 16) {
-                Text(message.text)
+                Text(look.text(of: message))
                     .font(.compound.bodyMD)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if model.canUndo {
@@ -159,10 +166,10 @@ struct WitlyKnowsMessageBar: View {
                     .contentShape(Rectangle().inset(by: -12))
                 }
             }
-            .foregroundStyle(.compound.bgCanvasDefault)
+            .foregroundStyle(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
             .padding(.horizontal, 16)
             .padding(.vertical, 14)
-            .background(Color.compound.textPrimary, in: RoundedRectangle(cornerRadius: 14))
+            .background(look.ink, in: RoundedRectangle(cornerRadius: look.isNew ? WitlyTokens.Radius.notice : 14))
             .padding(.horizontal, 16)
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))

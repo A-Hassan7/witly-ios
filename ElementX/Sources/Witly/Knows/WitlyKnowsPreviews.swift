@@ -245,6 +245,26 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         }
         .compoundList()
         .previewDisplayName("Row")
+        
+        newLook
+            .environment(\.witlyShowsNewKnows, true)
+    }
+    
+    /// The same screens as in the redesign.
+    @ViewBuilder
+    private static var newLook: some View {
+        list().previewDisplayName("New: list")
+        list(.preview(service: .init(), directory: .samples)).previewDisplayName("New: brand new")
+        list(.preview(service: .init(error: URLError(.notConnectedToInternet)))).previewDisplayName("New: offline")
+        list(.preview(isOpen: false)).previewDisplayName("New: locked")
+        card(.chat(roomID: "!sam:example.com")).previewDisplayName("New: person")
+        card(.chat(roomID: "!mum:example.com")).previewDisplayName("New: person, no titles")
+        card(.chat(roomID: "!football:example.com")).previewDisplayName("New: group")
+        card(.you).previewDisplayName("New: you")
+        card(.chat(roomID: "!sam:example.com"), off("!sam:example.com")).previewDisplayName("New: person, Witly off")
+        topics(.chat(roomID: "!sam:example.com")).previewDisplayName("New: everything")
+        topic(.jokes, of: .chat(roomID: "!sam:example.com")).previewDisplayName("New: topic")
+        editor(.chat(roomID: "!sam:example.com")).previewDisplayName("New: edit words")
     }
     
     static func off(_ roomIDs: String...) -> WitlyKnows {
