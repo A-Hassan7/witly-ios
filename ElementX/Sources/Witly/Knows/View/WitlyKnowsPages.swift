@@ -131,6 +131,8 @@ struct WitlyKnowsCardPage: View {
     let mediaProvider: MediaProviderProtocol?
     let onOpenEverything: () -> Void
     let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void
+    /// "Your rules", from the user's own page.
+    let onOpenRules: () -> Void
     /// Asks before the whole chat is forgotten.
     let onForget: () -> Void
     
@@ -237,7 +239,7 @@ struct WitlyKnowsCardPage: View {
                 WitlyKnowsPageRow(title: UntranslatedL10n.screenWitlyKnowsPageRules,
                                   subtitle: model.card.rules.isEmpty ? UntranslatedL10n.screenWitlyKnowsPagePlaceholderRules : model.card.rules,
                                   systemImage: "ellipsis.bubble", iconColor: look.accentText,
-                                  action: { model.edit(.init(kind: .instructions)) }, details: { WitlyKnowsChevron() })
+                                  action: onOpenRules, details: { WitlyKnowsChevron() })
             }
         } else if model.isOff {
             // Nothing to forget: it knows nothing from this chat.

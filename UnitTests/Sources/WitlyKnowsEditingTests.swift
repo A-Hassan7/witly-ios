@@ -237,6 +237,19 @@ struct WitlyKnowsEditingTests {
         #expect(card.card.words == "Has a dog")
     }
     
+    /// In the new look they are edited on a page of their own.
+    @Test
+    func theUsersPageShowsRulesThatWereSavedElsewhere() async {
+        let you = await makeCard(.you)
+        #expect(you.card.rules == "Keep it short")
+        service.set("Never use emoji", .instructions, nil)
+        await you.rulesSaved()
+        
+        #expect(you.card.rules == "Never use emoji")
+        #expect(you.message == .saved)
+        #expect(!you.canUndo)
+    }
+    
     @Test
     func undoNeverReplacesSomethingNewer() async throws {
         let card = await makeCard()
