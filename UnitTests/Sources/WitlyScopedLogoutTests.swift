@@ -652,6 +652,7 @@ final class WitlySignOutCleanupTests {
                                           installationSecrets: secrets, cryptoIdentities: identities, stagedPassphrases: staged,
                                           pendingIndicator: pending, recoveryCodes: codes, defaults: defaults)
         WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).remember(.now)
+        WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -664,6 +665,7 @@ final class WitlySignOutCleanupTests {
         #expect(harness.persistence.load() == nil, sourceLocation: sourceLocation)
         #expect(!hasFiles, sourceLocation: sourceLocation)
         #expect(WitlyAcceptedDeletion(userID: account.userID, defaults: defaults).date == nil, sourceLocation: sourceLocation)
+        #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(try secrets.secret(forSupabaseUserID: userID) != secret, "a new one is made", sourceLocation: sourceLocation)
         #expect(!identities.hasLostIdentity(deviceID: deviceID), sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: account, deviceID: deviceID) == nil, sourceLocation: sourceLocation)

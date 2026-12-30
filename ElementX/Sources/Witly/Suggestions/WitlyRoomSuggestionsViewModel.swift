@@ -41,6 +41,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// A sheet of `WitlyDeliveryContainer`.
+    var isCreationPresented = false {
+        didSet { sheetsChanged() }
+    }
+    
     @Published var panelTab = WitlyPanelTab.suggestions
     /// A photo in the chat that the user wants to make something from.
     @Published var photoToMakeFrom: WitlyPhotoInChat? {
@@ -107,7 +112,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
          streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
          mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
-         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat) {
+         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat,
+         debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
         self.assistant = assistant
         self.now = now
         self.sendsOnlySwitches = sendsOnlySwitches
@@ -117,7 +123,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         self.apiClient = apiClient
         self.styleControlsStore = styleControlsStore
         WitlyLog.info("suggestions: watching room \(roomID)")
-        watcher = WitlyRoomTimelineWatcher(timelineController: timelineController)
+        watcher = WitlyRoomTimelineWatcher(timelineController: timelineController, debounce: debounce)
         service = WitlySuggestionsService(apiClient: apiClient, streamClient: streamClient)
         ideasService = WitlyIdeasService(apiClient: apiClient, streamClient: streamClient)
         
@@ -161,8 +167,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
+                if case .showIdeas(roomID) = action, assistant.takeIdeasRequest(for: roomID) {
+                    showIdeas()
+                }
             }
             .store(in: &cancellables)
+        
+        if assistant.takeIdeasRequest(for: roomID) {
+            watcher.whenLoaded { [weak self] in self?.showIdeas() }
+        }
     }
     
     func stop() {
@@ -205,6 +218,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
+        // A message may have just come in, and its own round be about to start.
+        watcher.answeredNewestMessage()
         if [.idle, .failed].contains(state.phase) {
             generate()
         }
@@ -460,7 +475,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil
+        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in

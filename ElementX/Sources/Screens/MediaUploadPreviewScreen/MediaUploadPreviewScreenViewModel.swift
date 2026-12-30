@@ -82,6 +82,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                             switch await sendAttachment(mediaInfo: mediaInfo, caption: perItemCaption) {
                             case .success:
                                 perItemCaption = nil // Set the caption only on the first uploaded file.
+                                WitlySentFiles.sent(mediaURLs) // WITLY SEAM (sent-creation)
                             case .failure(let error):
                                 MXLog.error("Failed sending media with error: \(error)")
                                 showError(label: L10n.screenMediaUploadPreviewErrorFailedSending)
