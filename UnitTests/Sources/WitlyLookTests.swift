@@ -52,7 +52,9 @@ final class WitlyLookTests {
     func everyChoiceOnThePageCountsAtOnce() {
         let look = WitlyLook(defaults: defaults)
         let appSettings = AppSettings.volatile()
-        let context = WitlyLookScreenViewModel(appSettings: appSettings, look: look).context
+        // The context alone doesn't keep it.
+        let viewModel = WitlyLookScreenViewModel(appSettings: appSettings, look: look)
+        let context = viewModel.context
         #expect(context.viewState.mascot == .dub && context.viewState.accent == .coral)
         
         context.send(viewAction: .selectMascot(.kit))
