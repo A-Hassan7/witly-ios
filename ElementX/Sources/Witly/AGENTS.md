@@ -365,6 +365,7 @@ Sign in with an email and password: Google and Apple sign-in are not set up in t
 | A page | `witly-knows-forget_chat`, `witly-knows-turn_off`, `witly-knows-turn_on` |
 | Off | `witly-panel-witly_switch`, `witly-chat_info-witly_switch`, `witly-chat-off_note`, `witly-turn_on-try_again`, `witly-turn_on-close` |
 | Inbox without chats (`WitlyEmptyInboxA11yIdentifiers`) | `witly-inbox-connect_app`, `witly-inbox-open_connected_apps`, `witly-inbox-connect_another_app`, `witly-inbox-try_again`; `witly-connected_apps-close` on the page it opens |
+| You, not shown yet (`WitlyBoardA11yIdentifiers`) | `witly-board-needs`, `witly-board-find`, `witly-board-search`, `witly-board-rules_text`, `witly-board-save_rules`, and `witly-board-<setting>` for every tile and row, such as `witly-board-connectedApps` |
 | The check | `witly-off-confirm`, `-keep`, `-try_again`, `-show_all`, and the same with `witly-forget-` |
 
 Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (bridge logins, platforms and platform index, inbox, account management and deletion, scoped logout and deleted-account detection, onboarding diagnostics). They use synthetic transports only: nothing talks to a real Supabase project or bridge, so they prove the app's handling, not live behaviour. View-level coverage uses the Element X pattern: `PreviewProvider` + `TestablePreview` previews are picked up by the Sourcery build phases into `PreviewTests/Sources/GeneratedPreviewTests.swift` and `AccessibilityTests/Sources/GeneratedAccessibilityTests.swift`.

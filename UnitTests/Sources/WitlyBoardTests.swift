@@ -82,6 +82,17 @@ struct WitlyBoardTests {
     }
     
     @Test
+    func leavingWhileItLoadsClaimsNothing() async {
+        let model = makeModel(platforms: .init(nil), credits: .failure(URLError(.cancelled)))
+        let task = Task { await model.refresh() }
+        task.cancel()
+        await task.value
+        
+        #expect(model.apps == .checking)
+        #expect(model.credits == .loading)
+    }
+    
+    @Test
     func anAppInAnUnknownStateIsNotCounted() async {
         let model = makeModel(platforms: .init(["whatsapp": "CONNECTED", "slack": "SOMETHING_NEW"]))
         await model.refresh()

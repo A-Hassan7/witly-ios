@@ -156,13 +156,17 @@ final class WitlyBoardModel {
         async let bridges = try? platformsService.bridgeList()
         async let devices = try? devicesService.devices()
         async let creditsLoaded: Void = refreshCredits()
-        apps = await bridges.map { .known(Self.statuses(in: $0)) } ?? .unavailable
-        deviceCount = await devices?.count
-        await creditsLoaded
+        let (list, count, _) = await (bridges, devices?.count, creditsLoaded)
+        // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
+        guard !Task.isCancelled else { return }
+        apps = list.map { .known(Self.statuses(in: $0)) } ?? .unavailable
+        deviceCount = count
     }
     
     func refreshCredits() async {
-        credits = await (try? accountService.credits()) ?? .unavailable
+        let loaded = try? await accountService.credits()
+        guard !Task.isCancelled else { return }
+        credits = loaded ?? .unavailable
     }
     
     // MARK: - Private
