@@ -127,6 +127,8 @@ private extension WitlyKnowsChatRow {
 
 /// The user, a person or a group.
 struct WitlyKnowsCardPage: View {
+    private static let topSpace: CGFloat = 14
+    
     let model: WitlyKnowsCardModel
     let mediaProvider: MediaProviderProtocol?
     let onOpenEverything: () -> Void
@@ -147,7 +149,8 @@ struct WitlyKnowsCardPage: View {
     var body: some View {
         WitlyKnowsPage(surface: .soft) {
             header
-                .padding(.vertical, 14)
+                .padding(.top, Self.topSpace)
+                .padding(.bottom, 14)
             if model.state.value != nil {
                 if model.isOff {
                     // First, so that long words don't push "Turn on" down.
@@ -170,7 +173,7 @@ struct WitlyKnowsCardPage: View {
                 }
             }
         }
-        .witlyKnowsBlursUnderBar()
+        .witlyKnowsBlursUnderBar(topSpace: Self.topSpace)
     }
     
     /// Grows with the text only up to the accessibility sizes, where it stands above the name and would push everything down.

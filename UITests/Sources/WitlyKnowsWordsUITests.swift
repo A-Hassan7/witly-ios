@@ -84,6 +84,14 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         attach(app, "Off-Long-End")
         XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY)
         XCTAssertGreaterThan(note.frame.minY, app.navigationBars.firstMatch.frame.maxY, "All of it fits on the screen.")
+        
+        // The bar is blurred now. Back at the top it has to be clear again, which only the picture shows.
+        let top = turnOn.frame.minY
+        for _ in 0..<12 {
+            drag(app, from: 0.3, to: 0.8)
+        }
+        XCTAssertGreaterThan(turnOn.frame.minY, top)
+        attach(app, "Off-Long-Back-At-Top")
     }
     
     // MARK: - Helpers

@@ -196,13 +196,32 @@ extension View {
     }
     
     /// For a page without a title in its bar. By itself iOS 27 blurs what scrolls under the bar only where there is one.
+    /// - Parameter topSpace: How much empty room the page has above its content. The bar is clear until that has scrolled away.
     @ViewBuilder
-    func witlyKnowsBlursUnderBar() -> some View {
+    func witlyKnowsBlursUnderBar(topSpace: CGFloat) -> some View {
         if #available(iOS 26, *) {
-            scrollEdgeEffectStyle(.hard, for: .top)
+            modifier(WitlyKnowsBarBlurModifier(topSpace: topSpace))
         } else {
             self
         }
+    }
+}
+
+@available(iOS 26, *)
+private struct WitlyKnowsBarBlurModifier: ViewModifier {
+    let topSpace: CGFloat
+    
+    @State private var isUnderBar = false
+    
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > topSpace
+            } action: { _, isUnder in
+                isUnderBar = isUnder
+            }
+            // The hard one is a light band with a line, also when nothing is under it.
+            .scrollEdgeEffectStyle(isUnderBar ? .hard : .automatic, for: .top)
     }
 }
 
