@@ -143,6 +143,28 @@ final class RoomFlowCoordinatorTests {
         #expect(navigationStackCoordinator.stackCoordinators.last is RoomNotificationSettingsScreenCoordinator)
     }
     
+    /// WITLY SEAM (quick taps)
+    @Test("The rows of chat info still work after its photos and files couldn't be opened")
+    func rowsWorkAfterMediaFails() async throws {
+        setupRoomFlowCoordinator()
+        timelineControllerFactory.buildMessageFilteredTimelineControllerFocusAllowedMessageTypesPresentationRoomProxyTimelineItemFactoryMediaProviderReturnValue = .failure(.roomProxyError(.eventNotFound))
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        let context = detailsCoordinator.viewModel.context
+        
+        context.send(viewAction: .processTapMediaEvents)
+        context.send(viewAction: .processTapPeople)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty, "Photos and files may still come")
+        
+        // Taps until the row answers, as nothing else tells that the opening has failed.
+        try await waitUntil {
+            context.send(viewAction: .processTapPeople)
+            return !navigationStackCoordinator.stackCoordinators.isEmpty
+        }
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(navigationStackCoordinator.stackCoordinators.last is RoomMembersListScreenCoordinator)
+    }
+    
     @Test
     func noOp() async throws {
         setupRoomFlowCoordinator()
