@@ -49,7 +49,7 @@ enum RoomScreenCoordinatorAction {
     case presentThreadList
     case presentThread(threadRootEventID: String, focussedEventID: String?)
     case presentRoom(roomID: String, via: [String])
-    case presentWitlyMenuItem(WitlyChatMenuItem, showIdeas: () -> Void) // WITLY SEAM (in-chat)
+    case presentWitlyMenuItem(WitlyChatMenuItem, showIdeas: (() -> Void)?) // WITLY SEAM (in-chat)
 }
 
 final class RoomScreenCoordinator: CoordinatorProtocol {
@@ -129,7 +129,7 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         // WITLY SEAM (in-chat)
         witlySuggestionsViewModel.onMenuItem = { [weak self] item in
-            self?.actionsSubject.send(.presentWitlyMenuItem(item) { self?.witlySuggestionsViewModel.showIdeas() })
+            self?.actionsSubject.send(.presentWitlyMenuItem(item, showIdeas: self?.witlySuggestionsViewModel.ideasAction))
         }
         witlySuggestionsViewModel.composerDraftTextProvider = { [weak composerViewModel] in
             composerViewModel?.context.plainComposerText.string ?? ""

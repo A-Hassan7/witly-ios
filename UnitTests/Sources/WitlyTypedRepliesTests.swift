@@ -239,6 +239,28 @@ struct WitlyTypedRepliesTests {
         viewModel.stop()
     }
     
+    @Test("An idea about the chat waits while the user replies to a message of their own, unless they asked for it then")
+    func replyToOwnMessage() async throws {
+        let clock = Clock(now: end)
+        let timelineController = TimelineControllerMock(.init())
+        let viewModel = makeViewModel([#"{"index":0,"text":"First"}"#], clock: clock, composer: .mock(), timelineController: timelineController)
+        clock.now = end.addingTimeInterval(60)
+        receive(at: .distantFuture, in: timelineController)
+        viewModel.generate(isAutomatic: true)
+        // Like one of their own, it has no reply target.
+        viewModel.composerReplyChanged(eventID: "$own")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.stop()
+    }
+    
     @Test("Coming back to the app counts as opening the chat")
     func messageAfterReturning() async throws {
         let clock = Clock(now: end)

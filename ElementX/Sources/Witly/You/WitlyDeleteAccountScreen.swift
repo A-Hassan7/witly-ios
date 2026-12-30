@@ -10,9 +10,18 @@ import SwiftUI
 struct WitlyDeleteAccountScreen: View {
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var context: WitlyAccountDeletionScreenViewModelType.Context
+    /// Without a page to go back to. The other steps have a button of their own.
+    var hasCloseButton = false
     
     private var step: WitlyAccountDeletionStep {
         context.viewState.step
+    }
+    
+    private var showsCloseButton: Bool {
+        switch step {
+        case .checking, .explain, .reauthenticate, .confirm: hasCloseButton
+        case .deleting, .deleted, .unavailable, .outcomeUnknown, .deletionPending: false
+        }
     }
     
     var body: some View {
@@ -54,6 +63,13 @@ struct WitlyDeleteAccountScreen: View {
             }
         }
         .navigationBarBackButtonHidden(context.viewState.mustStay)
+        .toolbar {
+            if showsCloseButton {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close) { context.send(viewAction: .close) }
+                }
+            }
+        }
         .interactiveDismissDisabled(context.viewState.mustStay)
     }
     

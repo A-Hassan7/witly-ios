@@ -122,6 +122,7 @@ struct WitlyRowText: View {
 /// A row to tap, with an icon.
 struct WitlyRow: View {
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let icon: CompoundIcon
@@ -134,17 +135,22 @@ struct WitlyRow: View {
     var isDanger = false
     let action: () -> Void
     
+    private func color(_ color: Color) -> Color {
+        guard isEnabled else { return WitlyTokens.muted }
+        return isDanger ? WitlyTokens.danger : color
+    }
+    
     var body: some View {
         Button(action: action) {
             HStack(spacing: 11) {
                 icon
-                    .foregroundStyle(isDanger ? WitlyTokens.danger : accent.text)
+                    .foregroundStyle(color(accent.text))
                     .accessibilityHidden(true)
                 // With large text the value goes below the title.
                 let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 8))
                 layout {
                     WitlyRowText(title: title)
-                        .foregroundStyle(isDanger ? WitlyTokens.danger : WitlyTokens.ink)
+                        .foregroundStyle(color(WitlyTokens.ink))
                     if let value {
                         Text(value)
                             .font(WitlyTokens.Fonts.preview)

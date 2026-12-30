@@ -14,11 +14,7 @@ extension WitlyRedesign {
     
     /// Where the bottom bar floats, search is a tab of its own.
     static var hasSearchTab: Bool {
-        if #available(iOS 26, *) {
-            showsBar
-        } else {
-            false
-        }
+        showsBar && barHasSearch
     }
 }
 

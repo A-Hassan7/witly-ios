@@ -36,6 +36,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     @Published private var latestRound: WitlyRoomSuggestionsState = .idle
     /// The message the composer replies to.
     @Published private var replyTarget: WitlyReplyTarget?
+    /// The message the user replies to, also one that has no `replyTarget`, such as their own.
+    private var replyID: String?
+    /// What `replyID` was when the round was asked for.
+    private var roundReplyID: String?
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
     @Published var isPanelPresented = false {
         didSet { sheetsChanged() }
@@ -211,6 +215,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// The composer started, changed or ended a reply.
     func composerReplyChanged(eventID: String?) {
+        if eventID != replyID {
+            replyID = eventID
+            ideaCard?.close()
+        }
         let target = eventID.flatMap(watcher.replyTarget)
         guard target != replyTarget else { return }
         if latestRound.replyTo != nil {
@@ -218,7 +226,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             latestRound = .idle
         }
         replyTarget = target
-        ideaCard?.close()
     }
     
     /// "Suggest a reply" in the menu of a message.
@@ -231,10 +238,17 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
         if let ideaCard {
+            guard ideaCard.canTakeIdea else { return }
             show(on: ideaCard)
         } else if [.idle, .failed].contains(state.phase) {
             generate()
         }
+    }
+    
+    /// `showIdeas()`, or nil while an idea couldn't go anywhere. It would cost credits, and the user would see nothing.
+    var ideasAction: (() -> Void)? {
+        guard ideaCard?.canTakeIdea != false else { return nil }
+        return { [weak self] in self?.showIdeas() }
     }
     
     /// Goes back from suggestions for a request to suggestions about the chat.
@@ -252,6 +266,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard !isOff else { return }
         cancelRound()
         let replyTo = replyTarget
+        roundReplyID = replyID
         if replyTo == nil {
             watcher.answeredNewestMessage()
         }
@@ -413,11 +428,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     // MARK: - Private
     
-    /// Always something: the idea, that one is being made, or why there is none.
+    /// Always something, where an idea can go: the idea, that one is being made, or why there is none.
     private func show(on card: WitlyIdeaCard) {
         if idea != nil {
             card.open()
         } else if state.phase == .generating {
+            // Asked for during the reply, so it is for the reply too.
+            roundReplyID = replyID
             card.expectIdea()
         } else if state.phase == .outOfCredits {
             card.expectIdea()
@@ -456,7 +473,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             let isFirst = latestRound.suggestions.isEmpty
             latestRound.add(suggestion)
             if isFirst {
-                ideaCard?.ideaArrived(isForField: latestRound.replyTo == replyTarget)
+                ideaCard?.ideaArrived(isForField: latestRound.replyTo == replyTarget && roundReplyID == replyID)
             }
         case .skippedSuggestion(let format):
             WitlyLog.info("suggestions: skipped a card with the unknown format \(format)")

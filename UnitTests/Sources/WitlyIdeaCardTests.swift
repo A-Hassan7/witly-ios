@@ -559,6 +559,22 @@ struct WitlyIdeaCardRoundTests {
         #expect(viewModel.ideaCard?.note == .outOfCredits)
     }
     
+    @Test("Nothing is asked for where an idea can't go, and the row on the chat's page is off")
+    func askWithoutField() {
+        #expect(viewModel.ideasAction != nil)
+        viewModel.ideaCard?.isFieldShown = false
+        #expect(viewModel.ideasAction == nil)
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .idle)
+        
+        viewModel.ideaCard?.isFieldShown = true
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$own"), type: .default)))
+        #expect(viewModel.ideasAction == nil)
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .idle)
+        #expect(viewModel.ideaCard?.isOpen == false)
+    }
+    
     @Test("An idea from the panel offers the same Undo")
     func useIdeaFromPanel() {
         composer.context.plainComposerText = .init(string: "My own words")

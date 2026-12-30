@@ -137,6 +137,8 @@ struct FormattedBodyText: View {
     /// - `.rendering`: The view has a greedy width that, in combination with the custom layout,
     /// will fill any available space, whilst remaining constrained by the bubble's calculated width.
     struct BlockquoteView: View {
+        @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
+        
         let attributedString: AttributedString
         let mode: TimelineBubbleLayout.Size.BubbleWidthMode
         
@@ -163,7 +165,7 @@ struct FormattedBodyText: View {
             var container = AttributeContainer([.paragraphStyle: NSParagraphStyle.default])
             // Sadly setting SwiftUI fonts do not work so we would need UIFont equivalents for compound, this one is bodyMD
             container.font = UIFont.preferredFont(forTextStyle: .subheadline)
-            container.foregroundColor = UIColor.compound.textSecondary
+            container.foregroundColor = witlyBubble?.quoteColor ?? UIColor.compound.textSecondary // WITLY SEAM (chat look)
             
             return container
         }

@@ -189,6 +189,8 @@ private struct WitlyMadeUpInboxView: View {
     private let newsUpdates: AnyPublisher<WitlyInboxNews, Never>
     private let requests: WitlyRequests
     private let opensAppsMenu: Bool
+    private let userSession: UserSessionMock
+    @State private var bar: WitlyMadeUpInboxBar?
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false,
          hasAllChats: Bool = true) {
@@ -203,7 +205,7 @@ private struct WitlyMadeUpInboxView: View {
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
         requests = WitlyMadeUp.requests(in: summaries)
         newsUpdates = clientProxy.staticRoomSummaryProvider.witlyNews(index: index.snapshotPublisher, requestIDs: requests.$requestIDs)
-        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession = UserSessionMock(.init(clientProxy: clientProxy))
         let viewModel = HomeScreenViewModel(userSession: userSession,
                                             availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                             selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
@@ -215,6 +217,24 @@ private struct WitlyMadeUpInboxView: View {
     }
     
     var body: some View {
+        if WitlyRedesign.showsBar {
+            // Not a group, which doesn't appear while it is empty.
+            ZStack {
+                if let bar {
+                    bar.navigationTabCoordinator.toPresentable()
+                }
+            }
+            .onAppear {
+                if bar == nil {
+                    bar = .init(inbox: AnyView(inbox), userSession: userSession, assistant: WitlyMadeUp.assistant(clientProxy: userSession.clientProxy))
+                }
+            }
+        } else {
+            inbox
+        }
+    }
+    
+    private var inbox: some View {
         ElementNavigationStack {
             WitlyInboxScreen(context: viewModel.context,
                              platformIndex: index.snapshotPublisher,
@@ -223,8 +243,32 @@ private struct WitlyMadeUpInboxView: View {
                              requests: requests,
                              opensAppsMenu: opensAppsMenu)
         }
-        // Only with `WITLY_BAR=1`.
-        .witlyBar(visibility: .visible)
+    }
+}
+
+/// The inbox by itself in the real bar, with `WITLY_BAR=1`. You is empty, as only the whole app has it.
+private final class WitlyMadeUpInboxBar {
+    private final class Page: CoordinatorProtocol {
+        private let page: AnyView
+        
+        init(_ page: AnyView) {
+            self.page = page
+        }
+        
+        func toPresentable() -> AnyView {
+            page
+        }
+    }
+    
+    let navigationTabCoordinator = NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>()
+    // periphery:ignore - retaining purpose
+    private let tabs: WitlyTabs
+    
+    init(inbox: AnyView, userSession: UserSessionProtocol, assistant: WitlyAssistant) {
+        tabs = WitlyTabs(userSession: userSession, assistant: assistant, navigationTabCoordinator: navigationTabCoordinator)
+        navigationTabCoordinator.setTabs(tabs.tabs(chats: .init(coordinator: Page(inbox),
+                                                                details: .init(tag: .chats, title: L10n.screenHomeTabChats,
+                                                                               icon: \.chat, selectedIcon: \.chatSolid))))
     }
 }
 

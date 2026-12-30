@@ -47,3 +47,5 @@
 "screen_witly_requests_empty_message" = "New requests appear here.";
 "screen_witly_requests_unknown_title" = "Couldn’t check for requests";
 "screen_witly_requests_incomplete" = "Some requests may be missing.";
+"screen_witly_inbox_find_title" = "Find a chat";
+"screen_witly_inbox_find_prompt" = "Search chat names";

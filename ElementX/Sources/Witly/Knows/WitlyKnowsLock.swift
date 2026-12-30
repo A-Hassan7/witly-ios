@@ -124,8 +124,12 @@ final class WitlyKnowsLock {
         isInBackground = false
         
         // When the app's screen lock asks, that is the check.
-        guard !isOpen, shownScreens > 0,
-              !(appLockService.isEnabled && appLockService.computeNeedsUnlock(didBecomeActiveAt: .now)) else { return }
+        guard !isOpen, !(appLockService.isEnabled && appLockService.computeNeedsUnlock(didBecomeActiveAt: .now)) else { return }
+        guard shownScreens > 0 else {
+            // Those left open in another tab have no way out once they are covered.
+            events.send(.closeScreens)
+            return
+        }
         Task {
             guard await check() != .passed, !isInBackground else { return }
             events.send(.closeScreens)

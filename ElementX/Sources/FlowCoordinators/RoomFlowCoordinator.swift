@@ -759,7 +759,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     /// WITLY SEAM (in-chat): the pages stay in the room state, as nothing else can start from there. See PATCHES.md.
-    private func present(_ item: WitlyChatMenuItem, showIdeas: @escaping () -> Void) {
+    private func present(_ item: WitlyChatMenuItem, showIdeas: (() -> Void)?) {
         switch item {
         case .info:
             stateMachine.tryEvent(.presentRoomDetails)
@@ -770,7 +770,8 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
         case .witly:
             let flowCoordinator = WitlyInChatFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                              assistant: flowParameters.witlyAssistant,
-                                                             mediaProvider: userSession.mediaProvider) { _ in showIdeas() }
+                                                             mediaProvider: userSession.mediaProvider,
+                                                             onShowIdeas: showIdeas.map { showIdeas in { _ in showIdeas() } })
             witlyInChatFlowCoordinator = flowCoordinator
             flowCoordinator.openChat(roomID: roomProxy.id)
         }
