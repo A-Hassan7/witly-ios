@@ -204,10 +204,37 @@ struct WitlyMakeIdeaTests {
         let form = await form(.meme)
         #expect(await form.make() == nil)
         #expect(form.notice == .problem(problem))
-        #expect(form.canMake == (problem != .outOfCredits))
+        #expect(form.canMake == ![.outOfCredits, .dailyLimit].contains(problem))
         #expect(!form.isIdeaGone)
         #expect(form.content.lettering == "JUST ONE SONG")
         #expect(await service.created.isEmpty)
+    }
+    
+    @Test("At the day's limit Make is off for an idea too, also with other words, and everything stays",
+          arguments: [("daily_limit", WitlyCreationProblem.dailyLimit), ("total_limit", .totalLimit)] as [(String, WitlyCreationProblem)])
+    func limit(code: String, problem: WitlyCreationProblem) async {
+        await service.refuse(with: .init(status: 429, detail: "", code: code))
+        let form = await form(.meme)
+        #expect(await form.make() == nil)
+        #expect(form.notice == .problem(problem))
+        #expect(WitlyMakeNotice.texts(of: .problem(problem)).message == problem.message.replacing("'", with: "’"))
+        #expect(!form.canMake)
+        #expect(!form.isIdeaGone)
+        #expect(form.content.prompt == "A singer takes the stage ")
+        #expect(form.content.lettering == "JUST ONE SONG")
+        
+        form.content.lettering = "ONE MORE SONG"
+        #expect(form.notice == .problem(problem))
+        #expect(!form.canMake)
+        #expect(await form.make() == nil)
+        #expect(await service.ideaOrders.count == 1)
+        #expect(await service.orders.isEmpty)
+        #expect(await service.created.isEmpty)
+        
+        // The limit is for the kind that was refused.
+        form.content.kind = .image
+        #expect(form.notice == nil)
+        #expect(form.canMake)
     }
     
     @Test("Without credits nothing is ordered")
