@@ -88,7 +88,7 @@ struct WitlyInChatScreen: View {
     @ViewBuilder
     private var switches: some View {
         if !styleControls.switches.isEmpty {
-            WitlyRowGroup(heading: switchesHeading, lines: .wholeRow) {
+            WitlyRowGroup(heading: switchesHeading, footer: UntranslatedL10n.screenWitlyChatPageNewIdeas, lines: .wholeRow) {
                 ForEach(styleControls.switches) { control in
                     Toggle(isOn: .init { styleControls.isOn(control, inRoom: model.roomID) } set: { isOn in
                         Task { await model.set(control, isOn: isOn) }
@@ -112,6 +112,8 @@ enum WitlyInChatA11yIdentifiers {
     static let why = "witly-in_chat-why"
     static let turnOn = "witly-in_chat-turn_on"
     static let turnOff = "witly-in_chat-turn_off"
+    /// On "Flirting", without an app.
+    static let connectApp = "witly-flirting-connect_app"
     
     static func control(_ id: String) -> String {
         "witly-in_chat-control-\(id)"

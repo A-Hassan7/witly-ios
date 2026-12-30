@@ -78,8 +78,30 @@ final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatScreen {
     }
     
     override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
-        flow.openFlirting(chats: WitlyMadeUp.knownChats)
+        flow.openFlirting { WitlyMadeUp.knownChats }
         Task { await assistant.styleControls.setRoomOverride(roomID: WitlyMadeUp.chats[2].id, controlID: WitlyStyleControlsStore.flirtID, optionID: "on") }
+    }
+}
+
+/// "Flirting" with an app that has no chats yet.
+class WitlyMadeUpFlirtingNoChatsScreen: WitlyMadeUpInChatScreen {
+    override class var name: String {
+        "flirting-no-chats"
+    }
+    
+    override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
+        flow.openFlirting { [] }
+    }
+}
+
+/// "Flirting" without an app.
+final class WitlyMadeUpFlirtingNoAppScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-no-app"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": "[]"]) { $1 }
     }
 }
 

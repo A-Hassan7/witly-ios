@@ -163,6 +163,37 @@ struct WitlyInChatTests {
         #expect(model.styleControls.switches.count == 1)
     }
     
+    // MARK: - Flirting without chats
+    
+    @Test
+    func withoutAnAppFlirtingAsksToConnectOne() {
+        #expect(emptyFlirting([:]).empty == .connectFirst)
+        #expect(emptyFlirting([.whatsapp: .connected]).empty == .noChats)
+        #expect(emptyFlirting([.instagram: .connectedImportingHistory]).empty == .noChats)
+        // It isn't known whether there is one.
+        #expect(emptyFlirting([.slack: .unknown]).empty == .noChats)
+        #expect(WitlyFlirtingModel(chats: { [] }, apps: .inert()).empty == nil)
+    }
+    
+    @Test(.timeLimit(.minutes(1)))
+    func theFirstChatsShowAsTheyArrive() async {
+        var chats: [WitlyKnowsChat] = []
+        let model = WitlyFlirtingModel(chats: { chats }, apps: .inert(WitlyEmptyInboxView_Previews.state([:])), interval: .milliseconds(5))
+        #expect(model.empty == .connectFirst)
+        
+        async let waiting: Void = model.waitForChats()
+        await Task.yield()
+        chats = WitlyMadeUp.knownChats
+        await waiting
+        
+        #expect(model.chats.count == WitlyMadeUp.knownChats.count)
+        #expect(model.empty == nil)
+    }
+    
+    private func emptyFlirting(_ statuses: [WitlyPlatform: WitlyPlatformStatus]) -> WitlyFlirtingModel {
+        .init(chats: { [] }, apps: .inert(WitlyEmptyInboxView_Previews.state(statuses)))
+    }
+    
     // MARK: - The dot
     
     @Test

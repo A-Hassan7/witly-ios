@@ -29,10 +29,14 @@ final class WitlyInChatFlowCoordinator {
         openChat(roomID: roomID, from: currentCoordinator)
     }
     
-    func openFlirting(chats: [WitlyKnowsChat]) {
+    /// - Parameter chats: those on the phone right now. Asked again while there are none.
+    func openFlirting(chats: @escaping () -> [WitlyKnowsChat]) {
         let previous = currentCoordinator
         Task { await assistant.styleControls.loadSwitches(from: apiClient) }
-        push(WitlyFlirtingScreen(chats: chats, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [weak self] chat in
+        let model = WitlyFlirtingModel(chats: chats, apps: .init(service: apiClient))
+        push(WitlyFlirtingScreen(model: model, styleControls: assistant.styleControls, mediaProvider: mediaProvider) { [assistant] in
+            assistant.actions.send(.showConnectedApps)
+        } onChoose: { [weak self] chat in
             self?.openChat(roomID: chat.id, from: previous)
         })
     }

@@ -193,8 +193,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatFlirting: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting") }
     /// Choose a chat
     internal static var screenWitlyChatFlirtingChoose: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_choose") }
+    /// Connect WhatsApp, Instagram or Slack to get started.
+    internal static var screenWitlyChatFlirtingConnectMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_connect_message") }
+    /// Bring your chats here
+    internal static var screenWitlyChatFlirtingConnectTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_connect_title") }
     /// Flirting is off by default. You can turn it on for one chat at a time.
     internal static var screenWitlyChatFlirtingFooter: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_footer") }
+    /// They’ll appear here as they arrive.
+    internal static var screenWitlyChatFlirtingNoChatsMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_no_chats_message") }
     /// On
     internal static var screenWitlyChatFlirtingOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_on") }
     /// Public chat
@@ -237,6 +243,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatPageIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_ideas") }
     /// Locked
     internal static var screenWitlyChatPageLocked: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_locked") }
+    /// Applies to new ideas.
+    internal static var screenWitlyChatPageNewIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_new_ideas") }
     /// Witly is off
     internal static var screenWitlyChatPageOff: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off") }
     /// Witly doesn’t read this chat.
