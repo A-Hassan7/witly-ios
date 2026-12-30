@@ -16,7 +16,7 @@ final class WitlyInChatFlowCoordinator {
     private let onAsk: (String) -> Void
     private let onShowIdeas: ((String) -> Void)?
     private let hasField: Bool
-    private let findField: ((String) async -> Bool)?
+    let findField: ((String) async -> Bool)? // Not private, for the tests.
     private var openPages = 0
     
     /// Whether a page it opened is still on the stack. Then it has to be kept, as the page needs it for its rows.

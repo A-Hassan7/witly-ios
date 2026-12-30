@@ -92,7 +92,7 @@ struct WitlyPageHeroIcon: View {
     }
 }
 
-/// A box to type in. The hint is a text of its own, as a field's own stays on one line and is cut there.
+/// A box to type in, which stays above the keyboard in a `WitlyFormScrollView`. The hint is a text of its own, as a field's own stays on one line and is cut there.
 struct WitlyPageField: View {
     let hint: String
     @Binding var text: String
@@ -136,6 +136,7 @@ struct WitlyPageField: View {
         .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
         .contentShape(.rect)
         .onTapGesture { isFocused = true }
+        .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)
     }
     
     /// What was there if only Return was tapped, also with some of it selected. New lines in a pasted text become spaces.

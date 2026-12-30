@@ -19,6 +19,7 @@ enum WitlyGroupsA11yIdentifiers {
     static let witly = "witly-person-witly"
     static let knows = "witly-person-knows"
     static let message = "witly-person-message"
+    static let openApp = "witly-person-open_app"
     static let remove = "witly-person-remove"
     static let ban = "witly-person-ban"
     static let unban = "witly-person-unban"
