@@ -23,7 +23,7 @@ struct WitlyEmptyInboxTests {
         Line(status: .connectedImportingHistory, title: "Bringing in your chats…", message: "They'll appear here as they arrive. This takes a few minutes.", action: nil),
         Line(status: .needsAttention, title: "WhatsApp setup didn't finish", message: "Open Connected apps to see what to do next.", action: .openConnectedApps),
         Line(status: .disconnected, title: "WhatsApp is disconnected", message: "Reconnect to get new messages.", action: .openConnectedApps),
-        Line(status: .interrupted, title: "WhatsApp is reconnecting…", message: "New messages will arrive once it's back.", action: nil),
+        Line(status: .interrupted, title: "WhatsApp is reconnecting…", message: "New messages will arrive once it’s back.", action: nil),
         Line(status: .connected, title: "No chats yet", message: "WhatsApp is connected. Your chats will appear here.", action: .connectAnother),
         Line(status: .unknown, title: "No chats yet", message: "We can't check your apps right now.", action: .tryAgain),
         Line(status: .notConfigured, title: "Connect your first app", message: "Your chats will appear here.", action: .connectFirst),
