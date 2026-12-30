@@ -21,7 +21,7 @@ nonisolated extension ProcessInfo {
     /// Flag indicating whether the app is running the UI tests.
     static var isRunningUITests: Bool {
         #if DEBUG
-        processInfo.environment["UI_TESTS_SCREEN"] != nil
+        witlySetting("UI_TESTS_SCREEN") != nil // WITLY SEAM (made-up data)
         #else
         false
         #endif
@@ -51,7 +51,7 @@ nonisolated extension ProcessInfo {
     /// The identifier of the screen to be loaded when running UI tests.
     static var testScreenID: UITestsScreenIdentifier? {
         #if DEBUG
-        processInfo.environment["UI_TESTS_SCREEN"].flatMap(UITestsScreenIdentifier.init)
+        witlySetting("UI_TESTS_SCREEN").flatMap(UITestsScreenIdentifier.init) // WITLY SEAM (made-up data)
         #else
         nil
         #endif
@@ -77,6 +77,28 @@ nonisolated extension ProcessInfo {
         return false
         #endif
     }
+    
+    // WITLY SEAM (made-up data)
+    #if DEBUG
+    /// A setting for made-up data, from the environment. In a simulator also from a launch argument `NAME=value`, because
+    /// a simulator in the cloud takes no environment. Arguments count only together with `UI_TESTS_SCREEN=witlyMadeUp`,
+    /// so none of them can change the app of somebody who is signed in.
+    ///
+    /// Keep this in `#if DEBUG`: a use of it that reaches a release build then fails to compile.
+    static func witlySetting(_ name: String,
+                             environment: [String: String] = processInfo.environment,
+                             arguments: [String] = processInfo.arguments) -> String? {
+        if let value = environment[name] {
+            return value
+        }
+        #if targetEnvironment(simulator)
+        guard arguments.contains("UI_TESTS_SCREEN=witlyMadeUp") else { return nil }
+        return arguments.first { $0.hasPrefix("\(name)=") }.map { String($0.dropFirst(name.count + 1)) }
+        #else
+        return nil
+        #endif
+    }
+    #endif
     
     static var isXcodePreview: Bool {
         #if DEBUG

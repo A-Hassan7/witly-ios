@@ -67,7 +67,7 @@ struct WitlyBoardScreen: View {
                 profileButton
             }
             VStack(alignment: .leading, spacing: 6) {
-                HStack {
+                HStack(spacing: 12) {
                     title
                     Spacer(minLength: 0)
                     profileButton
