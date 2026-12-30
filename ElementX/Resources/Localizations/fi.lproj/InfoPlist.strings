@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Jotta voit jakaa reaaliaikaisen sijaintisi keskusteluissa, sijaintilupaa tarvitaan, kun sovellus on taustalla.";
 "NSLocationWhenInUseUsageDescription" = "Tämän avulla voit lähettää nykyisen sijaintisi tai lähellä olevia paikkoja keskusteluissa.";
 "NSMicrophoneUsageDescription" = "Ääniviestien tallentamiseen ja lähettämiseen Element X:n on päästävä käsiksi mikrofoniin.";
-"NSPhotoLibraryUsageDescription" = "Tämän avulla voit tallentaa kuvia ja videoita valokuvakirjastoosi.";

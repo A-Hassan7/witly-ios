@@ -33,6 +33,8 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         case reply
         case edit
         case voice
+        /// The card with two ideas for pictures beside it.
+        case pictures
         /// Witly is off in this chat.
         case off
     }
@@ -56,6 +58,7 @@ final class WitlyMadeUpIdeaScreen: WitlyMadeUpScreen {
         case .thinking: answers["POST /suggestions"]?.isMissing = true
         case .failed: answers["POST /suggestions"] = .init("{}", status: 500)
         case .credits: answers["POST /suggestions"] = .init("{}", status: 402)
+        case .pictures: answers.merge(WitlyMadeUp.stickerAnswers(WitlyMadeUp.ideas)) { $1 }
         default: break
         }
         return super.answers.merging(answers) { $1 }
@@ -121,6 +124,9 @@ private extension WitlyMadeUpOpenChat {
             composer.process(timelineAction: .setText(plainText: WitlyMadeUp.chats[0].messages[1].text, htmlText: nil))
         case .voice:
             composer.process(timelineAction: .setMode(mode: .recordVoiceMessage(state: AudioRecorderState())))
+        case .pictures:
+            suggestions.ideaCard?.offersMaking = true
+            suggestions.generate()
         case .off:
             suggestions.assistant.knows.loader.chatsOff.changed(suggestions.roomID, isOff: true)
         }

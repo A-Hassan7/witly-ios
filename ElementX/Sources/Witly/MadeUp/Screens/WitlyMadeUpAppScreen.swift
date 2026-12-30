@@ -83,6 +83,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         }
         switch assistantAction {
         case .showKnows(let destination): assistant.openKnows(destination)
+        case .showIdeas(let roomID): assistant.showIdeas(in: roomID)
         case .some(let action): assistant.actions.send(action)
         case nil: break
         }
@@ -132,7 +133,7 @@ extension WitlyMadeUp {
             "GET /create": .init(createAnswer.replacing(#"{"creations": []"#, with: #"{"creations": \#(json(creations.map(object)))"#)),
             "GET /create/files/file-done": .init(file: picture),
             "POST /create/photos": .init(json(["photo_id": "photo-new", "expires_at": Date.now.addingTimeInterval(86400).formatted(.iso8601)])),
-            "POST /create": .init(json(object(newCreation))),
+            "POST /create": newCreationAnswer,
             
             "POST /ask": #"{"stream_key": "made-up", "request_id": "ask-new"}"#,
             "GET /ai/stream/made-up": .init("event: answer\ndata: \(askAnswer)\n\n"),
@@ -159,7 +160,7 @@ extension WitlyMadeUp {
             "GET /context/summary": .init(summaryAnswer),
             "POST /context/describe": #"{"text": "A close friend. You tease each other a lot, mostly about Jonah."}"#
         ]
-        for creation in creations + [newCreation] {
+        for creation in creations + WitlyCreationKind.allCases.map(newCreation) {
             all["GET /create/\(creation.id)"] = .init(json(object(creation)))
         }
         for (roomID, sections) in briefs {
@@ -174,9 +175,19 @@ extension WitlyMadeUp {
     
     // MARK: Make
     
-    /// What Make starts, whatever was asked for.
-    private static let newCreation = WitlyCreation(id: "creation-new", kind: .image, status: .queued, prompt: "Jonah on stage at karaoke, tiny crowd, huge red cape.",
-                                                   aspectRatio: "1:1", createdAt: .now)
+    /// What Make starts: always the same scene, as the kind that was ordered.
+    private static func newCreation(_ kind: WitlyCreationKind) -> WitlyCreation {
+        .init(id: "creation-new-\(kind.rawValue)", kind: kind, status: .queued, prompt: "Jonah on stage at karaoke, tiny crowd, huge red cape.",
+              aspectRatio: kind == .video ? "9:16" : "1:1", createdAt: .now)
+    }
+    
+    private static var newCreationAnswer: WitlyMadeUpAnswer {
+        var answer = WitlyMadeUpAnswer(json(object(newCreation(.image))))
+        for kind in WitlyCreationKind.allCases {
+            answer.jsonByKind[kind.rawValue] = json(object(newCreation(kind)))
+        }
+        return answer
+    }
     
     /// As the server sends it.
     static func object(_ creation: WitlyCreation) -> [String: Any] {
@@ -189,6 +200,7 @@ extension WitlyMadeUp {
         object["credits"] = creation.credits
         object["aspect_ratio"] = creation.aspectRatio
         object["room_id"] = creation.roomID
+        object["idea_id"] = creation.ideaID
         object["finished_at"] = creation.finishedAt?.formatted(.iso8601)
         if let refusal = creation.refusal {
             var words = ["said": refusal.said]

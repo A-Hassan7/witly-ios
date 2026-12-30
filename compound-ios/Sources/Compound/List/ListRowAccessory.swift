@@ -76,7 +76,7 @@ public struct ListRowAccessory: View {
                 .padding(.vertical, verticalPaddingFix)
         case .multiSelected:
             CompoundIcon(\.checkCircleSolid)
-                .foregroundColor(isEnabled ? .compound.iconSuccessPrimary : .compound.iconDisabled)
+                .foregroundColor(isEnabled ? .compound._iconMultiSelected : .compound.iconDisabled)
                 .accessibilityAddTraits(.isSelected)
                 .padding(.vertical, verticalPaddingFix)
         case .multiUnselected:

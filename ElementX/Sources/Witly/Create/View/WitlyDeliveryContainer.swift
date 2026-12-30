@@ -111,7 +111,6 @@ struct WitlyFinishedSheet: View {
     let place: WitlyAssistant.Destination
     let onOpenTool: (WitlyCreationDraft) -> Void
     
-    private static let grabberHeight: CGFloat = 16
     /// So that the main button is in view without scrolling, at the usual text size.
     private static let pictureHeight: CGFloat = 270
     
@@ -131,12 +130,12 @@ struct WitlyFinishedSheet: View {
         ScrollView {
             content
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.top, 26 - Self.grabberHeight)
+                .padding(.top, 26 - WitlyGrabberStrip.height)
                 .padding(.bottom, 6)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .padding(.top, Self.grabberHeight)
+        .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .presentationDetents([.height(height)])
         .presentationDragIndicator(.visible)

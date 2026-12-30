@@ -69,12 +69,14 @@ class UITestsAppCoordinator: AppCoordinatorProtocol, SecureWindowManagerDelegate
             .environment(\.analyticsService, analytics))
     }
     
+    // WITLY SEAM (made-up data): a link, such as the one to Settings, goes to iOS instead of ending the app.
     func handlePotentialPhishingAttempt(url: URL, openURLAction: @escaping (URL) -> Void) -> Bool {
-        fatalError("Not implemented.")
+        false
     }
     
+    // WITLY SEAM (made-up data)
     func handleDeepLink(_ url: URL, isExternalURL: Bool, windowType: SecondaryWindowType?) -> Bool {
-        fatalError("Not implemented.")
+        false
     }
     
     func handleAppRoute(_ appRoute: AppRoute, windowType: SecondaryWindowType?) {

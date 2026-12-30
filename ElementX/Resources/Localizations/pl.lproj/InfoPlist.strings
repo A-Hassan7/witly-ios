@@ -3,4 +3,3 @@
 "NSLocationAlwaysAndWhenInUseUsageDescription" = "Aby udostępnić swoją lokalizację na żywo, aplikacja potrzebuje dostępu do lokalizacji, gdy aplikacja działa w tle.";
 "NSLocationWhenInUseUsageDescription" = "Pozwoli to na wysyłanie swojej aktualnej lokalizacji lub pobliskich miejsc na czacie.";
 "NSMicrophoneUsageDescription" = "Aby nagrywać lub wysyłać wiadomości audio, Element X potrzebuje dostępu do mikrofonu.";
-"NSPhotoLibraryUsageDescription" = "Dzięki temu możesz zapisywać obrazy i filmy w bibliotece zdjęć.";

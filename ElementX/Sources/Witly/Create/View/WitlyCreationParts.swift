@@ -433,9 +433,10 @@ struct WitlyCreationNote: View {
 
 extension WitlyCreationProblem {
     /// What the new screens say about one that wasn't made. Today's have words of their own.
-    var newTexts: (title: String, message: String) {
+    var newTexts: (title: String, message: String?) {
         switch self {
         case .failed, .modelError: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
+        case .ideaGone: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, nil)
         case .tookTooLong: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, message)
         default: (title.withCurlyApostrophes, message.withCurlyApostrophes)
         }
@@ -509,7 +510,7 @@ struct WitlyCreationFailedView: View {
                     if let onEdit {
                         WitlyMainButton(title: suggestion == nil ? editTitle : UntranslatedL10n.screenWitlyCreateRefusedByModelUse) { onEdit(suggestion) }
                     }
-                } else if let onEdit, problem != .expired {
+                } else if let onEdit, problem != .expired, problem != .ideaGone {
                     WitlyMainButton(title: editTitle) { onEdit(nil) }
                 }
             }

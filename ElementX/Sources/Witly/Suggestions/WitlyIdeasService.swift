@@ -24,6 +24,19 @@ nonisolated struct WitlyIdea: Identifiable, Equatable, Sendable {
     /// The exact words in a meme, and what an image or video shows.
     let words: String
     var expiresAt: Date?
+    /// What is to be seen, in full, as Witly describes it to the model that makes it.
+    var scene: String?
+    /// Which one of its round it is, from 0. Its sticker beside the idea card has its colour by this, and keeps it when another one goes.
+    var place = 0
+    
+    /// What the Make sheet says for it. A meme has its words besides.
+    var prompt: String {
+        scene ?? (format == .meme ? "" : words)
+    }
+    
+    var lettering: String {
+        format == .meme ? words : ""
+    }
     
     func hasEnded(at date: Date) -> Bool {
         expiresAt.map { $0 <= date } ?? false
@@ -54,7 +67,7 @@ extension WitlyIdea {
             return nil
         }
         self.init(id: payload.id, format: format, emoji: payload.emoji, words: words,
-                  expiresAt: payload.expires_at.flatMap { try? Date($0, strategy: .iso8601) })
+                  expiresAt: payload.expires_at.flatMap { try? Date($0, strategy: .iso8601) }, scene: payload.scene)
     }
 }
 

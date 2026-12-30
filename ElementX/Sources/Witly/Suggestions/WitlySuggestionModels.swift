@@ -55,6 +55,8 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var suggestions: [WitlySuggestion] = []
     /// Up to two, the best first. They come some seconds after the replies, and usually there are none.
     var ideas: [WitlyIdea] = []
+    /// How many there have been, with those that have gone since.
+    private(set) var ideaCount = 0
     /// What the user asked these suggestions to say, from the panel. Nil for suggestions about the chat itself.
     var request: String?
     /// The message these suggestions answer. Nil for suggestions about the chat itself.
@@ -74,6 +76,9 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     mutating func add(_ idea: WitlyIdea) {
         guard [.generating, .streaming, .ready].contains(phase), ideas.count < Self.maxIdeas,
               !ideas.contains(where: { $0.id == idea.id }) else { return }
+        var idea = idea
+        idea.place = ideaCount
+        ideaCount += 1
         ideas.append(idea)
     }
 }
