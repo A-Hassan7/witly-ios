@@ -104,7 +104,7 @@ struct WitlyMakeSheet: View {
     
     private var outOfCredits: some View {
         VStack(spacing: 0) {
-            WitlyMascotView(.doze, size: 98)
+            WitlyMascotView(.doze, size: 98, isAnimated: true)
             Text(UntranslatedL10n.screenWitlyCreateSheetNoCreditsTitle)
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
