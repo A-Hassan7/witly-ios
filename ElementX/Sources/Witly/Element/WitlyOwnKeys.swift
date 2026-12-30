@@ -12,6 +12,8 @@ import MatrixRustSDK
 /// while this one was closed or offline. A missing default key doesn't show it: Tuwunel gives the same answer for one that was
 /// emptied as for one that never existed. A backup does, as the SDK signs every new one with the device that made it, and with
 /// the identity if the phone has its keys. A reset that was begun on this phone and not finished has thrown those away.
+///
+/// Only whether the homeserver lists these signatures is checked. They are not verified.
 nonisolated struct WitlyOwnKeys: Sendable {
     var send: @Sendable (URLRequest) async throws -> (Data, URLResponse) = {
         // The request carries the access token, so it only ever goes to the homeserver itself.
@@ -26,8 +28,8 @@ nonisolated struct WitlyOwnKeys: Sendable {
         async let backup = answer(session, "room_keys/version")
         
         guard await isIdentityCurrent, case .content(let data) = await backup,
-              let signatures = try? JSONDecoder().decode(Backup.self, from: data).authData.signatures[session.userId] else { return false }
-        return signatures["ed25519:\(session.deviceId)"] != nil && signatures["ed25519:\(masterKey)"] != nil
+              let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return false }
+        return backup.isSigned(by: masterKey, session)
     }
     
     /// Whether the account has no message backup and nobody switched them off.
@@ -38,7 +40,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
     
     /// Whether the homeserver clearly says that the account has no identity: it knows this device and lists no master key.
     func isIdentityMissing(for session: Session) async -> Bool {
-        guard case .content(let data) = await answer(session, "keys/query", body: ["device_keys": [session.userId: [String]()]]),
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
               let keys = try? JSONDecoder().decode(AccountKeys.self, from: data) else { return false }
         return keys.deviceKeys[session.userId]?[session.deviceId] != nil && keys.masterKeys?[session.userId] == nil
     }
@@ -60,8 +62,56 @@ nonisolated struct WitlyOwnKeys: Sendable {
         }
     }
     
+    enum Deletion {
+        /// Something didn't hold or couldn't be checked, so the homeserver wasn't asked to.
+        case notTried
+        case deleted
+        /// The homeserver refused, or its answer was lost. The backup may be gone.
+        case unconfirmed
+    }
+    
+    /// Deletes the account's message backup if it is empty and nobody can ever open it, so that a new one can be made.
+    ///
+    /// That is what stays if the app is closed after the homeserver has made the backup and before the SDK has stored its key.
+    /// This device made it, so nobody else ever had the key, and this phone doesn't have it either. Only for an account's first
+    /// device with an unfinished set-up. Whatever can't be checked means that nothing is deleted.
+    ///
+    /// Everything is asked twice, the second time at once right before the deletion, as it can have changed meanwhile.
+    ///
+    /// - Parameters:
+    ///   - isBackupMissing: Whether the SDK of this verified device has no backup and isn't working on one, at that moment.
+    ///   - hasNoDefaultKey: Whether the homeserver says that there is none.
+    func deleteLockedEmptyBackup(for session: Session,
+                                 masterKey: String?,
+                                 isBackupMissing: @escaping @Sendable () -> Bool,
+                                 hasNoDefaultKey: @escaping @Sendable () async -> Bool) async -> Deletion {
+        guard let masterKey else { return .notTried }
+        
+        @Sendable func lockedEmptyBackup() async -> String? {
+            guard isBackupMissing() else { return nil }
+            async let version = emptyBackup(session, masterKey)
+            async let isIdentityCurrent = isCurrent(masterKey, session)
+            async let isKeyMissing = hasNoDefaultKey()
+            guard await isIdentityCurrent, await isKeyMissing, let version = await version, isBackupMissing() else { return nil }
+            return version
+        }
+        
+        // A backup made between the two has another version, so it is never the one deleted.
+        guard let version = await lockedEmptyBackup(), await lockedEmptyBackup() == version else { return .notTried }
+        guard case .content = await answer(session, "room_keys/version/\(version)", method: "DELETE") else { return .unconfirmed }
+        return .deleted
+    }
+    
+    /// The version of a backup that this device made and that holds no keys.
+    private func emptyBackup(_ session: Session, _ masterKey: String) async -> String? {
+        guard case .content(let data) = await answer(session, "room_keys/version"),
+              let backup = try? JSONDecoder().decode(Backup.self, from: data), backup.isSigned(by: masterKey, session), backup.count == 0,
+              let version = backup.version, version.wholeMatch(of: /[A-Za-z0-9_-]+/) != nil else { return nil }
+        return version
+    }
+    
     private func isCurrent(_ masterKey: String, _ session: Session) async -> Bool {
-        guard case .content(let data) = await answer(session, "keys/query", body: ["device_keys": [session.userId: [String]()]]),
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
               let identity = try? JSONDecoder().decode(Identity.self, from: data).masterKeys[session.userId] else { return false }
         return Array(identity.keys.values) == [masterKey]
     }
@@ -80,14 +130,14 @@ nonisolated struct WitlyOwnKeys: Sendable {
     }
     
     /// Nil for anything but a clear answer.
-    private func answer(_ session: Session, _ path: String, body: [String: [String: [String]]]? = nil) async -> Answer? {
+    private func answer(_ session: Session, _ path: String, method: String = "GET", body: [String: [String: [String]]]? = nil) async -> Answer? {
         guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
         
         var request = URLRequest(url: homeserver.appending(path: "_matrix/client/v3/\(path)"))
+        request.httpMethod = method
         request.timeoutInterval = 30
         request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         if let body {
-            request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try? JSONEncoder().encode(body)
         }
@@ -127,8 +177,15 @@ nonisolated struct WitlyOwnKeys: Sendable {
     }
     
     private struct Backup: Decodable {
+        let version: String?
         let count: Int?
         let authData: AuthData
+        
+        /// Whether signatures of the device and of the identity are listed. They are not verified.
+        func isSigned(by masterKey: String, _ session: Session) -> Bool {
+            let signatures = authData.signatures[session.userId] ?? [:]
+            return signatures["ed25519:\(session.deviceId)"] != nil && signatures["ed25519:\(masterKey)"] != nil
+        }
         
         struct AuthData: Decodable {
             /// By user ID and key ID.
@@ -136,7 +193,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
         }
         
         enum CodingKeys: String, CodingKey {
-            case count
+            case version, count
             case authData = "auth_data"
         }
     }

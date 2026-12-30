@@ -60,18 +60,16 @@ nonisolated protocol WitlyRecoveryPassphraseStaging: Sendable {
     
     /// Atomically claims the "attempted" marker for `(account, deviceID)` — a single insertion
     /// attempt, never a read-then-write. Only the caller that observes `.acquired` may go on to
-    /// call the mutating SDK API; a caller that observes `.duplicate` must never call it (another
-    /// in-flight/prior attempt already owns it) — see `WitlyRecoveryPassphraseMarkerClaim`.
+    /// call the mutating SDK API for the first time. A caller that observes `.duplicate` may only go on with
+    /// an attempt that was cut off, as described above — see `WitlyRecoveryPassphraseMarkerClaim`.
     func claimAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws -> WitlyRecoveryPassphraseMarkerClaim
     
     /// Takes back the marker of an attempt that the SDK refused before it wrote anything. Only for the call that claimed it.
     func releaseAttemptedMarker(for account: WitlyCanonicalAccount, deviceID: String) throws
     
-    /// Clears both the staged passphrase and the attempted marker for `(account, deviceID)` — only
-    /// ever called by the coordinator once bootstrap has been confirmed fully complete (verified
-    /// device, healthy backup, code durably saved and read back identical). Never called
-    /// speculatively, and never followed by staging/claiming again for the same device — see the
-    /// coordinator's own doc comment for why a prior success is never regenerated/rotated.
+    /// Clears both the staged passphrase and the attempted marker for `(account, deviceID)`. Only `WitlySignOutCleanup`
+    /// calls it, at a sign-out after which the passphrase isn't needed any more. The coordinator keeps both, also after a
+    /// success, so that the set-up never starts again on the same device.
     func clear(for account: WitlyCanonicalAccount, deviceID: String) throws
 }
 
@@ -92,7 +90,8 @@ nonisolated enum WitlyRecoveryPassphraseMarkerClaim: Sendable, Equatable {
     /// mutating SDK API.
     case acquired
     /// The marker already existed (another call — concurrent or from a prior, ambiguous-outcome
-    /// run — already claimed it). The mutating SDK API must never be called in this case.
+    /// run — already claimed it). The mutating SDK API may only be called again to go on with an attempt that was cut off,
+    /// with its own passphrase.
     case duplicate
 }
 

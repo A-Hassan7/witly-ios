@@ -352,7 +352,7 @@ long as a session lives: verified, but recovery incomplete.
 
 ```bash
 xcodegen                              # regenerate ElementX.xcodeproj from project.yml/target.yml
-swift run tools ci unit-tests --skip-previews   # unit tests, as on pull requests
+swift run tools ci unit-tests --skip-previews   # unit tests, without the picture tests
 swift run tools ci preview-tests                # picture tests alone (--record saves new reference pictures)
 ```
 
@@ -381,7 +381,12 @@ Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (brid
 
 **Picture tests (`PreviewTests`) are not checked on pull requests yet.** They compare each preview with a saved picture, and here most of them fail: Element's saved pictures predate Witly's colours, Witly's own previews have no saved pictures, and many of those previews are captured while still loading. The tests stay in the repo and run on their own with the command above. To check them on pull requests again, make the previews settle, record and review the pictures, then add them to the Xcode Cloud workflow below, and remove `--skip-previews` from `.github/workflows/unit-tests.yml`.
 
-**Unit tests on pull requests run in Xcode Cloud**, in its workflow "Witly Unit Tests": on every pull request into `witly-dev`, except when only `.md` files change. They take about 18 to 23 minutes and don't include the picture tests. The check on GitHub is called `ElementX | Witly Unit Tests | Test - iOS`. On GitHub Actions, pull requests only get the "Code style" job. Its "Tests" job, which often waits a long time for a free Mac, runs on pushes to `witly` and `develop`, or by hand: Actions → Unit Tests → Run workflow, with the branch. Do that for a pull request into `witly`, which Xcode Cloud doesn't test.
+**Unit tests run in Xcode Cloud**, in its workflow "Witly Unit Tests": every night at 02:00 London time on `witly-dev`, an hour before the TestFlight build. Nothing starts it at a push or a pull request; only "Code style" runs by itself there.
+
+- **Risky pull request into `witly-dev`** (sign-in and sign-out, recovery and encryption, sending messages, deleting anything, credits, or a large change): start it by hand when the pull request is ready to merge. In App Store Connect, open the Xcode Cloud workflow "Witly Unit Tests", press Start Build and choose the pull request, or ask the QA Officer or the Captain to start it. A new commit after the run is not covered by it.
+- **Small change:** it can be merged after the tests that touch it have passed on a Mac. The nightly run catches the rest.
+
+It can also be started by hand for a branch. A run takes about 18 to 23 minutes and doesn't include the picture tests. The result of a run for a pull request appears on GitHub as the check `ElementX | Witly Unit Tests | Test - iOS`. The "Tests" job on GitHub Actions, which often waits a long time for a free Mac, runs on pushes to `witly` and `develop`, or by hand: Actions → Unit Tests → Run workflow, with the branch. Do that for a pull request into `witly`, which Xcode Cloud doesn't test.
 
 A test build uses the committed `ElementX.xcodeproj`, not the Witly Dev variant, because `WitlyConfigTests` expects the production addresses.
 
