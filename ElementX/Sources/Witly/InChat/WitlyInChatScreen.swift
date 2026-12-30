@@ -14,8 +14,6 @@ struct WitlyInChatScreen: View {
     let onOpenKnows: () -> Void
     let onOpenWhy: () -> Void
     
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    
     init(model: WitlyInChatModel, onShowIdeas: @escaping () -> Void = { }, onOpenKnows: @escaping () -> Void = { }, onOpenWhy: @escaping () -> Void = { }) {
         self.model = model
         styleControls = model.styleControls
@@ -73,7 +71,7 @@ struct WitlyInChatScreen: View {
     
     private var header: some View {
         VStack(spacing: 10) {
-            WitlyMascotView(chatSwitch.isOn ? .rest : .doze, size: 76, isAnimated: !reduceMotion)
+            WitlyMascotView(chatSwitch.isOn ? .rest : .doze, size: 76, isAnimated: true)
             Text(chatSwitch.isOn ? UntranslatedL10n.screenWitlyChatPageOn : UntranslatedL10n.screenWitlyChatPageOff)
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)

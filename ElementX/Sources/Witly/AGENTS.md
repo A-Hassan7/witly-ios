@@ -504,4 +504,4 @@ One page per chat, which replaces the Settings tab of the panel, and "Flirting",
 - **A switch that couldn't be saved goes back** and the page says so.
 - **Off and on** are `WitlyChatSwitch` and `WitlyKnowsForgetModel` (§7.8) with a new look, `WitlyTurnOffDialog`. The confirm button works once the server has answered what would go, and sends the code of that answer. While Witly is off, the switches, "Show reply ideas" and "Ask about this chat" are gone.
 - **"Show reply ideas"** goes back to the chat and only asks for replies if there are none, as they cost credits.
-- **Pictures:** `in-chat`, `in-chat-flirting`, `in-chat-off`, `in-chat-no-switches`, `flirting`, `turn-off`, `turn-off-failed`, `chat-menu`, and `chat` with `SIMCTL_CHILD_WITLY_IN_CHAT=1` for ⋯.
+- **Pictures:** `in-chat`, `in-chat-flirting`, `in-chat-off`, `in-chat-no-switches`, `flirting`, `turn-off`, `turn-off-failed`, `chat-menu`, and `chat` with `SIMCTL_CHILD_WITLY_IN_CHAT=1` for ⋯. `SIMCTL_CHILD_WITLY_END=1` scrolls them to their end, for the largest text.

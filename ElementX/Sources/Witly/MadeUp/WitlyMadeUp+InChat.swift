@@ -4,7 +4,7 @@
 //
 
 #if DEBUG
-import Foundation
+import UIKit
 
 /// The invented chats as "Witly in this chat" and "Flirting" take them.
 extension WitlyMadeUp {
@@ -23,6 +23,23 @@ extension WitlyMadeUp {
             knows.loader.chatsOff.changed(roomID, isOff: true)
         }
         return .inert(knows: knows)
+    }
+    
+    /// With `WITLY_END=1` the screen shows its end, for pictures with the largest text.
+    static func showEndIfAsked() {
+        guard WitlyRedesign.isOn("WITLY_END") else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+            for scrollView in windows.flatMap(scrollViews) {
+                let end = scrollView.contentSize.height - scrollView.bounds.height + scrollView.adjustedContentInset.bottom
+                scrollView.setContentOffset(.init(x: 0, y: max(end, -scrollView.adjustedContentInset.top)), animated: false)
+            }
+        }
+    }
+    
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        [view as? UIScrollView].compactMap(\.self) + view.subviews.flatMap(scrollViews)
     }
 }
 #endif
