@@ -59,6 +59,9 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                 showLoadingIndicator()
                 
                 switch await secureBackupController.confirmRecoveryKey(state.bindings.confirmationRecoveryKey) {
+                case .success where state.presentationContext == .deviceRemoval:
+                    // WITLY SEAM (log-out question): the finished page asks. Element goes on to remove the device at once.
+                    state.isCompleted = true
                 case .success:
                     showSuccessIndicator(title: L10n.screenRecoveryKeyConfirmSuccess)
                     actionsSubject.send(.complete)

@@ -100,6 +100,31 @@ struct SecureBackupRecoveryKeyScreenViewModelTests {
         try await deferred.fulfill()
     }
     
+    /// WITLY SEAM (log-out question): the recovery can turn incomplete while a log-out is open, for example from another device.
+    @Test
+    func confirmingAKeyDuringALogoutAsksFirst() async throws {
+        let (viewModel, secureBackupController) = makeViewModel(recoveryState: .incomplete, presentationContext: .deviceRemoval)
+        secureBackupController.confirmRecoveryKeyReturnValue = .success(())
+        #expect(viewModel.context.viewState.mode == .fixRecovery)
+        
+        let notYet = deferFailure(viewModel.actions, timeout: .milliseconds(300)) { _ in true }
+        let confirmed = deferFulfillment(viewModel.context.observe(\.viewState.isCompleted)) { $0 }
+        viewModel.context.confirmationRecoveryKey = recoveryKey
+        viewModel.context.send(viewAction: .confirmKey)
+        try await confirmed.fulfill()
+        try await notYet.fulfill()
+        #expect(viewModel.context.viewState.title == L10n.screenRecoveryKeyCheckSuccessTitle)
+        #expect(!viewModel.context.viewState.hidesBackButton)
+        
+        viewModel.context.send(viewAction: .complete)
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        
+        let deferred = deferFulfillment(viewModel.actions) { $0 == .complete }
+        alert.primaryButton.action?()
+        try await deferred.fulfill()
+    }
+    
     /// WITLY SEAM (log-out question)
     @Test
     func outsideOfALogoutTheFinishedPageOnlyHasItsButton() async throws {

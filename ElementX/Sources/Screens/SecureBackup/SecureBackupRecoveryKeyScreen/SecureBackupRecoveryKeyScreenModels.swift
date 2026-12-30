@@ -98,7 +98,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     private var completedTitle: String {
         switch mode {
-        case .checkRecovery:
+        case .checkRecovery, .fixRecovery: // WITLY SEAM (log-out question): a key that was confirmed isn't new.
             L10n.screenRecoveryKeyCheckSuccessTitle
         case .setupRecovery:
             L10n.screenCustomRecoveryKeySuccessTitle
