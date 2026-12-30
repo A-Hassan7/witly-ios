@@ -99,6 +99,9 @@ final class WitlyChatActions {
         }
     }
     
+    /// An inbox that appears this soon after the last one takes its place. Nobody opens a chat and comes back in that time.
+    static let timeToReturn: Duration = .seconds(1)
+    
     private(set) var notice: Notice? {
         didSet {
             if notice?.id != oldValue?.id {
@@ -111,8 +114,11 @@ final class WitlyChatActions {
     /// then never start.
     @ObservationIgnored private var time: Task<Void, Never>?
     @ObservationIgnored private let stay: (Notice) -> Duration
-    /// A request can take a while to fail, and the user may have left the inbox by then.
-    @ObservationIgnored private var isInboxShown = true
+    /// The inboxes on the screen. When a phone turns or a window gets narrower, SwiftUI makes a new one, which can appear before
+    /// the old one disappears.
+    @ObservationIgnored private var inboxes: Set<UUID> = []
+    /// What showed when the last inbox disappeared, for one that takes its place at once.
+    @ObservationIgnored private var left: (notice: Notice, time: ContinuousClock.Instant)?
     
     @ObservationIgnored private let clientProxy: ClientProxyProtocol
     /// Chats whose notifications are being changed. A second tap meanwhile would take that for what the user had before.
@@ -159,15 +165,28 @@ final class WitlyChatActions {
         }
     }
     
-    func inboxAppeared() {
-        guard !isInboxShown else { return }
-        isInboxShown = true
-        startTime()
+    /// A request can take a while to fail, and the user may have left the inbox by then.
+    var isInboxShown: Bool {
+        !inboxes.isEmpty
     }
     
-    /// "Undo" shouldn't be back later.
-    func inboxDisappeared() {
-        isInboxShown = false
+    /// - Parameter id: another one for every inbox that SwiftUI makes.
+    func inboxAppeared(_ id: UUID) {
+        let wasShown = isInboxShown
+        inboxes.insert(id)
+        guard !wasShown else { return }
+        if notice == nil, let left, left.time.duration(to: .now) < Self.timeToReturn {
+            notice = left.notice
+        } else {
+            startTime()
+        }
+        left = nil
+    }
+    
+    /// "Undo" shouldn't be back later, when the user comes back.
+    func inboxDisappeared(_ id: UUID) {
+        guard inboxes.remove(id) != nil, !isInboxShown else { return }
+        left = notice.map { (notice: $0, time: .now) }
         notice = nil
     }
     

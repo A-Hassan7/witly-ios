@@ -86,6 +86,8 @@ struct WitlyInboxScreen: View {
     @State private var isAddingApp = false
     @State private var isOffline = false
     @State private var isOnScreen = false
+    /// Tells this inbox from the one that takes its place when the phone turns.
+    @State private var inboxID = UUID()
     @State private var searchAnswer = WitlyChatSearchAnswer()
     @State private var swipe = WitlyChatSwipe()
     @State private var heldChat: HomeScreenRoom?
@@ -168,7 +170,7 @@ struct WitlyInboxScreen: View {
             .track(screen: .Home)
             .onAppear {
                 isOnScreen = true
-                chatActions.inboxAppeared()
+                chatActions.inboxAppeared(inboxID)
                 WitlyNoSignal.isShownByInbox.send(!isCovered)
                 listAnswered()
                 if opensAppsMenu {
@@ -177,8 +179,11 @@ struct WitlyInboxScreen: View {
             }
             .onDisappear {
                 isOnScreen = false
-                chatActions.inboxDisappeared()
-                WitlyNoSignal.isShownByInbox.send(false)
+                chatActions.inboxDisappeared(inboxID)
+                // The one that takes its place may be there already.
+                if !chatActions.isInboxShown {
+                    WitlyNoSignal.isShownByInbox.send(false)
+                }
             }
             .onChange(of: isCovered) {
                 if isOnScreen {

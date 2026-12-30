@@ -12,6 +12,7 @@ import Testing
 /// Swiping and holding a chat in the new inbox.
 struct WitlyChatSwipeTests {
     private let width = WitlyChatSwipe.buttonsWidth
+    private let inbox = UUID()
     
     // MARK: - Swipe
     
@@ -368,30 +369,31 @@ struct WitlyChatSwipeTests {
         let (actions, _, settings) = setUp()
         await actions.perform(.mute(true), roomID: "a")
         settings.restoreDefaultNotificationModeRoomIdClosure = { _ in
-            actions.inboxDisappeared()
+            actions.inboxDisappeared(inbox)
             throw RoomProxyError.eventNotFound
         }
         await actions.undoMute()
         #expect(hasFailed(actions))
         #expect(actions.muted == nil)
         
-        actions.inboxAppeared()
+        actions.inboxAppeared(inbox)
         try actions.closeNotice(#require(actions.notice).id)
         #expect(actions.notice == nil)
     }
     
     @Test
-    func leavingTheInboxEndsTheNotice() async {
+    func leavingTheInboxEndsTheNotice() async throws {
         let (actions, _, settings) = setUp()
         await actions.perform(.mute(true), roomID: "a")
-        actions.inboxDisappeared()
+        actions.inboxDisappeared(inbox)
         #expect(actions.notice == nil)
         
         // Nor does one start there.
         await actions.perform(.mute(true), roomID: "b")
         #expect(settings.setNotificationModeRoomIdModeCallsCount == 2)
         #expect(actions.notice == nil)
-        actions.inboxAppeared()
+        try await Task.sleep(for: WitlyChatActions.timeToReturn + .milliseconds(100))
+        actions.inboxAppeared(inbox)
         #expect(actions.notice == nil)
     }
     
@@ -493,13 +495,48 @@ struct WitlyChatSwipeTests {
     @Test
     func aMessageWaitsUntilTheUserIsBack() async throws {
         let (actions, room, _) = setUp { _ in .milliseconds(50) }
-        actions.inboxDisappeared()
+        actions.inboxDisappeared(inbox)
         room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
         await actions.perform(.favourite(true), roomID: "a")
         try await Task.sleep(for: .milliseconds(200))
         #expect(hasFailed(actions))
         
-        actions.inboxAppeared()
+        actions.inboxAppeared(inbox)
+        await wait { actions.notice == nil }
+    }
+    
+    // MARK: - When the phone turns
+    
+    /// The new inbox appears before the old one disappears.
+    @Test
+    func aSecondInboxThatOverlapsKeepsTheNotice() async throws {
+        let (actions, _, _) = setUp()
+        await actions.perform(.mute(true), roomID: "a")
+        let first = try #require(actions.notice)
+        let turned = UUID()
+        actions.inboxAppeared(turned)
+        actions.inboxDisappeared(inbox)
+        #expect(actions.isInboxShown)
+        #expect(actions.notice == first)
+        
+        // Another chat that is muted then has its notice too, and that still ends with the inbox.
+        await actions.perform(.mute(true), roomID: "b")
+        #expect(actions.muted?.roomID == "b")
+        actions.inboxDisappeared(turned)
+        #expect(!actions.isInboxShown)
+        #expect(actions.notice == nil)
+    }
+    
+    /// The old one disappears first.
+    @Test
+    func aSecondInboxThatFollowsAtOnceKeepsTheNotice() async throws {
+        let (actions, _, _) = setUp { _ in .milliseconds(300) }
+        await actions.perform(.mute(true), roomID: "a")
+        let first = try #require(actions.notice)
+        actions.inboxDisappeared(inbox)
+        #expect(actions.notice == nil)
+        actions.inboxAppeared(UUID())
+        #expect(actions.notice == first)
         await wait { actions.notice == nil }
     }
     
@@ -536,7 +573,9 @@ struct WitlyChatSwipeTests {
         let clientProxy = ClientProxyMock(.init())
         clientProxy.notificationSettings = settings
         clientProxy.roomForIdentifierClosure = { _ in .joined(room) }
-        return (WitlyChatActions(clientProxy: clientProxy, stay: stay), room, settings)
+        let actions = WitlyChatActions(clientProxy: clientProxy, stay: stay)
+        actions.inboxAppeared(inbox)
+        return (actions, room, settings)
     }
 }
 

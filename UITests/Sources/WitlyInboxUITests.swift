@@ -164,6 +164,33 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Muted in Witly"].firstMatch.exists)
     }
     
+    /// Only the largest phones make a new inbox for that, such as an iPhone Pro Max, so run it there.
+    func testTheMutedNoticeStaysWhenThePhoneTurns() {
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let mute = app.buttons["witly-inbox-swipe_mute"].firstMatch
+        let notice = app.staticTexts["Muted in Witly"].firstMatch
+        drag(row("Kofi", in: app), from: 0.8, to: 0.3)
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        mute.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        XCUIDevice.shared.orientation = .landscapeLeft
+        // Short, as the notice goes after five seconds.
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertTrue(notice.exists)
+        attach(app, "Swipe-Muted-Turned")
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 10))
+        
+        // Nor does it end the notices that come after it.
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 1)
+        drag(row("Priya", in: app), from: 0.8, to: 0.3)
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        mute.tap()
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Muted-Turned-Back")
+    }
+    
     func testASwipeToTheRightDoesNotOpenTheChat() {
         let app = launch("app", hasBar: true, hasLargeText: false)
         drag(row("Kofi", in: app), from: 0.3, to: 0.8)
