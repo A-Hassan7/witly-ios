@@ -83,7 +83,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyAskBackToChat(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_back_to_chat", String(describing: p1))
     }
-    /// Try again in a few seconds. This didn't use any credits.
+    /// Try again in a few seconds. This didn’t use any credits.
     internal static var screenWitlyAskBusyMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_busy_message") }
     /// Witly is busy right now
     internal static var screenWitlyAskBusyTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_busy_title") }
@@ -107,7 +107,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskExampleWeekend: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_example_weekend") }
     /// Something went wrong while looking. Trying again uses more AI credits.
     internal static var screenWitlyAskFailedMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_failed_message") }
-    /// Witly couldn't answer this
+    /// Witly couldn’t answer this
     internal static var screenWitlyAskFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_failed_title") }
     /// Not available
     internal static var screenWitlyAskFieldUnavailable: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_field_unavailable") }
@@ -123,7 +123,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskHistoryEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_empty_title") }
     /// Check your connection, then try again.
     internal static var screenWitlyAskHistoryFailedMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_failed_message") }
-    /// That didn't work
+    /// That didn’t work
     internal static var screenWitlyAskHistoryFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_failed_title") }
     /// History
     internal static var screenWitlyAskHistoryTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_title") }
@@ -229,7 +229,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_title") }
     /// It may still be setting up. Try again in a moment. Suggestions still work in every chat.
     internal static var screenWitlyAskUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_message") }
-    /// Ask Witly isn't ready yet
+    /// Ask Witly isn’t ready yet
     internal static var screenWitlyAskUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_title") }
     /// Why this answer?
     internal static var screenWitlyAskWhyThisAnswer: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_why_this_answer") }
@@ -1203,7 +1203,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreditsField(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_credits_field", String(describing: p1))
     }
-    /// You'll get more AI credits on %1$@.
+    /// You’ll get more AI credits on %1$@.
     internal static func screenWitlyCreditsNearlyUsedUpMessage(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_credits_nearly_used_up_message", String(describing: p1))
     }

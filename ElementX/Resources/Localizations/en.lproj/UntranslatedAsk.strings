@@ -32,11 +32,11 @@
 "screen_witly_ask_area_setting_section" = "Ask Witly";
 "screen_witly_ask_slow" = "This can take a couple of minutes. You can close this and come back.";
 "screen_witly_ask_not_from_chats" = "Not from your chats. Check anything important.";
-"screen_witly_ask_failed_title" = "Witly couldn't answer this";
+"screen_witly_ask_failed_title" = "Witly couldn’t answer this";
 "screen_witly_ask_failed_message" = "Something went wrong while looking. Trying again uses more AI credits.";
 "screen_witly_ask_busy_title" = "Witly is busy right now";
-"screen_witly_ask_busy_message" = "Try again in a few seconds. This didn't use any credits.";
-"screen_witly_ask_unavailable_title" = "Ask Witly isn't ready yet";
+"screen_witly_ask_busy_message" = "Try again in a few seconds. This didn’t use any credits.";
+"screen_witly_ask_unavailable_title" = "Ask Witly isn’t ready yet";
 "screen_witly_ask_unavailable_message" = "It may still be setting up. Try again in a moment. Suggestions still work in every chat.";
 "screen_witly_ask_field_unavailable" = "Not available";
 "screen_witly_ask_copied" = "Copied";
@@ -50,7 +50,7 @@
 "screen_witly_ask_history_title" = "History";
 "screen_witly_ask_history_empty_title" = "No past questions yet";
 "screen_witly_ask_history_empty_message" = "What you ask Witly is kept here until you delete it.";
-"screen_witly_ask_history_failed_title" = "That didn't work";
+"screen_witly_ask_history_failed_title" = "That didn’t work";
 "screen_witly_ask_history_failed_message" = "Check your connection, then try again.";
 "screen_witly_ask_history_delete_all" = "Delete all";
 "screen_witly_ask_history_delete_all_title" = "Delete all past questions and answers?";
