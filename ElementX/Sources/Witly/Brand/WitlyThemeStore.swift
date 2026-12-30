@@ -22,6 +22,8 @@ extension Notification.Name {
 /// `select(_:)` is the single entry point for changing the theme — it persists the choice, re-colors
 /// Compound's tokens via `WitlyCompoundHook`, and notifies UIKit observers, so callers never need to
 /// touch more than one of those three concerns by hand.
+///
+/// With the redesign's Look page switched on, the choice is made and kept in `WitlyLook`, and this only follows it.
 @MainActor
 @Observable
 final class WitlyThemeStore {
@@ -31,17 +33,34 @@ final class WitlyThemeStore {
     
     private static let storageKey = "witly.theme.id"
     
-    private init() {
-        let savedID = UserDefaults.standard.string(forKey: Self.storageKey)
-        let initial = WitlyColorScheme.all.first { $0.id == savedID } ?? .violet
+    @ObservationIgnored private let defaults: UserDefaults
+    
+    init(look: WitlyLook = .shared, showsLook: Bool = WitlyRedesign.showsLook, defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let savedID = defaults.string(forKey: Self.storageKey)
+        let initial = showsLook ? WitlyColorScheme(look.accent) : WitlyColorScheme.all.first { $0.id == savedID } ?? .violet
         current = initial
         WitlyCompoundHook.apply(initial, colors: Color.compound, uiColors: UIColor.compound)
+        
+        if showsLook {
+            look.accentDidChange = { [weak self] accent in
+                self?.show(WitlyColorScheme(accent))
+                // Element gives its windows this colour only when it makes them.
+                for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                    scene.windows.forEach { $0.tintColor = .compound.textActionPrimary }
+                }
+            }
+        }
     }
     
     /// Switches the active theme, persists the choice, and immediately re-colors the running UI.
     func select(_ scheme: WitlyColorScheme) {
+        defaults.set(scheme.id, forKey: Self.storageKey)
+        show(scheme)
+    }
+    
+    private func show(_ scheme: WitlyColorScheme) {
         current = scheme
-        UserDefaults.standard.set(scheme.id, forKey: Self.storageKey)
         WitlyCompoundHook.apply(scheme, colors: Color.compound, uiColors: UIColor.compound)
         NotificationCenter.default.post(name: .witlyThemeDidChange, object: scheme)
     }

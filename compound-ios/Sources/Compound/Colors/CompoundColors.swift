@@ -76,6 +76,34 @@ public class CompoundColors {
     /// `textOnSolidPrimary` can't be read on. `nil` keeps `textOnSolidPrimary`.
     public var _textOnActionPrimary: Color?
     
+    /// What stands on a fill, for a theme that has a colour for each. `nil` keeps `textOnSolidPrimary` and `iconOnSolidPrimary`.
+    public var _fillColors: FillColors?
+    
+    public struct FillColors {
+        let onAccent: Color
+        /// The fill of a destructive primary button.
+        let destructive: Color
+        let onDestructive: Color
+        let onDisabled: Color
+        
+        public init(onAccent: Color, destructive: Color, onDestructive: Color, onDisabled: Color) {
+            self.onAccent = onAccent
+            self.destructive = destructive
+            self.onDestructive = onDestructive
+            self.onDisabled = onDisabled
+        }
+    }
+    
+    /// An icon or text on `bgActionPrimaryRest` or `bgAccentRest`.
+    public var _onAccentFill: Color {
+        _fillColors?.onAccent ?? self[dynamicMember: \.iconOnSolidPrimary]
+    }
+    
+    /// An icon or text on `bgActionPrimaryDisabled`.
+    public var _onDisabledFill: Color {
+        _fillColors?.onDisabled ?? self[dynamicMember: \.iconOnSolidPrimary]
+    }
+    
     // MARK: - Awaiting Semantic Tokens
     
     // swiftformat:disable numberFormatting

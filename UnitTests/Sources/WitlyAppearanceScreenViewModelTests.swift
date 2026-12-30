@@ -138,6 +138,72 @@ struct WitlyThemeContrastTests {
         }
     }
     
+    // MARK: - The four colours of the redesign
+    
+    /// Every pair of the design's contrast table, with the table's own numbers for light and dark: text on the accent, the text
+    /// colour on the page of a chat, the text colour on the tint, and text in the user's own bubble.
+    @Test(arguments: [(WitlyAccent.coral, [[6.3, 6.8, 5.7, 13.5], [6.3, 9.3, 6.5, 9.0]]),
+                      (.violet, [[5.5, 7.1, 6.0, 13.8], [5.5, 8.6, 6.0, 9.5]]),
+                      (.blue, [[5.1, 7.4, 6.2, 14.1], [5.1, 9.8, 6.8, 9.4]]),
+                      (.mint, [[8.0, 7.1, 6.2, 15.1], [8.0, 12.9, 8.5, 8.5]])])
+    func theDesignsContrastTable(accent: WitlyAccent, table: [[Double]]) {
+        let pairs = [(accent.onFill, accent.fill), (accent.text, WitlyTokens.Chat.paper), (accent.text, accent.tint), (accent.onBubble, accent.bubble)]
+        for (style, numbers) in zip(Self.styles, table) {
+            for ((text, background), number) in zip(pairs, numbers) {
+                let ratio = contrast(rgb(text, style), rgb(background, style))
+                #expect(ratio >= Self.minimum)
+                #expect(abs(ratio - number) < 0.07, "\(accent) \(style.rawValue): \(ratio), not \(number)")
+            }
+        }
+    }
+    
+    /// What Element's screens write, on what they write it on.
+    @Test(arguments: WitlyAccent.allCases)
+    func everyScreenCanBeReadInTheFourColours(accent: WitlyAccent) {
+        let compound = Color.compound
+        WitlyCompoundHook.apply(WitlyColorScheme(accent), colors: compound, uiColors: UIColor.compound)
+        defer { WitlyCompoundHook.apply(WitlyBrand.colorScheme, colors: compound, uiColors: UIColor.compound) }
+        
+        let texts = [compound.textPrimary, compound.textSecondary, compound.textDisabled, compound.textActionPrimary,
+                     compound.textActionAccent, compound.textLinkExternal, compound.textCriticalPrimary]
+        let pages = [compound.bgCanvasDefault, compound.bgCanvasDefaultLevel1, compound.bgSubtleSecondary,
+                     compound.bgSubtleSecondaryLevel0, compound.bgSubtlePrimary, compound._bgBubbleIncoming, WitlyTokens.Chat.wall]
+        var pairs = texts.flatMap { text in pages.map { (text, $0) } }
+        pairs += [(compound._onAccentFill, compound.bgActionPrimaryRest),
+                  (compound._onAccentFill, compound.bgAccentRest),
+                  (compound._onDisabledFill, compound.bgActionPrimaryDisabled),
+                  (compound.textOnSolidPrimary, compound.bgCriticalPrimary),
+                  (compound.textOnSolidPrimary, compound.bgBadgePrimary),
+                  (compound.textBadgeAccent, compound.bgBadgeAccent),
+                  (compound.textPrimary, compound._bgBubbleOutgoing),
+                  (.white, WitlyTokens.destroy)]
+        for style in Self.styles {
+            for (index, (text, background)) in pairs.enumerated() {
+                #expect(contrast(rgb(text, style), rgb(background, style)) >= Self.minimum, "pair \(index), \(accent) \(style.rawValue)")
+            }
+            // UIKit has the same colours.
+            #expect(rgb(Color(uiColor: UIColor.compound.bgCanvasDefault), style) == rgb(compound.bgCanvasDefault, style))
+            #expect(rgb(Color(uiColor: UIColor.compound.textLinkExternal), style) == rgb(accent.text, style))
+        }
+    }
+    
+    @Test
+    func todaysThemesKeepCompoundsOwnPageColours() {
+        let compound = Color.compound
+        defer { WitlyCompoundHook.apply(WitlyBrand.colorScheme, colors: compound, uiColors: UIColor.compound) }
+        for scheme in WitlyColorScheme.all {
+            WitlyCompoundHook.apply(scheme, colors: compound, uiColors: UIColor.compound)
+            let before = [compound.bgCanvasDefault, compound.textPrimary, compound.textActionAccent, compound.bgCriticalPrimary]
+            
+            WitlyCompoundHook.apply(WitlyColorScheme(.mint), colors: compound, uiColors: UIColor.compound)
+            #expect(compound.bgCanvasDefault != before[0])
+            
+            WitlyCompoundHook.apply(scheme, colors: compound, uiColors: UIColor.compound)
+            #expect([compound.bgCanvasDefault, compound.textPrimary, compound.textActionAccent, compound.bgCriticalPrimary] == before)
+            #expect(compound._onAccentFill == compound.iconOnSolidPrimary)
+        }
+    }
+    
     // MARK: - Helpers
     
     private func rgb(_ color: Color, _ style: UIUserInterfaceStyle) -> [Double] {

@@ -37,7 +37,7 @@ struct ToolbarButton: View {
             case .confirm:
                 CompoundIcon(\.check)
                     // Doesn't agree with the Figma but Apple no longer tints disabled buttons (iOS 27.2).
-                    .foregroundStyle(isEnabled ? .compound.iconOnSolidPrimary : .compound.iconDisabled)
+                    .foregroundStyle(isEnabled ? .compound._onAccentFill : .compound.iconDisabled) // WITLY SEAM (on-accent text)
             case .destructive:
                 CompoundIcon(\.delete)
                     // Doesn't agree with the Figma but Apple no longer tints disabled buttons (iOS 27.2).

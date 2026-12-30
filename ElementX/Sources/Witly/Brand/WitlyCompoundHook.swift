@@ -21,12 +21,14 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
     /// on every theme switch, where going through `.shared` would reenter the store it's inside of.
     @MainActor
     static func apply(_ scheme: WitlyColorScheme, colors: CompoundColors, uiColors: CompoundUIColors) {
+        // In the redesign `accent` is for fills only: icons and switches take the text colour.
+        let icon = scheme.redesign?.text ?? scheme.accent
         colors.override(\.bgActionPrimaryRest, with: scheme.accent)
         colors.override(\.bgActionPrimaryPressed, with: scheme.accentPressed)
         colors.override(\.bgAccentRest, with: scheme.accent)
         colors.override(\.textActionPrimary, with: scheme.accentText)
-        colors.override(\.iconAccentPrimary, with: scheme.accent)
-        colors.override(\.iconAccentTertiary, with: scheme.accent)
+        colors.override(\.iconAccentPrimary, with: icon)
+        colors.override(\.iconAccentTertiary, with: icon)
         colors.override(\.gradientActionStop1, with: scheme.gradientStops[0])
         colors.override(\.gradientActionStop2, with: scheme.gradientStops[1])
         colors.override(\.gradientActionStop3, with: scheme.gradientStops[2])
@@ -44,7 +46,77 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
         uiColors.override(\.bgActionPrimaryPressed, with: UIColor(scheme.accentPressed))
         uiColors.override(\.bgAccentRest, with: uiAccent)
         uiColors.override(\.textActionPrimary, with: UIColor(scheme.accentText))
-        uiColors.override(\.iconAccentPrimary, with: uiAccent)
-        uiColors.override(\.iconAccentTertiary, with: uiAccent)
+        uiColors.override(\.iconAccentPrimary, with: UIColor(icon))
+        uiColors.override(\.iconAccentTertiary, with: UIColor(icon))
+        
+        applyRedesign(scheme.redesign, colors: colors, uiColors: uiColors)
+    }
+    
+    /// The same colour in SwiftUI and in UIKit.
+    private typealias Token = (KeyPath<CompoundColorTokens, Color>, KeyPath<CompoundUIColorTokens, UIColor> & Sendable)
+    
+    /// Gives Element's screens the page colours of the redesign, each of Compound's the nearest of ours, and what else takes
+    /// the accent there. Avatars, and what says that something worked or is only for information, keep Compound's colours.
+    /// Without an accent all of these are Compound's own again.
+    @MainActor
+    private static func applyRedesign(_ accent: WitlyAccent?, colors: CompoundColors, uiColors: CompoundUIColors) {
+        func set(_ color: Color?, _ tokens: [Token]) {
+            let override = accent == nil ? nil : color
+            for (token, uiToken) in tokens {
+                colors.override(token, with: override)
+                uiColors.override(uiToken, with: override.map { UIColor($0) })
+            }
+        }
+        
+        // In a chat the drawing's page is a little darker. That comes with the chat's own parts, `WitlyTokens.Chat`.
+        set(WitlyTokens.paper, [(\.bgCanvasDefault, \.bgCanvasDefault),
+                                (\.bgSubtleSecondaryLevel0, \.bgSubtleSecondaryLevel0),
+                                (\.bgBadgeDefault, \.bgBadgeDefault),
+                                (\.textOnSolidPrimary, \.textOnSolidPrimary),
+                                (\.iconOnSolidPrimary, \.iconOnSolidPrimary)])
+        set(WitlyTokens.soft, [(\.bgCanvasDefaultLevel1, \.bgCanvasDefaultLevel1),
+                               (\.bgSubtleSecondary, \.bgSubtleSecondary)])
+        set(WitlyTokens.field, [(\.bgSubtlePrimary, \.bgSubtlePrimary),
+                                (\.bgActionPrimaryDisabled, \.bgActionPrimaryDisabled)])
+        set(WitlyTokens.ink, [(\.textPrimary, \.textPrimary),
+                              (\.iconPrimary, \.iconPrimary),
+                              (\.bgBadgePrimary, \.bgBadgePrimary)])
+        // Nothing is fainter than this, also what is switched off.
+        set(WitlyTokens.muted, [(\.textSecondary, \.textSecondary),
+                                (\.textDisabled, \.textDisabled),
+                                (\.iconSecondary, \.iconSecondary),
+                                (\.iconSecondaryAlpha, \.iconSecondaryAlpha),
+                                (\.iconTertiary, \.iconTertiary),
+                                (\.iconTertiaryAlpha, \.iconTertiaryAlpha),
+                                (\.iconQuaternary, \.iconQuaternary),
+                                (\.iconQuaternaryAlpha, \.iconQuaternaryAlpha),
+                                (\.iconDisabled, \.iconDisabled),
+                                (\.borderInteractivePrimary, \.borderInteractivePrimary)])
+        set(WitlyTokens.edge, [(\.separatorPrimary, \.separatorPrimary),
+                               (\.separatorSecondary, \.separatorSecondary),
+                               (\.borderInteractiveSecondary, \.borderInteractiveSecondary),
+                               (\.borderDisabled, \.borderDisabled)])
+        set(WitlyTokens.danger, [(\.textCriticalPrimary, \.textCriticalPrimary),
+                                 (\.iconCriticalPrimary, \.iconCriticalPrimary),
+                                 (\.borderCriticalPrimary, \.borderCriticalPrimary),
+                                 (\.bgCriticalPrimary, \.bgCriticalPrimary)])
+        
+        set(accent?.text, [(\.textActionAccent, \.textActionAccent),
+                           (\.textBadgeAccent, \.textBadgeAccent),
+                           (\.textLinkExternal, \.textLinkExternal),
+                           (\.borderAccentPrimary, \.borderAccentPrimary),
+                           (\.borderAccentSubtle, \.borderAccentSubtle)])
+        set(accent?.tint, [(\.bgAccentSelected, \.bgAccentSelected),
+                           (\.bgBadgeAccent, \.bgBadgeAccent)])
+        set(accent?.fill.opacity(0.68), [(\.bgAccentPressed, \.bgAccentPressed)])
+        // From the tint to nothing, behind a message that was opened from elsewhere.
+        set(accent?.tint, [(\.gradientSubtleStop1, \.gradientSubtleStop1)])
+        set(accent?.tint.opacity(0.8), [(\.gradientSubtleStop2, \.gradientSubtleStop2)])
+        set(accent?.tint.opacity(0.6), [(\.gradientSubtleStop3, \.gradientSubtleStop3)])
+        set(accent?.tint.opacity(0.4), [(\.gradientSubtleStop4, \.gradientSubtleStop4)])
+        set(accent?.tint.opacity(0.2), [(\.gradientSubtleStop5, \.gradientSubtleStop5)])
+        set(.clear, [(\.gradientSubtleStop6, \.gradientSubtleStop6)])
+        
+        colors._fillColors = accent.map { .init(onAccent: $0.onFill, destructive: WitlyTokens.destroy, onDestructive: .white, onDisabled: WitlyTokens.muted) }
     }
 }

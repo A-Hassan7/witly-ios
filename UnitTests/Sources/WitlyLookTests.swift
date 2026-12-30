@@ -3,6 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
+import Compound
 @testable import ElementX
 import SwiftUI
 import Testing
@@ -46,6 +48,40 @@ final class WitlyLookTests {
     func aThemeChosenBeforeCounts(saved: String, accent: WitlyAccent) {
         defaults.set(saved, forKey: "witly.theme.id")
         #expect(WitlyLook(defaults: defaults).accent == accent)
+    }
+    
+    /// Element's screens take the colour from the theme store.
+    @Test
+    func theWholeAppFollowsTheChosenColour() {
+        defer { WitlyCompoundHook.apply(WitlyBrand.colorScheme, colors: Color.compound, uiColors: UIColor.compound) }
+        defaults.set("midnight", forKey: "witly.theme.id")
+        let look = WitlyLook(defaults: defaults)
+        let themeStore = WitlyThemeStore(look: look, showsLook: true, defaults: defaults)
+        #expect(themeStore.current.redesign == .mint)
+        #expect(UIColor(Color.compound.bgActionPrimaryRest) == UIColor(WitlyAccent.mint.fill))
+        
+        var changes = 0
+        let cancellable = NotificationCenter.default.publisher(for: .witlyThemeDidChange).sink { _ in changes += 1 }
+        defer { cancellable.cancel() }
+        look.select(.blue)
+        #expect(themeStore.current.redesign == .blue)
+        #expect(UIColor(Color.compound.bgActionPrimaryRest) == UIColor(WitlyAccent.blue.fill))
+        #expect(changes == 1, "An open chat draws its background again")
+        #expect(defaults.string(forKey: "witly.theme.id") == "blue")
+    }
+    
+    /// Until then a colour chosen there changes only the screens of the redesign.
+    @Test
+    func todaysThemesStayUntilLookIsSwitchedOn() {
+        defer { WitlyCompoundHook.apply(WitlyBrand.colorScheme, colors: Color.compound, uiColors: UIColor.compound) }
+        for (saved, theme) in [("violet", WitlyColorScheme.violet), ("midnight", .midnight), ("mint", .violet)] {
+            defaults.set(saved, forKey: "witly.theme.id")
+            let look = WitlyLook(defaults: defaults)
+            let themeStore = WitlyThemeStore(look: look, showsLook: false, defaults: defaults)
+            #expect(themeStore.current == theme)
+            look.select(.blue)
+            #expect(themeStore.current == theme)
+        }
     }
     
     /// Today's Appearance page stays for everyone until the switch is on.
