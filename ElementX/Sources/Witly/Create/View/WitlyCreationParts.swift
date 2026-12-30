@@ -318,8 +318,10 @@ private struct WitlyRatingFace: View {
 struct WitlyCreationFoot: View {
     let expiresAt: Date
     
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     var body: some View {
-        Text("\(UntranslatedL10n.screenWitlyCreateMadeWithAi) · \(Self.gone(expiresAt))")
+        Text("\(UntranslatedL10n.screenWitlyCreateMadeWithAi) · \(Self.gone(expiresAt))".witlyParts(at: dynamicTypeSize))
             .font(WitlyTokens.Fonts.note)
             .foregroundStyle(WitlyTokens.muted)
             .multilineTextAlignment(.center)
@@ -337,12 +339,19 @@ struct WitlyCreationFoot: View {
     }
 }
 
+extension String {
+    /// Texts of today's app that the new screens show too: these write ’, today's screens keep '.
+    var withCurlyApostrophes: String {
+        replacing("'", with: "’")
+    }
+}
+
 struct WitlyCreationErrorText: View {
     let message: String?
     
     var body: some View {
         if let message {
-            Text(message)
+            Text(message.withCurlyApostrophes)
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(WitlyTokens.danger)
                 .multilineTextAlignment(.center)
@@ -396,7 +405,7 @@ struct WitlyCreationFailedView: View {
         case .failed, .modelError:
             message(UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
         default:
-            message(problem.title, problem.message)
+            message(problem.title.withCurlyApostrophes, problem.message.withCurlyApostrophes)
         }
     }
     

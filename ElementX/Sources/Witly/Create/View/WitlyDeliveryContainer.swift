@@ -107,6 +107,7 @@ struct WitlyFinishedSheet: View {
     
     @State private var handler: WitlyCreationHandler
     @State private var height: CGFloat = 560
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     init(id: WitlyCreation.ID, assistant: WitlyAssistant, place: WitlyAssistant.Destination, onOpenTool: @escaping (WitlyCreationDraft) -> Void) {
         self.id = id
@@ -180,10 +181,8 @@ struct WitlyFinishedSheet: View {
                 WitlyMakeTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }
             }
             // Below each other when large text needs the room.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 0) { quietButtons(creation, destination: destination) }
-                VStack(spacing: 0) { quietButtons(creation, destination: destination) }
-            }
+            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+            layout { quietButtons(creation, destination: destination) }
         }
         .disabled(handler.isBusy)
     }

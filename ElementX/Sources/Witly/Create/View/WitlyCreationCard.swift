@@ -66,7 +66,7 @@ struct WitlyCreationCard: View {
         } else {
             Button(action: onOpen) {
                 if let problem = creation.problem {
-                    line(problem.title, nil) { WitlyMascotView(.none, size: 36) }
+                    line(problem.title.withCurlyApostrophes, nil) { WitlyMascotView(.none, size: 36) }
                 } else {
                     line(UntranslatedL10n.screenWitlyCreationsCardReady(name), UntranslatedL10n.screenWitlyCreationsCardPreview) {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)

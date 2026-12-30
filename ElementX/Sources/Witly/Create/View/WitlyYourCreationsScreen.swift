@@ -93,7 +93,7 @@ struct WitlyYourCreationsScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 48)
         case .failed:
-            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreationsFailedTitle, actionTitle: L10n.actionTryAgain) {
+            WitlyNoticeCard(title: UntranslatedL10n.screenWitlyCreationsFailedTitle.withCurlyApostrophes, actionTitle: L10n.actionTryAgain) {
                 Task { await store.refresh() }
             }
         case .loaded:
