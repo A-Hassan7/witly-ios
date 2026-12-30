@@ -152,6 +152,16 @@ struct WitlyMadeUpTests {
         }
     }
     
+    /// Else a search without a match looks as if it loads forever.
+    @Test
+    func theAppKnowsThatAllChatsAreThere() async throws {
+        let clientProxy = WitlyMadeUp.clientProxy
+        let news = clientProxy.staticRoomSummaryProvider.witlyNews(index: clientProxy.platformIndex.snapshotPublisher)
+        let known = deferFulfillment(news) { $0 != .unknown }
+        try await known.fulfill()
+        #expect(clientProxy.platformIndex.snapshotPublisher.value.status == .ready)
+    }
+    
     @Test
     func theDataFitsTogether() {
         #expect(WitlyMadeUp.moods.count == 5)
