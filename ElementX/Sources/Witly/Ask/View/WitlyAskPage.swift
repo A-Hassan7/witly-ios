@@ -384,7 +384,7 @@ struct WitlyAskPage: View {
     private func sheetView(_ sheet: Sheet) -> some View {
         switch sheet {
         case .make(let draft, let entryID):
-            // Today's sheet, until the one Make sheet is there. Nothing else here knows which one it is.
+            // Today's tool, or the one Make sheet where that is switched on. Nothing else here knows which one it is.
             WitlyCreateScreen(assistant: assistant, recipientName: room?.name, onMade: { creation in
                 if let entryID {
                     conversation.toolMade(creation, in: entryID)
