@@ -15,7 +15,7 @@ enum WitlyBoardIcon {
 }
 
 /// The space for an icon, which grows with the text, so that the titles of all rows begin at the same place.
-private struct WitlyBoardIconWidth: DynamicProperty {
+struct WitlyBoardIconWidth: DynamicProperty {
     @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 24
     
     var value: CGFloat {

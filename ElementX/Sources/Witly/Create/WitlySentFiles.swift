@@ -17,4 +17,9 @@ enum WitlySentFiles {
     static func sent(_ files: [URL]) {
         files.forEach { waiting.removeValue(forKey: $0)?() }
     }
+    
+    /// At a sign-out, those that were never sent.
+    static func forgetAll() {
+        waiting = [:]
+    }
 }

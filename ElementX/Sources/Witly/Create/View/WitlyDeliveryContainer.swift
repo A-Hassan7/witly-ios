@@ -52,7 +52,7 @@ struct WitlyDeliveryContainer: View {
                                       onSend: { handler.send(creation, to: viewModel.roomID) },
                                       onCancel: { handler.cancel(creation) },
                                       onPutAway: { store.memory.putAway(creation.id) })
-                    WitlyCreationErrorText(message: handler.errorMessage)
+                    WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(creation.id)) }
                 }
                 .padding(.vertical, 8)
                 .padding(.horizontal, 10)
@@ -69,22 +69,28 @@ struct WitlyDeliveryContainer: View {
                     }
                 }
             case .make(let draft, let id):
-                WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: true) { _ in
+                WitlyCreateScreen(assistant: assistant, recipientName: place.name, isInChat: true, onMade: { _ in
                     // The new one takes the place of one that wasn't made.
                     if store.creation(id: id)?.problem != nil {
                         store.memory.putAway(id)
                     }
-                }
+                }, draft: draft)
             }
         }
         .onChange(of: sheet == nil) { _, isGone in viewModel.isCreationPresented = !isGone }
         .onReceive(assistant.actions) { _ in sheet = nil }
         .onReceive(store.readyPublisher) { creation in
-            guard store.roomID(of: creation) == viewModel.roomID, store.memory.isAwaited(creation.id) else { return }
+            guard store.delivery(in: viewModel.roomID)?.id == creation.id else { return }
             AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreationsCardReady(store.name(of: creation.kind))).post()
         }
-        .onAppear { assistant.chatsWithDelivery.insert(viewModel.roomID) }
-        .onDisappear { assistant.chatsWithDelivery.remove(viewModel.roomID) }
+        .onAppear {
+            assistant.chatsWithDelivery.insert(viewModel.roomID)
+            handler.isShown = true
+        }
+        .onDisappear {
+            assistant.chatsWithDelivery.remove(viewModel.roomID)
+            handler.isShown = false
+        }
         .task {
             if !store.hasLoaded {
                 await store.refresh()
@@ -132,6 +138,8 @@ struct WitlyFinishedSheet: View {
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
+        .onAppear { handler.isShown = true }
+        .onDisappear { handler.isShown = false }
     }
     
     // MARK: - Private
@@ -141,13 +149,16 @@ struct WitlyFinishedSheet: View {
         if let creation = assistant.creations.creation(id: id) {
             let destination = assistant.destination(of: creation, shownIn: place)
             if let problem = creation.problem {
-                WitlyCreationFailedView(problem: problem) { handler.edit(creation, prompt: $0, in: destination.scope, open: onOpenTool) }
+                WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
+                                        onEdit: assistant.creations.canFillIn(creation.kind) ? { prompt in
+                                            handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
+                                        } : nil)
                     .disabled(handler.isBusy)
             } else {
                 finished(creation, destination: destination)
             }
         } else {
-            WitlyCreationFailedView(problem: .expired) { _ in }
+            WitlyCreationFailedView(problem: .expired)
         }
     }
     
@@ -170,12 +181,9 @@ struct WitlyFinishedSheet: View {
                 WitlyCreationFoot(expiresAt: result.expiresAt)
                     .padding(.top, 10)
             }
-            WitlyMainButton(title: destination.name.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? UntranslatedL10n.screenWitlyCreationsSendToAChat,
-                            isBusy: handler.isBusy) {
-                handler.send(creation, to: destination.roomID)
-            }
-            .padding(.top, 14)
-            WitlyCreationErrorText(message: handler.errorMessage)
+            WitlyMainButton(title: destination.sendTitle, isBusy: handler.isBusy) { handler.send(creation, to: destination.namedRoomID) }
+                .padding(.top, 14)
+            WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(id)) }
                 .padding(.top, 6)
             if assistant.offersAnotherChat(for: creation, shownIn: place) {
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.send(creation, to: nil) }

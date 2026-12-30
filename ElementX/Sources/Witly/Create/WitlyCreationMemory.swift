@@ -26,10 +26,15 @@ final class WitlyCreationMemory {
     /// Longer than the server keeps a creation.
     private static let lifetime: TimeInterval = 8 * 24 * 60 * 60
     
+    /// Those in use, so that a sign-out reaches them.
+    private static let open = NSHashTable<WitlyCreationMemory>.weakObjects()
+    
     private var entries: [WitlyCreation.ID: Entry] {
         didSet { save() }
     }
     
+    /// Its account has signed out, so nothing is saved any more.
+    @ObservationIgnored private var isClosed = false
     @ObservationIgnored private let defaults: UserDefaults?
     @ObservationIgnored private let key: String
     
@@ -39,11 +44,19 @@ final class WitlyCreationMemory {
         key = Self.key(userID: userID)
         let saved = defaults?.data(forKey: key).flatMap { try? JSONDecoder().decode([WitlyCreation.ID: Entry].self, from: $0) } ?? [:]
         entries = saved.filter { $0.value.date > now.addingTimeInterval(-Self.lifetime) }
+        Self.open.add(self)
+        if entries.count < saved.count {
+            save()
+        }
     }
     
-    /// At a sign-out.
+    /// At a sign-out. A chat that is still on the screen by then can't bring anything back.
     static func remove(userID: String, from defaults: UserDefaults) {
-        defaults.removeObject(forKey: key(userID: userID))
+        let key = key(userID: userID)
+        for memory in open.allObjects where memory.key == key && memory.defaults === defaults {
+            memory.isClosed = true
+        }
+        defaults.removeObject(forKey: key)
     }
     
     // MARK: - In its chat
@@ -99,7 +112,7 @@ final class WitlyCreationMemory {
     }
     
     private func save() {
-        guard let defaults else { return }
+        guard let defaults, !isClosed else { return }
         if entries.isEmpty {
             defaults.removeObject(forKey: key)
         } else if let data = try? JSONEncoder().encode(entries) {

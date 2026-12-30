@@ -13,6 +13,8 @@ struct WitlyCreationPage: View {
     /// The chat it was opened in.
     let place: WitlyAssistant.Destination
     let onClose: () -> Void
+    /// Opens the list of all.
+    let onCreations: () -> Void
     let onOpenTool: (WitlyCreationDraft) -> Void
     
     @State private var handler: WitlyCreationHandler
@@ -21,17 +23,19 @@ struct WitlyCreationPage: View {
     @State private var asksToCancel = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    private var iconWidth = WitlyBoardIconWidth()
     
     private var store: WitlyCreationStore {
         assistant.creations
     }
     
     init(id: WitlyCreation.ID, assistant: WitlyAssistant, place: WitlyAssistant.Destination, onClose: @escaping () -> Void,
-         onOpenTool: @escaping (WitlyCreationDraft) -> Void) {
+         onCreations: @escaping () -> Void, onOpenTool: @escaping (WitlyCreationDraft) -> Void) {
         self.id = id
         self.assistant = assistant
         self.place = place
         self.onClose = onClose
+        self.onCreations = onCreations
         self.onOpenTool = onOpenTool
         _handler = State(initialValue: .init(assistant: assistant))
     }
@@ -47,6 +51,8 @@ struct WitlyCreationPage: View {
         .background(WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .onAppear { handler.isShown = true }
+        .onDisappear { handler.isShown = false }
         .task {
             if assistant.credits.remaining == nil {
                 await assistant.credits.refresh()
@@ -63,13 +69,16 @@ struct WitlyCreationPage: View {
             if creation.isInProgress {
                 making(creation)
             } else if let problem = creation.problem {
-                WitlyCreationFailedView(problem: problem) { handler.edit(creation, prompt: $0, in: destination.scope, open: onOpenTool) }
+                WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
+                                        onEdit: store.canFillIn(creation.kind) ? { prompt in
+                                            handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
+                                        } : nil)
                     .padding(.top, 48)
             } else {
                 finished(creation, destination: destination)
             }
         } else if store.hasLoaded {
-            WitlyCreationFailedView(problem: .expired) { _ in }
+            WitlyCreationFailedView(problem: .expired)
                 .padding(.top, 48)
         } else {
             ProgressView()
@@ -82,7 +91,7 @@ struct WitlyCreationPage: View {
         let title = UntranslatedL10n.screenWitlyCreationsMakingTitle(store.name(of: creation.kind).lowercased())
         let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
         return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onClose)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onCreations)
             WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsCancel) { asksToCancel = true }
                 .padding(.top, 4)
                 .confirmationDialog(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel, titleVisibility: .visible) {
@@ -90,7 +99,7 @@ struct WitlyCreationPage: View {
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsCancelMessage)
                 }
-            WitlyCreationErrorText(message: handler.errorMessage)
+            WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
         }
         .padding(.top, 48)
     }
@@ -106,7 +115,7 @@ struct WitlyCreationPage: View {
                 WitlyCreationFoot(expiresAt: result.expiresAt)
             }
             quickButtons(creation, destination: destination)
-            WitlyCreationErrorText(message: handler.errorMessage)
+            WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
             rows(creation, destination: destination)
         }
     }
@@ -114,9 +123,9 @@ struct WitlyCreationPage: View {
     private func quickButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
         let isSaved = handler.savedID == creation.id
         let spacing = WitlyTokens.Space.betweenQuickButtons
-        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: spacing), count: dynamicTypeSize.isAccessibilitySize ? 2 : 3), spacing: spacing) {
-            quickButton(L10n.actionSend, icon: "paperplane") { handler.send(creation, to: destination.roomID) }
-                .accessibilityLabel(destination.name.map { UntranslatedL10n.screenWitlyCreateSendTo($0) } ?? UntranslatedL10n.screenWitlyCreationsSendToAChat)
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
+        return layout {
+            quickButton(destination.sendTitle, icon: "paperplane") { handler.send(creation, to: destination.namedRoomID) }
             quickButton(isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave, icon: isSaved ? "checkmark" : "square.and.arrow.down") {
                 handler.save(creation)
             }
@@ -127,6 +136,8 @@ struct WitlyCreationPage: View {
                 }
             }
         }
+        // All as high as the highest, as a name can need two lines.
+        .fixedSize(horizontal: false, vertical: true)
     }
     
     private func quickButton(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
@@ -139,11 +150,11 @@ struct WitlyCreationPage: View {
                 Text(title)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
             }
             .padding(8)
-            .frame(maxWidth: .infinity, minHeight: 76)
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
             .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
             .contentShape(.rect)
         }
@@ -151,40 +162,31 @@ struct WitlyCreationPage: View {
     }
     
     private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        VStack(spacing: 0) {
+        WitlyBoardGroup {
             if assistant.offersAnotherChat(for: creation, shownIn: place) {
                 row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.send(creation, to: nil) }
-                line
             }
             if creation.kind.medium == .image, store.canMake(.video) {
                 row(UntranslatedL10n.screenWitlyCreationsMakeVideo, note: UntranslatedL10n.screenWitlyCreationsMoreCredits, icon: "video") {
                     handler.makeVideo(of: creation, in: destination.scope, open: onOpenTool)
                 }
-                line
             }
             row(L10n.actionDelete, icon: "trash", color: WitlyTokens.danger) { asksToDelete = true }
                 // On the row, as the question points at the view it belongs to.
                 .confirmationDialog(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $asksToDelete, titleVisibility: .visible) {
-                    Button(L10n.actionDelete, role: .destructive) { handler.delete(id, onDeleted: onClose) }
+                    Button(L10n.actionDelete, role: .destructive) { handler.delete(creation, onDeleted: onClose) }
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsDeleteMessage)
                 }
         }
-        .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
-    }
-    
-    private var line: some View {
-        WitlyTokens.edge
-            .frame(height: 1)
-            .padding(.leading, WitlyTokens.Space.insideRowHorizontal)
     }
     
     private func row(_ title: String, note: String? = nil, icon: String, color: Color = WitlyTokens.ink, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            HStack(spacing: WitlyBoardRow.iconSpacing) {
                 Image(systemName: icon)
                     .font(WitlyTokens.Fonts.body)
-                    .frame(minWidth: 26)
+                    .frame(width: iconWidth.value)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(WitlyTokens.Fonts.body)

@@ -168,9 +168,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         if let scope = assistant.scope(showing: creation.id), assistant.shownScopes.contains(scope) {
             return
         }
-        if let roomID = assistant.creations.roomID(of: creation), assistant.chatsWithDelivery.contains(roomID) {
-            return
-        }
+        guard !assistant.isShownInItsChat(creation) else { return }
         Task { [weak self] in
             guard let thumbnail = await self?.assistant.creations.image(for: creation), let self else { return }
             let id = "witly-creation-ready-\(creation.id)"

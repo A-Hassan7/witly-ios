@@ -186,6 +186,12 @@ final class WitlyAssistant {
         return destination(of: creation, shownIn: place).roomID == roomID
     }
     
+    /// Whether its chat is open and shows it above the message field, so that nothing else has to tell that it is ready.
+    func isShownInItsChat(_ creation: WitlyCreation) -> Bool {
+        guard let roomID = creations.roomID(of: creation), chatsWithDelivery.contains(roomID) else { return false }
+        return creations.delivery(in: roomID)?.id == creation.id
+    }
+    
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {
         openedSource = .init(scope: scope, roomID: source.roomID)
         actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))

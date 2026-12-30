@@ -10,10 +10,19 @@ import SwiftUI
 /// Sends, saves and reopens a creation, for one view that shows it.
 @Observable
 final class WitlyCreationHandler {
+    enum Note: Equatable {
+        case error(String)
+        /// What came of Cancel, in the words of the Make sheet.
+        case cancel(WitlyMakeForm.Notice)
+    }
+    
     private(set) var isBusy = false
     private(set) var savedID: WitlyCreation.ID?
-    private(set) var errorMessage: String?
+    /// What there is to say, about which creation, and whether that was still being made.
+    private var said: (note: Note, id: WitlyCreation.ID, isInProgress: Bool)?
     
+    /// Whether what it is for is on the screen. Nothing opens for one that was closed while a file was loading.
+    @ObservationIgnored var isShown = true
     @ObservationIgnored private let assistant: WitlyAssistant
     
     init(assistant: WitlyAssistant) {
@@ -22,8 +31,12 @@ final class WitlyCreationHandler {
     
     /// Opens the media preview of the chat, or asks which chat first. It counts as sent once the user presses send there.
     func send(_ creation: WitlyCreation, to roomID: String?) {
-        withMarkedCopy(of: creation) { [assistant] file in
-            WitlySentFiles.whenSent(file) { [weak store = assistant.creations] in store?.sent(creation) }
+        withMarkedCopy(of: creation) { [weak self, assistant] file in
+            guard self?.isShown == true else { return }
+            WitlySentFiles.whenSent(file) { [weak store = assistant.creations, id = creation.id] in
+                guard let store, let creation = store.creation(id: id) else { return }
+                store.sent(creation)
+            }
             assistant.actions.send(.send(file: file, roomID: roomID))
         }
     }
@@ -35,34 +48,34 @@ final class WitlyCreationHandler {
                 self?.savedID = creation.id
                 AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreateSaved).post()
             case .failure(.notAuthorized):
-                self?.errorMessage = UntranslatedL10n.screenWitlyCreateSaveNotAllowed
+                self?.say(.error(UntranslatedL10n.screenWitlyCreateSaveNotAllowed), about: creation)
             case .failure(.unknown):
-                self?.errorMessage = L10n.commonSomethingWentWrong
+                self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
             }
         }
     }
     
     /// Everything it was made with, filled in again.
     func change(_ creation: WitlyCreation, in scope: WitlyAskScope, open: @escaping (WitlyCreationDraft) -> Void) {
-        run { [assistant] in await open(assistant.creations.draft(toChange: creation, scope: scope)) }
+        fillIn(open) { [assistant] in await assistant.creations.draft(toChange: creation, scope: scope) }
     }
     
     /// The description of a picture doesn't fit a video of it, which is about how it moves.
     func makeVideo(of creation: WitlyCreation, in scope: WitlyAskScope, open: @escaping (WitlyCreationDraft) -> Void) {
-        run { [assistant] in
-            await open(.init(scope: scope, kind: .video, photos: assistant.creations.photos(for: .video, from: creation.id)))
+        fillIn(open) { [assistant] in
+            await .init(scope: scope, kind: .video, photos: assistant.creations.photos(for: .video, from: creation.id))
         }
     }
     
     /// One that wasn't made, filled in again except for a photo that can't be used.
     func edit(_ creation: WitlyCreation, prompt: String? = nil, in scope: WitlyAskScope, open: @escaping (WitlyCreationDraft) -> Void) {
-        run { [assistant] in
+        fillIn(open) { [assistant] in
             let store = assistant.creations
             let origin = store.origin(of: creation.id)
             let photos = creation.problem?.isAboutPhoto == true ? [] : await store.originalPhotos(of: creation.id)
-            open(.init(scope: scope, kind: creation.kind, prompt: prompt ?? creation.prompt ?? "", lettering: creation.lettering ?? "",
-                       photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
-                       seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID))
+            return .init(scope: scope, kind: creation.kind, prompt: prompt ?? creation.prompt ?? "", lettering: creation.lettering ?? "",
+                         photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
+                         seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID)
         }
     }
     
@@ -70,26 +83,33 @@ final class WitlyCreationHandler {
     func cancel(_ creation: WitlyCreation, onStopped: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
             do {
-                if try await assistant.creations.stop(creation) == nil {
-                    onStopped()
-                } else {
+                if let made = try await assistant.creations.stop(creation) {
                     await assistant.creations.refresh()
+                    self?.say(.cancel(.alreadyMade(isCharged: made.credits ?? 0 > 0)), about: made)
+                } else {
+                    onStopped()
                 }
             } catch {
-                self?.errorMessage = L10n.commonSomethingWentWrong
+                self?.say(.cancel(.notCancelled), about: creation)
             }
         }
     }
     
     /// Deletes it for good.
-    func delete(_ id: WitlyCreation.ID, onDeleted: @escaping () -> Void = { }) {
+    func delete(_ creation: WitlyCreation, onDeleted: @escaping () -> Void = { }) {
         run { [weak self, assistant] in
-            if await assistant.creations.delete(id: id) {
+            if await assistant.creations.delete(id: creation.id) {
                 onDeleted()
             } else {
-                self?.errorMessage = L10n.commonSomethingWentWrong
+                self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
             }
         }
+    }
+    
+    /// Until the next action, or until it got ready: then what was said about it before isn't true any more.
+    func note(about creation: WitlyCreation) -> Note? {
+        guard let said, said.id == creation.id, said.isInProgress == creation.isInProgress else { return nil }
+        return said.note
     }
     
     // MARK: - Private
@@ -101,15 +121,33 @@ final class WitlyCreationHandler {
                 try await action(WitlyCreationMedia.markedCopy(of: file, kind: creation.kind, label: UntranslatedL10n.screenWitlyCreateMadeWithAi))
             } catch {
                 WitlyLog.warning("create: couldn't prepare the file: \(type(of: error))")
-                self?.errorMessage = L10n.commonSomethingWentWrong
+                self?.say(.error(L10n.commonSomethingWentWrong), about: creation)
             }
         }
+    }
+    
+    private func fillIn(_ open: @escaping (WitlyCreationDraft) -> Void, with makeDraft: @escaping () async -> WitlyCreationDraft) {
+        run { [weak self] in
+            let draft = await makeDraft()
+            guard self?.isShown == true else { return }
+            open(draft)
+        }
+    }
+    
+    private func say(_ note: Note, about creation: WitlyCreation) {
+        said = (note, creation.id, creation.isInProgress)
+        let text = switch note {
+        case .error(let message): message
+        case .cancel(let notice):
+            [WitlyMakeNotice.texts(of: notice).title, WitlyMakeNotice.texts(of: notice).message].compactMap(\.self).joined(separator: ". ")
+        }
+        AccessibilityNotification.Announcement(text).post()
     }
     
     private func run(_ action: @escaping () async -> Void) {
         guard !isBusy else { return }
         isBusy = true
-        errorMessage = nil
+        said = nil
         Task {
             await action()
             isBusy = false
@@ -120,6 +158,17 @@ final class WitlyCreationHandler {
 extension WitlyAssistant.Destination {
     var scope: WitlyAskScope {
         roomID.map { .room(id: $0) } ?? .inbox
+    }
+    
+    /// Where Send goes. Never to a chat that the button can't name: then the user picks one.
+    var namedRoomID: String? {
+        name == nil ? nil : roomID
+    }
+    
+    /// "Send to Priya", or "Send to a chat".
+    var sendTitle: String {
+        guard roomID != nil, let name else { return UntranslatedL10n.screenWitlyCreationsSendToAChat }
+        return UntranslatedL10n.screenWitlyCreateSendTo(name)
     }
 }
 
@@ -274,7 +323,7 @@ struct WitlyCreationRatingView: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
+            .foregroundStyle(isSelected ? accent.text : WitlyTokens.muted)
             .padding(.vertical, 8)
             .padding(.horizontal, 14)
             .frame(minHeight: WitlyTokens.tapSize)
@@ -347,16 +396,36 @@ extension String {
     }
 }
 
-struct WitlyCreationErrorText: View {
-    let message: String?
+/// What went wrong with the last action, or what came of Cancel.
+struct WitlyCreationNote: View {
+    let creation: WitlyCreation
+    let handler: WitlyCreationHandler
+    /// Opens "Your creations", which the words about Cancel name.
+    let onCreations: () -> Void
     
     var body: some View {
-        if let message {
+        switch handler.note(about: creation) {
+        case .error(let message):
             Text(message.withCurlyApostrophes)
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(WitlyTokens.danger)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: .infinity)
+        case .cancel(let notice):
+            WitlyMakeNotice(notice: notice, kind: creation.kind, onCreations: onCreations)
+        case nil:
+            EmptyView()
+        }
+    }
+}
+
+extension WitlyCreationProblem {
+    /// What the new screens say about one that wasn't made. Today's have words of their own.
+    var newTexts: (title: String, message: String) {
+        switch self {
+        case .failed, .modelError: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
+        case .tookTooLong: (UntranslatedL10n.screenWitlyCreateSheetFailedTitle, message)
+        default: (title.withCurlyApostrophes, message.withCurlyApostrophes)
         }
     }
 }
@@ -392,29 +461,49 @@ struct WitlyCreationMessage<Actions: View>: View {
 /// Why there is nothing to see, and the way to try again.
 struct WitlyCreationFailedView: View {
     let problem: WitlyCreationProblem
-    /// Opens the Make sheet with this description, or with what the user wrote.
-    let onEdit: (String?) -> Void
+    /// Whether it was made from photos.
+    var hasPhotos = false
+    /// Opens it filled in, with this description or with what the user wrote. Nil if it can't be filled in again.
+    var onEdit: ((String?) -> Void)?
+    
+    private var editTitle: String {
+        problem.isAboutPhoto && hasPhotos ? UntranslatedL10n.screenWitlyCreateChangePhoto : UntranslatedL10n.screenWitlyCreationsEdit
+    }
     
     var body: some View {
-        switch problem {
-        case .refusedByModel(let refusal):
-            // It has the company's own words, and a description that may work.
-            VStack(spacing: 18) {
-                WitlyMascotView(.none, size: 98)
-                WitlyModelRefusalCard(refusal: refusal, onChange: onEdit)
+        WitlyCreationMessage(mascot: .none, title: problem.newTexts.title, message: problem.newTexts.message) {
+            VStack(spacing: 14) {
+                if case .refusedByModel(let refusal) = problem {
+                    // What may work instead, and the company's own words.
+                    let suggestion = onEdit == nil ? nil : refusal.tryInstead.flatMap { $0.isEmpty ? nil : $0 }
+                    if let suggestion {
+                        self.suggestion(suggestion)
+                    }
+                    Text(UntranslatedL10n.screenWitlyCreateRefusedByModelSaid(refusal.maker ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMaker, refusal.said))
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
+                    if let onEdit {
+                        WitlyMainButton(title: suggestion == nil ? editTitle : UntranslatedL10n.screenWitlyCreateRefusedByModelUse) { onEdit(suggestion) }
+                    }
+                } else if let onEdit, problem != .expired {
+                    WitlyMainButton(title: editTitle) { onEdit(nil) }
+                }
             }
-        case .failed, .modelError:
-            message(UntranslatedL10n.screenWitlyCreateSheetFailedTitle, UntranslatedL10n.screenWitlyCreateSheetFailedMessage)
-        default:
-            message(problem.title.withCurlyApostrophes, problem.message.withCurlyApostrophes)
         }
     }
     
-    private func message(_ title: String, _ message: String) -> some View {
-        WitlyCreationMessage(mascot: .none, title: title, message: message) {
-            if problem != .expired {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsEdit) { onEdit(nil) }
-            }
+    private func suggestion(_ text: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(UntranslatedL10n.screenWitlyCreateRefusedByModelTry)
+                .font(WitlyTokens.Fonts.heading)
+                .foregroundStyle(WitlyTokens.ink)
+            Text(text)
+                .font(WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.muted)
         }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
     }
 }

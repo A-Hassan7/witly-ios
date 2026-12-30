@@ -436,7 +436,7 @@ struct WitlyModelRefusalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(WitlyRedesign.showsCreations ? problem.title.withCurlyApostrophes : problem.title)
+                Text(problem.title)
                     .font(.compound.bodyMDSemibold)
                     .foregroundStyle(.compound.textPrimary)
                 Text(problem.message)

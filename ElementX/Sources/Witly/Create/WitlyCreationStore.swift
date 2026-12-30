@@ -105,10 +105,13 @@ final class WitlyCreationStore {
             loadState = .loading
         }
         do {
+            let known = Set(creations.map(\.id))
             let list = try await service.creations()
             kinds = list.availableKinds
             makeKinds = list.makeKinds
-            creations = list.creations
+            // One that was ordered meanwhile may not be in the list yet.
+            let listed = Set(list.creations.map(\.id))
+            creations = creations.filter { !known.contains($0.id) && !listed.contains($0.id) } + list.creations
             hasLoaded = true
             loadState = .loaded
             isOffline = false

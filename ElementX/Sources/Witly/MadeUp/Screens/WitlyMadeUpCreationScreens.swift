@@ -23,6 +23,12 @@ extension WitlyMadeUp {
     static let failedPicture = WitlyCreation(id: "creation-not-made", kind: .image, status: .failed, reason: "model_error",
                                              prompt: "Jonah on stage at karaoke", roomID: chats[0].id, createdAt: .now)
     
+    static let refusedPicture = WitlyCreation(id: "creation-refused", kind: .image, status: .refused,
+                                              refusal: .init(maker: "Kling", said: "The input or output was flagged as sensitive.",
+                                                             why: "Its filter may have taken the cape for a superhero someone owns.",
+                                                             tryInstead: "Jonah on stage at karaoke in a red raincoat"),
+                                              prompt: "Jonah on stage at karaoke", roomID: chats[0].id, createdAt: .now)
+    
     /// Something for every heading of "Your creations".
     static let creationsOfAWeek: [WitlyCreation] = {
         let calendar = Calendar.current
@@ -156,6 +162,17 @@ final class WitlyMadeUpCreationNotMadeSheetScreen: WitlyMadeUpCreationSheetScree
     }
 }
 
+/// The company behind the model turned it down.
+final class WitlyMadeUpCreationRefusedSheetScreen: WitlyMadeUpCreationSheetScreen {
+    override class var name: String {
+        "creation-sheet-refused"
+    }
+    
+    override var creation: WitlyCreation {
+        WitlyMadeUp.refusedPicture
+    }
+}
+
 private struct WitlyMadeUpCreationSheetView: View {
     let id: WitlyCreation.ID
     let assistant: WitlyAssistant
@@ -173,6 +190,114 @@ private struct WitlyMadeUpCreationSheetView: View {
                 WitlyFinishedSheet(id: id, assistant: assistant, place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name)) { _ in }
                     .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
             }
+    }
+}
+
+// MARK: - Cards by themselves
+
+/// In answers of Ask Witly: one that was made for a chat, and one that wasn't.
+final class WitlyMadeUpCreationAskScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "creation-ask"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }.merging(WitlyMadeUp.answers(with: WitlyMadeUp.creationsOfAWeek)) { $1 }
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpCreationAskView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+    }
+}
+
+private struct WitlyMadeUpCreationAskView: View {
+    let assistant: WitlyAssistant
+    
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                ForEach([WitlyMadeUp.readyMeme.id, "creation-week-2"], id: \.self) { id in
+                    if let creation = assistant.creations.creation(id: id) {
+                        WitlyInlineCreation(creation: creation, assistant: assistant, destination: assistant.destination(of: creation, shownIn: .init()),
+                                            onOpenTool: { _ in }, onRemoved: { })
+                    }
+                }
+            }
+            .padding(WitlyTokens.Space.screenEdge)
+        }
+        .background(WitlyTokens.paper)
+        .task { await assistant.refresh() }
+    }
+}
+
+/// Cancel was tapped, and it was done by then.
+class WitlyMadeUpCreationCancelLateScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "creation-cancel-late"
+    }
+    
+    /// What the server says to Cancel, if anything.
+    var made: WitlyCreation? {
+        var made = WitlyMadeUp.runningPicture
+        made.status = .done
+        made.credits = 1000
+        made.finishedAt = .now
+        made.result = WitlyMadeUp.tallPicture.result
+        return made
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }.merging(WitlyMadeUp.answers(with: [WitlyMadeUp.runningPicture])) { $1 }
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpCreationCancelView(made: made, assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+    }
+}
+
+/// Cancel was tapped, and nobody knows whether it is still made.
+final class WitlyMadeUpCreationCancelFailedScreen: WitlyMadeUpCreationCancelLateScreen {
+    override class var name: String {
+        "creation-cancel-failed"
+    }
+    
+    override var made: WitlyCreation? {
+        nil
+    }
+}
+
+private struct WitlyMadeUpCreationCancelView: View {
+    let made: WitlyCreation?
+    let assistant: WitlyAssistant
+    
+    @State private var handler: WitlyCreationHandler
+    
+    init(made: WitlyCreation?, assistant: WitlyAssistant) {
+        self.made = made
+        self.assistant = assistant
+        _handler = State(initialValue: .init(assistant: assistant))
+    }
+    
+    var body: some View {
+        ScrollView {
+            if let creation = assistant.creations.creation(id: WitlyMadeUp.runningPicture.id) {
+                VStack(spacing: 4) {
+                    WitlyCreationCard(creation: creation, store: assistant.creations, onOpen: { }, onSend: { }, onCancel: { }, onPutAway: { })
+                    WitlyCreationNote(creation: creation, handler: handler) { }
+                }
+                .padding(10)
+            }
+        }
+        .background(WitlyTokens.paper)
+        .task {
+            await assistant.refresh()
+            let path = "POST /create/\(WitlyMadeUp.runningPicture.id)/cancel"
+            let answers = made.map { made in
+                WitlyMadeUp.answers(with: [made]).merging([path: .init(WitlyMadeUp.json(WitlyMadeUp.object(made)))]) { $1 }
+            } ?? [path: .init("{}", status: 504)]
+            WitlyMadeUpServer.answers.withLock { $0.merge(answers) { $1 } }
+            handler.cancel(WitlyMadeUp.runningPicture)
+        }
     }
 }
 

@@ -73,6 +73,53 @@ struct WitlyCreationDeliveryTests {
     }
     
     @Test
+    func readyIsNotHiddenByOneThatIsStillBeingMade() async throws {
+        let server = MakingServer()
+        let store = makeStore(server)
+        let meme = try await make(in: store, for: sam)
+        let video = try await make(in: store, for: sam)
+        #expect(store.delivery(in: sam)?.id == video.id)
+        await server.finish(meme.id)
+        try await waitUntil { store.delivery(in: sam)?.id == meme.id }
+        
+        // Until the user asks for another one.
+        let next = try await make(in: store, for: sam)
+        #expect(store.delivery(in: sam)?.id == next.id)
+        await server.finish(video.id)
+        try await waitUntil { store.delivery(in: sam)?.id == video.id }
+        store.memory.putAway(video.id)
+        #expect(store.delivery(in: sam)?.id == next.id)
+    }
+    
+    @Test
+    func readyIsNotHiddenByANewerOneThatFailed() async {
+        let failed = WitlyCreation(id: "failed", kind: .video, status: .failed, reason: "timeout", roomID: sam, createdAt: .now)
+        let store = makeStore(MakingServer([failed, creation("ready", finishedAt: .now.addingTimeInterval(-60))]))
+        ["failed", "ready"].forEach { store.memory.asked(for: $0) }
+        await store.refresh()
+        #expect(store.delivery(in: sam)?.id == "ready")
+        store.memory.putAway("ready")
+        #expect(store.delivery(in: sam)?.id == "failed")
+    }
+    
+    /// A list from before an order can arrive after it.
+    @Test
+    func aSlowListDoesNotDropWhatWasOrderedMeanwhile() async throws {
+        let server = MakingServer([creation("1")])
+        let store = makeStore(server)
+        await server.holdLists(true)
+        let refresh = Task { await store.refresh() }
+        while await !server.isAskedForList {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let ordered = try await make(in: store, for: sam)
+        await server.holdLists(false)
+        await refresh.value
+        #expect(store.creations.map(\.id) == [ordered.id, "1"])
+        #expect(store.delivery(in: sam)?.id == ordered.id)
+    }
+    
+    @Test
     func anotherAccountAndAnotherPhoneShowNothing() async throws {
         let server = MakingServer()
         try await make(in: makeStore(server), for: sam)
@@ -132,6 +179,26 @@ struct WitlyCreationDeliveryTests {
         #expect(WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("1"))
         WitlyCreationMemory.remove(userID: "@me:example.com", from: defaults)
         #expect(!WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("1"))
+    }
+    
+    @Test
+    func aChatThatIsStillOpenAfterASignOutBringsNothingBack() {
+        let memory = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        memory.asked(for: "1")
+        WitlyCreationMemory.remove(userID: "@me:example.com", from: defaults)
+        memory.rate(.good, "1")
+        #expect(defaults.data(forKey: "witly.creations.@me:example.com") == nil)
+        
+        // The next sign-in remembers again.
+        WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).asked(for: "2")
+        #expect(WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("2"))
+    }
+    
+    @Test
+    func whatIsTooOldIsRemovedFromThePhoneToo() {
+        WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).asked(for: "1")
+        _ = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults, now: .now.addingTimeInterval(9 * 86400))
+        #expect(defaults.data(forKey: "witly.creations.@me:example.com") == nil)
     }
     
     // MARK: - Counting
@@ -316,23 +383,44 @@ struct WitlyCreationDeliveryTests {
 }
 
 /// The backend of one account, which outlives a restart of the app.
-private actor MakingServer: WitlyCreationServiceProtocol {
+actor MakingServer: WitlyCreationServiceProtocol {
     private var made: [WitlyCreation]
+    private var holdsLists = false
+    private var isOffline = false
+    private let picture: Data
+    private(set) var isAskedForList = false
     
-    init(_ made: [WitlyCreation] = []) {
+    init(_ made: [WitlyCreation] = [], picture: Data = Data()) {
         self.made = made
+        self.picture = picture
     }
     
-    func finish() {
-        for index in made.indices {
+    /// A list is the one from when it was asked for, and arrives only after this.
+    func holdLists(_ holds: Bool) {
+        holdsLists = holds
+    }
+    
+    func goOffline() {
+        isOffline = true
+    }
+    
+    /// All that are being made, or one of them.
+    func finish(_ id: WitlyCreation.ID? = nil) {
+        for index in made.indices where made[index].isInProgress && (id == nil || made[index].id == id) {
             made[index].status = .done
+            made[index].credits = 1000
             made[index].finishedAt = .now
             made[index].result = .init(fileID: "file", mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(7 * 86400))
         }
     }
     
     func creations() async throws -> WitlyCreationList {
-        .init(creations: made)
+        isAskedForList = true
+        let list = WitlyCreationList(creations: made)
+        while holdsLists {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        return list
     }
     
     func creation(id: String) async throws -> WitlyCreation {
@@ -355,6 +443,7 @@ private actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func cancel(id: String) async throws -> WitlyCreation {
+        guard !isOffline else { throw URLError(.notConnectedToInternet) }
         guard let index = made.firstIndex(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         if made[index].isInProgress {
             made[index].status = .failed
@@ -368,7 +457,7 @@ private actor MakingServer: WitlyCreationServiceProtocol {
     }
     
     func file(id: String) async throws -> Data {
-        Data()
+        picture
     }
 }
 

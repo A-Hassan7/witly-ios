@@ -1,0 +1,212 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import SwiftUI
+import Testing
+
+/// What the buttons of a creation do: where Send goes, and what is said about Cancel.
+@MainActor
+struct WitlyCreationHandlerTests {
+    private let sam = "!sam:example.com"
+    private let gym = "!gym:example.com"
+    
+    // MARK: - Send
+    
+    @Test
+    func sendNamesTheChatItGoesTo() async {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam), creation("2", roomID: nil), creation("3", roomID: "!left:example.com")]))
+        await assistant.creations.refresh()
+        func destination(_ id: String, in place: WitlyAssistant.Destination = .init()) -> WitlyAssistant.Destination? {
+            assistant.creations.creation(id: id).map { assistant.destination(of: $0, shownIn: place) }
+        }
+        
+        #expect(destination("1")?.sendTitle == "Send to Sam")
+        #expect(destination("1")?.namedRoomID == sam)
+        // Also from another chat.
+        #expect(destination("1", in: .init(roomID: gym, name: "Gym"))?.namedRoomID == sam)
+        for id in ["2", "3"] {
+            #expect(destination(id)?.sendTitle == "Send to a chat")
+            #expect(destination(id)?.namedRoomID == nil)
+        }
+        // A chat without a name isn't sent to, as the button couldn't say which it is.
+        #expect(destination("2", in: .init(roomID: gym))?.sendTitle == "Send to a chat")
+        #expect(destination("2", in: .init(roomID: gym))?.namedRoomID == nil)
+    }
+    
+    @Test
+    func sendOpensThatChat() async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture))
+        await assistant.creations.refresh()
+        let sent = sentRooms(of: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        try handler.send(#require(assistant.creations.creations.first), to: sam)
+        try await waitUntil { !handler.isBusy }
+        #expect(sent.rooms == [sam])
+    }
+    
+    @Test
+    func nothingOpensOnceItWasClosed() async throws {
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam)], picture: picture))
+        await assistant.creations.refresh()
+        let sent = sentRooms(of: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant)
+        let creation = try #require(assistant.creations.creations.first)
+        handler.send(creation, to: sam)
+        handler.isShown = false
+        try await waitUntil { !handler.isBusy }
+        #expect(sent.rooms.isEmpty)
+        
+        var drafts = 0
+        handler.change(creation, in: .inbox) { _ in drafts += 1 }
+        try await waitUntil { !handler.isBusy }
+        #expect(drafts == 0)
+    }
+    
+    // MARK: - Cancel
+    
+    @Test
+    func aLateCancelSaysThatCreditsWereUsed() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        await server.finish()
+        let handler = WitlyCreationHandler(assistant: assistant)
+        var isStopped = false
+        handler.cancel(creation) { isStopped = true }
+        try await waitUntil { !handler.isBusy }
+        
+        let ready = try #require(assistant.creations.creation(id: creation.id))
+        #expect(ready.status == .done)
+        #expect(!isStopped)
+        #expect(handler.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
+    }
+    
+    @Test
+    func aFailedCancelSaysSoUntilItIsReady() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        await server.goOffline()
+        let handler = WitlyCreationHandler(assistant: assistant)
+        handler.cancel(creation)
+        try await waitUntil { !handler.isBusy }
+        #expect(handler.note(about: creation) == .cancel(.notCancelled))
+        #expect(assistant.creations.creation(id: creation.id) != nil)
+        
+        await server.finish()
+        try await waitUntil { assistant.creations.creation(id: creation.id)?.status == .done }
+        let ready = try #require(assistant.creations.creation(id: creation.id))
+        #expect(handler.note(about: ready) == nil)
+    }
+    
+    @Test
+    func anErrorIsOnlyAboutItsOwnCreation() async throws {
+        // Without a picture there is nothing to send.
+        let assistant = makeAssistant(MakingServer([creation("1", roomID: sam), creation("2", roomID: sam)]))
+        await assistant.creations.refresh()
+        let first = try #require(assistant.creations.creation(id: "1"))
+        let second = try #require(assistant.creations.creation(id: "2"))
+        let handler = WitlyCreationHandler(assistant: assistant)
+        handler.send(first, to: sam)
+        try await waitUntil { !handler.isBusy }
+        #expect(handler.note(about: first) == .error(L10n.commonSomethingWentWrong))
+        #expect(handler.note(about: second) == nil)
+    }
+    
+    // MARK: - In its chat
+    
+    @Test
+    func theMessageAtTheTopIsLeftOutOnlyIfItsCardShows() async throws {
+        let server = MakingServer([creation("elsewhere", roomID: sam)])
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        await server.finish()
+        await assistant.creations.refresh()
+        let ready = try #require(assistant.creations.creation(id: creation.id))
+        let other = try #require(assistant.creations.creation(id: "elsewhere"))
+        #expect(!assistant.isShownInItsChat(ready))
+        
+        assistant.chatsWithDelivery = [sam]
+        #expect(assistant.isShownInItsChat(ready))
+        // One that another phone asked for has no card here.
+        #expect(!assistant.isShownInItsChat(other))
+    }
+    
+    @Test
+    func todaysToolHasNoMemes() async {
+        let assistant = makeAssistant(MakingServer())
+        await assistant.creations.refresh()
+        #expect(!WitlyRedesign.showsMakeSheet)
+        #expect(assistant.creations.canMake(.image))
+        #expect(!assistant.creations.canMake(.meme))
+        #expect(!assistant.creations.canFillIn(.meme))
+    }
+    
+    @Test
+    func oneThatWasNotMadeHasTheWordsOfTheRedesign() {
+        for problem in [WitlyCreationProblem.failed, .modelError, .tookTooLong] {
+            #expect(problem.newTexts.title == "Nothing was made")
+        }
+        #expect(WitlyCreationProblem.refused(.other).newTexts.title == "Witly can’t make this one")
+    }
+    
+    // MARK: - Helpers
+    
+    private final class Sent {
+        var rooms: [String?] = []
+        var cancellable: AnyCancellable?
+    }
+    
+    private func sentRooms(of assistant: WitlyAssistant) -> Sent {
+        let sent = Sent()
+        sent.cancellable = assistant.actions.sink { [weak sent] action in
+            if case .send(_, let roomID) = action {
+                sent?.rooms.append(roomID)
+            }
+        }
+        return sent
+    }
+    
+    private func makeAssistant(_ server: MakingServer) -> WitlyAssistant {
+        WitlyAssistant(askService: WitlyPreviewAskService(events: []),
+                       creationService: server,
+                       historyService: WitlyPreviewAskHistoryService(),
+                       loadCredits: { throw CancellationError() },
+                       sources: NamedChats(names: [sam: "Sam", gym: "Gym"]),
+                       creationPollingInterval: { _ in .milliseconds(5) })
+    }
+    
+    private func make(in assistant: WitlyAssistant) async throws -> WitlyCreation {
+        try await assistant.creations.make(kind: .image, prompt: "Moon", origin: .init(photos: [], scope: .room(id: sam)))
+    }
+    
+    private func creation(_ id: String, roomID: String?) -> WitlyCreation {
+        .init(id: id, kind: .image, status: .done, roomID: roomID, createdAt: .now, finishedAt: .now,
+              result: .init(fileID: UUID().uuidString, mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(6 * 86400)))
+    }
+    
+    private var picture: Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: .init(width: 400, height: 400), format: format).jpegData(withCompressionQuality: 0.8) { context in
+            UIColor.systemTeal.setFill()
+            context.fill(.init(x: 0, y: 0, width: 400, height: 400))
+        }
+    }
+}
+
+private struct NamedChats: WitlyAskSourceLoaderProtocol {
+    let names: [String: String]
+    
+    func preview(for source: WitlyAskSource) async -> WitlyAskSourcePreview? {
+        nil
+    }
+    
+    func roomName(for roomID: String) -> String? {
+        names[roomID]
+    }
+}

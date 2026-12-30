@@ -162,6 +162,13 @@ extension WitlyMadeUp {
         object["aspect_ratio"] = creation.aspectRatio
         object["room_id"] = creation.roomID
         object["finished_at"] = creation.finishedAt?.formatted(.iso8601)
+        if let refusal = creation.refusal {
+            var words = ["said": refusal.said]
+            words["maker"] = refusal.maker
+            words["why"] = refusal.why
+            words["try_instead"] = refusal.tryInstead
+            object["refusal"] = words
+        }
         if let result = creation.result {
             var output: [String: Any] = ["file_id": result.fileID, "media_type": result.mediaType, "expires_at": result.expiresAt.formatted(.iso8601)]
             output["width"] = result.width

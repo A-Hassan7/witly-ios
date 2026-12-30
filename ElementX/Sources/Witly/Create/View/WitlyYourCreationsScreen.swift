@@ -37,14 +37,15 @@ struct WitlyYourCreationsScreen: View {
                     }
                 }
                 .navigationDestination(item: $openedID) { id in
-                    WitlyCreationPage(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { openedID = nil }, onOpenTool: { draft = $0 })
+                    WitlyCreationPage(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { openedID = nil },
+                                      onCreations: { openedID = nil }, onOpenTool: { draft = $0 })
                         // Another one is a new page, with nothing saved yet.
                         .id(id)
                 }
         }
         .task { await assistant.refresh() }
         .sheet(item: $draft) { draft in
-            WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: roomID != nil) { openedID = $0.id }
+            WitlyCreateScreen(assistant: assistant, isInChat: roomID != nil, onMade: { openedID = $0.id }, draft: draft)
         }
         .presentationDragIndicator(.visible)
     }
@@ -74,7 +75,7 @@ struct WitlyYourCreationsScreen: View {
                         .foregroundStyle(WitlyTokens.muted)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
-                    WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, action: makeOne)
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, action: makeOne)
                 } else {
                     nothing
                 }
@@ -127,6 +128,15 @@ struct WitlyYourCreationsScreen: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
+                .overlay(alignment: .top) {
+                    if creation != creations.first {
+                        WitlyTokens.edge
+                            .frame(height: 1)
+                            // Where the text starts, after the mascot.
+                            .padding(.leading, WitlyTokens.Space.insideRowHorizontal + 28 + 12)
+                            .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
+                    }
+                }
             }
         }
         .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))

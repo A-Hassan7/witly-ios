@@ -12,8 +12,12 @@ struct WitlyCreationCard: View {
     var isBusy = false
     /// Whether the mascot moves. Only one on a screen does.
     var isAnimated = false
+    /// Names the chat that Send goes to, outside of that chat. There the button is only "Send".
+    var sendTitle: String?
     let onOpen: () -> Void
     let onSend: () -> Void
+    /// Asks for another chat than the one that is named.
+    var onSendElsewhere: (() -> Void)?
     /// Cancels it while it is being made.
     let onCancel: () -> Void
     /// Without it the card stays.
@@ -30,25 +34,38 @@ struct WitlyCreationCard: View {
         dynamicTypeSize.isAccessibilitySize
     }
     
+    private var isReady: Bool {
+        creation.status == .done && creation.problem == nil
+    }
+    
+    /// Send is below the rest. A name needs the width too.
+    private var isStacked: Bool {
+        isLarge || isReady && sendTitle != nil
+    }
+    
     var body: some View {
-        let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+        let layout = isStacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
         layout {
             HStack(spacing: 6) {
                 summary
-                if isLarge {
+                if isStacked {
                     closeButton
                 }
             }
-            if creation.status == .done, creation.problem == nil {
+            if isReady {
                 sendButton
+                if let onSendElsewhere {
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat, action: onSendElsewhere)
+                        .disabled(isBusy)
+                }
             }
-            if !isLarge {
+            if !isStacked {
                 closeButton
             }
         }
         .padding(.vertical, 6)
         .padding(.leading, 6)
-        .padding(.trailing, isLarge ? 6 : 8)
+        .padding(.trailing, isStacked ? 6 : 8)
         .background(WitlyTokens.soft, in: .rect(cornerRadius: 19))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("witly-creation-card")
@@ -66,7 +83,7 @@ struct WitlyCreationCard: View {
         } else {
             Button(action: onOpen) {
                 if let problem = creation.problem {
-                    line(problem.title.withCurlyApostrophes, nil) { WitlyMascotView(.none, size: 36) }
+                    line(problem.newTexts.title, nil) { WitlyMascotView(.none, size: 36) }
                 } else {
                     line(UntranslatedL10n.screenWitlyCreationsCardReady(name), UntranslatedL10n.screenWitlyCreationsCardPreview) {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)
@@ -105,12 +122,14 @@ struct WitlyCreationCard: View {
                 } else {
                     Image(systemName: "paperplane.fill").imageScale(.small)
                 }
-                Text(L10n.actionSend).lineLimit(1)
+                Text(sendTitle ?? L10n.actionSend)
+                    .lineLimit(sendTitle == nil ? 1 : 2)
+                    .multilineTextAlignment(.center)
             }
             .font(WitlyTokens.Fonts.heading)
             .foregroundStyle(accent.onFill)
             .padding(.horizontal, 14)
-            .frame(maxWidth: isLarge ? .infinity : nil, minHeight: WitlyTokens.tapSize)
+            .frame(maxWidth: isStacked ? .infinity : nil, minHeight: WitlyTokens.tapSize)
             .background(accent.fill, in: .capsule)
             .contentShape(.capsule)
         }
@@ -168,14 +187,18 @@ struct WitlyInlineCreation: View {
     
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy, onOpen: { isOpen = true },
-                              onSend: { handler.send(creation, to: destination.roomID) },
+            WitlyCreationCard(creation: creation, store: assistant.creations, isBusy: handler.isBusy, sendTitle: destination.sendTitle,
+                              onOpen: { isOpen = true },
+                              onSend: { handler.send(creation, to: destination.namedRoomID) },
+                              onSendElsewhere: offersAnotherChat ? { handler.send(creation, to: nil) } : nil,
                               onCancel: { handler.cancel(creation, onStopped: onRemoved) })
-            WitlyCreationErrorText(message: handler.errorMessage)
+            WitlyCreationNote(creation: creation, handler: handler, onCreations: showCreations)
         }
+        .onAppear { handler.isShown = true }
+        .onDisappear { handler.isShown = false }
         .sheet(isPresented: $isOpen, onDismiss: openNextDraft) {
             ElementNavigationStack {
-                WitlyCreationPage(id: creation.id, assistant: assistant, place: destination, onClose: { isOpen = false }, onOpenTool: { draft in
+                WitlyCreationPage(id: creation.id, assistant: assistant, place: destination, onClose: { isOpen = false }, onCreations: showCreations, onOpenTool: { draft in
                     nextDraft = draft
                     isOpen = false
                 })
@@ -187,6 +210,14 @@ struct WitlyInlineCreation: View {
             }
         }
         .onReceive(assistant.actions) { _ in isOpen = false }
+    }
+    
+    private var offersAnotherChat: Bool {
+        assistant.offersAnotherChat(for: creation, shownIn: destination)
+    }
+    
+    private func showCreations() {
+        assistant.actions.send(.showCreation(creation.id))
     }
     
     private func openNextDraft() {
