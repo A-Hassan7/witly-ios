@@ -260,6 +260,9 @@ struct WitlyChatSwipeTests {
         #expect(WitlyChatAction.all(for: mum, canReport: false).map(\.title) == ["Mark as unread", "Favourite", "Mute", "Chat info"])
         let flat = try #require(rooms.first { $0.name == "Flat 4 (no drama)" })
         #expect(WitlyChatAction.mute(flat).title == "Unmute")
+        // The swipe has room for one word only.
+        #expect(WitlyChatAction.read(priya).shortTitle == "Read")
+        #expect(WitlyChatAction.read(mum).shortTitle == "Unread")
     }
     
     // MARK: - Actions

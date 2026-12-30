@@ -515,6 +515,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyInboxStoppedTwoApps(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_stopped_two_apps", String(describing: p1), String(describing: p2))
     }
+    /// Read
+    internal static var screenWitlyInboxSwipeRead: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_swipe_read") }
     /// Unfavourite
     internal static var screenWitlyInboxUnfavourite: String { return UntranslatedL10n.tr("UntranslatedInbox", "screen_witly_inbox_unfavourite") }
     /// We can't check your apps right now.

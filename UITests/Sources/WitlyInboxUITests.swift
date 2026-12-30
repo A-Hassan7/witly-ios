@@ -147,6 +147,32 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Unread"].firstMatch.isHittable)
     }
     
+    /// With the largest text the lines of the menu scroll, and "Cancel" stays below them.
+    func testCancelClosesTheMenuOfAChat() {
+        for hasLargeText in [false, true] {
+            let app = launch("inbox_held", hasBar: false, hasLargeText: hasLargeText)
+            let menu = app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 20))
+            let cancel = app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.isHittable)
+            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.frame.maxY)
+            attach(app, "Hold-Cancel\(hasLargeText ? "-Large" : "")")
+            
+            if hasLargeText {
+                let frame = cancel.frame
+                for _ in 0..<3 {
+                    app.swipeUp()
+                }
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "Hold-Cancel-Large-End")
+                XCTAssertTrue(app.staticTexts["Mute and favourite only change Witly."].firstMatch.isHittable)
+                XCTAssertEqual(cancel.frame.minY, frame.minY, accuracy: 1)
+            }
+            cancel.tap()
+            XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
+        }
+    }
+    
     /// No swipe starts at the edge of the screen, so the row stays pressed.
     func testAFingerThatMovesSlowlyFromTheEdgeDoesNotOpenTheMenu() {
         let app = launch("inbox", hasBar: false, hasLargeText: false)

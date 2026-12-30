@@ -17,24 +17,29 @@ struct WitlyHeldChatMenu: View {
     let onClose: () -> Void
     
     @State private var isShown = false
+    @State private var listHeight = CGFloat.infinity
+    @State private var groupHeight: CGFloat = 0
+    
+    private var actions: [WitlyChatAction] {
+        WitlyChatAction.all(for: room, canReport: canReport)
+    }
     
     var body: some View {
-        GeometryReader { geometry in
-            ScrollView {
-                card
-                    .padding(WitlyTokens.Space.screenEdge)
-                    .frame(maxWidth: .infinity, minHeight: geometry.size.height)
-                    .background {
-                        Button(action: onClose) { Color.clear.contentShape(.rect) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(L10n.actionClose)
-                    }
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        ZStack {
+            Button(action: onClose) { Color.clear.contentShape(.rect) }
+                .buttonStyle(.plain)
+                .ignoresSafeArea()
+                // VoiceOver has "Cancel".
+                .accessibilityHidden(true)
+            card
+                .padding(WitlyTokens.Space.screenEdge)
         }
-        .opacity(isShown || reduceMotion ? 1 : 0)
-        .offset(y: isShown || reduceMotion ? 0 : WitlyTokens.Motion.sheetOffset)
-        .animation(reduceMotion ? nil : WitlyTokens.Motion.sheet, value: isShown)
+        // Only these two, not the height of the list, which is known at the same time.
+        .animation(reduceMotion ? nil : WitlyTokens.Motion.sheet) { content in
+            content
+                .opacity(isShown || reduceMotion ? 1 : 0)
+                .offset(y: isShown || reduceMotion ? 0 : WitlyTokens.Motion.sheetOffset)
+        }
         .onAppear { isShown = true }
         .accessibilityAction(.escape, onClose)
         .presentationBackground {
@@ -46,22 +51,40 @@ struct WitlyHeldChatMenu: View {
     }
     
     private var card: some View {
-        VStack(spacing: 10) {
-            title
-            WitlyRowGroup(footer: UntranslatedL10n.screenWitlyInboxOnlyWitly) {
-                ForEach(WitlyChatAction.all(for: room, canReport: canReport), id: \.self) { action in
-                    WitlyRow(icon: .init(icon(of: action)),
-                             title: action.title,
-                             subtitle: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
-                             leads: action == .showInfo) { onAction(action) }
+        VStack(spacing: 4) {
+            // With large text only this scrolls.
+            ScrollView {
+                VStack(spacing: 10) {
+                    title
+                    group
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { groupHeight = $0 }
                 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(maxHeight: listHeight)
+            // One and a half rows, as in "Show chats from". The line below the rows counts as one.
+            .witlyFadesWhereCut(height: groupHeight / CGFloat(actions.count + 1) * 1.5)
+            WitlyTextButton(title: L10n.actionCancel, action: onClose)
         }
-        .padding(14)
+        .padding([.top, .horizontal], 14)
+        .padding(.bottom, 6)
         .frame(maxWidth: 420)
         .background(WitlyTokens.paper, in: .rect(cornerRadius: WitlyTokens.Radius.dialog))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(WitlyInboxA11yIdentifiers.heldChat)
+    }
+    
+    private var group: some View {
+        WitlyRowGroup(footer: UntranslatedL10n.screenWitlyInboxOnlyWitly) {
+            ForEach(actions, id: \.self) { action in
+                WitlyRow(icon: .init(icon(of: action)),
+                         title: action.title,
+                         subtitle: action == .report ? UntranslatedL10n.screenWitlyInboxReportNote : nil,
+                         leads: action == .showInfo,
+                         arrowColor: WitlyTokens.muted) { onAction(action) }
+            }
+        }
     }
     
     private var title: some View {
