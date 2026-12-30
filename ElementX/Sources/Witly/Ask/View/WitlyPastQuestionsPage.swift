@@ -87,11 +87,13 @@ struct WitlyPastQuestionsPage: View {
     
     private var questions: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(list.roomID == nil ? UntranslatedL10n.screenWitlyAskPastTitle : UntranslatedL10n.screenWitlyAskPastThisChat)
-                .font(WitlyTokens.Fonts.heading)
-                .foregroundStyle(WitlyTokens.muted)
-                .padding(.horizontal, 12)
-                .accessibilityAddTraits(.isHeader)
+            if list.roomID != nil {
+                Text(UntranslatedL10n.screenWitlyAskPastThisChat)
+                    .font(WitlyTokens.Fonts.heading)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .padding(.horizontal, 12)
+                    .accessibilityAddTraits(.isHeader)
+            }
             LazyVStack(spacing: 0) {
                 ForEach(list.conversations) { conversation in
                     if conversation.id != list.conversations.first?.id {
@@ -118,7 +120,7 @@ struct WitlyPastQuestionsPage: View {
                         .font(WitlyTokens.Fonts.body)
                         .foregroundStyle(WitlyTokens.ink)
                     // How people find an old question.
-                    Text([list.roomName(for: conversation), WitlyAskDate.text(for: conversation.updatedAt)].compactMap(\.self).joined(separator: " · "))
+                    Text([list.roomName(for: conversation), WitlyAskDate.day(of: conversation.updatedAt)].compactMap(\.self).joined(separator: " · "))
                         .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }

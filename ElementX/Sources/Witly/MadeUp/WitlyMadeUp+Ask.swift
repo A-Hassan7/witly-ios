@@ -28,7 +28,8 @@ extension WitlyMadeUp {
                                            create: .init(kind: .image, prompt: "Jonah in a cape at karaoke"))
     
     static var pastQuestions: [WitlyPreviewAskHistoryService.Saved] {
-        [("What did we say about Friday?", "!priya:example.com", 40), ("Who’s bringing the cake?", nil, 27 * 60)].map { title, roomID, minutes in
+        [("What did we say about Friday?", "!priya:example.com", 40), ("Who’s bringing the cake?", nil, 4 * 24 * 60),
+         ("What was that café called?", "!flatnodrama:example.com", 400 * 24 * 60)].map { title, roomID, minutes in
             .init(conversation: .init(id: title, title: title, roomID: roomID, updatedAt: .now.addingTimeInterval(-60 * minutes)),
                   entries: [.init(type: "question", text: title), .init(type: "answer", text: answer.text, sources: answer.sources, found: true)])
         }

@@ -220,8 +220,21 @@ private struct WitlyAskWebsiteRows: View {
     }
 }
 
-/// "Yesterday at 18:42", as in today's Ask Witly.
 enum WitlyAskDate {
+    /// "Today", "Yesterday" or "28 Dec", with the year only when it isn't this one.
+    static func day(of date: Date) -> String {
+        let calendar = Calendar.current
+        guard !calendar.isDateInToday(date), !calendar.isDateInYesterday(date) else {
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            formatter.doesRelativeDateFormatting = true
+            return formatter.string(from: date)
+        }
+        let format = Date.FormatStyle.dateTime.day().month(.abbreviated)
+        return date.formatted(calendar.isDate(date, equalTo: .now, toGranularity: .year) ? format : format.year())
+    }
+    
+    /// "Yesterday at 18:42", as in today's Ask Witly.
     static func text(for date: Date) -> String {
         let formatter = DateFormatter()
         formatter.dateStyle = .medium

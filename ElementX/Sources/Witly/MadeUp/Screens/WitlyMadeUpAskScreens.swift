@@ -162,9 +162,56 @@ final class WitlyMadeUpAskNoCreditsScreen: WitlyMadeUpAskScreen {
     }
 }
 
+// MARK: - Scrolled to the end, for the largest text
+
+final class WitlyMadeUpAskAnswerEndScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-answer-end"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .answerEnd
+    }
+}
+
+final class WitlyMadeUpAskAreaEndScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-area-end"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .areaEnd
+    }
+}
+
+final class WitlyMadeUpAskPastEndScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-past-end"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .pastEnd
+    }
+}
+
+final class WitlyMadeUpAskFailedEndScreen: WitlyMadeUpAskScreen {
+    override class var name: String {
+        "ask-failed-end"
+    }
+    
+    override fileprivate class var state: WitlyMadeUpAskView.State {
+        .failedEnd
+    }
+}
+
 private struct WitlyMadeUpAskView: View {
     enum State: CaseIterable {
         case empty, chat, thinking, answer, sources, general, area, make, past, noPast, busy, failed, notReady, offline, noCredits
+        case answerEnd, areaEnd, pastEnd, failedEnd
+        
+        var showsEnd: Bool {
+            [.answerEnd, .areaEnd, .pastEnd, .failedEnd].contains(self)
+        }
     }
     
     let state: State
@@ -184,22 +231,22 @@ private struct WitlyMadeUpAskView: View {
         assistant = switch state {
         case .empty, .chat, .noPast: WitlyMadeUp.askAssistant()
         case .thinking: WitlyMadeUp.askAssistant(events: [.step(.searching)], isEndless: true)
-        case .answer: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.answer)])
+        case .answer, .answerEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.answer)])
         case .sources: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.mixedAnswer)])
         case .general: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.generalAnswer)])
-        case .area: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
+        case .area, .areaEnd: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.areaAnswer)])
         case .make: WitlyMadeUp.askAssistant(events: [.answer(WitlyMadeUp.makeAnswer)])
-        case .past: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
+        case .past, .pastEnd: WitlyMadeUp.askAssistant(past: WitlyMadeUp.pastQuestions)
         case .busy: WitlyMadeUp.askAssistant(error: .busy)
-        case .failed: WitlyMadeUp.askAssistant(error: .failed)
+        case .failed, .failedEnd: WitlyMadeUp.askAssistant(error: .failed)
         case .notReady: WitlyMadeUp.askAssistant(error: .unavailable)
         case .offline: WitlyMadeUp.askAssistant(error: .offline)
         case .noCredits: WitlyMadeUp.askAssistant(credits: 0)
         }
         let question: String? = switch state {
-        case .empty, .chat, .past, .noPast, .noCredits: nil
+        case .empty, .chat, .past, .pastEnd, .noPast, .noCredits: nil
         case .general: "Help me say no politely"
-        case .area: "Where can we sing karaoke nearby?"
+        case .area, .areaEnd: "Where can we sing karaoke nearby?"
         case .make: "Make me a picture of Jonah in a cape at karaoke"
         default: WitlyMadeUp.question
         }
@@ -211,7 +258,7 @@ private struct WitlyMadeUpAskView: View {
     var body: some View {
         ElementNavigationStack {
             switch state {
-            case .past, .noPast:
+            case .past, .pastEnd, .noPast:
                 WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
             default:
                 WitlyAskPage(conversation: conversation, assistant: assistant, room: room, mediaProvider: nil, onBack: { })
@@ -220,6 +267,27 @@ private struct WitlyMadeUpAskView: View {
         .sheet(isPresented: .constant(state == .sources)) {
             WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: assistant.sources, mediaProvider: nil) { _ in }
         }
+        .task {
+            guard state.showsEnd else { return }
+            // Once the answer is there and the page has scrolled to its start.
+            try? await Task.sleep(for: .seconds(1.5))
+            scrollToEnd()
+        }
+    }
+    
+    /// As a finger would, since a picture is taken without one.
+    private func scrollToEnd() {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        for scrollView in windows.flatMap(scrollViews) {
+            let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+            if end > scrollView.contentOffset.y {
+                scrollView.setContentOffset(.init(x: scrollView.contentOffset.x, y: end), animated: false)
+            }
+        }
+    }
+    
+    private func scrollViews(in view: UIView) -> [UIScrollView] {
+        ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews)
     }
 }
 

@@ -164,6 +164,26 @@ struct WitlyAskPageTests {
     }
     #endif
     
+    // MARK: - Past questions
+    
+    @Test
+    func aPastQuestionHasADayWithoutATime() throws {
+        let calendar = Calendar.current
+        let year = calendar.component(.year, from: .now)
+        // Never today or yesterday, whenever the test runs.
+        let month = calendar.component(.month, from: .now) == 6 ? 9 : 6
+        let thisYear = try #require(calendar.date(from: .init(year: year, month: month, day: 15, hour: 18, minute: 42)))
+        let lastYear = try #require(calendar.date(from: .init(year: year - 1, month: 6, day: 15, hour: 18, minute: 42)))
+        
+        #expect(WitlyAskDate.day(of: thisYear) == thisYear.formatted(.dateTime.day().month(.abbreviated)))
+        #expect(!WitlyAskDate.day(of: thisYear).contains(String(year)))
+        #expect(WitlyAskDate.day(of: lastYear).contains(String(year - 1)))
+        #expect(!WitlyAskDate.day(of: .now).contains(where: \.isNumber))
+        for date in [Date.now, thisYear, lastYear] {
+            #expect(!WitlyAskDate.day(of: date).contains(":"))
+        }
+    }
+    
     // MARK: - Helpers
     
     private func page(_ assistant: WitlyAssistant, room: WitlyAskRoom? = nil) -> WitlyAskPage {

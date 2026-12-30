@@ -113,8 +113,8 @@ struct WitlyAskPage: View {
             action()
         } label: {
             CompoundIcon(icon)
-                // Larger ones leave no room for the title.
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                // About one and a half times as large. More leaves no room for the title.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .foregroundStyle(WitlyTokens.muted)
                 .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                 .contentShape(Rectangle())
@@ -146,7 +146,9 @@ struct WitlyAskPage: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.vertical, 12)
+                .padding(.top, 12)
+                // Scrolled to the end, the buttons under an answer stand clear of the field.
+                .padding(.bottom, 24)
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             .scrollBounceBehavior(.basedOnSize)
@@ -405,14 +407,25 @@ private struct WitlyAskField: View {
                     Text(disabledReason)
                         .foregroundStyle(WitlyTokens.muted)
                 } else {
-                    TextField(text: $text, axis: .vertical) {
-                        Text(placeholder).foregroundStyle(WitlyTokens.muted)
+                    ZStack(alignment: .topLeading) {
+                        // The field's own placeholder is cut off after one line.
+                        if text.isEmpty {
+                            Text(placeholder)
+                                .foregroundStyle(WitlyTokens.muted)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityHidden(true)
+                        }
+                        TextField("", text: $text, axis: .vertical)
+                            .foregroundStyle(WitlyTokens.ink)
+                            .tint(accent.text)
+                            .lineLimit(1...5)
+                            .focused(isFocused)
+                            .accessibilityLabel(placeholder)
                     }
-                    .foregroundStyle(WitlyTokens.ink)
-                    .tint(accent.text)
-                    .lineLimit(1...5)
-                    .focused(isFocused)
-                    .accessibilityLabel(placeholder)
+                    .contentShape(Rectangle())
+                    // Also on the second line of the placeholder.
+                    .onTapGesture { isFocused.wrappedValue = true }
                 }
             }
             .font(WitlyTokens.Fonts.body)
