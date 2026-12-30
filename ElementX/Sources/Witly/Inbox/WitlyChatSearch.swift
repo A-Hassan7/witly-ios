@@ -38,7 +38,7 @@ final class WitlyChatSearch {
     }
     
     /// Until the page is left. A chat that was opened from here only covers it.
-    @ObservationIgnored private(set) var isShown = false
+    private(set) var isShown = false
     
     /// Whether a chat has covered the page since it was opened.
     @ObservationIgnored private(set) var wasCovered = false
@@ -78,8 +78,7 @@ final class WitlyChatSearch {
     @ObservationIgnored private let hidesInviteAvatars: () -> Bool
     @ObservationIgnored private let requests: () -> WitlyRequests?
     @ObservationIgnored private let isChatOpen: () -> Bool
-    /// Whether its tab is the one that is shown. A view that asks is told about changes.
-    @ObservationIgnored let isSelected: () -> Bool
+    @ObservationIgnored private let isSelected: () -> Bool
     @ObservationIgnored private var cancellable: AnyCancellable?
     @ObservationIgnored private var requestsCancellable: AnyCancellable?
     @ObservationIgnored private var invitationsCancellable: AnyCancellable?
@@ -292,13 +291,15 @@ struct WitlyChatSearchScreen: View {
                 start()
             }
         }
-        .onChange(of: search.isSelected()) { startIfUnnoticed() }
+        .onChange(of: search.isOpenUnnoticed) { _, isOpenUnnoticed in
+            if isOpenUnnoticed {
+                start()
+            }
+        }
         .onDisappear(perform: search.disappeared)
         // The system puts the cursor back after a chat. The field stands at the top then, without its x, and the keyboard covers the bar.
         .onChange(of: isFocused) { _, isFocused in
-            guard isFocused else { return }
-            startIfUnnoticed()
-            if search.shouldGiveUpCursor() {
+            if isFocused, search.shouldGiveUpCursor() {
                 self.isFocused = false
             }
         }
@@ -309,12 +310,6 @@ struct WitlyChatSearchScreen: View {
             search.appeared()
         }
         isFocused = true
-    }
-    
-    private func startIfUnnoticed() {
-        if search.isOpenUnnoticed {
-            start()
-        }
     }
     
     private func fieldClosed() {
