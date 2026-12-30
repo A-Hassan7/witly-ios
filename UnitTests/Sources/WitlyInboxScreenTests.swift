@@ -112,6 +112,17 @@ struct WitlyInboxScreenTests {
         #expect(WitlyInboxNoMatch.reason(.init(app: .slack), isAnswered: true, indexStatus: .ready, news: .none) == .nothingHere)
     }
     
+    /// An app that is chosen while the index still looks for its chats: the list is asked again once there are some.
+    @Test
+    func anAnswerFromBeforeTheIndexKnewTheAppIsNone() {
+        let slack = WitlyInboxSelection(app: .slack)
+        let early = WitlyInboxRequest(selection: slack, index: .init(status: .indexing))
+        #expect(early != .init(selection: slack, index: .init(status: .ready, roomIDs: [.slack: ["!a:example.com"]])))
+        // Nothing found, so the list isn't asked again.
+        #expect(early == .init(selection: slack, index: .init(status: .ready, roomIDs: [.whatsapp: ["!b:example.com"]])))
+        #expect(WitlyInboxRequest(index: .init(status: .ready, roomIDs: [.slack: ["!a:example.com"]])) == .init())
+    }
+    
     @Test
     func newMessagesAreLookedForInAllChats() {
         #expect(WitlyInboxNews([]) == .unknown)

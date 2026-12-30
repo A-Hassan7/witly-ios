@@ -53,6 +53,7 @@ struct WitlyInboxScreen: View {
     @State private var isAddingApp = false
     @State private var headerHeight: CGFloat = 0
     @State private var scroll = ScrollViewAdapter()
+    @State private var reportAfterScroll: Task<Void, Never>?
     
     private var rooms: [HomeScreenRoom] {
         context.viewState.rooms
@@ -63,7 +64,7 @@ struct WitlyInboxScreen: View {
     }
     
     private var request: WitlyInboxRequest {
-        .init(selection: context.witlySelection, isSearching: isSearching)
+        .init(selection: context.witlySelection, isSearching: isSearching, index: platformIndex.value)
     }
     
     /// A search looks through the chats of all apps.
@@ -120,9 +121,11 @@ struct WitlyInboxScreen: View {
             }
         }
         .onReceive(scroll.didScroll) { _ in
-            // Not when the list moves by itself, as its height may still be the old one.
             if isUserScrolling {
                 reportVisibleRows()
+            } else {
+                // VoiceOver or a keyboard moved it, or the list itself, and then its height may still be the old one.
+                reportVisibleRowsAfterScroll()
             }
         }
         .onReceive(scroll.isScrolling.dropFirst()) { _ in reportVisibleRowsSoon() }
@@ -285,7 +288,7 @@ struct WitlyInboxScreen: View {
     
     /// Only from all chats: a filter leaves out apps with newer ones.
     private func updateNewestPlatforms() {
-        guard request == .init(selection: .init(), isSearching: false), answeredRequest == request else { return }
+        guard request == .init(), answeredRequest == request else { return }
         let new = WitlyInboxApp.newest(rooms.map(\.platform))
         if new != newestPlatforms {
             newestPlatforms = new
@@ -304,6 +307,17 @@ struct WitlyInboxScreen: View {
     private var isUserScrolling: Bool {
         guard let scrollView = scroll.scrollView else { return false }
         return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
+    }
+    
+    /// Once the list stands still.
+    private func reportVisibleRowsAfterScroll() {
+        reportAfterScroll?.cancel()
+        reportAfterScroll = Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            if !Task.isCancelled, !isUserScrolling {
+                reportVisibleRows()
+            }
+        }
     }
     
     /// Once the list has its new height, which takes a moment, as in Element's inbox.

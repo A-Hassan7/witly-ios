@@ -81,6 +81,14 @@ extension HomeScreenViewStateBindings {
 struct WitlyInboxRequest: Equatable {
     let selection: WitlyInboxSelection
     let isSearching: Bool
+    /// The chats of the chosen app, as far as the index knows them. When it finds more, the room list is asked again.
+    let chatsOfApp: Set<String>
+    
+    init(selection: WitlyInboxSelection = .init(), isSearching: Bool = false, index: WitlyPlatformIndexSnapshot = .init()) {
+        self.selection = selection
+        self.isSearching = isSearching
+        chatsOfApp = selection.app.map { index.roomIDs(for: [$0]) } ?? []
+    }
 }
 
 extension RoomSummaryProviderProtocol {
