@@ -96,8 +96,13 @@ final class WitlyIdeaCard {
     @ObservationIgnored private let undoStay: Duration
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
-    init(composer: ComposerToolbarViewModelType.Context, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
+    /// - Parameters:
+    ///   - composer: Of the chat.
+    ///   - isFieldShown: Until the screen is there and knows it, as a round can be asked for before that.
+    ///   - undoStay: How long Undo is offered.
+    init(composer: ComposerToolbarViewModelType.Context, isFieldShown: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo) {
         self.composer = composer
+        self.isFieldShown = isFieldShown
         self.undoStay = undoStay
         
         composer.$viewState

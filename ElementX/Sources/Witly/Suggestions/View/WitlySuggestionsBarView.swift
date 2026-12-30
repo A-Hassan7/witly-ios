@@ -47,7 +47,7 @@ struct WitlySuggestionsBarView: View {
         .padding(.leading, 12)
         .frame(maxWidth: .infinity, minHeight: Self.minHeight, alignment: .leading)
         // The redesign has the wallpaper behind it.
-        .background(WitlyBrand.colorScheme.redesign == nil ? Color.compound.bgCanvasDefault : .clear)
+        .background(WitlyRedesign.chatAccent() == nil ? Color.compound.bgCanvasDefault : .clear)
         .animation(.default, value: state)
         .animation(.default, value: hasReplacedDraft)
     }

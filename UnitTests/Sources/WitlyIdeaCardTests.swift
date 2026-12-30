@@ -590,6 +590,21 @@ struct WitlyIdeaCardRoundTests {
         #expect(opened.ideaCard?.note == .outOfCredits)
     }
     
+    /// Its messages can be there before its screen, which else says that there is no message field.
+    @Test("A chat only for reading that was opened for its reply ideas starts no round", arguments: [true, false])
+    func openForIdeasWithoutField(isFieldShown: Bool) {
+        let assistant = WitlyAssistant.inert()
+        assistant.showIdeas(in: "!a:b")
+        let opened = WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                                   timelineController: TimelineControllerMock(.init()),
+                                                   apiClient: AGChatAPIClient(session: WitlySession()),
+                                                   styleControlsStore: assistant.styleControls,
+                                                   assistant: assistant,
+                                                   ideaCard: .init(composer: composer.context, isFieldShown: isFieldShown))
+        #expect(opened.state.phase == (isFieldShown ? .generating : .idle))
+        opened.stop()
+    }
+    
     @Test("Nothing is asked for where an idea can't go, and the row on the chat's page is off")
     func askWithoutField() {
         #expect(viewModel.ideasAction != nil)

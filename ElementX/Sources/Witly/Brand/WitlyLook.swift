@@ -84,7 +84,6 @@ private struct WitlyLookModifier: ViewModifier {
 
 extension WitlyRedesign {
     /// The Look page in place of Appearance, and its four colours on every screen in place of Violet and Midnight. Off in every
-    /// build. A debug build can be started with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`: it counts only together with the idea card,
-    /// as a chat in the new look would else have Element's message field below it.
-    nonisolated static let showsLook = isOn("WITLY_LOOK") && showsIdeaCard
+    /// build. A debug build can be started with `WITLY_LOOK=1`. An open chat has its new look only together with the idea card, see `chatAccent`.
+    nonisolated static let showsLook = isOn("WITLY_LOOK")
 }

@@ -14,9 +14,9 @@ struct PillView: View {
     /// Callback triggered by changes in the displayed content, so the attachment can be resized.
     let didChangeContent: () -> Void
     
-    /// WITLY SEAM (chat look): with the redesign's colours every mention is tinted, as a solid one would be the loudest thing in a chat.
+    /// WITLY SEAM (chat look): with the new look of a chat every mention is tinted, as a solid one would be the loudest thing in a chat.
     private var isTinted: Bool {
-        context.viewState.isOwnMention || WitlyBrand.colorScheme.redesign != nil
+        context.viewState.isOwnMention || WitlyRedesign.chatAccent() != nil
     }
     
     var textColor: Color {

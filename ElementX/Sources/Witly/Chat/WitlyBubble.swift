@@ -6,7 +6,15 @@
 import Compound
 import SwiftUI
 
-/// The look of a message's bubble with one of the redesign's colours. Nil with today's themes, which keep Element's bubble.
+extension WitlyRedesign {
+    /// The colour for the new look of an open chat: its top bar, bubbles, mentions and wallpaper. Nil with today's themes, and also
+    /// without the idea card, as such a chat would have Element's message field and today's suggestions below it.
+    static func chatAccent(_ accent: WitlyAccent? = WitlyBrand.colorScheme.redesign, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard) -> WitlyAccent? {
+        showsIdeaCard ? accent : nil
+    }
+}
+
+/// The look of a message's bubble with one of the redesign's colours. Nil without the new look of a chat, which keeps Element's bubble.
 ///
 /// The fill isn't here: Element takes it from `WitlyColorScheme`, as with today's themes.
 struct WitlyBubble: Equatable {
@@ -19,7 +27,7 @@ struct WitlyBubble: Equatable {
     }
     
     init?(isOutgoing: Bool) {
-        guard let accent = WitlyBrand.colorScheme.redesign else { return nil }
+        guard let accent = WitlyRedesign.chatAccent() else { return nil }
         self.init(accent: accent, isOutgoing: isOutgoing)
     }
     
@@ -67,7 +75,7 @@ struct WitlyBubble: Equatable {
     /// Around a message in the list: 12 to the edge of the screen, together with the 8 that Element's bubble has itself, and
     /// 5 to the next message. Nil with today's themes.
     static var spacing: EdgeInsets? {
-        guard WitlyBrand.colorScheme.redesign != nil else { return nil }
+        guard WitlyRedesign.chatAccent() != nil else { return nil }
         let between = WitlyTokens.Space.betweenBubbles / 2
         let side = WitlyTokens.Space.chatEdge - 8
         return EdgeInsets(top: between, leading: side, bottom: between, trailing: side)
@@ -78,14 +86,14 @@ struct WitlyBubble: Equatable {
     
     /// What stays free on the other side: 72, together with the 12 at the edge and, for the user's own, the 8 that Element's
     /// `Spacer` takes at least. With it a bubble takes at most 81% on an iPhone.
-    static func farSide(isOutgoing: Bool, showsLook: Bool = WitlyBrand.colorScheme.redesign != nil) -> CGFloat? {
+    static func farSide(isOutgoing: Bool, showsLook: Bool = WitlyRedesign.chatAccent() != nil) -> CGFloat? {
         guard showsLook else { return nil }
         return 72 - WitlyTokens.Space.chatEdge - (isOutgoing ? 8 : 0)
     }
     
     /// Of the date between two days. On the wallpaper it is quieter than the messages.
     static var dateColor: Color? {
-        WitlyBrand.colorScheme.redesign == nil ? nil : WitlyTokens.muted
+        WitlyRedesign.chatAccent() == nil ? nil : WitlyTokens.muted
     }
 }
 
@@ -190,7 +198,7 @@ struct WitlySendInfo: View {
 
 nonisolated extension TimelineItemDeliveryStatus? {
     /// Takes the place of the time in the redesign, for the eye and for VoiceOver.
-    func witlyNotSent(showsLook: Bool = WitlyRedesign.showsLook) -> String? {
+    func witlyNotSent(showsLook: Bool = WitlyRedesign.showsLook && WitlyRedesign.showsIdeaCard) -> String? {
         self?.isSendingFailed == true && showsLook ? UntranslatedL10n.screenWitlyChatNotSent : nil
     }
 }
