@@ -223,7 +223,7 @@ struct WitlyTypedRepliesTests {
         try await waitUntil { viewModel.isIdeaShowing }
     }
     
-    @Test("Only a message that comes in before the user's eyes brings the card up", arguments: [(1, false), (60, true)])
+    @Test("Only a message that comes in before the user's eyes brings the card up", arguments: [(1, false), (60, true)] as [(TimeInterval, Bool)])
     func messageAfterOpening(secondsAfterOpening: TimeInterval, isShowing: Bool) async throws {
         let clock = Clock(now: end)
         let timelineController = TimelineControllerMock(.init())
