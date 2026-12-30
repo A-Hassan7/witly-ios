@@ -119,7 +119,7 @@ struct WitlyPlatformIndexTests {
         #expect(index.snapshotPublisher.value.roomIDs[.whatsapp] == ["!whatsapp"])
     }
     
-    /// As after a sign-in. A search says "nothing found" only once the index was ready.
+    /// As after a sign-in. "All read" can only be said once the index was ready.
     @Test
     func theIndexIsReadyOnceNoMoreChatsArrive() async throws {
         let listing = StubListing(sources: [source("!whatsapp", creators: [whatsappBot], serviceMembers: [whatsappBot])])
