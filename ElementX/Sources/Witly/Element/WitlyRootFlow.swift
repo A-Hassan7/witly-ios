@@ -1,0 +1,64 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+/// What `RootFlowCoordinator` needs from Witly. Without one, which is how Element's own tests run it, the root flow is
+/// Element's.
+final class WitlyRootFlow: WitlyOnboardingFlowCoordinatorDelegate {
+    let signOut: WitlySignOut
+    /// Ask Witly and Create for a session. Tests hand in their own.
+    let makeAssistant: (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant
+    
+    private var onboardingFlowCoordinator: WitlyOnboardingFlowCoordinator?
+    private var onSignIn: ((UserSessionProtocol) -> Void)?
+    
+    init(signOut: WitlySignOut,
+         makeAssistant: @escaping (UserSessionProtocol, AppLockServiceProtocol) -> WitlyAssistant = { .init(userSession: $0, appLockService: $1) }) {
+        self.signOut = signOut
+        self.makeAssistant = makeAssistant
+    }
+    
+    // MARK: - Sign-in
+    
+    /// Shows Witly's onboarding (intro, sign-in, connect) as the app's root.
+    func startOnboarding(parameters: WitlyOnboardingFlowCoordinatorParameters, onSignIn: @escaping (UserSessionProtocol) -> Void) {
+        self.onSignIn = onSignIn
+        let coordinator = WitlyOnboardingFlowCoordinator(parameters: parameters)
+        coordinator.delegate = self
+        onboardingFlowCoordinator = coordinator
+        coordinator.start()
+    }
+    
+    func witlyOnboardingFlowCoordinator(didLoginWithSession userSession: UserSessionProtocol) {
+        onboardingFlowCoordinator = nil
+        onSignIn.take()?(userSession)
+    }
+    
+    // MARK: - Session
+    
+    func sessionStarted(_ userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol) {
+        appLockService.witlyLogoutCheck.clientProxy = userSession.clientProxy
+        signOut.sessionStarted()
+    }
+    
+    // MARK: - Sign-out
+    
+    /// Tells the user what they should know about a sign-out, once the account is gone.
+    /// - Returns: Whether the account went through Witly's sign-out, so that Element's own screen about it stays away.
+    func showOutcome(userID: String,
+                     navigationRootCoordinator: NavigationRootCoordinator,
+                     userIndicatorController: UserIndicatorControllerProtocol) -> Bool {
+        guard let outcome = signOut.takeOutcome(userID: userID) else { return false }
+        
+        if outcome.wasSignedOutElsewhere {
+            navigationRootCoordinator.alertInfo = .init(id: .init(), title: UntranslatedL10n.screenWitlySignedOutElsewhere)
+        } else if let signOut = outcome.signOut, !signOut.isFullyConfirmed {
+            userIndicatorController.submitIndicator(UserIndicator(title: UntranslatedL10n.screenWitlyLogoutUnconfirmedTitle,
+                                                                  message: UntranslatedL10n.screenWitlyLogoutUnconfirmedMessage))
+        }
+        return true
+    }
+}

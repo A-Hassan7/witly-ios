@@ -11,13 +11,11 @@ import SwiftUI
 
 typealias ThreadTimelineScreenViewModelType = StateStoreViewModel<ThreadTimelineScreenViewState, ThreadTimelineScreenViewAction>
 
-class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType,
-    ThreadTimelineScreenViewModelProtocol {
+class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType, ThreadTimelineScreenViewModelProtocol {
     private let roomProxy: JoinedRoomProxyProtocol
     private let userSession: UserSessionProtocol
     
-    private let actionsSubject: PassthroughSubject<ThreadTimelineScreenViewModelAction, Never> =
-        .init()
+    private let actionsSubject: PassthroughSubject<ThreadTimelineScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ThreadTimelineScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
@@ -27,9 +25,8 @@ class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType,
         self.roomProxy = roomProxy
         self.userSession = userSession
         
-        super.init(initialViewState: ThreadTimelineScreenViewState(roomTitle: roomProxy.infoPublisher.value.displayName ?? roomProxy.id,
-                                                                   roomAvatar: roomProxy.infoPublisher.value.avatar),
-                   mediaProvider: userSession.mediaProvider)
+        super.init(initialViewState: ThreadTimelineScreenViewState(roomTitle: roomProxy.infoPublisher.value.displayNameOrID,
+                                                                   roomAvatar: roomProxy.infoPublisher.value.avatar), mediaProvider: userSession.mediaProvider)
         
         roomProxy.infoPublisher
             .receive(on: DispatchQueue.main)
@@ -59,7 +56,7 @@ class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType,
     override func process(viewAction: ThreadTimelineScreenViewAction) { }
     
     func stop() {
-        // Work around QLPreviewController dismissal issues, see the InteractiveQuickLookModifier.
+        state.bindings.mediaPreviewViewModel?.dismissImmediately()
         state.bindings.mediaPreviewViewModel = nil
     }
     
@@ -69,11 +66,11 @@ class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType,
             switch action {
             case .viewInRoomTimeline:
                 fatalError("\(action) should not be visible on a thread preview.")
-            case .displayMessageForwarding(let forwardingItem):
+            case .displayMessageForwarding(let forwardingPayload):
                 state.bindings.mediaPreviewViewModel = nil
                 // We need a small delay because we need to wait for the media preview to be fully dismissed.
                 DispatchQueue.main.asyncAfter(deadline: .now() + TimelineMediaPreviewViewModel.displayMessageForwardingDelay) {
-                    self.actionsSubject.send(.displayMessageForwarding(forwardingItem))
+                    self.actionsSubject.send(.displayMessageForwarding(forwardingPayload))
                 }
             case .dismiss:
                 state.bindings.mediaPreviewViewModel = nil
@@ -88,11 +85,8 @@ class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType,
     
     private func updateVerificationBadge() async {
         guard roomProxy.infoPublisher.value.isDM,
-              let dmRecipient = roomProxy.membersPublisher.value.first(where: {
-                  $0.userID != roomProxy.ownUserID
-              }),
-              case .success(let userIdentity) = await userSession.clientProxy.userIdentity(for: dmRecipient.userID, fallBackToServer: true)
-        else {
+              let dmRecipient = roomProxy.membersPublisher.value.first(where: { $0.userID != roomProxy.ownUserID }),
+              case let .success(userIdentity) = await userSession.clientProxy.userIdentity(for: dmRecipient.userID, fallBackToServer: true) else {
             state.dmRecipientDetails.verification = .notVerified
             return
         }
@@ -111,12 +105,12 @@ class ThreadTimelineScreenViewModel: ThreadTimelineScreenViewModelType,
     }
     
     private func updateRoomInfo(_ roomInfo: RoomInfoProxyProtocol) {
-        state.roomTitle = roomInfo.displayName ?? roomProxy.id
+        state.roomTitle = roomInfo.displayNameOrID
         state.roomAvatar = roomInfo.avatar
         state.dmRecipientDetails.statusEmoji = roomInfo.statusEmoji
         
         if let powerLevels = roomInfo.powerLevels {
-            state.canSendMessage = powerLevels.canOwnUser(sendMessage: .roomMessage)
+            state.canSendMessage = powerLevels.canOwnUserSendMessage(isEncrypted: roomInfo.isEncrypted)
         }
     }
 }

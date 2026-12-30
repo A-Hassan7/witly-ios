@@ -11,7 +11,7 @@ import SwiftUIIntrospect
 import UIKit
 import WysiwygComposer
 
-protocol PillAttachmentViewProviderDelegate: AnyObject {
+protocol TextAttachmentViewProviderDelegate: AnyObject {
     var timelineContext: TimelineViewModel.Context? { get }
     
     func registerPillView(_ pillView: UIView)
@@ -19,7 +19,7 @@ protocol PillAttachmentViewProviderDelegate: AnyObject {
 }
 
 final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCoding {
-    private weak var delegate: PillAttachmentViewProviderDelegate?
+    private weak var delegate: TextAttachmentViewProviderDelegate?
     
     // MARK: - Override
     
@@ -31,7 +31,7 @@ final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCo
         nonisolated(unsafe) let provider = self
         MainActor.assumeIsolated {
             // Keep a reference to the parent text view for size adjustments and pills flushing.
-            provider.delegate = parentView?.superview as? PillAttachmentViewProviderDelegate
+            provider.delegate = parentView?.superview as? TextAttachmentViewProviderDelegate
         }
         tracksTextAttachmentViewBounds = true
     }
@@ -78,13 +78,10 @@ final class PillAttachmentViewProvider: NSTextAttachmentViewProvider, NSSecureCo
     // Fixes crashes when inserting mention pills in the composer on Mac
     // https://github.com/element-hq/element-x-ios/issues/2070
     
-    // periphery:ignore - read comment above
     static var supportsSecureCoding = false
     
-    // periphery:ignore - read comment above
     func encode(with coder: NSCoder) { }
     
-    // periphery:ignore - read comment above
     init?(coder: NSCoder) {
         fatalError("Not implemented")
     }
@@ -102,10 +99,19 @@ final class ComposerMentionDisplayHelper: MentionDisplayHelper {
     }
 }
 
-extension WysiwygTextView: PillAttachmentViewProviderDelegate {
+extension WysiwygTextView: TextAttachmentViewProviderDelegate {
     var timelineContext: TimelineViewModel.Context? {
         (mentionDisplayHelper as? ComposerMentionDisplayHelper)?.timelineContext
     }
     
-    func invalidateTextAttachmentsDisplay() { }
+    func invalidateTextAttachmentsDisplay() {
+        attributedText.enumerateAttribute(.attachment,
+                                          in: NSRange(location: 0, length: attributedText.length),
+                                          options: []) { value, range, _ in
+            guard value != nil else { return }
+            
+            self.layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil) // The width may have changed.
+            self.layoutManager.invalidateDisplay(forCharacterRange: range)
+        }
+    }
 }

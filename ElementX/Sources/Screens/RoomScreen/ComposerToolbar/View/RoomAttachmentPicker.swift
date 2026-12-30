@@ -44,6 +44,15 @@ struct RoomAttachmentPicker: View {
             }
             .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerPoll)
             
+            if context.viewState.hasStickerPacks {
+                Button {
+                    context.send(viewAction: .attach(.sticker))
+                } label: {
+                    Label(L10n.commonSticker, icon: \.sticker)
+                }
+                .accessibilityIdentifier(A11yIdentifiers.roomScreen.attachmentPickerSticker)
+            }
+            
             if context.viewState.isLocationSharingEnabled {
                 Button {
                     context.send(viewAction: .attach(.location))
@@ -81,14 +90,14 @@ struct RoomAttachmentPicker_Previews: PreviewProvider, TestablePreview {
     static let viewModel = makeViewModel()
     
     static func makeViewModel() -> ComposerToolbarViewModel {
-        let appSettings = AppSettings.volatile()
+        let userSettings = UserSettings.mock()
         
         return ComposerToolbarViewModel(roomProxy: JoinedRoomProxyMock(.init()),
                                         wysiwygViewModel: WysiwygComposerViewModel(),
                                         completionSuggestionService: CompletionSuggestionServiceMock(configuration: .init()),
                                         mediaProvider: MediaProviderMock(.init()),
                                         mentionDisplayHelper: ComposerMentionDisplayHelper.mock,
-                                        appSettings: appSettings,
+                                        userSettings: userSettings,
                                         analyticsService: AnalyticsServiceMock(.init()),
                                         composerDraftService: ComposerDraftServiceMock(.init()))
     }

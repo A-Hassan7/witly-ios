@@ -14,6 +14,17 @@ final class TimelineProxy: TimelineProxyProtocol {
     private let timeline: Timeline
     
     private var backPaginationStateObservationToken: TaskHandle?
+    private var fullyReadEventIDObservationToken: TaskHandle?
+    
+    private let fullyReadEventIDSubject = PassthroughSubject<String?, Never>()
+    
+    var fullyReadEventID: String? {
+        timeline.fullyReadEventId()
+    }
+    
+    var fullyReadEventIDPublisher: AnyPublisher<String?, Never> {
+        fullyReadEventIDSubject.eraseToAnyPublisher()
+    }
     
     // The default values shouldn't matter here as they will be updated when calling subscribeToPagination
     // but empirically we randomly see the timeline start virtual item when we shouldn't.
@@ -33,6 +44,7 @@ final class TimelineProxy: TimelineProxyProtocol {
     deinit {
         backPaginationStatusContinuation.finish()
         backPaginationStateObservationToken?.cancel()
+        fullyReadEventIDObservationToken?.cancel()
     }
     
     /// Bridge from the SDK's synchronous callback into Swift Concurrency. Yielding is safe from any
@@ -71,6 +83,10 @@ final class TimelineProxy: TimelineProxyProtocol {
             .eraseToAnyPublisher()
         
         await subscribeToPagination()
+        
+        fullyReadEventIDObservationToken = timeline.subscribeToFullyReadEventId(listener: SDKListener.onMainActor { [weak self] eventID in
+            self?.fullyReadEventIDSubject.send(eventID)
+        })
         
         let provider = TimelineItemProvider(timeline: timeline, kind: kind, paginationStatePublisher: paginationStatePublisher)
         
@@ -213,6 +229,36 @@ final class TimelineProxy: TimelineProxyProtocol {
         }
     }
     
+    func retrySend(_ eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID, target: SendTarget) async -> Result<Bool, TimelineProxyError> {
+        MXLog.info("Retrying \(target) send on timeline item: \(eventOrTransactionID)")
+        
+        do {
+            let hadPendingSend = try await timeline.retrySend(itemId: eventOrTransactionID.rustValue, target: target)
+            
+            MXLog.info("Retried \(target) send on timeline item: \(eventOrTransactionID), had one pending: \(hadPendingSend)")
+            
+            return .success(hadPendingSend)
+        } catch {
+            MXLog.error("Failed retrying \(target) send on timeline item: \(eventOrTransactionID) with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
+    func abortSend(_ eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID, target: SendTarget) async -> Result<Bool, TimelineProxyError> {
+        MXLog.info("Aborting \(target) send on timeline item: \(eventOrTransactionID)")
+        
+        do {
+            let hadPendingSend = try await timeline.abortSend(itemId: eventOrTransactionID.rustValue, target: target)
+            
+            MXLog.info("Aborted \(target) send on timeline item: \(eventOrTransactionID), had one pending: \(hadPendingSend)")
+            
+            return .success(hadPendingSend)
+        } catch {
+            MXLog.error("Failed aborting \(target) send on timeline item: \(eventOrTransactionID) with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
+    
     func getLoadedReplyDetails(eventID: String) async -> Result<InReplyToDetails, TimelineProxyError> {
         do {
             return try await .success(timeline.loadReplyDetails(eventIdStr: eventID))
@@ -308,7 +354,7 @@ final class TimelineProxy: TimelineProxyProtocol {
                                                               mentions: nil,
                                                               inReplyTo: nil),
                                                 thumbnailSource: .file(filename: thumbnailURL.path(percentEncoded: false)),
-                                                imageInfo: imageInfo)
+                                                imageInfo: imageInfo.rustValue)
             
             requestHandle(handle)
             
@@ -398,6 +444,7 @@ final class TimelineProxy: TimelineProxyProtocol {
     func sendVoiceMessage(url: URL,
                           audioInfo: AudioInfo,
                           waveform: [Float],
+                          inReplyToEventID: String?,
                           requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
         MXLog.info("Sending voice message")
         
@@ -406,7 +453,7 @@ final class TimelineProxy: TimelineProxyProtocol {
                                                                      caption: nil,
                                                                      formattedCaption: nil,
                                                                      mentions: nil,
-                                                                     inReplyTo: nil),
+                                                                     inReplyTo: inReplyToEventID),
                                                        audioInfo: audioInfo,
                                                        waveform: waveform)
             
@@ -514,6 +561,19 @@ final class TimelineProxy: TimelineProxyProtocol {
     }
     
     // MARK: - Polls
+    
+    func sendSticker(_ image: ImagePack.Image) async -> Result<Void, TimelineProxyError> {
+        MXLog.info("Sending sticker")
+        
+        do {
+            _ = try await timeline.sendSticker(body: image.body, url: image.mediaSource.url.absoluteString, info: image.info?.rustValue)
+            MXLog.info("Finished sending sticker")
+            return .success(())
+        } catch {
+            MXLog.error("Failed sending sticker with error: \(error)")
+            return .failure(.sdkError(error))
+        }
+    }
     
     func createPoll(question: String, answers: [String], maxSelections: Int,
                     pollKind: Poll.Kind) async -> Result<Void, TimelineProxyError> {

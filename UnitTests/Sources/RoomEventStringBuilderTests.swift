@@ -17,7 +17,7 @@ struct RoomEventStringBuilderTests {
     init() {
         ownUserID = "@alice:matrix.org"
         let stateEventStringBuilder = RoomStateEventStringBuilder(userID: ownUserID)
-        let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder())
+        let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         
         stringBuilder = RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder,
                                                messageEventStringBuilder: RoomMessageEventStringBuilder(attributedStringBuilder: attributedStringBuilder,
@@ -103,7 +103,6 @@ struct RoomEventStringBuilderTests {
                                                                                                                      body: message,
                                                                                                                      isEdited: false,
                                                                                                                      mentions: nil)),
-                                                                                       reactions: [],
                                                                                        inReplyTo: nil,
                                                                                        threadRoot: nil,
                                                                                        threadSummary: nil)))),
@@ -137,7 +136,6 @@ struct RoomEventStringBuilderTests {
                                                                                             votes: [:],
                                                                                             endTime: nil,
                                                                                             hasBeenEdited: false),
-                                                                                reactions: [],
                                                                                 inReplyTo: nil,
                                                                                 threadRoot: nil,
                                                                                 threadSummary: nil)))),

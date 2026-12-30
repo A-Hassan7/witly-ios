@@ -10,7 +10,7 @@ import SwiftUI
 
 enum ServerSelectionScreenViewModelAction {
     /// Continue the flow using the provided OAuth parameters.
-    case continueWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow)
+    case continueWithOAuth(data: OAuthAuthorizationDataProxy, window: UIWindow, continuation: OAuthAuthenticationPresenter.Continuation)
     /// Continue the flow using password authentication.
     case continueWithPassword
 }
@@ -88,18 +88,18 @@ struct ServerSelectionScreenViewState: BindableState {
     var hasValidationError: Bool {
         switch mode {
         case .userInput:
-            bindings.homeserverAddress.isEmpty || isShowingFooterError
+            bindings.serverNameOrBaseURL.isEmpty || isShowingFooterError
         case .picker(let options):
-            !options.contains(bindings.homeserverAddress) || isShowingFooterError
+            !options.contains(bindings.serverNameOrBaseURL) || isShowingFooterError
         }
     }
 }
 
 struct ServerSelectionScreenBindings {
-    /// The homeserver address input or chosen by the user.
-    var homeserverAddress: String
-    /// The selection range in `homeserverAddress`
-    var homeserverSelection: TextSelection?
+    /// The homeserver input or chosen by the user.
+    var serverNameOrBaseURL: String
+    /// The selection range in `serverNameOrBaseURL`
+    var serverNameOrBaseURLSelection: TextSelection?
     
     /// Information describing the currently displayed alert.
     var alertInfo: AlertInfo<ServerSelectionScreenErrorType>?
@@ -127,6 +127,8 @@ enum ServerSelectionScreenErrorType: Hashable {
     case registrationAlert
     /// An alert that informs the user that Element Pro should be used for a particular server.
     case elementProAlert
+    /// An alert that informs the user that they're already signed in to this account.
+    case accountAlreadyLoggedInAlert
     /// An unknown error has occurred.
     case unknownError
 }

@@ -14,7 +14,7 @@ typealias JoinRoomScreenViewModelType = StateStoreViewModel<JoinRoomScreenViewSt
 
 class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewModelProtocol {
     private let source: JoinRoomScreenSource
-    private let appSettings: AppSettings
+    private let userSettings: UserSettings
     private let clientProxy: ClientProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     
@@ -30,11 +30,10 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
     }
     
     init(source: JoinRoomScreenSource,
-         appSettings: AppSettings,
          userSession: UserSessionProtocol,
          userIndicatorController: UserIndicatorControllerProtocol) {
         self.source = source
-        self.appSettings = appSettings
+        userSettings = userSession.userSettings
         clientProxy = userSession.clientProxy
         self.userIndicatorController = userIndicatorController
         
@@ -49,10 +48,10 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
         
         context.$viewState.map(\.mode)
             .removeDuplicates()
-            .sink { mode in
+            .sink { [userSettings = self.userSettings] mode in
                 switch mode {
                 case .invited:
-                    appSettings.seenInvites.insert(roomID)
+                    userSettings.account.seenInvites.insert(roomID)
                 default:
                     break
                 }
@@ -174,6 +173,9 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
         // tapped, matching Android's RoomFlowNode.
         if case .joined = room {
             await finishJoinAction()
+        } else if roomPreview?.info.membership == .joined {
+            // The server says we're in the room but it hasn't come down the sync yet.
+            await finishJoinAction()
         }
     }
     
@@ -253,8 +255,10 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
                 switch spaceServiceRoom.joinRule {
                 case .invite:
                     state.mode = .inviteRequired
-                case .knock, .knockRestricted:
+                case .knock:
                     state.mode = .knockable
+                case .knockRestricted(let rules):
+                    state.mode = clientProxy.canJoinRoom(with: rules) ? .joinable : .knockable
                 case .restricted(let rules):
                     state.mode = clientProxy.canJoinRoom(with: rules) ? .joinable : .restricted
                 default:
@@ -265,6 +269,8 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
             let membershipDetails = await roomPreview.ownMembershipDetails
             
             switch roomPreview.info.membership {
+            case .joined:
+                state.mode = .loading // Advancing into the room, see updateRoomDetails.
             case .invited:
                 state.mode = .invited(isDM: state.roomDetails?.isDirect == true && state.roomDetails?.memberCount == 1)
             case .knocked:
@@ -276,8 +282,10 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
                 switch roomPreview.info.joinRule {
                 case .invite:
                     state.mode = .inviteRequired
-                case .knock, .knockRestricted:
+                case .knock:
                     state.mode = .knockable
+                case .knockRestricted(let rules):
+                    state.mode = clientProxy.canJoinRoom(with: rules) ? .joinable : .knockable
                 case .restricted(let rules):
                     state.mode = clientProxy.canJoinRoom(with: rules) ? .joinable : .restricted
                 default:
@@ -350,7 +358,7 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
         guard !hasSentJoinAction else { return }
         
         let roomID = state.roomID
-        appSettings.seenInvites.remove(roomID)
+        userSettings.account.seenInvites.remove(roomID)
         
         guard state.roomDetails?.isSpace == true else {
             hasSentJoinAction = true
@@ -464,7 +472,7 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
             return false
         }
         
-        appSettings.seenInvites.remove(roomID)
+        userSettings.account.seenInvites.remove(roomID)
         
         actionsSubject.send(.dismiss)
         return true

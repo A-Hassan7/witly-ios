@@ -15,14 +15,14 @@ protocol WitlyOnboardingFlowCoordinatorDelegate: AnyObject {
 struct WitlyOnboardingFlowCoordinatorParameters {
     let navigationRootCoordinator: NavigationRootCoordinator
     let presentationAnchor: UIWindow
-    let userSessionStore: UserSessionStoreProtocol
+    let userSessionManager: UserSessionManagerProtocol
     let appSettings: AppSettings
     let appHooks: AppHooks
     let userIndicatorController: UserIndicatorControllerProtocol
 }
 
 /// Drives Witly's onboarding — intro → auth → connect — replacing Element's own
-/// `AuthenticationFlowCoordinator` at the seam in `AppCoordinator.startAuthentication()`.
+/// `AuthenticationFlowCoordinator` at the seam in `RootFlowCoordinator.startAuthenticationFlow(isAddingAccount:)`.
 ///
 /// Per product decision there's no Wit-selection step and no unconditional "loading" screen:
 /// provisioning is kicked off in the background as soon as auth succeeds, and the I2-2 account-setup
@@ -38,7 +38,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private lazy var apiClient = AGChatAPIClient(session: witlySession)
     private lazy var provisioning = WitlyProvisioning(api: apiClient)
     private lazy var installationProvisioning = WitlyInstallationSessionProvisioning(api: apiClient)
-    private lazy var sessionRestorer = WitlySessionRestorer(userSessionStore: parameters.userSessionStore,
+    private lazy var sessionRestorer = WitlySessionRestorer(userSessionManager: parameters.userSessionManager,
                                                             appSettings: parameters.appSettings,
                                                             appHooks: parameters.appHooks)
     
@@ -49,7 +49,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// Bounded window for `markIfGenuinelyVerifiedFirstInstall` to observe the restored first-install
     /// session's own cross-signing bootstrap (`ClientFactory`'s `autoEnableCrossSigning(true)`)
     /// settle on `.verified` — deliberately short (and always awaited before handing off to
-    /// `AppCoordinator`, so `OnboardingFlowCoordinator`'s routing decision is made with the result
+    /// `RootFlowCoordinator`, so `OnboardingFlowCoordinator`'s routing decision is made with the result
     /// already known) rather than an indefinite wait.
     private static let firstInstallVerificationTimeout: Duration = .seconds(3)
     private static let firstInstallVerificationPollInterval: Duration = .milliseconds(150)

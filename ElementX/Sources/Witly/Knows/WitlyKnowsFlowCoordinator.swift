@@ -27,14 +27,15 @@ final class WitlyKnows {
         lock.onClose = { [weak loader] in loader?.forget() }
     }
     
-    convenience init(clientProxy: ClientProxyProtocol, appLockService: AppLockServiceProtocol) {
+    convenience init(userSession: UserSessionProtocol, appLockService: AppLockServiceProtocol) {
+        let clientProxy = userSession.clientProxy
         let service = WitlyContextService()
         let chatsOff = WitlyChatsOff(service: service, userID: clientProxy.userID, defaults: .standard)
         chatsOff.keepCurrent()
         self.init(lock: WitlyKnowsLock(appLockService: appLockService),
                   loader: WitlyKnowsLoader(service: service, directory: WitlyKnowsDirectory(clientProxy: clientProxy), chatsOff: chatsOff),
                   seen: WitlyKnowsSeen(clientProxy: clientProxy),
-                  sources: WitlyAskSourceLoader(clientProxy: clientProxy))
+                  sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings))
     }
     
     /// Whether a chat's page has a line the user hasn't seen. This shows outside the lock, so it says nothing else.

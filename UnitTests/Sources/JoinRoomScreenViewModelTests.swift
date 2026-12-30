@@ -15,9 +15,11 @@ final class JoinRoomScreenViewModelTests {
     private enum TestMode {
         case joined
         case knocked
+        case knockRestricted(canJoinRoom: Bool)
         case invited
         case banned
         case alreadyJoined
+        case joinedOnServer
     }
     
     var viewModel: JoinRoomScreenViewModelProtocol!
@@ -31,11 +33,7 @@ final class JoinRoomScreenViewModelTests {
         viewModel.context
     }
     
-    private let appSettings: AppSettings
-    
-    init() {
-        appSettings = AppSettings.volatile()
-    }
+    private let userSettings = UserSettings.mock()
     
     isolated deinit {
         viewModel = nil
@@ -43,44 +41,44 @@ final class JoinRoomScreenViewModelTests {
         roomListSubject = nil
     }
     
-    @Test
-    func interaction() async throws {
-        #expect(appSettings.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
+    @Test("Joining a joinable room advances the screen")
+    func join() async throws {
+        #expect(userSettings.account.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
         
         setupViewModel()
         try await deferFulfillment(viewModel.context.$viewState) { $0.mode == .joinable }.fulfill()
         
-        #expect(appSettings.seenInvites.isEmpty, "Only an invited room should register the room ID as a seen invite.")
+        #expect(userSettings.account.seenInvites.isEmpty, "Only an invited room should register the room ID as a seen invite.")
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .joined(.roomID("1")) }
         context.send(viewAction: .join)
         try await deferred.fulfill()
     }
     
-    @Test
-    func acceptInviteInteraction() async throws {
-        #expect(appSettings.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
+    @Test("Accepting an invite joins the room and forgets the seen invite")
+    func acceptInvite() async throws {
+        #expect(userSettings.account.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
         
         setupViewModel(mode: .invited)
         try await deferFulfillment(viewModel.context.$viewState) { $0.mode == .invited(isDM: false) }.fulfill()
         
-        #expect(appSettings.seenInvites == ["1"], "The invited room's ID should be registered as a seen invite.")
+        #expect(userSettings.account.seenInvites == ["1"], "The invited room's ID should be registered as a seen invite.")
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .joined(.roomID("1")) }
         context.send(viewAction: .acceptInvite)
         try await deferred.fulfill()
         
-        #expect(appSettings.seenInvites.isEmpty, "The after accepting an invite the invite should be forgotten in case the user leaves.")
+        #expect(userSettings.account.seenInvites.isEmpty, "The after accepting an invite the invite should be forgotten in case the user leaves.")
     }
     
-    @Test
-    func declineInviteInteraction() async throws {
-        #expect(appSettings.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
+    @Test("Declining an invite dismisses the screen and forgets the seen invite")
+    func declineInvite() async throws {
+        #expect(userSettings.account.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
         
         setupViewModel(mode: .invited)
         
         try await deferFulfillment(viewModel.context.$viewState) { $0.mode == .invited(isDM: false) }.fulfill()
-        #expect(appSettings.seenInvites == ["1"], "The invited room's ID should be registered as a seen invite.")
+        #expect(userSettings.account.seenInvites == ["1"], "The invited room's ID should be registered as a seen invite.")
         
         context.send(viewAction: .declineInvite)
         
@@ -89,20 +87,28 @@ final class JoinRoomScreenViewModelTests {
         context.alertInfo?.secondaryButton?.action?()
         try await deferred.fulfill()
         
-        #expect(appSettings.seenInvites.isEmpty, "The after declining an invite the invite should be forgotten in case another invite is received.")
+        #expect(userSettings.account.seenInvites.isEmpty, "The after declining an invite the invite should be forgotten in case another invite is received.")
     }
     
-    @Test
+    @Test("A knocked room shows the knocked mode without registering a seen invite")
     func knockedState() async throws {
-        #expect(appSettings.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
+        #expect(userSettings.account.seenInvites.isEmpty, "There shouldn't be any seen invites before running the tests.")
         setupViewModel(mode: .knocked)
         
         try await deferFulfillment(viewModel.context.$viewState) { $0.mode == .knocked }.fulfill()
         
-        #expect(appSettings.seenInvites.isEmpty, "Only an invited room should register the room ID as a seen invite.")
+        #expect(userSettings.account.seenInvites.isEmpty, "Only an invited room should register the room ID as a seen invite.")
     }
     
-    @Test
+    @Test("A knock restricted room is joinable only when the user meets the join rules",
+          arguments: [(true, JoinRoomScreenMode.joinable), (false, .knockable)])
+    func knockRestrictedMode(canJoinRoom: Bool, expectedMode: JoinRoomScreenMode) async throws {
+        setupViewModel(mode: .knockRestricted(canJoinRoom: canJoinRoom))
+        
+        try await deferFulfillment(viewModel.context.$viewState) { $0.mode == expectedMode }.fulfill()
+    }
+    
+    @Test("Cancelling a knock dismisses the screen")
     func cancelKnock() async throws {
         setupViewModel(mode: .knocked)
         
@@ -120,16 +126,26 @@ final class JoinRoomScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func alreadyJoinedRoomAdvancesTheScreen() async throws {
+    @Test("A room that is already joined locally advances the screen")
+    func alreadyJoined() async throws {
         setupViewModel(mode: .alreadyJoined)
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .joined(.roomID("1")) }
         try await deferred.fulfill()
     }
     
-    @Test
-    func membershipChangeWhileInvitedAdvancesTheScreen() async throws {
+    @Test("A room the server says is joined shows loading and advances the screen")
+    func joinedOnServer() async throws {
+        setupViewModel(mode: .joinedOnServer)
+        
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .joined(.roomID("1")) }
+        try await deferred.fulfill()
+        
+        #expect(context.viewState.mode == .loading)
+    }
+    
+    @Test("A server side join while invited advances the screen")
+    func membershipChangeWhileInvited() async throws {
         setupViewModel(mode: .invited)
         try await deferFulfillment(viewModel.context.$viewState) { $0.mode == .invited(isDM: false) }.fulfill()
         
@@ -140,8 +156,8 @@ final class JoinRoomScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func declineAndBlockInviteLegacyInteraction() async throws {
+    @Test("Declining and blocking without room reporting ignores the user and dismisses the screen")
+    func declineAndBlockInviteLegacy() async throws {
         setupViewModel(mode: .invited)
         clientProxy.underlyingIsReportRoomSupported = false
         
@@ -168,8 +184,8 @@ final class JoinRoomScreenViewModelTests {
         try await deferred.fulfill()
     }
     
-    @Test
-    func declineAndBlockInviteInteraction() async throws {
+    @Test("Declining and blocking with room reporting presents the decline and block screen")
+    func declineAndBlockInvite() async throws {
         setupViewModel(mode: .invited)
         try await deferFulfillment(viewModel.context.$viewState) { $0.roomDetails != nil }.fulfill()
         let deferredAction = deferFulfillment(viewModel.actionsPublisher) { $0 == .presentDeclineAndBlock(userID: "@test:matrix.org") }
@@ -177,7 +193,7 @@ final class JoinRoomScreenViewModelTests {
         try await deferredAction.fulfill()
     }
     
-    @Test
+    @Test("Forgetting a banned room dismisses the screen")
     func forgetRoom() async throws {
         setupViewModel(mode: .banned)
         
@@ -213,6 +229,9 @@ final class JoinRoomScreenViewModelTests {
                 roomProxy.cancelKnockReturnValue = .success(())
                 return .knocked(roomProxy)
             }
+        case .knockRestricted(let canJoinRoom):
+            clientProxy.roomPreviewForIdentifierViaReturnValue = .success(RoomPreviewProxyMock.knockableRestricted)
+            clientProxy.canJoinRoomWithReturnValue = canJoinRoom
         case .joined:
             clientProxy.roomPreviewForIdentifierViaReturnValue = .success(RoomPreviewProxyMock.joinable)
         case .invited:
@@ -234,11 +253,12 @@ final class JoinRoomScreenViewModelTests {
             clientProxy.roomForIdentifierClosure = { roomID in
                 .joined(JoinedRoomProxyMock(.init(id: roomID)))
             }
+        case .joinedOnServer:
+            clientProxy.roomPreviewForIdentifierViaReturnValue = .success(RoomPreviewProxyMock(.init(membership: .joined, joinRule: .public)))
         }
         
         viewModel = JoinRoomScreenViewModel(source: .generic(roomID: "1", via: []),
-                                            appSettings: appSettings,
-                                            userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                            userSession: UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings)),
                                             userIndicatorController: UserIndicatorControllerMock())
     }
 }

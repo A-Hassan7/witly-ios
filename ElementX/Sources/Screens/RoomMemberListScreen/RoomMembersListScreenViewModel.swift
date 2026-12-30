@@ -11,8 +11,7 @@ import SwiftUI
 
 typealias RoomMembersListScreenViewModelType = StateStoreViewModel<RoomMembersListScreenViewState, RoomMembersListScreenViewAction>
 
-class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
-    RoomMembersListScreenViewModelProtocol {
+class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType, RoomMembersListScreenViewModelProtocol {
     private let userSession: UserSessionProtocol
     private let roomProxy: JoinedRoomProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
@@ -21,8 +20,7 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
     private var members: [RoomMemberProxyProtocol] = []
     private var currentUserProxy: RoomMemberProxyProtocol?
     
-    private var actionsSubject: PassthroughSubject<RoomMembersListScreenViewModelAction, Never> =
-        .init()
+    private var actionsSubject: PassthroughSubject<RoomMembersListScreenViewModelAction, Never> = .init()
     
     var actions: AnyPublisher<RoomMembersListScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -66,6 +64,7 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
     private func setupMembers() {
         Task {
             showLoadingIndicator(Self.setupMembersLoadingIndicatorIdentifier)
+            // Technically not necessary, but let's force a reload given this *is* the members list screen.
             await roomProxy.updateMembers()
             hideLoadingIndicator(Self.setupMembersLoadingIndicatorIdentifier)
         }
@@ -78,19 +77,6 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
                 self?.updateState(members: members)
             }
             .store(in: &cancellables)
-        
-        roomProxy.timeline.timelineItemProvider.membershipChangePublisher.sink { [roomProxy] _ in
-            Task { await roomProxy.updateMembers() }
-        }
-        .store(in: &cancellables)
-        
-        roomProxy.infoPublisher
-            .map(\.powerLevels)
-            .removeDuplicates { $0?.userPowerLevels == $1?.userPowerLevels }
-            .sink { [weak self] _ in
-                Task { await self?.roomProxy.updateMembers() }
-            }
-            .store(in: &cancellables)
     }
     
     private func updateState(members: [RoomMemberProxyProtocol]) {
@@ -101,8 +87,7 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
                 hideLoadingIndicator(Self.updateStateLoadingIndicatorIdentifier)
             }
             
-            let members = members.sorted(prioritisingRoomCallParticipants: roomProxy.infoPublisher.value
-                .activeRoomCallParticipants)
+            let members = members.sorted(prioritisingRoomCallParticipants: roomProxy.infoPublisher.value.activeRoomCallParticipants)
             let roomMembersDetails = await buildMembersDetails(members: members)
             self.members = members
             self.currentUserProxy = members.first { $0.userID == roomProxy.ownUserID }
@@ -138,22 +123,18 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
             
             for member in members {
                 var verificationState: UserIdentityVerificationState = .notVerified
-                if isEncrypted,
-                   let fetchedState = await self?.userIdentityVerificationState(for: member.userID) {
+                if isEncrypted, let fetchedState = await self?.userIdentityVerificationState(for: member.userID) {
                     verificationState = fetchedState
                 }
                 let isActiveRoomCallParticipant = activeRoomCallParticipants.contains(member.userID)
                 
                 switch member.membership {
                 case .invite:
-                    invitedMembers.append(.init(member: .init(withProxy: member), verificationState: verificationState,
-                                                isActiveRoomCallParticipant: isActiveRoomCallParticipant))
+                    invitedMembers.append(.init(member: .init(withProxy: member), verificationState: verificationState, isActiveRoomCallParticipant: isActiveRoomCallParticipant))
                 case .join:
-                    joinedMembers.append(.init(member: .init(withProxy: member), verificationState: verificationState,
-                                               isActiveRoomCallParticipant: isActiveRoomCallParticipant))
+                    joinedMembers.append(.init(member: .init(withProxy: member), verificationState: verificationState, isActiveRoomCallParticipant: isActiveRoomCallParticipant))
                 case .ban:
-                    bannedMembers.append(.init(member: .init(withProxy: member), verificationState: verificationState,
-                                               isActiveRoomCallParticipant: isActiveRoomCallParticipant))
+                    bannedMembers.append(.init(member: .init(withProxy: member), verificationState: verificationState, isActiveRoomCallParticipant: isActiveRoomCallParticipant))
                 default:
                     continue
                 }
@@ -161,20 +142,15 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
             
             return .init(invitedMembers: invitedMembers,
                          joinedMembers: joinedMembers,
-                         bannedMembers: bannedMembers.sorted {
-                             $0.member.id.localizedStandardCompare($1.member.id) == .orderedAscending
-                         }) // Re-sort ignoring display name.
+                         bannedMembers: bannedMembers.sorted { $0.member.id.localizedStandardCompare($1.member.id) == .orderedAscending }) // Re-sort ignoring display name.
         }
         .value
     }
     
     /// The client proxy isn't Sendable, fetch identities through this helper so
     /// that it never leaves the main actor.
-    private func userIdentityVerificationState(for userID: String) async
-        -> UserIdentityVerificationState? {
-        guard
-            case .success(let userIdentity) = await userSession.clientProxy.userIdentity(for: userID, fallBackToServer: false)
-        else {
+    private func userIdentityVerificationState(for userID: String) async -> UserIdentityVerificationState? {
+        guard case let .success(userIdentity) = await userSession.clientProxy.userIdentity(for: userID, fallBackToServer: false) else {
             return nil
         }
         return .witlyEffective(for: userID, identity: userIdentity)
@@ -218,15 +194,12 @@ class RoomMembersListScreenViewModel: RoomMembersListScreenViewModelType,
     
     // MARK: - Indicators
     
-    private static let setupMembersLoadingIndicatorIdentifier =
-        "\(RoomMembersListScreenViewModel.self)-SetupMembers"
-    private static let updateStateLoadingIndicatorIdentifier =
-        "\(RoomMembersListScreenViewModel.self)-UpdateState"
+    private static let setupMembersLoadingIndicatorIdentifier = "\(RoomMembersListScreenViewModel.self)-SetupMembers"
+    private static let updateStateLoadingIndicatorIdentifier = "\(RoomMembersListScreenViewModel.self)-UpdateState"
     
     private func showLoadingIndicator(_ identifier: String) {
         userIndicatorController.submitIndicator(UserIndicator(id: identifier,
-                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: false,
-                                                                           allowsInteraction: true),
+                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: false, allowsInteraction: true),
                                                               title: L10n.commonLoading,
                                                               persistent: true),
                                                 delay: .milliseconds(200))

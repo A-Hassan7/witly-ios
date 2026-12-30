@@ -8,13 +8,13 @@
 
 import Foundation
 
-enum IdentityConfirmationScreenViewModelAction {
+enum IdentityConfirmationScreenViewModelAction: Equatable {
     case otherDevice
     case recoveryKey
     /// Only possible in debug builds.
     case skip
-    case reset
-    case logoutConfirmed
+    case reset(hasConfirmationOptions: Bool)
+    case logoutWithoutConfirmation
 }
 
 struct IdentityConfirmationScreenViewState: BindableState {
@@ -33,7 +33,11 @@ struct IdentityConfirmationScreenViewState: BindableState {
     
     var availableActions: [AvailableActions]?
     var witlySavedCode = WitlySavedCodeState.untried
+    /// Until then only a loading indicator is shown, so the screen doesn't flash for sessions that turn out to be verified.
+    var isUnverified: Bool
     let learnMoreURL: URL
+    
+    var userProfile: UserProfile
     
     /// WITLY SEAM (identity-reset): "Can't confirm?"
     var witlyOffersReset = WitlyIdentityReset.isOffered
@@ -43,6 +47,7 @@ struct IdentityConfirmationScreenViewState: BindableState {
         !witlyOffersReset && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
     }
     
+    /// WITLY SEAM (log-out question)
     var bindings = IdentityConfirmationScreenBindings()
 }
 

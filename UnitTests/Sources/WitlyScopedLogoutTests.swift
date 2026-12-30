@@ -3,9 +3,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
-import Foundation
 import os
+import SwiftUI
 import Testing
 
 /// Every token here is generated at runtime and every request goes to a stubbed `URLProtocol`:
@@ -561,8 +562,8 @@ final class WitlySignOutCleanupTests {
         let directories = SessionDirectories()
         try FileManager.default.createDirectory(at: directories.dataDirectory, withIntermediateDirectories: true)
         try Data().write(to: directories.dataDirectory.appending(component: "matrix-sdk-crypto.sqlite3"))
-        defer { directories.delete() }
-        identities.save(.init(sessionDirectories: directories, passphrase: "test"), deviceID: deviceID)
+        defer { try? directories.delete() }
+        identities.save(.init(sessionDirectories: directories, passphrase: Data("test".utf8)), deviceID: deviceID)
         
         _ = await cleanup.finish(departure(.system))
         #expect(identities.load(deviceID: deviceID) != nil)
@@ -637,7 +638,7 @@ final class WitlySignOutCleanupTests {
         otherSecret = try secrets.secret(forSupabaseUserID: otherUserID)
         
         for (account, deviceID) in [(account, deviceID), (otherAccount, otherDeviceID)] {
-            identities.save(.init(sessionDirectories: SessionDirectories(), passphrase: "test"), deviceID: deviceID)
+            identities.save(.init(sessionDirectories: SessionDirectories(), passphrase: Data("test".utf8)), deviceID: deviceID)
             _ = try staged.stagePassphraseIfNeeded(code, for: account, deviceID: deviceID)
             _ = try staged.claimAttemptedMarker(for: account, deviceID: deviceID)
             try pending.markStoragePending(for: account.userID, deviceID: deviceID)
@@ -700,6 +701,361 @@ final class WitlySignOutCleanupTests {
         let file = folder.appending(component: "\(UUID().uuidString).jpg")
         try Data("synthetic".utf8).write(to: file)
         return file
+    }
+}
+
+// MARK: - The sign-out in the app
+
+/// Element's own `UserSessionManager` and `RootFlowCoordinator`, with Witly in them as in the app.
+struct WitlySignOutFlowTests {
+    private let userID = "@leaving:example.com"
+    private let harness = Harness()
+    private let navigationRootCoordinator = NavigationRootCoordinator()
+    private let userIndicatorController = UserIndicatorControllerMock()
+    private let userSessionStore = UserSessionStoreMock()
+    private let clientProxy: ClientProxyMock
+    private let userSession: UserSessionMock
+    private let manager: UserSessionManager
+    private let witly: WitlyRootFlow
+    private let rootFlowCoordinator: RootFlowCoordinator
+    /// Another one, as after a new start of the app.
+    private let makeRootFlowCoordinator: () -> RootFlowCoordinator
+    private let appSettings = AppSettings.volatile()
+    private let verificationActions = PassthroughSubject<SessionVerificationManagerAction, Never>()
+    private let answer = Answer()
+    private let assistant = WitlyAssistant.inert()
+    private let share = AppRoute.share(.text(roomID: nil, text: "Hello"))
+    
+    private final class Answer {
+        var isSignedOutElsewhere = false
+        var clearedCaches = 0
+        /// What was on screen when the account started to leave its homeserver.
+        var isPlaceholderShown = false
+    }
+    
+    init() async {
+        let session = harness.makeSession()
+        await session.establish(from: harness.freshSession())
+        let files = WitlyCreationFiles(directory: .temporaryDirectory.appending(component: UUID().uuidString))
+        let cleanup = WitlySignOutCleanup(session: session, isSignedOutElsewhere: { [answer] in answer.isSignedOutElsewhere }, files: files,
+                                          installationSecrets: .init(keychainService: "tests.\(UUID().uuidString)"),
+                                          cryptoIdentities: .init(keychainService: "tests.\(UUID().uuidString)"),
+                                          stagedPassphrases: .init(service: "tests.\(UUID().uuidString)"),
+                                          pendingIndicator: .init(service: "tests.\(UUID().uuidString)"),
+                                          recoveryCodes: .init(service: "tests.\(UUID().uuidString)"))
+        witly = WitlyRootFlow(signOut: WitlySignOut(cleanup: cleanup) { [answer] in answer.clearedCaches += 1 }) { [assistant] _, _ in assistant }
+        
+        clientProxy = ClientProxyMock(.init(userID: userID, roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
+        userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        Self.markFirstPagesAsSeen(in: userSession)
+        let elementCallManager = ElementCallManagerMock(.init())
+        let sessionVerificationManager = SessionVerificationManagerMock(.init(actionsPublisher: verificationActions.eraseToAnyPublisher()))
+        userSessionStore.userIDs = []
+        manager = UserSessionManager(userSessionStore: userSessionStore,
+                                     userIDsSubject: .init([]),
+                                     appSettings: appSettings,
+                                     notificationManager: NotificationManagerMock(),
+                                     liveLocationManager: LiveLocationManagerMock(),
+                                     elementCallManager: elementCallManager,
+                                     sessionVerificationManager: sessionVerificationManager,
+                                     userSessionMigrator: UserSessionMigratorMock(.init()),
+                                     signposter: Signposter(),
+                                     witlySignOut: witly.signOut)
+        manager.addNewSession(userSession)
+        
+        let appMediator = AppMediatorMock(.init())
+        (appMediator.windowManager as? WindowManagerMock)?.mainWindow = UIWindow()
+        makeRootFlowCoordinator = { [navigationRootCoordinator, manager, appSettings, userIndicatorController, witly] in
+            RootFlowCoordinator(navigationRootCoordinator: navigationRootCoordinator,
+                                userSessionManager: manager,
+                                elementCallManager: elementCallManager,
+                                sessionVerificationManager: sessionVerificationManager,
+                                appLockService: AppLockServiceMock.mock(),
+                                bugReportService: BugReportServiceMock(.init()),
+                                appMediator: appMediator,
+                                appSettings: appSettings,
+                                appHooks: AppHooks(),
+                                analyticsService: AnalyticsServiceMock(.init()),
+                                userIndicatorController: userIndicatorController,
+                                targetContext: .mock,
+                                witly: witly)
+        }
+        rootFlowCoordinator = makeRootFlowCoordinator()
+        clientProxy.logoutClosure = { [answer, navigationRootCoordinator] in
+            answer.isPlaceholderShown = navigationRootCoordinator.rootCoordinator is PlaceholderScreenCoordinator
+            return true
+        }
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+    }
+    
+    private var isOnboardingShown: Bool {
+        let stack = navigationRootCoordinator.rootCoordinator as? NavigationStackCoordinator
+        return stack?.rootCoordinator is WitlyOnboardingIntroCoordinator
+    }
+    
+    /// "Send to another chat", and "Send" where no chat is known, from the button's action to Element's picker.
+    /// Only the root flow has it since 26.12, and the chats tab stops the app on a share without a chat.
+    @Test
+    func sendingWithoutAChatOpensTheChatPicker() async throws {
+        assistant.actions.send(.send(file: URL(filePath: "/moon.jpg"), roomID: nil))
+        try await waitUntil { isChatPickerShown }
+    }
+    
+    // MARK: Routes that wait
+    
+    /// Such as a photo shared to Witly from another app. Element's own sign-in drops it.
+    @Test(arguments: [true, false])
+    func aShareWhileSignedOutOpensTheChatPickerOnceAfterTheFirstPages(isStillLeaving: Bool) async throws {
+        if isStillLeaving {
+            clientProxy.logoutClosure = { [rootFlowCoordinator, share] in
+                rootFlowCoordinator.handleAppRoute(share, animated: false)
+                return true
+            }
+        }
+        try await loseSession(userSession)
+        if !isStillLeaving {
+            rootFlowCoordinator.handleAppRoute(share, animated: false)
+        }
+        #expect(isOnboardingShown)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        let returning = signIn()
+        #expect(!isOnboardingShown)
+        try finishFirstPages { #expect(navigationRootCoordinator.sheetCoordinator == nil) }
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+        
+        // It isn't asked for again.
+        try await loseSession(returning)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        signIn(hasSeenFirstPages: true)
+        #expect(tabCoordinator != nil)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+    }
+    
+    @Test
+    func aShareDuringTheFirstPagesWaitsForThem() async throws {
+        try await loseSession(userSession)
+        signIn()
+        
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        try finishFirstPages { #expect(navigationRootCoordinator.sheetCoordinator == nil) }
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+    }
+    
+    /// A verification from another device is a sheet of its own, and Element drops what comes while it is open.
+    @Test
+    func aHeldShareWaitsForAVerificationToo() async throws {
+        try await loseSession(userSession)
+        rootFlowCoordinator.handleAppRoute(share, animated: false)
+        let returning = signIn()
+        
+        let clientProxy = returning.clientProxy as? ClientProxyMock
+        clientProxy?.sessionVerificationController = SessionVerificationControllerProxyMock.configureMock()
+        verificationActions.send(.receivedRequest(.init(userSession: returning,
+                                                        kind: .fromOwnDevice(.init(senderProfile: UserProfile(userID: "@returning:example.com"),
+                                                                                   flowID: "flow",
+                                                                                   deviceID: "device",
+                                                                                   deviceDisplayName: nil,
+                                                                                   firstSeenDate: .now)))))
+        #expect(isVerificationShown)
+        
+        try finishFirstPages { #expect(isVerificationShown) }
+        try await Task.sleep(for: .seconds(1)) // Longer than it takes to open a route after the first pages.
+        #expect(isVerificationShown)
+        
+        navigationRootCoordinator.setSheetCoordinator(nil)
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+    }
+    
+    @Test
+    func aShareWhileTheCacheIsClearedOpensTheChatPickerAfterwards() async throws {
+        let restored = makeUserSession(userID: userID)
+        Self.markFirstPagesAsSeen(in: restored)
+        userSessionStore.restoreUserSessionUserIDReturnValue = .success(restored)
+        clientProxy.clearCachesClosure = { [rootFlowCoordinator, navigationRootCoordinator, share] in
+            rootFlowCoordinator.handleAppRoute(share, animated: false)
+            #expect(navigationRootCoordinator.rootCoordinator is PlaceholderScreenCoordinator)
+            #expect(navigationRootCoordinator.sheetCoordinator == nil)
+            return .success(())
+        }
+        
+        let userSessionFlowCoordinator = Mirror(reflecting: rootFlowCoordinator).descendant("userSessionFlowCoordinator", "some")
+        try send(UserSessionFlowCoordinatorAction.clearCache, from: userSessionFlowCoordinator)
+        try await waitUntil { isChatPickerShown }
+        #expect(isChatPickerShown)
+        #expect(clientProxy.clearCachesCallsCount == 1)
+    }
+    
+    /// Such as a notification for the account that has left.
+    @Test(arguments: [true, false])
+    func aRouteOfAnAccountOnlyOpensForThatAccount(isSameAccount: Bool) async throws {
+        try await loseSession(userSession)
+        rootFlowCoordinator.handleAppRoute(.room(roomID: "1", via: []), userID: userID, awaitsRoom: false, animated: false)
+        
+        signIn(userID: isSameAccount ? userID : "@returning:example.com")
+        let chats = try #require(tabCoordinator?.tabCoordinators.first as? NavigationSplitCoordinator)
+        try finishFirstPages { #expect(chats.detailCoordinator == nil) }
+        
+        if isSameAccount {
+            // The room's stack is there first, still empty.
+            try await waitUntil { (chats.detailCoordinator as? NavigationStackCoordinator)?.rootCoordinator is RoomScreenCoordinator }
+        } else {
+            try await Task.sleep(for: .seconds(1)) // Longer than it takes to open a route after the first pages.
+            #expect(chats.detailCoordinator == nil)
+        }
+    }
+    
+    /// Element would open its own sign-in with it. Adding accounts is on here, as the link does nothing without it.
+    @Test
+    func aLoginLinkIsNotKept() async throws {
+        try await loseSession(userSession)
+        appSettings.multiAccountEnabled = true
+        let rootFlowCoordinator = makeRootFlowCoordinator()
+        rootFlowCoordinator.handleAppRoute(.accountProvisioningLink(.init(accountProvider: "example.com", loginHint: nil)), animated: false)
+        rootFlowCoordinator.handleAppRoute(.authentication, animated: false)
+        #expect(isOnboardingShown)
+        
+        signIn(hasSeenFirstPages: true)
+        #expect(tabCoordinator != nil)
+    }
+    
+    private var tabCoordinator: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>? {
+        navigationRootCoordinator.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
+    }
+    
+    private var isChatPickerShown: Bool {
+        (navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is RoomSelectionScreenCoordinator
+    }
+    
+    private var isVerificationShown: Bool {
+        (navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SessionVerificationScreenCoordinator
+    }
+    
+    private func loseSession(_ userSession: UserSessionMock) async throws {
+        let isGone = deferFulfillment(manager.callbacksPublisher) { $0.isRemoval }
+        userSession.callbacks.send(.didReceiveAuthError)
+        try await isGone.fulfill()
+    }
+    
+    private func makeUserSession(userID: String) -> UserSessionMock {
+        let clientProxy = ClientProxyMock(.init(userID: userID, roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
+        return UserSessionMock(.init(clientProxy: clientProxy))
+    }
+    
+    private static func markFirstPagesAsSeen(in userSession: UserSessionMock) {
+        userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
+        userSession.userSettings.app.hasRunNotificationPermissionsOnboarding = true
+    }
+    
+    @discardableResult
+    private func signIn(userID: String = "@returning:example.com", hasSeenFirstPages: Bool = false) -> UserSessionMock {
+        let userSession = makeUserSession(userID: userID)
+        if hasSeenFirstPages {
+            Self.markFirstPagesAsSeen(in: userSession)
+        } else {
+            // A verified session would leave the first page by itself.
+            userSession.sessionSecurityStatePublisher = .init(.init(verificationState: .unknown, recoveryState: .unknown))
+        }
+        witly.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
+        return userSession
+    }
+    
+    /// Goes through "Confirm your digital identity" and the page about notifications, with a check on each.
+    private func finishFirstPages(check: () -> Void) throws {
+        let pages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(pages.rootCoordinator is IdentityConfirmationScreenCoordinator)
+        check()
+        
+        try send(IdentityConfirmationScreenCoordinatorAction.skip, from: pages.rootCoordinator)
+        #expect(pages.stackCoordinators.last is NotificationPermissionsScreenCoordinator)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator != nil)
+        check()
+        
+        try send(NotificationPermissionsScreenCoordinatorAction.done, from: pages.stackCoordinators.last)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+    }
+    
+    /// Does what a button on the screen would, which unit tests can't press.
+    private func send<Action>(_ action: Action, from coordinator: Any?) throws {
+        let coordinator = try #require(coordinator)
+        let subject = try #require(Mirror(reflecting: coordinator).descendant("actionsSubject") as? PassthroughSubject<Action, Never>)
+        subject.send(action)
+    }
+    
+    // MARK: Signing out
+    
+    @Test
+    func aLogoutThatTheUserAskedForEndsTheWitlySignInToo() async {
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        
+        witly.signOut.mark(.explicitCustomerRequest)
+        await manager.logout(userID: userID)
+        
+        #expect(answer.isPlaceholderShown, "The chats leave the screen before the homeserver answers.")
+        #expect(answer.clearedCaches == 1)
+        #expect(clientProxy.logoutCallsCount == 1)
+        #expect(harness.stub.requests(path: Harness.logoutPath).count == 1)
+        #expect(harness.persistence.load() == nil)
+        #expect(isOnboardingShown)
+        #expect(navigationRootCoordinator.alertInfo == nil)
+        #expect(navigationRootCoordinator.fullScreenCoverCoordinator == nil)
+    }
+    
+    @Test
+    func aLostSessionKeepsTheWitlySignInAndShowsNothingOfElements() async throws {
+        let isGone = deferFulfillment(manager.callbacksPublisher) { $0.isRemoval }
+        userSession.callbacks.send(.didReceiveAuthError)
+        try await isGone.fulfill()
+        
+        #expect(answer.isPlaceholderShown)
+        #expect(harness.stub.allRequests.isEmpty)
+        #expect(harness.persistence.load() != nil)
+        #expect(isOnboardingShown)
+        #expect(navigationRootCoordinator.fullScreenCoverCoordinator == nil)
+        #expect(navigationRootCoordinator.alertInfo == nil)
+    }
+    
+    @Test
+    func aSignOutFromAnotherDeviceIsSaidOnce() async throws {
+        answer.isSignedOutElsewhere = true
+        harness.stub.respond(path: Harness.logoutPath, status: 204)
+        
+        let isGone = deferFulfillment(manager.callbacksPublisher) { $0.isRemoval }
+        userSession.callbacks.send(.didReceiveAuthError)
+        try await isGone.fulfill()
+        
+        #expect(navigationRootCoordinator.alertInfo?.title == UntranslatedL10n.screenWitlySignedOutElsewhere)
+        #expect(navigationRootCoordinator.fullScreenCoverCoordinator == nil)
+        #expect(harness.persistence.load() == nil)
+        #expect(isOnboardingShown)
+    }
+    
+    @Test
+    func aReasonIsNeverInheritedByALaterSignOut() async {
+        let signOut = witly.signOut
+        signOut.mark(.explicitCustomerRequest)
+        #expect(signOut.start(clientProxy).intent == .explicitCustomerRequest)
+        #expect(signOut.start(clientProxy).intent == .system)
+        
+        // Asked for while the account was already leaving.
+        let departing = signOut.start(clientProxy)
+        signOut.mark(.explicitCustomerRequest)
+        await signOut.finish(departing, isDeviceLoggedOut: true)
+        #expect(signOut.start(clientProxy).intent == .system)
+    }
+}
+
+private extension UserSessionManagerCallback {
+    var isRemoval: Bool {
+        if case .didRemoveAccount = self {
+            true
+        } else {
+            false
+        }
     }
 }
 

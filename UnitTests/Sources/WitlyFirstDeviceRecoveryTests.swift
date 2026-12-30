@@ -26,9 +26,9 @@ final class WitlyFirstDeviceRecoveryTests {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
         let letGo = WitlyBackupLetGo(defaults: UserDefaults(suiteName: "tests.\(id)") ?? .standard)
         stores = .init(passphrases: .init(service: "tests.\(id).staged"), pending: .init(service: "tests.\(id).pending"),
-                       codes: codes, probe: server, ownKeys: .init(send: server.answer), letGo: letGo)
+                       codes: codes, probe: server, ownKeys: .init(send: server.answer), makeKey: { PassphraseKey($0) }, letGo: letGo)
         session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@\(id.lowercased()):one.example.com", deviceId: "FIRST",
-                          homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .native)
+                          homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
         server.state.withLock { [userID = session.userId] in $0.userID = userID }
     }
     
@@ -962,7 +962,8 @@ final class WitlyFirstDeviceRecoveryTests {
                     try? await Task.sleep(for: .milliseconds(5))
                 }
             }
-            encryption.enableRecoveryWaitForBackupsToUploadPassphraseProgressListenerClosure = { _, passphrase, _ in
+            encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, key, _ in
+                let passphrase = (key as? PassphraseKey)?.passphrase
                 try self.state.withLock {
                     $0.enableCalls += 1
                     $0.triedPassphrases.append(passphrase ?? "")
@@ -1032,9 +1033,9 @@ final class WitlyFirstDeviceRecoveryTests {
         client.encryptionReturnValue = server.encryption()
         let clientFactory = ClientFactoryMock()
         clientFactory.makeAppClientCredentialsClientSessionDelegateAppSettingsAppHooksReturnValue = client
-        let userSessionStore = UserSessionStoreMock(.init())
-        userSessionStore.clientSessionDelegate = SavedSession(session: session)
-        let restorer = WitlySessionRestorer(userSessionStore: userSessionStore, appSettings: .volatile(), appHooks: AppHooks(),
+        let userSessionManager = UserSessionManagerMock(.init())
+        userSessionManager.clientSessionDelegate = SavedSession(session: session)
+        let restorer = WitlySessionRestorer(userSessionManager: userSessionManager, appSettings: .volatile(), appHooks: AppHooks(),
                                             clientFactory: clientFactory,
                                             cryptoIdentityStore: .init(keychainService: "tests.\(id).crypto"),
                                             recoveryStores: stores,
@@ -1084,5 +1085,19 @@ final class WitlyFirstDeviceRecoveryTests {
             try await Task.sleep(for: .milliseconds(10))
         }
         Issue.record("It never happened")
+    }
+}
+
+/// Remembers its passphrase, which a real key doesn't tell.
+private final nonisolated class PassphraseKey: SecretStorageKey, @unchecked Sendable {
+    let passphrase: String
+    
+    init(_ passphrase: String) {
+        self.passphrase = passphrase
+        super.init(noHandle: .init())
+    }
+    
+    required init(unsafeFromHandle handle: UInt64) {
+        fatalError("Only made from a passphrase")
     }
 }

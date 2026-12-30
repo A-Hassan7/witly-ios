@@ -18,7 +18,7 @@ struct WitlyOwnDevicesTests {
     private nonisolated static let aiDevice = "WITLYAIAB12CD34EF"
     private nonisolated static let session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@user:one.example.com",
                                                      deviceId: ownDevice, homeserverUrl: "https://one.example.com",
-                                                     oauthData: nil, slidingSyncVersion: .native)
+                                                     oauthData: nil, slidingSyncVersion: .unstable)
     
     // MARK: Counting
     
@@ -70,7 +70,7 @@ struct WitlyOwnDevicesTests {
         let encryption = EncryptionSDKMock(.init())
         client.encryptionReturnValue = encryption
         let proxy = try await ClientProxy(client: client, networkMonitor: NetworkMonitorMock(.init()),
-                                          appSettings: .volatile(), analyticsService: AnalyticsServiceMock(.init()))
+                                          userSettings: .mock(), analyticsService: AnalyticsServiceMock(.init()))
         
         encryption.isLastDeviceReturnValue = false
         proxy.witlyOwnDevices = Self.devices([Self.ownDevice, Self.aiDevice])
@@ -91,10 +91,15 @@ struct WitlyOwnDevicesTests {
             await flow.coordinator.runLogoutFlow()
             #expect(flow.root.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
             #expect(!flow.showsRecoveryKeyWarning)
+            #expect(!flow.showsBackupSettings)
+            flow.root.alertInfo?.secondaryButton?.action?()
+            #expect(flow.showsBackupSettings)
         }
         let flow = Flow(deviceIDs: [Self.ownDevice, Self.aiDevice], backup: .init(keyBackupState: .unknown))
         await flow.coordinator.runLogoutFlow()
         #expect(flow.root.alertInfo?.title == L10n.screenSignoutKeyBackupDisabledTitle)
+        flow.root.alertInfo?.secondaryButton?.action?()
+        #expect(flow.showsBackupSettings)
     }
     
     @Test
@@ -298,30 +303,35 @@ struct WitlyOwnDevicesTests {
         let coordinator: UserSessionFlowCoordinator
         
         var showsRecoveryKeyWarning: Bool {
+            sheet?.rootCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+        }
+        
+        var showsBackupSettings: Bool {
+            sheet?.rootCoordinator is SettingsScreenCoordinator && sheet?.stackCoordinators.last is SecureBackupScreenCoordinator
+        }
+        
+        private var sheet: NavigationStackCoordinator? {
             let tabs = root.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
-            return tabs?.sheetCoordinator is SecureBackupLogoutConfirmationScreenCoordinator
+            return tabs?.sheetCoordinator as? NavigationStackCoordinator
         }
         
         init(deviceIDs: [String], backup: SecureBackupControllerMock.Configuration, deviceID: String = ownDevice) {
             let clientProxy = ClientProxyMock(.init(userID: session.userId, deviceID: deviceID))
             clientProxy.secureBackupController = SecureBackupControllerMock(backup)
             clientProxy.isOnlyDeviceLeftClosure = { await .success(devices(deviceIDs).isOnlyDevice(session)) }
-            let appSettings = AppSettings.volatile()
+            let userSession = UserSessionMock(.init(clientProxy: clientProxy))
             coordinator = UserSessionFlowCoordinator(isNewLogin: false,
                                                      navigationRootCoordinator: root,
                                                      appLockService: AppLockServiceMock(),
-                                                     flowParameters: .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                     flowParameters: .init(userSession: userSession,
+                                                                           availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                                            bugReportService: BugReportServiceMock(.init()),
-                                                                           elementCallService: ElementCallServiceMock(.init()),
                                                                            timelineControllerFactory: TimelineControllerFactoryMock(.init()),
-                                                                           emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                                           linkMetadataProvider: LinkMetadataProvider(),
+                                                                           emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                                                           linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                                            appMediator: AppMediatorMock(.init()),
-                                                                           appSettings: appSettings,
-                                                                           appHooks: AppHooks(),
                                                                            analytics: AnalyticsServiceMock(.init()),
                                                                            userIndicatorController: UserIndicatorControllerMock(),
-                                                                           notificationManager: NotificationManagerMock(),
                                                                            stateMachineFactory: StateMachineFactory()))
             coordinator.start()
         }

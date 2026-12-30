@@ -18,13 +18,20 @@ struct NotificationSettingsScreenViewState: BindableState {
     var bindings: NotificationSettingsScreenViewStateBindings
     var strings = NotificationSettingsScreenStrings()
     let isModallyPresented: Bool
-    var isUserPermissionGranted: Bool?
+    var systemPermission: NotificationSettingsScreenSystemPermission?
     var fixingConfigurationMismatch = false
     /// Hide calls settings until calls are available in El-X
     let showCallsSettings = false
     
-    var showSystemNotificationsAlert: Bool {
-        bindings.enableNotifications && isUserPermissionGranted == false
+    var isSystemPermissionDenied: Bool {
+        systemPermission == .denied
+    }
+    
+    var isNotificationsToggleOn: Bool {
+        switch systemPermission {
+        case .authorized: bindings.enableNotifications
+        case .notDetermined, .denied, nil: false
+        }
     }
     
     var settings: NotificationSettingsScreenSettings?
@@ -35,11 +42,19 @@ struct NotificationSettingsScreenViewState: BindableState {
     let customToneSelectionEnabled: Bool
 }
 
+/// Whether the system allows the app to show notifications.
+enum NotificationSettingsScreenSystemPermission {
+    case notDetermined
+    case denied
+    case authorized
+}
+
 struct NotificationSettingsScreenViewStateBindings {
     var enableNotifications = false
     var roomMentionsEnabled = false
     var callsEnabled = false
     var invitationsEnabled = false
+    var showAllRoomListActivity = true
     var alertInfo: AlertInfo<NotificationSettingsScreenErrorType>?
     var shouldShowAlertSounds = false
     var shouldShowCustomAlertTonePicker = false
@@ -87,12 +102,13 @@ struct NotificationSettingsScreenStrings {
 }
 
 enum NotificationSettingsScreenViewAction {
-    case changedEnableNotifications
+    case notificationsToggleChanged(Bool)
     case groupChatsTapped
     case directChatsTapped
     case roomMentionChanged
     case callsChanged
     case invitationsChanged
+    case showAllRoomListActivityChanged
     case close
     case fixConfigurationMismatchTapped
     case selectAlertTone(NotificationTone)

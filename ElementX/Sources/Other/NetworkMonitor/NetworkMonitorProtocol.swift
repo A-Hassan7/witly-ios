@@ -8,8 +8,6 @@
 
 import Foundation
 
-// nonisolated because the synthesized Equatable conformances are used from off-main-actor contexts
-// (e.g. MediaProvider's retry loop) under Xcode 27/Swift 6.4's isolated-conformance inference.
 nonisolated enum NetworkMonitorReachability {
     case reachable
     case unreachable

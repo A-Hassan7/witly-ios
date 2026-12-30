@@ -17,19 +17,19 @@ struct WitlyIdentityResetTests {
     @Test
     func thePageNeverStartsAReset() async throws {
         let page = makePage()
-        let deferred = deferFailure(page.actionsPublisher, timeout: .seconds(1)) { $0 == .reset }
+        let deferred = deferFailure(page.actionsPublisher, timeout: .seconds(1)) { $0.isReset }
         page.context.send(viewAction: .reset)
         try await deferred.fulfill()
     }
     
     @Test
     func theInboxNeverStartsAReset() async throws {
+        let userSession = userSession
         let inbox = HomeScreenViewModel(userSession: userSession,
+                                        availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                         selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
-                                        appSettings: .volatile(),
                                         analyticsService: AnalyticsServiceMock(.init()),
                                         bugReportService: BugReportServiceMock(.init()),
-                                        notificationManager: NotificationManagerMock(),
                                         userIndicatorController: UserIndicatorControllerMock())
         let deferred = deferFailure(inbox.actions, timeout: .seconds(1)) {
             if case .presentEncryptionResetScreen = $0 {
@@ -138,7 +138,7 @@ struct WitlyIdentityResetTests {
         #expect(page.context.viewState.witlyOffersReset)
         #expect(!page.context.viewState.witlyOffersCheckAgain)
         
-        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .reset }
+        let deferred = deferFulfillment(page.actionsPublisher) { $0 == .reset(hasConfirmationOptions: false) }
         page.context.send(viewAction: .reset)
         try await deferred.fulfill()
     }
@@ -153,7 +153,7 @@ struct WitlyIdentityResetTests {
         try await waitForActions(of: page)
         
         outcome = .notMissing
-        let deferred = deferFailure(page.actionsPublisher, timeout: .seconds(1)) { $0 == .reset }
+        let deferred = deferFailure(page.actionsPublisher, timeout: .seconds(1)) { $0.isReset }
         page.context.send(viewAction: .reset)
         try await deferred.fulfill()
         #expect(page.context.viewState.witlyOffersCheckAgain)
@@ -170,7 +170,15 @@ struct WitlyIdentityResetTests {
         #expect(page.context.viewState.availableActions == [.interactiveVerification])
     }
     
-    // MARK: "Yes, reset now"
+    // MARK: The page of the reset
+    
+    /// The reset is only offered because of a message backup or recovery that would go, whatever the chats say.
+    @Test
+    func thePageNeverSaysThatNothingIsLost() async {
+        let mode = await WitlyIdentityReset.mode(hasConfirmationOptions: false) { false }
+        #expect(mode == .noOptionsWithEncryptedRooms)
+        #expect(await WitlyIdentityReset.mode(hasConfirmationOptions: true) { false } == .hasConfirmationOptions)
+    }
     
     @Test
     func theResetStartsWhileTheIdentityIsMissing() async throws {
@@ -224,7 +232,7 @@ struct WitlyIdentityResetTests {
     
     private func makePage(timeout: Duration = .seconds(10),
                           replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) -> IdentityConfirmationScreenViewModel {
-        IdentityConfirmationScreenViewModel(userSession: userSession, appSettings: .volatile(), userIndicatorController: UserIndicatorControllerMock(),
+        IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
                                             witlyReplaceMissingIdentity: replaceMissingIdentity, witlyReplacedTimeout: timeout)
     }
     
@@ -244,6 +252,17 @@ struct WitlyIdentityResetTests {
     
     private func state(_ actions: [IdentityConfirmationScreenViewState.AvailableActions]?,
                        savedCode: IdentityConfirmationScreenViewState.WitlySavedCodeState = .untried) -> IdentityConfirmationScreenViewState {
-        .init(availableActions: actions, witlySavedCode: savedCode, learnMoreURL: "https://one.example.com")
+        .init(availableActions: actions, witlySavedCode: savedCode, isUnverified: true, learnMoreURL: "https://one.example.com",
+              userProfile: .init(userID: "@one:one.example.com"))
+    }
+}
+
+private extension IdentityConfirmationScreenViewModelAction {
+    var isReset: Bool {
+        if case .reset = self {
+            true
+        } else {
+            false
+        }
     }
 }

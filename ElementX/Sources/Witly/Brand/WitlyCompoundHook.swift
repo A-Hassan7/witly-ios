@@ -7,13 +7,13 @@ import Compound
 import SwiftUI
 import UIKit
 
-/// Recolors Compound's action/accent tokens with the Witly brand, via the app's own
-/// `CompoundHookProtocol` extension point — no core edit required. Registered by
+/// Recolors Compound's action/accent tokens with the Witly brand before any UI is built, via the app's own
+/// `AppCoordinatorHookProtocol` extension point — no core edit required. Registered by
 /// `WitlyAppHooks.install(into:)`.
-struct WitlyCompoundHook: CompoundHookProtocol {
+struct WitlyCompoundHook: AppCoordinatorHookProtocol {
     @MainActor
-    func override(colors: CompoundColors, uiColors: CompoundUIColors) {
-        Self.apply(WitlyBrand.colorScheme, colors: colors, uiColors: uiColors)
+    func configure() {
+        Self.apply(WitlyBrand.colorScheme, colors: Color.compound, uiColors: UIColor.compound)
     }
     
     /// Applies a specific scheme directly rather than reading `WitlyBrand.colorScheme` (which reads

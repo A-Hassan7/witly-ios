@@ -174,10 +174,11 @@ final class WitlyRoomTimelineWatcherTests {
                                                     timelineProxy: TimelineProxyMock(.init(timelineItemProvider: provider)),
                                                     initialFocussedEventID: nil,
                                                     timelineItemFactory: RoomTimelineItemFactory(userID: "@me:b",
-                                                                                                 attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder()),
+                                                                                                 attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                                                                  permalinkBuilder: .mock),
                                                                                                  stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@me:b")),
                                                     mediaProvider: MediaProviderMock(.init()),
-                                                    appSettings: AppSettings.volatile())
+                                                    userSettings: .mock())
         #expect(timelineController.timelineItems.isEmpty)
         let chat = OpenChat(timelineController: timelineController, provider: provider, answered: answered, debounce: debounce)
         try await chat.show(stored)
@@ -187,7 +188,7 @@ final class WitlyRoomTimelineWatcherTests {
     private func message(_ body: String, at seconds: TimeInterval, isOwn: Bool = false) -> TimelineItemProxy {
         let content = TimelineItemContent.msgLike(content: .init(kind: .message(content: .init(msgType: .text(content: .init(body: body, formatted: nil)),
                                                                                                body: body, isEdited: false, mentions: nil)),
-                                                                 reactions: [], inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+                                                                 inReplyTo: nil, threadRoot: nil, threadSummary: nil))
         var item = EventTimelineItem(configuration: .init(sender: isOwn ? "@me:b" : "@sam:b", isOwn: isOwn, content: content))
         item.timestamp = UInt64(start.addingTimeInterval(seconds).timeIntervalSince1970 * 1000)
         return .event(EventTimelineItemProxy(item: item, uniqueID: .init(UUID().uuidString)))
@@ -238,7 +239,6 @@ private final class ItemProvider: TimelineItemProviderProtocol {
     private let subject = CurrentValueSubject<[TimelineItemProxy], Never>([])
     let kind: TimelineKind
     let paginationState = TimelinePaginationState(backward: .idle, forward: .endReached)
-    let membershipChangePublisher: AnyPublisher<Void, Never> = PassthroughSubject().eraseToAnyPublisher()
     
     var itemProxies: [TimelineItemProxy] {
         get { subject.value }

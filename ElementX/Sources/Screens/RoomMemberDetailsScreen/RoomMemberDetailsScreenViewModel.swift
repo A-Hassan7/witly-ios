@@ -11,15 +11,14 @@ import SwiftUI
 
 typealias RoomMemberDetailsScreenViewModelType = StateStoreViewModel<RoomMemberDetailsScreenViewState, RoomMemberDetailsScreenViewAction>
 
-class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
-    RoomMemberDetailsScreenViewModelProtocol {
+class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, RoomMemberDetailsScreenViewModelProtocol {
     private let roomProxy: JoinedRoomProxyProtocol
     private let userSession: UserSessionProtocol
     private let analytics: AnalyticsServiceProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let permalinkBuilder: PermalinkBuilder
     
-    private var actionsSubject: PassthroughSubject<RoomMemberDetailsScreenViewModelAction, Never> =
-        .init()
+    private var actionsSubject: PassthroughSubject<RoomMemberDetailsScreenViewModelAction, Never> = .init()
     
     private var roomMemberProxy: RoomMemberProxyProtocol?
     
@@ -30,17 +29,17 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
     init(userID: String,
          roomProxy: JoinedRoomProxyProtocol,
          userSession: UserSessionProtocol,
-         appHooks: AppHooks,
          analytics: AnalyticsServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol) {
         self.roomProxy = roomProxy
         self.userSession = userSession
         self.userIndicatorController = userIndicatorController
         self.analytics = analytics
+        permalinkBuilder = PermalinkBuilder(userSettings: userSession.userSettings)
         
         let initialViewState = RoomMemberDetailsScreenViewState(userID: userID, bindings: .init())
         
-        super.init(initialViewState: appHooks.roomMemberDetailsScreenHook.update(initialViewState),
+        super.init(initialViewState: userSession.userHooks.roomMemberDetailsScreenHook.update(initialViewState),
                    mediaProvider: userSession.mediaProvider)
         
         showMemberLoadingIndicator()
@@ -63,7 +62,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
     // MARK: - Public
     
     func stop() {
-        // Work around QLPreviewController dismissal issues, see the InteractiveQuickLookModifier.
+        state.bindings.mediaPreviewItem?.dismissImmediately()
         state.bindings.mediaPreviewItem = nil
         
         hideMemberLoadingIndicator()
@@ -101,6 +100,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
         case .success(let member):
             roomMemberProxy = member
             state.memberDetails = RoomMemberDetails(withProxy: member)
+            state.permalink = permalinkBuilder.fromUserID(member.userID)
             state.isOwnMemberDetails = member.userID == roomProxy.ownUserID
             switch userSession.clientProxy.directRoomForUserID(member.userID) {
             case .success(let roomID):
@@ -137,7 +137,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
             details?.isIgnored = true
             state.memberDetails = details
             
-            updateMembers()
+            Task { await updateMembers() }
         case .failure:
             state.bindings.alertInfo = .init(id: .unknown)
         }
@@ -157,16 +157,15 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
             details?.isIgnored = false
             state.memberDetails = details
             
-            updateMembers()
+            Task { await updateMembers() }
         case .failure:
             state.bindings.alertInfo = .init(id: .unknown)
         }
     }
     
-    private func updateMembers() {
-        Task {
-            await self.roomProxy.updateMembers()
-        }
+    private func updateMembers() async {
+        // Manually update the room's members to recompute with the new ignored state.
+        await roomProxy.updateMembers()
     }
     
     private func displayFullScreenAvatar(_ url: URL) async {
@@ -175,8 +174,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
         }
         
         let loadingIndicatorIdentifier = "roomMemberAvatarLoadingIndicator"
-        userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier, type: .modal, title: L10n.commonLoading,
-                                                              persistent: true))
+        userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier, type: .modal, title: L10n.commonLoading, persistent: true))
         defer { userIndicatorController.retractIndicatorWithId(loadingIndicatorIdentifier) }
         
         state.bindings.mediaPreviewItem = await MediaPreviewItem.load(from: url, title: roomMemberProxy.displayName, using: userSession.mediaProvider)
@@ -187,8 +185,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
         
         let loadingIndicatorIdentifier = "openDirectChatLoadingIndicator"
         userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier,
-                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: true,
-                                                                           allowsInteraction: false),
+                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: true, allowsInteraction: false),
                                                               title: L10n.commonLoading,
                                                               persistent: true),
                                                 delay: .milliseconds(200))
@@ -201,19 +198,16 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
             } else if roomProxy.details.historySharingState != RoomHistorySharingState.hidden {
                 Task {
                     let identity = await self.userSession.clientProxy.userIdentity(for: roomMemberProxy.userID, fallBackToServer: false)
-                    let user: UserProfile = .init(userID: roomMemberProxy.userID, displayName: roomMemberProxy.displayName,
-                                                  avatarURL: roomMemberProxy.avatarURL)
-                    let isUnknown =
-                        if case .success(let identity) = identity {
-                            identity == nil
-                        } else {
-                            true
-                        }
+                    let user: UserProfile = .init(userID: roomMemberProxy.userID, displayName: roomMemberProxy.displayName, avatarURL: roomMemberProxy.avatarURL)
+                    let isUnknown = if case .success(let identity) = identity {
+                        identity == nil
+                    } else {
+                        true
+                    }
                     self.state.bindings.inviteConfirmationUser = .init(user: user, isUnknown: isUnknown)
                 }
             } else {
-                state.bindings.inviteConfirmationUser = .init(user: .init(userID: roomMemberProxy.userID, displayName: roomMemberProxy.displayName,
-                                                                          avatarURL: roomMemberProxy.avatarURL), isUnknown: false)
+                state.bindings.inviteConfirmationUser = .init(user: .init(userID: roomMemberProxy.userID, displayName: roomMemberProxy.displayName, avatarURL: roomMemberProxy.avatarURL), isUnknown: false)
             }
         case .failure:
             state.bindings.alertInfo = .init(id: .failedOpeningDirectChat)
@@ -225,16 +219,16 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
         
         let loadingIndicatorIdentifier = "createDirectChatLoadingIndicator"
         userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier,
-                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: true,
-                                                                           allowsInteraction: false),
+                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: true, allowsInteraction: false),
                                                               title: L10n.commonLoading,
                                                               persistent: true),
                                                 delay: .milliseconds(200))
         defer { userIndicatorController.retractIndicatorWithId(loadingIndicatorIdentifier) }
         
-        switch await userSession.clientProxy.createDirectRoom(with: roomMemberProxy.userID, expectedRoomName: roomMemberProxy.displayName) {
+        let parameters = userSession.userHooks.roomMemberDetailsScreenHook.update(.directRoom(userID: roomMemberProxy.userID))
+        switch await userSession.clientProxy.createRoom(parameters) {
         case .success(let roomID):
-            analytics.trackCreatedRoom(isDM: true)
+            analytics.trackCreatedRoom(isDM: true, joinRule: .Invite)
             actionsSubject.send(.openDirectChat(roomID: roomID))
         case .failure:
             state.bindings.alertInfo = .init(id: .failedOpeningDirectChat)
@@ -242,12 +236,11 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
     }
     
     private func startCall(roomID: String, isVoiceCall: Bool) async {
-        guard case .joined(let roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID)
-        else {
+        guard case let .joined(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID) else {
             showErrorIndicator()
             return
         }
-        actionsSubject.send(.startCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall))
+        userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
     }
     
     // MARK: User Indicators
@@ -262,8 +255,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType,
     
     private func showMemberLoadingIndicator() {
         userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier,
-                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: false,
-                                                                           allowsInteraction: true),
+                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: false, allowsInteraction: true),
                                                               title: L10n.commonLoading,
                                                               persistent: true),
                                                 delay: .milliseconds(100))

@@ -90,12 +90,10 @@ struct ComposerToolbar: View {
                 if context.viewState.isUploading {
                     ProgressView()
                         .scaledFrame(size: Compound.supportsGlass ? 44 : 36, relativeTo: .compound.headingLG)
-                        .scaledPadding(.vertical, trailingButtonVerticalPadding,
-                                       relativeTo: .compound.headingLG)
+                        .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                 } else if context.viewState.showSendButton {
                     sendButton
-                        .scaledPadding(.vertical, trailingButtonVerticalPadding,
-                                       relativeTo: .compound.headingLG)
+                        .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                 } else {
                     voiceMessageRecordingButton(mode: context.viewState.isVoiceMessageModeActivated ? .recording : .idle)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
@@ -158,8 +156,7 @@ struct ComposerToolbar: View {
         SendButton(mode: context.viewState.sendButtonMode, action: sendMessage)
             .accessibilityLabel(context.viewState.sendButtonAccessibilityLabel)
             .disabled(context.viewState.sendButtonDisabled)
-            .animation(.linear(duration: 0.1).disabledDuringTests(),
-                       value: context.viewState.sendButtonDisabled)
+            .animation(.linear(duration: 0.1).disabledDuringTests(), value: context.viewState.sendButtonDisabled)
             .keyboardShortcut(.return, modifiers: [.command])
             .accessibilityIdentifier(A11yIdentifiers.roomScreen.sendButton)
     }
@@ -274,12 +271,14 @@ struct ComposerToolbar: View {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                 VoiceMessageRecordingComposer(recorderState: state)
+                    .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
         case .previewVoiceMessage(let state, let waveform, let isUploading):
             topBarLayout {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                 voiceMessagePreviewComposer(audioPlayerState: state, waveform: waveform)
+                    .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
             .disabled(isUploading)
         default:
@@ -368,6 +367,24 @@ struct ComposerToolbarButtonStyle: ButtonStyle {
     }
 }
 
+/// Wraps the voice message composer in the same box as the text composer, with the reply header when replying.
+private struct VoiceMessageComposerStyleModifier: ViewModifier {
+    let context: ComposerToolbarViewModel.Context
+    
+    func body(content: Content) -> some View {
+        content
+            .messageComposerStyle(header: header, contentIncludesPadding: true)
+    }
+    
+    private var header: MessageComposerReplyHeader? {
+        context.viewState.voiceMessageReply.map { reply in
+            MessageComposerReplyHeader(replyDetails: reply.replyDetails) {
+                context.send(viewAction: .cancelReply)
+            }
+        }
+    }
+}
+
 // MARK: - Previews
 
 struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
@@ -381,6 +398,8 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
     static let voiceMessageUploadingViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: true))
     static let replyLoadingViewModel = ComposerToolbarViewModel.mock(mockMode: .reply(isLoading: true))
     static let replyLoadedViewModel = ComposerToolbarViewModel.mock(mockMode: .reply(isLoading: false))
+    static let voiceMessageReplyViewModel = ComposerToolbarViewModel.mock(mockMode: .previewVoiceMessage(isUploading: false, isReplying: true))
+    
     static let suggestionsViewModel = ComposerToolbarViewModel.mock(hasSuggestions: true)
     static let disabledViewModel = ComposerToolbarViewModel.mock(canSend: false)
     
@@ -408,6 +427,7 @@ struct ComposerToolbar_Previews: PreviewProvider, TestablePreview {
         VStack(spacing: 8) {
             ComposerToolbar(context: replyLoadingViewModel.context)
             ComposerToolbar(context: replyLoadedViewModel.context)
+            ComposerToolbar(context: voiceMessageReplyViewModel.context)
         }
         .environmentObject(timelineViewModel.context)
         .previewDisplayName("Reply")

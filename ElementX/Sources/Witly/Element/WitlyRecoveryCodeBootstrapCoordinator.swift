@@ -239,7 +239,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
     /// A fresh, high-entropy (256-bit), CSPRNG passphrase — `SecRandomCopyBytes`-backed, matching
     /// this repo's existing convention for secret generation (see
     /// `EncryptionKeyProvider`/`WitlyInstallationCredentialStore`). Hex-encoded so it's safe to pass
-    /// as a plain string to `Encryption.enableRecovery(passphrase:)` without further escaping.
+    /// as a plain string to `SecretStorageKey.newFromPassphrase(passphrase:)` without further escaping.
     nonisolated static func generateCSPRNGPassphrase() throws -> String {
         var bytes = [UInt8](repeating: 0, count: 32)
         let status = SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes)

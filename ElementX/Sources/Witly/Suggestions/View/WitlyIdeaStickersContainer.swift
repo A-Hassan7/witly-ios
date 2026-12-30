@@ -25,7 +25,7 @@ struct WitlyIdeaStickersContainer: View {
             || composerContext.composerFocused
             || !composerContext.viewState.composerMode.isTextEditingEnabled // Recording.
             || !timelineContext.viewState.isAtBottomAndLive
-            || timelineContext.viewState.selection.isActive
+            || timelineContext.viewState.messageSelection.isActive
     }
     
     var body: some View {

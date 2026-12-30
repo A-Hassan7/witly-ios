@@ -6,7 +6,7 @@
 import Foundation
 
 /// Removes what an account keeps on this phone once it has left. Every way of signing out comes through here
-/// (`AppCoordinator.logout`), after the chats of the account were removed from the phone.
+/// (`UserSessionManager.logout`, through `WitlySignOut`), after the chats of the account were removed from the phone.
 ///
 /// Only entries of the account that leaves are touched, and nothing that is still needed to read its messages again.
 @MainActor

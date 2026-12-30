@@ -191,7 +191,7 @@ struct WitlyServiceRoomQuieterTests {
     @Test
     func neverTouchesPendingInvites() async {
         let calls = Calls()
-        let invite = RoomSummary(room: RoomSDKMock(), id: "!invite", joinRequestType: .invite(inviter: nil), name: "Slack",
+        let invite = RoomSummary(room: RoomSDKMock(), id: "!invite", joinRequestType: .invite(inviter: nil), isJoined: false, name: "Slack",
                                  isDirect: true, isSpace: false, avatarURL: nil, heroes: [], activeMembersCount: 0,
                                  lastMessage: nil, lastMessageDate: nil, lastMessageState: nil,
                                  unreadMessagesCount: 1, unreadMentionsCount: 0, unreadNotificationsCount: 1,

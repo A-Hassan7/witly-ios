@@ -18,6 +18,8 @@ struct WitlyFirstDeviceRecovery {
         var codes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore()
         var probe: WitlyMatrix4SDefaultKeyProbing = WitlyMatrix4SDefaultKeyRemoteProbe()
         var ownKeys = WitlyOwnKeys()
+        /// A key that `recover` opens with the passphrase itself, not only with its Base58 form.
+        var makeKey: @Sendable (String) -> SecretStorageKey = { .newFromPassphrase(passphrase: $0) }
         var letGo = WitlyBackupLetGo.shared
     }
     
@@ -54,7 +56,7 @@ struct WitlyFirstDeviceRecovery {
     func attempt(isFirstDevice: Bool = false) async -> Bool {
         let mayStart = isFirstDevice || isToBeStarted
         let mayEnable = mayStart || isAttempted
-        let (encryption, session, ownKeys) = (encryption, session, stores.ownKeys)
+        let (encryption, session, ownKeys, makeKey) = (encryption, session, stores.ownKeys, stores.makeKey)
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
@@ -68,7 +70,7 @@ struct WitlyFirstDeviceRecovery {
             guard mayEnable else { throw WitlyRecoveryCodeStoreError.conflict }
             do {
                 _ = try await encryption.enableRecovery(waitForBackupsToUpload: false,
-                                                        passphrase: passphrase,
+                                                        key: makeKey(passphrase),
                                                         progressListener: SDKListener.onMainActor { _ in })
             } catch {
                 WitlyLog.error("Enabling recovery failed: \(Self.kind(of: error))")

@@ -290,7 +290,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Press and hold on a photo in the timeline.
     func makeSomething(from item: ImageRoomTimelineItem) {
         photoToMakeFrom = .init(id: item.id.uniqueID.value) { [mediaProvider] in
-            try? await mediaProvider?.loadImageDataFromSource(item.content.imageInfo.source).get()
+            try? await mediaProvider?.loadImageDataFromSource(item.content.source).get()
         }
     }
     

@@ -30,8 +30,8 @@ enum WitlyInbox {
     }
     
     /// The count badge is read out with its number, which sighted users see.
-    static func unreadCountLabel(_ count: String) -> String {
-        "\(L10n.a11yNotificationsNewMessages), \(count)"
+    static func unreadCountLabel(_ count: Int) -> String {
+        "\(L10n.a11yNotificationsNewMessages), \(count > 99 ? "99+" : "\(count)")"
     }
 }
 

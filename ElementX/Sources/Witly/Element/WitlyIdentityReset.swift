@@ -9,7 +9,7 @@
 nonisolated enum WitlyIdentityReset {
     static let isOffered = false
     
-    /// Asked once "Yes, reset now" is tapped, as the reset begins with deleting the backup and can't be finished if the
+    /// Asked right before the reset starts, as the reset begins with deleting the backup and can't be finished if the
     /// account has an identity by then. `false` too when the homeserver doesn't say.
     @MainActor
     static func mayStart(for clientProxy: ClientProxyProtocol) async -> Bool {
@@ -17,6 +17,16 @@ nonisolated enum WitlyIdentityReset {
             return true
         }
         return await (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery?.missingIdentity.isIdentityMissing() ?? false
+    }
+    
+    /// Element's page says that nothing is lost when the account has no encrypted chats. Here the reset is only offered
+    /// because a message backup or recovery would go, so the page always says what is lost.
+    @MainActor
+    static func mode(hasConfirmationOptions: Bool, hasEncryptedRooms: @MainActor () async -> Bool) async -> EncryptionResetScreenMode {
+        await .init(hasConfirmationOptions: hasConfirmationOptions) {
+            guard isOffered else { return true }
+            return await hasEncryptedRooms()
+        }
     }
 }
 
@@ -32,10 +42,10 @@ nonisolated enum WitlyMissingIdentity {
     case needsReset
 }
 
+@MainActor
 extension WitlyMissingIdentity {
     /// Never at the same time as the recovery set-up, which starts as soon as the device is confirmed. It would wait 10 seconds
     /// if it found this running, so this looks first, as an identity is only rarely missing.
-    @MainActor
     static func replace(for clientProxy: ClientProxyProtocol) async -> WitlyMissingIdentity {
         guard let clientProxy = clientProxy as? ClientProxy, let recovery = clientProxy.witlyFirstDeviceRecovery,
               let controller = clientProxy.secureBackupController as? SecureBackupController,

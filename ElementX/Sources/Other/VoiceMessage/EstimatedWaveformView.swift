@@ -84,15 +84,13 @@ private struct ViewSizeKey: PreferenceKey {
     }
 }
 
-private struct WaveformShape: Shape {
+private nonisolated struct WaveformShape: Shape {
     let lineWidth: CGFloat
     let linePadding: CGFloat
     let waveformData: [Float]
     var minimumGraphAmplitude: CGFloat = 1.0
     
-    // `Shape.path(in:)` is a nonisolated protocol requirement; without this Xcode 27/Swift 6.4
-    // treats the conformance as crossing into the module's default MainActor isolation.
-    nonisolated func path(in rect: CGRect) -> Path {
+    func path(in rect: CGRect) -> Path {
         let width = rect.size.width
         let height = rect.size.height
         let centerY = rect.size.height / 2

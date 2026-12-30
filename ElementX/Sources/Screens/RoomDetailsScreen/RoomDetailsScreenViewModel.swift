@@ -18,6 +18,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let notificationSettingsProxy: NotificationSettingsProxyProtocol
     private let attributedStringBuilder: AttributedStringBuilderProtocol
+    private let permalinkBuilder: PermalinkBuilder
     
     private var pinnedEventsTimelineItemProvider: TimelineItemProviderProtocol? {
         didSet {
@@ -37,8 +38,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
     }
     
-    private var actionsSubject: PassthroughSubject<RoomDetailsScreenViewModelAction, Never> =
-        .init()
+    private var actionsSubject: PassthroughSubject<RoomDetailsScreenViewModelAction, Never> = .init()
     
     var actions: AnyPublisher<RoomDetailsScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -46,7 +46,6 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     
     init(roomProxy: JoinedRoomProxyProtocol,
          userSession: UserSessionProtocol,
-         appHooks: AppHooks,
          analyticsService: AnalyticsServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
          notificationSettingsProxy: NotificationSettingsProxyProtocol,
@@ -57,6 +56,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         self.userIndicatorController = userIndicatorController
         self.notificationSettingsProxy = notificationSettingsProxy
         self.attributedStringBuilder = attributedStringBuilder
+        permalinkBuilder = PermalinkBuilder(userSettings: userSession.userSettings)
         
         let topic = attributedStringBuilder.fromPlain(roomProxy.infoPublisher.value.topic)
         
@@ -67,12 +67,19 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
                                                    topicSummary: topic?.unattributedStringByReplacingNewlinesWithSpaces(),
                                                    joinedMembersCount: roomProxy.infoPublisher.value.joinedMembersCount,
                                                    notificationSettingsState: .loading,
+                                                   isNativeCallingEnabled: userSession.userSettings.app.nativeCallEnabled,
                                                    bindings: .init())
-        super.init(initialViewState: appHooks.roomDetailsScreenHook.update(viewState),
+        super.init(initialViewState: userSession.userHooks.roomDetailsScreenHook.update(viewState),
                    mediaProvider: userSession.mediaProvider)
         
         Task {
             state.reportRoomEnabled = await userSession.clientProxy.isReportRoomSupported
+        }
+        
+        Task {
+            if case let .success(packs) = await userSession.clientProxy.imagePackProvider(roomID: roomProxy.id)?.roomImagePacks() {
+                state.hasImagePacks = !packs.isEmpty
+            }
         }
         
         userSession.clientProxy.homeserverReachabilityPublisher
@@ -84,7 +91,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             .store(in: &cancellables)
         
         Task {
-            if case .success(let permalinkURL) = await roomProxy.matrixToPermalink() {
+            if case let .success(permalinkURL) = await roomProxy.permalink() {
                 state.permalink = permalinkURL
             }
         }
@@ -101,7 +108,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     // MARK: - Public
     
     func stop() {
-        // Work around QLPreviewController dismissal issues, see the InteractiveQuickLookModifier.
+        state.bindings.mediaPreviewItem?.dismissImmediately()
         state.bindings.mediaPreviewItem = nil
     }
     
@@ -141,12 +148,14 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
             displayFullScreenAvatar(url)
         case .processTapPolls:
             actionsSubject.send(.requestPollsHistoryPresentation)
+        case .processTapImagePacks:
+            actionsSubject.send(.requestImagePacksPresentation)
         case .toggleFavourite(let isFavourite):
             Task { await toggleFavourite(isFavourite) }
         case .processTapRolesAndPermissions:
             actionsSubject.send(.requestRolesAndPermissionsPresentation)
         case .processTapCall(let isVoiceCall):
-            actionsSubject.send(.startCall(isVoiceCall: isVoiceCall))
+            userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
         case .processTapPinnedEvents:
             analyticsService.trackInteraction(name: .PinnedMessageRoomInfoButton)
             actionsSubject.send(.displayPinnedEventsTimeline)
@@ -185,8 +194,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         
         if !roomProxy.infoPublisher.value.isDM, state.accountOwner?.role.isOwner == true {
             var isLastOwner = true
-            for member in roomProxy.membersPublisher.value
-                where member.userID != roomProxy.ownUserID && member.membership == .join {
+            for member in roomProxy.membersPublisher.value where member.userID != roomProxy.ownUserID && member.membership == .join {
                 if member.role.isOwner {
                     isLastOwner = false
                     break
@@ -252,7 +260,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         
         roomProxy.knockRequestsStatePublisher
             .map { requestsState in
-                guard case .loaded(let requests) = requestsState else {
+                guard case let .loaded(requests) = requestsState else {
                     return 0
                 }
                 return requests.count
@@ -265,6 +273,13 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         roomProxy.membersPublisher.combineLatest(roomProxy.identityStatusChangesPublisher)
             .sink { [weak self] _ in
                 Task { await self?.updateMemberIdentityVerificationStates() }
+            }
+            .store(in: &cancellables)
+        
+        userSession.userHooks.roomDetailsScreenHook.supplementarySecurityRowsPublisher(roomProxy: roomProxy)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] rows in
+                self?.state.supplementarySecurityRows = rows
             }
             .store(in: &cancellables)
     }
@@ -311,7 +326,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
                 guard let self else { return }
                 
                 if let accountOwner = members.first(where: { $0.userID == ownUserID }) {
-                    self.state.accountOwner = .init(withProxy: accountOwner)
+                    state.accountOwner = .init(withProxy: accountOwner)
                 }
                 
                 guard roomProxy.infoPublisher.value.isDM else {
@@ -319,13 +334,15 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
                 }
                 
                 if let dmRecipient = members.first(where: { $0.userID != ownUserID }) {
-                    self.state.dmRecipientInfo = .init(member: .init(withProxy: dmRecipient))
+                    state.dmRecipientInfo = .init(member: .init(withProxy: dmRecipient),
+                                                  permalink: permalinkBuilder.fromUserID(dmRecipient.userID))
                     
-                    Task { await self.updateMemberIdentityVerificationStates() }
+                    Task { await updateMemberIdentityVerificationStates() }
                 }
             }
             .store(in: &cancellables)
         
+        // Not really necessary, but reload the members in case e.g. the initial load failed.
         await roomProxy.updateMembers()
     }
     
@@ -336,19 +353,17 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
         
         if roomProxy.infoPublisher.value.isDM {
-            if var dmRecipientInfo = state.dmRecipientInfo {
-                if case .success(let userIdentity) = await userSession.clientProxy.userIdentity(for: dmRecipientInfo.member.id, fallBackToServer: true) {
-                    dmRecipientInfo.verificationState = .witlyEffective(for: dmRecipientInfo.member.id, identity: userIdentity)
-                    state.dmRecipientInfo = dmRecipientInfo
-                }
+            if var dmRecipientInfo = state.dmRecipientInfo,
+               case let .success(userIdentity) = await userSession.clientProxy.userIdentity(for: dmRecipientInfo.member.id, fallBackToServer: true) {
+                dmRecipientInfo.verificationState = .witlyEffective(for: dmRecipientInfo.member.id, identity: userIdentity)
+                state.dmRecipientInfo = dmRecipientInfo
             }
         } else {
             for member in roomProxy.membersPublisher.value {
-                if case .success(let userIdentity) = await userSession.clientProxy.userIdentity(for: member.userID, fallBackToServer: false) {
-                    if UserIdentityVerificationState.witlyEffective(for: member.userID, identity: userIdentity) == .verificationViolation {
-                        state.hasMemberIdentityVerificationStateViolations = true
-                        return
-                    }
+                if case let .success(userIdentity) = await userSession.clientProxy.userIdentity(for: member.userID, fallBackToServer: false),
+                   UserIdentityVerificationState.witlyEffective(for: member.userID, identity: userIdentity) == .verificationViolation {
+                    state.hasMemberIdentityVerificationStateViolations = true
+                    return
                 }
             }
             
@@ -364,7 +379,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
                 
                 switch callback {
                 case .settingsDidChange:
-                    self.fetchNotificationSettings()
+                    fetchNotificationSettings()
                 }
             }
             .store(in: &cancellables)
@@ -417,7 +432,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     }
     
     private func toggleFavourite(_ isFavourite: Bool) async {
-        if case .failure(let error) = await roomProxy.flagAsFavourite(isFavourite) {
+        if case let .failure(error) = await roomProxy.flagAsFavourite(isFavourite) {
             MXLog.error("Failed flagging room as favourite with error: \(error)")
             state.bindings.isFavourite = !isFavourite
         } else {
@@ -484,16 +499,14 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
     
     private func displayFullScreenAvatar(_ url: URL) {
         let loadingIndicatorIdentifier = "roomAvatarLoadingIndicator"
-        userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier, type: .modal, title: L10n.commonLoading,
-                                                              persistent: true))
+        userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier, type: .modal, title: L10n.commonLoading, persistent: true))
         
         Task {
             defer {
                 userIndicatorController.retractIndicatorWithId(loadingIndicatorIdentifier)
             }
             
-            state.bindings.mediaPreviewItem = await MediaPreviewItem.load(from: url, title: roomProxy.infoPublisher.value.displayName,
-                                                                          using: userSession.mediaProvider)
+            state.bindings.mediaPreviewItem = await MediaPreviewItem.load(from: url, title: roomProxy.infoPublisher.value.displayName, using: userSession.mediaProvider)
         }
     }
     
@@ -503,8 +516,7 @@ class RoomDetailsScreenViewModel: RoomDetailsScreenViewModelType, RoomDetailsScr
         }
         
         Task {
-            guard case .success(let pinnedEventsTimeline) = await roomProxy.pinnedEventsTimeline()
-            else {
+            guard case let .success(pinnedEventsTimeline) = await roomProxy.pinnedEventsTimeline() else {
                 return
             }
             

@@ -93,22 +93,17 @@ struct HighlightedTimelineItemTimeline_Previews: PreviewProvider {
                                                                          timelineController: TimelineControllerMock(.init()),
                                                                          apiClient: AGChatAPIClient(session: WitlySession()),
                                                                          styleControlsStore: WitlyStyleControlsStore(clientProxy: ClientProxyMock(.init())))
-    static let timelineViewModel = {
-        let appSettings = AppSettings.volatile()
-        
-        return TimelineViewModel(roomProxy: roomProxyMock,
-                                 focussedEventID: focussedEventID,
-                                 timelineController: TimelineControllerMock(.init()),
-                                 userSession: UserSessionMock(.init()),
-                                 mediaPlayerProvider: MediaPlayerProviderMock(),
-                                 userIndicatorController: UserIndicatorControllerMock(),
-                                 appMediator: AppMediatorMock(.init()),
-                                 appSettings: appSettings,
-                                 analyticsService: AnalyticsServiceMock(.init()),
-                                 emojiProvider: EmojiProvider(appSettings: appSettings),
-                                 linkMetadataProvider: LinkMetadataProvider(),
-                                 timelineControllerFactory: TimelineControllerFactoryMock(.init()))
-    }()
+    static let timelineViewModel = TimelineViewModel(roomProxy: roomProxyMock,
+                                                     focussedEventID: focussedEventID,
+                                                     timelineController: TimelineControllerMock(.init()),
+                                                     userSession: UserSessionMock(.init()),
+                                                     mediaPlayerProvider: MediaPlayerProviderMock(),
+                                                     userIndicatorController: UserIndicatorControllerMock(),
+                                                     appMediator: AppMediatorMock(.init()),
+                                                     analyticsService: AnalyticsServiceMock(.init()),
+                                                     emojiProvider: EmojiProvider(userSettings: .mock()),
+                                                     linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
+                                                     timelineControllerFactory: TimelineControllerFactoryMock(.init()))
     
     static var previews: some View {
         ElementNavigationStack {

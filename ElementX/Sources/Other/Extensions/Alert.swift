@@ -13,32 +13,27 @@ protocol AlertProtocol {
 }
 
 extension View {
-    func alert<Item: AlertProtocol, Actions: View, Message: View>(item: Binding<Item?>, @ViewBuilder actions: (Item) -> Actions,
-                                                                  @ViewBuilder message: (Item) -> Message) -> some View {
+    func alert<Item: AlertProtocol, Actions: View, Message: View>(item: Binding<Item?>, @ViewBuilder actions: (Item) -> Actions, @ViewBuilder message: (Item) -> Message) -> some View {
         let binding = Binding<Bool>(get: {
-                                        item.wrappedValue != nil
-                                    },
-                                    set: { newValue in
-                                        if !newValue {
-                                            item.wrappedValue = nil
-                                        }
-                                    })
-        return alert(item.wrappedValue?.title ?? "", isPresented: binding, presenting: item.wrappedValue,
-                     actions: actions, message: message)
+            item.wrappedValue != nil
+        }, set: { newValue in
+            if !newValue {
+                item.wrappedValue = nil
+            }
+        })
+        return alert(item.wrappedValue?.title ?? "", isPresented: binding, presenting: item.wrappedValue, actions: actions, message: message)
     }
     
     // periphery: ignore - not used yet but might be useful
     func alert<Item: AlertProtocol, Actions: View>(item: Binding<Item?>, @ViewBuilder actions: (Item) -> Actions) -> some View {
         let binding = Binding<Bool>(get: {
-                                        item.wrappedValue != nil
-                                    },
-                                    set: { newValue in
-                                        if !newValue {
-                                            item.wrappedValue = nil
-                                        }
-                                    })
-        return alert(item.wrappedValue?.title ?? "", isPresented: binding, presenting: item.wrappedValue,
-                     actions: actions)
+            item.wrappedValue != nil
+        }, set: { newValue in
+            if !newValue {
+                item.wrappedValue = nil
+            }
+        })
+        return alert(item.wrappedValue?.title ?? "", isPresented: binding, presenting: item.wrappedValue, actions: actions)
     }
 }
 
@@ -50,20 +45,10 @@ extension View {
 ///     .alert(item: $context.alertInfo)
 /// ```
 struct AlertInfo<T: Hashable>: Identifiable, AlertProtocol {
-    struct AlertButton: Identifiable {
-        let id = UUID()
-        let title: String
-        var role: ButtonRole?
-        let action: (() -> Void)?
-    }
-    
-    struct AlertTextField: Identifiable {
-        let id = UUID()
-        let placeholder: String
-        let text: Binding<String>
-        let autoCapitalization: TextInputAutocapitalization
-        let autoCorrectionDisabled: Bool
-    }
+    // The button types live outside this generic type, otherwise the default
+    // primaryButton would need T's (possibly isolated) Hashable conformance.
+    typealias AlertButton = AlertInfoButton
+    typealias AlertTextField = AlertInfoTextField
     
     /// An identifier that can be used to distinguish one error from another.
     let id: T
@@ -102,6 +87,21 @@ extension AlertInfo {
         self.init(id: error.localizedDescription,
                   title: error.localizedDescription)
     }
+}
+
+struct AlertInfoButton: Identifiable {
+    let id = UUID()
+    let title: String
+    var role: ButtonRole?
+    let action: (() -> Void)?
+}
+
+struct AlertInfoTextField: Identifiable {
+    let id = UUID()
+    let placeholder: String
+    let text: Binding<String>
+    let autoCapitalization: TextInputAutocapitalization
+    let autoCorrectionDisabled: Bool
 }
 
 extension View {
