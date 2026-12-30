@@ -381,6 +381,11 @@ struct RoomScreen: View {
                 }
             }
         }
+        
+        // WITLY SEAM (in-chat)
+        if WitlyRedesign.showsWitlyInChat {
+            ToolbarItem(placement: .primaryAction) { WitlyChatMenuButton(viewModel: witlySuggestionsViewModel) }
+        }
     }
 }
 
