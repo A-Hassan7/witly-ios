@@ -263,6 +263,56 @@ struct WitlyMessageMenuTests {
         try await waitUntil { contrast(in: window, rows: (sheetHeight - 2)..<sheetHeight) < 5 }
     }
     
+    @Test("There is more below only if something of the content is, whatever the room at the edges")
+    func hasMoreBelow() {
+        let hasMore = { (offset: CGFloat, shown: CGFloat, top: CGFloat, bottom: CGFloat) in
+            ScrollGeometry(contentOffset: .init(x: 0, y: offset), contentSize: .init(width: 390, height: 559),
+                           contentInsets: .init(top: top, leading: 0, bottom: bottom, trailing: 0), containerSize: .init(width: 390, height: shown)).witlyHasMoreBelow
+        }
+        // Measured in the sheet of an iPhone: as it comes up, and once it is there, above the home indicator.
+        #expect(hasMore(0, 544, 0, 0))
+        #expect(!hasMore(0, 559, 0, 34))
+        // A list that scrolls: its start, on the way and its end.
+        #expect(hasMore(0, 400, 0, 34))
+        #expect(hasMore(100, 400, 0, 34))
+        #expect(!hasMore(159, 400, 0, 34))
+        // Below a bar.
+        #expect(hasMore(-50, 500, 50, 34))
+        #expect(!hasMore(-50, 559, 50, 34))
+    }
+    
+    @Test("Above the home indicator nothing fades where all is in sight or the end is reached",
+          arguments: [(300, false), (600, false), (600, true)] as [(CGFloat, Bool)])
+    func fadesAboveHomeIndicator(contentHeight: CGFloat, isAtEnd: Bool) async throws {
+        let list = ScrollView {
+            Color.black.frame(height: contentHeight)
+        }
+        .defaultScrollAnchor(isAtEnd ? .bottom : .top)
+        .witlyFadesWhereCut(height: 44)
+        let controller = UIHostingController(rootView: list)
+        controller.additionalSafeAreaInsets.bottom = 34
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.overrideUserInterfaceStyle = .light
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        
+        // 300 points of the list are shown.
+        let insets = controller.view.safeAreaInsets
+        try #require(insets.bottom >= 34)
+        window.frame.size.height = insets.top + 300 + insets.bottom
+        try await waitUntil { contrast(in: window, rows: 0..<window.bounds.height) > 200 }
+        // A fade that comes, or doesn't go, is there by then.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let end = insets.top + 300
+        let difference = contrast(in: window, rows: (end - 30)..<(end - 1))
+        let fades = contentHeight > 300 && !isAtEnd
+        #expect(fades ? difference > 100 : difference < 5)
+    }
+    
     // MARK: - What an action does
     
     @Test("The menu sends what Element's own menu sends",
