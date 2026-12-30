@@ -342,6 +342,10 @@ private actor StandInServer: WitlyCreationServiceProtocol {
         return creation
     }
     
+    func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
+        throw AGChatAPIError(status: 404, detail: "", code: "idea_gone")
+    }
+    
     func delete(id: String) async throws {
         made.removeAll { $0.id == id }
     }

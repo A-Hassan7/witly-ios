@@ -25,26 +25,46 @@ nonisolated enum WitlyMascotState: String, CaseIterable, Sendable {
     case doze
 }
 
-/// Dub, or the mascot the user chose. A placeholder: every state shows the same outline until the real faces come.
-/// Screens can place it now, as neither its size nor its parameters change then.
+/// The mascots to choose from under Look, in this order. The raw values are the drawing's names.
+nonisolated enum WitlyMascot: String, CaseIterable, Identifiable, Sendable {
+    case dub = "dubB"
+    case bloom
+    case kit = "dub1"
+    case mochi = "mochi1"
+    
+    var id: String {
+        rawValue
+    }
+}
+
+extension EnvironmentValues {
+    /// The one the user chose.
+    @Entry var witlyMascot: WitlyMascot = .dub
+}
+
+/// The mascot. A placeholder until the real faces come: every state and every mascot shows the same still outline.
 struct WitlyMascotView: View {
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyMascot) private var mascot
     
     let state: WitlyMascotState
-    var size: CGFloat = 48
-    /// Whether it moves, as the large ones do. It keeps still with Reduce Motion.
-    var isAnimated = false
+    let size: CGFloat
+    /// Whether it moves. Only one on a screen does, and none with Reduce Motion.
+    let isAnimated: Bool
+    /// On a page filled with the accent, as Welcome is, where the body is cream.
+    let isOnAccent: Bool
     
-    init(_ state: WitlyMascotState, size: CGFloat = 48, isAnimated: Bool = false) {
+    init(_ state: WitlyMascotState, size: CGFloat, isAnimated: Bool = false, isOnAccent: Bool = false) {
         self.state = state
         self.size = size
         self.isAnimated = isAnimated
+        self.isOnAccent = isOnAccent
     }
     
     var body: some View {
         Image(asset: Asset.witlyDub)
             .resizable()
-            .foregroundStyle(accent.fill)
+            .foregroundStyle(isOnAccent ? WitlyTokens.OnAccent.mascotBody : accent.fill)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

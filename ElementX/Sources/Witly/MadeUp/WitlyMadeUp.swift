@@ -8,6 +8,8 @@ import Foundation
 
 /// Invented people, chats and messages, mostly those of the drawing, to show a screen without a server.
 /// Never put anything from a real chat or account here. None of it is in a release build.
+///
+/// Data for a new area goes into a file of its own, `WitlyMadeUp+<Area>.swift`.
 nonisolated enum WitlyMadeUp {
     struct Person: Identifiable, Hashable {
         let name: String
@@ -72,6 +74,15 @@ nonisolated enum WitlyMadeUp {
         chat("Design team", .slack, [maya, leila], [(leila, "Is the crit still at 2?", "14:58"), (maya, "moved crit to 3", "15:02")]),
         chat("Leila", .instagram, [leila], [(leila, "i fed the cat with a fork", "14:47"), (nil, "that's actually unhinged", "14:48")])
     ]
+    
+    /// Reads an answer as the app does.
+    static func decode<Answer: Decodable>(_ type: Answer.Type, from json: String) -> Answer {
+        do {
+            return try JSONDecoder().decode(type, from: Data(json.utf8))
+        } catch {
+            fatalError("The made-up answer doesn't fit \(type): \(error)")
+        }
+    }
     
     private static func chat(_ name: String, _ platform: WitlyPlatformIdentity, _ people: [Person], unread: Int = 0,
                              isFavourite: Bool = false, isMuted: Bool = false, _ lines: [(Person?, String, String)]) -> Chat {

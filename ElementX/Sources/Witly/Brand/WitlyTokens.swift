@@ -78,8 +78,8 @@ extension EnvironmentValues {
     @Entry var witlyAccent: WitlyAccent = .coral
 }
 
-/// The colours and sizes that are the same with every accent. The names of the colours are those of the drawing.
-/// Text takes Compound's fonts, `Font.compound`, and is never smaller than 12.
+/// The colours, sizes, fonts and movements that are the same with every accent. The names of the colours are those of the
+/// drawing.
 nonisolated enum WitlyTokens {
     /// The page.
     static let paper = Color(witlyLight: 0xFFFFFF, dark: 0x0F1013)
@@ -121,6 +121,51 @@ nonisolated enum WitlyTokens {
         static let rose = Color(witlyLight: 0xA4315C, dark: 0xFFB6CF)
     }
     
+    /// The mascot on a page filled with the accent, as Welcome is.
+    enum OnAccent {
+        static let mascotBody = Color(witlyHex: 0xFFF9ED)
+        static let mascotFace = Color(witlyHex: 0x1D1712)
+    }
+    
+    /// The discs behind the logos of the apps. The logo is white.
+    enum Logo {
+        static let whatsApp = Color(witlyHex: 0x1B9F4E)
+        static let instagram = LinearGradient(colors: [Color(witlyHex: 0xF58529), Color(witlyHex: 0xDD2A7B), Color(witlyHex: 0x8134AF)],
+                                              startPoint: .bottomLeading, endPoint: .topTrailing)
+        static let slack = Color(witlyHex: 0x4A154B)
+    }
+    
+    /// Apple's text styles closest to the drawing's sizes, through Compound, so that text grows with the phone's setting.
+    @MainActor enum Fonts {
+        /// The headline of Welcome and of the other entry pages, and the page title on Chats and You.
+        static let pageTitle = Font.compound.headingXLBold
+        /// The page title on Ask Witly.
+        static let askTitle = Font.compound.headingLGBold
+        /// The name in chat info, and the message on an empty or quiet page.
+        static let message = Font.compound.headingMDBold
+        /// The title of a dialog and of the Make sheet.
+        static let dialogTitle = Font.compound.headingSM.bold()
+        /// The title in a page's top bar.
+        static let barTitle = Font.compound.bodyLG.bold()
+        /// Rows, bubbles and fields.
+        static let body = Font.compound.bodyLG
+        /// The name in a row, and buttons.
+        static let bodyStrong = Font.compound.bodyLGSemibold
+        /// The preview in a chat row.
+        static let preview = Font.compound.bodyMD
+        /// The heading of a group, and chips.
+        static let heading = Font.compound.bodyMDSemibold
+        /// The word in the mood row.
+        static let mood = Font.compound.bodyMD.bold()
+        /// A second line, a note, and the time in a chat row.
+        static let note = Font.compound.bodySM
+        /// The number of unread messages in a chat row.
+        static let count = Font.compound.bodySM.bold()
+        /// The time in a bubble. Nothing is smaller.
+        static let smallest = Font.compound.bodyXS
+    }
+    
+    /// Big buttons, chips, the search field and the message field are a `.capsule`, and have no corner here.
     enum Radius {
         /// A sheet from below, at the top only.
         static let sheet: CGFloat = 30
@@ -128,13 +173,18 @@ nonisolated enum WitlyTokens {
         static let tile: CGFloat = 21
         /// A group of rows, the idea card, and the boxes in What Witly knows.
         static let group: CGFloat = 20
-        /// 6 at the bottom on the sender's side.
+        /// At the bottom right of the idea card.
+        static let ideaCardTail: CGFloat = 7
         static let bubble: CGFloat = 19
+        /// At the bottom of a bubble, on the sender's side.
+        static let bubbleTail: CGFloat = 6
         /// A quick button, a large picture, a map.
         static let quickButton: CGFloat = 18
         static let notice: CGFloat = 17
         /// A text box on a form.
         static let textBox: CGFloat = 16
+        static let smallPicture: CGFloat = 14
+        static let tickBox: CGFloat = 7
     }
     
     enum Space {
@@ -144,8 +194,51 @@ nonisolated enum WitlyTokens {
         static let chatEdge: CGFloat = 12
         static let betweenGroups: CGFloat = 12
         static let betweenTiles: CGFloat = 10
+        static let betweenQuickButtons: CGFloat = 7
+        static let betweenBubbles: CGFloat = 5
         static let insideTile: CGFloat = 14
+        /// Above and below the content of a row.
+        static let insideRowVertical: CGFloat = 10
+        static let insideRowHorizontal: CGFloat = 14
     }
+    
+    /// With Reduce Motion none of these is used: what changes is swapped at once.
+    enum Motion {
+        /// Once, when the mascot gets an idea.
+        static let wink: TimeInterval = 0.5
+        /// The idea card grows out of the mascot. It starts while the mascot still winks.
+        static let cardGrows = Animation.timingCurve(0.3, 1.35, 0.5, 1, duration: 0.55).delay(cardDelay)
+        /// The card goes from the accent to the colour of the page meanwhile.
+        static let cardColour = Animation.timingCurve(0.25, 0.1, 0.25, 1, duration: 0.75).delay(cardDelay)
+        /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
+        static let nextIdea = Animation.timingCurve(0.3, 1.2, 0.5, 1, duration: 0.3)
+        static let nextIdeaOffset: CGFloat = 70
+        /// The card shrinks into the mascot.
+        static let putAway = Animation.easeIn(duration: 0.24)
+        /// A sheet of our own, which rises by `sheetOffset`. Apple's sheets have their own movement.
+        static let sheet = Animation.easeOut(duration: 0.19)
+        static let sheetOffset: CGFloat = 20
+        static let toggle = Animation.easeInOut(duration: 0.18)
+        /// One loop of the "z" of the dozing mascot.
+        static let doze: TimeInterval = 3.7
+        /// One loop of a dot of the thinking mascot. Each starts `thinkingDotDelay` after the one before.
+        static let thinkingDot: TimeInterval = 1.2
+        static let thinkingDotDelay: TimeInterval = 0.14
+        /// One loop of the breathing mascot, up to 2% of its height.
+        static let breath: TimeInterval = 5.6
+        
+        private static let cardDelay: TimeInterval = 0.42
+    }
+    
+    /// How long something stays.
+    enum Stay {
+        static let shortMessage: Duration = .seconds(2.2)
+        static let messageWithUndo: Duration = .seconds(5)
+        static let recoveryCode: Duration = .seconds(30)
+    }
+    
+    /// The least height of a row.
+    static let rowHeight: CGFloat = 51
     
     /// The smallest side of anything to tap.
     static let tapSize: CGFloat = 44

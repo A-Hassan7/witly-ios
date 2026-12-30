@@ -256,6 +256,10 @@ extension WitlyAssistant {
             throw WitlyCreationProblem.unavailable
         }
         
+        func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
+            throw WitlyCreationProblem.unavailable
+        }
+        
         func delete(id: String) async throws {
             throw WitlyCreationProblem.unavailable
         }

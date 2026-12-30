@@ -163,6 +163,10 @@ nonisolated struct WitlyPreviewCreationService: WitlyCreationServiceProtocol {
         .init(id: UUID().uuidString, kind: order.kind, status: .queued, prompt: order.prompt, createdAt: .now)
     }
     
+    func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
+        .init(id: UUID().uuidString, kind: .image, status: .queued, ideaID: ideaID, createdAt: .now)
+    }
+    
     func delete(id: String) async throws { }
     
     func file(id: String) async throws -> Data {

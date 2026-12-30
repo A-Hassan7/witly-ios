@@ -5,68 +5,79 @@
 
 #if DEBUG
 import Compound
+import ObjectiveC
 import SwiftUI
 
 /// A screen shown on made-up data, without a server or an account. Start a debug build in the simulator with
 /// `UI_TESTS_SCREEN=witlyMadeUp WITLY_SCREEN=<name>`, see `AGENTS.md` §13.
 ///
-/// For a new screen, add a case and a line in `view`.
-enum WitlyMadeUpScreen: String, CaseIterable {
-    /// The whole app on the invented chats, in the bottom bar with `WITLY_BAR=1`.
-    case app
-    /// The same, with the first chat open.
-    case chat
-    /// The shared parts: colours, mascot, moods and kinds.
-    case parts
-    
-    static var requested: Self {
-        ProcessInfo.processInfo.environment["WITLY_SCREEN"].flatMap(Self.init) ?? .app
+/// For a new screen, add a file with a subclass to `Screens/`. It is found by itself, so there is no list to add it to.
+class WitlyMadeUpScreen {
+    struct Context {
+        let navigationRootCoordinator: NavigationRootCoordinator
+        let windowManager: SecureWindowManagerProtocol
+        let appSettings: AppSettings
+        let analytics: AnalyticsServiceProtocol
     }
     
-    private static var session: UserSessionFlowCoordinator?
-    
-    @ViewBuilder
-    private var view: some View {
-        switch self {
-        case .app, .chat: EmptyView()
-        case .parts: WitlyMadeUpPartsScreen()
-        }
+    /// For `WITLY_SCREEN`. No two screens may have the same.
+    class var name: String {
+        fatalError("\(self) has no name")
     }
     
-    /// Nil when the screen has put itself into the navigation, as the whole app does.
-    func start(navigationRootCoordinator: NavigationRootCoordinator, windowManager: SecureWindowManagerProtocol,
-               appSettings: AppSettings, analytics: AnalyticsServiceProtocol) -> CoordinatorProtocol? {
+    /// What Witly's services answer, by method and path. Merge with those of `super` to add some or to change them.
+    var answers: [String: WitlyMadeUpAnswer] {
+        WitlyMadeUp.answers
+    }
+    
+    /// The screen. Not used by one that overrides `start`.
+    var view: AnyView {
+        AnyView(EmptyView())
+    }
+    
+    required init() { }
+    
+    /// Nil if the screen has put itself into the navigation, as the whole app does.
+    func start(in context: Context) -> CoordinatorProtocol? {
+        WitlyMadeUpCoordinator(view: view)
+    }
+    
+    /// Every subclass, by name.
+    static let all: [WitlyMadeUpScreen.Type] = {
+        // Only those of the app: some of the system's classes can't be looked at.
+        var count: UInt32 = 0
+        guard let image = class_getImageName(WitlyMadeUpScreen.self), let names = objc_copyClassNamesForImage(image, &count) else { return [] }
+        defer { free(names) }
+        return (0..<Int(count)).compactMap { objc_lookUpClass(names[$0]) }
+            .filter { isScreen($0) }
+            .compactMap { $0 as? WitlyMadeUpScreen.Type }
+            .sorted { $0.name < $1.name }
+    }()
+    
+    /// Shows the one that `WITLY_SCREEN` asks for, or the whole app.
+    static func startRequested(in context: Context) -> CoordinatorProtocol? {
         WitlyCompoundHook().override(colors: Color.compound, uiColors: UIColor.compound)
-        guard self == .app || self == .chat else { return WitlyMadeUpCoordinator(view: AnyView(view)) }
+        // Element's UI test mode turns them off.
+        UIView.setAnimationsEnabled(true)
         
-        appSettings.hasRunIdentityConfirmationOnboarding = true
-        appSettings.hasRunNotificationPermissionsOnboarding = true
-        appSettings.analyticsConsentState = .optedOut
-        
-        let appMediator = AppMediatorMock(.init())
-        appMediator.windowManager = windowManager
-        let flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: WitlyMadeUp.clientProxy)),
-                                                  bugReportService: BugReportServiceMock(.init()),
-                                                  elementCallService: ElementCallServiceMock(.init()),
-                                                  timelineControllerFactory: WitlyMadeUp.timelineControllerFactory,
-                                                  emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                  linkMetadataProvider: LinkMetadataProvider(),
-                                                  appMediator: appMediator,
-                                                  appSettings: appSettings,
-                                                  appHooks: AppHooks(),
-                                                  analytics: analytics,
-                                                  userIndicatorController: UserIndicatorControllerMock(),
-                                                  notificationManager: NotificationManagerMock(),
-                                                  stateMachineFactory: StateMachineFactory())
-        let session = UserSessionFlowCoordinator(isNewLogin: false, navigationRootCoordinator: navigationRootCoordinator,
-                                                 appLockService: AppLockService(keychainController: KeychainControllerMock(), appSettings: appSettings),
-                                                 flowParameters: flowParameters)
-        Self.session = session
-        session.start()
-        if self == .chat {
-            session.handleAppRoute(.room(roomID: WitlyMadeUp.chats[0].id, via: []), animated: false)
+        let name = ProcessInfo.processInfo.environment["WITLY_SCREEN"] ?? WitlyMadeUpAppScreen.name
+        guard let screen = all.first(where: { $0.name == name })?.init() else {
+            return WitlyMadeUpCoordinator(view: AnyView(Text("There is no screen \(name). There are: \(all.map(\.name).joined(separator: ", "))").padding()))
         }
-        return nil
+        let answers = screen.answers
+        WitlyMadeUpServer.answers.withLock { $0 = answers }
+        return screen.start(in: context)
+    }
+    
+    private static func isScreen(_ candidate: AnyClass) -> Bool {
+        var next: AnyClass? = class_getSuperclass(candidate)
+        while let current = next {
+            if current == WitlyMadeUpScreen.self {
+                return true
+            }
+            next = class_getSuperclass(current)
+        }
+        return false
     }
 }
 
@@ -79,55 +90,6 @@ private final class WitlyMadeUpCoordinator: CoordinatorProtocol {
     
     func toPresentable() -> AnyView {
         view
-    }
-}
-
-/// Everything that the screens of the redesign share, to compare with the drawing.
-private struct WitlyMadeUpPartsScreen: View {
-    private let neutrals: [(String, Color)] = [
-        ("paper", WitlyTokens.paper), ("soft", WitlyTokens.soft), ("field", WitlyTokens.field), ("input", WitlyTokens.input),
-        ("edge", WitlyTokens.edge), ("muted", WitlyTokens.muted), ("ink", WitlyTokens.ink), ("danger", WitlyTokens.danger),
-        ("destroy", WitlyTokens.destroy), ("wall", WitlyTokens.wall)
-    ]
-    
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                ForEach(WitlyAccent.allCases) { accent in
-                    HStack(spacing: 8) {
-                        chip(accent.rawValue, accent.onFill, on: accent.fill)
-                        chip("tint", accent.text, on: accent.tint)
-                        chip("bubble", accent.onBubble, on: accent.bubble)
-                        WitlyMascotView(.idea, size: 40).environment(\.witlyAccent, accent)
-                    }
-                }
-                LazyVGrid(columns: [.init(.adaptive(minimum: 76))]) {
-                    ForEach(neutrals, id: \.0) { name, color in
-                        VStack(spacing: 4) {
-                            RoundedRectangle(cornerRadius: WitlyTokens.Radius.textBox).fill(color).stroke(WitlyTokens.edge).frame(height: 40)
-                            Text(name).font(.compound.bodyXS)
-                        }
-                    }
-                }
-                ForEach(WitlyMadeUp.moods) { mood in
-                    Text("\(mood.emoji) \(mood.name): \(WitlyMadeUp.replies.first { $0.mood == mood }?.text ?? "")").font(.compound.bodySM)
-                }
-                ForEach(WitlyMadeUp.kinds) { kind in
-                    Label { Text("\(kind.name), \(kind.price() ?? 0) credits") } icon: { kind.image }.font(.compound.bodyMD)
-                }
-            }
-            .padding(WitlyTokens.Space.screenEdge)
-        }
-        .foregroundStyle(WitlyTokens.ink)
-        .background(WitlyTokens.paper)
-    }
-    
-    private func chip(_ name: String, _ text: Color, on background: Color) -> some View {
-        Text(name)
-            .font(.compound.bodySMSemibold)
-            .foregroundStyle(text)
-            .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-            .background(background, in: .capsule)
     }
 }
 #endif

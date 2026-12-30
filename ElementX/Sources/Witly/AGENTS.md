@@ -413,39 +413,58 @@ Settings has one structure (`PATCHES.md` #38–#43, redesigned as below): Profil
 
 ## 13. The redesign
 
-The new look is built step by step on the branch `redesign`; pull requests go into it. Until a screen is ready, everything new is unused or behind a switch in `Redesign/WitlyRedesign.swift` that is off. Colours, sizes and words come from the design reference in the private repo: use its words letter for letter, and don't copy its notes here.
+The new look is built step by step on the branch `redesign`; pull requests go into it. Until a screen is ready, everything new is unused or behind a switch that is off. Colours, sizes and words come from the design reference in the private repo: use its words letter for letter, and don't copy its notes here. On texts, this section goes before the guide in the root of the repo.
 
-**Where a new screen goes**
-- In `ElementX/Sources/Witly/`, in the folder of its area. In Element's file goes one small hook, tagged `// WITLY SEAM (<name>)`, with a row in `PATCHES.md`.
-- **Colours and sizes:** `Brand/WitlyTokens.swift`. Take the chosen colour from `@Environment(\.witlyAccent)`. `fill` is for fills only; text, icons and lines take `text`, and what stands on a fill takes `onFill`. A chat has a few darker values of its own, `WitlyTokens.Chat`. Fonts are Compound's.
-- **Mascot:** `WitlyMascotView(.idea, size: 68)`. It is a placeholder: every state looks the same so far.
-- **Message field:** Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`.
-- **Bottom bar:** `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it.
-- **What the server is about to send:** moods in `Suggestions/WitlyMood.swift`, kinds to make in `Create/WitlyMakeKind.swift`. The app doesn't ask for either yet.
+**A new screen, from start to end**
+1. Put its files in `ElementX/Sources/Witly/`, in the folder of its area, and run `xcodegen`.
+2. If it is reached from an Element screen, add one small hook in Element's file, tagged `// WITLY SEAM (<name>)`, with a row in `PATCHES.md`. Use the number that your step was given, or set it right before the merge.
+3. If it replaces something that today's app shows, put the hook behind a switch: `static let showsInbox = WitlyRedesign.isOn("WITLY_INBOX")` in an `extension WitlyRedesign` in a file of your own. It can only be on in a debug build.
+4. Add its texts to the file of its area, see below, and run SwiftGen.
+5. Add a file to `MadeUp/Screens/` so that it can be shown on made-up data, and take pictures of it in light and dark.
+6. Test what it does with a server that doesn't have its part yet.
 
-**Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change, and never merge its output by hand.
+Two pull requests often meet in generated files: the project, `Untranslated*.swift` and the mocks. Never merge these by hand. Take either side and generate them again.
+
+**What is there to build on**
+
+| For | Use |
+|---|---|
+| The colour the user chose | `@Environment(\.witlyAccent)`, a `WitlyAccent`. `fill` is for fills only; text, icons and lines take `text`, and what stands on a fill takes `onFill`. |
+| Other colours, corners, spaces, fonts, movements, and how long a message stays | `WitlyTokens`: `Radius`, `Space`, `Fonts`, `Motion`, `Stay`. An open chat has a few darker colours, `WitlyTokens.Chat`. With Reduce Motion, swap at once and use none of `Motion`. |
+| Mascot | `WitlyMascotView(.idea, size: 68)`. On Welcome, `isOnAccent: true`. A placeholder: every state and every `WitlyMascot` looks the same so far. |
+| Moods, and how Witly sounds | `WitlyCatalogResponse.replies`, from `AGChatAPIClient.getCatalog()`: `moods` and `styleControls`. A control with `isSwitch`, such as Flirting, is drawn as a switch. Show `value(saved:)`, as a control can lose the option that was saved. The mood on a reply, `WitlySuggestion.mood`, isn't sent yet. |
+| What can be made | `WitlyCreationStore.makeKinds`. Nil from an older server. |
+| Making something | `WitlyCreationStore.make`, with the price on the screen as `agreedCredits` and, for a meme, `lettering`. One of Witly's ideas: `WitlyCreationService.make(ideaID:agreedCredits:)`. If the price changed nothing is made, and `WitlyCreationProblem.priceFirst` brings the new one. |
+| Message field | Witly's part is `Suggestions/View/WitlyMessageFieldArea.swift`, not `RoomScreen.swift`. |
+| Bottom bar | `Redesign/WitlyBarView.swift`. Only Chats has something in it. Start a debug build with `WITLY_BAR=1` to see it. |
+| A list from the server | `container.readable(_:forKey:)` leaves out an entry that this build can't read, and keeps the others. |
+
+**Texts** are in one file per area, so that two pull requests rarely meet in one file. They all end up in `UntranslatedL10n`, and a key may be in only one of them. Run SwiftGen after a change.
 
 | File in `en.lproj/` | Keys after `screen_witly_` |
 |---|---|
-| `UntranslatedInbox` | `inbox`, `syncing` |
+| `UntranslatedInbox` | `inbox`, `syncing`; new: `requests` |
 | `UntranslatedChat` | `chat`, `suggestions`, `ideas` |
 | `UntranslatedMake` | `create`, `creations` |
 | `UntranslatedAsk` | `ask` |
 | `UntranslatedKnows` | `knows`, `off` |
-| `UntranslatedYou` | All of settings: `account`, `credits`, `devices`, `logout`, `platforms`, `preferences`, `privacy`, `profile`, `saved`, `security`, `settings`, `signed` |
-| `UntranslatedOnboarding` | `diagnostics`, `slack` |
+| `UntranslatedYou` | All of settings: `account`, `credits`, `devices`, `logout`, `platforms`, `preferences`, `privacy`, `profile`, `saved`, `security`, `settings`, `signed`; new: `look`, `hidden` |
+| `UntranslatedOnboarding` | `diagnostics`, `slack`; new: `welcome`, `new_phone` |
 | `Untranslated` | Element's own, and the keys without `screen_witly_` |
 
 Plurals go into a `.stringsdict` of the same name.
 
-**Made-up data** is `WitlyMadeUp` (`chats`, `moods`, `replies`, `ideas`, `kinds`, `creations`, and `clientProxy` for Element's screens). It is invented, and stays so: never put anything of a real person there. To show a screen with it, start a debug build in the simulator:
+**Made-up data** is `WitlyMadeUp`: `chats`, `moods`, `replies`, `styleControls`, `ideas`, `kinds`, `creations`, and `clientProxy` for Element's screens. Put data for a new area into a file of its own, `WitlyMadeUp+<Area>.swift`. It is invented, and stays so: never put anything of a real person there. To show a screen with it, start a debug build in the simulator:
 
 ```sh
 SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=app SIMCTL_CHILD_WITLY_BAR=1 \
   xcrun simctl launch --terminate-running-process <simulator> <bundle ID>
 ```
 
-- `app` is the whole app on the made-up chats, `chat` the same with one of them open, `parts` the colours, mascot, moods and kinds. For a new screen, add a case and a line to `WitlyMadeUpScreen`.
+- `app` is the whole app on the made-up chats, `chat` and `settings` the same with one of them open, `parts` the colours, mascot, moods and kinds.
+- For a new screen, add a file to `MadeUp/Screens/` with a subclass of `WitlyMadeUpScreen` that has a `name` and a `view`, or of `WitlyMadeUpAppScreen` with a `route` into the app. It is found by itself: there is no list to add it to.
+- **It never uses the account that the simulator is signed in with,** as the pictures are public. `WitlySession()` holds `WitlyMadeUp.account`, and `WitlyMadeUpServer` answers every request through `URLSession.witly`. Keep both: use no other `URLSession` for Witly's services, and make a `KeychainWitlySessionPersistence` nowhere else. What has no answer is a 404. Add one in `answers` of your screen, such as `"POST /create": .init(json, status: 409)`.
+- Movements work, except `Animation.elementDefault`, which Element turns off in its UI test mode.
 - Light or dark: `xcrun simctl ui <simulator> appearance dark`.
 - A preview that uses this data must not be a `TestablePreview`: the generated list of those is in release builds too, and this data isn't.
 

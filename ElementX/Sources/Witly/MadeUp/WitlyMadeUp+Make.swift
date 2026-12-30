@@ -6,25 +6,9 @@
 #if DEBUG
 import Foundation
 
-/// Invented moods, reply ideas, kinds and creations. The moods and kinds are read from an answer as the server is about to
-/// send it, so what the screens get is what the app will read.
+/// Invented ideas, kinds and creations. The kinds are read from an answer as the server sends it.
 nonisolated extension WitlyMadeUp {
-    /// Five, the normal case. `manyMoods` has the eight that the row has to hold as well.
-    static let moods = Array(manyMoods.prefix(5))
-    static let manyMoods = decode(WitlyMoodList.self, from: catalogAnswer).moods
-    static let kinds = decode(WitlyMakeKindList.self, from: createAnswer).kinds
-    
-    /// One reply to Priya in each of the `manyMoods`.
-    static let replies = zip(manyMoods, [
-        "six minutes. someone warn the neighbours",
-        "let him have it. we’ll clap the loudest",
-        "only if you do the solo with your mouth",
-        "we let him do it on one condition: he wears the cape",
-        "we’ll be right there in the front row",
-        "i’ll ask him before friday",
-        "wait, has he done this before?",
-        "i’ll do it if you come with me"
-    ]).map { WitlySuggestion(id: "reply-\($0.id)", text: $1, tone: nil, mood: $0) }
+    static let kinds = decode(WitlyCreationList.self, from: createAnswer).makeKinds ?? []
     
     /// What the stickers show.
     static let ideas = [
@@ -43,19 +27,6 @@ nonisolated extension WitlyMadeUp {
                       lettering: "JUST ONE SONG…", createdAt: .now.addingTimeInterval(-7200))
     ]
     
-    static let catalogAnswer = """
-    {"prompts": [{"feature": "suggestions/me_wittier", "is_default": true, "style_controls": [], "moods": [
-      {"id": "dry", "name": "Dry", "emoji": "😏"},
-      {"id": "kind", "name": "Kind", "emoji": "🫶"},
-      {"id": "daft", "name": "Daft", "emoji": "💀"},
-      {"id": "punchline", "name": "Punchline", "emoji": "🥁"},
-      {"id": "gently_encouraging", "name": "Gently encouraging", "emoji": "🌤️"},
-      {"id": "straight_to_the_point", "name": "Straight to the point", "emoji": "🤝"},
-      {"id": "curious", "name": "Curious", "emoji": "🧐"},
-      {"id": "a_little_nervous", "name": "A little nervous", "emoji": "🫣"}
-    ]}]}
-    """
-    
     static let createAnswer = """
     {"creations": [], "kinds": ["image", "video", "meme"], "kind_details": [
       {"kind": "meme", "name": "Meme", "icon": "face.smiling", "credits": 1000, "credits_per_second": null,
@@ -72,13 +43,5 @@ nonisolated extension WitlyMadeUp {
        "shape_from_photo": true, "max_photos": 1, "seconds": {"min": 3, "max": 10, "default": 5}}
     ]}
     """
-    
-    private static func decode<Answer: Decodable>(_ type: Answer.Type, from json: String) -> Answer {
-        do {
-            return try JSONDecoder().decode(type, from: Data(json.utf8))
-        } catch {
-            fatalError("The made-up answer doesn't fit \(type): \(error)")
-        }
-    }
 }
 #endif

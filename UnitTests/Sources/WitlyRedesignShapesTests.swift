@@ -14,25 +14,45 @@ struct WitlyRedesignShapesTests {
     
     @Test
     func theMoodsComeInTheirOrder() throws {
-        let list = try decode(WitlyMoodList.self, """
+        let moods = try decode(WitlyCatalogResponse.self, """
         {"features": [], "prompts": [
           {"feature": "suggestions/banter", "is_default": true, "moods": [{"id": "other", "name": "Other", "emoji": "🙃"}]},
           {"feature": "suggestions/me_wittier", "is_default": false, "moods": []},
           {"feature": "suggestions/me_wittier", "is_default": true, "style_controls": [], "moods": [
             {"id": "dry", "name": "Dry", "emoji": "😏"},
+            {"id": "no_emoji", "name": "Not one this app can read"},
             {"id": "kind", "name": "Kind", "emoji": "🫶"},
             {"id": "brand_new", "name": "Brand new", "emoji": "🪩", "something_later": true}
           ]}
         ]}
-        """)
-        #expect(list.moods.map(\.id) == ["dry", "kind", "brand_new"])
-        #expect(list.moods.first == .init(id: "dry", name: "Dry", emoji: "😏"))
+        """).replies?.moods
+        #expect(moods?.map(\.id) == ["dry", "kind", "brand_new"])
+        #expect(moods?.first == .init(id: "dry", name: "Dry", emoji: "😏"))
     }
     
     @Test(arguments: [#"{"prompts": []}"#,
                       #"{"prompts": [{"feature": "suggestions/me_wittier", "is_default": true, "style_controls": []}]}"#])
     func anOlderServerHasNoMoods(answer: String) throws {
-        #expect(try decode(WitlyMoodList.self, answer).moods.isEmpty)
+        #expect(try decode(WitlyCatalogResponse.self, answer).replies?.moods.isEmpty ?? true)
+    }
+    
+    // MARK: - How Witly sounds
+    
+    @Test
+    func flirtingIsASwitch() throws {
+        let controls = try #require(try decode(WitlyCatalogResponse.self, """
+        {"prompts": [{"feature": "suggestions/me_wittier", "is_default": true, "style_controls": [
+          {"id": "boldness", "name": "Boldness", "description": "", "default": "medium",
+           "options": [{"id": "low", "label": "Low"}, {"id": "medium", "label": "Medium"}, {"id": "high", "label": "High"}]},
+          {"id": "flirt", "name": "Flirting", "description": "", "default": "off",
+           "options": [{"id": "off", "label": "Off"}, {"id": "on", "label": "On"}]}
+        ]}]}
+        """).replies?.styleControls)
+        #expect(controls.map(\.isSwitch) == [false, true])
+        #expect(controls[1].value(saved: "on") == "on")
+        #expect(controls[1].value(saved: nil) == "off")
+        // It had three choices before.
+        #expect(controls[1].value(saved: "medium") == "off")
     }
     
     // MARK: - Reply ideas
@@ -58,7 +78,7 @@ struct WitlyRedesignShapesTests {
     
     @Test
     func theKindsCarryWhatTheSheetNeeds() throws {
-        let kinds = try decode(WitlyMakeKindList.self, """
+        let kinds = try decode(WitlyCreationList.self, """
         {"creations": [], "kinds": ["comic", "video", "meme"], "kind_details": [
           {"kind": "meme", "name": "Meme", "icon": "face.smiling", "credits": 1000, "credits_per_second": null,
            "boxes": [{"field": "prompt", "max_chars": 200}, {"field": "lettering", "max_chars": 70}],
@@ -67,11 +87,14 @@ struct WitlyRedesignShapesTests {
            "boxes": [{"field": "prompt", "max_chars": 2000}],
            "aspect_ratios": ["1:1", "9:16"], "default_aspect_ratio": "9:16", "shape_from_photo": true, "max_photos": 1,
            "seconds": {"min": 3, "max": 10, "default": 5}},
-          {"kind": "comic", "name": "Comic", "icon": "not.a.symbol", "credits": 4000, "credits_per_second": null, "boxes": [],
-           "aspect_ratios": [], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 2, "seconds": null, "something_later": 1}
+          {"kind": "comic", "name": "Comic", "icon": "photo", "credits": 4000, "credits_per_second": null, "boxes": [],
+           "aspect_ratios": [], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 2, "seconds": null},
+          {"kind": "image", "name": "Picture", "icon": "not.a.symbol", "credits": 1000, "credits_per_second": null, "boxes": [],
+           "aspect_ratios": [], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 4, "seconds": null, "something_later": 1}
         ]}
-        """).kinds
-        try #require(kinds.map(\.id) == ["meme", "video", "comic"])
+        """).makeKinds ?? []
+        // Not the comic: this build couldn't show what was made.
+        try #require(kinds.map(\.id) == [.meme, .video, .image])
         
         #expect(kinds[0].boxes == [.init(id: .prompt, limit: 200), .init(id: .lettering, limit: 70)])
         #expect(!kinds[0].takesPhotos)
@@ -82,8 +105,7 @@ struct WitlyRedesignShapesTests {
         #expect(kinds[1].price() == 15000)
         #expect(kinds[1].price(seconds: 7) == 21000)
         
-        // Not a kind that this build knows, nor a symbol that the phone has.
-        #expect(kinds[2].name == "Comic")
+        // Not a symbol that the phone has.
         #expect(kinds[2].image == Image(systemName: "photo"))
     }
     
@@ -94,11 +116,11 @@ struct WitlyRedesignShapesTests {
     ])
     func aKindTheAppCanNotReadIsLeftOut(fields: String) throws {
         let rest = #""icon": "photo", "aspect_ratios": ["1:1"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "seconds": null"#
-        let kinds = try decode(WitlyMakeKindList.self, """
-        {"creations": [], "kind_details": [{"kind": "song", "name": "Song", \(fields), \(rest)},
+        let kinds = try decode(WitlyCreationList.self, """
+        {"creations": [], "kind_details": [{"kind": "video", "name": "Video", \(fields), \(rest)},
           {"kind": "image", "name": "Picture", "credits": 9, "credits_per_second": null, "boxes": [], "max_photos": 4, \(rest)}]}
-        """).kinds
-        #expect(kinds.map(\.id) == ["image"])
+        """).makeKinds
+        #expect(kinds?.map(\.id) == [.image])
     }
     
     @Test
@@ -107,9 +129,28 @@ struct WitlyRedesignShapesTests {
         #expect(WitlyMakeKind.Box(id: .lettering, limit: 70).left(in: "👨‍👩‍👧") == 65)
     }
     
+    @Test(arguments: [#"{"creations": [], "kinds": ["image", "video"]}"#, #"{"creations": [], "kinds": ["image", "video"], "kind_details": "later"}"#])
+    func withoutReadableKindsTheListStillOpens(answer: String) throws {
+        let list = try decode(WitlyCreationList.self, answer)
+        #expect(list.makeKinds == nil)
+        #expect(list.availableKinds == [.image, .video])
+    }
+    
     @Test
-    func anOlderServerHasNoKinds() throws {
-        #expect(try decode(WitlyMakeKindList.self, #"{"creations": [], "kinds": ["image", "video"]}"#).kinds.isEmpty)
+    func anEmptyListOfKindsIsNotAnOlderServer() throws {
+        #expect(try decode(WitlyCreationList.self, #"{"creations": [], "kinds": [], "kind_details": []}"#).makeKinds == [])
+    }
+    
+    @Test
+    func anOrderCarriesTheAgreedPriceAndTheLettering() {
+        let meme = WitlyCreationOrder(kind: .meme, prompt: "Jonah on stage", lettering: "JUST ONE SONG…", photoIDs: [], agreedCredits: 1000).jsonObject
+        #expect(meme["agreed_credits"] as? Int == 1000)
+        #expect(meme["lettering"] as? String == "JUST ONE SONG…")
+        #expect(meme["prompt"] as? String == "Jonah on stage")
+        
+        let image = WitlyCreationOrder(kind: .image, prompt: "Moon", lettering: "Not for this one", photoIDs: []).jsonObject
+        #expect(image["lettering"] == nil)
+        #expect(image["agreed_credits"] == nil)
     }
     
     // MARK: - Colours and the bar
@@ -127,20 +168,6 @@ struct WitlyRedesignShapesTests {
     func theBarIsOff() {
         #expect(!WitlyRedesign.showsBar)
     }
-    
-    // MARK: - Made-up data
-    
-    #if DEBUG
-    @Test
-    func theMadeUpDataFitsTogether() {
-        #expect(WitlyMadeUp.moods.count == 5)
-        #expect(WitlyMadeUp.replies.map(\.mood) == WitlyMadeUp.manyMoods)
-        #expect(WitlyMadeUp.kinds.map(\.name) == ["Meme", "Picture", "Video"])
-        #expect(Set(WitlyMadeUp.chats.map(\.id)).count == WitlyMadeUp.chats.count)
-        #expect(WitlyMadeUp.chats.allSatisfy { $0.id.hasSuffix(":example.com") && $0.timelineItems.count == $0.messages.count + 1 })
-        #expect(WitlyMadeUp.chats.first?.summary.lastMessage.map { String($0.characters) } == "ok but who's telling him 😭")
-    }
-    #endif
     
     // MARK: - Private
     

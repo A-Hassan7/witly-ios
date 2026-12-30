@@ -88,9 +88,9 @@ private extension View {
 extension View {
     /// Puts the inbox into the bottom bar once that is switched on, and leaves it as it is until then.
     @ViewBuilder
-    func witlyBar(visibility: Visibility) -> some View {
+    func witlyBar(visibility: @autoclosure () -> Visibility) -> some View {
         if WitlyRedesign.showsBar {
-            WitlyBarView(visibility: visibility, chats: self)
+            WitlyBarView(visibility: visibility(), chats: self)
         } else {
             self
         }

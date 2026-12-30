@@ -8,7 +8,10 @@ import Foundation
 /// What the user asked for when pressing Make, with the photos already uploaded.
 nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     let kind: WitlyCreationKind
+    /// Of a meme, what is to be seen in it.
     let prompt: String
+    /// What is to be written in a meme. Only a meme has it, and needs it.
+    var lettering: String?
     let photoIDs: [String]
     /// Like the first photo when left out. A video with a photo always has the shape of the photo.
     var aspectRatio: String?
@@ -20,6 +23,9 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
     var requestID: String?
     /// The newest message of the chat when the user asked.
     var afterEventID: String?
+    /// The price the user was shown. If it is another one by now, nothing is made: `WitlyCreationProblem.priceFirst` has the new
+    /// one. Without it the server charges its price without asking.
+    var agreedCredits: Int?
     
     /// The backend refuses a setting that doesn't fit.
     var jsonObject: [String: Any] {
@@ -28,12 +34,16 @@ nonisolated struct WitlyCreationOrder: Equatable, Sendable {
             object["people_agreed"] = true
         }
         object["request_id"] = requestID
+        object["agreed_credits"] = agreedCredits
         if let roomID {
             object["room_id"] = roomID
             object["after_event_id"] = afterEventID
         }
         switch kind {
-        case .image, .meme: object["aspect_ratio"] = aspectRatio
+        case .image: object["aspect_ratio"] = aspectRatio
+        case .meme:
+            object["aspect_ratio"] = aspectRatio
+            object["lettering"] = lettering
         case .video:
             object["seconds"] = seconds
             if photoIDs.isEmpty {
@@ -48,6 +58,9 @@ nonisolated struct WitlyCreationList: Sendable, Decodable {
     let creations: [WitlyCreation]
     /// What can be made now; empty while this is off. Older backends leave it out.
     var kinds: [String]?
+    /// The same ones with what the Make sheet needs, in the order to show them, which isn't that of `kinds`. One that this build
+    /// can't read is left out. Nil from an older server, which may be able to make things all the same.
+    var makeKinds: [WitlyMakeKind]?
     
     var availableKinds: [WitlyCreationKind] {
         guard let kinds else { return WitlyCreationKind.askable }
@@ -58,6 +71,7 @@ nonisolated struct WitlyCreationList: Sendable, Decodable {
 nonisolated extension WitlyCreationList {
     private enum CodingKeys: String, CodingKey {
         case creations, kinds
+        case makeKinds = "kind_details"
     }
     
     /// One that can't be read, such as a kind or status from a newer backend, doesn't take the others with it.
@@ -81,6 +95,7 @@ nonisolated extension WitlyCreationList {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         creations = try container.decode([Entry].self, forKey: .creations).compactMap(\.creation)
         kinds = try container.decodeIfPresent([String].self, forKey: .kinds)
+        makeKinds = container.readable(WitlyMakeKind.self, forKey: .makeKinds)?.filter { $0.price() != nil }
     }
 }
 
@@ -90,6 +105,9 @@ nonisolated protocol WitlyCreationServiceProtocol: Sendable {
     /// Uploads a JPEG. The backend takes one at a time.
     func upload(_ photo: Data) async throws -> WitlyCreationUpload
     func make(_ order: WitlyCreationOrder) async throws -> WitlyCreation
+    /// Makes one of Witly's ideas, whose words the server has. Safe to repeat: it doesn't start twice. Without a price a video
+    /// always throws `price_first`.
+    func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation
     /// Deletes it, or stops it while it is being made.
     func delete(id: String) async throws
     func file(id: String) async throws -> Data
@@ -125,6 +143,11 @@ nonisolated struct WitlyCreationService: WitlyCreationServiceProtocol {
     
     func make(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
         try await apiClient.request("/create", method: "POST", body: order.jsonObject)
+    }
+    
+    func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
+        try await apiClient.request("/create/ideas/\(AGChatAPIClient.pathComponent(ideaID))", method: "POST",
+                                    body: agreedCredits.map { ["agreed_credits": $0] })
     }
     
     func delete(id: String) async throws {

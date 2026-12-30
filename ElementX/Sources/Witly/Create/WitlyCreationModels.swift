@@ -79,6 +79,8 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
     var roomID: String?
     var requestID: String?
     var afterEventID: String?
+    /// The idea of Witly it was made from.
+    var ideaID: String?
     /// What it cost, once it is done.
     var credits: Int?
     let createdAt: Date
@@ -92,6 +94,7 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
         case roomID = "room_id"
         case requestID = "request_id"
         case afterEventID = "after_event_id"
+        case ideaID = "idea_id"
         case createdAt = "created_at"
         case finishedAt = "finished_at"
     }
@@ -115,6 +118,13 @@ nonisolated struct WitlyCreation: Identifiable, Equatable, Sendable, Decodable {
             }
         }
     }
+}
+
+/// What something costs, in AI credits.
+nonisolated struct WitlyCreationPrice: Equatable, Sendable, Decodable {
+    let credits: Int
+    /// Of a video, the length it is for.
+    var seconds: Int?
 }
 
 /// Why an image or video wasn't made.
@@ -145,6 +155,9 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     /// Nobody can make more today.
     case totalLimit
     case outOfCredits
+    /// The user agreed to another price, or to none. Nothing was made: show this one, and send it once the user agrees. The Make
+    /// sheet says it in its own place, so it has no text here.
+    case priceFirst(WitlyCreationPrice)
     case unavailable
     /// The result was deleted, by the user or after 7 days.
     case expired
@@ -168,6 +181,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
         case "daily_limit", "too_many_photos": .dailyLimit
         case "total_limit": .totalLimit
         case "credit_exceeded": .outOfCredits
+        case "price_first": error.price.map(Self.priceFirst) ?? .failed
         default: error.status == 503 ? .unavailable : .failed
         }
     }
@@ -176,7 +190,7 @@ nonisolated enum WitlyCreationProblem: Error, Equatable, Sendable {
     var isAboutPhoto: Bool {
         switch self {
         case .refused, .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: true
-        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .outOfCredits, .unavailable, .expired: false
+        case .refusedByModel, .failed, .modelError, .tookTooLong, .busy, .dailyLimit, .totalLimit, .outOfCredits, .priceFirst, .unavailable, .expired: false
         }
     }
     
@@ -194,7 +208,7 @@ extension WitlyCreationProblem {
         case .refused: UntranslatedL10n.screenWitlyCreateRefusedTitle
         case .refusedByModel(let refusal):
             refusal.maker.map { UntranslatedL10n.screenWitlyCreateRefusedByModelTitle($0) } ?? UntranslatedL10n.screenWitlyCreateRefusedTitle
-        case .failed, .modelError, .tookTooLong: UntranslatedL10n.screenWitlyCreateFailedTitle
+        case .failed, .modelError, .tookTooLong, .priceFirst: UntranslatedL10n.screenWitlyCreateFailedTitle
         case .photoGone, .photoUnreadable, .photoTooSmall, .photoTooNarrow, .photoTooLarge: UntranslatedL10n.screenWitlyCreatePhotoProblemTitle
         case .busy: UntranslatedL10n.screenWitlyCreateBusyTitle
         case .dailyLimit, .totalLimit: UntranslatedL10n.screenWitlyCreateLimitTitle
@@ -218,7 +232,7 @@ extension WitlyCreationProblem {
         case .refused(.deceptive): UntranslatedL10n.screenWitlyCreateRefusedDeceptive
         case .refused(.other): UntranslatedL10n.screenWitlyCreateRefusedOther
         case .refusedByModel(let refusal): refusal.why ?? UntranslatedL10n.screenWitlyCreateRefusedByModelMessage
-        case .failed: UntranslatedL10n.screenWitlyCreateFailedMessage
+        case .failed, .priceFirst: UntranslatedL10n.screenWitlyCreateFailedMessage
         case .modelError: UntranslatedL10n.screenWitlyCreateModelErrorMessage
         case .tookTooLong: UntranslatedL10n.screenWitlyCreateTimeoutMessage
         case .photoGone: UntranslatedL10n.screenWitlyCreatePhotoGone

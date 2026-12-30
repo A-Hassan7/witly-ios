@@ -29,6 +29,9 @@ final class WitlyCreationStore {
         didSet { onAvailabilityChange?(isAvailable) }
     }
     
+    /// What the Make sheet offers. Nil until the backend has said so, and from an older one, which only has `kinds`.
+    private(set) var makeKinds: [WitlyMakeKind]?
+    
     @ObservationIgnored var onAvailabilityChange: ((Bool) -> Void)?
     /// Newest first.
     private(set) var creations: [WitlyCreation] = []
@@ -96,6 +99,7 @@ final class WitlyCreationStore {
         do {
             let list = try await service.creations()
             kinds = list.availableKinds
+            makeKinds = list.makeKinds
             creations = list.creations
             hasLoaded = true
             loadState = .loaded
@@ -109,12 +113,17 @@ final class WitlyCreationStore {
             loadState = .failed
             if (error as? AGChatAPIError)?.status == 503 {
                 kinds = []
+                makeKinds = []
             }
         }
     }
     
     /// Uploads what isn't uploaded yet and starts making it. Throws a `WitlyCreationProblem`.
-    func make(kind: WitlyCreationKind, prompt: String, origin: Origin) async throws -> WitlyCreation {
+    /// - Parameters:
+    ///   - lettering: what is to be written in a meme, which needs it.
+    ///   - agreedCredits: the price the user was shown.
+    func make(kind: WitlyCreationKind, prompt: String, lettering: String? = nil, agreedCredits: Int? = nil,
+              origin: Origin) async throws -> WitlyCreation {
         // Uploading takes a while, in which more messages may come.
         let afterEventID = origin.scope.roomID.flatMap(newestEventID)
         do {
@@ -122,9 +131,10 @@ final class WitlyCreationStore {
             for photo in origin.photos {
                 try await photoIDs.append(uploadedID(of: photo))
             }
-            let creation = try await start(.init(kind: kind, prompt: prompt, photoIDs: photoIDs,
+            let creation = try await start(.init(kind: kind, prompt: prompt, lettering: lettering, photoIDs: photoIDs,
                                                  aspectRatio: origin.aspectRatio, seconds: origin.seconds,
-                                                 roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID))
+                                                 roomID: origin.scope.roomID, requestID: origin.requestID, afterEventID: afterEventID,
+                                                 agreedCredits: agreedCredits))
             WitlyLog.info("create: started a new \(kind.rawValue)")
             origins[creation.id] = origin
             creations.insert(creation, at: 0)
@@ -139,6 +149,7 @@ final class WitlyCreationStore {
             }
             if problem == .unavailable {
                 kinds = []
+                makeKinds = []
             }
             throw problem
         }

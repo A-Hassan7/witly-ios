@@ -299,8 +299,8 @@ class MockScreen: Identifiable {
         case .witlyDiagnosticsSignUp, .witlyDiagnosticsWhatsAppConnect:
             return WitlyOnboardingDiagnosticsFixture.makeCoordinator(for: id)
         case .witlyMadeUp:
-            return WitlyMadeUpScreen.requested.start(navigationRootCoordinator: navigationRootCoordinator, windowManager: windowManager,
-                                                     appSettings: appSettings, analytics: analytics)
+            return WitlyMadeUpScreen.startRequested(in: .init(navigationRootCoordinator: navigationRootCoordinator, windowManager: windowManager,
+                                                              appSettings: appSettings, analytics: analytics))
         #endif
         case .roomPlainNoAvatar:
             let navigationStackCoordinator = NavigationStackCoordinator()

@@ -5,11 +5,10 @@
 
 import SwiftUI
 
-/// Something that can be made, as the Make sheet shows it. The sheet follows the list from the server, so a new kind, limit
-/// or price needs no new app.
+/// Something that can be made, as the Make sheet shows it. Names, prices, limits and shapes come from the server, so they need
+/// no new app. A new kind does, as the app has to show what was made.
 ///
-/// `GET /create` is about to send these: AGChat's `docs/mobile-integration.md`, "What can be made, and what it costs". The
-/// names of the fields are written down here and nowhere else, should one still change.
+/// AGChat's `docs/mobile-integration.md`, "What can be made, and what it costs". `WitlyCreationList` reads them.
 nonisolated struct WitlyMakeKind: Identifiable, Equatable, Sendable, Decodable {
     /// Something to write, all of which has to be.
     struct Box: Identifiable, Equatable, Sendable, Decodable {
@@ -40,8 +39,7 @@ nonisolated struct WitlyMakeKind: Identifiable, Equatable, Sendable, Decodable {
         let `default`: Int
     }
     
-    /// The `kind` of `POST /create`.
-    let id: String
+    let id: WitlyCreationKind
     let name: String
     /// The name of an SF Symbol. See `image`.
     let icon: String
@@ -76,7 +74,7 @@ nonisolated struct WitlyMakeKind: Identifiable, Equatable, Sendable, Decodable {
         maxPhotos > 0
     }
     
-    /// The price to show. `POST /create` is about to take it as `agreed_credits`, so send the one that was on the screen.
+    /// The price to show, and to send as `WitlyCreationOrder.agreedCredits`.
     func price(seconds chosen: Int? = nil) -> Int? {
         guard let creditsPerSecond else { return credits }
         return (chosen ?? seconds?.default).map { creditsPerSecond * $0 }
@@ -87,28 +85,5 @@ extension WitlyMakeKind {
     /// A picture stands in for a symbol that this phone doesn't have.
     var image: Image {
         Image(systemName: UIImage(systemName: icon) == nil ? "photo" : icon)
-    }
-}
-
-/// The kinds in the answer of `GET /create`, in the order to show them, which isn't that of its `kinds`. Empty from an older
-/// server, and while nothing can be made. One that this build can't read, or that has no price, is left out.
-nonisolated struct WitlyMakeKindList: Equatable, Sendable, Decodable {
-    let kinds: [WitlyMakeKind]
-    
-    enum CodingKeys: String, CodingKey {
-        case kinds = "kind_details"
-    }
-    
-    private struct Entry: Decodable {
-        let kind: WitlyMakeKind?
-        
-        init(from decoder: Decoder) throws {
-            kind = try? WitlyMakeKind(from: decoder)
-        }
-    }
-    
-    init(from decoder: Decoder) throws {
-        let entries = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent([Entry].self, forKey: .kinds) ?? []
-        kinds = entries.compactMap(\.kind).filter { $0.price() != nil }
     }
 }
