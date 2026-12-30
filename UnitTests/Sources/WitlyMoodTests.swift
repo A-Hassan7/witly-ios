@@ -700,6 +700,67 @@ struct WitlyMoodTests {
         #expect(composer.context.plainComposerText.string == draft)
     }
     
+    @Test("A tap on the mascot that puts the keyboard away brings the note that was there, with the card where both fit and else before it",
+          arguments: [(88, false, true), (88, true, true), (170, false, false), (170, true, false)] as [(CGFloat, Bool, Bool)])
+    func noteBeforeCard(noteHeight: CGFloat, isTyping: Bool, fitsBoth: Bool) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        card.roomHeight = 280
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = noteHeight
+        #expect(viewModel.isIdeaShowing == fitsBoth)
+        
+        openKeyboard(card)
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My own words")
+        }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 280
+        #expect(card.note == .outOfCredits)
+        #expect(card.hasRoomForNote)
+        #expect(viewModel.isIdeaShowing == fitsBoth)
+        guard !fitsBoth else { return }
+        
+        #expect(viewModel.fieldMascot == .idea)
+        viewModel.fieldMascotTapped()
+        #expect(card.note == nil)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isMascotMenuPresented)
+    }
+    
+    @Test("Asking that brings no idea follows the same rule: the note, with the idea that waited where both fit",
+          arguments: [(88, true), (170, false)] as [(CGFloat, Bool)])
+    func noteBeforeCardAfterAsking(noteHeight: CGFloat, fitsBoth: Bool) async throws {
+        MoodURLProtocol.server.moreStatus = 402
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        card.roomHeight = 280
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        openKeyboard(card)
+        composer.context.plainComposerText = .init(string: "My own words")
+        
+        viewModel.refreshIdea()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 280
+        card.rowHeights[.note] = noteHeight
+        try await waitUntil { card.note == .outOfCredits }
+        #expect(viewModel.isIdeaShowing == fitsBoth)
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(composer.context.plainComposerText.string == "My own words")
+    }
+    
     @Test("An idea waits in the same way when the keyboard is open again")
     func ideaWhileTheKeyboardIsOpenAgain() async throws {
         let viewModel = makeViewModel()

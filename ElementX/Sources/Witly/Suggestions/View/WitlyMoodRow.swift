@@ -23,7 +23,6 @@ struct WitlyMoodRow: View {
     
     /// Before the limit for this row, so whether holding a mood shows it large.
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var width: CGFloat?
     @State private var touch = WitlyMoodTouch()
     
@@ -55,12 +54,10 @@ struct WitlyMoodRow: View {
             }
             .onChange(of: chosen, initial: true) { reveal(with: scroller) }
         }
-        // A tap on a button comes with an animation of the system, in which the chosen mood would grow.
+        // A tap on a button comes with an animation of the system, in which the emoji would slide over the name.
         .transaction { transaction in
-            if reduceMotion {
-                transaction.animation = nil
-                transaction.disablesAnimations = true
-            }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
         }
         // As the filters over the chats. Holding a mood shows it large.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)

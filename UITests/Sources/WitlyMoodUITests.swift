@@ -88,6 +88,34 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// On its side the mascot is the way to put the keyboard away, so it must not take away what the line says.
+    func testTheMascotBringsTheNoteBeforeTheCard() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (mood, button) in [("credits", "See credits"), ("failed", "Try again")] {
+            for hasLargeText in [false, true] {
+                let place = "\(mood), large text \(hasLargeText)"
+                let app = launch(moods: 5, mood: mood, hasLargeText: hasLargeText)
+                XCUIDevice.shared.orientation = .landscapeLeft
+                XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 20), place)
+                openKeyboard(in: app)
+                XCTAssertFalse(app.buttons[button].exists, place)
+                
+                app.buttons["Show reply ideas"].tap()
+                XCTAssertTrue(app.buttons[button].waitForExistence(timeout: 5), place)
+                XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), place)
+                checkNothingIsCovered(in: app, place, note: button)
+                // With large text only one of them fits.
+                XCTAssertEqual(idea(1, of: 5, in: app).exists, !hasLargeText, place)
+                if hasLargeText {
+                    app.buttons["Show reply ideas"].tap()
+                    XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 5), place)
+                    XCTAssertFalse(app.buttons[button].exists, place)
+                    checkNothingIsCovered(in: app, place + ", the card")
+                }
+            }
+        }
+    }
+    
     /// The menu is a sheet, and iOS may open the keyboard again when it closes.
     func testAskingOnItsSidePutsTheKeyboardAway() {
         defer { XCUIDevice.shared.orientation = .portrait }

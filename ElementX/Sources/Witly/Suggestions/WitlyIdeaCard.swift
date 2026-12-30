@@ -314,6 +314,16 @@ final class WitlyIdeaCard {
         guard isExpected || (isAsked && isOnSide) else { return }
         self.note = note
         noteToSay = hasWaitingNote ? note : nil
+        if isOnSide {
+            comeUpBesideNote()
+        }
+    }
+    
+    /// The note comes first, and a card that waits comes with it where both fit. Else that waits for the next tap on the mascot.
+    private func comeUpBesideNote() {
+        if isWaiting {
+            isOpen = true
+        }
     }
     
     /// One more idea is there. If the card is still up it is on it. Else the card comes up only if the user has done nothing else
@@ -412,6 +422,7 @@ final class WitlyIdeaCard {
     /// After a tap on the mascot, for a note that had no room beside the keyboard.
     func showNote() {
         putKeyboardAway()
+        comeUpBesideNote()
     }
     
     func putAway() {
