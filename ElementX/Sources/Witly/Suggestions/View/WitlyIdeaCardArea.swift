@@ -16,8 +16,20 @@ struct WitlyIdeaCardArea: View {
     
     var body: some View {
         VStack(spacing: 0) {
+            // Over the chat, which stays where it is: a line without a height, with the notice standing on it.
+            Color.clear
+                .frame(height: 0)
+                .overlay(alignment: .bottom) {
+                    if hasNotice {
+                        WitlyDraftReplacedNotice(onUndo: card.undo)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.bottom, 8)
+                            .transition(.opacity)
+                    }
+                }
+            
             if viewModel.isIdeaShowing, let idea = viewModel.idea {
-                WitlyIdeaCardView(text: idea.text) {
+                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight) {
                     touches += 1
                     viewModel.insertSuggestion(idea)
                 } onPutAway: {
@@ -33,16 +45,7 @@ struct WitlyIdeaCardArea: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .overlay(alignment: .top) {
-            if hasNotice {
-                // Over the chat, which stays where it is.
-                WitlyDraftReplacedNotice(onUndo: card.undo)
-                    .padding(.bottom, 8)
-                    .alignmentGuide(.top) { $0[.bottom] }
-                    .transition(.opacity)
-            }
-        }
-        .animation(.elementDefault, value: hasNotice)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: hasNotice)
         .sensoryFeedback(.impact(weight: .light), trigger: touches)
     }
     

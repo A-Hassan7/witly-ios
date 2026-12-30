@@ -48,6 +48,15 @@ final class WitlyIdeaCard {
     private(set) var isFieldFocused = false
     /// Not in a chat that is only for reading, and not while messages are selected. Set by `witlyMessageField(_:isShown:)`.
     var isFieldShown = true
+    /// The heights of the chat with all that is below it, and of the message field. Set by `WitlyIdeaStickersContainer` and
+    /// `witlyMessageField(_:isShown:)`, and neither changes with the card.
+    var roomHeight: CGFloat?
+    var fieldHeight: CGFloat = 0
+    /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight.
+    var maxHeight: CGFloat? {
+        roomHeight.map { max(48, ($0 - fieldHeight) * 0.6) }
+    }
+    
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
     var canTakeIdea: Bool {
         isFieldFree && isFieldShown

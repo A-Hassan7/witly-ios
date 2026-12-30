@@ -15,6 +15,8 @@ struct WitlyIdeaCardView: View {
     @State private var hasGrown = false
     
     let text: String
+    /// Of the card. Nil for as high as the idea needs.
+    var maxHeight: CGFloat?
     let onUse: () -> Void
     let onPutAway: () -> Void
     
@@ -29,7 +31,7 @@ struct WitlyIdeaCardView: View {
     }
     
     var body: some View {
-        WitlyIdeaCardLayout {
+        WitlyIdeaCardLayout(maxHeight: maxHeight) {
             // Only an idea that is higher than the room above the field scrolls.
             ViewThatFits(in: .vertical) {
                 label
@@ -80,25 +82,25 @@ struct WitlyIdeaCardView: View {
     }
 }
 
-/// Puts the card at the trailing side, at most 80% wide and with 70 free beside it. A long idea gets at most 60% of the height,
-/// so that some of the chat stays in sight.
+/// Puts the card at the trailing side, at most 80% wide and with 70 free beside it.
 struct WitlyIdeaCardLayout: Layout {
-    private static let minHeight: CGFloat = 48
+    /// Doesn't come from the proposal: a stack also proposes the height that the card has already, and a share of that would
+    /// cut the idea.
+    let maxHeight: CGFloat?
     
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         guard let card = subviews.first else { return .zero }
-        let size = card.sizeThatFits(Self.limit(proposal))
+        let size = card.sizeThatFits(limited(proposal.width))
         return .init(width: proposal.replacingUnspecifiedDimensions(by: size).width, height: size.height)
     }
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         subviews.first?.place(at: .init(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing,
-                              proposal: Self.limit(.init(width: bounds.width, height: proposal.height)))
+                              proposal: limited(bounds.width))
     }
     
-    static func limit(_ proposal: ProposedViewSize) -> ProposedViewSize {
-        .init(width: proposal.width.map { max(0, min($0 * 0.8, $0 - 70)) },
-              height: proposal.height.map { max(minHeight, $0 * 0.6) })
+    private func limited(_ width: CGFloat?) -> ProposedViewSize {
+        .init(width: width.map { max(0, min($0 * 0.8, $0 - 70)) }, height: maxHeight)
     }
 }
 
