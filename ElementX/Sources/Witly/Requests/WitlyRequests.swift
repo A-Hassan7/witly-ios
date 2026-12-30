@@ -142,7 +142,10 @@ final class WitlyRequests: ObservableObject {
     
     private func look(at ids: some Sequence<String>) {
         toRead.formUnion(ids)
-        guard reading == nil, !toRead.isEmpty else { return }
+        guard !toRead.isEmpty else { return }
+        // "Try again" shows at once that it does something.
+        update()
+        guard reading == nil else { return }
         reading = Task { [weak self, read] in
             // One question for all chats that come at the same time.
             try? await Task.sleep(for: .milliseconds(300))

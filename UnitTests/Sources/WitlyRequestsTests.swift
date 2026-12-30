@@ -65,6 +65,8 @@ struct WitlyRequestsTests {
         
         bridge.unanswered = []
         requests.lookAgain()
+        // Before there is an answer.
+        #expect(requests.isLooking && !requests.isIncomplete)
         try await expect(requests) { !$0.isIncomplete && !$0.isLooking }
         #expect(requests.requestIDs == [Self.ines])
     }
