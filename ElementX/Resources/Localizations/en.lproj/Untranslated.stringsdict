@@ -61,9 +61,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>%d message hasn't been sent. If you log out now, it'll be lost.</string>
+			<string>%d unsent message. If you log out now, it'll be lost.</string>
 			<key>other</key>
-			<string>%d messages haven't been sent. If you log out now, they'll be lost.</string>
+			<string>%d unsent messages. If you log out now, they'll be lost.</string>
 		</dict>
 	</dict>
 </dict>

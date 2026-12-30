@@ -319,9 +319,9 @@ struct WitlyOwnDevicesTests {
         let client = ClientProxyMock(.init(userID: Self.session.userId))
         #expect(await WitlyLogoutCheck.unsentMessages(client) == nil)
         client.witlyUnsentMessageCountReturnValue = 1
-        #expect(await WitlyLogoutCheck.unsentMessages(client)?.hasPrefix("1 message ") == true)
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == "1 unsent message. If you log out now, it'll be lost.")
         client.witlyUnsentMessageCountReturnValue = 2
-        #expect(await WitlyLogoutCheck.unsentMessages(client)?.hasPrefix("2 messages ") == true)
+        #expect(await WitlyLogoutCheck.unsentMessages(client) == "2 unsent messages. If you log out now, they'll be lost.")
     }
     
     @Test
