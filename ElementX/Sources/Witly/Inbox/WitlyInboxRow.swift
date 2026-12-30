@@ -14,6 +14,10 @@ struct WitlyInboxRow: View {
     let room: HomeScreenRoom
     let mediaProvider: MediaProviderProtocol?
     var isSelected = false
+    /// Its buttons take the end of the row, so only the picture and the start of the words are left.
+    var isShort = false
+    /// The finger comes down on the row, and goes.
+    var onPress: (Bool) -> Void = { _ in }
     let action: () -> Void
     
     @ScaledMetric(relativeTo: .footnote) private var countHeight = 22
@@ -35,8 +39,8 @@ struct WitlyInboxRow: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(alignment: isTextHuge ? .top : .center, spacing: 14) {
-                picture
+            HStack(alignment: isTextHuge ? .top : .center, spacing: isShort ? 10 : 14) {
+                WitlyInboxPicture(room: room, mediaProvider: mediaProvider, size: isShort ? 42 : 54, background: isSelected ? accent.tint : WitlyTokens.paper)
                     .padding(.vertical, WitlyTokens.Space.insideRowVertical)
                 
                 summary
@@ -50,29 +54,19 @@ struct WitlyInboxRow: View {
             // An unknown app isn't named.
             .accessibilityValue(room.platform.displayName ?? "")
         }
-        .buttonStyle(WitlyInboxRowStyle(background: isSelected ? accent.tint : WitlyTokens.paper))
+        .buttonStyle(WitlyInboxRowStyle(background: isSelected ? accent.tint : WitlyTokens.paper, onPress: onPress))
         .accessibilityIdentifier(A11yIdentifiers.homeScreen.roomName(room.name))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
     
-    private var picture: some View {
-        RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(54), mediaProvider: mediaProvider)
-            // The words need the room when they are large.
-            .dynamicTypeSize(.large)
-            .overlay(alignment: .bottomTrailing) {
-                if room.platform != .unknown {
-                    WitlyAppLogo(platform: room.platform, size: 20)
-                        .padding(2)
-                        .background(isSelected ? accent.tint : WitlyTokens.paper, in: .circle)
-                        .offset(x: 3, y: 2)
-                }
-            }
-            .accessibilityHidden(true)
-    }
-    
     @ViewBuilder
     private var summary: some View {
-        if isTextHuge {
+        if isShort {
+            VStack(alignment: .leading, spacing: 4) {
+                name.lineLimit(1)
+                preview
+            }
+        } else if isTextHuge {
             VStack(alignment: .leading, spacing: 4) {
                 name.lineLimit(2)
                 HStack(spacing: 7) {
@@ -153,7 +147,7 @@ struct WitlyInboxRow: View {
                 Text(message)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(room.lastMessageState == .failed ? WitlyTokens.danger : isUnread ? WitlyTokens.ink : WitlyTokens.muted)
-                    .lineLimit(isTextHuge ? 3 : 2)
+                    .lineLimit(isShort ? 1 : isTextHuge ? 3 : 2)
                     .multilineTextAlignment(.leading)
             }
         }
@@ -178,6 +172,30 @@ struct WitlyInboxRow: View {
                 .frame(width: dotSize, height: dotSize)
                 .accessibilityLabel(L10n.a11yNotificationsNewMessages)
         }
+    }
+}
+
+/// The picture of a chat, with the logo of its app.
+struct WitlyInboxPicture: View {
+    let room: HomeScreenRoom
+    let mediaProvider: MediaProviderProtocol?
+    let size: CGFloat
+    /// What it stands on.
+    let background: Color
+    
+    var body: some View {
+        RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(size), mediaProvider: mediaProvider)
+            // The words need the room when they are large.
+            .dynamicTypeSize(.large)
+            .overlay(alignment: .bottomTrailing) {
+                if room.platform != .unknown {
+                    WitlyAppLogo(platform: room.platform, size: 20)
+                        .padding(2)
+                        .background(background, in: .circle)
+                        .offset(x: 3, y: 2)
+                }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -210,10 +228,12 @@ private struct WitlyInboxDivider: View {
 
 private struct WitlyInboxRowStyle: ButtonStyle {
     let background: Color
+    let onPress: (Bool) -> Void
     
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background(configuration.isPressed ? WitlyTokens.soft : background)
             .contentShape(.rect)
+            .onChange(of: configuration.isPressed) { _, isPressed in onPress(isPressed) }
     }
 }

@@ -5,7 +5,8 @@
 
 import XCTest
 
-/// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, a search without a match, and "No signal".
+/// The new inbox: "Show all chats" with the largest text, where it starts below the end of the screen, a search without
+/// a match, "No signal", and swiping and holding a chat.
 @MainActor
 final class WitlyInboxUITests: XCTestCase {
     func testShowAllChatsCanBeReachedAboveTheBar() {
@@ -78,7 +79,120 @@ final class WitlyInboxUITests: XCTestCase {
         }
     }
     
+    // MARK: - Swipe and hold
+    
+    func testASwipeToTheLeftOffersMuteWithUndo() {
+        let app = launch("inbox", hasBar: false, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.8, to: 0.3)
+        let mute = app.buttons["witly-inbox-swipe_mute"].firstMatch
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Left")
+        
+        // A tap on the chat only closes the buttons, and the finger that swiped didn't tap either.
+        kofi.coordinate(withNormalizedOffset: .init(dx: 0.2, dy: 0.5)).tap()
+        XCTAssertTrue(mute.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
+        
+        drag(kofi, from: 0.8, to: 0.3)
+        XCTAssertTrue(mute.waitForExistence(timeout: 5))
+        mute.tap()
+        let notice = app.staticTexts["Muted in Witly"].firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Muted")
+        app.buttons["witly-undo"].firstMatch.tap()
+        XCTAssertTrue(notice.waitForNonExistence(timeout: 3))
+    }
+    
+    func testASwipeToTheRightDoesNotOpenTheChat() {
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        drag(row("Kofi", in: app), from: 0.3, to: 0.8)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Swipe-Right")
+        XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
+        XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists)
+    }
+    
+    func testScrollingFromAChatDoesNotSwipeIt() {
+        let app = launch("inbox_many_chats", hasBar: false, hasLargeText: false)
+        let all = app.buttons["Unread"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 20))
+        // As a thumb goes: mostly up, and a little to the side.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.8))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2)))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Swipe-Scrolled")
+        XCTAssertFalse(all.exists && all.isHittable)
+        XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists)
+    }
+    
+    func testHoldingAChatOpensItsMenu() {
+        let app = launch("app", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        kofi.press(forDuration: 1)
+        let info = app.buttons["Chat info"].firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        attach(app, "Hold-Menu")
+        
+        // Beside the menu.
+        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.08)).tap()
+        XCTAssertTrue(info.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
+        
+        kofi.press(forDuration: 1)
+        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        info.tap()
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Hold-Info")
+        XCTAssertFalse(app.buttons["Unread"].firstMatch.isHittable)
+    }
+    
+    /// With the largest text the lines of the menu scroll, and "Cancel" stays below them.
+    func testCancelClosesTheMenuOfAChat() {
+        for hasLargeText in [false, true] {
+            let app = launch("inbox_held", hasBar: false, hasLargeText: hasLargeText)
+            let menu = app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch
+            XCTAssertTrue(menu.waitForExistence(timeout: 20))
+            let cancel = app.buttons["Cancel"].firstMatch
+            XCTAssertTrue(cancel.isHittable)
+            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.frame.maxY)
+            attach(app, "Hold-Cancel\(hasLargeText ? "-Large" : "")")
+            
+            if hasLargeText {
+                let frame = cancel.frame
+                for _ in 0..<3 {
+                    app.swipeUp()
+                }
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "Hold-Cancel-Large-End")
+                XCTAssertTrue(app.staticTexts["Mute and favourite only change Witly."].firstMatch.isHittable)
+                XCTAssertEqual(cancel.frame.minY, frame.minY, accuracy: 1)
+            }
+            cancel.tap()
+            XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
+        }
+    }
+    
+    /// No swipe starts at the edge of the screen, so the row stays pressed.
+    func testAFingerThatMovesSlowlyFromTheEdgeDoesNotOpenTheMenu() {
+        let app = launch("inbox", hasBar: false, hasLargeText: false)
+        let start = row("Kofi", in: app).coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 12, dy: 0))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 50, dy: 0)), withVelocity: 60, thenHoldForDuration: 1)
+        XCTAssertFalse(app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch.waitForExistence(timeout: 2))
+    }
+    
     // MARK: - Helpers
+    
+    private func row(_ name: String, in app: XCUIApplication) -> XCUIElement {
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        return row
+    }
+    
+    private func drag(_ element: XCUIElement, from: CGFloat, to: CGFloat) {
+        element.coordinate(withNormalizedOffset: .init(dx: from, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: element.coordinate(withNormalizedOffset: .init(dx: to, dy: 0.5)))
+    }
     
     private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true) -> XCUIApplication {
         continueAfterFailure = false
