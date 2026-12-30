@@ -193,8 +193,10 @@ struct WitlyIdeaCardTests {
     }
     
     @Test("There is no card while nothing can be sent")
-    func ideaWhileSendingIsBlocked() {
-        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock(canSend: false).context)
+    func ideaWhileSendingIsBlocked() async throws {
+        let composer = ComposerToolbarViewModel.mock(canSend: false)
+        let card = WitlyIdeaCard(composer: composer.context)
+        try await waitUntil { !composer.state.canSend }
         #expect(!card.canTakeIdea)
         card.roundStarted(isAsked: true, isForNews: true)
         card.ideaArrived()
