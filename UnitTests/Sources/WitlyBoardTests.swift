@@ -37,6 +37,7 @@ struct WitlyBoardTests {
         #expect(model.privacyText == "Face ID · Code needed")
         #expect(model.needs.map(\.setting) == [.recovery, .slack, .whatsapp])
         #expect(model.needs.map(\.title) == ["Save recovery code", "Reconnect Slack", "Finish WhatsApp setup"])
+        #expect(model.needs.map(\.shortName) == ["Your recovery code", "Slack", "WhatsApp"])
     }
     
     @Test

@@ -124,8 +124,6 @@ struct WitlyBoardScreen: View {
     private var needsButton: some View {
         let needs = model.needs
         let isPair = needs.count == 2
-        // Here an app is named before the code, as "Slack and your recovery code".
-        let named = isPair ? needs.filter { $0.setting != .recovery } + needs.filter { $0.setting == .recovery } : [needs[0]]
         // With the largest text sizes the words go under the icons.
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
@@ -140,7 +138,7 @@ struct WitlyBoardScreen: View {
             HStack(spacing: 11) {
                 layout {
                     HStack(spacing: 7) {
-                        ForEach(named) { need in
+                        ForEach(isPair ? needs : [needs[0]]) { need in
                             WitlyBoardIconView(icon: need.setting.icon)
                         }
                     }
@@ -149,7 +147,7 @@ struct WitlyBoardScreen: View {
                             .font(WitlyTokens.Fonts.bodyStrong)
                             .foregroundStyle(accent.text)
                         if isPair {
-                            Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(named[0].shortName, named[1].shortName))
+                            Text(UntranslatedL10n.screenWitlySettingsNeedsBoth(needs[0].shortName, needs[1].shortName))
                                 .font(WitlyTokens.Fonts.note)
                                 .foregroundStyle(WitlyTokens.ink)
                         }
@@ -311,7 +309,7 @@ struct WitlyBoardNeedsSheet: View {
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                Text(UntranslatedL10n.screenWitlySettingsNeedsTwoTitle)
+                Text(UntranslatedL10n.screenWitlySettingsNeedsTwo)
                     .font(WitlyTokens.Fonts.dialogTitle)
                     .foregroundStyle(WitlyTokens.ink)
                     .multilineTextAlignment(.center)
