@@ -11,11 +11,17 @@ enum WitlyInboxFilter {
     /// - Parameters:
     ///   - searchQuery: non-nil while the user is searching (fuzzy search is kept as is).
     ///   - spaceRoomIDs: descendants of the selected space, if any.
+    ///   - searchesAllPlatforms: whether a search leaves `platforms` aside.
     static func providerFilter(searchQuery: String?,
                                chips: Set<RoomListFilter>,
                                spaceRoomIDs: Set<String>?,
                                platforms: Set<WitlyPlatformIdentity>,
+                               searchesAllPlatforms: Bool = false,
                                index: WitlyPlatformIndexSnapshot) -> RoomSummaryProviderFilter {
+        if let searchQuery, searchesAllPlatforms {
+            return .search(query: searchQuery)
+        }
+        
         let platformIDs = platforms.isEmpty ? nil : index.roomIDs(for: platforms)
         
         if let searchQuery {
