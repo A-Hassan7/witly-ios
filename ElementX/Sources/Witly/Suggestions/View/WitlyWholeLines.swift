@@ -77,7 +77,7 @@ extension UITextView {
         return min(max(0, offset < line.midY ? line.minY : line.maxY), end)
     }
     
-    /// After the field got another height, such as with the keyboard: the line with the cursor is in it, as a whole.
+    /// After the text changed, or the field got another height, such as with the keyboard: the line with the cursor is in it, as a whole.
     func witlyShowCursorLine() {
         var offset = contentOffset.y
         if isFirstResponder, let position = selectedTextRange?.end {

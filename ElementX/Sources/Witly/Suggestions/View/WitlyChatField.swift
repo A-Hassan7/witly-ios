@@ -37,6 +37,31 @@ extension View {
     func witlyMessageFieldStyle(header: some View, hint: String) -> some View {
         modifier(WitlyMessageFieldStyle(header: header, hint: hint))
     }
+    
+    /// On the x of the message that is replied to or changed: it can be tapped on 44 by 44, however small the sign is.
+    func witlyHeaderCloseArea() -> some View {
+        modifier(WitlyHeaderCloseArea())
+    }
+}
+
+private struct WitlyHeaderCloseArea: ViewModifier {
+    @Environment(\.witlyMessageField) private var viewModel
+    
+    func body(content: Content) -> some View {
+        if viewModel?.ideaCard == nil {
+            content
+        } else {
+            content.contentShape(WitlyHeaderCloseShape())
+        }
+    }
+}
+
+/// From the sign's top corner at the trailing side, which is the field's own corner, down and to the leading side.
+nonisolated struct WitlyHeaderCloseShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let width = max(WitlyTokens.tapSize, rect.width)
+        return Path(CGRect(x: rect.maxX - width, y: rect.minY, width: width, height: max(WitlyTokens.tapSize, rect.height)))
+    }
 }
 
 /// What stands in place of the message field in a chat that is only for reading. Without the idea card it is Element's.
@@ -113,6 +138,8 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                 // Beside the text the field's own edge is space enough.
                 .padding(.vertical, hasHeaderBeside ? -6 : 0)
                 .frame(maxWidth: hasHeaderBeside ? 230 : nil)
+                // The text would take the taps on the lower edge of the x.
+                .zIndex(1)
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .topLeading) {

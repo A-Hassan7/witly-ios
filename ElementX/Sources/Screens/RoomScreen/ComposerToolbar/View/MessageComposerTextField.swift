@@ -183,6 +183,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             textView.textStorage.applyParagraphWritingDirections()
             text.wrappedValue = textView.attributedText
+            (textView as? ElementTextView)?.witlyTextChanged() // WITLY SEAM (large text)
         }
         
         func textViewDidReceiveKeyPress(_ textView: UITextView, key: UIKeyboardHIDUsage) {
@@ -259,6 +260,15 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
         let cursor = super.caretRect(for: position)
         guard witlyShowsWholeLines else { return cursor }
         return CGRect(x: cursor.minX, y: cursor.minY + 2, width: cursor.width, height: max(0, cursor.height - 2))
+    }
+    
+    /// iOS scrolls to an empty last line as if it were lower than it is, and cuts the cursor there. This comes after that.
+    func witlyTextChanged() {
+        guard witlyShowsWholeLines else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.layoutIfNeeded()
+            self?.witlyShowCursorLine()
+        }
     }
     
     override func layoutSubviews() {

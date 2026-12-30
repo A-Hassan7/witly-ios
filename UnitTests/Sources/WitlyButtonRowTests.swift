@@ -108,6 +108,39 @@ struct WitlyButtonRowTests {
         #expect(textView(in: controller.view) === field)
     }
     
+    @Test("The x of a quoted message can be tapped on 44 by 44, from its corner inwards")
+    func closeArea() {
+        let sign = CGRect(x: 100, y: 10, width: 28, height: 28)
+        #expect(WitlyHeaderCloseShape().path(in: sign).boundingRect == CGRect(x: 84, y: 10, width: 44, height: 44))
+        let large = CGRect(x: 0, y: 0, width: 50, height: 60)
+        #expect(WitlyHeaderCloseShape().path(in: large).boundingRect == large)
+    }
+    
+    @Test("After several empty lines the cursor is in the field, as a whole")
+    func emptyLastLines() async throws {
+        let composer = ComposerToolbarViewModel.mock()
+        let phone = Phone()
+        phone.height = .compact
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let controller = UIHostingController(rootView: TurningField(phone: phone, viewModel: viewModel, context: composer.context))
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await waitUntil { textView(in: controller.view).map { $0.frame.width > 300 } ?? false }
+        let field = try #require(textView(in: controller.view))
+        try #require(field.becomeFirstResponder())
+        
+        for text in ["one", "\n", "two", "\n", "three", "\n", "\n", "\n"] {
+            field.insertText(text)
+        }
+        try await waitUntil {
+            let cursor = field.caretRect(for: field.endOfDocument)
+            return field.contentOffset.y > 0 && cursor.minY >= field.bounds.minY && cursor.maxY <= field.bounds.maxY + 1
+        }
+        #expect(field.text == "one\ntwo\nthree\n\n\n")
+    }
+    
     @Test("The field has the full width, and the button is under it at the left")
     func fieldAboveButtons() throws {
         let image = try #require(render(WitlyFieldAboveButtons {
