@@ -84,6 +84,15 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     // MARK: - Private
     
     private func handle(_ action: WitlyAssistantAction) {
+        // Nothing can be shown while the page Ask Witly has a sheet of its own, such as Create.
+        guard askTab?.closeSheets() == true else { return perform(action) }
+        Task { [weak self] in
+            try? await Task.sleep(for: Self.sheetDismissal)
+            self?.perform(action)
+        }
+    }
+    
+    private func perform(_ action: WitlyAssistantAction) {
         switch action {
         case .showConversation(let scope):
             afterDismissingPanel { $0.showConversation(scope) }

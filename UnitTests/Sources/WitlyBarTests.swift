@@ -194,6 +194,80 @@ struct WitlyBarTests {
         #expect(isLoggedOut)
     }
     
+    @Test
+    func switchingTheAccountFromYouIsAskedForOnce() throws {
+        let app = App()
+        // You starts over each time.
+        app.flow.handleAppRoute(.settings, animated: false)
+        app.flow.handleAppRoute(.settings, animated: false)
+        var switches: [String] = []
+        let cancellable = app.flow.actionsPublisher.sink { action in
+            if case .switchAccount(let userID, _) = action {
+                switches.append(userID)
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        try app.settingsViewModel().context.send(viewAction: .switchAccount(userID: "@other:example.com"))
+        
+        #expect(switches == ["@other:example.com"])
+    }
+    
+    // MARK: Deleting the account
+    
+    @Test
+    func deletingTheAccountCoversTheBar() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        try app.settingsViewModel().context.send(viewAction: .witlyAccountManagement)
+        try await waitUntil { app.you.stackCoordinators.last is WitlyAccountManagementScreenCoordinator }
+        let page = try #require(app.you.stackCoordinators.last)
+        let viewModel = try #require(Mirror(reflecting: page).descendant("viewModel") as? WitlyAccountManagementScreenViewModel)
+        
+        viewModel.context.send(viewAction: .deleteAccount)
+        
+        #expect(app.deletion != nil)
+        #expect(app.you.stackCoordinators.count == 1)
+    }
+    
+    /// Also after it is deleted, until the user has read that.
+    @Test
+    func nothingLeavesADeletionThatIsUnderWay() throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.flow.witlyShowAccountDeletion()
+        let deletion = try #require(app.deletion)
+        app.flow.witlyIsDeletingAccountSubject.send(true)
+        
+        for way in Way.allCases {
+            app.flow.handleAppRoute(route(way), animated: false)
+        }
+        for other in [AppRoute.settings, .chatBackupSettings, .search] {
+            app.flow.handleAppRoute(other, animated: false)
+        }
+        app.flow.clearRoute(animated: false)
+        app.assistant.actions.send(.showConversation(.inbox))
+        app.assistant.actions.send(.showCreation("1"))
+        
+        #expect(app.deletion === deletion)
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.tabs.sheetCoordinator == nil)
+        #expect(app.chat == nil)
+    }
+    
+    @Test(arguments: Way.allCases)
+    func aChatStillOpensBeforeTheDeletionIsSent(way: Way) async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.flow.witlyShowAccountDeletion()
+        
+        app.flow.handleAppRoute(route(way), animated: false)
+        
+        #expect(app.deletion == nil)
+        #expect(app.tabs.selectedTab == .chats)
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+    }
+    
     // MARK: Ways to You
     
     @Test
@@ -207,6 +281,31 @@ struct WitlyBarTests {
         #expect(app.tabs.sheetCoordinator == nil)
         #expect(app.settings != nil)
         #expect(app.you.stackCoordinators.isEmpty)
+    }
+    
+    @Test
+    func settingsClosesWhatAskWitlyHasOpen() {
+        let app = App()
+        app.tabs.selectedTab = .witlyAsk
+        let visit = app.ask.visit.id
+        
+        app.flow.handleAppRoute(.settings, animated: true)
+        
+        #expect(app.ask.visit.id != visit)
+        #expect(app.tabs.selectedTab == .witlyYou)
+    }
+    
+    /// The page is made when the app starts, maybe without a network.
+    @Test
+    func youAsksAgainWhetherThereIsAStatus() async throws {
+        let app = App(hasStatus: false)
+        let context = try app.settingsViewModel().context
+        try await waitUntil { app.clientProxy.isUserStatusSupportedCallsCount > 0 }
+        #expect(!context.viewState.showUserStatusInput)
+        
+        app.clientProxy.isUserStatusSupportedReturnValue = .success(true)
+        context.send(viewAction: .witlyAppeared)
+        try await waitUntil { context.viewState.showUserStatusInput }
     }
     
     @Test
@@ -249,6 +348,52 @@ struct WitlyBarTests {
         #expect(app.you.sheetCoordinator != nil)
     }
     
+    /// "See credits" is in Create too, which the page shows by itself.
+    @Test
+    func theCreditsCloseWhatAskWitlyHasOpen() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyAsk
+        let window = try app.showCovered()
+        defer { window.isHidden = true }
+        let visit = app.ask.visit.id
+        
+        app.assistant.actions.send(.showCredits)
+        
+        #expect(app.ask.visit.id != visit)
+        try await waitUntil { app.tabs.selectedTab == .witlyYou }
+        #expect(app.you.stackCoordinators.count == 1)
+    }
+    
+    /// Such as from the message that a picture is ready.
+    @Test
+    func whatWasMadeShowsInPlaceOfWhatAskWitlyHasOpen() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyAsk
+        let window = try app.showCovered()
+        defer { window.isHidden = true }
+        let visit = app.ask.visit.id
+        
+        app.assistant.actions.send(.showCreation("1"))
+        
+        #expect(app.ask.visit.id != visit)
+        try await waitUntil { app.tabs.sheetCoordinator is WitlyAssistantSheetCoordinator }
+        #expect(app.tabs.selectedTab == .witlyAsk)
+    }
+    
+    @Test
+    func aSheetThatAPageOfYouShowsByItselfIsLeftAlone() throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        let window = try app.showCovered()
+        defer { window.isHidden = true }
+        
+        app.assistant.actions.send(.showConversation(.inbox))
+        app.assistant.actions.send(.showCreation("1"))
+        
+        #expect(app.tabs.selectedTab == .witlyYou)
+        #expect(app.tabs.sheetCoordinator == nil)
+    }
+    
     @Test
     func aMessageBehindAnAnswerAndTheCreditsOpenAtOnce() async throws {
         let app = App()
@@ -267,7 +412,7 @@ struct WitlyBarTests {
     
     @Test
     func searchLooksThroughChatsByNameAndForgetsItWhenLeft() async throws {
-        let provider = RoomSummaryProviderMock(.init(state: .loaded([RoomSummary].mockRooms + [RoomSummary].mockInvites)))
+        let provider = RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))
         let search = WitlyChatSearch(roomSummaryProvider: provider)
         try await Task.sleep(for: .milliseconds(50))
         #expect(search.chats.isEmpty)
@@ -275,8 +420,6 @@ struct WitlyBarTests {
         search.appeared()
         #expect(provider.setFilterReceivedFilter == .all(filters: []))
         try await waitUntil { !search.chats.isEmpty }
-        let invites = Set([RoomSummary].mockInvites.map(\.id))
-        #expect(search.chats.allSatisfy { !invites.contains($0.id) })
         
         search.query = " Foundation "
         #expect(provider.setFilterReceivedFilter == .search(query: "Foundation"))
@@ -305,6 +448,30 @@ struct WitlyBarTests {
         
         search.query = chats[0].name
         try await waitUntil { search.chats.map(\.id).contains(waiting) }
+    }
+    
+    /// The provider for searching has no invitations.
+    @Test
+    func anInvitationShowsOnlyOnceItsNameIsTyped() async throws {
+        let invites = [RoomSummary].mockInvites
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
+                                     invitations: CurrentValueSubject([RoomSummary].mockRooms + invites))
+        search.appeared()
+        try await waitUntil { !search.chats.isEmpty }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(Set(search.chats.map(\.id)).isDisjoint(with: invites.map(\.id)))
+        
+        // A group has its name, and a chat between two the name of who invites.
+        search.query = "first ROOM"
+        try await waitUntil { search.chats.first?.id == invites[0].id }
+        #expect(search.chats.first?.lastMessage == "Charlie invited you")
+        search.query = "charlie"
+        #expect(search.chats.first?.id == invites[1].id)
+        #expect(search.chats.first?.name == "Charlie")
+        #expect(search.chats.first?.lastMessage == "Invited you to chat")
+        
+        search.disappeared()
+        #expect(search.chats.isEmpty)
     }
     
     /// The inbox and the search know the same requests.
@@ -349,14 +516,21 @@ struct WitlyBarTests {
 private final class App {
     let root = NavigationRootCoordinator()
     let assistant = WitlyAssistant.preview()
+    let clientProxy: ClientProxyMock
     let flow: UserSessionFlowCoordinator
     let tabs: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
     
-    init(showsBar: Bool = true) {
+    private let windowManager: WindowManagerMock?
+    
+    init(showsBar: Bool = true, hasStatus: Bool = true) {
         let clientProxy = ClientProxyMock(.init(userID: "@me:example.com", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
         clientProxy.isOnlyDeviceLeftReturnValue = .success(false)
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
         clientProxy.secureBackupController = SecureBackupControllerMock(.init())
+        clientProxy.isUserStatusSupportedReturnValue = .success(hasStatus)
+        self.clientProxy = clientProxy
+        let appMediator = AppMediatorMock(.init())
+        windowManager = appMediator.windowManager as? WindowManagerMock
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         // The onboarding isn't part of this.
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
@@ -368,14 +542,16 @@ private final class App {
                                               timelineControllerFactory: TimelineControllerFactoryMock(.init()),
                                               emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
                                               linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
-                                              appMediator: AppMediatorMock(.init()),
+                                              appMediator: appMediator,
                                               analytics: AnalyticsServiceMock(.init()),
                                               userIndicatorController: UserIndicatorControllerMock(),
                                               stateMachineFactory: PublishedStateMachineFactory(),
                                               witlyAssistant: assistant)
         flow = UserSessionFlowCoordinator(isNewLogin: false, navigationRootCoordinator: root,
                                           appLockService: AppLockServiceMock.mock(pinCode: nil),
-                                          flowParameters: parameters, witlyShowsBar: showsBar)
+                                          flowParameters: parameters,
+                                          witlyAcceptedDeletion: .init(userID: "@me:example.com", defaults: UserDefaults(suiteName: "bar-\(UUID().uuidString)")),
+                                          witlyShowsBar: showsBar)
         flow.start()
         guard let tabs = root.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab> else {
             fatalError("The session shows its tabs")
@@ -395,6 +571,18 @@ private final class App {
         return stack
     }
     
+    var ask: WitlyAskTabCoordinator {
+        guard let ask = tabs.tabCoordinators.compactMap({ $0 as? WitlyAskTabCoordinator }).first else {
+            fatalError("There is no bar")
+        }
+        return ask
+    }
+    
+    /// The page that deletes the account, over everything else.
+    var deletion: WitlyAccountDeletionScreenCoordinator? {
+        (tabs.fullScreenCoverCoordinator as? NavigationStackCoordinator)?.rootCoordinator as? WitlyAccountDeletionScreenCoordinator
+    }
+    
     var settings: SettingsScreenCoordinator? {
         you.rootCoordinator as? SettingsScreenCoordinator
     }
@@ -409,6 +597,14 @@ private final class App {
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: root.toPresentable())
         window.isHidden = false
+        windowManager?.mainWindow = window
+        return window
+    }
+    
+    /// With something open that no coordinator knows of.
+    func showCovered() throws -> UIWindow {
+        let window = try show()
+        window.rootViewController?.present(UIViewController(), animated: false)
         return window
     }
 }

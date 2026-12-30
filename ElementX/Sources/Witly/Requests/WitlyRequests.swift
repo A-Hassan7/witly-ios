@@ -247,6 +247,17 @@ struct WitlyInvitation {
         room.inviter?.displayName.map(UntranslatedL10n.screenWitlyRequestsJoinMessage)
     }
     
+    /// As a chat in a list, with the invitation in the place of the last message.
+    func row(hidesAvatar: Bool) -> HomeScreenRoom {
+        // It waits, but isn't an unread message.
+        .init(id: room.id, roomID: room.roomID, type: room.type,
+              badges: .init(isDotShown: false, notificationCount: 0, isMentionShown: false, isMuteShown: false, callBadgeType: .none),
+              name: name, isDirect: room.isDirect, isHighlighted: false, isFavourite: room.isFavourite, timestamp: room.timestamp,
+              lastMessage: message.map { AttributedString($0) }, lastMessageState: nil,
+              avatar: room.witlyInvitationAvatar(isHidden: hidesAvatar), statusEmoji: room.statusEmoji,
+              canonicalAlias: room.canonicalAlias, isTombstoned: room.isTombstoned, platform: room.platform)
+    }
+    
     static func heading(count: Int) -> String {
         count == 1 ? UntranslatedL10n.screenWitlyRequestsInvitation : UntranslatedL10n.screenWitlyRequestsInvitations
     }

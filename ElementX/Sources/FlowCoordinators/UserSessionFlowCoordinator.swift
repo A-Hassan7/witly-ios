@@ -52,6 +52,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private let searchTabDetails: NavigationTabCoordinator<HomeTab>.TabDetails?
     
     private let witlyTabs: WitlyTabs? // WITLY SEAM (tabs): Ask Witly, You and search. Nil while there is no bottom bar.
+    private var witlyYouSubscription: AnyCancellable? // WITLY SEAM (tabs)
     
     private var settingsFlowCoordinator: SettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
@@ -70,8 +71,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // WITLY SEAM (account-deletion): the server going away is expected then, and the deletion screen says how it ends.
     let witlyIsDeletingAccountSubject = CurrentValueSubject<Bool, Never>(false)
     private let witlyAcceptedDeletion: WitlyAcceptedDeletion
-    /// Over everything else while the app goes on with a deletion it was closed during.
-    private var witlyResumedDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
+    /// Over everything else: while the app goes on with a deletion it was closed during, and always with the bar.
+    private var witlyDeletionCoordinator: WitlyAccountDeletionScreenCoordinator?
+    /// From sending the request until the user has read how it ended.
+    private var witlyStaysOnDeletion: Bool {
+        witlyDeletionCoordinator != nil && witlyIsDeletingAccountSubject.value
+    }
     
     // WITLY SEAM (assistant): Ask Witly's sheet, and the ways from there into the app. See PATCHES.md.
     private lazy var witlyAssistantNavigator = WitlyAssistantNavigator(assistant: flowParameters.witlyAssistant,
@@ -210,6 +215,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {
         MXLog.info("Handling app route: \(appRoute)")
         
+        guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        
         switch appRoute {
         case .authentication, .accountProvisioningLink, .oAuthCallback:
             break // We always ignore these flows when logged in.
@@ -241,13 +248,17 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
         case .search:
             // Switch to the dedicated search tab when it's available (flag enabled), otherwise ignore.
-            if searchTabNavigationStackCoordinator != nil || witlyTabs?.hasSearch == true { // WITLY SEAM (tabs)
+            if witlyTabs?.hasSearch == true { // WITLY SEAM (tabs)
+                clearPresentedSheets(animated: animated)
+                navigationTabCoordinator.selectedTab = .search
+            } else if searchTabNavigationStackCoordinator != nil {
                 navigationTabCoordinator.selectedTab = .search
             }
         }
     }
     
     func clearRoute(animated: Bool) {
+        guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
         clearPresentedSheets(animated: animated)
         chatsTabFlowCoordinator.clearRoute(animated: animated)
     }
@@ -260,7 +271,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// codify it all into the state machine.
     private func clearPresentedSheets(animated: Bool) {
         witlyAssistantNavigator.dismissSheet(animated: animated) // WITLY SEAM (assistant)
-        witlyTabs?.closePresented() // WITLY SEAM (tabs)
+        if let witlyTabs { // WITLY SEAM (tabs)
+            witlyCloseAccountDeletion()
+            witlyTabs.closePresented()
+        }
         switch stateMachine.state {
         case .initial, .tabBar:
             break
@@ -442,7 +456,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func attemptStartingOnboarding() {
         MXLog.info("Attempting to start onboarding")
         
-        guard witlyResumedDeletionCoordinator == nil else { return } // WITLY SEAM (account-deletion)
+        guard !witlyStaysOnDeletion else { return } // WITLY SEAM (account-deletion)
         
         if onboardingFlowCoordinator.shouldStart {
             clearRoute(animated: false)
@@ -456,21 +470,33 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func witlyResumeAccountDeletion() {
         guard witlyAcceptedDeletion.date != nil else { return }
         WitlyLog.info("Going on with an accepted account deletion")
-        
+        witlyIsDeletingAccountSubject.send(true)
+        witlyShowAccountDeletion(isResumed: true)
+    }
+    
+    private func witlyCloseAccountDeletion() {
+        guard witlyDeletionCoordinator != nil else { return }
+        witlyDeletionCoordinator = nil
+        navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        witlyIsDeletingAccountSubject.send(false)
+    }
+    
+    /// Covers the bar too, as nothing else may be reached until the user has read how it ended.
+    func witlyShowAccountDeletion(isResumed: Bool = false) { // Not private, for the tests.
         let session = WitlySession()
         let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
                                                                 acceptedDeletion: witlyAcceptedDeletion,
-                                                                windowManager: flowParameters.windowManager)
-        witlyResumedDeletionCoordinator = coordinator
-        witlyIsDeletingAccountSubject.send(true)
+                                                                windowManager: flowParameters.windowManager,
+                                                                hasCloseButton: !isResumed)
+        witlyDeletionCoordinator = coordinator
         
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {
+                case .notDeleting where !isResumed:
+                    break // The page explains itself again.
                 case .close, .notDeleting:
-                    self?.navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
-                    self?.witlyResumedDeletionCoordinator = nil
-                    self?.witlyIsDeletingAccountSubject.send(false)
+                    self?.witlyCloseAccountDeletion()
                     self?.attemptStartingOnboarding()
                 case .accountDeleted:
                     Task { [weak self] in
@@ -485,7 +511,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         
         let navigationStackCoordinator = NavigationStackCoordinator()
         navigationStackCoordinator.setRootCoordinator(coordinator)
-        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: false)
+        navigationTabCoordinator.setFullScreenCoverCoordinator(navigationStackCoordinator, animated: !isResumed)
     }
     
     // MARK: - Settings
@@ -497,6 +523,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             self?.startSettingsFlow(detached: false, witlyTab: youStack)
         }
         witlyTabs.restartYou()
+        witlyTabs.isPageCovered = { [weak self] in
+            self?.flowParameters.windowManager.mainWindow?.rootViewController?.presentedViewController != nil
+        }
         witlyTabs.openChat = { [weak self] roomID in
             self?.handleAppRoute(.room(roomID: roomID, via: []), animated: true)
         }
@@ -509,7 +538,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                   navigationStackCoordinator: navigationStackCoordinator,
                                                   flowParameters: flowParameters)
         
-        coordinator.actions.sink { [weak self] action in
+        let subscription = coordinator.actions.sink { [weak self] action in
             guard let self else { return }
             
             switch action {
@@ -540,7 +569,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.witlySignOut(intent))
             }
         }
-        .store(in: &cancellables)
+        if witlyTab != nil { // WITLY SEAM (tabs): You starts over many times.
+            witlyYouSubscription = subscription
+            coordinator.witlyShowAccountDeletion = { [weak self] in self?.witlyShowAccountDeletion() }
+        } else {
+            subscription.store(in: &cancellables)
+        }
         
         coordinator.handleAppRoute(.settings, animated: false)
         

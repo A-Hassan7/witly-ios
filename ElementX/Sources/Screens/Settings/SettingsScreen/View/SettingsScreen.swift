@@ -31,6 +31,11 @@ struct SettingsScreen: View {
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .toolbarVisibility(context.viewState.navigationBarVisibility, for: .navigationBar)
         .toolbar { toolbar }
+        .onAppear { // WITLY SEAM (bar): the page is made long before it is seen.
+            if witlyIsInTab {
+                context.send(viewAction: .witlyAppeared)
+            }
+        }
         .sheet(isPresented: $context.isPresentingStatusPicker) {
             SettingsScreenUserStatusPickerView { action in
                 context.send(viewAction: .userStatus(action))
@@ -240,6 +245,7 @@ struct SettingsScreen: View {
         return Text(L10n.settingsVersionNumber(shortVersion, version))
     }
     
+    @ToolbarContentBuilder // WITLY SEAM (bar): for the `if`.
     private var toolbar: some ToolbarContent {
         if !witlyIsInTab { // WITLY SEAM (bar): a tab has nothing to close.
             ToolbarItem(placement: .primaryAction) {

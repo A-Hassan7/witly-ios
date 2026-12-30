@@ -111,6 +111,11 @@ import SwiftUI
         tabModules.count == 1 ? tabModules.first : nil
     }
     
+    /// WITLY SEAM (bar): they are in Apple's own bar on an iPad too, not in the rail.
+    fileprivate var hasWitlyTabs: Bool {
+        tabModules.contains { $0.details.witly != nil }
+    }
+    
     /// WITLY SEAM (bar)
     fileprivate var selectedTabDetails: TabDetails? {
         tabModules.first { $0.details.tag == selectedTab }?.details
@@ -288,7 +293,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
         if let module = navigationTabCoordinator.witlySingleTabModule {
             module.coordinator?.toPresentable()
                 .id(module.id)
-        } else if horizontalSizeClass == .regular, toolbarVerticalEdge == nil, #available(iOS 26, *) {
+        } else if horizontalSizeClass == .regular, toolbarVerticalEdge == nil, !navigationTabCoordinator.hasWitlyTabs, #available(iOS 26, *) { // WITLY SEAM (bar)
             tabRailLayout
         } else {
             tabViewLayout
@@ -337,7 +342,7 @@ private struct NavigationTabCoordinatorView<Tag: Hashable>: View {
                 .accessibilityIdentifier(module.details.accessibilityIdentifier ?? "")
             }
         }
-        .witlyBarTint(isOn: navigationTabCoordinator.tabModules.contains { $0.details.witly != nil }) // WITLY SEAM (bar)
+        .witlyBarTint(isOn: navigationTabCoordinator.hasWitlyTabs) // WITLY SEAM (bar)
         .witlyBarShrinks(navigationTabCoordinator.selectedTabDetails?.witly?.shrinksBar != false) // WITLY SEAM (bar)
         .backportTabViewSearchActivationOnSearchTabSelection()
         .introspect(.tabView, on: .supportedVersions, customize: configureAppearance)
@@ -366,7 +371,7 @@ struct TabRailView<Tag: Hashable>: View {
                         Label {
                             Text(module.details.title)
                         } icon: {
-                            module.details.witlyIcon(isSelected: isSelected) // WITLY SEAM (bar)
+                            CompoundIcon(isSelected ? module.details.selectedIcon : module.details.icon)
                         }
                     }
                     .buttonStyle(TabButtonStyle(isSelected: isSelected))

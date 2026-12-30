@@ -11,6 +11,8 @@ struct WitlyAskTab {
     /// Whether another tab or a sheet can be shown now.
     let isFree: () -> Bool
     let show: () -> Void
+    /// Closes what the page has open over it, such as Create. False if there is nothing.
+    let closeSheets: () -> Bool
 }
 
 /// The conversation about all chats, which is a sheet as long as there is no bottom bar.

@@ -27,6 +27,8 @@ final class WitlyTabs {
     /// Shows the first page of You as if it had just been opened.
     var restartYou: () -> Void = { }
     var openChat: (_ roomID: String) -> Void = { _ in }
+    /// Whether anything is open over the bar, also a sheet that a page shows by itself.
+    var isPageCovered: () -> Bool = { false }
     
     /// Those that the inbox knows.
     private var requests: () -> WitlyRequests? = { nil }
@@ -44,6 +46,8 @@ final class WitlyTabs {
         searchStack = hasSearch ? NavigationStackCoordinator() : nil
         
         let search = WitlyChatSearchCoordinator(roomSummaryProvider: userSession.clientProxy.globalSearchSummaryProvider,
+                                                invitations: userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher,
+                                                hidesInviteAvatars: { userSession.clientProxy.hideInviteAvatarsPublisher.value },
                                                 requests: { [weak self] in self?.requests() },
                                                 mediaProvider: userSession.mediaProvider,
                                                 onOpen: { [weak self] in self?.openChat($0) },
@@ -91,8 +95,11 @@ final class WitlyTabs {
     /// Selects You with its first page, wherever the user was in it.
     func showYou() {
         navigationTabCoordinator.setSheetCoordinator(nil)
-        closeSheetsOfYou()
-        restartYou()
+        closePresented()
+        if navigationTabCoordinator.selectedTab != .witlyYou {
+            closeSheetsOfYou()
+            restartYou()
+        }
         navigationTabCoordinator.selectedTab = .witlyYou
     }
     
@@ -115,15 +122,25 @@ final class WitlyTabs {
         .init { [weak self] in
             self?.navigationTabCoordinator.selectedTab == .witlyAsk
         } isFree: { [weak self] in
-            // Whatever You has over it is left alone, like Settings when that is a sheet.
-            guard let youStack = self?.youStack else { return false }
-            return youStack.sheetCoordinator == nil && youStack.fullScreenCoverCoordinator == nil
+            self?.canLeave ?? false
         } show: { [weak self] in
             self?.navigationTabCoordinator.selectedTab = .witlyAsk
+        } closeSheets: { [weak self] in
+            guard let self, navigationTabCoordinator.selectedTab == .witlyAsk, navigationTabCoordinator.sheetCoordinator == nil,
+                  isPageCovered() else { return false }
+            ask.renew()
+            return true
         }
     }
     
     // MARK: - Private
+    
+    /// Whatever You has over it is left alone, like Settings when that is a sheet.
+    private var canLeave: Bool {
+        guard navigationTabCoordinator.fullScreenCoverCoordinator == nil,
+              youStack.sheetCoordinator == nil, youStack.fullScreenCoverCoordinator == nil else { return false }
+        return navigationTabCoordinator.selectedTab != .witlyYou || navigationTabCoordinator.sheetCoordinator != nil || !isPageCovered()
+    }
     
     private static func hasPushedPages(_ stack: NavigationStackCoordinator?) -> Bool {
         stack?.stackCoordinators.isEmpty == false

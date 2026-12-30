@@ -11,7 +11,7 @@ import SwiftUI
 final class WitlyChatSearch {
     /// Without what the page Requests has, until something is typed. The same as in the inbox.
     var chats: [HomeScreenRoom] {
-        found.witlyInboxRows(requestIDs: requestIDs, isSearching: !name.isEmpty)
+        name.isEmpty ? found.witlyInboxRows(requestIDs: requestIDs, isSearching: false) : invitations.filter(hasName) + found
     }
     
     var query = "" {
@@ -23,19 +23,30 @@ final class WitlyChatSearch {
     }
     
     private var found: [HomeScreenRoom] = []
+    private var invitations: [HomeScreenRoom] = []
     private var requestIDs: Set<String> = []
     
     @ObservationIgnored private let roomSummaryProvider: RoomSummaryProviderProtocol
+    @ObservationIgnored private let allChats: AnyPublisher<[RoomSummary], Never>
+    @ObservationIgnored private let hidesInviteAvatars: () -> Bool
     @ObservationIgnored private let requests: () -> WitlyRequests?
     @ObservationIgnored private var isShown = false
     @ObservationIgnored private var cancellable: AnyCancellable?
     @ObservationIgnored private var requestsCancellable: AnyCancellable?
+    @ObservationIgnored private var invitationsCancellable: AnyCancellable?
     
     /// - Parameters:
-    ///   - roomSummaryProvider: only for this search, as it sets the filter.
+    ///   - roomSummaryProvider: only for this search, as it sets the filter. It has no invitations.
+    ///   - invitations: a list of all chats that has the invitations too.
+    ///   - hidesInviteAvatars: what the user chose under Privacy.
     ///   - requests: the inbox's, asked for whenever the page appears.
-    init(roomSummaryProvider: RoomSummaryProviderProtocol, requests: @escaping () -> WitlyRequests? = { nil }) {
+    init(roomSummaryProvider: RoomSummaryProviderProtocol,
+         invitations: some Publisher<[RoomSummary], Never> = Empty(),
+         hidesInviteAvatars: @escaping () -> Bool = { false },
+         requests: @escaping () -> WitlyRequests? = { nil }) {
         self.roomSummaryProvider = roomSummaryProvider
+        allChats = invitations.eraseToAnyPublisher()
+        self.hidesInviteAvatars = hidesInviteAvatars
         self.requests = requests
         cancellable = roomSummaryProvider.roomListPublisher
             .receive(on: DispatchQueue.main)
@@ -46,6 +57,9 @@ final class WitlyChatSearch {
     func appeared() {
         isShown = true
         requestsCancellable = requests()?.$requestIDs.sink { [weak self] in self?.requestIDs = $0 }
+        invitationsCancellable = allChats
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.showInvitations(in: $0) }
         search()
         show(roomSummaryProvider.roomListPublisher.value)
     }
@@ -55,7 +69,9 @@ final class WitlyChatSearch {
         query = ""
         search()
         requestsCancellable = nil
+        invitationsCancellable = nil
         found = []
+        invitations = []
     }
     
     /// Asks for the next page of chats.
@@ -70,16 +86,27 @@ final class WitlyChatSearch {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
     }
     
+    /// The provider's own comparison is in the SDK, so this one is close to it: without case and accents.
+    private func hasName(_ room: HomeScreenRoom) -> Bool {
+        room.name.localizedStandardContains(name)
+    }
+    
     private func search() {
         roomSummaryProvider.setFilter(!isShown ? .excludeAll : name.isEmpty ? .all(filters: []) : .search(query: name))
     }
     
     private func show(_ summaries: [RoomSummary]) {
         guard isShown else { return }
-        // Invitations have their own place.
         found = summaries.witlyCustomerRooms
             .filter { $0.joinRequestType == nil && !$0.isSpace }
             .map { HomeScreenRoom(summary: $0) }
+    }
+    
+    private func showInvitations(in summaries: [RoomSummary]) {
+        let hidesAvatars = hidesInviteAvatars()
+        invitations = summaries.witlyCustomerRooms
+            .filter { $0.joinRequestType?.isInvite == true }
+            .map { WitlyInvitation(room: .init(summary: $0)).row(hidesAvatar: hidesAvatars) }
     }
 }
 
@@ -89,9 +116,11 @@ final class WitlyChatSearchCoordinator: CoordinatorProtocol {
     private let onOpen: (_ roomID: String) -> Void
     private let onCancel: () -> Void
     
-    init(roomSummaryProvider: RoomSummaryProviderProtocol, requests: @escaping () -> WitlyRequests?, mediaProvider: MediaProviderProtocol?,
+    init(roomSummaryProvider: RoomSummaryProviderProtocol, invitations: some Publisher<[RoomSummary], Never>,
+         hidesInviteAvatars: @escaping () -> Bool, requests: @escaping () -> WitlyRequests?, mediaProvider: MediaProviderProtocol?,
          onOpen: @escaping (_ roomID: String) -> Void, onCancel: @escaping () -> Void) {
-        search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, requests: requests)
+        search = WitlyChatSearch(roomSummaryProvider: roomSummaryProvider, invitations: invitations,
+                                 hidesInviteAvatars: hidesInviteAvatars, requests: requests)
         self.mediaProvider = mediaProvider
         self.onOpen = onOpen
         self.onCancel = onCancel
