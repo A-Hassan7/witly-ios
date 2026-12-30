@@ -87,15 +87,12 @@ public class CompoundColors {
     
     public struct FillColors {
         let onAccent: Color
-        /// The fill of a destructive primary button.
-        let destructive: Color
-        let onDestructive: Color
+        let onCritical: Color
         let onDisabled: Color
         
-        public init(onAccent: Color, destructive: Color, onDestructive: Color, onDisabled: Color) {
+        public init(onAccent: Color, onCritical: Color, onDisabled: Color) {
             self.onAccent = onAccent
-            self.destructive = destructive
-            self.onDestructive = onDestructive
+            self.onCritical = onCritical
             self.onDisabled = onDisabled
         }
     }
@@ -103,6 +100,11 @@ public class CompoundColors {
     /// An icon or text on `bgActionPrimaryRest` or `bgAccentRest`.
     public var _onAccentFill: Color {
         _fillColors?.onAccent ?? self[dynamicMember: \.iconOnSolidPrimary]
+    }
+    
+    /// An icon or text on `bgCriticalPrimary`.
+    public var _onCriticalFill: Color {
+        _fillColors?.onCritical ?? self[dynamicMember: \.iconOnSolidPrimary]
     }
     
     /// An icon or text on `bgActionPrimaryDisabled`.

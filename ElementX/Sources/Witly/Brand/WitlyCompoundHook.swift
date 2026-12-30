@@ -100,8 +100,9 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
                                (\.borderDisabled, \.borderDisabled)])
         set(WitlyTokens.danger, [(\.textCriticalPrimary, \.textCriticalPrimary),
                                  (\.iconCriticalPrimary, \.iconCriticalPrimary),
-                                 (\.borderCriticalPrimary, \.borderCriticalPrimary),
-                                 (\.bgCriticalPrimary, \.bgCriticalPrimary)])
+                                 (\.borderCriticalPrimary, \.borderCriticalPrimary)])
+        // The fill of a button that deletes, large or small.
+        set(WitlyTokens.destroy, [(\.bgCriticalPrimary, \.bgCriticalPrimary)])
         
         set(accent?.text, [(\.textActionAccent, \.textActionAccent),
                            (\.textBadgeAccent, \.textBadgeAccent),
@@ -119,7 +120,7 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
         set(accent?.tint.opacity(0.2), [(\.gradientSubtleStop5, \.gradientSubtleStop5)])
         set(.clear, [(\.gradientSubtleStop6, \.gradientSubtleStop6)])
         
-        colors._fillColors = accent.map { .init(onAccent: $0.onFill, destructive: WitlyTokens.destroy, onDestructive: .white, onDisabled: WitlyTokens.muted) }
+        colors._fillColors = accent.map { .init(onAccent: $0.onFill, onCritical: .white, onDisabled: WitlyTokens.muted) }
     }
 }
 

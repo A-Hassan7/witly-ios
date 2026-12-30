@@ -172,11 +172,10 @@ struct WitlyThemeContrastTests {
         pairs += [(compound._onAccentFill, compound.bgActionPrimaryRest),
                   (compound._onAccentFill, compound.bgAccentRest),
                   (compound._onDisabledFill, compound.bgActionPrimaryDisabled),
-                  (compound.textOnSolidPrimary, compound.bgCriticalPrimary),
+                  (compound._onCriticalFill, compound.bgCriticalPrimary),
                   (compound.textOnSolidPrimary, compound.bgBadgePrimary),
                   (compound.textBadgeAccent, compound.bgBadgeAccent),
-                  (compound.textPrimary, compound._bgBubbleOutgoing),
-                  (.white, WitlyTokens.destroy)]
+                  (compound.textPrimary, compound._bgBubbleOutgoing)]
         for style in Self.styles {
             for (index, (text, background)) in pairs.enumerated() {
                 #expect(contrast(rgb(text, style), rgb(background, style)) >= Self.minimum, "pair \(index), \(accent) \(style.rawValue)")
@@ -185,6 +184,9 @@ struct WitlyThemeContrastTests {
             for page in pages {
                 #expect(contrast(rgb(compound.borderInteractivePrimary, style), rgb(page, style)) >= 3)
             }
+            // A button that deletes looks the same in every size, in light and dark.
+            #expect(rgb(compound.bgCriticalPrimary, style) == rgb(WitlyTokens.destroy, style))
+            #expect(rgb(compound._onCriticalFill, style) == rgb(.white, style))
             // The lines between the rows of a group.
             #expect(rgb(ListRowColor.separatorTint, style) == rgb(WitlyTokens.edge, style))
             #expect(rgb(ListRowColor.separatorTint, style) != rgb(compound.bgCanvasDefaultLevel1, style))
@@ -208,6 +210,7 @@ struct WitlyThemeContrastTests {
             WitlyCompoundHook.apply(scheme, colors: compound, uiColors: UIColor.compound)
             #expect([compound.bgCanvasDefault, compound.textPrimary, compound.textActionAccent, compound.bgCriticalPrimary] == before)
             #expect(compound._onAccentFill == compound.iconOnSolidPrimary)
+            #expect(compound._onCriticalFill == compound.iconOnSolidPrimary)
         }
     }
     

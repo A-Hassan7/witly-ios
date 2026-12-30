@@ -48,6 +48,7 @@ private struct WitlyMadeUpColoursView: View {
                     }
                     HStack(spacing: 14) {
                         SendButton { }
+                        StopButton { }
                         NotificationCountBadge(count: 42)
                         BadgeLabel(title: "Label", icon: \.lockSolid, style: .accent)
                         Text("A [link](https://example.com)").tint(.compound.textLinkExternal)
