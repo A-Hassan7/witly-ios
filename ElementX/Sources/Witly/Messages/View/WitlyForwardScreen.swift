@@ -12,7 +12,12 @@ struct WitlyForwardScreen: View {
     @ObservedObject var context: MessageForwardingScreenViewModel.Context
     
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isAtEnd = false
+    
+    private var picture: WitlyMessagePicture {
+        .init(dynamicTypeSize: dynamicTypeSize)
+    }
     
     private var chosenCount: Int {
         context.viewState.selectedRoomIDs.count
@@ -21,7 +26,7 @@ struct WitlyForwardScreen: View {
     var body: some View {
         WitlyInChatPage(title: L10n.actionForward) {
             if !context.viewState.rooms.isEmpty {
-                WitlyRowGroup(heading: UntranslatedL10n.screenWitlyMessageForwardChoose, lines: .afterPicture) {
+                WitlyRowGroup(heading: UntranslatedL10n.screenWitlyMessageForwardChoose, lines: .from(picture.nameInset)) {
                     ForEach(context.viewState.rooms) { room in
                         row(room)
                     }
@@ -69,17 +74,17 @@ struct WitlyForwardScreen: View {
         let isChosen = context.viewState.selectedRoomIDs.contains(room.id)
         let isFull = context.viewState.isAtRoomSelectionLimit && !isChosen
         return Button { context.send(viewAction: .selectRoom(roomID: room.id)) } label: {
-            HStack(spacing: WitlyFlirtingScreen.pictureSpacing) {
-                RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(WitlyFlirtingScreen.pictureSize), mediaProvider: context.mediaProvider)
+            HStack(alignment: picture.alignment, spacing: picture.spacing) {
+                RoomAvatarImage(avatar: room.avatar, avatarSize: .custom(picture.size), mediaProvider: context.mediaProvider)
                     .overlay(alignment: .bottomTrailing) {
                         if room.platform != .unknown {
-                            WitlyAppLogo(platform: room.platform, size: 14)
+                            WitlyAppLogo(platform: room.platform, size: picture.logoSize)
                                 .padding(2)
                                 .background(WitlyTokens.paper, in: .circle)
                                 .offset(x: 3, y: 2)
                         }
                     }
-                    // Leaves the room to the names.
+                    // The size is the one above, which leaves the room to the names.
                     .dynamicTypeSize(.large)
                     .accessibilityHidden(true)
                 WitlyRowText(title: room.title.isEmpty ? L10n.commonNoRoomName : room.title, subtitle: room.platform.displayName)

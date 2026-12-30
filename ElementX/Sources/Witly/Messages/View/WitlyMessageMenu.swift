@@ -27,6 +27,8 @@ struct WitlyMessageMenu: View {
     @State private var editCount: Int?
     @State private var isChosen = false
     @State private var height: CGFloat = 560
+    /// Grows as the icons beside it do.
+    @ScaledMetric(relativeTo: .footnote) private var mascotSize: CGFloat = 26
     
     private var isLargeText: Bool {
         dynamicTypeSize.isAccessibilitySize
@@ -79,8 +81,8 @@ struct WitlyMessageMenu: View {
             WitlyMakeQuote(text: item.witlyQuote)
                 .accessibilityLabel(Self.spokenQuote(of: item))
             problem
-            if let left, (plan.quick + plan.rows).contains(where: \.witlyIsEdit) {
-                WitlyBoardFoot(text: Self.text(of: left).witlyParts(at: dynamicTypeSize))
+            if let left, let line = Self.editLine(left, for: plan) {
+                WitlyBoardFoot(text: line.witlyParts(at: dynamicTypeSize))
             }
             if !plan.quick.isEmpty {
                 quickButtons(plan.quick)
@@ -204,13 +206,14 @@ struct WitlyMessageMenu: View {
             layout {
                 Group {
                     if action == .suggestReply {
-                        WitlyMascotView(.idea, size: 26)
+                        WitlyMascotView(.idea, size: mascotSize)
                     } else {
                         CompoundIcon(entry.icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
                             .foregroundStyle(accent.text)
                     }
                 }
-                .frame(minHeight: 26)
+                // The words beside them start in one line.
+                .frame(minWidth: mascotSize, minHeight: mascotSize)
                 .accessibilityHidden(true)
                 Text(entry.title)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
@@ -257,8 +260,8 @@ extension WitlyMessageMenu {
         .handleTimelineItemMenuAction(itemID: item.id, action: action)
     }
     
-    /// Whether the menu says how many edits are left and has to ask for it, which can go to the homeserver. One that wasn't edited has
-    /// all of them left, most apps don't count, and once the time is over nothing is said.
+    /// Whether it matters how many edits are left and has to be asked, which can go to the homeserver. One that wasn't edited has all
+    /// of them left, most apps don't count, and once the time is over there is no edit anyway.
     static func needsEditCount(for item: EventBasedTimelineItemProtocol, actions: TimelineItemMenuActions, on platform: WitlyPlatformIdentity, at date: Date) -> Bool {
         guard item.isOutgoing, item.isRemoteMessage, item.properties.isEdited, (actions.actions + actions.secondaryActions).contains(where: \.witlyIsEdit),
               let limit = WitlyEditLimit(platform: platform), limit.edits != nil else { return false }
@@ -272,6 +275,11 @@ extension WitlyMessageMenu {
         let name = WitlyBlockedPeopleScreen.name(of: .init(userID: item.sender.id, displayName: item.sender.displayName))
         return [name ?? (item.isOutgoing ? L10n.commonYou : UntranslatedL10n.screenWitlySettingsBlockedUnknown), item.witlyQuote, item.timestamp.formattedTime()]
             .joined(separator: ", ")
+    }
+    
+    /// The line above the button Edit. Without that button, such as for a photo's caption, only the rule below the rows says it.
+    static func editLine(_ left: WitlyEditLimit.Left, for plan: WitlyMessageMenuPlan) -> String? {
+        plan.quick.contains(.edit) ? text(of: left) : nil
     }
     
     /// Such as "Edit · 12 min left · 4 edits left".

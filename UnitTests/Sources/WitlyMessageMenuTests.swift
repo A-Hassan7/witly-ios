@@ -5,9 +5,9 @@
 
 import Combine
 @testable import ElementX
-import Foundation
 import MatrixRustSDK
 import MatrixRustSDKMocks
+import SwiftUI
 import Testing
 
 /// The menu of a held message. Every person, chat and message is invented.
@@ -53,6 +53,15 @@ struct WitlyMessageMenuTests {
         #expect(WitlyMessageMenu.text(of: .init(minutes: 12, edits: nil)) == "Edit · 12 min left")
         #expect(WitlyMessageMenu.text(of: .init(minutes: 12, edits: 4)) == "Edit · 12 min left · 4 edits left")
         #expect(WitlyMessageMenu.text(of: .init(minutes: 1, edits: 1)) == "Edit · 1 min left · 1 edit left")
+    }
+    
+    @Test("The line is only there with the button Edit, not for a photo's caption or once it is too late")
+    func editLineWithoutButton() throws {
+        let left = WitlyEditLimit.Left(minutes: 12, edits: nil)
+        #expect(try WitlyMessageMenu.editLine(left, for: plan(for: text(isOutgoing: true))) == "Edit · 12 min left")
+        #expect(try WitlyMessageMenu.editLine(left, for: plan(for: photo(isOutgoing: true))) == nil)
+        #expect(try WitlyMessageMenu.editLine(left, for: plan(for: photo(caption: "The stage", isOutgoing: true))) == nil)
+        #expect(try WitlyMessageMenu.editLine(left, for: plan(for: text(isOutgoing: true), canEdit: false)) == nil)
     }
     
     @Test("The rule of the app is under the rows of the user's own messages, and in Slack under all")
@@ -162,10 +171,17 @@ struct WitlyMessageMenuTests {
     
     @Test("A message that failed to send can be copied, edited and removed")
     func failedToSend() throws {
-        let plan = try plan(for: failedText)
+        // "View source" isn't there, also for a developer.
+        let plan = try plan(for: failedText, isViewSourceEnabled: true)
         #expect(plan.quick.isEmpty)
         #expect(plan.rows == [.copy, .edit, .redact(isMedia: false)])
         #expect(plan.rows.map { WitlyMessageMenuEntry($0, item: failedText).title } == ["Copy", "Edit", "Remove"])
+    }
+    
+    @Test("For a developer View source is the last row of a message that was sent")
+    func viewSource() throws {
+        #expect(try plan(for: text(), isViewSourceEnabled: true).rows.last == .viewSource)
+        #expect(try plan(for: text(isOutgoing: true), isViewSourceEnabled: true).rows.last == .viewSource)
     }
     
     @Test("What is deleted for everyone says so, and what a group's admin removes doesn't")
@@ -396,6 +412,14 @@ struct WitlyMessageMenuTests {
         #expect(WitlySeenBySheet.name(of: "@whatsapp_lid-8812:example.com", in: members) == UntranslatedL10n.screenWitlySettingsBlockedUnknown)
     }
     
+    @Test("At the accessibility text sizes a picture is as large as in Chats",
+          arguments: [(.large, 34), (.xxxLarge, 34), (.accessibility1, 54), (.accessibility5, 54)] as [(DynamicTypeSize, CGFloat)])
+    func pictureSize(dynamicTypeSize: DynamicTypeSize, size: CGFloat) {
+        let picture = WitlyMessagePicture(dynamicTypeSize: dynamicTypeSize)
+        #expect(picture.size == size)
+        #expect(picture.nameInset == WitlyTokens.Space.insideRowHorizontal + size + picture.spacing)
+    }
+    
     // MARK: - Helpers
     
     private var failedText: TextRoomTimelineItem {
@@ -417,14 +441,15 @@ struct WitlyMessageMenuTests {
                      content: .init(filename: "IMG_0042.jpg", caption: caption, source: source, imageInfo: .mockImage(withThumbnail: false)))
     }
     
-    private func plan(for item: EventBasedTimelineItemProtocol, canEdit: Bool = true) throws -> WitlyMessageMenuPlan {
-        try .init(actions: #require(makeActions(for: item)), hasFailedToSend: item.hasFailedToSend, canEdit: canEdit)
+    private func plan(for item: EventBasedTimelineItemProtocol, canEdit: Bool = true, isViewSourceEnabled: Bool = false) throws -> WitlyMessageMenuPlan {
+        try .init(actions: #require(makeActions(for: item, isViewSourceEnabled: isViewSourceEnabled)), hasFailedToSend: item.hasFailedToSend, canEdit: canEdit)
     }
     
-    private func makeActions(for item: EventBasedTimelineItemProtocol, timelineKind: TimelineKind = .live, canRedactOthers: Bool = false) -> TimelineItemMenuActions? {
+    private func makeActions(for item: EventBasedTimelineItemProtocol, timelineKind: TimelineKind = .live, canRedactOthers: Bool = false,
+                             isViewSourceEnabled: Bool = false) -> TimelineItemMenuActions? {
         TimelineItemMenuActionProvider(timelineItem: item, canCurrentUserSendMessage: true, canCurrentUserRedactSelf: true,
                                        canCurrentUserRedactOthers: canRedactOthers, canCurrentUserPin: true, pinnedEventIDs: [],
-                                       isViewSourceEnabled: false, areThreadsEnabled: false, timelineKind: timelineKind,
+                                       isViewSourceEnabled: isViewSourceEnabled, areThreadsEnabled: false, timelineKind: timelineKind,
                                        emojiProvider: EmojiProvider(userSettings: .mock()))
             .makeActions()
     }

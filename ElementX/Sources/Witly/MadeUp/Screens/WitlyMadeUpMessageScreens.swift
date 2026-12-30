@@ -165,6 +165,17 @@ private final class HeldChat {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
         let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: Array(chat.timelineItems.dropLast()) + [held as RoomTimelineItemProtocol],
                                                               paginationState: .init(backward: .endReached, forward: .endReached)))
+        timelineController.toggleReactionToClosure = { [weak timelineController] key, id in
+            guard let timelineController else { return }
+            Self.toggle(key, on: id, in: timelineController)
+        }
+        // The mock's own is an icon, too small to make something from.
+        (userSession.mediaProvider as? MediaProviderMock)?.loadImageDataFromSourceClosure = { _ in
+            guard let url = Bundle.main.url(forResource: "preview_image", withExtension: "jpg"), let data = try? Data(contentsOf: url) else {
+                return .failure(.failedRetrievingImage)
+            }
+            return .success(data)
+        }
         timeline = TimelineViewModel(roomProxy: roomProxy,
                                      timelineController: timelineController,
                                      userSession: userSession,
@@ -203,6 +214,37 @@ private final class HeldChat {
         case .seen: timeline.context.send(viewAction: .displayReadReceipts(itemID: held.id))
         case .make, .makePhoto: suggestions.makeSomething(from: held)
         default: timeline.context.send(viewAction: .displayTimelineItemMenu(itemID: held.id))
+        }
+    }
+    
+    /// The user's own reaction, which stays in the chat until it is taken away.
+    private static func toggle(_ key: String, on id: TimelineItemIdentifier.EventOrTransactionID, in timelineController: TimelineControllerMock) {
+        let index = timelineController.timelineItems.firstIndex {
+            if case .event(_, let itemID) = $0.id {
+                itemID == id
+            } else {
+                false
+            }
+        }
+        guard let index else { return }
+        switch timelineController.timelineItems[index] {
+        case var item as TextRoomTimelineItem:
+            toggle(key, in: &item.properties)
+            timelineController.timelineItems[index] = item
+        case var item as ImageRoomTimelineItem:
+            toggle(key, in: &item.properties)
+            timelineController.timelineItems[index] = item
+        default:
+            return
+        }
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
+    }
+    
+    private static func toggle(_ key: String, in properties: inout RoomTimelineItemProperties) {
+        if let index = properties.reactions.firstIndex(where: { $0.key == key }) {
+            properties.reactions.remove(at: index)
+        } else {
+            properties.reactions.append(.init(accountOwnerID: WitlyMadeUp.me.id, key: key, senders: [.init(id: WitlyMadeUp.me.id, timestamp: .now)]))
         }
     }
     

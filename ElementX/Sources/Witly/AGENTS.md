@@ -301,8 +301,8 @@ screens to come share one per signed-in user, not one each. What KLIPY gets, and
 
 Holding a message opens a menu at the bottom: reactions, the message, up to five buttons and the rest as rows. "Seen by" and Forward have the same look. Off: start a debug build with `WITLY_MESSAGE_MENU=1` (seam #94).
 
-- **Element decides what is offered and does it.** `WitlyMessageMenuPlan` only sorts the actions of `TimelineItemMenuActionProvider`, and each goes to the timeline as Element's menu sends it. Deleting and reporting ask what they ask today. Only edits can be missing, once the app doesn't allow them any more.
-- **The limits are those of the bridges** (`WitlyEditLimit`): 15 minutes on WhatsApp and Instagram, and five edits on Instagram. Slack's depend on the workspace, which the phone doesn't know, so there Edit always shows with a sentence about it. If a bridge changes its limit, change it here. They count for captions and polls too, but not for a message that wasn't sent.
+- **Element decides what is offered and does it.** `WitlyMessageMenuPlan` only sorts the actions of `TimelineItemMenuActionProvider`, and each goes to the timeline as Element's menu sends it. Deleting and reporting ask what they ask today. Only two can be missing: edits, once the app doesn't allow them any more, and "View source" of a message that wasn't sent, which has Copy, Edit and Remove as in the drawing.
+- **The limits are those of the bridges** (`WitlyEditLimit`): 15 minutes on WhatsApp and Instagram, and five edits on Instagram. Slack's depend on the workspace, which the phone doesn't know, so there Edit always shows with a sentence about it. If a bridge changes its limit, change it here. They count for captions and polls too, but not for a message that wasn't sent. "Edit · 12 min left" stands only above the button Edit, so not for a photo, whose caption is a row. The sentence below the rows stays once the time is over, as it says why there is no Edit.
 - **Known:** WhatsApp stops deleting for everyone after about two days. The menu still offers it, as today's does.
 - **How often a message was edited** is counted only for the user's own, already edited message in an Instagram chat, and only in its 15 minutes (`WitlyMessageMenu.needsEditCount`): from the phone, else from the user's homeserver. Until it is known, or without an answer, the menu gives only the minutes. **Known:** the number is what the phone knows. It is too high if the phone has only some of the edits, and too low after one that the bridge refused. The bridge decides.
 - **End poll and Remove caption ask nothing** in this menu, as in today's. Only the button on the poll itself asks.
@@ -311,6 +311,7 @@ Holding a message opens a menu at the bottom: reactions, the message, up to five
 - **The first tap counts** (`isChosen`), or a quick second one would open a page twice.
 - **Send on Forward is locked until the sending has ended** (`witlyIsSending`), as opening the chats can take long. It comes back only if no chat was reached, as otherwise the page closes. Today's page has no lock.
 - **Names, never IDs:** "Seen by" and the line about a message that couldn't be sent have the name, else the number in WhatsApp's ID, else "Unknown person", as Blocked people. VoiceOver also says who wrote the message and when.
+- **With large text** the mascot in Suggest grows with the icons, and the pictures in Forward and "Seen by" are as large as in Chats (`WitlyMessagePicture`).
 - **Forward** keeps Element's view model, with its search and at most five chats.
 - **Not here:** "Make something" on the page of an opened photo. Hold the photo in the chat for it.
 
