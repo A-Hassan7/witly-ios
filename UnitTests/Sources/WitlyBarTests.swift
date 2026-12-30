@@ -437,6 +437,20 @@ struct WitlyBarTests {
         #expect(app.you.stackCoordinators.count == 1)
     }
     
+    /// From "Flirting", a page that the Board pushes in You.
+    @Test
+    func theIdeasOfAChatOpenFromAPageInsideYou() async throws {
+        let app = App()
+        app.tabs.selectedTab = .witlyYou
+        app.you.push(BlankCoordinator())
+        
+        app.assistant.showIdeas(in: "1")
+        
+        #expect(app.tabs.selectedTab == .chats)
+        #expect(app.you.stackCoordinators.isEmpty)
+        try await waitUntil { app.chat?.rootCoordinator is RoomScreenCoordinator }
+    }
+    
     // MARK: Search
     
     @Test

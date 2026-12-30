@@ -45,6 +45,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// A sheet of `WitlyDeliveryContainer`.
+    var isCreationPresented = false {
+        didSet { sheetsChanged() }
+    }
+    
     @Published var panelTab = WitlyPanelTab.suggestions
     /// A photo in the chat that the user wants to make something from.
     @Published var photoToMakeFrom: WitlyPhotoInChat? {
@@ -57,7 +62,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The chat has moved up for the ideas. Set by `WitlyIdeaStickersContainer`.
     @Published var ideasHaveRoom = false
     
-    /// The card of the new look, set by `RoomScreenCoordinator`. Nil with today's bar.
+    /// The card of the new look. Nil with today's bar. `RoomScreenCoordinator` gives it to `init`, as the chat may have been opened
+    /// for its reply ideas, and the round for them starts there.
     var ideaCard: WitlyIdeaCard?
     
     /// What was in the composer before a suggestion replaced it, for as long as it can be brought back.
@@ -123,19 +129,21 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     init(roomID: String, timelineController: TimelineControllerProtocol, apiClient: AGChatAPIClient,
          streamClient: WitlyAIStreamClient = .init(), styleControlsStore: WitlyStyleControlsStore, assistant: WitlyAssistant = .inert(),
-         mediaProvider: MediaProviderProtocol? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
-         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat) {
+         mediaProvider: MediaProviderProtocol? = nil, ideaCard: WitlyIdeaCard? = nil, roomInfo: (() -> WitlyAskRoom)? = nil,
+         now: @escaping () -> Date = { .now }, sendsOnlySwitches: Bool = WitlyRedesign.showsWitlyInChat,
+         debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) {
         self.assistant = assistant
         self.now = now
         openedAt = now()
         self.sendsOnlySwitches = sendsOnlySwitches
         self.mediaProvider = mediaProvider
+        self.ideaCard = ideaCard
         self.roomInfo = roomInfo
         self.roomID = roomID
         self.apiClient = apiClient
         self.styleControlsStore = styleControlsStore
         WitlyLog.info("suggestions: watching room \(roomID)")
-        watcher = WitlyRoomTimelineWatcher(roomID: roomID, timelineController: timelineController, answered: assistant.answeredMessages)
+        watcher = WitlyRoomTimelineWatcher(roomID: roomID, timelineController: timelineController, answered: assistant.answeredMessages, debounce: debounce)
         service = WitlySuggestionsService(apiClient: apiClient, streamClient: streamClient)
         ideasService = WitlyIdeasService(apiClient: apiClient, streamClient: streamClient)
         
@@ -189,8 +197,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 if case .openMessage(roomID, _) = action {
                     isMakingWayForSource = true
                 }
+                if case .showIdeas(roomID) = action, assistant.takeIdeasRequest(for: roomID) {
+                    showIdeas()
+                }
             }
             .store(in: &cancellables)
+        
+        if assistant.takeIdeasRequest(for: roomID) {
+            showIdeas()
+        }
     }
     
     func stop() {
@@ -237,10 +252,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
-        watcher.onceThereAreMessages { [weak self] in
-            guard let self else { return }
+        watcher.whenLoaded { [weak self] in
+            guard let self, ideaCard?.canTakeIdea != false else { return }
+            // A message may have just come in, and its own round be about to start.
+            watcher.answeredNewestMessage()
             if let ideaCard {
-                guard ideaCard.canTakeIdea else { return }
                 show(on: ideaCard)
             } else if [.idle, .failed].contains(state.phase) {
                 generate()
@@ -543,7 +559,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil
+        assistant.isPanelPresented = isPanelPresented || photoToMakeFrom != nil || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.
         assistant.creations.newestEventID = { [weak self] roomID in

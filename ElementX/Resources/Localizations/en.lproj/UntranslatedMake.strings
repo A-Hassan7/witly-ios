@@ -168,3 +168,50 @@
 "screen_witly_create_sheet_already_made_message" = "It finished before you could cancel. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_message_charged" = "It finished before you could cancel, and it used AI credits. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_title" = "Already made";
+"screen_witly_creations_kind_meme" = "Meme";
+"screen_witly_creations_kind_picture" = "Picture";
+/* A kind, such as "Meme ready". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_card_ready" = "%1$@ ready";
+"screen_witly_creations_card_preview" = "Tap to preview";
+/* Under "Nothing was made". Waiting for the owner's approval. */
+"screen_witly_creations_card_edit" = "Tap to edit your description.";
+"screen_witly_creations_card_dismiss" = "Dismiss preview";
+/* A kind in small letters, such as "Making your meme…". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_card_making" = "Making your %1$@…";
+"screen_witly_creations_card_keep_chatting" = "You can keep chatting.";
+/* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_used" = "Used %1$@ credits";
+/* The credits that are left. Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_left" = "%1$@ left";
+/* The credits that are left. Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_left_now" = "%1$@ credits left now";
+"screen_witly_creations_rating" = "How was it?";
+"screen_witly_creations_rating_good" = "Good";
+"screen_witly_creations_rating_not_funny" = "Not funny";
+/* Always two days or more */
+"screen_witly_creations_gone_days" = "Gone in %1$d days";
+"screen_witly_creations_gone_tomorrow" = "Gone tomorrow";
+"screen_witly_creations_gone_today" = "Gone today";
+"screen_witly_creations_send_to_a_chat" = "Send to a chat";
+"screen_witly_creations_one_title" = "Your creation";
+"screen_witly_creations_make_video" = "Make a video";
+"screen_witly_creations_more_credits" = "Uses more credits";
+"screen_witly_creations_delete_message" = "Saved or sent copies stay where they are.";
+"screen_witly_creations_for_this_chat" = "Made for this chat only.";
+/* A kind in small letters, such as "Still making your picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_still_making" = "Still making your %1$@";
+"screen_witly_creations_just_made" = "Just made";
+"screen_witly_creations_goes_today" = "Goes today";
+"screen_witly_creations_goes_tomorrow" = "Goes tomorrow";
+"screen_witly_creations_this_week" = "This week";
+"screen_witly_creations_make_another" = "Make another";
+"screen_witly_creations_none_title" = "No creations yet";
+"screen_witly_creations_none_message" = "Your pictures and videos stay here for 7 days.";
+/* A kind in small letters, such as "Making your picture". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_making_title" = "Making your %1$@";
+"screen_witly_creations_making_picture_hint" = "Usually under a minute. You can come back later.";
+"screen_witly_creations_making_video_hint" = "Usually about 3 minutes. You can come back later.";
+"screen_witly_creations_cancel" = "Cancel creation";
+"screen_witly_creations_cancel_title" = "Cancel creation?";
+"screen_witly_creations_cancel_message" = "This attempt still counts towards the daily limit.";
+"screen_witly_creations_edit" = "Edit description";

@@ -160,8 +160,6 @@ struct WitlySendInfo: View {
     /// Something is wrong, and not only worth knowing.
     let isWarning: Bool
     let isFailed: Bool
-    /// The text leaves room for one line of it: beside its last line, or below that when it doesn't fit there.
-    var isOverText = false
     /// Nil on a picture, where it stands on a small plate of its own.
     let bubble: WitlyBubble?
     
@@ -173,9 +171,10 @@ struct WitlySendInfo: View {
     var body: some View {
         HStack(spacing: 4) {
             Text(text)
-                // A second line would lie on the text. With the largest text "(edited)" and the time are wider than a bubble.
-                .lineLimit(isOverText ? 1 : nil)
-                .minimumScaleFactor(isOverText ? 0.4 : 1)
+                // A text leaves room for one line of it, so a second would lie on the text. With the largest text "(edited)" and
+                // the time are wider than a bubble.
+                .lineLimit(1)
+                .minimumScaleFactor(0.4)
             if let icon {
                 CompoundIcon(icon, size: .xSmall, relativeTo: .compound.bodyXS)
                     .foregroundStyle(isWarning ? WitlyTokens.danger : color)

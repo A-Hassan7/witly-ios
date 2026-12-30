@@ -40,8 +40,9 @@ struct WitlyAskPage: View {
     @State private var sheet: Sheet?
     @State private var isPastShown = false
     @State private var visibleHeight: CGFloat = 0
-    /// From when "No signal" comes until the user scrolls.
-    @State private var isKeepingNoticeInView = false
+    @State private var noticeScroll = WitlyAskNoticeScroll()
+    @State private var noticeScrollCheck: Task<Void, Never>?
+    @State private var hasNoticeHeight = false
     @State private var isEndHidden = false
     @State private var scrollPhase = ScrollPhase.idle
     @FocusState private var isFocused: Bool
@@ -167,6 +168,7 @@ struct WitlyAskPage: View {
                     if conversation.isEmpty {
                         beginning
                             .frame(minHeight: visibleHeight * 0.76)
+                            .id(Self.noticesID)
                     } else {
                         ForEach(conversation.entries) { entry in
                             entryView(entry)
@@ -194,33 +196,40 @@ struct WitlyAskPage: View {
                 guard !isAnswering else { return }
                 withAnimation { showLatest(proxy) }
             }
-            .onChange(of: conversation.isOffline) { _, isOffline in
-                isKeepingNoticeInView = isOffline
+            // Also when the page comes back while it is so.
+            .onChange(of: conversation.isOffline, initial: true) { _, isOffline in
                 // Not when it goes, as the user is typing then.
-                guard isOffline else { return }
+                guard isOffline else {
+                    noticeScroll.stop()
+                    hasNoticeHeight = false
+                    return
+                }
+                noticeScroll.start()
                 withAnimation { showLatest(proxy) }
             }
+            .onChange(of: hasNoticeHeight) { checkNoticeScroll(proxy) }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentSize.height + geometry.contentInsets.bottom - geometry.visibleRect.maxY > Self.roomAtEnd + 1
             } action: { _, isHidden in
                 isEndHidden = isHidden
-                keepNoticeInView(proxy)
+                checkNoticeScroll(proxy)
             }
             .onScrollPhaseChange { _, phase in
                 scrollPhase = phase
                 if phase == .tracking || phase == .interacting {
-                    isKeepingNoticeInView = false
+                    noticeScroll.stop()
                 }
-                keepNoticeInView(proxy)
+                checkNoticeScroll(proxy)
             }
         }
     }
     
-    /// The first scroll to the notice can stop too early: when the notice has no height yet, or the question is still scrolling
-    /// in. So it goes on until the notice is really in view.
-    private func keepNoticeInView(_ proxy: ScrollViewProxy) {
-        Task {
-            guard isKeepingNoticeInView, isEndHidden, scrollPhase == .idle else { return }
+    /// Once everything that changed together is known.
+    private func checkNoticeScroll(_ proxy: ScrollViewProxy) {
+        noticeScrollCheck?.cancel()
+        noticeScrollCheck = Task {
+            guard !Task.isCancelled,
+                  noticeScroll.shouldScroll(hasNoticeHeight: hasNoticeHeight, isEndHidden: isEndHidden, isIdle: scrollPhase == .idle) else { return }
             withAnimation { showLatest(proxy) }
         }
     }
@@ -267,6 +276,7 @@ struct WitlyAskPage: View {
         if conversation.isOffline {
             WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isNoticeAnimated,
                             actionTitle: L10n.actionTryAgain, action: conversation.send)
+                .onGeometryChange(for: Bool.self) { $0.size.height > 0 } action: { hasNoticeHeight = $0 }
         } else if assistant.credits.isUsedUp {
             WitlyQuietState(.doze, title: UntranslatedL10n.screenWitlyAskNoCreditsTitle,
                             message: assistant.credits.resetDateText.map { UntranslatedL10n.screenWitlyAskNoCreditsMessageDate($0) }
@@ -397,7 +407,8 @@ struct WitlyAskPage: View {
                 assistant.open(source, from: conversation.scope)
             }
         case .creations:
-            WitlyCreationsScreen(assistant: assistant) { self.sheet = nil }
+            WitlyCreationsScreen(assistant: assistant, roomID: conversation.creationsRoomID, recipientName: room?.name,
+                                 isFromAskWitly: true) { self.sheet = nil }
         }
     }
 }

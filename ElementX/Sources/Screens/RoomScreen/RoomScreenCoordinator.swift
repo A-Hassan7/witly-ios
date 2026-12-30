@@ -117,15 +117,13 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
                                                                   apiClient: AGChatAPIClient(session: WitlySession()),
                                                                   styleControlsStore: parameters.witlyAssistant.styleControls, // WITLY SEAM (in-chat)
                                                                   assistant: parameters.witlyAssistant,
-                                                                  mediaProvider: parameters.userSession.mediaProvider) { [roomProxy = parameters.roomProxy] in
+                                                                  mediaProvider: parameters.userSession.mediaProvider,
+                                                                  ideaCard: WitlyRedesign.showsIdeaCard ? .init(composer: composerViewModel.context) : nil) { [roomProxy = parameters.roomProxy] in
             let info = roomProxy.infoPublisher.value
             return .init(id: roomProxy.id, name: info.displayName ?? "", isDirect: info.isDirect)
         }
         
         witlySuggestionsViewModel.followPlatform(in: parameters.userSession.clientProxy.platformIndex)
-        if WitlyRedesign.showsIdeaCard {
-            witlySuggestionsViewModel.ideaCard = .init(composer: composerViewModel.context)
-        }
         witlySuggestionsViewModel.onInsertSuggestion = { [weak self] text in self?.insertWitlySuggestion(text) }
         // WITLY SEAM (in-chat)
         witlySuggestionsViewModel.onMenuItem = { [weak self] item in

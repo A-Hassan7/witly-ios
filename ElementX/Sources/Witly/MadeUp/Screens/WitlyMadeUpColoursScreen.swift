@@ -7,7 +7,8 @@
 import Compound
 import SwiftUI
 
-/// Element's own parts in the chosen colour. Start it with `WITLY_LOOK=1`, and `WITLY_COLOUR=blue` for another colour than coral.
+/// Element's own parts in the chosen colour. Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1`, and `WITLY_COLOUR=blue` for
+/// another colour than coral.
 final class WitlyMadeUpColoursScreen: WitlyMadeUpScreen {
     override class var name: String {
         "colours"

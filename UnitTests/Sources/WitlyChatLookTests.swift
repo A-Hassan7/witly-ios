@@ -95,10 +95,8 @@ struct WitlyChatLookTests {
     
     @Test("With the largest text the time stays on one line, so it never lies on the text")
     func timeOnOneLine() {
-        #expect(size(of: time(isOverText: true), in: 200).height <= size(of: time(isOverText: true), in: 2000).height)
-        #expect(size(of: time(isOverText: true), in: 200).width <= 200)
-        // Elsewhere it has the room for a second one.
-        #expect(size(of: time(isOverText: false), in: 200).height > size(of: time(isOverText: false), in: 2000).height)
+        #expect(size(of: time, in: 200).height <= size(of: time, in: 2000).height)
+        #expect(size(of: time, in: 200).width <= 200)
     }
     
     @Test("A time that is wider than the bubble gets a line of its own below the text")
@@ -133,6 +131,40 @@ struct WitlyChatLookTests {
         textView.invalidateTextAttachmentsDisplay()
         #expect(usedWidth(of: textView) >= 200)
         #expect(attachment.measureCount == count)
+    }
+    
+    // MARK: - Files and voice messages
+    
+    @Test("The time below a message is at the right, and only as wide as the two need")
+    func timeBelow() {
+        let layout = WitlyTimeBelowLayout()
+        let below = layout {
+            Color.red.frame(width: 100, height: 20)
+            Color.blue.frame(width: 60, height: 10)
+        }
+        #expect(size(of: below, in: 250) == CGSize(width: 100, height: 34))
+    }
+    
+    /// The room inside a bubble on a small iPhone.
+    @Test("With the largest text a file and a voice message stay inside the bubble")
+    func largestText() {
+        for content in [AnyView(file("Friday set list with everybody's favourites.pdf")), AnyView(voiceMessage)] {
+            let content = content.environment(\.witlyBubble, own)
+            let large = size(of: content.dynamicTypeSize(.accessibility5), in: 250)
+            #expect(large.width <= 250)
+            #expect(large.height > size(of: content.dynamicTypeSize(.large), in: 250).height)
+        }
+    }
+    
+    @Test("Things go below each other only at the accessibility text sizes, and only in the new look")
+    func stacking() {
+        var environment = EnvironmentValues()
+        environment.dynamicTypeSize = .accessibility1
+        #expect(!environment.witlyStacksInBubble)
+        environment.witlyBubble = own
+        #expect(environment.witlyStacksInBubble)
+        environment.dynamicTypeSize = .xxxLarge
+        #expect(!environment.witlyStacksInBubble)
     }
     
     // MARK: - Not sent
@@ -205,9 +237,19 @@ struct WitlyChatLookTests {
         return textView.layoutManager.usedRect(for: textView.textContainer).width
     }
     
-    private func time(isOverText: Bool) -> some View {
-        WitlySendInfo(text: "(edited) 6:44 PM", icon: nil, iconLabel: nil, isWarning: false, isFailed: false, isOverText: isOverText, bubble: own)
+    private var time: some View {
+        WitlySendInfo(text: "(edited) 6:44 PM", icon: nil, iconLabel: nil, isWarning: false, isFailed: false, bubble: own)
             .dynamicTypeSize(.accessibility5)
+    }
+    
+    private func file(_ name: String) -> some View {
+        MediaFileRoomTimelineContent(filename: name, fileSize: 88000, caption: nil, formattedCaption: nil)
+    }
+    
+    private var voiceMessage: some View {
+        VoiceMessageRoomPlaybackView(playerState: .init(id: .timelineItemIdentifier(.randomEvent), title: "", duration: 599, waveform: .mockWaveform),
+                                     onPlayPause: { }, onSeek: { _ in }, onScrubbing: { _ in }, onPlaybackSpeedChange: { })
+            .fixedSize(horizontal: false, vertical: true)
     }
     
     /// Inside a bubble's limit, without its insets.
