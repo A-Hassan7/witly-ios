@@ -152,39 +152,14 @@ final class WitlyMadeUpKnowsPeopleScreen: WitlyMadeUpKnowsTopicScreen {
     }
 }
 
-class WitlyMadeUpKnowsWordsScreen: WitlyMadeUpKnowsInnerScreen {
+final class WitlyMadeUpKnowsWordsScreen: WitlyMadeUpKnowsInnerScreen {
     override class var name: String {
         "knowsWords"
     }
     
-    var note: WitlyKnowsNote {
-        .words(about: subject)
-    }
-    
-    var saved: String {
-        "My oldest friend. We met at school.\nHates phone calls."
-    }
-    
     override func screen(model: WitlyKnowsCardModel, knows: WitlyKnows) -> AnyView {
-        AnyView(WitlyKnowsEditorScreen(model: model, editor: .init(note: note, saved: saved, loader: knows.loader), lock: knows.lock))
-    }
-}
-
-final class WitlyMadeUpKnowsRulesScreen: WitlyMadeUpKnowsWordsScreen {
-    override class var name: String {
-        "knowsRules"
-    }
-    
-    override var subject: WitlyKnowsSubject {
-        .you
-    }
-    
-    override var note: WitlyKnowsNote {
-        .init(kind: .instructions)
-    }
-    
-    override var saved: String {
-        ""
+        let editor = WitlyKnowsEditor(note: .words(about: subject), saved: "My oldest friend. We met at school.\nHates phone calls.", loader: knows.loader)
+        return AnyView(WitlyKnowsEditorScreen(model: model, editor: editor, lock: knows.lock))
     }
 }
 

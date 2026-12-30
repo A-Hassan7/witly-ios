@@ -85,7 +85,7 @@ struct WitlyKnowsFoundLineRow: View {
             if let onForget {
                 // Not a destructive role: the row would leave before the user has confirmed.
                 Button(UntranslatedL10n.screenWitlyKnowsForgetThis, action: onForget)
-                    .tint(.compound.bgCriticalPrimary)
+                    .tint(look.isNew ? WitlyTokens.destroy : .compound.bgCriticalPrimary)
             }
         }
         .onChange(of: isOpen) { showsSources = false }

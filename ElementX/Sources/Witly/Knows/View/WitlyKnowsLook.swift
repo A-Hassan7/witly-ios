@@ -13,6 +13,8 @@ extension WitlyRedesign {
 
 extension EnvironmentValues {
     @Entry var witlyShowsNewKnows = WitlyRedesign.showsKnows
+    /// Whether the lock's cover, which has a mascot that moves, is over the screen.
+    @Entry var witlyKnowsIsCovered = false
     
     var witlyKnowsLook: WitlyKnowsLook {
         .init(isNew: witlyShowsNewKnows, accent: witlyAccent)
@@ -311,10 +313,11 @@ struct WitlyKnowsRowIcon: View {
 }
 
 struct WitlyKnowsChevron: View {
+    var systemImage = "chevron.right"
     var color = WitlyTokens.muted
     
     var body: some View {
-        Image(systemName: "chevron.right")
+        Image(systemName: systemImage)
             .font(WitlyTokens.Fonts.heading)
             .foregroundStyle(color)
             .accessibilityHidden(true)
@@ -329,9 +332,11 @@ struct WitlyKnowsHero<Action: View>: View {
     var message: String?
     @ViewBuilder let action: Action
     
+    @Environment(\.witlyKnowsIsCovered) private var isCovered
+    
     var body: some View {
         VStack(spacing: 10) {
-            WitlyMascotView(mascot, size: size, isAnimated: true)
+            WitlyMascotView(mascot, size: size, isAnimated: !isCovered)
             VStack(spacing: 10) {
                 Text(title)
                     .font(WitlyTokens.Fonts.message)

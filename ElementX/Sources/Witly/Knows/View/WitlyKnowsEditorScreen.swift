@@ -18,9 +18,11 @@ struct WitlyKnowsEditorScreen: View {
     var body: some View {
         ElementNavigationStack {
             Group {
-                if isNewLook {
+                // The rules get no new page here: theirs comes with the Board.
+                if isNewLook, editor.note.kind != .instructions {
                     WitlyKnowsEditorPage(editor: editor, isFocused: $isFocused, onCancel: { model.editor = nil },
-                                         onSave: { Task { await model.save() } }, onGenerate: generate, problemText: text(for:))
+                                         onSave: { Task { await model.save() } }, onGenerate: generate,
+                                         draftNote: UntranslatedL10n.screenWitlyKnowsGenerateFooter(model.nameInSentence), problemText: text(for:))
                 } else {
                     form
                 }

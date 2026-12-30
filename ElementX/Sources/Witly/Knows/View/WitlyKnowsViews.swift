@@ -99,6 +99,7 @@ private struct WitlyKnowsPrivacyModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         content
+            .environment(\.witlyKnowsIsCovered, isCovered)
             .accessibilityHidden(isCovered)
             .overlay {
                 if isCovered {
@@ -152,12 +153,13 @@ struct WitlyKnowsSetPINScreen: View {
                 VStack(spacing: 16) {
                     if look.isNew {
                         WitlyMainButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                        WitlyKnowsTextButton(title: L10n.actionNotNow, action: onCancel)
                     } else {
                         WitlyPrimaryButton(title: UntranslatedL10n.screenWitlyKnowsSetPinAction, action: onSet)
+                        Button(L10n.actionNotNow, action: onCancel)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundStyle(look.accentText)
                     }
-                    Button(L10n.actionNotNow, action: onCancel)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundStyle(look.accentText)
                 }
             }
             .padding(24)
@@ -361,8 +363,9 @@ struct WitlyKnowsLineRow<Details: View>: View {
             }
             WitlyKnowsLineText(line: line, isNew: isNew)
             if look.isNew, onTap != nil {
-                WitlyKnowsChevron(color: look.accentText)
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                // Down, as it opens in place and leads to no other page.
+                WitlyKnowsChevron(systemImage: "chevron.down", color: look.accentText)
+                    .rotationEffect(.degrees(isOpen ? 180 : 0))
             }
         }
         .contentShape(Rectangle().inset(by: -8))

@@ -326,7 +326,6 @@ private struct WitlyKnowsPageTopicRow: View {
 ///
 /// A list, and not a `WitlyKnowsPage`, for the swipe on a line.
 struct WitlyKnowsTopicPage: View {
-    let title: String
     let lines: [WitlyKnowsLine]
     /// Whether a line can say where it comes from.
     let canAskWhy: Bool
@@ -338,7 +337,10 @@ struct WitlyKnowsTopicPage: View {
     var body: some View {
         List {
             if !lines.isEmpty {
-                WitlyKnowsGroupHeading(text: title)
+                // No heading: it would only say the title of the page again.
+                Color.clear
+                    .frame(height: WitlyTokens.Space.betweenGroups)
+                    .accessibilityHidden(true)
                     .witlyKnowsPlainRow()
                 ForEach(lines) { line in
                     row(line)
@@ -407,44 +409,35 @@ private extension View {
 
 // MARK: - Editor
 
-/// The box for the user's own words, or for their rules.
+/// The box for the user's own words. Their rules have a page of their own.
 struct WitlyKnowsEditorPage: View {
     @Bindable var editor: WitlyKnowsEditor
     let isFocused: FocusState<Bool>.Binding
     let onCancel: () -> Void
     let onSave: () -> Void
     let onGenerate: () -> Void
+    /// What a first draft is made from.
+    let draftNote: String
     let problemText: (WitlyKnowsEditor.DraftProblem) -> String
     
     @Environment(\.witlyKnowsLook) private var look
     /// As wide as the icons of the other rows.
     @ScaledMetric private var iconWidth = 24.0
     
-    private var isRules: Bool {
-        editor.note.kind == .instructions
-    }
-    
     /// How much fits, and what it is for.
     private var footer: String {
-        switch editor.note.kind {
-        case .instructions: UntranslatedL10n.screenWitlyKnowsPageFooterRules
-        case .aboutMe: UntranslatedL10n.screenWitlyKnowsPageFooterYou
-        default: UntranslatedL10n.screenWitlyKnowsPageFooterChat
-        }
+        editor.note.kind == .aboutMe ? UntranslatedL10n.screenWitlyKnowsPageFooterYou : UntranslatedL10n.screenWitlyKnowsPageFooterChat
     }
     
     var body: some View {
         WitlyKnowsPage(surface: .paper) {
-            if isRules {
-                WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyKnowsRulesYou)
-            }
             box
             WitlyKnowsGroupFooter(text: footer)
             WitlyKnowsLengthLabel(length: editor.length)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.horizontal, 12)
             notices
-            if editor.canGenerate, editor.draftProblem == nil || editor.draftProblem?.canRetry == true || editor.hasDraft {
+            if editor.offersDraft || editor.offersStartBlank {
                 draftRows
             }
             WitlyMainButton(title: L10n.actionSave, action: onSave)
@@ -455,23 +448,22 @@ struct WitlyKnowsEditorPage: View {
                 .padding(.top, 4)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle(isRules ? UntranslatedL10n.screenWitlyKnowsPageRules : UntranslatedL10n.screenWitlyKnowsYourWords)
+        .navigationTitle(UntranslatedL10n.screenWitlyKnowsYourWords)
         .navigationBarTitleDisplayMode(.inline)
     }
     
     private var box: some View {
-        let placeholder = isRules ? UntranslatedL10n.screenWitlyKnowsPagePlaceholderRules : UntranslatedL10n.screenWitlyKnowsPagePlaceholder
-        return ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
             if editor.text.isEmpty {
                 // The placeholder of a text field has one line only, too little when the text is large.
-                Text(placeholder)
+                Text(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
                     .foregroundStyle(WitlyTokens.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             TextField(text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical) {
-                Text(placeholder)
+                Text(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
             }
         }
         .font(WitlyTokens.Fonts.body)
@@ -494,11 +486,13 @@ struct WitlyKnowsEditorPage: View {
         case .failed: notice(UntranslatedL10n.screenWitlyKnowsSaveFailed, color: WitlyTokens.danger)
         case .addedElsewhere: notice(UntranslatedL10n.screenWitlyKnowsAddedElsewhere)
         }
-        if editor.hasDraft {
-            notice(UntranslatedL10n.screenWitlyKnowsDraftNote)
-        }
-        if let problem = editor.draftProblem {
-            notice(problemText(problem))
+        if editor.showsDrafts {
+            if editor.hasDraft {
+                notice(UntranslatedL10n.screenWitlyKnowsDraftNote)
+            }
+            if let problem = editor.draftProblem {
+                notice(problemText(problem))
+            }
         }
     }
     
@@ -515,21 +509,23 @@ struct WitlyKnowsEditorPage: View {
     }
     
     private var draftRows: some View {
-        WitlyKnowsGroup {
-            WitlyKnowsPageRow(title: generateTitle, subtitle: UntranslatedL10n.screenWitlyKnowsPageGenerateCredits,
-                              action: onGenerate) {
-                // The pencil of the other places to write something.
-                CompoundIcon(\.edit, size: .small, relativeTo: .compound.bodyLG)
-                    .foregroundStyle(look.accentText)
-                    .frame(width: iconWidth)
-                    .accessibilityHidden(true)
-            } details: {
-                if editor.isGenerating {
-                    ProgressView()
-                        .tint(look.accentText)
+        WitlyKnowsGroup(footer: editor.hasDraft || editor.draftProblem != nil ? nil : draftNote) {
+            if editor.offersDraft {
+                WitlyKnowsPageRow(title: generateTitle, subtitle: UntranslatedL10n.screenWitlyKnowsPageGenerateCredits,
+                                  action: onGenerate) {
+                    // The pencil of the other places to write something.
+                    CompoundIcon(\.edit, size: .small, relativeTo: .compound.bodyLG)
+                        .foregroundStyle(look.accentText)
+                        .frame(width: iconWidth)
+                        .accessibilityHidden(true)
+                } details: {
+                    if editor.isGenerating {
+                        ProgressView()
+                            .tint(look.accentText)
+                    }
                 }
             }
-            if editor.hasDraft {
+            if editor.offersStartBlank {
                 WitlyKnowsPageRow(title: UntranslatedL10n.screenWitlyKnowsStartBlank, systemImage: "xmark", iconColor: look.accentText,
                                   action: { editor.startBlank() }, details: { })
             }

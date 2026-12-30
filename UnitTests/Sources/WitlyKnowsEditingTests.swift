@@ -320,6 +320,49 @@ struct WitlyKnowsEditingTests {
         #expect(editor.draftProblem == .notEnoughKnown)
     }
     
+    /// What the box offers after a try, with and without a draft of Witly's in it.
+    @Test(arguments: [(nil, true), (502, true), (402, false), (503, false), (409, false)] as [(Int?, Bool)])
+    func anotherDraftIsOfferedOnlyWhenItCouldWork(status: Int?, offersDraft: Bool) async throws {
+        let editor = try await edit(makeCard())
+        #expect(editor.offersDraft)
+        #expect(!editor.offersStartBlank)
+        
+        service.draftError = status.map { AGChatAPIError(status: $0, detail: "") }
+        service.draft = "A draft."
+        await editor.generate()
+        #expect(editor.offersDraft == offersDraft)
+        #expect(editor.offersStartBlank == (status == nil))
+        
+        let another = try await edit(makeCard())
+        service.draftError = nil
+        await another.generate()
+        service.draftError = status.map { AGChatAPIError(status: $0, detail: "") }
+        await another.generate()
+        #expect(another.offersDraft == offersDraft)
+        #expect(another.offersStartBlank)
+        another.startBlank()
+        #expect(another.text == Self.saved)
+        #expect(another.offersDraft)
+    }
+    
+    /// Witly was switched off somewhere else since the draft.
+    @Test
+    func aDraftCanBeTakenOutOnceWitlyIsOff() async throws {
+        let editor = try await edit(makeCard())
+        service.draft = "A draft."
+        await editor.generate()
+        service.draftError = AGChatAPIError(status: 409, detail: "", code: "witly_off")
+        await editor.generate()
+        
+        #expect(editor.draftProblem == .off)
+        #expect(editor.showsDrafts)
+        #expect(!editor.offersDraft)
+        #expect(editor.offersStartBlank)
+        editor.startBlank()
+        #expect(editor.text == Self.saved)
+        #expect(!editor.showsDrafts)
+    }
+    
     @Test
     func groupsAndTheUserHaveTheirOwnWords() async {
         let group = await makeCard(.chat(roomID: "!football:example.com"))

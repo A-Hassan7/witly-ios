@@ -201,7 +201,6 @@
 "screen_witly_knows_page_footer_chat" = "Up to 2,000 characters. Your words take priority.";
 /* Under the box for what the user wrote about themselves. */
 "screen_witly_knows_page_footer_you" = "Up to 2,000 characters. Used by Ask Witly only.";
-"screen_witly_knows_page_footer_rules" = "Up to 2,000 characters. Applies in every chat.";
 "screen_witly_knows_page_generate" = "Generate a draft";
 "screen_witly_knows_page_generate_credits" = "Uses AI credits";
 "screen_witly_off_page_list_row" = "Witly doesn’t read this chat";

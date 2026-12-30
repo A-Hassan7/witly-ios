@@ -184,7 +184,11 @@ struct WitlyKnowsEverythingButton: View {
                     WitlyKnowsNewDot()
                 }
                 WitlyKnowsCount(count: count)
-                ListRowAccessory.navigationLink
+                if look.isNew {
+                    WitlyKnowsChevron()
+                } else {
+                    ListRowAccessory.navigationLink
+                }
             }
             .padding(16)
             .background(look.box, in: RoundedRectangle(cornerRadius: WitlyKnowsBox.cornerRadius))
