@@ -1281,6 +1281,30 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLogoutUnconfirmedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_message") }
     /// Signed out on this device
     internal static var screenWitlyLogoutUnconfirmedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_logout_unconfirmed_title") }
+    /// Colour
+    internal static var screenWitlyLookColour: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour") }
+    /// Blue
+    internal static var screenWitlyLookColourBlue: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour_blue") }
+    /// Coral
+    internal static var screenWitlyLookColourCoral: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour_coral") }
+    /// Mint
+    internal static var screenWitlyLookColourMint: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour_mint") }
+    /// Violet
+    internal static var screenWitlyLookColourViolet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_colour_violet") }
+    /// Mascot
+    internal static var screenWitlyLookMascot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_mascot") }
+    /// On this iPad
+    internal static var screenWitlyLookOnThisIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_on_this_ipad") }
+    /// On this iPhone
+    internal static var screenWitlyLookOnThisIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_on_this_iphone") }
+    /// Same as iPad
+    internal static var screenWitlyLookSameAsIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_same_as_ipad") }
+    /// Same as iPhone
+    internal static var screenWitlyLookSameAsIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_same_as_iphone") }
+    /// i’m in 🎤
+    internal static var screenWitlyLookSample: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_sample") }
+    /// Look
+    internal static var screenWitlyLookTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_title") }
     /// Checking…
     internal static var screenWitlyPlatformsDescriptionChecking: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_platforms_description_checking") }
     /// Connecting %1$@ isn't available in this version yet.
