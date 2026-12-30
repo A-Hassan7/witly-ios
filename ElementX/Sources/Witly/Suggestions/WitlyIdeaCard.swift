@@ -55,10 +55,18 @@ final class WitlyIdeaCard {
     /// `witlyMessageField(_:hasField:isShown:)`, and neither changes with the card.
     var roomHeight: CGFloat?
     var fieldHeight: CGFloat = 0
-    /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight.
-    var maxHeight: CGFloat? {
-        roomHeight.map { max(48, ($0 - fieldHeight) * 0.6) }
+    /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight. On an iPhone on its
+    /// side that is too little for a few words of large text, so there it may go up to the top bar.
+    func maxHeight(isOnSide: Bool) -> CGFloat? {
+        roomHeight.map { roomHeight in
+            let room = roomHeight - fieldHeight
+            return max(48, isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6)
+        }
     }
+    
+    /// Around the card.
+    static let spaceAbove: CGFloat = 8
+    static let spaceBelow: CGFloat = 13
     
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
     var canTakeIdea: Bool {

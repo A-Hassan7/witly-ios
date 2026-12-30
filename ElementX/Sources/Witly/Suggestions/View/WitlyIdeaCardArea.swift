@@ -10,6 +10,7 @@ struct WitlyIdeaCardArea: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     /// Counts what the phone answers with a light tap: using an idea and swiping it away.
@@ -30,16 +31,16 @@ struct WitlyIdeaCardArea: View {
                 }
             
             if viewModel.isIdeaShowing, let idea = viewModel.idea {
-                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight) {
+                WitlyIdeaCardView(text: idea.text, maxHeight: card.maxHeight(isOnSide: verticalSizeClass == .compact)) {
                     touches += 1
                     viewModel.insertSuggestion(idea)
                 } onPutAway: {
                     touches += 1
                     card.putAway()
                 }
-                .padding(.top, 8)
+                .padding(.top, WitlyIdeaCard.spaceAbove)
                 .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                .padding(.bottom, 13)
+                .padding(.bottom, WitlyIdeaCard.spaceBelow)
                 .transition(transition)
             } else if let note = card.note, card.canTakeIdea, !viewModel.isOff {
                 WitlyIdeaNote(note: note, onTryAgain: viewModel.regenerate, onOpenCredits: viewModel.openCredits)

@@ -9,10 +9,13 @@ import SwiftUI
 struct WitlyIdeaCardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ScaledMetric private var emojiSize: CGFloat = 38
     @GestureState(resetTransaction: .init(animation: .easeOut(duration: 0.2))) private var dragged: CGFloat = 0
     /// It comes out of the mascot in the mascot's colour.
     @State private var hasGrown = false
+    /// While it scrolls.
+    @State private var hasMoreBelow = true
     
     let text: String
     /// Of the card. Nil for as high as the idea needs.
@@ -30,12 +33,31 @@ struct WitlyIdeaCardView: View {
         text.filter { !$0.isWhitespace }.allSatisfy { $0.unicodeScalars.contains { $0.properties.isEmojiPresentation || $0.value == 0xFE0F } }
     }
     
+    private var verticalPadding: CGFloat {
+        isEmoji ? 4 : 10
+    }
+    
+    private var lineHeight: CGFloat {
+        if isEmoji {
+            UIFont.systemFont(ofSize: emojiSize).lineHeight
+        } else {
+            UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .init(dynamicTypeSize))).lineHeight
+        }
+    }
+    
+    /// Of the card, with only whole lines on it.
+    private var maxHeightOfLines: CGFloat? {
+        maxHeight.map { max(48, WitlyWholeLines.height(in: $0 - 2 * verticalPadding, line: lineHeight) + 2 * verticalPadding) }
+    }
+    
     var body: some View {
-        WitlyIdeaCardLayout(maxHeight: maxHeight) {
+        WitlyIdeaCardLayout(maxHeight: maxHeightOfLines) {
             // Only an idea that is higher than the room above the field scrolls.
             ViewThatFits(in: .vertical) {
-                label
-                ScrollView { label }
+                words
+                    .padding(.vertical, verticalPadding)
+                    .frame(minHeight: 48)
+                scrollingWords
             }
             .background(hasGrown ? WitlyTokens.Chat.paper : accent.fill, in: shape)
             .overlay { shape.strokeBorder(accent.text, style: .init(lineWidth: 2, dash: [5, 4])) }
@@ -57,15 +79,35 @@ struct WitlyIdeaCardView: View {
         }
     }
     
-    private var label: some View {
+    /// Whole lines, which end in a short fade while there are more.
+    private var scrollingWords: some View {
+        ScrollView {
+            words.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollTargetBehavior(WitlyWholeLinesBehavior(line: lineHeight))
+        .scrollBounceBehavior(.basedOnSize)
+        .onScrollGeometryChange(for: Bool.self) { [lineHeight] geometry in
+            geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - lineHeight / 2
+        } action: { _, isMoreBelow in
+            withElementAnimation(reduceMotion ? nil : WitlyTokens.Motion.toggle) { hasMoreBelow = isMoreBelow }
+        }
+        .mask {
+            VStack(spacing: 0) {
+                Rectangle()
+                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                    .frame(height: hasMoreBelow ? lineHeight / 2 : 0)
+            }
+        }
+        .padding(.vertical, verticalPadding)
+    }
+    
+    private var words: some View {
         WitlyAddressText(text)
             .font(isEmoji ? .system(size: emojiSize) : WitlyTokens.Fonts.body)
             .foregroundStyle(WitlyTokens.ink)
             .multilineTextAlignment(.leading)
             .opacity(hasGrown ? 1 : 0)
-            .padding(.vertical, isEmoji ? 4 : 10)
             .padding(.horizontal, isEmoji ? 16 : 15)
-            .frame(minHeight: 48)
     }
     
     private var swipeDown: some Gesture {

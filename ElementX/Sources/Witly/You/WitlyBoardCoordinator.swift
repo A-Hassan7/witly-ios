@@ -147,7 +147,11 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
                                                          assistant: assistant, mediaProvider: parameters.userSession.mediaProvider,
                                                          onConnectApp: { [weak self] in self?.open(.connectedApps) },
                                                          onAsk: { [weak self] in self?.ask(about: $0) },
-                                                         onShowIdeas: { assistant.showIdeas(in: $0) })
+                                                         onShowIdeas: { assistant.showIdeas(in: $0) },
+                                                         findField: { [clientProxy = parameters.userSession.clientProxy] roomID in
+                                                             guard case .joined(let room) = await clientProxy.roomForIdentifier(roomID) else { return true }
+                                                             return WitlyIdeaCard.canTakeIdea(in: room.infoPublisher.value)
+                                                         })
         inChatFlowCoordinator = flowCoordinator
         let directory = WitlyKnowsDirectory(clientProxy: parameters.userSession.clientProxy)
         flowCoordinator.openFlirting { directory.chats }

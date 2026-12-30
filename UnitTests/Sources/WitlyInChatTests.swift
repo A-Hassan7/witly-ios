@@ -219,6 +219,23 @@ struct WitlyInChatTests {
         #expect(!model.showsNews)
     }
     
+    // MARK: - A chat that is only for reading
+    
+    @Test("Without a message field the page doesn't offer reply ideas, also when that has to be found out first", arguments: [true, false])
+    func hasField(canWrite: Bool) async {
+        let assistant = WitlyMadeUp.assistant()
+        #expect(WitlyInChatModel(roomID: priya, assistant: assistant, apiClient: makeAPIClient(), hasField: canWrite).hasField == canWrite)
+        
+        var asked = [String]()
+        let model = WitlyInChatModel(roomID: priya, assistant: assistant, apiClient: makeAPIClient()) { roomID in
+            asked.append(roomID)
+            return canWrite
+        }
+        await model.load()
+        #expect(asked == [priya])
+        #expect(model.hasField == canWrite)
+    }
+    
     // MARK: - Requests
     
     @Test(.timeLimit(.minutes(1)), arguments: [true, false])

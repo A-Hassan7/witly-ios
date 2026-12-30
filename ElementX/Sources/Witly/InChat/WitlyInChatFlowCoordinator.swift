@@ -15,15 +15,20 @@ final class WitlyInChatFlowCoordinator {
     private let onConnectApp: () -> Void
     private let onAsk: (String) -> Void
     private let onShowIdeas: ((String) -> Void)?
+    private let hasField: Bool
+    private let findField: ((String) async -> Bool)?
     
     /// - Parameters:
     ///   - onConnectApp: shows Connected apps. Over the app if nil, which doesn't work over another sheet.
     ///   - onAsk: shows Ask Witly for the chat with this ID. The same if nil.
     ///   - onShowIdeas: brings the user to the chat with this ID and shows its reply ideas. What this opened is gone by then.
     ///     Nil while an idea has nowhere to go there.
+    ///   - hasField: whether the user can write in the chat, if this is for only one.
+    ///   - findField: finds that out for the chat with this ID.
     init(navigationStackCoordinator: NavigationStackCoordinator, assistant: WitlyAssistant, mediaProvider: MediaProviderProtocol?,
          apiClient: AGChatAPIClient = .init(session: WitlySession()),
-         onConnectApp: (() -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: ((String) -> Void)?) {
+         onConnectApp: (() -> Void)? = nil, onAsk: ((String) -> Void)? = nil, onShowIdeas: ((String) -> Void)?,
+         hasField: Bool = true, findField: ((String) async -> Bool)? = nil) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.assistant = assistant
         self.mediaProvider = mediaProvider
@@ -31,6 +36,8 @@ final class WitlyInChatFlowCoordinator {
         self.onConnectApp = onConnectApp ?? { assistant.actions.send(.showConnectedApps()) }
         self.onAsk = onAsk ?? { assistant.actions.send(.showConversation(.room(id: $0))) }
         self.onShowIdeas = onShowIdeas
+        self.hasField = hasField
+        self.findField = findField
         knowsFlowCoordinator = .init(navigationStackCoordinator: navigationStackCoordinator, knows: assistant.knows, mediaProvider: mediaProvider)
     }
     
@@ -57,7 +64,7 @@ final class WitlyInChatFlowCoordinator {
     }
     
     private func openChat(roomID: String, from previous: CoordinatorProtocol?) {
-        let model = WitlyInChatModel(roomID: roomID, assistant: assistant, apiClient: apiClient)
+        let model = WitlyInChatModel(roomID: roomID, assistant: assistant, apiClient: apiClient, hasField: hasField, findField: findField)
         let showIdeas: (() -> Void)? = onShowIdeas.map { onShowIdeas in
             { [weak self, weak previous] in
                 guard let self else { return }

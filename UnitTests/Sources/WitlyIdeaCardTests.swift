@@ -418,12 +418,23 @@ struct WitlyIdeaCardLayoutTests {
     @Test("A long idea gets 60% of the room above the field, and a low room still shows a line")
     func maxHeight() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
-        #expect(card.maxHeight == nil)
+        #expect(card.maxHeight(isOnSide: false) == nil)
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.maxHeight == 384)
+        #expect(card.maxHeight(isOnSide: false) == 384)
         card.roomHeight = 100
-        #expect(card.maxHeight == 48)
+        #expect(card.maxHeight(isOnSide: false) == 48)
+    }
+    
+    @Test("On an iPhone on its side an idea may go up to the top bar, with the space around the card")
+    func maxHeightOnSide() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        #expect(card.maxHeight(isOnSide: true) == nil)
+        card.roomHeight = 304
+        card.fieldHeight = 105
+        #expect(card.maxHeight(isOnSide: true) == 304 - 105 - 8 - 13)
+        card.roomHeight = 101
+        #expect(card.maxHeight(isOnSide: true) == 48)
     }
     
     @Test("An idea is whole, and a longer one is limited only once", arguments: [(68, 68), (156, 156), (600, 384)] as [(CGFloat, CGFloat)])

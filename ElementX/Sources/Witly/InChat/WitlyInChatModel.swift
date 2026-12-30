@@ -19,6 +19,8 @@ final class WitlyInChatModel {
     /// Empty when the chat has none.
     let chatName: String
     let chatSwitch: WitlyChatSwitch
+    /// Whether the user can write there. Without that a reply idea has nowhere to go, ever.
+    private(set) var hasField: Bool
     private var hasNews = false
     /// A switch couldn't be saved and is back where it was.
     var saveFailed = false
@@ -26,14 +28,20 @@ final class WitlyInChatModel {
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
     @ObservationIgnored private let assistant: WitlyAssistant
     @ObservationIgnored private let apiClient: AGChatAPIClient
+    @ObservationIgnored private let findField: ((String) async -> Bool)?
     
     /// Whether What Witly knows has something new. It doesn't say what. Turning Witly off deletes that too.
     var showsNews: Bool {
         hasNews && chatSwitch.isOn
     }
     
-    init(roomID: String, assistant: WitlyAssistant, apiClient: AGChatAPIClient) {
+    /// - Parameters:
+    ///   - hasField: Whether the user can write in the chat.
+    ///   - findField: Finds that out, where it isn't known yet.
+    init(roomID: String, assistant: WitlyAssistant, apiClient: AGChatAPIClient, hasField: Bool = true, findField: ((String) async -> Bool)? = nil) {
         self.roomID = roomID
+        self.hasField = hasField
+        self.findField = findField
         self.assistant = assistant
         self.apiClient = apiClient
         styleControls = assistant.styleControls
@@ -43,6 +51,9 @@ final class WitlyInChatModel {
     
     /// Every time the page appears, so that the dot goes once the user has looked.
     func load() async {
+        if let findField {
+            hasField = await findField(roomID)
+        }
         async let switches: Void = styleControls.loadSwitches(from: apiClient)
         async let values = styleControls.load()
         // The dot doesn't wait for the other two.

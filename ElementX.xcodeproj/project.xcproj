@@ -4069,6 +4069,7 @@
                         { "path": "WitlyMessageFieldArea.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarContainer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySuggestionsBarView.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyWholeLines.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },
                   ],
@@ -4955,6 +4956,7 @@
             { "path": "WitlySettingSearchTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyWholeLinesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouSafetyPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             {
