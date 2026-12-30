@@ -24,6 +24,11 @@ class WitlyMadeUpChatInfoScreen: WitlyMadeUpScreen {
         Self.page(info.board)
     }
     
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        WitlyMadeUp.scrollIfAsked()
+        return super.start(in: context)
+    }
+    
     /// Made once, as a page brings its own view models.
     static func page(_ content: some View) -> AnyView {
         AnyView(ElementNavigationStack { content })
@@ -113,9 +118,39 @@ final class WitlyMadeUpChatSecurityOffScreen: WitlyMadeUpChatInfoOffScreen {
     }
 }
 
+/// Of a group of Witly's own, from no other app. So it also has "Access".
+final class WitlyMadeUpChatSecurityGroupScreen: WitlyMadeUpChatInfoGroupScreen {
+    override class var name: String {
+        "chatSecurityGroup"
+    }
+    
+    override var info: WitlyMadeUpChatInfo {
+        .init(chat: chat, platform: .unknown, isAdmin: true)
+    }
+    
+    override var view: AnyView {
+        Self.page(info.security)
+    }
+}
+
 final class WitlyMadeUpChatAlertsScreen: WitlyMadeUpChatInfoScreen {
     override class var name: String {
         "chatAlerts"
+    }
+    
+    override var view: AnyView {
+        Self.page(info.alerts)
+    }
+}
+
+/// Set to mentions only where that can't work.
+final class WitlyMadeUpChatAlertsUselessScreen: WitlyMadeUpChatInfoScreen {
+    override class var name: String {
+        "chatAlertsUseless"
+    }
+    
+    override var info: WitlyMadeUpChatInfo {
+        .init(chat: chat, rule: .mentionsAndKeywordsOnly, canAlertForMentionsOnly: false)
     }
     
     override var view: AnyView {
@@ -188,9 +223,13 @@ class WitlyMadeUpChatInfoAppScreen: WitlyMadeUpAppScreen {
     override var route: AppRoute? {
         .roomDetails(roomID: WitlyMadeUp.chats[0].id)
     }
+    
+    override var checkDuration: Duration {
+        .seconds(5)
+    }
 }
 
-/// The same for a group.
+/// The same for a group that the user may change.
 final class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
     override class var name: String {
         "chatInfoGroupApp"
@@ -198,6 +237,14 @@ final class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
     
     override var route: AppRoute? {
         .roomDetails(roomID: WitlyMadeUp.chats[1].id)
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.infoRoomProxy(isAdmin: $0.isGroup, hasPins: true)) }
+        }
+        return clientProxy
     }
 }
 
@@ -213,14 +260,22 @@ struct WitlyMadeUpChatInfo {
     private let notificationSettings: NotificationSettingsProxyMock
     private let isEmpty: Bool
     
-    init(chat: WitlyMadeUp.Chat, isAdmin: Bool = false, isWitlyOff: Bool = false, hasNews: Bool = false, isEmpty: Bool = false) {
+    /// - Parameters:
+    ///   - platform: the app it comes from, if not that of the chat.
+    ///   - rule: how it notifies, if not as the chat does.
+    init(chat: WitlyMadeUp.Chat, platform: WitlyPlatformIdentity? = nil, isAdmin: Bool = false, isWitlyOff: Bool = false, hasNews: Bool = false, isEmpty: Bool = false,
+         rule: RoomNotificationModeProxy? = nil, canAlertForMentionsOnly: Bool = true) {
         self.chat = chat
         self.isEmpty = isEmpty
-        roomProxy = chat.infoRoomProxy(isAdmin: isAdmin, hasPins: !isEmpty)
-        notificationSettings = NotificationSettingsProxyMock(with: .init(roomMode: chat.isMuted ? .mute : .allMessages, canPushEncryptedEvents: true))
+        roomProxy = chat.infoRoomProxy(isAdmin: isAdmin, hasPins: !isEmpty, hasPhotos: !isEmpty)
+        notificationSettings = NotificationSettingsProxyMock(with: .init(roomMode: rule ?? (chat.isMuted ? .mute : .allMessages), canPushEncryptedEvents: canAlertForMentionsOnly))
         
         let clientProxy = WitlyMadeUp.clientProxy
-        clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
+        clientProxy.roomSummaryForIdentifierClosure = { _ in
+            var summary = chat.summary
+            summary.platform = platform ?? chat.platform
+            return summary
+        }
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         var service = WitlyPreviewContextService.samples
         service.off = isWitlyOff ? [chat.id] : []
@@ -241,9 +296,6 @@ struct WitlyMadeUpChatInfo {
                                                userIndicatorController: parameters.userIndicatorController,
                                                notificationSettingsProxy: notificationSettings,
                                                attributedStringBuilder: parameters.attributedStringBuilder)
-        if !isEmpty {
-            model.showPhotos(WitlyMadeUp.photos)
-        }
     }
     
     var board: some View {

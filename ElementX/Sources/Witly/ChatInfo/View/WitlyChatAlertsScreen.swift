@@ -49,13 +49,13 @@ struct WitlyChatAlertsScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             WitlyBoardHeading(title: UntranslatedL10n.screenWitlyChatAlertsHeading)
             VStack(spacing: 0) {
-                ForEach(WitlyChatAlertChoice.all, id: \.self) { choice in
+                ForEach(state.witlyChoices, id: \.self) { choice in
                     if choice != WitlyChatAlertChoice.all.first {
                         WitlyTokens.edge
                             .frame(height: 1)
                             .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
                     }
-                    WitlyChatAlertRow(title: choice.title(usualMode: alerts.usualMode), note: note(for: choice),
+                    WitlyChatAlertRow(title: choice.title(usualMode: alerts.usualMode), note: state.witlyNote(for: choice),
                                       isSelected: state.witlyChoice == choice) { choose(choice) }
                 }
             }
@@ -63,12 +63,6 @@ struct WitlyChatAlertsScreen: View {
             .clipShape(.rect(cornerRadius: WitlyTokens.Radius.group))
             .disabled(!state.notificationSettingsState.isLoaded || state.pendingCustomMode != nil || state.isRestoringDefaultSetting)
         }
-    }
-    
-    /// Element's warning that alerts for mentions don't work everywhere in an encrypted chat.
-    private func note(for choice: WitlyChatAlertChoice) -> String? {
-        guard case .own(let mode) = choice else { return nil }
-        return state.description(mode: mode)
     }
     
     private func choose(_ choice: WitlyChatAlertChoice) {

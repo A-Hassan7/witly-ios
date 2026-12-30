@@ -39,7 +39,7 @@ struct WitlyChatSecurityScreen: View {
                 }
                 WitlyBoardGroup {
                     if let chatSwitch = model.chatSwitch {
-                        WitlyBoardRow(icon: .system(.sparkles), title: UntranslatedL10n.screenWitlyOffSwitchTitle,
+                        WitlyBoardRow(icon: .asset(Asset.witlyTune), title: UntranslatedL10n.screenWitlyOffSwitchTitle,
                                       value: chatSwitch.isOn ? UntranslatedL10n.screenWitlySettingsOn : UntranslatedL10n.screenWitlySettingsOff) {
                             model.openWitlyInChat()
                         }

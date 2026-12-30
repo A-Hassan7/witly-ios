@@ -25,6 +25,24 @@ enum WitlyChatInfoA11yIdentifiers {
     static let undo = "witly-chat_info-undo"
 }
 
+/// Witly's own texts are in British English for everybody, but these two show beside Element's "Favourite", which has an
+/// American spelling.
+enum WitlyFavouriteWords {
+    static var unfavourite: String {
+        isAmerican ? UntranslatedL10n.screenWitlyChatInfoUnfavouriteUs : UntranslatedL10n.screenWitlyChatInfoUnfavourite
+    }
+    
+    /// "Mute and favourite only change Witly."
+    static var onlyWitly: String {
+        isAmerican ? UntranslatedL10n.screenWitlyChatInfoOnlyWitlyUs : UntranslatedL10n.screenWitlyChatInfoOnlyWitly
+    }
+    
+    /// As `L10n` chooses its language.
+    private static var isAmerican: Bool {
+        (Bundle.overrideLocalizations ?? Bundle.app.preferredLocalizations).first == "en-US"
+    }
+}
+
 /// One of the pictures on the tile "Photos and files".
 struct WitlyChatPhoto: Identifiable, Equatable {
     let id: String
@@ -175,13 +193,6 @@ final class WitlyChatInfoModel {
             .store(in: &cancellables)
         show(timeline.timelineItemProvider.itemProxies)
     }
-    
-    #if DEBUG
-    /// For made-up data, which has no timeline of photos.
-    func showPhotos(_ photos: [WitlyChatPhoto]) {
-        self.photos = photos
-    }
-    #endif
 }
 
 // MARK: - What Element's state says

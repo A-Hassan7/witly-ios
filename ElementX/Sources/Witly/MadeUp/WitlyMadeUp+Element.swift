@@ -6,6 +6,7 @@
 #if DEBUG
 import Combine
 import Foundation
+import MatrixRustSDK
 import MatrixRustSDKMocks
 
 /// The invented chats as Element's own screens take them, on top of Element's mocks.
@@ -59,10 +60,12 @@ extension WitlyMadeUp.Chat {
     /// - Parameters:
     ///   - isAdmin: whether the user may change the chat, which anyone can ask to join.
     ///   - hasPins: whether the first messages are pinned.
-    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false) -> JoinedRoomProxyMock {
+    ///   - hasPhotos: whether somebody sent some.
+    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true) -> JoinedRoomProxyMock {
         let me = RoomMemberProxyMock(with: .init(userID: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name, membership: .join,
                                                  powerLevel: .init(value: isAdmin ? 100 : 0)))
         let members = [me] + people.map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
+        members.forEach { $0.isServiceMember = false }
         let pinned = hasPins ? messages.prefix(3) : []
         let roomProxy = JoinedRoomProxyMock(.init(id: id, name: name, topic: isGroup ? WitlyMadeUp.topic : nil, isDirect: !isGroup, hasOngoingCall: false, pinnedEventIDs: Set(pinned.map(\.id)),
                                                   timelineStartReached: true, members: members, heroes: isGroup ? [] : Array(members.dropFirst()),
@@ -70,8 +73,9 @@ extension WitlyMadeUp.Chat {
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.isFavourite = isFavourite
         let pins = SignallingTimelineItemProviderMock(itemProxies: pinned.map { .mockOwnMessage($0.text) })
         roomProxy.pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
-        let nothing = SignallingTimelineItemProviderMock(paginationState: .init(backward: .endReached, forward: .endReached))
-        roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: nothing)))
+        let photos = SignallingTimelineItemProviderMock(itemProxies: hasPhotos ? WitlyMadeUp.photoMessages : [],
+                                                        paginationState: .init(backward: .endReached, forward: .endReached))
+        roomProxy.messageFilteredTimelineFocusAllowedMessageTypesPresentationReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: photos)))
         return roomProxy
     }
 }

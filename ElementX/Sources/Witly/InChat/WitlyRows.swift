@@ -142,7 +142,7 @@ struct WitlyRow: View {
                         .frame(width: 8, height: 8)
                 }
                 if leads {
-                    WitlyRowChevron(color: accent.text)
+                    WitlyRowChevron(color: WitlyTokens.muted)
                 }
             }
             .modifier(WitlyRowFrame())

@@ -112,7 +112,14 @@ struct WitlyChatMediaScreen: View {
     private func photo(_ item: RoomTimelineItemViewState) -> some View {
         switch item.type {
         case .image(let item): ImageMediaEventsTimelineView(timelineItem: item)
-        case .video(let item): VideoMediaEventsTimelineView(timelineItem: item)
+        case .video(let item):
+            VideoMediaEventsTimelineView(timelineItem: item)
+                // Its length is written on the picture, which doesn't grow with the text.
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                // White on a dark fade, as it lies on a photo.
+                .environment(\.colorScheme, .dark)
         // Of the other tab, for a moment after a change.
         default: EmptyView()
         }

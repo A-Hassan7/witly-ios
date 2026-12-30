@@ -5,6 +5,8 @@
 
 #if DEBUG
 import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
 
 /// What a chat's info and its pages show. The pictures are Element's own for its previews.
 extension WitlyMadeUp {
@@ -15,8 +17,19 @@ extension WitlyMadeUp {
     the good pan is not for eggs, and nobody touches the thermostat without a vote.
     """
     
-    static let photos: [WitlyChatPhoto] = [URL.mockMXCImage, .mockMXCVideo, .mockMXCAvatar].enumerated().compactMap { index, url in
-        (try? MediaSourceProxy(url: url, mimeType: "image/jpeg")).map { .init(id: "photo-\(index)", source: $0) }
+    private static let photoURLs: [URL] = [.mockMXCImage, .mockMXCVideo, .mockMXCAvatar]
+    
+    /// As the SDK gives them, so that chat info reads them like those of a real chat.
+    static var photoMessages: [TimelineItemProxy] {
+        photoURLs.enumerated().compactMap { index, url in
+            guard let source = try? MediaSource.fromUrl(url: url.absoluteString) else { return nil }
+            let name = "karaoke-\(index).jpg"
+            let image = MessageType.image(content: .init(filename: name, caption: nil, formattedCaption: nil, source: source, info: nil))
+            let content = TimelineItemContent.msgLike(content: .init(kind: .message(content: .init(msgType: image, body: name, isEdited: false, mentions: nil)),
+                                                                     inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+            return .event(EventTimelineItemProxy(item: EventTimelineItem(configuration: .init(sender: priya.id, isOwn: false, content: content)),
+                                                 uniqueID: .init("photo-message-\(index)")))
+        }
     }
     
     static var mediaItems: [RoomTimelineItemProtocol] {
@@ -64,10 +77,11 @@ extension WitlyMadeUp {
     }
     
     private static func photo(_ index: Int, daysAgo: Int) -> ImageRoomTimelineItem {
-        let photo = photos[index % photos.count]
+        let url = photoURLs[index % photoURLs.count]
+        guard let source = try? MediaSourceProxy(url: url, mimeType: "image/jpeg") else { fatalError("Not the address of a picture: \(url)") }
         return .init(id: .event(uniqueID: .init("photo-\(index)"), eventOrTransactionID: .eventID("$photo-\(index)")), timestamp: day(daysAgo),
                      isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: priya.id, displayName: priya.name),
-                     content: .init(filename: "karaoke-\(index).jpg", source: photo.source, imageInfo: .mockImage(withThumbnail: false)))
+                     content: .init(filename: "karaoke-\(index).jpg", source: source, imageInfo: .mockImage(withThumbnail: false)))
     }
     
     private static func file(_ name: String, size: UInt) -> FileRoomTimelineItem {

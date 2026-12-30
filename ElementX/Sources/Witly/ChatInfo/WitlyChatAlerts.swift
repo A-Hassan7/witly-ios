@@ -107,4 +107,19 @@ extension RoomNotificationSettingsScreenViewState {
         guard case .loaded(let settings) = notificationSettingsState else { return nil }
         return settings.isDefault ? .usual : .own(settings.mode)
     }
+    
+    /// Without "Mentions and replies" where it can't work, unless that is what the chat has.
+    var witlyChoices: [WitlyChatAlertChoice] {
+        WitlyChatAlertChoice.all.filter { !witlyIsUseless($0) || $0 == witlyChoice }
+    }
+    
+    /// WAITING FOR THE OWNER'S APPROVAL: the text.
+    func witlyNote(for choice: WitlyChatAlertChoice) -> String? {
+        witlyIsUseless(choice) ? UntranslatedL10n.screenWitlyChatAlertsMentionsUseless : nil
+    }
+    
+    /// Some servers can't tell a mention from another message in an encrypted chat. Element says so once the settings are there.
+    private func witlyIsUseless(_ choice: WitlyChatAlertChoice) -> Bool {
+        choice == .own(.mentionsAndKeywordsOnly) && notificationSettingsState.isLoaded && shouldDisplayMentionsOnlyDisclaimer
+    }
 }

@@ -135,6 +135,25 @@ struct WitlyChatInfoTests {
         #expect(state.witlyChoice == .usual)
     }
     
+    @Test("Mentions and replies is left out where it can't work, but stays with a warning in a chat that has it")
+    func mentionsThatDoNotWork() {
+        let mentions = WitlyChatAlertChoice.own(.mentionsAndKeywordsOnly)
+        var state = RoomNotificationSettingsScreenViewState(bindings: .init(), navigationTitle: "", customSettingsSectionHeader: "")
+        #expect(state.witlyChoices == WitlyChatAlertChoice.all, "Nothing jumps while the settings load")
+        
+        state.notificationSettingsState = .loaded(settings: rule(.allMessages, isUsual: true))
+        state.shouldDisplayMentionsOnlyDisclaimer = true
+        #expect(state.witlyChoices == [.usual, .own(.allMessages), .own(.mute)])
+        
+        state.notificationSettingsState = .loaded(settings: rule(.mentionsAndKeywordsOnly, isUsual: false))
+        #expect(state.witlyChoices == WitlyChatAlertChoice.all)
+        #expect(state.witlyNote(for: mentions) == "Doesn’t work in this chat. You won’t get alerts.")
+        #expect(state.witlyNote(for: .own(.mute)) == nil)
+        
+        state.shouldDisplayMentionsOnlyDisclaimer = false
+        #expect(state.witlyNote(for: mentions) == nil)
+    }
+    
     // MARK: - What the Board says
     
     @Test
@@ -176,6 +195,16 @@ struct WitlyChatInfoTests {
         #expect(state.witlyTopic != nil)
         state.topic = " \n"
         #expect(state.witlyTopic == nil)
+    }
+    
+    @Test("The words around Favourite have the spelling of Element's own", arguments: ["en", "en-US"])
+    func favouriteWords(language: String) {
+        Bundle.overrideLocalizations = [language]
+        defer { Bundle.overrideLocalizations = nil }
+        let word = language == "en-US" ? "Favorite" : "Favourite"
+        #expect(L10n.commonFavourite == word)
+        #expect(WitlyFavouriteWords.unfavourite == "Un\(word.lowercased())")
+        #expect(WitlyFavouriteWords.onlyWitly == "Mute and \(word.lowercased()) only change Witly.")
     }
     
     @Test
@@ -267,6 +296,18 @@ struct WitlyChatInfoTests {
         // The last item is a video, and there are separators between them.
         #expect(WitlyChatPhoto.latest(in: WitlyMadeUp.mediaItems).map(\.id) == ["photo-10", "photo-9", "photo-8"])
         #expect(WitlyChatPhoto.latest(in: WitlyMadeUp.fileItems).isEmpty)
+    }
+    
+    @Test("The photos of a chat show, the newest first, and none in a chat without any")
+    func loadPhotos() async {
+        let model = WitlyMadeUpChatInfo(chat: priya).model
+        #expect(model.photos.isEmpty)
+        await model.loadPhotos()
+        #expect(model.photos.map(\.source.url) == [.mockMXCAvatar, .mockMXCVideo, .mockMXCImage])
+        
+        let empty = WitlyMadeUpChatInfo(chat: priya, isEmpty: true).model
+        await empty.loadPhotos()
+        #expect(empty.photos.isEmpty)
     }
     
     @Test

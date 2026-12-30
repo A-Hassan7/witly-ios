@@ -50,7 +50,9 @@
 "screen_witly_ideas_image_label" = "Image idea";
 "screen_witly_ideas_video_label" = "Video idea";
 "screen_witly_chat_info_unfavourite" = "Unfavourite";
+"screen_witly_chat_info_unfavourite_us" = "Unfavorite";
 "screen_witly_chat_info_only_witly" = "Mute and favourite only change Witly.";
+"screen_witly_chat_info_only_witly_us" = "Mute and favorite only change Witly.";
 "screen_witly_chat_info_media_all" = "See everything";
 "screen_witly_chat_info_pins" = "Pinned messages";
 "screen_witly_chat_info_pins_count" = "%1$d · Only you";
@@ -69,6 +71,7 @@
 "screen_witly_chat_alerts_heading" = "Tell me about";
 "screen_witly_chat_alerts_usual" = "Use the usual rule";
 "screen_witly_chat_alerts_usual_mode" = "Use the usual rule · %1$@";
+"screen_witly_chat_alerts_mentions_useless" = "Doesn’t work in this chat. You won’t get alerts.";
 "screen_witly_chat_alerts_mute" = "Mute in Witly";
 "screen_witly_chat_alerts_settings" = "All notification settings";
 "screen_witly_chat_alerts_muted_notice" = "Muted in Witly";

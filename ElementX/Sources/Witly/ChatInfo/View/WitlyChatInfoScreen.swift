@@ -12,6 +12,8 @@ import SwiftUI
 struct WitlyChatInfoScreen: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// As tall as a line of the text beside it.
+    @ScaledMetric(relativeTo: .footnote) private var logoSize = 17.0
     
     @Bindable var context: RoomDetailsScreenViewModel.Context
     let model: WitlyChatInfoModel
@@ -41,7 +43,7 @@ struct WitlyChatInfoScreen: View {
                 identity
                 topic
                 quickButtons
-                WitlyChatPageFoot(text: UntranslatedL10n.screenWitlyChatInfoOnlyWitly)
+                WitlyChatPageFoot(text: WitlyFavouriteWords.onlyWitly)
                 tiles
                 moreRows
                 peopleRows
@@ -90,7 +92,7 @@ struct WitlyChatInfoScreen: View {
         let app = model.platform.displayName
         let people = state.witlyIsGroup ? peopleCount : nil
         return HStack(alignment: isLargeText ? .top : .center, spacing: 6) {
-            WitlyAppLogo(platform: model.platform, size: 17)
+            WitlyAppLogo(platform: model.platform, size: logoSize)
             Text([app, people].compactMap(\.self).joined(separator: isLargeText ? "\n" : " · "))
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(WitlyTokens.muted)
@@ -145,22 +147,15 @@ struct WitlyChatInfoScreen: View {
     
     // MARK: - Quick buttons
     
-    /// Three beside each other. With the largest text two, and the third below them over the whole width.
+    /// Three beside each other. With the largest text below each other, each as wide as the page.
     /// In a chat between two there is room for one that opens the other app (step 24 of the redesign).
     private var quickButtons: some View {
         let layout = isLargeText
             ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
             : AnyLayout(HStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
         return layout {
-            if isLargeText {
-                HStack(spacing: WitlyTokens.Space.betweenQuickButtons) {
-                    muteButton
-                    favouriteButton
-                }
-            } else {
-                muteButton
-                favouriteButton
-            }
+            muteButton
+            favouriteButton
             if state.witlyIsGroup, state.canInviteUsers {
                 quickButton(L10n.actionInvite, icon: \.userAdd) { context.send(viewAction: .processTapInvite) }
                     .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.invite)
@@ -170,7 +165,8 @@ struct WitlyChatInfoScreen: View {
     }
     
     private var muteButton: some View {
-        quickButton(state.notificationShortcutButtonTitle, icon: state.areNotificationsMuted ? \.notifications : \.notificationsOff) {
+        quickButton(state.notificationShortcutButtonTitle, icon: state.areNotificationsMuted ? \.notifications : \.notificationsOff,
+                    isOn: state.areNotificationsMuted) {
             if case .loaded(let settings) = state.notificationSettingsState {
                 model.alerts.willMute(from: settings)
             }
@@ -181,7 +177,7 @@ struct WitlyChatInfoScreen: View {
     }
     
     private var favouriteButton: some View {
-        quickButton(context.isFavourite ? UntranslatedL10n.screenWitlyChatInfoUnfavourite : L10n.commonFavourite,
+        quickButton(context.isFavourite ? WitlyFavouriteWords.unfavourite : L10n.commonFavourite,
                     icon: context.isFavourite ? \.favouriteSolid : \.favourite, isOn: context.isFavourite) {
             context.isFavourite.toggle()
             context.send(viewAction: .toggleFavourite(isFavourite: context.isFavourite))
@@ -190,19 +186,20 @@ struct WitlyChatInfoScreen: View {
     }
     
     private func quickButton(_ title: String, icon: KeyPath<CompoundIcons, Image>, isOn: Bool = false, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
+        let layout = isLargeText ? AnyLayout(HStackLayout(spacing: WitlyBoardRow.iconSpacing)) : AnyLayout(VStackLayout(spacing: 6))
+        return Button(action: action) {
+            layout {
                 CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
                     .foregroundStyle(accent.text)
                     .accessibilityHidden(true)
                 Text(title)
                     .font(WitlyTokens.Fonts.note.weight(.semibold))
                     .foregroundStyle(isOn ? accent.text : WitlyTokens.ink)
-                    .multilineTextAlignment(.center)
+                    .multilineTextAlignment(isLargeText ? .leading : .center)
             }
             .padding(.vertical, 9)
-            .padding(.horizontal, 3)
-            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity)
+            .padding(.horizontal, isLargeText ? WitlyTokens.Space.insideTile : 3)
+            .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity, alignment: isLargeText ? .leading : .center)
             .background(isOn ? accent.tint : WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
             .contentShape(.rect)
         }
@@ -238,7 +235,7 @@ struct WitlyChatInfoScreen: View {
     private var mediaTile: some View {
         Button { context.send(viewAction: .processTapMediaEvents) } label: {
             HStack(spacing: 9) {
-                tileText(UntranslatedL10n.screenWitlyChatMenuMedia, value: UntranslatedL10n.screenWitlyChatInfoMediaAll)
+                tileText(UntranslatedL10n.screenWitlyChatMenuMedia, value: UntranslatedL10n.screenWitlyChatInfoMediaAll, colour: accent.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 fan
                 WitlyBoardChevron()
@@ -344,11 +341,11 @@ struct WitlyChatInfoScreen: View {
         .accessibilityLabel([title, isNew ? UntranslatedL10n.screenWitlyKnowsNew : nil, value].compactMap(\.self).joined(separator: ", "))
     }
     
-    private func tileText(_ title: String, value: String) -> some View {
+    private func tileText(_ title: String, value: String, colour: Color = WitlyTokens.ink) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(WitlyTokens.ink)
+                .foregroundStyle(colour)
             Text(value)
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(WitlyTokens.muted)

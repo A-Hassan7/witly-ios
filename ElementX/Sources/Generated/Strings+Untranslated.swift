@@ -200,6 +200,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskWhyThisAnswer: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_why_this_answer") }
     /// Tell me about
     internal static var screenWitlyChatAlertsHeading: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_alerts_heading") }
+    /// Doesn’t work in this chat. You won’t get alerts.
+    internal static var screenWitlyChatAlertsMentionsUseless: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_alerts_mentions_useless") }
     /// Changes only affect alerts in Witly.
     internal static var screenWitlyChatAlertsMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_alerts_message") }
     /// Mute in Witly
@@ -258,6 +260,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInfoMuteError: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_mute_error") }
     /// Mute and favourite only change Witly.
     internal static var screenWitlyChatInfoOnlyWitly: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_only_witly") }
+    /// Mute and favorite only change Witly.
+    internal static var screenWitlyChatInfoOnlyWitlyUs: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_only_witly_us") }
     /// Plural format key: "%#@COUNT@"
     internal static func screenWitlyChatInfoPeople(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_people", p1)
@@ -282,6 +286,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInfoTopicPlaceholder: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_topic_placeholder") }
     /// Unfavourite
     internal static var screenWitlyChatInfoUnfavourite: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_unfavourite") }
+    /// Unfavorite
+    internal static var screenWitlyChatInfoUnfavouriteUs: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_unfavourite_us") }
     /// Failed unmuting this chat, please try again.
     internal static var screenWitlyChatInfoUnmuteError: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_unmute_error") }
     /// Unable to update chat
