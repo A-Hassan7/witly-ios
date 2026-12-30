@@ -80,7 +80,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     // MARK: - The menu of a held chat
     
-    /// It covers the whole screen and isn't a sheet.
+    /// It covers the whole screen and isn't a sheet, so it needs nothing against this.
     func testHeldChatFromMute() {
         checkSlowScroll("inbox_held", from: "Mute")
     }
