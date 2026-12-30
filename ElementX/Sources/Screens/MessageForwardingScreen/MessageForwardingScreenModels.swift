@@ -56,6 +56,7 @@ struct MessageForwardingRoom: Identifiable, Equatable {
     let title: String
     let description: String
     let avatar: RoomAvatar
+    var platform = WitlyPlatformIdentity.unknown // WITLY SEAM (message-menu)
 }
 
 extension MessageForwardingRoom {
@@ -63,7 +64,8 @@ extension MessageForwardingRoom {
         self.init(id: summary.id,
                   title: summary.name,
                   description: summary.roomListDescription,
-                  avatar: summary.avatar)
+                  avatar: summary.avatar,
+                  platform: summary.platform)
     }
 }
 

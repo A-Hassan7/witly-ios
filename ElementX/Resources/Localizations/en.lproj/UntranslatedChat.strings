@@ -109,3 +109,22 @@
 "screen_witly_chat_flirting_no_chats_message" = "They’ll appear here as they arrive.";
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
+"screen_witly_message_react_more" = "More reactions";
+"screen_witly_message_suggest" = "Suggest";
+"screen_witly_message_pin_note" = "Only you can see this in Witly.";
+"screen_witly_message_link" = "Copy private link";
+"screen_witly_message_link_note" = "Only opens for you.";
+"screen_witly_message_delete" = "Delete for everyone";
+"screen_witly_message_report" = "Report message";
+"screen_witly_message_photo" = "Photo";
+"screen_witly_message_edit_minutes" = "Edit · %1$d min left";
+"screen_witly_message_edit_count_one" = "1 edit left";
+"screen_witly_message_edit_count_many" = "%1$d edits left";
+"screen_witly_message_edit_rule" = "Edits are available for %1$d minutes.";
+"screen_witly_message_edit_rule_five" = "Five edits at most.";
+"screen_witly_message_edit_rule_slack" = "Editing and deleting depend on your Slack workspace.";
+"screen_witly_message_seen_read" = "Read";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_message_seen_foot" = "Only receipts received from %1$@ appear here.";
+"screen_witly_message_forward_choose" = "Choose chats";
+"screen_witly_message_forward_send" = "Send · %1$d";

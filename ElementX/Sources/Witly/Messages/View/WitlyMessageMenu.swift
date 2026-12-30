@@ -1,0 +1,284 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+/// What a held message opens at the bottom, near the thumb: reactions, the message, the usual actions as buttons, and the rest
+/// as rows. What it does is Element's: every action goes to the timeline as `TimelineItemMenu` sends it.
+struct WitlyMessageMenu: View {
+    /// Those of the drawing. The key of the thumb and of the heart is the one that Element sends.
+    static let reactions = ["😂", "❤️", "😭", "👍️", "🔥"]
+    
+    private static let grabberHeight: CGFloat = 16
+    
+    let item: EventBasedTimelineItemProtocol
+    let actions: TimelineItemMenuActions
+    
+    @EnvironmentObject private var context: TimelineViewModel.Context
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.witlyAccent) private var accent
+    
+    @State private var openedAt = Date.now
+    /// Nil until they are counted.
+    @State private var editCount: Int?
+    @State private var isChosen = false
+    @State private var height: CGFloat = 560
+    
+    private var isLargeText: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+    
+    private var platform: WitlyPlatformIdentity {
+        context.viewState.witlyMessageChat?.platform() ?? .unknown
+    }
+    
+    private var editLimit: WitlyEditLimit? {
+        // What never left the phone can always be changed.
+        item.isOutgoing && item.isRemoteMessage ? .init(platform: platform) : nil
+    }
+    
+    var body: some View {
+        ScrollView {
+            // The minutes go down while it is open.
+            SwiftUI.TimelineView(.periodic(from: item.timestamp, by: 60)) { time in
+                content(at: max(time.date, openedAt))
+            }
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + Self.grabberHeight }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        // Nothing scrolls under the grabber.
+        .padding(.top, Self.grabberHeight)
+        .background(WitlyTokens.paper)
+        .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
+        .presentationDetents([.height(height)])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(WitlyTokens.Radius.sheet)
+        .presentationBackground(WitlyTokens.paper)
+        .task {
+            // One that wasn't edited has all of them left, and most apps don't count.
+            guard item.properties.isEdited, editLimit?.edits != nil, let eventID = item.id.eventID else { return }
+            editCount = await context.viewState.witlyMessageChat?.editCount(eventID)
+        }
+    }
+    
+    // MARK: - Private
+    
+    private func content(at date: Date) -> some View {
+        let left = editLimit?.left(sentAt: item.timestamp, now: date, editCount: item.properties.isEdited ? editCount : 0)
+        let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: editLimit == nil || left != nil)
+        return VStack(alignment: .leading, spacing: WitlyTokens.Space.betweenGroups) {
+            if !actions.reactions.isEmpty {
+                reactionButtons
+            }
+            WitlyMakeQuote(text: item.witlyQuote)
+            problem
+            if let left, (plan.quick + plan.rows).contains(where: \.witlyIsEdit) {
+                WitlyBoardFoot(text: Self.text(of: left).witlyParts(at: dynamicTypeSize))
+            }
+            if !plan.quick.isEmpty {
+                quickButtons(plan.quick)
+            }
+            if !plan.rows.isEmpty {
+                WitlyBoardGroup(foot: Self.rule(for: item, on: platform)) {
+                    ForEach(plan.rows) { action in
+                        row(action)
+                    }
+                }
+            }
+        }
+    }
+    
+    // MARK: - Reactions
+    
+    private var reactionButtons: some View {
+        // In two lines when large ones don't fit beside each other.
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                ForEach(Self.reactions, id: \.self) { emoji in
+                    reactionButton(emoji)
+                    Spacer(minLength: 0)
+                }
+                moreReactionsButton
+            }
+            Grid(horizontalSpacing: 0, verticalSpacing: 4) {
+                GridRow {
+                    ForEach(Self.reactions.prefix(3), id: \.self) { reactionButton($0).frame(maxWidth: .infinity) }
+                }
+                GridRow {
+                    ForEach(Self.reactions.dropFirst(3), id: \.self) { reactionButton($0).frame(maxWidth: .infinity) }
+                    moreReactionsButton.frame(maxWidth: .infinity)
+                }
+            }
+        }
+    }
+    
+    private func reactionButton(_ emoji: String) -> some View {
+        let mine = Self.ownReaction(emoji, in: item.properties.reactions)
+        return Button {
+            guard !isChosen else { return }
+            isChosen = true
+            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+            dismiss()
+            context.send(viewAction: .toggleReaction(key: mine ?? emoji, itemID: item.id))
+        } label: {
+            Text(emoji)
+                .font(.compound.headingLG)
+                .padding(6)
+                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                .background(mine == nil ? .clear : accent.tint, in: .circle)
+                .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel(mine == nil ? L10n.a11yAddReaction(emoji) : L10n.a11yRemoveReaction(emoji))
+    }
+    
+    private var moreReactionsButton: some View {
+        Button { choose(.displayExpressionPicker(itemID: item.id)) } label: {
+            CompoundIcon(\.plus, size: .medium, relativeTo: .compound.headingLG)
+                .foregroundStyle(accent.text)
+                .padding(8)
+                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                .background(WitlyTokens.soft, in: .circle)
+                .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel(UntranslatedL10n.screenWitlyMessageReactMore)
+    }
+    
+    // MARK: - What is wrong with it
+    
+    /// What Element says about the message in the same place.
+    @ViewBuilder
+    private var problem: some View {
+        if case .sendingFailed(.verifiedUser(let failure)) = item.properties.deliveryStatus {
+            WitlyBoardGroup {
+                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true) {
+                    choose(.itemSendInfoTapped(itemID: item.id))
+                }
+            }
+        } else if let authenticity = item.witlyVisibleEncryptionAuthenticity(ownUserID: context.viewState.ownUserID,
+                                                                             isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys)) {
+            Label(authenticity.message, icon: authenticity.icon, iconSize: .small, relativeTo: WitlyTokens.Fonts.note)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(authenticity.color == .red ? WitlyTokens.danger : WitlyTokens.muted)
+                .padding(.horizontal, 12)
+        }
+    }
+    
+    private func title(of failure: TimelineItemSendFailure.VerifiedUser) -> String {
+        let userID = failure.affectedUserIDs.first
+        let name = userID.map { WitlySeenBySheet.name(of: $0, in: context.viewState.members) } ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        return switch failure {
+        case .hasUnsignedDevice where userID == context.viewState.ownUserID: L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice
+        case .hasUnsignedDevice: L10n.screenTimelineItemMenuSendFailureUnsignedDevice(name)
+        case .changedIdentity: L10n.screenTimelineItemMenuSendFailureChangedIdentity(name)
+        }
+    }
+    
+    // MARK: - Actions
+    
+    /// Beside each other. With the largest text below each other, each as wide as the menu.
+    private func quickButtons(_ quick: [TimelineItemMenuAction]) -> some View {
+        let layout = isLargeText
+            ? AnyLayout(VStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
+            : AnyLayout(HStackLayout(spacing: WitlyTokens.Space.betweenQuickButtons))
+        return layout {
+            ForEach(quick) { action in
+                quickButton(action)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    
+    private func quickButton(_ action: TimelineItemMenuAction) -> some View {
+        let entry = WitlyMessageMenuEntry(action, item: item)
+        let layout = isLargeText ? AnyLayout(HStackLayout(spacing: WitlyBoardRow.iconSpacing)) : AnyLayout(VStackLayout(spacing: 6))
+        return Button { choose(action) } label: {
+            layout {
+                Group {
+                    if action == .suggestReply {
+                        WitlyMascotView(.idea, size: 26)
+                    } else {
+                        CompoundIcon(entry.icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
+                            .foregroundStyle(accent.text)
+                    }
+                }
+                .frame(minHeight: 26)
+                .accessibilityHidden(true)
+                Text(entry.title)
+                    .font(WitlyTokens.Fonts.note.weight(.semibold))
+                    .foregroundStyle(action == .suggestReply ? accent.text : WitlyTokens.ink)
+                    .multilineTextAlignment(isLargeText ? .leading : .center)
+            }
+            .padding(.vertical, 9)
+            .padding(.horizontal, isLargeText ? WitlyTokens.Space.insideTile : 3)
+            .frame(maxWidth: .infinity, minHeight: isLargeText ? WitlyTokens.rowHeight : 76, maxHeight: .infinity, alignment: isLargeText ? .leading : .center)
+            .background(action == .suggestReply ? accent.tint : WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.quickButton))
+            .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
+    }
+    
+    private func row(_ action: TimelineItemMenuAction) -> some View {
+        let entry = WitlyMessageMenuEntry(action, item: item)
+        return WitlyBoardRow(icon: .compound(entry.icon), title: entry.title, note: entry.note, isDanger: entry.isDanger, leads: false) {
+            choose(action)
+        }
+        .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
+    }
+    
+    private func choose(_ action: TimelineItemMenuAction) {
+        choose(Self.viewAction(for: action, on: item))
+    }
+    
+    /// Only the first tap counts: a second one would open a page twice.
+    private func choose(_ action: TimelineViewAction) {
+        guard !isChosen else { return }
+        isChosen = true
+        dismiss()
+        // Otherwise we might get errors that a sheet is already presented
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            context.send(viewAction: action)
+        }
+    }
+}
+
+extension WitlyMessageMenu {
+    /// What Element's own menu sends for the same action.
+    static func viewAction(for action: TimelineItemMenuAction, on item: EventBasedTimelineItemProtocol) -> TimelineViewAction {
+        .handleTimelineItemMenuAction(itemID: item.id, action: action)
+    }
+    
+    // MARK: - Words
+    
+    /// Such as "Edit · 12 min left · 4 edits left".
+    static func text(of left: WitlyEditLimit.Left) -> String {
+        let edits = left.edits.map { $0 == 1 ? UntranslatedL10n.screenWitlyMessageEditCountOne : UntranslatedL10n.screenWitlyMessageEditCountMany($0) }
+        return [UntranslatedL10n.screenWitlyMessageEditMinutes(left.minutes), edits].compactMap(\.self).joined(separator: " · ")
+    }
+    
+    /// What the app allows, under the rows. Nil if there is nothing to say.
+    static func rule(for item: EventBasedTimelineItemProtocol, on platform: WitlyPlatformIdentity) -> String? {
+        guard item.isRemoteMessage, !item.isRedacted else { return nil }
+        if platform == .slack {
+            return UntranslatedL10n.screenWitlyMessageEditRuleSlack
+        }
+        guard item.isOutgoing, let limit = WitlyEditLimit(platform: platform) else { return nil }
+        return [UntranslatedL10n.screenWitlyMessageEditRule(limit.minutes), limit.edits == 5 ? UntranslatedL10n.screenWitlyMessageEditRuleFive : nil]
+            .compactMap(\.self).joined(separator: " ")
+    }
+    
+    /// The key of the user's own reaction with this emoji. Apps differ in the sign after it that asks for its coloured form.
+    static func ownReaction(_ emoji: String, in reactions: [AggregatedReaction]) -> String? {
+        let plain = { (key: String) in key.unicodeScalars.filter { $0 != "\u{FE0F}" }.map(\.value) }
+        return reactions.first { $0.isHighlighted && plain($0.key) == plain(emoji) }?.key
+    }
+}

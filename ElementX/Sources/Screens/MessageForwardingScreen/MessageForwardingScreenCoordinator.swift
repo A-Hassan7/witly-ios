@@ -50,7 +50,10 @@ final class MessageForwardingScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(MessageForwardingScreen(context: viewModel.context))
+        if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
+            return AnyView(WitlyForwardScreen(context: viewModel.context))
+        }
+        return AnyView(MessageForwardingScreen(context: viewModel.context))
     }
     
     func stop() {

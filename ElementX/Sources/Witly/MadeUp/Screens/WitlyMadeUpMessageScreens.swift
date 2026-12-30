@@ -1,0 +1,233 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import Combine
+import MatrixRustSDK
+import MatrixRustSDKMocks
+import SwiftUI
+
+/// A chat with the menu of its last message open. `WITLY_MESSAGE=<case>` says which message. It takes `WITLY_MESSAGE_MENU=1`, and
+/// `WITLY_MAKE=1` for "Make something" from words. Without them it shows today's menu.
+final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
+    enum Case: String {
+        /// Somebody else's words.
+        case theirs
+        /// The user's own on WhatsApp, for 12 more minutes.
+        case own
+        /// On Instagram, which also counts edits.
+        case instagram
+        /// The same, edited once.
+        case edited
+        /// The same, edited five times.
+        case editedOut
+        /// On WhatsApp, too old to edit.
+        case late
+        case slack
+        case photo
+        case ownPhoto
+        case failed
+        /// Witly is off in the chat.
+        case off
+        /// "Seen by", in a group.
+        case seen
+        /// The Make sheet from words, and from a photo.
+        case make
+        case makePhoto
+        
+        var chat: WitlyMadeUp.Chat {
+            switch self {
+            case .instagram, .edited, .editedOut: WitlyMadeUp.chats[2]
+            case .slack: WitlyMadeUp.chats[5]
+            case .seen: WitlyMadeUp.chats[1]
+            default: WitlyMadeUp.chats[0]
+            }
+        }
+        
+        var isOwn: Bool {
+            switch self {
+            case .theirs, .photo, .off, .make, .makePhoto: false
+            default: true
+            }
+        }
+        
+        var isPhoto: Bool {
+            [.photo, .ownPhoto, .makePhoto].contains(self)
+        }
+        
+        var editCount: Int {
+            switch self {
+            case .edited: 1
+            case .editedOut: 5
+            default: 0
+            }
+        }
+    }
+    
+    private let shown = ProcessInfo.witlySetting("WITLY_MESSAGE").flatMap(Case.init) ?? .theirs
+    
+    override class var name: String {
+        "message"
+    }
+    
+    override var view: AnyView {
+        WitlyMakeSomething.isAvailable = true
+        return AnyView(WitlyMadeUpMessageView(shown: shown))
+    }
+}
+
+/// The chats to forward a message to. With `WITLY_MESSAGE=chosen` two are chosen.
+final class WitlyMadeUpForwardScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "message-forward"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpForwardView())
+    }
+}
+
+private struct WitlyMadeUpForwardView: View {
+    @State private var viewModel = Self.makeViewModel()
+    
+    var body: some View {
+        ElementNavigationStack {
+            WitlyForwardScreen(context: viewModel.context)
+        }
+    }
+    
+    private static func makeViewModel() -> MessageForwardingScreenViewModel {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.recentlyVisitedRoomIDsReturnValue = .success([])
+        let payload = MessageForwardingPayload(ids: [.randomEvent], roomID: WitlyMadeUp.chats[0].id,
+                                               contents: [RoomMessageEventContentWithoutRelationSDKMock()])
+        let viewModel = MessageForwardingScreenViewModel(forwardingPayload: payload,
+                                                         userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                         roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(WitlyMadeUp.chats.map(\.summary)))),
+                                                         userIndicatorController: UserIndicatorControllerMock())
+        if ProcessInfo.witlySetting("WITLY_MESSAGE") == "chosen" {
+            WitlyMadeUp.chats[1...2].forEach { viewModel.context.send(viewAction: .selectRoom(roomID: $0.id)) }
+        }
+        return viewModel
+    }
+}
+
+private struct WitlyMadeUpMessageView: View {
+    @State private var chat: HeldChat
+    
+    init(shown: WitlyMadeUpMessageScreen.Case) {
+        _chat = State(initialValue: HeldChat(shown: shown))
+    }
+    
+    var body: some View {
+        ElementNavigationStack {
+            VStack(spacing: 0) {
+                TimelineView(timelineContext: chat.timeline.context)
+                WitlySuggestionsBarContainer(viewModel: chat.suggestions)
+            }
+            .navigationTitle(chat.shown.chat.name)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .task { await chat.open() }
+    }
+}
+
+/// A chat whose last message is the one that is held, with what makes something from it.
+private final class HeldChat {
+    let shown: WitlyMadeUpMessageScreen.Case
+    let timeline: TimelineViewModel
+    let suggestions: WitlyRoomSuggestionsViewModel
+    private let held: EventBasedTimelineItemProtocol
+    private var cancellables = Set<AnyCancellable>()
+    
+    init(shown: WitlyMadeUpMessageScreen.Case) {
+        self.shown = shown
+        let chat = shown.chat
+        let held = Self.heldItem(shown)
+        self.held = held
+        let roomProxy = chat.roomProxy
+        let clientProxy = WitlyMadeUp.clientProxy
+        let summary = chat.summary
+        if let room = summary.room as? RoomSDKMock {
+            room.loadOrFetchEventWithRelationsEventIdRelationFilterReturnValue = .init(event: Self.event(), relatedEvents: (0..<shown.editCount).map { _ in Self.event() })
+        }
+        clientProxy.roomSummaryForIdentifierClosure = { $0 == chat.id ? summary : nil }
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
+        let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: Array(chat.timelineItems.dropLast()) + [held as RoomTimelineItemProtocol],
+                                                              paginationState: .init(backward: .endReached, forward: .endReached)))
+        timeline = TimelineViewModel(roomProxy: roomProxy,
+                                     timelineController: timelineController,
+                                     userSession: userSession,
+                                     mediaPlayerProvider: MediaPlayerProviderMock(),
+                                     userIndicatorController: UserIndicatorControllerMock(),
+                                     appMediator: AppMediatorMock(.init()),
+                                     analyticsService: AnalyticsServiceMock(.init()),
+                                     emojiProvider: EmojiProvider(userSettings: .mock()),
+                                     linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                     timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
+        suggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
+                                                    timelineController: timelineController,
+                                                    apiClient: AGChatAPIClient(session: WitlySession()),
+                                                    styleControlsStore: assistant.styleControls,
+                                                    assistant: assistant,
+                                                    mediaProvider: userSession.mediaProvider)
+        if shown == .off {
+            assistant.knows.loader.chatsOff.changed(chat.id, isOff: true)
+        }
+        
+        // As `RoomScreenCoordinator` does.
+        timeline.actions
+            .sink { [weak self] action in
+                if case .makeSomething(let item) = action {
+                    self?.suggestions.makeSomething(from: item)
+                }
+            }
+            .store(in: &cancellables)
+    }
+    
+    func open() async {
+        // The menu comes up over the chat, not with it.
+        try? await Task.sleep(for: .milliseconds(600))
+        switch shown {
+        case .seen: timeline.context.send(viewAction: .displayReadReceipts(itemID: held.id))
+        case .make, .makePhoto: suggestions.makeSomething(from: held)
+        default: timeline.context.send(viewAction: .displayTimelineItemMenu(itemID: held.id))
+        }
+    }
+    
+    private static func heldItem(_ shown: WitlyMadeUpMessageScreen.Case) -> EventBasedTimelineItemProtocol {
+        let id = TimelineItemIdentifier.event(uniqueID: .init("held"), eventOrTransactionID: shown == .failed ? .transactionID("held") : .eventID("$held"))
+        // 12 minutes are left of 15.
+        let sentAt = Date.now.addingTimeInterval(shown == .late ? -20 * 60 : -200)
+        let person = shown.isOwn ? WitlyMadeUp.me : WitlyMadeUp.priya
+        let sender = TimelineItemSender(id: person.id, displayName: person.name)
+        var properties = RoomTimelineItemProperties(isEdited: shown.editCount > 0)
+        if shown == .failed {
+            properties.deliveryStatus = .sendingFailed(.unknown(reason: nil))
+        }
+        if shown == .seen {
+            properties.orderedReadReceipts = [(WitlyMadeUp.priya.id, "18:44"), (WitlyMadeUp.kofi.id, "18:45"), (WitlyMadeUp.leila.id, "18:50"),
+                                              ("@whatsapp_447700900142:example.com", "18:51"), ("@whatsapp_lid-8812:example.com", "18:52")]
+                .map { ReadReceipt(userID: $0.0, formattedTimestamp: $0.1) }
+        }
+        if shown.isPhoto {
+            guard let source = try? MediaSourceProxy(url: .mockMXCImage, mimeType: "image/jpeg") else { fatalError("Not the address of a picture") }
+            return ImageRoomTimelineItem(id: id, timestamp: sentAt, isOutgoing: shown.isOwn, isEditable: shown.isOwn, canBeRepliedTo: true, sender: sender,
+                                         content: .init(filename: "karaoke.jpg", caption: shown == .makePhoto ? "The stage is ready" : nil,
+                                                        source: source, imageInfo: .mockImage(withThumbnail: false)),
+                                         properties: properties)
+        }
+        return TextRoomTimelineItem(id: id, timestamp: sentAt, isOutgoing: shown.isOwn, isEditable: shown.isOwn, canBeRepliedTo: shown != .failed, sender: sender,
+                                    content: .init(body: shown.isOwn ? "too late, i already told him" : "ok but who's telling him 😭"), properties: properties)
+    }
+    
+    private static func event() -> TimelineEventSDKMock {
+        let event = TimelineEventSDKMock()
+        event.senderIdReturnValue = WitlyMadeUp.me.id
+        return event
+    }
+}
+#endif

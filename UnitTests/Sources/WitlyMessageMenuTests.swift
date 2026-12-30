@@ -1,0 +1,386 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
+import Testing
+
+/// The menu of a held message. Every person, chat and message is invented.
+struct WitlyMessageMenuTests {
+    private static let ownUserID = "@sam:example.com"
+    private static let sentAt = Date(timeIntervalSince1970: 1_790_000_000)
+    
+    // MARK: - How long it can be edited
+    
+    @Test("WhatsApp gives 15 minutes, Instagram also five edits, and Slack leaves it to the workspace")
+    func limits() {
+        #expect(WitlyEditLimit(platform: .whatsapp)?.minutes == 15)
+        #expect(WitlyEditLimit(platform: .whatsapp)?.edits == nil)
+        #expect(WitlyEditLimit(platform: .instagram)?.minutes == 15)
+        #expect(WitlyEditLimit(platform: .instagram)?.edits == 5)
+        #expect(WitlyEditLimit(platform: .slack) == nil)
+        #expect(WitlyEditLimit(platform: .unknown) == nil)
+    }
+    
+    @Test("A begun minute counts as a whole one, and after the last there is nothing left",
+          arguments: [(-90, 15), (0, 15), (1, 15), (60, 14), (200, 12), (841, 1), (899, 1), (900, nil), (90000, nil)] as [(TimeInterval, Int?)])
+    func minutesLeft(secondsAgo: TimeInterval, minutes: Int?) throws {
+        let limit = try #require(WitlyEditLimit(platform: .whatsapp))
+        let left = limit.left(sentAt: Self.sentAt, now: Self.sentAt.addingTimeInterval(secondsAgo), editCount: 0)
+        #expect(left?.minutes == minutes)
+        #expect(left?.edits == nil)
+    }
+    
+    @Test("Instagram takes five edits, and a number that isn't known is left out")
+    func editsLeft() throws {
+        let limit = try #require(WitlyEditLimit(platform: .instagram))
+        let left = { limit.left(sentAt: Self.sentAt, now: Self.sentAt.addingTimeInterval(200), editCount: $0) }
+        #expect(left(0) == .init(minutes: 12, edits: 5))
+        #expect(left(1) == .init(minutes: 12, edits: 4))
+        #expect(left(4) == .init(minutes: 12, edits: 1))
+        #expect(left(5) == nil)
+        #expect(left(6) == nil)
+        #expect(left(nil) == .init(minutes: 12, edits: nil))
+    }
+    
+    @Test("The line says the minutes, and the edits where they count")
+    func editLine() {
+        #expect(WitlyMessageMenu.text(of: .init(minutes: 12, edits: nil)) == "Edit · 12 min left")
+        #expect(WitlyMessageMenu.text(of: .init(minutes: 12, edits: 4)) == "Edit · 12 min left · 4 edits left")
+        #expect(WitlyMessageMenu.text(of: .init(minutes: 1, edits: 1)) == "Edit · 1 min left · 1 edit left")
+    }
+    
+    @Test("The rule of the app is under the rows of the user's own messages, and in Slack under all")
+    func rules() {
+        let own = text(isOutgoing: true)
+        #expect(WitlyMessageMenu.rule(for: own, on: .whatsapp) == "Edits are available for 15 minutes.")
+        #expect(WitlyMessageMenu.rule(for: own, on: .instagram) == "Edits are available for 15 minutes. Five edits at most.")
+        #expect(WitlyMessageMenu.rule(for: own, on: .slack) == "Editing and deleting depend on your Slack workspace.")
+        #expect(WitlyMessageMenu.rule(for: own, on: .unknown) == nil)
+        #expect(WitlyMessageMenu.rule(for: text(), on: .whatsapp) == nil)
+        #expect(WitlyMessageMenu.rule(for: text(), on: .slack) != nil)
+        // It isn't in the app yet.
+        #expect(WitlyMessageMenu.rule(for: failedText, on: .whatsapp) == nil)
+    }
+    
+    // MARK: - Counting edits
+    
+    @Test("Only the sender's edits count, and only edits are asked for")
+    func countEdits() async throws {
+        let summary = RoomSummary.mock(id: "!a:b", name: "Kofi")
+        let room = try #require(summary.room as? RoomSDKMock)
+        room.loadOrFetchEventWithRelationsEventIdRelationFilterReturnValue = .init(event: event(from: Self.ownUserID),
+                                                                                   relatedEvents: [event(from: Self.ownUserID), event(from: "@priya:example.com"), event(from: Self.ownUserID)])
+        #expect(await makeChat(summary).editCount("$1") == 2)
+        #expect(room.loadOrFetchEventWithRelationsEventIdRelationFilterReceivedArguments?.eventId == "$1")
+        #expect(room.loadOrFetchEventWithRelationsEventIdRelationFilterReceivedArguments?.relationFilter == [.replacement])
+    }
+    
+    @Test("Without an answer, or without any edits of an edited message, the number isn't known")
+    func countUnknownEdits() async throws {
+        let summary = RoomSummary.mock(id: "!a:b", name: "Kofi")
+        let room = try #require(summary.room as? RoomSDKMock)
+        room.loadOrFetchEventWithRelationsEventIdRelationFilterReturnValue = .init(event: event(from: Self.ownUserID), relatedEvents: [])
+        #expect(await makeChat(summary).editCount("$1") == nil)
+        
+        room.loadOrFetchEventWithRelationsEventIdRelationFilterThrowableError = URLError(.notConnectedToInternet)
+        #expect(await makeChat(summary).editCount("$1") == nil)
+        
+        let unknownChat = makeChat(nil)
+        #expect(await unknownChat.editCount("$1") == nil)
+        #expect(unknownChat.platform() == .unknown)
+    }
+    
+    // MARK: - Where the actions are
+    
+    @Test("Every action that Element offers is there once, unchanged", arguments: [TimelineKind.live, .detached, .pinned])
+    func allActions(timelineKind: TimelineKind) {
+        let items: [EventBasedTimelineItemProtocol] = [text(), text(isOutgoing: true), photo(), photo(caption: "The stage", isOutgoing: true), failedText,
+                                                       PollRoomTimelineItem.mock(poll: .emptyDisclosed, isEditable: true)]
+        for item in items {
+            for canRedactOthers in [false, true] {
+                guard let actions = makeActions(for: item, timelineKind: timelineKind, canRedactOthers: canRedactOthers) else { continue }
+                let offered = actions.actions + actions.secondaryActions
+                let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: true)
+                #expect((plan.quick + plan.rows).count == offered.count)
+                #expect(Set(plan.quick + plan.rows) == Set(offered))
+            }
+        }
+    }
+    
+    @Test("Reply, Suggest or Edit, Copy and Forward are buttons, in that order")
+    func quickButtons() throws {
+        let theirs = try plan(for: text())
+        #expect(theirs.quick == [.reply(isThread: false), .suggestReply, .copy, .forward(itemID: text().id)])
+        #expect(theirs.rows.contains(.report))
+        #expect(!theirs.rows.contains { $0.isRedact })
+        
+        let own = try plan(for: text(isOutgoing: true))
+        #expect(own.quick == [.reply(isThread: false), .edit, .copy, .forward(itemID: text().id)])
+        #expect(own.rows.contains(.redact(isMedia: false)))
+        #expect(!own.rows.contains(.report))
+    }
+    
+    @Test("After the last minute nothing that edits is offered, and all else stays")
+    func tooLateToEdit() throws {
+        let item = photo(caption: "The stage", isOutgoing: true)
+        let before = try plan(for: item)
+        let after = try plan(for: item, canEdit: false)
+        #expect(before.rows.contains(.editCaption))
+        #expect(before.rows.contains(.removeCaption))
+        #expect(after.rows == before.rows.filter { !$0.witlyIsEdit })
+        #expect(after.quick == before.quick)
+        #expect(try !plan(for: text(isOutgoing: true), canEdit: false).quick.contains(.edit))
+    }
+    
+    @Test("A message that failed to send can be copied, edited and removed")
+    func failedToSend() throws {
+        let plan = try plan(for: failedText)
+        #expect(plan.quick.isEmpty)
+        #expect(plan.rows == [.copy, .edit, .redact(isMedia: false)])
+        #expect(plan.rows.map { WitlyMessageMenuEntry($0, item: failedText).title } == ["Copy", "Edit", "Remove"])
+    }
+    
+    @Test("What is deleted for everyone says so, and what a group's admin removes doesn't")
+    func deleteWords() {
+        #expect(WitlyMessageMenuEntry(.redact(isMedia: false), item: text(isOutgoing: true)).title == "Delete for everyone")
+        #expect(WitlyMessageMenuEntry(.redact(isMedia: false), item: text()).title == L10n.actionRemoveMessage)
+    }
+    
+    // MARK: - What an action does
+    
+    @Test("The menu sends what Element's own menu sends",
+          arguments: [TimelineItemMenuAction.reply(isThread: false), .suggestReply, .edit, .copy, .makeSomething, .translate, .pin, .unpin, .copyPermalink,
+                      .report, .redact(isMedia: false), .viewSource, .viewInRoomTimeline, .replyInThread])
+    func sentAction(action: TimelineItemMenuAction) {
+        let item = text()
+        guard case let .handleTimelineItemMenuAction(itemID, sent) = WitlyMessageMenu.viewAction(for: action, on: item) else {
+            Issue.record("Another action was sent")
+            return
+        }
+        #expect(itemID == item.id)
+        #expect(sent == action)
+    }
+    
+    @Test("Deleting still asks first, and what never left the phone goes at once")
+    func delete() {
+        let own = text(isOutgoing: true)
+        #expect(handledActions(of: .redact(isMedia: false), on: own).contains {
+            if case .showRedactConfirmation(let id) = $0 {
+                id == own.id
+            } else {
+                false
+            }
+        })
+        #expect(handledActions(of: .redact(isMedia: false), on: failedText).isEmpty)
+    }
+    
+    @Test("Report opens Element's page")
+    func report() {
+        let item = text()
+        #expect(handledActions(of: .report, on: item).contains {
+            if case let .displayReportContent(id, senderID) = $0 {
+                id == item.id && senderID == item.sender.id
+            } else {
+                false
+            }
+        })
+    }
+    
+    @Test("Forward opens the chats to choose from")
+    func forward() {
+        let item = text()
+        #expect(handledActions(of: .forward(itemID: item.id), on: item).contains {
+            if case .displayMessageForwarding(let id) = $0 {
+                id == item.id
+            } else {
+                false
+            }
+        })
+    }
+    
+    @Test("Make something is passed on with its message", arguments: [false, true])
+    func makeSomething(isPhoto: Bool) {
+        let item: EventBasedTimelineItemProtocol = isPhoto ? photo() : text()
+        #expect(handledActions(of: .makeSomething, on: item).contains {
+            if case .makeSomething(let made) = $0 {
+                made.id == item.id
+            } else {
+                false
+            }
+        })
+    }
+    
+    // MARK: - Making something from it
+    
+    @Test("Something can be made from a photo, and from words where the Make sheet takes them")
+    func makeableMessages() {
+        #expect(photo().witlyCanMakeSomething(fromWords: false))
+        #expect(!text().witlyCanMakeSomething(fromWords: false))
+        #expect(text().witlyCanMakeSomething(fromWords: true))
+        #expect(!text(body: " \n").witlyCanMakeSomething(fromWords: true))
+        #expect(!failedText.witlyCanMakeSomething(fromWords: true))
+        #expect(!PollRoomTimelineItem.mock(poll: .emptyDisclosed).witlyCanMakeSomething(fromWords: true))
+    }
+    
+    @Test("The words stand above an empty description, and aren't part of what is sent")
+    func makeFromWords() async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = makeSuggestions(assistant: assistant)
+        #expect(viewModel.photoToMakeFrom == nil)
+        viewModel.makeSomething(from: text(), isQuoted: true)
+        
+        let message = try #require(viewModel.photoToMakeFrom)
+        #expect(message.quote == "ok but who's telling him")
+        #expect(!message.isPhoto)
+        #expect(await message.load() == nil)
+        
+        let form = WitlyMakeFromMessageSheet.form(for: message, roomID: "!a:b", assistant: assistant)
+        #expect(form.content == .init(kind: .meme, prompt: "", lettering: "", photos: []))
+        #expect(form.scope == .room(id: "!a:b"))
+        #expect(!form.isFromPhoto)
+        #expect(!form.canMake)
+    }
+    
+    @Test("A photo is named above the description, and the form waits for it")
+    func makeFromPhoto() throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = makeSuggestions(assistant: assistant)
+        viewModel.makeSomething(from: photo(caption: "The stage"), isQuoted: true)
+        
+        let message = try #require(viewModel.photoToMakeFrom)
+        #expect(message.quote == "Photo · The stage")
+        #expect(message.isPhoto)
+        let form = WitlyMakeFromMessageSheet.form(for: message, roomID: "!a:b", assistant: assistant)
+        #expect(form.isFromPhoto)
+        #expect(form.content == .init(kind: .image, prompt: "", lettering: "", photos: []))
+    }
+    
+    @Test("With the redesign off a photo opens today's page, and words open nothing")
+    func makeToday() {
+        let viewModel = makeSuggestions(assistant: .inert())
+        viewModel.makeSomething(from: text(), isQuoted: false)
+        #expect(viewModel.photoToMakeFrom == nil)
+        viewModel.makeSomething(from: photo(caption: "The stage"), isQuoted: false)
+        #expect(viewModel.photoToMakeFrom != nil)
+        #expect(viewModel.photoToMakeFrom?.quote == nil)
+    }
+    
+    // MARK: - Words and names
+    
+    @Test("A photo without words is called a photo, not by the name of its file")
+    func quotes() {
+        #expect(text(body: " hello\n").witlyQuote == "hello")
+        #expect(photo().witlyQuote == "Photo")
+        #expect(photo(caption: "The stage").witlyQuote == "The stage")
+    }
+    
+    @Test("The user's own reaction is found whichever form of the emoji the app sent")
+    func ownReaction() {
+        let mine = AggregatedReaction(accountOwnerID: Self.ownUserID, key: "👍", senders: [.init(id: Self.ownUserID, timestamp: Self.sentAt)])
+        let theirs = AggregatedReaction(accountOwnerID: Self.ownUserID, key: "😂", senders: [.init(id: "@priya:example.com", timestamp: Self.sentAt)])
+        #expect(WitlyMessageMenu.ownReaction("👍️", in: [theirs, mine]) == "👍")
+        #expect(WitlyMessageMenu.ownReaction("😂", in: [theirs, mine]) == nil)
+    }
+    
+    @Test("Somebody without a name is shown by number, and otherwise as unknown, never with an ID")
+    func namesOfReaders() {
+        let members = ["@priya:example.com": RoomMemberState(displayName: "Priya", avatarURL: nil, status: .init())]
+        #expect(WitlySeenBySheet.name(of: "@priya:example.com", in: members) == "Priya")
+        #expect(WitlySeenBySheet.name(of: "@whatsapp_447700900142:example.com", in: members) == "+44 7700 900142")
+        #expect(WitlySeenBySheet.name(of: "@whatsapp_lid-8812:example.com", in: members) == UntranslatedL10n.screenWitlySettingsBlockedUnknown)
+    }
+    
+    // MARK: - Helpers
+    
+    private var failedText: TextRoomTimelineItem {
+        var item = text(id: .event(uniqueID: .init("failed"), eventOrTransactionID: .transactionID("failed")), isOutgoing: true)
+        item.properties.deliveryStatus = .sendingFailed(.unknown(reason: nil))
+        return item
+    }
+    
+    private func text(id: TimelineItemIdentifier = .event(uniqueID: .init("text"), eventOrTransactionID: .eventID("$text")),
+                      body: String = "ok but who's telling him", isOutgoing: Bool = false) -> TextRoomTimelineItem {
+        .init(id: id, timestamp: Self.sentAt, isOutgoing: isOutgoing, isEditable: isOutgoing, canBeRepliedTo: true,
+              sender: .init(id: isOutgoing ? Self.ownUserID : "@priya:example.com"), content: .init(body: body))
+    }
+    
+    private func photo(caption: String? = nil, isOutgoing: Bool = false) -> ImageRoomTimelineItem {
+        guard let source = try? MediaSourceProxy(url: .mockMXCImage, mimeType: "image/jpeg") else { fatalError("Not the address of a picture") }
+        return .init(id: .event(uniqueID: .init("photo"), eventOrTransactionID: .eventID("$photo")), timestamp: Self.sentAt, isOutgoing: isOutgoing,
+                     isEditable: isOutgoing, canBeRepliedTo: true, sender: .init(id: isOutgoing ? Self.ownUserID : "@priya:example.com"),
+                     content: .init(filename: "IMG_0042.jpg", caption: caption, source: source, imageInfo: .mockImage(withThumbnail: false)))
+    }
+    
+    private func plan(for item: EventBasedTimelineItemProtocol, canEdit: Bool = true) throws -> WitlyMessageMenuPlan {
+        try .init(actions: #require(makeActions(for: item)), hasFailedToSend: item.hasFailedToSend, canEdit: canEdit)
+    }
+    
+    private func makeActions(for item: EventBasedTimelineItemProtocol, timelineKind: TimelineKind = .live, canRedactOthers: Bool = false) -> TimelineItemMenuActions? {
+        TimelineItemMenuActionProvider(timelineItem: item, canCurrentUserSendMessage: true, canCurrentUserRedactSelf: true,
+                                       canCurrentUserRedactOthers: canRedactOthers, canCurrentUserPin: true, pinnedEventIDs: [],
+                                       isViewSourceEnabled: false, areThreadsEnabled: false, timelineKind: timelineKind,
+                                       emojiProvider: EmojiProvider(userSettings: .mock()))
+            .makeActions()
+    }
+    
+    /// What Element's handler asks for, besides changes to the message field.
+    private func handledActions(of action: TimelineItemMenuAction, on item: EventBasedTimelineItemProtocol) -> [TimelineInteractionHandlerAction] {
+        let userSession = UserSessionMock(.init())
+        let voiceMessageRecorder = VoiceMessageRecorderMock()
+        voiceMessageRecorder.isRecording = false
+        let handler = TimelineInteractionHandler(roomProxy: JoinedRoomProxyMock(.init()),
+                                                 timelineController: TimelineControllerMock(.init(timelineItems: [item])),
+                                                 userSession: userSession,
+                                                 mediaPlayerProvider: MediaPlayerProviderMock(),
+                                                 voiceMessageRecorder: voiceMessageRecorder,
+                                                 userIndicatorController: UserIndicatorControllerMock(),
+                                                 appMediator: AppMediatorMock(.init()),
+                                                 analyticsService: AnalyticsServiceMock(.init()),
+                                                 emojiProvider: EmojiProvider(userSettings: .mock()),
+                                                 linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                                 timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        var handled: [TimelineInteractionHandlerAction] = []
+        let cancellable = handler.actions.sink { action in
+            if case .composer = action {
+                return
+            }
+            handled.append(action)
+        }
+        defer { cancellable.cancel() }
+        handler.handleTimelineItemMenuAction(action, itemID: item.id)
+        return handled
+    }
+    
+    private func makeSuggestions(assistant: WitlyAssistant) -> WitlyRoomSuggestionsViewModel {
+        .init(roomID: "!a:b", timelineController: TimelineControllerMock(.init(timelineItems: [])),
+              apiClient: AGChatAPIClient(session: WitlySession()), styleControlsStore: assistant.styleControls, assistant: assistant)
+    }
+    
+    private func makeChat(_ summary: RoomSummary?) -> WitlyMessageChat {
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomSummaryForIdentifierClosure = { _ in summary }
+        return .init(roomID: "!a:b", clientProxy: clientProxy)
+    }
+    
+    private func event(from userID: String) -> TimelineEventSDKMock {
+        let event = TimelineEventSDKMock()
+        event.senderIdReturnValue = userID
+        return event
+    }
+}
+
+private extension TimelineItemMenuAction {
+    var isRedact: Bool {
+        if case .redact = self {
+            true
+        } else {
+            false
+        }
+    }
+}

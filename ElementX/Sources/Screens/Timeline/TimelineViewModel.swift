@@ -148,6 +148,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             self?.userSession.clientProxy.roomSummaryForAlias(alias)?.name
         }
         
+        state.witlyMessageChat = .init(roomID: roomProxy.id, clientProxy: userSession.clientProxy) // WITLY SEAM (message-menu)
+        
         state.timelineState.paginationState = timelineController.paginationState
         state.timelineState.fullyReadEventID = timelineController.fullyReadEventID
         buildTimelineViews(timelineItems: timelineController.timelineItems)
