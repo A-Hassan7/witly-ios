@@ -325,7 +325,7 @@ extension WitlyBoardModel.Need {
     var setting: WitlySetting {
         switch self {
         case .reconnect(let app), .finishSetup(let app): app.setting
-        case .saveCode: .recovery
+        case .saveCode, .enterCode: .recovery
         }
     }
     
@@ -334,21 +334,23 @@ extension WitlyBoardModel.Need {
         case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnect(app.name)
         case .finishSetup(let app): UntranslatedL10n.screenWitlySettingsNeedsSetup(app.name)
         case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCode
+        case .enterCode: L10n.screenChatBackupRecoveryActionConfirm
         }
     }
     
-    var note: String {
+    var note: String? {
         switch self {
         case .reconnect(let app): UntranslatedL10n.screenWitlySettingsNeedsReconnectNote(app.name)
         case .finishSetup: UntranslatedL10n.screenWitlySettingsNeedsSetupNote
         case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsCodeNote
+        case .enterCode: nil
         }
     }
     
     var shortName: String {
         switch self {
         case .reconnect(let app), .finishSetup(let app): app.name
-        case .saveCode: UntranslatedL10n.screenWitlySettingsNeedsYourCode
+        case .saveCode, .enterCode: UntranslatedL10n.screenWitlySettingsNeedsYourCode
         }
     }
 }

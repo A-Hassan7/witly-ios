@@ -101,16 +101,23 @@ struct WitlyBoardTests {
         #expect(model.shownApps == [.whatsapp])
     }
     
-    @Test(arguments: [(SessionVerificationState.verified, SecureBackupRecoveryState.incomplete, false as Bool?),
-                      (.verified, .unknown, nil), (.verified, .settingUp, nil), (.unverified, .disabled, nil), (.unknown, .unknown, nil)])
-    func theRecoveryCode(verification: SessionVerificationState, recovery: SecureBackupRecoveryState, isSaved: Bool?) {
+    @Test(arguments: [(SessionVerificationState.verified, SecureBackupRecoveryState.unknown), (.verified, .settingUp), (.unverified, .disabled),
+                      (.unverified, .incomplete), (.unknown, .unknown)])
+    func anUnknownRecoveryCodeIsNotMentioned(verification: SessionVerificationState, recovery: SecureBackupRecoveryState) {
         let model = makeModel(verificationState: verification, recoveryState: recovery)
         
-        #expect(model.isCodeSaved == isSaved)
-        #expect(model.needs.contains(.saveCode) == (isSaved == false))
-        if isSaved == nil {
-            #expect(model.privacyText == "Face ID")
-        }
+        #expect(model.needs.isEmpty)
+        #expect(model.privacyText == "Face ID")
+    }
+    
+    @Test
+    func aPhoneWithoutTheExistingCodeIsAskedToEnterIt() {
+        let model = makeModel(recoveryState: .incomplete)
+        
+        #expect(model.needs == [.enterCode])
+        #expect(model.needs.map(\.title) == ["Enter recovery key"])
+        #expect(model.needs.map(\.setting) == [.recovery])
+        #expect(model.privacyText == "Face ID · Code needed")
     }
     
     // MARK: - Tiles

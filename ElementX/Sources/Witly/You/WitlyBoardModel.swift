@@ -12,7 +12,10 @@ final class WitlyBoardModel {
     enum Need: Hashable, Identifiable {
         case reconnect(WitlyPlatform)
         case finishSetup(WitlyPlatform)
+        /// There is no recovery code yet.
         case saveCode
+        /// There is one, but this phone doesn't have it.
+        case enterCode
         
         var id: Self {
             self
@@ -32,13 +35,19 @@ final class WitlyBoardModel {
         case blocked
     }
     
+    private enum RecoveryCode {
+        case unknown
+        case saved
+        case missing
+        case notOnThisPhone
+    }
+    
     private(set) var profile: UserProfile
     private(set) var apps = Apps.checking
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
     private(set) var lockName = ""
-    /// Nil while that isn't known.
-    private(set) var isCodeSaved: Bool?
+    private var recoveryCode = RecoveryCode.unknown
     private(set) var credits = WitlyCreditsState.loading
     private(set) var deviceCount: Int?
     
@@ -70,10 +79,10 @@ final class WitlyBoardModel {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.profile = $0 }
             .store(in: &cancellables)
-        isCodeSaved = Self.isCodeSaved(userSession.sessionSecurityStatePublisher.value)
+        recoveryCode = Self.recoveryCode(userSession.sessionSecurityStatePublisher.value)
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.isCodeSaved = Self.isCodeSaved($0) }
+            .sink { [weak self] in self?.recoveryCode = Self.recoveryCode($0) }
             .store(in: &cancellables)
     }
     
@@ -82,8 +91,10 @@ final class WitlyBoardModel {
     /// Stopped apps first, as messages are missing there.
     var needs: [Need] {
         var needs = platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
-        if isCodeSaved == false {
-            needs.append(.saveCode)
+        switch recoveryCode {
+        case .missing: needs.append(.saveCode)
+        case .notOnThisPhone: needs.append(.enterCode)
+        case .saved, .unknown: break
         }
         return needs
     }
@@ -127,9 +138,12 @@ final class WitlyBoardModel {
     }
     
     var privacyText: String {
-        Self.joined(lockName, isCodeSaved.map {
-            $0 ? UntranslatedL10n.screenWitlySettingsCodeSaved : UntranslatedL10n.screenWitlySettingsCodeNeeded
-        })
+        let code: String? = switch recoveryCode {
+        case .saved: UntranslatedL10n.screenWitlySettingsCodeSaved
+        case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
+        case .unknown: nil
+        }
+        return Self.joined(lockName, code)
     }
     
     static func joined(_ parts: String?...) -> String {
@@ -207,11 +221,12 @@ final class WitlyBoardModel {
         return statuses
     }
     
-    private static func isCodeSaved(_ security: SessionSecurityState) -> Bool? {
+    private static func recoveryCode(_ security: SessionSecurityState) -> RecoveryCode {
         switch (security.verificationState, security.recoveryState) {
-        case (_, .enabled): true
-        case (.verified, .disabled), (.verified, .incomplete): false
-        default: nil
+        case (_, .enabled): .saved
+        case (.verified, .disabled): .missing
+        case (.verified, .incomplete): .notOnThisPhone
+        default: .unknown
         }
     }
 }
