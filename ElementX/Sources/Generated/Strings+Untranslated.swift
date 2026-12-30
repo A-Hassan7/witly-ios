@@ -1121,7 +1121,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetSum(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_sum", String(describing: p1), String(describing: p2))
     }
-    /// %1$@ seconds × %2$@ credits
+    /// %1$@ seconds × %2$@ credits
     internal static func screenWitlyCreateSheetSumSeconds(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_sum_seconds", String(describing: p1), String(describing: p2))
     }
