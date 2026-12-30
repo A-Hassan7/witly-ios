@@ -142,9 +142,12 @@ private extension UITextView {
         let cursor = caretRect(for: atStart ? selection.start : selection.end)
         guard !cursor.isNull, !cursor.isInfinite else { return false }
         guard let form = witlyForm else { return false }
-        let target = convert(cursor.insetBy(dx: 0, dy: -gap), to: form)
+        let wanted = convert(cursor.insetBy(dx: 0, dy: -gap), to: form)
+        // In the first and the last line the gap can be outside of the form, where nothing can be scrolled to.
+        let inside = wanted.intersection(.init(origin: .zero, size: form.contentSize))
+        let target = inside.isNull ? wanted : inside
         let visible = form.bounds.inset(by: form.adjustedContentInset)
-        guard target.minY < visible.minY || target.maxY > visible.maxY else { return false }
+        guard target.minY < visible.minY - 1 || target.maxY > visible.maxY + 1 else { return false }
         form.scrollRectToVisible(target, animated: true)
         return true
     }

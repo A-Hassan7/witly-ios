@@ -71,8 +71,8 @@ struct WitlyFormScrollViewTests {
         try await shown.waitForCursor()
         shown.field.selectedRange = .init(location: shown.length, length: 0)
         try await shown.waitForCursor()
-        // The scrolling ends first.
-        try await Task.sleep(for: .seconds(1))
+        // The scrolling ends first, and the form has looked at the cursor for the last time.
+        try await Task.sleep(for: .seconds(2))
         let top = -shown.form.adjustedContentInset.top
         shown.form.setContentOffset(.init(x: 0, y: top), animated: false)
         try await Task.sleep(for: .milliseconds(500))
