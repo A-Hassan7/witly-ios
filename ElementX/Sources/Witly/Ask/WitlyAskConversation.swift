@@ -140,8 +140,14 @@ final class WitlyAskConversation {
         text = replacedDraft
     }
     
-    func forgetReplacedDraft() {
-        replacedDraft = nil
+    /// Also when Ask Witly is closed meanwhile, which cancels the wait: the notice shouldn't be back hours later. But words
+    /// that came from elsewhere during the wait have a notice of their own.
+    func forgetReplacedDraft(after delay: Duration) async {
+        let words = text
+        try? await Task.sleep(for: delay)
+        if text == words {
+            replacedDraft = nil
+        }
     }
     
     func ask(_ question: String) {

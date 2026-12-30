@@ -193,7 +193,7 @@ The ✨ button presents `WitlyPanelView` as a plain SwiftUI `.sheet` (`.presenta
   - `error == .offline` means that the question never left the phone. The page then puts it back into the field (`takeBackUnsentQuestion()`). Losing the connection later is `.failed`, as asking again costs credits again. Today's screens show both the same way. "No signal" goes once the field is empty, as there is nothing left to try again.
   - The Make sheet is opened in one place, `sheetView(_:)`, with `WitlyCreateScreen`: today's tool, or the Make sheet of §13 where that is switched on. When Witly suggests something to make, it opens by itself, filled in, if the page is on the screen and the message field has no focus (`toolToOpen(isTyping:)`). "Edit idea" under the answer opens it in every case. **Hidden text in a chat can make it appear,** with a description the user didn't ask for. The owner accepted that on 30 December 2026, as nothing is made, sent or charged without a tap on Make. Keep it so.
   - Photos can't be added to a question here.
-- **Words from elsewhere:** "Ask Witly instead" (§8.3) puts them into the field with `replaceText(with:)`. If the user had written something, "Draft replaced" with "Undo" shows above the field for five seconds, on today's screens and on the new page. Typing ends it, as "Undo" would throw that away.
+- **Words from elsewhere:** "Ask Witly instead" (§8.3) puts them into the field with `replaceText(with:)`. If the user had written something, "Draft replaced" with "Undo" shows above the field for five seconds, on today's screens and on the new page. Typing ends it, as "Undo" would throw that away, and so does closing Ask Witly.
 
 ### 7.7 Images and videos (`Create/`)
 

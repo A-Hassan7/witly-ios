@@ -14,12 +14,7 @@ struct WitlyAskDraftNotice: View {
             WitlyUndoNotice(text: UntranslatedL10n.screenWitlyAskDraftReplaced, onUndo: conversation.bringBackDraft)
                 .frame(maxWidth: .infinity)
                 .padding(.bottom, 4)
-                .task(id: conversation.text) {
-                    try? await Task.sleep(for: WitlyTokens.Stay.messageWithUndo)
-                    if !Task.isCancelled {
-                        conversation.forgetReplacedDraft()
-                    }
-                }
+                .task(id: conversation.text) { await conversation.forgetReplacedDraft(after: WitlyTokens.Stay.messageWithUndo) }
         }
     }
 }
