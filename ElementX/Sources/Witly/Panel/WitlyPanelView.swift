@@ -46,7 +46,7 @@ struct WitlyPanelView: View {
     
     private var tabStrip: some View {
         HStack(spacing: 0) {
-            ForEach(WitlyPanelTab.allCases) { tab in
+            ForEach(WitlyPanelTab.shown()) { tab in
                 tabButton(tab)
             }
         }

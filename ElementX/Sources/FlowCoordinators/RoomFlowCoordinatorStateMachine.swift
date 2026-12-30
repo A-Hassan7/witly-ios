@@ -321,7 +321,8 @@ extension RoomFlowCoordinator {
             case (.rolesAndPermissions, .dismissRolesAndPermissionsScreen):
                 return .roomDetails(isRoot: false)
                 
-            case (.roomDetails, .presentMediaEventsTimeline):
+            case (.room, .presentMediaEventsTimeline), // WITLY SEAM (in-chat)
+                 (.roomDetails, .presentMediaEventsTimeline):
                 return .mediaEventsTimeline(previousState: fromState)
             case (.mediaEventsTimeline(let previousState), .dismissMediaEventsTimeline):
                 return previousState

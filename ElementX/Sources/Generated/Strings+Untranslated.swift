@@ -185,8 +185,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_message") }
     /// Ask Witly isn't ready yet
     internal static var screenWitlyAskUnavailableTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_unavailable_title") }
+    /// Ask about this chat
+    internal static var screenWitlyChatAskAbout: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_ask_about") }
     /// This chat is a continuation of another chat
     internal static var screenWitlyChatContinuationMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_continuation_message") }
+    /// Flirting
+    internal static var screenWitlyChatFlirting: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting") }
+    /// Choose a chat
+    internal static var screenWitlyChatFlirtingChoose: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_choose") }
+    /// Connect WhatsApp, Instagram or Slack to get started.
+    internal static var screenWitlyChatFlirtingConnectMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_connect_message") }
+    /// Bring your chats here
+    internal static var screenWitlyChatFlirtingConnectTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_connect_title") }
+    /// Flirting is off by default. You can turn it on for one chat at a time.
+    internal static var screenWitlyChatFlirtingFooter: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_footer") }
+    /// They’ll appear here as they arrive.
+    internal static var screenWitlyChatFlirtingNoChatsMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_no_chats_message") }
+    /// On
+    internal static var screenWitlyChatFlirtingOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_flirting_on") }
     /// Public chat
     internal static var screenWitlyChatInfoBadgePublic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_badge_public") }
     /// Leave chat
@@ -217,8 +233,32 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatInfoUpdateErrorTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_update_error_title") }
     /// This user ID can't be found, so the invite might not be received.
     internal static var screenWitlyChatInviteUnknownProfile: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_invite_unknown_profile") }
+    /// Photos and files
+    internal static var screenWitlyChatMenuMedia: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_menu_media") }
+    /// Chat options
+    internal static var screenWitlyChatMenuTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_menu_title") }
     /// You do not have permission to post to this chat
     internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_no_permission_to_post") }
+    /// Show reply ideas
+    internal static var screenWitlyChatPageIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_ideas") }
+    /// Locked
+    internal static var screenWitlyChatPageLocked: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_locked") }
+    /// Applies to new ideas.
+    internal static var screenWitlyChatPageNewIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_new_ideas") }
+    /// Witly is off
+    internal static var screenWitlyChatPageOff: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off") }
+    /// Witly doesn’t read this chat.
+    internal static var screenWitlyChatPageOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off_message") }
+    /// Witly is on
+    internal static var screenWitlyChatPageOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_on") }
+    /// Witly reads this chat and suggests replies when new messages arrive. New ideas use AI credits. Switching moods is free.
+    internal static var screenWitlyChatPageOnMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_on_message") }
+    /// Only in this chat
+    internal static var screenWitlyChatPageOnlyHere: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here") }
+    /// Only in this chat · %1$@
+    internal static func screenWitlyChatPageOnlyHereNamed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here_named", String(describing: p1))
+    }
     /// This chat has been replaced
     internal static var screenWitlyChatReplacedA11y: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_replaced_a11y") }
     /// Jump to new chat
