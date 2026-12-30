@@ -208,6 +208,28 @@ struct WitlyIdeasTests {
         #expect(!assistant.takeIdeasRequest(for: "!other:b"))
     }
     
+    @Test("Reply ideas wait for the first messages of a chat that was only just opened, and are made once")
+    func showingReplyIdeasInAnEmptyChat() async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(timelineController: timelineController)
+        viewModel.showIdeas()
+        #expect(viewModel.state.phase == .idle)
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: [], isSwitchingTimelines: false))
+        #expect(viewModel.state.phase == .idle)
+        
+        let update = {
+            timelineController.timelineItems = TimelineFixtures.default
+            timelineController.callbacks.send(.updatedTimelineItems(timelineItems: TimelineFixtures.default, isSwitchingTimelines: false))
+        }
+        update()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        viewModel.turnedOff()
+        update()
+        #expect(viewModel.state.phase == .idle)
+    }
+    
     @Test
     func anAutomaticRoundIsNoRefresh() async throws {
         let viewModel = makeViewModel()

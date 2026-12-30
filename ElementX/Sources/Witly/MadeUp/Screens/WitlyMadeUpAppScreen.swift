@@ -26,6 +26,15 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         nil
     }
     
+    var clientProxy: ClientProxyMock {
+        WitlyMadeUp.clientProxy
+    }
+    
+    /// How long the made-up Face ID looks before it passes. What Witly knows shows its lock until then.
+    var checkDuration: Duration {
+        .zero
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }
     }
@@ -37,9 +46,9 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         
         let appMediator = AppMediatorMock(.init())
         appMediator.windowManager = context.windowManager
-        let clientProxy = WitlyMadeUp.clientProxy
+        let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
-        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
+        let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id)))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
@@ -78,10 +87,13 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
 extension WitlyMadeUp {
     /// The app's own, signed in with the made-up account. Only what would leave the app is replaced: the check that it's the
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
-    static func assistant(clientProxy: ClientProxyProtocol) -> WitlyAssistant {
+    static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
-        appLockService.verifyDeviceOwnerReasonReturnValue = .verified
+        appLockService.verifyDeviceOwnerReasonClosure = { _ in
+            try? await Task.sleep(for: checkDuration)
+            return .verified
+        }
         let sources = WitlyMadeUpSourceLoader()
         let knows = WitlyKnows(lock: WitlyKnowsLock(appLockService: appLockService),
                                loader: WitlyKnowsLoader(service: WitlyContextService(apiClient: apiClient), directory: WitlyKnowsDirectory(clientProxy: clientProxy)),

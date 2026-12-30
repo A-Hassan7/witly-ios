@@ -174,7 +174,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .store(in: &cancellables)
         
         if assistant.takeIdeasRequest(for: roomID) {
-            watcher.whenLoaded { [weak self] in self?.showIdeas() }
+            showIdeas()
         }
     }
     
@@ -218,10 +218,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// "Show reply ideas" on the chat's Witly page. Those that are there already are enough, as new ones cost credits.
     func showIdeas() {
-        // A message may have just come in, and its own round be about to start.
-        watcher.answeredNewestMessage()
-        if [.idle, .failed].contains(state.phase) {
-            generate()
+        watcher.whenLoaded { [weak self] in
+            guard let self else { return }
+            // A message may have just come in, and its own round be about to start.
+            watcher.answeredNewestMessage()
+            if [.idle, .failed].contains(state.phase) {
+                generate()
+            }
         }
     }
     
