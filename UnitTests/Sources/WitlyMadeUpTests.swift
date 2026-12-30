@@ -97,9 +97,10 @@ struct WitlyMadeUpTests {
     
     @Test
     func whatWitlyMadeAndKnowsIsReadAsTheAppReadsIt() async throws {
+        let madeUp = WitlyMadeUpAppScreen().answers
         let answers = WitlyMadeUpServer.answers.withLock { answers in
             let before = answers
-            answers = WitlyMadeUpAppScreen().answers
+            answers = madeUp
             return before
         }
         defer { WitlyMadeUpServer.answers.withLock { $0 = answers } }
