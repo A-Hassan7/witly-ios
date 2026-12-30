@@ -41,7 +41,8 @@ struct MessageComposer: View {
             }
             
             composerTextField
-                .messageComposerStyle(header: header)
+                // WITLY SEAM (message field): Element's `messageComposerStyle`, or the field with the mascot.
+                .witlyMessageFieldStyle(header: header, hint: placeholder)
                 // Explicitly disable all animations to fix weirdness with the header immediately
                 // appearing whilst the text field and keyboard are still animating up to it.
                 .animation(.noAnimation, value: mode)
