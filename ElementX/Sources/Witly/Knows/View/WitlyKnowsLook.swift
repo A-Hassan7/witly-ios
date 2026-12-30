@@ -110,7 +110,7 @@ struct WitlyKnowsLook: Equatable {
         case .group: .init(systemImage: "info.circle", color: WitlyTokens.Knows.blue, tintOpacity: 0.15)
         case .people: .init(systemImage: "person.2", color: WitlyTokens.Knows.lilac, tintOpacity: 0.15)
         case .talk: .init(systemImage: "ellipsis.bubble", color: WitlyTokens.Knows.blue, tintOpacity: 0.15)
-        case .jokes: .init(systemImage: "face.smiling", color: WitlyTokens.Knows.rust, tintOpacity: 0.15)
+        case .jokes: .init(systemImage: "face.smiling", color: WitlyTokens.Knows.rust, tintOpacity: 0.15, icon: \.reaction)
         case .happened: .init(systemImage: "clock.arrow.circlepath", color: WitlyTokens.Knows.jade, tintOpacity: 0.15)
         case .me: .init(systemImage: "person", color: WitlyTokens.Knows.lilac, tintOpacity: 0.15)
         case .other: .init(systemImage: "ellipsis", color: WitlyTokens.muted, tintOpacity: 0.15)
@@ -369,6 +369,7 @@ struct WitlyKnowsMainButton: View {
         Button(action: action) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
+                .multilineTextAlignment(.center)
                 .foregroundStyle(accent.onFill)
                 .padding(.horizontal, 18)
                 .padding(.vertical, 9)
@@ -392,6 +393,7 @@ struct WitlyKnowsTextButton: View {
         Button(action: action) {
             Text(title)
                 .font(WitlyTokens.Fonts.bodyStrong)
+                .multilineTextAlignment(.center)
                 .foregroundStyle(accent.text)
                 .padding(.vertical, 9)
                 .frame(maxWidth: .infinity, minHeight: 48)

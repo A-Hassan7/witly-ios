@@ -11,6 +11,8 @@ struct WitlyKnowsTopicStyle {
     let systemImage: String
     let color: Color
     var tintOpacity = 0.14
+    /// In place of `systemImage`, for one that changes its shape in the dark.
+    var icon: KeyPath<CompoundIcons, Image>?
     
     /// Soft enough for the colour itself to be read on it, in light and dark.
     var tint: Color {
@@ -68,20 +70,32 @@ extension WitlyKnowsTopic.Kind {
 struct WitlyKnowsTopicIcon: View {
     let style: WitlyKnowsTopicStyle
     
+    private let unscaledSize: CGFloat
     @ScaledMetric private var size: CGFloat
     
     init(style: WitlyKnowsTopicStyle, size: CGFloat = 34) {
         self.style = style
+        unscaledSize = size
         _size = ScaledMetric(wrappedValue: size)
     }
     
     var body: some View {
-        Image(systemName: style.systemImage)
-            .font(.system(size: size * 0.48, weight: .semibold))
+        image
             .foregroundStyle(style.color)
             .frame(width: size, height: size)
             .background(style.tint, in: RoundedRectangle(cornerRadius: size * 0.28))
             .accessibilityHidden(true)
+    }
+    
+    @ViewBuilder
+    private var image: some View {
+        if let icon = style.icon {
+            // It grows with the text by itself.
+            CompoundIcon(icon, size: .custom(unscaledSize * 0.66), relativeTo: .compound.bodyLG)
+        } else {
+            Image(systemName: style.systemImage)
+                .font(.system(size: size * 0.48, weight: .semibold))
+        }
     }
 }
 

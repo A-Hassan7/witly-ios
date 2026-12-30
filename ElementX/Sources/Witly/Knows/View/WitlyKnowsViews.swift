@@ -388,6 +388,8 @@ struct WitlyKnowsLineText: View {
                 Text(line.headline)
                     .font(line.title == nil ? .compound.bodyLG : .compound.bodyLGSemibold)
                     .foregroundStyle(look.ink)
+                    // The list otherwise cuts off a long title when the text is large.
+                    .fixedSize(horizontal: false, vertical: look.isNew)
                 if line.isGuess {
                     WitlyKnowsGuessMark()
                 }

@@ -413,6 +413,8 @@ struct WitlyKnowsEditorPage: View {
     let problemText: (WitlyKnowsEditor.DraftProblem) -> String
     
     @Environment(\.witlyKnowsLook) private var look
+    /// As wide as the icons of the other rows.
+    @ScaledMetric private var iconWidth = 24.0
     
     private var isRules: Bool {
         editor.note.kind == .instructions
@@ -455,9 +457,18 @@ struct WitlyKnowsEditorPage: View {
     
     private var box: some View {
         let placeholder = isRules ? UntranslatedL10n.screenWitlyKnowsPagePlaceholderRules : UntranslatedL10n.screenWitlyKnowsPagePlaceholder
-        return TextField(text: $editor.text, axis: .vertical) {
-            Text(placeholder)
-                .foregroundStyle(WitlyTokens.muted)
+        return ZStack(alignment: .topLeading) {
+            if editor.text.isEmpty {
+                // The placeholder of a text field has one line only, too little when the text is large.
+                Text(placeholder)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            TextField(text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical) {
+                Text(placeholder)
+            }
         }
         .font(WitlyTokens.Fonts.body)
         .foregroundStyle(WitlyTokens.ink)
@@ -502,7 +513,13 @@ struct WitlyKnowsEditorPage: View {
     private var draftRows: some View {
         WitlyKnowsGroup {
             WitlyKnowsPageRow(title: generateTitle, subtitle: UntranslatedL10n.screenWitlyKnowsPageGenerateCredits,
-                              systemImage: "pencil", iconColor: look.accentText, action: onGenerate) {
+                              action: onGenerate) {
+                // The pencil of the other places to write something.
+                CompoundIcon(\.edit, size: .small, relativeTo: .compound.bodyLG)
+                    .foregroundStyle(look.accentText)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+            } details: {
                 if editor.isGenerating {
                     ProgressView()
                         .tint(look.accentText)
