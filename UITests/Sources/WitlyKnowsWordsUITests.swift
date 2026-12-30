@@ -45,6 +45,24 @@ final class WitlyKnowsWordsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Save"].firstMatch.exists)
     }
     
+    func testYourRulesOpensTheirOwnPage() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsYou"]
+        app.launch()
+        
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Your rules'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        for _ in 0..<5 where !row.isHittable {
+            drag(app, from: 0.7, to: 0.3)
+        }
+        row.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["witly-board-rules_text"].waitForExistence(timeout: 5))
+        attach(app, "Rules-From-Your-Page")
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+    
     // MARK: - Helpers
     
     /// From a person's page, as in the app, so that it is a sheet.

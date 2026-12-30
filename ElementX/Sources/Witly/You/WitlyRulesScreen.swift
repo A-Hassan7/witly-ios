@@ -35,7 +35,8 @@ final class WitlyRulesModel {
 struct WitlyRulesScreen: View {
     @State var model: WitlyRulesModel
     let lock: WitlyKnowsLock
-    let onSaved: () -> Void
+    /// Gets what was saved.
+    let onSaved: (String) -> Void
     
     var body: some View {
         content
@@ -79,7 +80,8 @@ private struct WitlyRulesForm: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var editor: WitlyKnowsEditor
     let lock: WitlyKnowsLock
-    let onSaved: () -> Void
+    /// Gets what was saved.
+    let onSaved: (String) -> Void
     
     @State private var isLeaving = false
     @FocusState private var isFocused: Bool
@@ -184,8 +186,8 @@ private struct WitlyRulesForm: View {
     private func save() {
         isFocused = false
         Task {
-            guard await editor.save() != nil else { return }
-            onSaved()
+            guard let saved = await editor.save() else { return }
+            onSaved(saved)
             dismiss()
         }
     }
@@ -206,7 +208,7 @@ struct WitlyRulesScreen_Previews: PreviewProvider {
     }
     
     private static func view(_ knows: WitlyKnows) -> some View {
-        ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { } }
+        ElementNavigationStack { WitlyRulesScreen(model: .init(loader: knows.loader), lock: knows.lock) { _ in } }
     }
 }
 #endif

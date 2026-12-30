@@ -199,6 +199,13 @@ final class WitlyKnowsCardModel {
         show(after.isEmpty ? .removed : .saved, undo: .init(note: editor.note, before: before, after: after))
     }
     
+    /// The user saved their rules on the page for them. They show at once, also when loading again fails.
+    func rulesSaved(_ rules: String) async {
+        replace(.init(kind: .instructions), with: rules)
+        show(.saved)
+        await load()
+    }
+    
     func undo() async {
         guard let undoable else { return }
         show(nil)
@@ -319,6 +326,8 @@ struct WitlyKnowsCardScreen: View {
     let mediaProvider: MediaProviderProtocol?
     let onOpenEverything: () -> Void
     let onOpenTopic: (WitlyKnowsTopic.Kind) -> Void
+    /// "Your rules" in the new look. Today they are edited in the box for the user's own words.
+    var onOpenRules: () -> Void = { }
     var onClose: (() -> Void)?
     
     /// The check before the whole chat is forgotten.
@@ -329,7 +338,7 @@ struct WitlyKnowsCardScreen: View {
         Group {
             if isNewLook {
                 WitlyKnowsCardPage(model: model, mediaProvider: mediaProvider, onOpenEverything: onOpenEverything, onOpenTopic: onOpenTopic,
-                                   onForget: { forgetting = model.forgetModel() })
+                                   onOpenRules: onOpenRules, onForget: { forgetting = model.forgetModel() })
             } else {
                 form
             }
