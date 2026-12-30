@@ -76,6 +76,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                 switch result {
                 case .success(let mediaInfos):
                     let sentRoomCount = await sendMedia(mediaInfos, caption: caption)
+                    if sentRoomCount > 0 { WitlySentFiles.sent(mediaURLs) } // WITLY SEAM (sent-creation)
                     actionsSubject.send(.dismiss(sentRoomCount: sentRoomCount))
                 case .failure(.maxUploadSizeUnknown):
                     showAlert(.maxUploadSizeUnknown)

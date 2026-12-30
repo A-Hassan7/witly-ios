@@ -51,6 +51,8 @@ final class WitlyAssistant {
     @ObservationIgnored var shownScopes: Set<WitlyAskScope> = []
     /// A chat shows one of Witly's sheets, which has to go before another can be shown.
     @ObservationIgnored var isPanelPresented = false
+    /// The open chats that show themselves when something for them is ready.
+    @ObservationIgnored var chatsWithDelivery: Set<String> = []
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
@@ -68,6 +70,8 @@ final class WitlyAssistant {
          answeredMessages: WitlyAnsweredMessages = WitlyAnsweredMessages(),
          thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader(),
          creationPollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval,
+         creationMemory: WitlyCreationMemory = .init(),
+         ideaCounts: WitlyIdeaCounts = .init(),
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
@@ -80,7 +84,8 @@ final class WitlyAssistant {
         self.styleControls = styleControls
         self.photoLibrary = photoLibrary
         credits = WitlyCredits(load: loadCredits)
-        creations = WitlyCreationStore(service: creationService, pollingInterval: creationPollingInterval)
+        creations = WitlyCreationStore(service: creationService, memory: creationMemory, counts: ideaCounts,
+                                       pollingInterval: creationPollingInterval)
         knows.openMessage = { [actions] source in
             actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
         }
@@ -109,6 +114,8 @@ final class WitlyAssistant {
                   styleControls: WitlyStyleControlsStore(clientProxy: clientProxy),
                   area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
+                  creationMemory: WitlyRedesign.showsCreations ? .init(userID: clientProxy.userID, defaults: .standard) : .init(),
+                  ideaCounts: WitlyRedesign.showsCreations ? .init(apiClient: apiClient) : .init(),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
@@ -209,6 +216,12 @@ final class WitlyAssistant {
     func offersAnotherChat(for creation: WitlyCreation, shownIn place: Destination) -> Bool {
         guard let roomID = creations.roomID(of: creation) else { return false }
         return destination(of: creation, shownIn: place).roomID == roomID
+    }
+    
+    /// Whether its chat is open and shows it above the message field, so that nothing else has to tell that it is ready.
+    func isShownInItsChat(_ creation: WitlyCreation) -> Bool {
+        guard let roomID = creations.roomID(of: creation), chatsWithDelivery.contains(roomID) else { return false }
+        return creations.delivery(in: roomID)?.id == creation.id
     }
     
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {
