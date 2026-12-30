@@ -121,7 +121,7 @@ jobs:
             exit 1
           fi
           # A new simulator keeps the CPU busy for a while after it has started.
-          for _ in $(seq 60); do
+          for _ in $(seq 12); do
             load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
             [ "$load" -lt 6 ] && break
             sleep 10
