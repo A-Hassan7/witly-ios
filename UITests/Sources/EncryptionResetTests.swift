@@ -41,18 +41,20 @@ class EncryptionResetUITests: XCTestCase {
         try await app.assertScreenshot(step: Step.resetingEncryption)
     }
     
-    func testNoOptionsFlowSkipsConfirmation() {
+    /// WITLY SEAM (identity-reset): Element has no Cancel here and doesn't ask.
+    func testNoOptionsFlowAsksForConfirmation() {
         app = Application.launch(.encryptionResetNoOptions)
         
-        // Resetting is the only option, so the user can't go back but they can sign out instead.
+        // Resetting is the only option, so the user can sign out instead.
         XCTAssertTrue(app.buttons[A11yIdentifiers.encryptionResetScreen.signOut].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons[A11yIdentifiers.encryptionResetScreen.cancel].exists)
+        XCTAssertTrue(app.buttons[A11yIdentifiers.encryptionResetScreen.cancel].exists)
         
-        // The user has nothing else to try, so the flow carries straight on to the password screen without asking for confirmation.
         app.buttons[A11yIdentifiers.encryptionResetScreen.continueReset].tap()
+        let confirm = app.buttons[A11yIdentifiers.alertInfo.primaryButton]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
         
         let passwordField = app.secureTextFields[A11yIdentifiers.encryptionResetPasswordScreen.passwordField]
         XCTAssertTrue(passwordField.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons[A11yIdentifiers.alertInfo.primaryButton].exists)
     }
 }

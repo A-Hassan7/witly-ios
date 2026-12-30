@@ -114,13 +114,11 @@ struct EncryptionResetScreen: View {
     
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if !mode.isResetTheOnlyOption {
-            ToolbarItem(placement: .cancellationAction) {
-                Button(L10n.actionCancel) {
-                    context.send(viewAction: .cancel)
-                }
-                .accessibilityIdentifier(A11yIdentifiers.encryptionResetScreen.cancel)
+        ToolbarItem(placement: .cancellationAction) { // WITLY SEAM (identity-reset): Element hides it when the reset is the only option.
+            Button(L10n.actionCancel) {
+                context.send(viewAction: .cancel)
             }
+            .accessibilityIdentifier(A11yIdentifiers.encryptionResetScreen.cancel)
         }
     }
 }

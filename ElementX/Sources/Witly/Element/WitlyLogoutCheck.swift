@@ -57,3 +57,14 @@ final class WitlyLogoutCheck {
                      secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
     }
 }
+
+extension AlertInfo {
+    /// The question of the Log out buttons, for the pages that log out without `runLogoutFlow()`.
+    static func witlyLogOut(id: T, logOut: @escaping () -> Void) -> Self {
+        .init(id: id,
+              title: UntranslatedL10n.screenWitlyLogoutConfirmTitle,
+              message: UntranslatedL10n.screenWitlyLogoutConfirmMessage,
+              primaryButton: .init(title: UntranslatedL10n.screenWitlyAccountLogoutTitle, role: .destructive, action: logOut),
+              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+    }
+}

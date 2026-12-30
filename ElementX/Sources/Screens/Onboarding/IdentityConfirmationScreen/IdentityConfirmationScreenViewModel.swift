@@ -83,8 +83,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .reset:
             witlyReset()
         case .logout:
-            // There's nothing to lose before the identity is confirmed, so there's no need to ask for confirmation.
-            actionsSubject.send(.logoutWithoutConfirmation)
+            // WITLY SEAM (log-out question): Element signs out at once. The page also shows on a device that was in use, and
+            // what arrived there may exist nowhere else. It asks here, as an alert of the flow behind would close this page.
+            state.bindings.alertInfo = .witlyLogOut(id: .logout) { [weak self] in
+                self?.actionsSubject.send(.logoutWithoutConfirmation)
+            }
         }
     }
     

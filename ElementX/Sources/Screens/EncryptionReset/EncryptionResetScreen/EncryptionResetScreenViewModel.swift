@@ -40,9 +40,7 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
     
     override func process(viewAction: EncryptionResetScreenViewAction) {
         switch viewAction {
-        case .reset where state.mode.isResetTheOnlyOption:
-            Task { await startResetFlow() }
-        case .reset:
+        case .reset: // WITLY SEAM (identity-reset): Element doesn't ask when the reset is the only option.
             state.bindings.alertInfo = .init(id: UUID(),
                                              title: L10n.screenResetEncryptionConfirmationAlertTitle,
                                              message: L10n.screenResetEncryptionConfirmationAlertSubtitle,
@@ -53,8 +51,10 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
         case .cancel:
             actionsSubject.send(.cancel)
         case .signOut:
-            // Resetting is the only option here so there's nothing to lose by signing out.
-            actionsSubject.send(.logoutWithoutConfirmation)
+            // WITLY SEAM (log-out question): Element signs out at once.
+            state.bindings.alertInfo = .witlyLogOut(id: UUID()) { [weak self] in
+                self?.actionsSubject.send(.logoutWithoutConfirmation)
+            }
         }
     }
     

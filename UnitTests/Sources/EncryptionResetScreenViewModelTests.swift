@@ -20,11 +20,19 @@ struct EncryptionResetScreenViewModelTests {
         #expect(viewModel.context.alertInfo != nil)
     }
     
+    /// WITLY SEAM (identity-reset): Element doesn't ask here.
     @Test(arguments: [EncryptionResetScreenMode.noOptionsWithEncryptedRooms, .noOptionsWithoutEncryptedRooms])
-    func resetWithoutOptionsSkipsConfirmation(mode: EncryptionResetScreenMode) async throws {
+    func resetWithoutOptionsAsksForConfirmation(mode: EncryptionResetScreenMode) async throws {
         let clientProxy = ClientProxyMock(.init())
         clientProxy.resetIdentityReturnValue = .success(nil)
         let viewModel = makeViewModel(mode: mode, clientProxy: clientProxy)
+        
+        let notYet = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { _ in true }
+        viewModel.context.send(viewAction: .reset)
+        try await notYet.fulfill()
+        #expect(!clientProxy.resetIdentityCalled)
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.primaryButton.title == L10n.screenResetEncryptionConfirmationAlertAction)
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) {
             if case .resetFinished = $0 {
@@ -33,16 +41,22 @@ struct EncryptionResetScreenViewModelTests {
                 false
             }
         }
-        viewModel.context.send(viewAction: .reset)
+        alert.primaryButton.action?()
         try await deferred.fulfill()
         
-        #expect(viewModel.context.alertInfo == nil)
         #expect(clientProxy.resetIdentityCallsCount == 1)
     }
     
+    /// WITLY SEAM (log-out question): Element signs out at once.
     @Test
-    func signOutSignsOutWithoutConfirmation() async throws {
+    func signOutAsksFirst() async throws {
         let viewModel = makeViewModel(mode: .noOptionsWithEncryptedRooms)
+        
+        let notYet = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { _ in true }
+        viewModel.context.send(viewAction: .signOut)
+        try await notYet.fulfill()
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
         
         let deferred = deferFulfillment(viewModel.actionsPublisher) {
             if case .logoutWithoutConfirmation = $0 {
@@ -51,10 +65,8 @@ struct EncryptionResetScreenViewModelTests {
                 false
             }
         }
-        viewModel.context.send(viewAction: .signOut)
+        alert.primaryButton.action?()
         try await deferred.fulfill()
-        
-        #expect(viewModel.context.alertInfo == nil)
     }
     
     @Test
@@ -102,7 +114,6 @@ struct EncryptionResetScreenViewModelTests {
     private func makeViewModel(mode: EncryptionResetScreenMode, clientProxy: ClientProxyMock = ClientProxyMock(.init())) -> EncryptionResetScreenViewModel {
         EncryptionResetScreenViewModel(clientProxy: clientProxy,
                                        mode: mode,
-                                       userIndicatorController: UserIndicatorControllerMock(),
-                                       witlyMayStart: { true }) // WITLY SEAM (identity-reset)
+                                       userIndicatorController: UserIndicatorControllerMock()) { true } // WITLY SEAM (identity-reset): it may start
     }
 }

@@ -40,6 +40,7 @@ struct IdentityConfirmationScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .navigationBarBackButtonHidden(true)
         .interactiveDismissDisabled()
+        .alert(item: $context.alertInfo) // WITLY SEAM (log-out question)
     }
     
     // MARK: - Private

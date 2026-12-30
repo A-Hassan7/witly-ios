@@ -46,6 +46,17 @@ struct IdentityConfirmationScreenViewState: BindableState {
     var witlyOffersCheckAgain: Bool {
         !witlyOffersReset && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
     }
+    
+    /// WITLY SEAM (log-out question)
+    var bindings = IdentityConfirmationScreenBindings()
+}
+
+struct IdentityConfirmationScreenBindings {
+    var alertInfo: AlertInfo<IdentityConfirmationScreenAlertType>?
+}
+
+enum IdentityConfirmationScreenAlertType {
+    case logout
 }
 
 enum IdentityConfirmationScreenViewAction {

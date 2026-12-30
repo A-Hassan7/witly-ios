@@ -18,12 +18,20 @@ struct IdentityConfirmationScreenViewModelTests {
         viewModel.context
     }
     
+    /// WITLY SEAM (log-out question): Element signs out at once.
     @Test
-    mutating func logoutSignsOutWithoutConfirmation() async throws {
+    mutating func logoutAsksFirst() async throws {
         setupViewModel()
         
-        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .logoutWithoutConfirmation }
+        let notYet = deferFailure(viewModel.actionsPublisher, timeout: .milliseconds(300)) { $0 == .logoutWithoutConfirmation }
         context.send(viewAction: .logout)
+        try await notYet.fulfill()
+        let alert = try #require(context.alertInfo)
+        #expect(alert.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(alert.secondaryButton?.role == .cancel)
+        
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { $0 == .logoutWithoutConfirmation }
+        alert.primaryButton.action?()
         try await deferred.fulfill()
     }
     
@@ -110,7 +118,7 @@ struct IdentityConfirmationScreenViewModelTests {
     @Test
     mutating func resetWithoutOptions() async throws {
         // WITLY SEAM (identity-reset): only offered for an account without an identity.
-        setupViewModel(hasDevicesToVerifyAgainst: false, witlyReplaceMissingIdentity: { .needsReset })
+        setupViewModel(hasDevicesToVerifyAgainst: false) { .needsReset }
         
         let loaded = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 != nil }
         securityStateSubject.send(.init(verificationState: .unverified, recoveryState: .disabled))
