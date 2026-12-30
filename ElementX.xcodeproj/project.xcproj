@@ -5025,6 +5025,7 @@
             { "path": "WitlyOutOfCreditsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyOwnDevicesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyOwnKeysTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyPhotosOffMeasureTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPlatformIdentityTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPlatformIndexTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyPlatformsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
