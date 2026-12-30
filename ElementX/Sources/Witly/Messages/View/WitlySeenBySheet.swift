@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Compound
 import SwiftUI
 
 /// Who has read a message, with the time.
@@ -54,17 +53,10 @@ struct WitlySeenBySheet: View {
         // With large text the time goes below the name.
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 3)) : AnyLayout(HStackLayout(spacing: 8))
         return HStack(alignment: picture.alignment, spacing: picture.spacing) {
-            Group {
-                if member?.avatarURL == nil, !WitlyMessagePersonSign.hasLetter(name) {
-                    WitlyMessagePersonSign(contentID: receipt.userID, size: picture.size)
-                } else {
-                    LoadableAvatarImage(url: member?.avatarURL, name: name, contentID: receipt.userID,
-                                        avatarSize: .custom(picture.size), mediaProvider: context.mediaProvider)
-                }
-            }
-            // The size is the one above, which leaves the room to the names.
-            .dynamicTypeSize(.large)
-            .accessibilityHidden(true)
+            WitlyPersonPicture(name: name, userID: receipt.userID, avatarURL: member?.avatarURL, size: picture.size, mediaProvider: context.mediaProvider)
+                // The size is the one above, which leaves the room to the names.
+                .dynamicTypeSize(.large)
+                .accessibilityHidden(true)
             layout {
                 WitlyRowText(title: name)
                     .foregroundStyle(WitlyTokens.ink)
@@ -103,25 +95,5 @@ struct WitlyMessagePicture {
         } else {
             (size, logoSize, spacing, alignment) = (WitlyFlirtingScreen.pictureSize, 14, WitlyFlirtingScreen.pictureSpacing, .center)
         }
-    }
-}
-
-/// The picture of somebody without a photo and a name, where a letter would say nothing.
-struct WitlyMessagePersonSign: View {
-    /// Gives it its colour, the same as anywhere else.
-    let contentID: String
-    let size: CGFloat
-    
-    var body: some View {
-        let color = Color.compound.decorativeColor(for: contentID)
-        CompoundIcon(\.userProfileSolid, size: .custom(size * 0.6), relativeTo: WitlyTokens.Fonts.body)
-            .foregroundStyle(color.text)
-            .frame(width: size, height: size)
-            .background(color.background, in: .circle)
-    }
-    
-    /// Not a phone number, and not "Unknown person".
-    static func hasLetter(_ name: String) -> Bool {
-        !name.hasPrefix("+") && name != UntranslatedL10n.screenWitlySettingsBlockedUnknown
     }
 }
