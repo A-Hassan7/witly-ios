@@ -16,9 +16,9 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
     private let userSession: UserSessionProtocol
     private let analytics: AnalyticsServiceProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let permalinkBuilder: PermalinkBuilder
     
-    private var actionsSubject: PassthroughSubject<UserProfileScreenViewModelAction, Never> =
-        .init()
+    private var actionsSubject: PassthroughSubject<UserProfileScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<UserProfileScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
@@ -26,19 +26,19 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
     init(userID: String,
          isPresentedModally: Bool,
          userSession: UserSessionProtocol,
-         appHooks: AppHooks,
          analytics: AnalyticsServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol) {
         self.userSession = userSession
         self.analytics = analytics
         self.userIndicatorController = userIndicatorController
+        permalinkBuilder = PermalinkBuilder(userSettings: userSession.userSettings)
         
         let initialViewState = UserProfileScreenViewState(userID: userID,
                                                           isOwnUser: userID == userSession.clientProxy.userID,
                                                           isPresentedModally: isPresentedModally,
                                                           bindings: .init())
         
-        super.init(initialViewState: appHooks.userProfileScreenHook.update(initialViewState),
+        super.init(initialViewState: userSession.userHooks.userProfileScreenHook.update(initialViewState),
                    mediaProvider: userSession.mediaProvider)
         
         showLoadingIndicator(allowsInteraction: true)
@@ -51,7 +51,7 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
     // MARK: - Public
     
     func stop() {
-        // Work around QLPreviewController dismissal issues, see the InteractiveQuickLookModifier.
+        state.bindings.mediaPreviewItem?.dismissImmediately()
         state.bindings.mediaPreviewItem = nil
         
         hideLoadingIndicator()
@@ -92,7 +92,7 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
         switch await profileResult {
         case .success(let userProfile):
             state.userProfile = userProfile
-            state.permalink = (try? matrixToUserPermalink(userId: state.userID)).flatMap(URL.init(string:))
+            state.permalink = permalinkBuilder.fromUserID(state.userID)
             
             switch userSession.clientProxy.directRoomForUserID(userProfile.id) {
             case .success(let roomID):
@@ -137,12 +137,11 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
                 actionsSubject.send(.openDirectChat(roomID: roomID))
             } else {
                 Task {
-                    let isUnknown =
-                        if case .success(let identity) = await userSession.clientProxy.userIdentity(for: userProfile.id, fallBackToServer: false) {
-                            identity == nil
-                        } else {
-                            true
-                        }
+                    let isUnknown = if case let .success(identity) = await userSession.clientProxy.userIdentity(for: userProfile.id, fallBackToServer: false) {
+                        identity == nil
+                    } else {
+                        true
+                    }
                     state.bindings.inviteConfirmationUser = .init(user: userProfile, isUnknown: isUnknown)
                 }
             }
@@ -157,9 +156,10 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
         showLoadingIndicator(allowsInteraction: false)
         defer { hideLoadingIndicator() }
         
-        switch await userSession.clientProxy.createDirectRoom(with: userProfile.id, expectedRoomName: userProfile.displayName) {
+        let parameters = userSession.userHooks.userProfileScreenHook.update(.directRoom(userID: userProfile.id))
+        switch await userSession.clientProxy.createRoom(parameters) {
         case .success(let roomID):
-            analytics.trackCreatedRoom(isDM: true)
+            analytics.trackCreatedRoom(isDM: true, joinRule: .Invite)
             actionsSubject.send(.openDirectChat(roomID: roomID))
         case .failure:
             state.bindings.alertInfo = .init(id: .failedOpeningDirectChat)
@@ -167,12 +167,11 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
     }
     
     private func startCall(roomID: String, isVoiceCall: Bool) async {
-        guard case .joined(let roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID)
-        else {
+        guard case let .joined(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID) else {
             showErrorIndicator()
             return
         }
-        actionsSubject.send(.startCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall))
+        userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
     }
     
     // MARK: User Indicators
@@ -187,8 +186,7 @@ class UserProfileScreenViewModel: UserProfileScreenViewModelType, UserProfileScr
     
     private func showLoadingIndicator(allowsInteraction: Bool) {
         userIndicatorController.submitIndicator(UserIndicator(id: loadingIndicatorIdentifier,
-                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: false,
-                                                                           allowsInteraction: allowsInteraction),
+                                                              type: .modal(progress: .indeterminate, interactiveDismissDisabled: false, allowsInteraction: allowsInteraction),
                                                               title: L10n.commonLoading,
                                                               persistent: true),
                                                 delay: .milliseconds(100))

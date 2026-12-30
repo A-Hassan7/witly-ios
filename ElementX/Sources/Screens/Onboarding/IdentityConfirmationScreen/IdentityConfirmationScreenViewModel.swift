@@ -13,7 +13,6 @@ typealias IdentityConfirmationScreenViewModelType = StateStoreViewModelV2<Identi
 
 class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelType, IdentityConfirmationScreenViewModelProtocol {
     private let userSession: UserSessionProtocol
-    private let userIndicatorController: UserIndicatorControllerProtocol
     
     // WITLY SEAM (saved-code)
     private let witlySavedCode: WitlySavedRecoveryCode?
@@ -22,20 +21,30 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     @CancellableTask private var witlySavedCodeTask: Task<Void, Never>?
     @CancellableTask private var witlySavedCodeTimer: Task<Void, Never>?
     
+    // WITLY SEAM (identity-reset)
+    private let witlyReplaceMissingIdentity: () async -> WitlyMissingIdentity
+    private let witlyReplacedTimeout: Duration
+    private var witlyHasLookedForIdentity = false
+    
     private let actionsSubject: PassthroughSubject<IdentityConfirmationScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<IdentityConfirmationScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(userSession: UserSessionProtocol, appSettings: AppSettings, userIndicatorController: UserIndicatorControllerProtocol,
+    init(userSession: UserSessionProtocol, userSettings: UserSettings,
          witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
-         witlyNotificationCenter: NotificationCenter = .default) {
+         witlyNotificationCenter: NotificationCenter = .default,
+         witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10)) {
         self.userSession = userSession
-        self.userIndicatorController = userIndicatorController
         self.witlySavedCode = witlySavedCode
         self.witlySavedCodeTimeout = witlySavedCodeTimeout
+        self.witlyReplaceMissingIdentity = witlyReplaceMissingIdentity
+        self.witlyReplacedTimeout = witlyReplacedTimeout
         
-        super.init(initialViewState: IdentityConfirmationScreenViewState(learnMoreURL: appSettings.deviceVerificationURL))
+        super.init(initialViewState: IdentityConfirmationScreenViewState(isUnverified: userSession.sessionSecurityStatePublisher.value.verificationState == .unverified,
+                                                                         learnMoreURL: userSettings.app.deviceVerificationURL,
+                                                                         userProfile: userSession.clientProxy.userProfilePublisher.value),
+                   mediaProvider: userSession.mediaProvider)
         
         Task { [weak self] in
             for await state in userSession.sessionSecurityStatePublisher.values {
@@ -44,6 +53,11 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             }
         }
         .store(in: &cancellables)
+        
+        userSession.clientProxy.userProfilePublisher
+            .receive(on: DispatchQueue.main)
+            .weakAssign(to: \.state.userProfile, on: self)
+            .store(in: &cancellables)
         
         witlyNotificationCenter.publisher(for: UIApplication.didBecomeActiveNotification)
             .receive(on: DispatchQueue.main)
@@ -64,21 +78,23 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             witlyTrySavedCode()
         case .skip:
             actionsSubject.send(.skip)
+        case .witlyCheckAgain:
+            witlyCheckAgain()
         case .reset:
-            actionsSubject.send(.reset)
+            witlyReset()
         case .logout:
-            confirmLogout()
+            // WITLY SEAM (log-out question): Element signs out at once. The page also shows on a device that was in use, and
+            // what arrived there may exist nowhere else. It asks here, as an alert of the flow behind would close this page.
+            state.bindings.alertInfo = .witlyLogOut(id: .logout) { [weak self] in
+                self?.actionsSubject.send(.logoutWithoutConfirmation)
+            }
         }
     }
     
     // MARK: - Private
     
     private func updateWithSessionSecurityState(_ sessionSecurityState: SessionSecurityState) async {
-        if sessionSecurityState.verificationState == .unknown {
-            showLoadingIndicator()
-        } else {
-            hideLoadingIndicator()
-        }
+        state.isUnverified = sessionSecurityState.verificationState == .unverified
         
         // Note: Until the actions are unset, there's a disabled action button with a loading spinner.
         
@@ -108,7 +124,50 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             availableActions.append(.recovery)
         }
         
+        // WITLY SEAM (identity-reset): once by itself, and with every "Try again".
+        if availableActions.isEmpty, !witlyHasLookedForIdentity {
+            witlyHasLookedForIdentity = true
+            await witlyLookForIdentity()
+            guard userSession.sessionSecurityStatePublisher.value.verificationState == .unverified else { return }
+        }
+        
         state.availableActions = availableActions
+    }
+    
+    /// WITLY SEAM (identity-reset): when it made a new identity, the page goes on loading until the flow moves on by itself.
+    private func witlyLookForIdentity() async {
+        let outcome = await witlyReplaceMissingIdentity()
+        state.witlyOffersReset = WitlyIdentityReset.isOffered || outcome == .needsReset
+        if outcome == .replaced {
+            try? await Task.sleep(for: witlyReplacedTimeout)
+        }
+    }
+    
+    /// WITLY SEAM (identity-reset): looks once more first, as the reset is a trap as soon as the homeserver has an identity.
+    private func witlyReset() {
+        guard state.witlyOffersReset, let availableActions = state.availableActions else { return }
+        state.availableActions = nil
+        Task { [weak self] in
+            await self?.witlyLookForIdentity()
+            guard let self, userSession.sessionSecurityStatePublisher.value.verificationState == .unverified else { return }
+            state.availableActions = availableActions
+            if state.witlyOffersReset {
+                actionsSubject.send(.reset(hasConfirmationOptions: !availableActions.isEmpty))
+            }
+        }
+    }
+    
+    /// WITLY SEAM (identity-reset): asks once more what the page asked when it opened. The button shows "Loading…" for at least
+    /// a second. A device that is confirmed by then moves the flow on by itself.
+    private func witlyCheckAgain() {
+        guard state.witlyOffersCheckAgain else { return }
+        state.availableActions = nil
+        witlyHasLookedForIdentity = false
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self else { return }
+            await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
+        }
     }
     
     /// WITLY SEAM (saved-code): the actions stay hidden meanwhile. When it worked the flow moves on by itself, as it does
@@ -138,31 +197,5 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         guard [.notSaved, .failed].contains(state.witlySavedCode),
               witlyCouldNotReadCode || witlySavedCode?.hasUntriedCode == true else { return }
         witlyTrySavedCode()
-    }
-    
-    private func confirmLogout() {
-        // We need to show the confirmation within this flow as letting the UserSession flow do it results in the
-        // onboarding flow's modal being dismissed (by SwiftUI, not us). However we don't need any of the additional
-        // checks made in the UserSession flow as the user's account isn't verified so there's no much they can do unless
-        // they complete verification.
-        state.bindings.alertInfo = .init(id: .logout,
-                                         title: L10n.screenSignoutConfirmationDialogTitle,
-                                         message: L10n.screenSignoutConfirmationDialogContent,
-                                         primaryButton: .init(title: L10n.screenSignoutConfirmationDialogSubmit, role: .destructive) { [weak self] in
-                                             self?.actionsSubject.send(.logoutConfirmed)
-                                         })
-    }
-    
-    private static let loadingIndicatorIdentifier = "\(IdentityConfirmationScreenViewModel.self)-Loading"
-    
-    private func showLoadingIndicator() {
-        userIndicatorController.submitIndicator(UserIndicator(id: Self.loadingIndicatorIdentifier,
-                                                              type: .modal,
-                                                              title: L10n.commonLoading,
-                                                              persistent: true))
-    }
-    
-    private func hideLoadingIndicator() {
-        userIndicatorController.retractIndicatorWithId(Self.loadingIndicatorIdentifier)
     }
 }

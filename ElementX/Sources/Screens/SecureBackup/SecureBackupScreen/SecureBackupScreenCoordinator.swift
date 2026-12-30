@@ -10,7 +10,7 @@ import Combine
 import SwiftUI
 
 struct SecureBackupScreenCoordinatorParameters {
-    let appSettings: AppSettings
+    let userSettings: UserSettings
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
 }
@@ -35,7 +35,7 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
         clientProxy = parameters.clientProxy
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
-                                                chatBackupDetailsURL: parameters.appSettings.chatBackupDetailsURL)
+                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL)
     }
     
     func start() {

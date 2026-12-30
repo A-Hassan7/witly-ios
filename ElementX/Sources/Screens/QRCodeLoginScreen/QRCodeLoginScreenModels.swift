@@ -39,14 +39,14 @@ enum QRCodeLoginScreenMode {
     /// Configures the screen to link another device by scanning a QR code.
     case linkDesktop(LinkNewDeviceServiceProtocol)
     /// Configures the screen to link another device by showing it a QR code.
-    case linkMobile(LinkNewDeviceService.LinkMobileProgressPublisher)
+    case linkMobile(LinkNewDeviceService.LinkMobileOperation)
 }
 
 struct QRCodeLoginScreenViewState: BindableState {
     var state: QRCodeLoginState
     let mode: QRCodeLoginScreenMode
     /// Whether or not it is possible for the screen to start the manual sign in flow. This was added to avoid
-    /// having to handle server configuration when ``AppSettings.allowOtherAccountProviders`` is false.
+    /// having to handle server configuration when ``UserSettings.allowOtherAccountProviders`` is false.
     let canSignInManually: Bool
     
     let instructions = QRCodeLoginScreenInstructions()
@@ -85,6 +85,15 @@ struct QRCodeLoginScreenViewState: BindableState {
 struct QRCodeLoginScreenViewStateBindings {
     var qrResult: Data?
     var checkCodeInput = ""
+    var alertInfo: AlertInfo<QRCodeLoginScreenAlertType>?
+}
+
+/// Alerts for errors common to all authentication flows. QR specific errors are shown using ``QRCodeLoginState/ErrorState``.
+enum QRCodeLoginScreenAlertType: Hashable {
+    /// An alert that informs the user that they're already signed in to the scanned account.
+    case accountAlreadyLoggedIn(userID: String)
+    /// An alert that informs the user that Element Pro should be used for the scanned account's server.
+    case elementProRequired(serverName: String)
 }
 
 enum QRCodeLoginScreenViewAction {

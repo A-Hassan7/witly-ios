@@ -4,28 +4,31 @@
 //
 
 @testable import ElementX
+import Foundation
+import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 struct WitlyInboxTests {
     @Test
     func onlyUnreadsFavouritesAndGroupsChipsAreOffered() {
-        let state = RoomListFiltersState(appSettings: .volatile())
+        let state = RoomListFiltersState(userSettings: .mock())
         #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
     @Test
     func enablingHiddenUpstreamFlagsDoesNotRevealOtherChips() {
-        let settings = AppSettings.volatile()
-        settings.mentionsFilterEnabled = true
-        settings.lowPriorityFilterEnabled = true
+        let settings = UserSettings.mock()
+        settings.app.mentionsFilterEnabled = true
+        settings.app.lowPriorityFilterEnabled = true
         
-        let state = RoomListFiltersState(appSettings: settings)
+        let state = RoomListFiltersState(userSettings: settings)
         #expect(visibleAvailable(state) == [.unreads, .favourites, .rooms])
     }
     
     @Test
     func activeChipHidesIncompatibleChipsAndClearRestoresAll() {
-        var state = RoomListFiltersState(appSettings: .volatile())
+        var state = RoomListFiltersState(userSettings: .mock())
         state.activateFilter(.favourites)
         #expect(state.activeFilters.elements.filter(WitlyInbox.isFilterVisible) == [.favourites])
         #expect(visibleAvailable(state) == [.unreads, .rooms])
@@ -37,7 +40,7 @@ struct WitlyInboxTests {
     
     @Test
     func upstreamFilterStateStillOffersEveryFilter() {
-        let state = RoomListFiltersState(appSettings: .volatile())
+        let state = RoomListFiltersState(userSettings: .mock())
         #expect(state.availableFilters.contains(.people))
         #expect(state.availableFilters.contains(.invites))
     }
@@ -48,19 +51,35 @@ struct WitlyInboxTests {
     }
     
     @Test
-    func newInstallDefaultsAreOn() {
+    func newInstallHasWitlysDefaults() {
         let settings = AppSettings.volatile()
-        #expect(settings.roomListNotificationCountEnabled)
         #expect(settings.fuzzyRoomListSearchEnabled)
+        #expect(!settings.globalSearchEnabled, "It would add a Search tab")
+    }
+    
+    /// It would ask the user's homeserver for more, and nobody has measured how much.
+    @Test
+    func olderMessagesAreNotLoadedByThemselves() async throws {
+        let builder = ClientBuilderSDKMock(.init())
+        let builderFactory = ClientBuilderFactoryMock()
+        builderFactory.makeBuilderReturnValue = builder
+        let factory = ClientFactory(clientBuilderFactory: builderFactory)
+        
+        _ = try await factory.makeAuthenticationClient(serverNameOrBaseURL: "https://one.example.com", sessionDirectories: .init(), passphrase: Data("test".utf8),
+                                                       clientSessionDelegate: KeychainControllerMock(), appSettings: .volatile(), appHooks: AppHooks())
+        let session = Session(accessToken: "invented-token", refreshToken: nil, userId: "@one:one.example.com", deviceId: "FIRST",
+                              homeserverUrl: "https://one.example.com", oauthData: nil, slidingSyncVersion: .unstable)
+        let token = RestorationToken(session: session, sessionDirectories: .init(), passphrase: Data("test".utf8), pusherNotificationClientIdentifier: nil)
+        _ = try await factory.makeAppClient(credentials: .init(userID: session.userId, restorationToken: token),
+                                            clientSessionDelegate: KeychainControllerMock(), appSettings: .volatile(), appHooks: AppHooks())
+        #expect(builder.enableAutomaticBackPaginationEnableAutomaticBackPaginationReceivedInvocations == [false, false])
     }
     
     @Test
     func explicitExistingPreferencesAreKept() {
         let settings = AppSettings.volatile()
-        settings.roomListNotificationCountEnabled = false
         settings.fuzzyRoomListSearchEnabled = false
         
-        #expect(!settings.roomListNotificationCountEnabled)
         #expect(!settings.fuzzyRoomListSearchEnabled)
     }
     
@@ -74,7 +93,7 @@ struct WitlyInboxTests {
     
     @Test
     func unreadCountIsReadOut() {
-        #expect(WitlyInbox.unreadCountLabel("5") == "\(L10n.a11yNotificationsNewMessages), 5")
+        #expect(WitlyInbox.unreadCountLabel(5) == "\(L10n.a11yNotificationsNewMessages), 5")
     }
     
     // The same predicate `HomeScreenContent` passes to `RoomListFiltersView`.

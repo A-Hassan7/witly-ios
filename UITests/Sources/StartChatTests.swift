@@ -33,6 +33,10 @@ class StartChatTests: XCTestCase {
         
         startChatSearchField.clearAndTypeText("\n", app: app)
         app.buttons[A11yIdentifiers.startChatScreen.createRoom].firstMatch.tap()
+        // On iPad the search field keeps focus on iOS 27, so the first tap can be swallowed while it resigns.
+        if !app.textFields[A11yIdentifiers.createRoomScreen.roomName].waitForExistence(timeout: 2.0) {
+            app.buttons[A11yIdentifiers.startChatScreen.createRoom].firstMatch.tap()
+        }
         XCTAssertTrue(app.textFields[A11yIdentifiers.createRoomScreen.roomName].waitForExistence(timeout: 1.0))
         try await app.assertScreenshot(step: Step.createRoom)
         
@@ -47,9 +51,7 @@ class StartChatTests: XCTestCase {
         
         // typeText sometimes misses letters but it's faster than typing one letter at a time
         // repeat the same letter enough times to avoid that but also to work on iPads
-        app.textFields[A11yIdentifiers.createRoomScreen.roomName].tap()
-        app.textFields[A11yIdentifiers.createRoomScreen.roomName].typeText(.init(repeating: "x", count: 200))
-        app.textFields[A11yIdentifiers.createRoomScreen.roomName].typeText("\n")
+        app.textFields[A11yIdentifiers.createRoomScreen.roomName].clearAndTypeText(.init(repeating: "x", count: 200) + "\n", app: app)
         try await app.assertScreenshot(step: Step.createRoomFilled)
         
         app.buttons[A11yIdentifiers.createRoomScreen.create].tap()

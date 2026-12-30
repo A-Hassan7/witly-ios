@@ -285,9 +285,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     }
     
     private func verifyEmailCode() async {
-        guard case .emailCode(let email) = state.mode else { return }
-        
-        guard !state.isLoading else { return }
+        guard case .emailCode(let email) = state.mode, !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
         let startedAt = Date()
@@ -326,9 +324,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     }
     
     private func verifyPhoneCode() async {
-        guard case .phoneCode(let phone) = state.mode else { return }
-        
-        guard !state.isLoading else { return }
+        guard case .phoneCode(let phone) = state.mode, !state.isLoading else { return }
         state.isLoading = true
         defer { state.isLoading = false }
         let startedAt = Date()

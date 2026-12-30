@@ -15,8 +15,9 @@ import Version
 
 nonisolated struct NotificationContentBuilder {
     let messageEventStringBuilder: RoomMessageEventStringBuilder
-    let notificationSoundName: UNNotificationSoundName
     let userSession: NSEUserSessionProtocol
+    /// Whether another signed in account has joined the notification's room too.
+    let isRoomJoinedByOtherAccounts: Bool
     
     /// Process the given notification item proxy
     /// - Parameters:
@@ -33,6 +34,7 @@ nonisolated struct NotificationContentBuilder {
         switch notificationItem.event {
         case .timeline(let event):
             notificationContent.eventID = event.eventId()
+            notificationContent.eventDate = Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000)
         case .invite, .none:
             notificationContent.eventID = nil
         }
@@ -49,7 +51,7 @@ nonisolated struct NotificationContentBuilder {
         notificationContent.threadIdentifier = threadIdentifier.replacingOccurrences(of: "@", with: "")
         
         MXLog.info("isNoisy: \(notificationItem.isNoisy)")
-        notificationContent.sound = notificationItem.isNoisy ? .init(named: notificationSoundName) : nil
+        notificationContent.sound = notificationItem.isNoisy ? userSession.userSettings.account.notificationSound : nil
         
         switch notificationItem.event {
         case .none:
@@ -92,6 +94,16 @@ nonisolated struct NotificationContentBuilder {
                 }
             case .none:
                 processEmpty(&notificationContent)
+            }
+        }
+        
+        switch notificationItem.event {
+        case .invite:
+            break // Its receiver hasn't joined the room yet.
+        case .timeline, .none:
+            if isRoomJoinedByOtherAccounts {
+                // The room alone doesn't tell which of the accounts in it received the notification.
+                notificationContent.body = "(\(notificationItem.receiverID))\n\(notificationContent.body)"
             }
         }
     }
@@ -282,12 +294,14 @@ nonisolated struct NotificationContentBuilder {
                               contactIdentifier: nil,
                               customIdentifier: nil)
         
-        // These are required to show the group name as subtitle
+        // The account that received the notification, so a share made from its suggestion uses that account.
+        let meHandle = INPersonHandle(value: notificationContent.receiverID, type: .unknown)
+        let me = INPerson(personHandle: meHandle, nameComponents: nil, displayName: nil, image: nil, contactIdentifier: nil, customIdentifier: nil, isMe: true)
+        
+        // A group name and a second recipient are required to show the group name as subtitle.
         var speakableGroupName: INSpeakableString?
-        var recipients: [INPerson]?
+        var recipients = [me]
         if let groupInfo = icon.groupInfo {
-            let meHandle = INPersonHandle(value: notificationContent.receiverID, type: .unknown)
-            let me = INPerson(personHandle: meHandle, nameComponents: nil, displayName: nil, image: nil, contactIdentifier: nil, customIdentifier: nil, isMe: true)
             speakableGroupName = INSpeakableString(spokenPhrase: groupInfo.displayName)
             recipients = [sender, me]
         }

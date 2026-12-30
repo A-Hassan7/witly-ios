@@ -16,7 +16,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     private let name: String
     private let shouldUpdateVisibleRange: Bool
     private let notificationSettings: NotificationSettingsProxyProtocol
-    private let appSettings: AppSettings
+    private let userSettings: UserSettings
+    private let baseFilter: [RoomListEntriesDynamicFilterKind]
     /// Witly: whether the account has a room this list could show, whatever the filter.
     private let hasListableRooms: () -> Bool
     
@@ -71,13 +72,15 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     ///   - shouldUpdateVisibleRange: whether this summary provider should forward visible ranges
     ///   to the room list service through the `applyInput(input: .viewport(ranges` api. Only useful for
     ///   lists that need to update the visible range on Sliding Sync
+    ///   - includesOnlyJoinedRooms: whether to leave out invites and other rooms the user hasn't joined, whatever the filter
     init(roomListService: RoomListServiceProtocol,
          eventStringBuilder: RoomEventStringBuilder,
          name: String,
          shouldUpdateVisibleRange: Bool = false,
+         includesOnlyJoinedRooms: Bool = false,
          roomListPageSize: UInt32 = 100,
          notificationSettings: NotificationSettingsProxyProtocol,
-         appSettings: AppSettings,
+         userSettings: UserSettings,
          hasListableRooms: @escaping () -> Bool = { true }) {
         self.hasListableRooms = hasListableRooms
         self.roomListService = roomListService
@@ -85,14 +88,17 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         self.name = name
         self.shouldUpdateVisibleRange = shouldUpdateVisibleRange
         self.notificationSettings = notificationSettings
-        self.appSettings = appSettings
+        self.userSettings = userSettings
         self.roomListPageSize = roomListPageSize
+        
+        baseFilter = [.any(filters: [.all(filters: [.nonSpace, .nonLeft]),
+                                     .all(filters: [.space, .invite])]),
+                      .deduplicateVersions] + (includesOnlyJoinedRooms ? [.joined] : [])
         
         let (diffsStream, diffsContinuation) = AsyncStream<[RoomListEntriesUpdate]>.makeStream()
         self.diffsContinuation = diffsContinuation
         
-        let (loadingStateStream, loadingStateContinuation) = AsyncStream<RoomListLoadingState>
-            .makeStream()
+        let (loadingStateStream, loadingStateContinuation) = AsyncStream<RoomListLoadingState>.makeStream()
         self.loadingStateContinuation = loadingStateContinuation
         
         Task { [weak self] in
@@ -134,8 +140,9 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                                                                                 })
             
             // Forces the listener above to be called with the current state
+            let filter = currentFilter ?? .all(filters: [])
             currentFilter = nil
-            setFilter(.all(filters: []))
+            setFilter(filter)
             
             let stateUpdatesSubscriptionResult = try roomList.loadingState(listener: SDKListener { [loadingStateContinuation] state in
                 loadingStateContinuation.yield(state)
@@ -161,34 +168,19 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         
         currentFilter = filter
         
-        let baseFilter: [RoomListEntriesDynamicFilterKind] = [
-            .any(filters: [
-                .all(filters: [.nonSpace, .nonLeft]),
-                .all(filters: [.space, .invite])
-            ]),
-            .deduplicateVersions
-        ]
-        
         switch filter {
         case .excludeAll:
             _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .none)
-        case .search(let query):
-            let filters =
-                if appSettings.fuzzyRoomListSearchEnabled {
-                    [.fuzzyMatchRoomName(pattern: query)] + baseFilter
-                } else {
-                    [.normalizedMatchRoomName(pattern: query)] + baseFilter
-                }
+        case let .search(query):
+            let filters = nameFilter(for: query) + baseFilter
             _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .all(filters: filters))
-        case .searchInRooms(let query, let roomIDs):
+        case .searchInRooms(let query, let roomIDs): // WITLY SEAM (platform filter)
             guard !roomIDs.isEmpty else {
                 _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .none)
                 return
             }
             
-            let searchFilter: RoomListEntriesDynamicFilterKind =
-                appSettings.fuzzyRoomListSearchEnabled ? .fuzzyMatchRoomName(pattern: query) : .normalizedMatchRoomName(pattern: query)
-            let filters = [searchFilter, .identifiers(identifiers: Array(roomIDs))] + baseFilter
+            let filters = nameFilter(for: query) + [.identifiers(identifiers: Array(roomIDs))] + baseFilter
             _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .all(filters: filters))
         case .rooms(let roomIDs, let filters):
             // An explicit empty ID set must match nothing, never everything.
@@ -201,15 +193,15 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             
             rustFilters.append(.identifiers(identifiers: Array(roomIDs)))
             
-            if !filters.contains(.lowPriority), appSettings.lowPriorityFilterEnabled {
+            if !filters.contains(.lowPriority), userSettings.app.lowPriorityFilterEnabled {
                 rustFilters.append(.nonLowPriority)
             }
             
             _ = listUpdatesSubscriptionResult?.controller().setFilter(kind: .all(filters: rustFilters))
-        case .all(let filters):
+        case let .all(filters):
             var rustFilters = filters.map(\.rustFilter) + baseFilter
             
-            if !filters.contains(.lowPriority), appSettings.lowPriorityFilterEnabled {
+            if !filters.contains(.lowPriority), userSettings.app.lowPriorityFilterEnabled {
                 rustFilters.append(.nonLowPriority)
             }
             
@@ -218,6 +210,10 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     }
     
     // MARK: - Private
+    
+    private func nameFilter(for query: String) -> [RoomListEntriesDynamicFilterKind] {
+        userSettings.app.fuzzyRoomListSearchEnabled ? [.fuzzyMatchRoomName(pattern: query)] : [.normalizedMatchRoomName(pattern: query)]
+    }
     
     /// Witly: the homeserver leaves a list without rooms out of its answer instead of sending a count of 0, so when the
     /// last room goes the SDK keeps the old count, also after a restart. The rooms on the phone tell that there are none.
@@ -234,10 +230,10 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         visibleItemRangePublisher
             .sink { [weak self] range in
                 guard let self,
-                      !range.isEmpty,
+                      // Pickers send an empty `count..<count` range when reaching the bottom, so only ignore `0..<0` (the initial value or the top).
+                      range.upperBound > 0,
                       range.upperBound >= rooms.count - Int(roomListPageSize) / 2,
-                      rooms.count != roomCountOnLastPageAddRequest
-                else {
+                      rooms.count != roomCountOnLastPageAddRequest else {
                     return
                 }
                 
@@ -276,18 +272,16 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 // The scroll view content size based visible range calculations might create large ranges
                 // This is just a safety check to not overload the backend
                 var range = range
-                if range.upperBound - range.lowerBound
-                    > SlidingSyncConstants.maximumVisibleRangeSize {
+                if range.upperBound - range.lowerBound > SlidingSyncConstants.maximumVisibleRangeSize {
                     let upperBound = range.lowerBound + SlidingSyncConstants.maximumVisibleRangeSize
                     range = range.lowerBound..<upperBound
                 }
                 
                 MXLog.info("\(self.name): Subscribing to rooms in range: \(range)")
                 
-                return
-                    range
-                        .filter { $0 < self.rooms.count }
-                        .map { self.rooms[$0].id }
+                return range
+                    .filter { $0 < self.rooms.count }
+                    .map { self.rooms[$0].id }
             }
             .removeDuplicates()
             .sink { [weak self] roomIDs in
@@ -323,11 +317,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         return updatedRooms
     }
     
-    private nonisolated static func processDiff(_ diff: RoomListEntriesUpdate, on currentItems: [RoomSummary],
-                                                eventStringBuilder: RoomEventStringBuilder, name: String) async -> [RoomSummary] {
-        guard
-            let collectionDiff = await buildDiff(from: diff, on: currentItems, eventStringBuilder: eventStringBuilder)
-        else {
+    private nonisolated static func processDiff(_ diff: RoomListEntriesUpdate, on currentItems: [RoomSummary], eventStringBuilder: RoomEventStringBuilder, name: String) async -> [RoomSummary] {
+        guard let collectionDiff = await buildDiff(from: diff, on: currentItems, eventStringBuilder: eventStringBuilder) else {
             MXLog.error("\(name): Failed building CollectionDifference from \(diff)")
             return currentItems
         }
@@ -387,14 +378,11 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                 attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
-            case .remoteInvite(let timestamp, let senderID, let profile):
-                lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
-                
+            case .remoteInvite(let senderID, let profile):
                 if let senderID {
                     let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                     let senderDisplayName = sender.displayName ?? sender.id
-                    let invitedYouString = eventStringBuilder.stateEventStringBuilder
-                        .buildInvitedYouString(senderDisplayName)
+                    let invitedYouString = eventStringBuilder.stateEventStringBuilder.buildInvitedYouString(senderDisplayName)
                     attributedLastMessage = AttributedString(invitedYouString)
                 }
             case .none:
@@ -431,6 +419,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         return RoomSummary(room: room,
                            id: roomInfo.id,
                            joinRequestType: joinRequestType,
+                           isJoined: roomInfo.membership == .joined,
                            name: roomInfo.displayName ?? roomInfo.id,
                            isDirect: roomInfo.isDirect,
                            isSpace: roomInfo.isSpace,
@@ -463,8 +452,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                                                                   ownUserID: room.ownUserId()))
     }
     
-    private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary],
-                                              eventStringBuilder: RoomEventStringBuilder) async -> CollectionDifference<RoomSummary>? {
+    private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary], eventStringBuilder: RoomEventStringBuilder) async -> CollectionDifference<RoomSummary>? {
         var changes = [CollectionDifference<RoomSummary>.Change]()
         
         switch diff {
@@ -511,9 +499,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             }
             
             for (index, value) in values.enumerated() {
-                await changes.append(.insert(offset: index,
-                                             element: buildRoomSummary(from: value, eventStringBuilder: eventStringBuilder),
-                                             associatedWith: nil))
+                await changes.append(.insert(offset: index, element: buildRoomSummary(from: value, eventStringBuilder: eventStringBuilder), associatedWith: nil))
             }
         case .set(let index, let value):
             let summary = await buildRoomSummary(from: value, eventStringBuilder: eventStringBuilder)

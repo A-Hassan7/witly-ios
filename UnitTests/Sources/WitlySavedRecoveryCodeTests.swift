@@ -382,8 +382,7 @@ final class WitlySavedRecoveryCodeTests {
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = security.asCurrentValuePublisher()
-        return (IdentityConfirmationScreenViewModel(userSession: userSession, appSettings: .volatile(),
-                                                    userIndicatorController: UserIndicatorControllerMock(),
+        return (IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
                                                     witlySavedCode: savedCode(codes: codes, confirm: confirm), witlySavedCodeTimeout: timeout,
                                                     witlyNotificationCenter: notificationCenter),
                 security)

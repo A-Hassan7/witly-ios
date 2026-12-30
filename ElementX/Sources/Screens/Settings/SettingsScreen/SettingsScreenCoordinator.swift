@@ -11,34 +11,46 @@ import SwiftUI
 
 struct SettingsScreenCoordinatorParameters {
     let userSession: UserSessionProtocol
-    let appSettings: AppSettings
-    let isBugReportServiceEnabled: Bool
+    let availableSessionsPublisher: CurrentValuePublisher<[UserSessionDetails], Never>
     let isInSecondaryWindow: Bool
     let userIndicatorController: UserIndicatorControllerProtocol
 }
 
 enum SettingsScreenCoordinatorAction {
     case dismiss
-    case logout
-    case secureBackup
+    
     case userDetails
-    case userStatusEmojiPicker(EmojiPickerScreenContinuation)
-    case analytics
-    case appLock
-    case bugReport
-    case about
-    case blockedUsers
-    case linkNewDevice
+    case userStatusExpressionPicker(ExpressionPickerScreenContinuation)
+    
+    case addAccount
+    case switchAccount(userID: String)
+    
     case manageAccount(url: URL)
+    case linkNewDevice
     case notifications
+    case secureBackup
+    case moderationAndSafety
+    case bugReport
+    
+    case logout(hasOtherVerifiedDevice: Bool)
+    case deactivateAccount
+    
+    case mediaUploadQuality
+    case appLock
+    case locationSharing
+    case analytics
+    case labs
+    case about
+    
     case developerOptions
+    
     case witlyPlatforms // WITLY SEAM
     case witlyKnows // WITLY SEAM (knows)
     case witlyPrivacySecurity // WITLY SEAM
     case witlyAppearance // WITLY SEAM (appearance)
     case witlyAccountManagement // WITLY SEAM (account)
     case witlyDevices // WITLY SEAM (devices)
-    case deactivateAccount
+    case blockedUsers // WITLY SEAM (settings IA)
 }
 
 final class SettingsScreenCoordinator: CoordinatorProtocol {
@@ -55,8 +67,7 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: SettingsScreenCoordinatorParameters) {
         viewModel = SettingsScreenViewModel(userSession: parameters.userSession,
-                                            appSettings: parameters.appSettings,
-                                            isBugReportServiceEnabled: parameters.isBugReportServiceEnabled,
+                                            availableSessionsPublisher: parameters.availableSessionsPublisher,
                                             isInSecondaryWindow: parameters.isInSecondaryWindow,
                                             userIndicatorController: parameters.userIndicatorController)
         
@@ -67,30 +78,51 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                 switch action {
                 case .close:
                     actionsSubject.send(.dismiss)
+                    
                 case .userDetails:
                     actionsSubject.send(.userDetails)
-                case .userStatusEmojiPicker(let continuation):
-                    actionsSubject.send(.userStatusEmojiPicker(continuation))
+                case let .userStatusExpressionPicker(continuation):
+                    actionsSubject.send(.userStatusExpressionPicker(continuation))
+                    
+                case .addAccount:
+                    actionsSubject.send(.addAccount)
+                case .switchAccount(let userID):
+                    actionsSubject.send(.switchAccount(userID: userID))
+                    
+                case let .manageAccount(url):
+                    actionsSubject.send(.manageAccount(url: url))
                 case .linkNewDevice:
                     actionsSubject.send(.linkNewDevice)
-                case .manageAccount(let url):
-                    actionsSubject.send(.manageAccount(url: url))
-                case .analytics:
-                    actionsSubject.send(.analytics)
-                case .appLock:
-                    actionsSubject.send(.appLock)
-                case .reportBug:
-                    actionsSubject.send(.bugReport)
-                case .about:
-                    actionsSubject.send(.about)
-                case .blockedUsers:
-                    actionsSubject.send(.blockedUsers)
-                case .secureBackup:
-                    actionsSubject.send(.secureBackup)
                 case .notifications:
                     actionsSubject.send(.notifications)
+                case .secureBackup:
+                    actionsSubject.send(.secureBackup)
+                case .moderationAndSafety:
+                    actionsSubject.send(.moderationAndSafety)
+                case .reportBug:
+                    actionsSubject.send(.bugReport)
+                    
+                case .logout(let hasOtherVerifiedDevice):
+                    actionsSubject.send(.logout(hasOtherVerifiedDevice: hasOtherVerifiedDevice))
+                case .deactivateAccount:
+                    actionsSubject.send(.deactivateAccount)
+                    
+                case .mediaUploadQuality:
+                    actionsSubject.send(.mediaUploadQuality)
+                case .appLock:
+                    actionsSubject.send(.appLock)
+                case .locationSharing:
+                    actionsSubject.send(.locationSharing)
+                case .analytics:
+                    actionsSubject.send(.analytics)
+                case .labs:
+                    actionsSubject.send(.labs)
+                case .about:
+                    actionsSubject.send(.about)
+                    
                 case .developerOptions:
                     actionsSubject.send(.developerOptions)
+                    
                 case .witlyPlatforms:
                     actionsSubject.send(.witlyPlatforms)
                 case .witlyKnows:
@@ -103,10 +135,8 @@ final class SettingsScreenCoordinator: CoordinatorProtocol {
                     actionsSubject.send(.witlyAccountManagement)
                 case .witlyDevices:
                     actionsSubject.send(.witlyDevices)
-                case .logout:
-                    actionsSubject.send(.logout)
-                case .deactivateAccount:
-                    actionsSubject.send(.deactivateAccount)
+                case .blockedUsers:
+                    actionsSubject.send(.blockedUsers)
                 }
             }
             .store(in: &cancellables)

@@ -19,13 +19,13 @@ enum HomeScreenViewModelAction {
     case presentSpace(SpaceRoomListProxyProtocol)
     case roomLeft(roomIdentifier: String)
     case transferOwnership(roomIdentifier: String)
-    case presentSecureBackupSettings
     case presentRecoveryKeyScreen
     case presentEncryptionResetScreen
     case presentSettingsScreen
+    case switchAccount(userID: String)
     case presentFeedbackScreen
     case presentStartChatScreen
-    case logout
+    case addAccount
 }
 
 enum HomeScreenViewAction {
@@ -35,13 +35,18 @@ enum HomeScreenViewAction {
     case leaveRoom(roomIdentifier: String)
     case confirmLeaveRoom(roomIdentifier: String)
     case reportRoom(roomIdentifier: String)
-    case showSettings
+    case avatarAction(AvatarSettingsButton.Action)
     case startChat
     case setupRecovery
     case confirmRecoveryKey
     case resetEncryption
     case skipRecoveryKeyConfirmation
     case dismissNewSoundBanner
+    case dismissMultiAccountGestureBanner
+    case screenAppeared
+    case multiAccountAnnouncementAppeared
+    case dismissMultiAccountAnnouncement
+    case addAccount
     case updateVisibleItemRange(Range<Int>)
     case spaceFilters
     case markRoomAsUnread(roomIdentifier: String)
@@ -53,12 +58,16 @@ enum HomeScreenViewAction {
 }
 
 enum HomeScreenRoomListMode: CustomStringConvertible {
+    /// Shows nothing briefly on launch as the cached rooms usually publish in time to go straight to them.
+    case awaitingCachedRooms
     case skeletons
     case empty
     case rooms
     
     var description: String {
         switch self {
+        case .awaitingCachedRooms:
+            return "Awaiting cached rooms"
         case .skeletons:
             return "Showing placeholders"
         case .empty:
@@ -91,22 +100,20 @@ enum HomeScreenSecurityBannerMode: Equatable {
 
 struct HomeScreenViewState: BindableState {
     var userProfile: UserProfile
+    var availableSessions: [UserSessionDetails] = []
     
     var securityBannerMode = HomeScreenSecurityBannerMode.none
     var shouldShowNewSoundBanner = false
+    var shouldShowMultiAccountGestureBanner = false
     
     var rooms: [HomeScreenRoom] = []
-    var roomListMode: HomeScreenRoomListMode = .skeletons
+    var roomListMode: HomeScreenRoomListMode = .awaitingCachedRooms
     
     var hasPendingInvitations = false
     
     var selectedRoomID: String?
     
     var hideInviteAvatars = false
-    
-    var roomListActivityVisibility: RoomListActivityVisibility = .current
-    
-    var roomListNotificationCountEnabled = false
     
     var reportRoomEnabled = false
     
@@ -120,7 +127,7 @@ struct HomeScreenViewState: BindableState {
     var isRoomListSearchEnabled = true
     
     var visibleRooms: [HomeScreenRoom] {
-        if roomListMode == .skeletons {
+        if roomListMode == .skeletons || roomListMode == .awaitingCachedRooms {
             return placeholderRooms
         }
         
@@ -151,7 +158,7 @@ struct HomeScreenViewState: BindableState {
     }
     
     var shouldShowBanner: Bool {
-        securityBannerMode.isShown || shouldShowNewSoundBanner
+        securityBannerMode.isShown || shouldShowNewSoundBanner || shouldShowMultiAccountGestureBanner
     }
 }
 
@@ -166,6 +173,7 @@ struct HomeScreenViewStateBindings {
     var leaveRoomAlertItem: LeaveRoomAlertItem?
     
     var spaceFiltersViewModel: ChatsSpaceFiltersScreenViewModel?
+    var isPresentingMultiAccountAnnouncement = false
 }
 
 enum CallBadgeType {
@@ -205,8 +213,6 @@ struct HomeScreenRoom: Identifiable, Equatable {
         let isMuteShown: Bool
         let callBadgeType: CallBadgeType
     }
-    
-    var hasUnreads = false
     
     let name: String
     
@@ -265,16 +271,15 @@ struct HomeScreenRoom: Identifiable, Equatable {
 
 extension HomeScreenRoom {
     init(summary: RoomSummary,
-         roomListActivityVisibility: RoomListActivityVisibility = .current,
+         showAllActivity: Bool = true,
          seenInvites: Set<String> = []) {
         let roomID = summary.id
         
         let isUnseenInvite = summary.joinRequestType?.isInvite == true && !seenInvites.contains(roomID)
         
-        let isDotShown = switch roomListActivityVisibility {
-        case .current:
+        let isDotShown = if showAllActivity {
             summary.hasUnreadMessages || summary.hasUnreadMentions || summary.hasUnreadNotifications || summary.isMarkedUnread || isUnseenInvite
-        case .hide, .show:
+        } else {
             (!summary.isMuted && (summary.hasUnreadNotifications || summary.hasUnreadMentions)) || summary.isMarkedUnread || isUnseenInvite
         }
         
@@ -302,7 +307,6 @@ extension HomeScreenRoom {
                                 isMentionShown: isMentionShown,
                                 isMuteShown: isMuteShown,
                                 callBadgeType: callBadge),
-                  hasUnreads: summary.hasUnreadMessages,
                   name: summary.name,
                   isDirect: summary.isDirect,
                   isHighlighted: isHighlighted,

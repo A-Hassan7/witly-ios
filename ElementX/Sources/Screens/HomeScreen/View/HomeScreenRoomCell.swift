@@ -8,6 +8,7 @@
 
 import Combine
 import Compound
+import MatrixRustSDKMocks
 import SwiftUI
 
 struct HomeScreenRoomCell: View {
@@ -15,8 +16,6 @@ struct HomeScreenRoomCell: View {
     @Environment(\.redactionReasons) private var redactionReasons
     
     let room: HomeScreenRoom
-    var roomListActivityVisibility: RoomListActivityVisibility = .current
-    var roomListNotificationCountEnabled = false
     let isSelected: Bool
     let mediaProvider: MediaProviderProtocol!
     let action: (HomeScreenViewAction) -> Void
@@ -89,7 +88,7 @@ struct HomeScreenRoomCell: View {
                     Text(String(statusEmoji))
                 }
             }
-            .font(headerFont)
+            .font(.compound.bodyLGSemibold)
             .foregroundColor(.compound.textPrimary)
             .frame(maxWidth: .infinity, alignment: .leading)
             
@@ -98,17 +97,6 @@ struct HomeScreenRoomCell: View {
                     .font(room.isHighlighted ? .compound.bodySMSemibold : .compound.bodySM)
                     .foregroundColor(room.isHighlighted ? WitlyBrand.colorScheme.accentText : .compound.textSecondary)
             }
-        }
-    }
-    
-    private var headerFont: Font {
-        switch roomListActivityVisibility {
-        case .current:
-            .compound.bodyLGSemibold
-        case .show:
-            room.hasUnreads ? .compound.bodyLGSemibold : .compound.bodyLG
-        case .hide:
-            room.isHighlighted ? .compound.bodyLGSemibold : .compound.bodyLG
         }
     }
     
@@ -164,15 +152,9 @@ struct HomeScreenRoomCell: View {
                 }
                 
                 if room.badges.isDotShown {
-                    if roomListNotificationCountEnabled, room.isHighlighted, room.badges.notificationCount > 0 {
-                        Text(formattedNotificationCount)
-                            .font(.compound.bodySMSemibold)
-                            .foregroundColor(WitlyBrand.colorScheme.onAccent)
-                            .lineLimit(1)
-                            .padding(.horizontal, 6)
-                            .frame(minWidth: 20, minHeight: 20)
-                            .background(WitlyBrand.colorScheme.accent, in: .capsule)
-                            .accessibilityLabel(WitlyInbox.unreadCountLabel(formattedNotificationCount))
+                    if room.isHighlighted, room.badges.notificationCount > 0 {
+                        NotificationCountBadge(count: Int(room.badges.notificationCount))
+                            .accessibilityLabel(WitlyInbox.unreadCountLabel(Int(room.badges.notificationCount))) // WITLY SEAM (inbox)
                     } else {
                         Circle()
                             .frame(width: 12, height: 12)
@@ -180,7 +162,7 @@ struct HomeScreenRoomCell: View {
                     }
                 }
             }
-            .foregroundColor(room.isHighlighted ? .compound.iconAccentTertiary : .compound.iconQuaternary)
+            .foregroundColor(room.isHighlighted ? .compound.iconAccentPrimary : .compound.iconQuaternary)
         }
     }
     
@@ -189,27 +171,12 @@ struct HomeScreenRoomCell: View {
             .accessibilityLabel(L10n.a11yNotificationsNewMentions)
     }
     
-    private var formattedNotificationCount: String {
-        room.badges.notificationCount > 99 ? "99+" : "\(room.badges.notificationCount)"
-    }
-    
     @ViewBuilder
     private var lastMessage: some View {
         if let displayedLastMessage = room.displayedLastMessage {
             Text(displayedLastMessage)
-                .font(lastMessageFont)
+                .font(.compound.bodyMD)
                 .lastMessageFormatting(.init(isUnread: room.isHighlighted, hasFailed: room.lastMessageState == .failed))
-        }
-    }
-    
-    private var lastMessageFont: Font {
-        switch roomListActivityVisibility {
-        case .current:
-            .compound.bodyMD
-        case .show:
-            room.hasUnreads ? .compound.bodyMDSemibold : .compound.bodyMD
-        case .hide:
-            room.isHighlighted ? .compound.bodyMDSemibold : .compound.bodyMD
         }
     }
 }
@@ -235,8 +202,6 @@ private extension View {
 
 // MARK: - Previews
 
-import MatrixRustSDKMocks
-
 struct HomeScreenRoomCell_Previews: PreviewProvider, TestablePreview {
     static let summaryProviderGeneric = RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))
     static let genericRooms = summaryProviderGeneric.roomListPublisher.value.compactMap { mockRoom(summary: $0) }
@@ -261,7 +226,7 @@ struct HomeScreenRoomCell_Previews: PreviewProvider, TestablePreview {
         
         VStack(spacing: 0) {
             ForEach(notificationsStateRooms) { room in
-                HomeScreenRoomCell(room: room, roomListNotificationCountEnabled: true, isSelected: false, mediaProvider: MediaProviderMock(.init())) { _ in }
+                HomeScreenRoomCell(room: room, isSelected: false, mediaProvider: MediaProviderMock(.init())) { _ in }
             }
         }
         .previewLayout(.sizeThatFits)
@@ -298,6 +263,7 @@ struct HomeScreenRoomCell_Previews: PreviewProvider, TestablePreview {
         let summary = RoomSummary(room: RoomSDKMock(),
                                   id: UUID().uuidString,
                                   joinRequestType: nil,
+                                  isJoined: true,
                                   name: name,
                                   isDirect: heroes.count == 1,
                                   isSpace: false,

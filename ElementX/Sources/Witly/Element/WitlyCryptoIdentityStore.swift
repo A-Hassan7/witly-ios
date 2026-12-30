@@ -10,7 +10,8 @@ import Foundation
 /// restore a Matrix session for a given device ID.
 nonisolated struct WitlyCryptoIdentity: Codable, Sendable {
     let sessionDirectories: SessionDirectories
-    let passphrase: String
+    /// Written as Base64, which is also how it was stored while this was a `String`.
+    let passphrase: Data
 }
 
 /// Persists `WitlyCryptoIdentity` per Matrix device ID.

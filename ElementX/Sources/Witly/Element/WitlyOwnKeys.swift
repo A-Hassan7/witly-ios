@@ -38,6 +38,50 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return await !isBackupSwitchedOff(session)
     }
     
+    /// Whether the homeserver clearly says that the account has no identity: it knows this device and lists none of an identity's three keys.
+    func isIdentityMissing(for session: Session) async -> Bool {
+        guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
+              let keys = try? JSONDecoder().decode(AccountKeys.self, from: data) else { return false }
+        return keys.deviceKeys[session.userId]?[session.deviceId] != nil
+            && [keys.masterKeys, keys.selfSigningKeys, keys.userSigningKeys].allSatisfy { $0?[session.userId] == nil }
+    }
+    
+    enum BackupOrigin: Equatable {
+        case thisDevice(version: String, isEmpty: Bool)
+        case elsewhere, noBackup
+    }
+    
+    /// Who made the account's newest message backup, the only one that the homeserver shows. Nil when it doesn't say.
+    func backupOrigin(for session: Session) async -> BackupOrigin? {
+        switch await answer(session, "room_keys/version") {
+        case .content(let data):
+            guard let backup = try? JSONDecoder().decode(Backup.self, from: data) else { return nil }
+            guard backup.authData.signatures[session.userId]?["ed25519:\(session.deviceId)"] != nil else { return .elsewhere }
+            guard let version = backup.safeVersion else { return nil }
+            return .thisDevice(version: version, isEmpty: backup.count == 0)
+        case .notFound: return .noBackup
+        case nil: return nil
+        }
+    }
+    
+    /// Whether the homeserver confirms it. An older version, if there is one, is the account's backup from then on.
+    func deleteBackup(_ version: String, for session: Session) async -> Bool {
+        if case .content = await answer(session, "room_keys/version/\(version)", method: "DELETE") {
+            true
+        } else {
+            false
+        }
+    }
+    
+    /// The SDK switches them off for the whole account when it deletes the backup that it uses.
+    func switchBackupsOn(for session: Session) async -> Bool {
+        let path = "user/\(session.userId)/account_data/"
+        // The second one is the older name for the same.
+        guard case .content = await answer(session, path + "m.key_backup", method: "PUT", body: ["enabled": true]),
+              case .content = await answer(session, path + "m.org.matrix.custom.backup_disabled", method: "PUT", body: ["disabled": false]) else { return false }
+        return true
+    }
+    
     enum Deletion {
         /// Something didn't hold or couldn't be checked, so the homeserver wasn't asked to.
         case notTried
@@ -74,16 +118,14 @@ nonisolated struct WitlyOwnKeys: Sendable {
         
         // A backup made between the two has another version, so it is never the one deleted.
         guard let version = await lockedEmptyBackup(), await lockedEmptyBackup() == version else { return .notTried }
-        guard case .content = await answer(session, "room_keys/version/\(version)", method: "DELETE") else { return .unconfirmed }
-        return .deleted
+        return await deleteBackup(version, for: session) ? .deleted : .unconfirmed
     }
     
     /// The version of a backup that this device made and that holds no keys.
     private func emptyBackup(_ session: Session, _ masterKey: String) async -> String? {
         guard case .content(let data) = await answer(session, "room_keys/version"),
-              let backup = try? JSONDecoder().decode(Backup.self, from: data), backup.isSigned(by: masterKey, session), backup.count == 0,
-              let version = backup.version, version.wholeMatch(of: /[A-Za-z0-9_-]+/) != nil else { return nil }
-        return version
+              let backup = try? JSONDecoder().decode(Backup.self, from: data), backup.isSigned(by: masterKey, session), backup.count == 0 else { return nil }
+        return backup.safeVersion
     }
     
     private func isCurrent(_ masterKey: String, _ session: Session) async -> Bool {
@@ -106,7 +148,7 @@ nonisolated struct WitlyOwnKeys: Sendable {
     }
     
     /// Nil for anything but a clear answer.
-    private func answer(_ session: Session, _ path: String, method: String = "GET", body: [String: [String: [String]]]? = nil) async -> Answer? {
+    private func answer(_ session: Session, _ path: String, method: String = "GET", body: (any Encodable & Sendable)? = nil) async -> Answer? {
         guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
         
         var request = URLRequest(url: homeserver.appending(path: "_matrix/client/v3/\(path)"))
@@ -123,6 +165,23 @@ nonisolated struct WitlyOwnKeys: Sendable {
         case 200: return .content(data)
         case 404: return (try? JSONDecoder().decode(MatrixError.self, from: data).errcode) == "M_NOT_FOUND" ? .notFound : nil
         default: return nil
+        }
+    }
+    
+    private struct AccountKeys: Decodable {
+        /// Both by user ID, the devices also by device ID.
+        let deviceKeys: [String: [String: Key]]
+        let masterKeys: [String: Key]?
+        let selfSigningKeys: [String: Key]?
+        let userSigningKeys: [String: Key]?
+        
+        struct Key: Decodable { }
+        
+        enum CodingKeys: String, CodingKey {
+            case deviceKeys = "device_keys"
+            case masterKeys = "master_keys"
+            case selfSigningKeys = "self_signing_keys"
+            case userSigningKeys = "user_signing_keys"
         }
     }
     
@@ -143,6 +202,11 @@ nonisolated struct WitlyOwnKeys: Sendable {
         let version: String?
         let count: Int?
         let authData: AuthData
+        
+        /// As it becomes a part of a URL.
+        var safeVersion: String? {
+            version?.wholeMatch(of: /[A-Za-z0-9_-]+/) != nil ? version : nil
+        }
         
         /// Whether signatures of the device and of the identity are listed. They are not verified.
         func isSigned(by masterKey: String, _ session: Session) -> Bool {

@@ -207,15 +207,9 @@ private class PassthroughWindow: UIWindow {
             
             return nil
         } else {
-            guard let hitView = super.hitTest(point, with: event) else {
-                return nil
-            }
-            
-            guard let rootViewController else {
-                return nil
-            }
-            
-            guard hitView != self else {
+            guard let hitView = super.hitTest(point, with: event),
+                  let rootViewController,
+                  hitView != self else {
                 return nil
             }
             
@@ -246,8 +240,8 @@ private extension UIWindowScene {
         self.sizeRestrictions?.minimumSize = size
         self.sizeRestrictions?.maximumSize = size
         
-        _ = Task {
-            try await Task.sleep(for: .milliseconds(100))
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
             self.sizeRestrictions?.minimumSize = sizeRestrictions.minimumSize
             self.sizeRestrictions?.maximumSize = sizeRestrictions.maximumSize
         }

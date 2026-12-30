@@ -102,19 +102,16 @@ struct WitlyChatOpenedTests {
                                          navigationStackCoordinator: NavigationStackCoordinator) -> RoomFlowCoordinator {
         let clientProxy = ClientProxyMock(.init(userID: "@me:example.com",
                                                 roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
-        let appSettings = AppSettings.volatile()
-        var flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        var flowParameters = CommonFlowParameters(userSession: userSession,
+                                                  availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                   bugReportService: BugReportServiceMock(.init()),
-                                                  elementCallService: ElementCallServiceMock(.init()),
                                                   timelineControllerFactory: TimelineControllerFactoryMock(.init()),
-                                                  emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                  linkMetadataProvider: LinkMetadataProvider(),
+                                                  emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                                  linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: AppMediatorMock(.init()),
-                                                  appSettings: appSettings,
-                                                  appHooks: AppHooks(),
                                                   analytics: AnalyticsServiceMock(.init()),
                                                   userIndicatorController: UserIndicatorControllerMock(),
-                                                  notificationManager: NotificationManagerMock(),
                                                   stateMachineFactory: StateMachineFactory())
         flowParameters.witlyAssistant = assistant
         return RoomFlowCoordinator(roomID: "1",

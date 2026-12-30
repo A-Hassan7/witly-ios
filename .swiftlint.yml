@@ -97,3 +97,11 @@ custom_rules:
     severity: error
     included: "ElementX/Sources/.*\\.swift"
     excluded: "ElementNavigationStack.swift"
+
+  witly_no_call_analytics: # WITLY SEAM (call analytics)
+    regex: "\\b(NativeCallAnalytics|PostHogNativeCallAnalyticsClient)\\s*[({]"
+    match_kinds: identifier
+    message: "Element's analytics for calls report to Element's own server, so Witly doesn't make that client (PATCHES.md, call analytics)."
+    severity: error
+    included: "ElementX/Sources/.*\\.swift"
+    excluded: "NativeCallAnalytics.swift"

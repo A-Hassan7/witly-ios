@@ -16,6 +16,7 @@ extension WitlyMadeUp.Chat {
         return RoomSummary(room: RoomSDKMock(),
                            id: id,
                            joinRequestType: nil,
+                           isJoined: true,
                            name: name,
                            isDirect: !isGroup,
                            isSpace: false,

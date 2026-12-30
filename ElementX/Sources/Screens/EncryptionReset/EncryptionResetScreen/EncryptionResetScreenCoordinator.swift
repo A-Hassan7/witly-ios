@@ -14,10 +14,12 @@ enum EncryptionResetScreenCoordinatorAction {
     case requestPassword(passwordPublisher: PassthroughSubject<String, Never>)
     case resetFinished
     case cancel
+    case logoutWithoutConfirmation
 }
 
 struct EncryptionResetScreenCoordinatorParameters {
     let clientProxy: ClientProxyProtocol
+    let mode: EncryptionResetScreenMode
     let userIndicatorController: UserIndicatorControllerProtocol
 }
 
@@ -33,7 +35,9 @@ final class EncryptionResetScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: EncryptionResetScreenCoordinatorParameters) {
         viewModel = EncryptionResetScreenViewModel(clientProxy: parameters.clientProxy,
-                                                   userIndicatorController: parameters.userIndicatorController)
+                                                   mode: parameters.mode,
+                                                   userIndicatorController: parameters.userIndicatorController,
+                                                   witlyMayStart: { await WitlyIdentityReset.mayStart(for: parameters.clientProxy) }) // WITLY SEAM (identity-reset)
     }
     
     func start() {
@@ -50,6 +54,8 @@ final class EncryptionResetScreenCoordinator: CoordinatorProtocol {
                 self.actionsSubject.send(.resetFinished)
             case .cancel:
                 self.actionsSubject.send(.cancel)
+            case .logoutWithoutConfirmation:
+                self.actionsSubject.send(.logoutWithoutConfirmation)
             }
         }
         .store(in: &cancellables)

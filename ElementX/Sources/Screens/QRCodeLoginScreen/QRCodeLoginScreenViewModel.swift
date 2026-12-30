@@ -12,6 +12,7 @@ import Foundation
 typealias QRCodeLoginScreenViewModelType = StateStoreViewModel<QRCodeLoginScreenViewState, QRCodeLoginScreenViewAction>
 
 class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScreenViewModelProtocol {
+    private let elementProAppStoreURL: URL
     private let appMediator: AppMediatorProtocol
     /// The time allowed between verifying the device's owner (on the previous screen), to having
     /// scanned a QR code and established a secure channel for the `linkDesktopComputer` flow.
@@ -24,22 +25,24 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
         actionsSubject.eraseToAnyPublisher()
     }
     
-    private var currentTask: AnyCancellable?
+    private var currentOperation: CurrentOperation?
     private var oAuthResultTask: AnyCancellable?
     private var expirationTask: AnyCancellable?
     
     init(mode: QRCodeLoginScreenMode,
          canSignInManually: Bool,
+         elementProAppStoreURL: URL,
          appMediator: AppMediatorProtocol,
          linkDesktopTimeout: Duration = .seconds(120)) {
+        self.elementProAppStoreURL = elementProAppStoreURL
         self.appMediator = appMediator
         self.linkDesktopTimeout = linkDesktopTimeout
         
         let initialViewState: QRCodeLoginState = switch mode {
         case .login: .loginInstructions
         case .linkDesktop: .linkDesktopInstructions
-        case .linkMobile(let progressPublisher):
-            switch progressPublisher.value {
+        case .linkMobile(let operation):
+            switch operation.progressPublisher.value {
             case .qrReady(let image): .displayQR(image)
             default: .error(.unknown)
             }
@@ -51,8 +54,8 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
         switch mode {
         case .linkDesktop:
             scheduleLinkDesktopExpiration()
-        case .linkMobile(let progressPublisher):
-            listenToDisplayQRProgress(progressPublisher: progressPublisher)
+        case .linkMobile(let operation):
+            listenToDisplayQRProgress(operation: operation)
         case .login:
             break
         }
@@ -62,7 +65,10 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
     
     override func process(viewAction: QRCodeLoginScreenViewAction) {
         switch viewAction {
-        case .cancel, .errorAction(.cancel):
+        case .cancel:
+            currentOperation?.closeRendezvousChannel()
+            actionsSubject.send(.cancel)
+        case .errorAction(.cancel):
             actionsSubject.send(.cancel)
         case .startScan:
             Task { await startScanIfPossible() }
@@ -116,24 +122,28 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
     }
     
     private func handleScan(qrData: Data, loginService: QRCodeLoginServiceProtocol) {
-        guard currentTask == nil else { return }
+        guard currentOperation == nil else { return }
         
         state.state = .scan(.connecting)
         
         MXLog.info("Login scanning QR code")
-        let progressPublisher = loginService.loginWithQRCode(data: qrData)
+        let operation = loginService.loginWithQRCode(data: qrData)
         
-        currentTask = progressPublisher
+        let progressCancellable = operation.progressPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
                 guard let self else { return }
-                currentTask = nil
+                currentOperation = nil
                 
                 switch completion {
                 case .finished: break
                 case .failure(.qrCodeError(let error)):
                     handleError(error)
+                case .failure(.accountAlreadyLoggedIn(let userID)):
+                    showAlert(.accountAlreadyLoggedIn(userID: userID))
+                case .failure(.elementProRequired(let serverName)):
+                    showAlert(.elementProRequired(serverName: serverName))
                 case .failure:
                     handleError(.unknown)
                 }
@@ -160,22 +170,24 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
                     actionsSubject.send(.signedIn(userSession: session))
                 }
             }
+        
+        currentOperation = .init(progressCancellable: progressCancellable, closeRendezvousChannelAction: operation.closeRendezvousChannel)
     }
     
     private func handleScan(qrData: Data, linkService: LinkNewDeviceServiceProtocol) {
-        guard currentTask == nil else { return }
+        guard currentOperation == nil else { return }
         
         state.state = .scan(.connecting)
         
         MXLog.info("Link scanning QR code")
-        let progressPublisher = linkService.linkDesktopDevice(with: qrData)
+        let operation = linkService.linkDesktopDevice(with: qrData)
         
-        currentTask = progressPublisher
+        let progressCancellable = operation.progressPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
                 guard let self else { return }
-                currentTask = nil
+                currentOperation = nil
                 
                 if case .failure(let error) = completion {
                     handleError(error)
@@ -204,19 +216,21 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
                     actionsSubject.send(.linkedDevice)
                 }
             }
+        
+        currentOperation = .init(progressCancellable: progressCancellable, closeRendezvousChannelAction: operation.closeRendezvousChannel)
     }
     
-    private func listenToDisplayQRProgress(progressPublisher: LinkNewDeviceService.LinkMobileProgressPublisher) {
+    private func listenToDisplayQRProgress(operation: LinkNewDeviceService.LinkMobileOperation) {
         state.bindings.qrResult = nil
         
         MXLog.info("Link showing QR code.")
         
-        currentTask = progressPublisher
+        let progressCancellable = operation.progressPublisher
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] completion in
                 guard let self else { return }
-                currentTask = nil
+                currentOperation = nil
                 
                 if case .failure(let error) = completion {
                     handleError(error)
@@ -244,9 +258,11 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
                     actionsSubject.send(.linkedDevice)
                 }
             }
+        
+        currentOperation = .init(progressCancellable: progressCancellable, closeRendezvousChannelAction: operation.closeRendezvousChannel)
     }
     
-    /// Starts the timeout for scanning a desktop's QR code. The flow will expire (cancelling the scan)
+    /// Starts the timeout for scanning a desktop's QR code. The flow will expire (closing the rendezvous channel)
     /// if the secure channel isn't established within the timeout period.
     private func scheduleLinkDesktopExpiration() {
         guard case .linkDesktop = state.mode else { fatalError("Expiration requested on an unexpected flow") }
@@ -262,12 +278,13 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
     private func handleExpiration() {
         // Don't override an error that's already being shown.
         if case .error = state.state {
-            currentTask = nil // Cancel the scan (just in case).
+            currentOperation = nil // Stop listening for updates (just in case).
             return
         }
         
         MXLog.info("Timed out establishing a secure channel, expiring.")
-        currentTask = nil // Cancel the scan.
+        currentOperation?.closeRendezvousChannel()
+        currentOperation = nil // Stop listening for updates.
         handleError(.expired)
     }
     
@@ -345,14 +362,53 @@ class QRCodeLoginScreenViewModel: QRCodeLoginScreenViewModelType, QRCodeLoginScr
         }
     }
     
+    /// Shows an alert for an error common to all authentication flows, restarting the flow behind it.
+    /// QR specific errors are shown as a screen state using ``handleError(_:)`` instead.
+    private func showAlert(_ alertType: QRCodeLoginScreenAlertType) {
+        state.bindings.qrResult = nil
+        state.state = .loginInstructions
+        
+        switch alertType {
+        case .accountAlreadyLoggedIn(let userID):
+            state.bindings.alertInfo = AlertInfo(id: alertType,
+                                                 title: L10n.errorAccountAlreadyLoggedInTitle,
+                                                 message: L10n.Error.accountAlreadyLoggedIn(userID))
+        case .elementProRequired(let serverName):
+            state.bindings.alertInfo = AlertInfo(id: alertType,
+                                                 title: L10n.screenChangeServerErrorElementProRequiredTitle,
+                                                 message: L10n.screenChangeServerErrorElementProRequiredMessage(serverName),
+                                                 primaryButton: .init(title: L10n.screenChangeServerErrorElementProRequiredActionIos) { [weak self] in
+                                                     guard let self else { return }
+                                                     appMediator.open(elementProAppStoreURL)
+                                                 },
+                                                 secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+        }
+    }
+    
     /// Only for mocking initial states
     fileprivate init(state: QRCodeLoginState, mode: QRCodeLoginScreenMode, canSignInManually: Bool, checkCodeInput: String) {
+        elementProAppStoreURL = "https://apps.apple.com"
         appMediator = AppMediatorMock(.init())
         linkDesktopTimeout = .seconds(3600)
         super.init(initialViewState: .init(state: state,
                                            mode: mode,
                                            canSignInManually: canSignInManually,
                                            bindings: .init(checkCodeInput: checkCodeInput)))
+    }
+}
+
+/// The screen's currently running operation. This includes a subscription to its progress and a way to close
+/// its rendezvous channel early. Releasing it only stops listening to the progress. The rendezvous channel
+/// can be closed mid-operation by calling ``closeRendezvousChannel()``.
+private struct CurrentOperation {
+    let progressCancellable: AnyCancellable
+    let closeRendezvousChannelAction: () -> Void
+    
+    /// Closes the operation's rendezvous channel and stops listening to its progress.
+    func closeRendezvousChannel() {
+        // Must come first so the resulting `.cancelled` failure isn't handled.
+        progressCancellable.cancel()
+        closeRendezvousChannelAction()
     }
 }
 

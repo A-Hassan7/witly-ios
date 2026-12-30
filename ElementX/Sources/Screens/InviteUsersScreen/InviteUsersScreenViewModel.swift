@@ -17,6 +17,7 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
     private let roomType: InviteUsersScreenRoomType
     private let userDiscoveryService: UserDiscoveryServiceProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let screenHook: InviteUsersScreenHookProtocol
     
     private var suggestedUsers = [UserProfile]()
     
@@ -34,6 +35,7 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
         self.roomType = roomType
         self.userDiscoveryService = userDiscoveryService
         self.userIndicatorController = userIndicatorController
+        screenHook = userSession.userHooks.inviteUsersScreenHook
         
         let mandatoryInvitees: [UserProfile] = if case .draft(let invitees) = roomType {
             invitees
@@ -47,7 +49,6 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
                    mediaProvider: userSession.mediaProvider)
         
         setupSubscriptions()
-        fetchMembersIfNeeded()
         
         Task {
             suggestedUsers = await userSession.clientProxy.recentConversationCounterparts()
@@ -103,7 +104,6 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
             state.selectedUsers.removeAll { $0.id == user.id }
         } else {
             state.selectedUsers.append(user)
-            withElementAnimation(.easeInOut) { state.bindings.selectedUsersPosition = user.id }
             Task {
                 let identityUnknown = if case .success(let identity) = await self.clientProxy.userIdentity(for: user.id, fallBackToServer: false) {
                     identity == nil
@@ -124,13 +124,14 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
         Task {
             defer { hideLoadingIndicator() }
             
-            switch await clientProxy.createRoom(name: nil,
-                                                topic: nil,
-                                                accessType: .private,
-                                                isSpace: false,
-                                                userIDs: mandatoryUserIDs,
-                                                avatarURL: nil,
-                                                aliasLocalPart: nil) {
+            let parameters = CreateRoomParameters.room(name: nil,
+                                                       topic: nil,
+                                                       accessType: .private,
+                                                       userIDs: mandatoryUserIDs,
+                                                       avatarURL: nil,
+                                                       aliasLocalPart: nil)
+            
+            switch await clientProxy.createRoom(screenHook.update(parameters)) {
             case .success(let roomID):
                 actionsSubject.send(.openRoom(roomID: roomID))
             case .failure:
@@ -143,6 +144,9 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
     
     private func inviteUsers(_ users: [String], roomProxy: JoinedRoomProxyProtocol) {
         showLoadingIndicator(title: L10n.screenRoomDetailsInvitePeoplePreparing, message: L10n.screenRoomDetailsInvitePeopleDontClose)
+        
+        // Members load lazily and update live, so filter anyone who may have appeared a a member since being selected.
+        let users = users.filter { ![.join, .invite].contains(state.membershipState[$0]) }
         
         Task {
             defer {
@@ -175,7 +179,10 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
     }
     
     private func buildMembershipStateIfNeeded(members: [RoomMemberProxyProtocol]) {
-        showLoadingIndicator()
+        // Only block the screen for the initial build, later updates refresh silently.
+        if state.membershipState.isEmpty {
+            showLoadingIndicator()
+        }
         
         Task.detached { [members] in
             // accessing RoomMember's properties is very slow. We need to do it in a background thread.
@@ -202,25 +209,16 @@ class InviteUsersScreenViewModel: InviteUsersScreenViewModelType, InviteUsersScr
                 self?.fetchUsers()
             }
             .store(in: &cancellables)
-    }
-    
-    private func fetchMembersIfNeeded() {
-        guard case .existingRoom(let roomProxy) = roomType else { return }
         
-        Task {
-            showLoadingIndicator()
-            await roomProxy.updateMembers()
-            hideLoadingIndicator()
+        if case let .existingRoom(roomProxy) = roomType {
+            roomProxy.membersPublisher
+                .filter { !$0.isEmpty }
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] members in
+                    self?.buildMembershipStateIfNeeded(members: members)
+                }
+                .store(in: &cancellables)
         }
-        
-        roomProxy.membersPublisher
-            .filter { !$0.isEmpty }
-            .first()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] members in
-                self?.buildMembershipStateIfNeeded(members: members)
-            }
-            .store(in: &cancellables)
     }
     
     private func fetchUsers() {

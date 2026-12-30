@@ -12,13 +12,13 @@ enum WitlySessionRestoreError: Error {
 }
 
 /// Restores a per-installation AGChat Matrix session into the Rust SDK and produces an Element
-/// `UserSession`, so Witly onboarding can hand back to `AppCoordinator` via the same
-/// `didLoginWithSession` delegate Element's own auth flow uses.
+/// `UserSession`, so Witly onboarding can hand back to `RootFlowCoordinator` the way
+/// Element's own auth flow does.
 ///
 /// This is the critical iP1 handoff. It deliberately uses **only** public Element APIs (no core edit
 /// to the client layer): it builds a `Session` from the provisioned credentials, then reuses
 /// `ClientFactory.makeAppClient` (which runs `restoreSessionWith` and invokes
-/// `appHooks.clientFactoryHook`) and `UserSessionStore.userSession(for:…)` (which persists the
+/// `appHooks.clientFactoryHook`) and `UserSessionManager.userSession(for:…)` (which persists the
 /// keychain `RestorationToken`). Restoring directly sidesteps `login()`'s "non-OAuth session with a
 /// refresh token" rejection — our `Session` carries no refresh token and no OAuth data.
 ///
@@ -26,7 +26,7 @@ enum WitlySessionRestoreError: Error {
 /// per-device session) — never from the legacy shared-identity `WitlyProvisioning` response.
 struct WitlySessionRestorer {
     private let clientFactory: ClientFactoryProtocol
-    private let userSessionStore: UserSessionStoreProtocol
+    private let userSessionManager: UserSessionManagerProtocol
     private let encryptionKeyProvider: EncryptionKeyProviderProtocol
     private let cryptoIdentityStore: WitlyCryptoIdentityStore
     private let appSettings: AppSettings
@@ -35,7 +35,7 @@ struct WitlySessionRestorer {
     private let recoveryBootstrapVerificationTimeout: Duration
     private let recoveryBootstrapVerificationPollInterval: Duration
     
-    init(userSessionStore: UserSessionStoreProtocol,
+    init(userSessionManager: UserSessionManagerProtocol,
          appSettings: AppSettings,
          appHooks: AppHooks,
          clientFactory: ClientFactoryProtocol = ClientFactory(),
@@ -44,7 +44,7 @@ struct WitlySessionRestorer {
          recoveryStores: WitlyFirstDeviceRecovery.Stores = .init(),
          recoveryBootstrapVerificationTimeout: Duration = .seconds(3),
          recoveryBootstrapVerificationPollInterval: Duration = .milliseconds(150)) {
-        self.userSessionStore = userSessionStore
+        self.userSessionManager = userSessionManager
         self.appSettings = appSettings
         self.appHooks = appHooks
         self.clientFactory = clientFactory
@@ -62,7 +62,7 @@ struct WitlySessionRestorer {
                               deviceId: credentials.deviceID,
                               homeserverUrl: credentials.homeserverURL,
                               oauthData: nil,
-                              slidingSyncVersion: .native)
+                              slidingSyncVersion: .unstable)
         
         // Reuse the same local crypto identity for a given device ID across repeated onboarding
         // runs (see WitlyCryptoIdentityStore) instead of generating a fresh one every time.
@@ -72,7 +72,7 @@ struct WitlySessionRestorer {
             identity = existing
         } else {
             identity = WitlyCryptoIdentity(sessionDirectories: SessionDirectories(),
-                                           passphrase: encryptionKeyProvider.generateKey().base64EncodedString())
+                                           passphrase: encryptionKeyProvider.generateKey())
             cryptoIdentityStore.save(identity, deviceID: credentials.deviceID)
         }
         let sessionDirectories = identity.sessionDirectories
@@ -87,7 +87,7 @@ struct WitlySessionRestorer {
         do {
             WitlyLog.info("Restoring provisioned Matrix session for \(credentials.userID)")
             let client = try await clientFactory.makeAppClient(credentials: keychainCredentials,
-                                                               clientSessionDelegate: userSessionStore.clientSessionDelegate,
+                                                               clientSessionDelegate: userSessionManager.clientSessionDelegate,
                                                                appSettings: appSettings,
                                                                appHooks: appHooks)
             
@@ -96,12 +96,12 @@ struct WitlySessionRestorer {
                 recovery.remember()
             }
             
-            switch await userSessionStore.userSession(for: client, sessionDirectories: sessionDirectories, passphrase: passphrase) {
+            switch await userSessionManager.userSession(for: client, sessionDirectories: sessionDirectories, passphrase: passphrase) {
             case .success(let userSession):
                 // Persist the Matrix session before any remote recovery mutation. Otherwise a
                 // force-quit after the recovery write could leave no session to resume on launch.
                 if credentials.isFirstInstall,
-                   let saved = try? userSessionStore.clientSessionDelegate.retrieveSessionFromKeychain(userId: credentials.userID),
+                   let saved = try? userSessionManager.clientSessionDelegate.retrieveSessionFromKeychain(userId: credentials.userID),
                    saved.userId == credentials.userID, saved.deviceId == credentials.deviceID,
                    saved.accessToken == credentials.accessToken {
                     await setUpRecovery(recovery)

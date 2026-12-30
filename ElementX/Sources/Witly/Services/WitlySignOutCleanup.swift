@@ -6,7 +6,7 @@
 import Foundation
 
 /// Removes what an account keeps on this phone once it has left. Every way of signing out comes through here
-/// (`AppCoordinator.logout`), after the chats of the account were removed from the phone.
+/// (`UserSessionManager.logout`, through `WitlySignOut`), after the chats of the account were removed from the phone.
 ///
 /// Only entries of the account that leaves are touched, and nothing that is still needed to read its messages again.
 @MainActor
@@ -77,6 +77,7 @@ final class WitlySignOutCleanup {
     func finish(_ departure: Departure) async -> Outcome {
         files.removeAll()
         WitlyAcceptedDeletion(userID: departure.account.userID, defaults: defaults).forget()
+        WitlyAnsweredMessages.forget(userID: departure.account.userID, defaults: defaults)
         
         let currentUserID = await session.userID
         let userID = witlyUserID ?? currentUserID
@@ -161,6 +162,7 @@ final class WitlySignOutCleanup {
     /// server too: otherwise the next sign-in needs them to log the old device out.
     private func removeDevice(of departure: Departure, userID: String?, isDeleted: Bool, isGone: Bool) {
         guard let deviceID = departure.deviceID else { return }
+        defaults.removeObject(forKey: WitlyBackupLetGo.key(departure.account.userID, deviceID))
         if isDeleted {
             cryptoIdentities.remove(deviceID: deviceID)
             if let userID {

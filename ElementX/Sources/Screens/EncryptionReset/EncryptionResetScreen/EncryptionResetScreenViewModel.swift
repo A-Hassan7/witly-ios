@@ -15,6 +15,7 @@ typealias EncryptionResetScreenViewModelType = StateStoreViewModelV2<EncryptionR
 class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, EncryptionResetScreenViewModelProtocol {
     private let clientProxy: ClientProxyProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
+    private let witlyMayStart: () async -> Bool // WITLY SEAM (identity-reset)
     
     private let actionsSubject: PassthroughSubject<EncryptionResetScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<EncryptionResetScreenViewModelAction, Never> {
@@ -24,18 +25,22 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
     private var identityResetHandle: IdentityResetHandle?
     private var passwordCancellable: AnyCancellable?
     
-    init(clientProxy: ClientProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol) {
+    init(clientProxy: ClientProxyProtocol,
+         mode: EncryptionResetScreenMode = .hasConfirmationOptions,
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyMayStart: @escaping () async -> Bool = { false }) {
         self.clientProxy = clientProxy
         self.userIndicatorController = userIndicatorController
+        self.witlyMayStart = witlyMayStart
         
-        super.init(initialViewState: EncryptionResetScreenViewState(bindings: .init()))
+        super.init(initialViewState: EncryptionResetScreenViewState(mode: mode, bindings: .init()))
     }
     
     // MARK: - Public
     
     override func process(viewAction: EncryptionResetScreenViewAction) {
         switch viewAction {
-        case .reset:
+        case .reset: // WITLY SEAM (identity-reset): Element doesn't ask when the reset is the only option.
             state.bindings.alertInfo = .init(id: UUID(),
                                              title: L10n.screenResetEncryptionConfirmationAlertTitle,
                                              message: L10n.screenResetEncryptionConfirmationAlertSubtitle,
@@ -45,6 +50,11 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
                                              })
         case .cancel:
             actionsSubject.send(.cancel)
+        case .signOut:
+            // WITLY SEAM (log-out question): Element signs out at once.
+            state.bindings.alertInfo = .witlyLogOut(id: UUID()) { [weak self] in
+                self?.actionsSubject.send(.logoutWithoutConfirmation)
+            }
         }
     }
     
@@ -63,6 +73,13 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
             hideLoadingIndicator()
         }
         
+        // WITLY SEAM (identity-reset): back to the page, which looks again when it is tapped there.
+        guard await witlyMayStart() else {
+            showErrorToast()
+            actionsSubject.send(.cancel)
+            return
+        }
+        
         switch await clientProxy.resetIdentity() {
         case .success(let handle):
             // If the handle is missing then interactive authentication wasn't
@@ -75,12 +92,12 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
             identityResetHandle = handle
             
             switch handle.authType() {
-            case .uiaa:
+            case .uiaa(let info):
                 let passwordPublisher = PassthroughSubject<String, Never>()
                 passwordCancellable = passwordPublisher.sink { [weak self] password in
                     guard let self else { return }
                     passwordCancellable = nil
-                    Task { await self.resetWith(password: password) }
+                    Task { await self.resetWith(password: password, session: info.session) }
                 }
                 
                 actionsSubject.send(.requestPassword(passwordPublisher: passwordPublisher))
@@ -93,7 +110,7 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
                 
                 actionsSubject.send(.requestOAuthAuthorisation(url: url))
                 
-                await resetWithOAuthAuthorisation()
+                await resetWithOAuthAuthorisation(session: oAuthInfo.session)
             }
         case .failure(let error):
             MXLog.error("Failed resetting encryption with error \(error)")
@@ -101,7 +118,7 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
         }
     }
     
-    func resetWith(password: String) async {
+    func resetWith(password: String, session: String) async {
         guard let identityResetHandle else {
             fatalError("Requested reset flow continuation without a stored handle")
         }
@@ -113,7 +130,7 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
         }
         
         do {
-            try await identityResetHandle.reset(auth: .password(passwordDetails: .init(identifier: clientProxy.userID, password: password)))
+            try await identityResetHandle.reset(auth: .password(passwordDetails: .init(identifier: clientProxy.userID, password: password, session: session)))
             actionsSubject.send(.resetFinished)
         } catch {
             MXLog.error("Failed resetting encryption with error \(error)")
@@ -121,13 +138,13 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
         }
     }
     
-    private func resetWithOAuthAuthorisation() async {
+    private func resetWithOAuthAuthorisation(session: String) async {
         guard let identityResetHandle else {
             fatalError("Requested reset flow continuation without a stored handle")
         }
         
         do {
-            try await identityResetHandle.reset(auth: nil)
+            try await identityResetHandle.reset(auth: .oAuth(session: session))
             actionsSubject.send(.resetFinished)
         } catch {
             MXLog.error("Failed resetting encryption with error \(error)")

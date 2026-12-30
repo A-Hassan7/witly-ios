@@ -14,33 +14,29 @@ struct DeveloperOptionsScreen: View {
     @State private var showMarkAllRoomsAsReadAlert = false
     
     @Bindable var context: DeveloperOptionsScreenViewModel.Context
-    let advancedSettingsContext: AdvancedSettingsScreenViewModel.Context?
     
-    @State private var showConfetti = false
+    @State private var confetti: ParticleEffect?
     @State private var elementCallURLOverrideString: String
     
-    init(context: DeveloperOptionsScreenViewModel.Context,
-         advancedSettingsContext: AdvancedSettingsScreenViewModel.Context? = nil) {
+    init(context: DeveloperOptionsScreenViewModel.Context) {
         self.context = context
-        self.advancedSettingsContext = advancedSettingsContext
         elementCallURLOverrideString = context.elementCallBaseURLOverride?.absoluteString ?? ""
     }
     
     var body: some View {
         Form {
-            // WITLY SEAM (developer): Labs and the Advanced controls nest here; device ID is diagnostics only.
+            // WITLY SEAM (developer): Element's settings pages without a Witly one nest here; device ID is diagnostics only.
             if context.viewState.isSignedIn {
                 Section(L10n.commonAdvancedSettings) {
-                    ListRow(label: .default(title: L10n.screenAdvancedSettingsLabs,
-                                            icon: \.labs),
-                            kind: .navigationLink {
-                                context.send(viewAction: .labs)
-                            })
+                    ListRow(label: .default(title: L10n.screenAdvancedSettingsLabs, icon: \.labs),
+                            kind: .navigationLink { context.send(viewAction: .labs) })
+                    ListRow(label: .default(title: L10n.commonModerationAndSafety, icon: \.admin),
+                            kind: .navigationLink { context.send(viewAction: .moderationAndSafety) })
+                    ListRow(label: .default(title: L10n.commonMediaUploadQuality, icon: \.image),
+                            kind: .navigationLink { context.send(viewAction: .mediaUploadQuality) })
+                    ListRow(label: .default(title: L10n.commonLocationSharing, icon: \.locationPin),
+                            kind: .navigationLink { context.send(viewAction: .locationSharing) })
                 }
-            }
-            
-            if let advancedSettingsContext {
-                AdvancedSettingsSections(context: advancedSettingsContext)
             }
             
             if let deviceID = context.viewState.deviceID {
@@ -80,23 +76,22 @@ struct DeveloperOptionsScreen: View {
                     Text("Moves search to a separate tab")
                 }
                 
-                context.viewState.appHooks
-                    .developerOptionsScreenHook
-                    .generalSectionRows(isSignedIn: context.viewState.isSignedIn)
+                Toggle(isOn: $context.usesMatrixURIPermalinkType) {
+                    Text("Matrix URI permalinks")
+                    Text("The app will create `matrix:` URIs instead of `matrix.to` links.")
+                }
+                
+                context.viewState.screenHook.generalSectionRows()
+            }
+            
+            Section("Accounts") {
+                Toggle(isOn: $context.multiAccountEnabled) {
+                    Text("Multi-account")
+                    Text("Switching it on shows the announcement again.")
+                }
             }
             
             Section("Room List") {
-                Picker("Room list activity visibility", selection: $context.roomListActivityVisibility) {
-                    ForEach(RoomListActivityVisibility.allCases, id: \.self) { visibility in
-                        Text(visibility.rawValue.capitalized)
-                            .tag(visibility)
-                    }
-                }
-                
-                Toggle(isOn: $context.roomListNotificationCountEnabled) {
-                    Text("Show unread notification count")
-                }
-                
                 Toggle(isOn: $context.fuzzyRoomListSearchEnabled) {
                     Text("Fuzzy searching")
                 }
@@ -109,28 +104,37 @@ struct DeveloperOptionsScreen: View {
                     Text("Mentions filter")
                 }
                 
-                Toggle(isOn: $context.automaticBackPaginationEnabled) {
-                    Text("Automatic back pagination")
-                    Text("Requires app reboot")
+                Toggle(isOn: $context.prominentInvitesFilterEnabled) {
+                    Text("Prominent invites filter")
+                    Text("Puts the filter first while there are invites and hides it when there are none.")
                 }
             }
             
             Section("Room") {
-                Toggle(isOn: $context.linkPreviewsEnabled) {
-                    Text("Link previews")
+                Toggle(isOn: $context.viewSourceEnabled) {
+                    Text("View source")
+                    Text("Adds an option to view the event source in the message menu.")
+                }
+                
+                Toggle(isOn: $context.unencryptedRoomsLinkPreviewsEnabled) {
+                    Text("Link previews in unencrypted rooms")
+                    Text("Fetched by the homeserver. Follows the timeline media visibility settings.")
+                }
+                
+                Picker(selection: $context.encryptedRoomsLinkPreviewsMode) {
+                    Text("Off").tag(LinkPreviewMode.off)
+                    Text("Homeserver").tag(LinkPreviewMode.homeserver)
+                    Text("Apple").tag(LinkPreviewMode.apple)
+                } label: {
+                    Text("Link previews in encrypted rooms")
                     Text("Follows the timeline media visibility settings.")
-                    Text("Can leak the device IP address when loading link metadata.")
+                    Text("The homeserver sees the links, Apple exposes the device IP address to the linked sites.")
                         .foregroundStyle(.compound.textCriticalPrimary)
                 }
                 
                 Toggle(isOn: $context.jumpToReadMarkerEnabled) {
                     Text("Jump to unread")
                     Text("Adds a button to jump to the read marker, plus a presence dot on the scroll-to-bottom button when new messages arrive while scrolled away.")
-                }
-                
-                Toggle(isOn: $context.messageMultiSelectEnabled) {
-                    Text("Multi-select messages")
-                    Text("Adds a Select action to the message menu to pick several messages at once.")
                 }
             }
             
@@ -145,7 +149,7 @@ struct DeveloperOptionsScreen: View {
                 Text("This setting controls how end-to-end encryption (E2EE) keys are exchanged. Enabling it will prevent the inclusion of devices that have not been explicitly verified by their owners.")
             }
             
-            Section("Element Call remote URL override") {
+            Section {
                 TextField("Leave empty to use EC locally", text: $elementCallURLOverrideString)
                     .autocorrectionDisabled(true)
                     .autocapitalization(.none)
@@ -158,6 +162,10 @@ struct DeveloperOptionsScreen: View {
                             context.elementCallBaseURLOverride = url
                         }
                     }
+            } header: {
+                Text("Calls")
+            } footer: {
+                Text("The URL override only applies to calls run in the Element Call web view, which native calls (in Labs) replace.")
             }
             
             Section("Notifications") {
@@ -192,16 +200,19 @@ struct DeveloperOptionsScreen: View {
             }
             
             Section {
-                Button {
-                    showConfetti = true
-                } label: {
-                    Text("🥳")
-                        .frame(maxWidth: .infinity)
-                        .alignmentGuide(.listRowSeparatorLeading) { _ in 0 } // Fix separator alignment
+                Toggle(isOn: $context.snowEnabled) {
+                    Text("Let it snow")
                 }
+                
+                Text("🥳")
+                    .frame(maxWidth: .infinity)
+                    .alignmentGuide(.listRowSeparatorLeading) { _ in 0 } // Fix separator alignment
+                    .contentShape(.rect)
+                    .accessibilityAddTraits(.isButton)
+                    .onTapGesture(coordinateSpace: .global) { confetti = .confetti(from: $0) }
             }
             
-            if context.viewState.shouldShowClearCache {
+            if context.viewState.isSignedIn {
                 Section {
                     Button(role: .destructive) {
                         context.send(viewAction: .clearCache)
@@ -212,25 +223,12 @@ struct DeveloperOptionsScreen: View {
                 }
             }
         }
-        .overlay(effectsView)
+        .particleEffect(confetti)
+        // This screen is presented over the app's own snow, which it would otherwise hide.
+        .particleEffect(context.snowEnabled ? .snow : nil)
         .navigationTitle(L10n.commonDeveloperOptions)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }
-    }
-    
-    @ViewBuilder
-    private var effectsView: some View {
-        if showConfetti {
-            EffectsView(effect: .confetti)
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-                .task { await removeConfettiAfterDelay() }
-        }
-    }
-    
-    private func removeConfettiAfterDelay() async {
-        try? await Task.sleep(for: .seconds(4))
-        showConfetti = false
     }
     
     @ToolbarContentBuilder
@@ -285,7 +283,7 @@ private extension Set<TraceLogPack> {
 
 struct DeveloperOptionsScreen_Previews: PreviewProvider {
     static let viewModel = DeveloperOptionsScreenViewModel(developerOptions: AppSettings.volatile(),
-                                                           appHooks: AppHooks(),
+                                                           screenHook: DefaultDeveloperOptionsScreenHook(),
                                                            clientProxy: ClientProxyMock(.init()))
     
     static var previews: some View {

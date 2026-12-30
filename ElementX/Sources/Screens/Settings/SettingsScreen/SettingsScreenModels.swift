@@ -10,26 +10,39 @@ import SwiftUI
 
 enum SettingsScreenViewModelAction {
     case close
+    
     case userDetails
-    case userStatusEmojiPicker(EmojiPickerScreenContinuation)
-    case linkNewDevice
+    case userStatusExpressionPicker(ExpressionPickerScreenContinuation)
+    
+    case addAccount
+    case switchAccount(userID: String)
+    
     case manageAccount(url: URL)
-    case analytics
-    case appLock
-    case reportBug
-    case about
-    case blockedUsers
-    case secureBackup
+    case linkNewDevice
     case notifications
+    case secureBackup
+    case moderationAndSafety
+    case reportBug
+    
+    case logout(hasOtherVerifiedDevice: Bool)
+    case deactivateAccount
+    
+    case mediaUploadQuality
+    case appLock
+    case locationSharing
+    case analytics
+    case labs
+    case about
+    
     case developerOptions
+    
     case witlyPlatforms // WITLY SEAM
     case witlyKnows // WITLY SEAM (knows)
     case witlyPrivacySecurity // WITLY SEAM
     case witlyAppearance // WITLY SEAM (appearance)
     case witlyAccountManagement // WITLY SEAM (account)
     case witlyDevices // WITLY SEAM (devices)
-    case logout
-    case deactivateAccount
+    case blockedUsers // WITLY SEAM (settings IA)
 }
 
 enum SettingsScreenSecuritySectionMode {
@@ -38,23 +51,29 @@ enum SettingsScreenSecuritySectionMode {
 }
 
 struct SettingsScreenViewState: BindableState {
+    var deviceID: String?
     var userProfile: UserProfile
     var showUserStatusInput = false
     var showLinkNewDeviceButton: Bool
+    var isMultiAccountEnabled: Bool
+    let multiAccountUserSessionLimit: Int
+    /// Every other account with a live session, most recently used first.
+    var otherAccounts: [UserSessionDetails] = []
     var accountProfileURL: URL?
     var showAccountDeactivation: Bool
     var showDeveloperOptions: Bool
+    var showBlockedUsers = false // WITLY SEAM (settings IA)
+    
     var securitySectionMode = SettingsScreenSecuritySectionMode.none
     var showSecuritySectionBadge = false
     
-    var showBlockedUsers = false
     let showAnalyticsSettings: Bool
     
     let isBugReportServiceEnabled: Bool
     
     let navigationBarVisibility: Visibility
     
-    var bindings = SettingsScreenViewStateBindings()
+    var bindings: SettingsScreenViewStateBindings
     
     var userStatusRowMode: SettingsScreenUserStatusRow.Mode {
         if bindings.isShowingCustomStatusField {
@@ -65,9 +84,32 @@ struct SettingsScreenViewState: BindableState {
             .pickStatusButton
         }
     }
+    
+    var showAddAccountRow: Bool {
+        isMultiAccountEnabled && userSessionCount < multiAccountUserSessionLimit
+    }
+    
+    /// Informs the user about the limit when only one more account can be added.
+    var addAccountRowSubtitle: String? {
+        if userSessionCount == multiAccountUserSessionLimit - 1 {
+            L10n.screenSettingsAddAccountMaxCountDescription(multiAccountUserSessionLimit)
+        } else {
+            nil
+        }
+    }
+    
+    var showSwitchAccountsSection: Bool {
+        showAddAccountRow || !otherAccounts.isEmpty
+    }
+    
+    private var userSessionCount: Int {
+        otherAccounts.count + 1
+    }
 }
 
 struct SettingsScreenViewStateBindings {
+    private let userSettings: UserSettings
+    
     var isPresentingStatusPicker = false
     var customStatusEmoji: Character = "😄"
     var isShowingCustomStatusField = false {
@@ -78,32 +120,57 @@ struct SettingsScreenViewStateBindings {
         }
     }
     
-    var isPresentingAccountDeactivationConfirmation = false
+    var appAppearance: AppAppearance {
+        get { userSettings.app.appAppearance }
+        set { userSettings.app.appAppearance = newValue }
+    }
+    
+    var hasExpandedAccountPicker: Bool {
+        get { userSettings.app.hasExpandedAccountPicker }
+        set { userSettings.app.hasExpandedAccountPicker = newValue }
+    }
+    
+    init(userSettings: UserSettings) {
+        self.userSettings = userSettings
+    }
 }
 
 enum SettingsScreenViewAction {
     case close
+    
     case userDetails
     case userStatus(UserStatusAction)
-    case analytics
-    case appLock
-    case reportBug
-    case about
-    case blockedUsers
-    case secureBackup
-    case linkNewDevice
+    
+    case addAccount
+    case switchAccount(userID: String)
+    
     case manageAccount(url: URL)
+    case linkNewDevice
     case notifications
+    case secureBackup
+    case moderationAndSafety
+    case reportBug
+    
+    case logout
+    case deactivateAccount
+    
+    case mediaUploadQuality
+    case appLock
+    case locationSharing
+    case analytics
+    case labs
+    case about
+    
     case enableDeveloperOptions
     case developerOptions
+    
     case witlyPlatforms // WITLY SEAM
     case witlyKnows // WITLY SEAM (knows)
     case witlyPrivacySecurity // WITLY SEAM
     case witlyAppearance // WITLY SEAM (appearance)
     case witlyAccountManagement // WITLY SEAM (account)
     case witlyDevices // WITLY SEAM (devices)
-    case logout
-    case deactivateAccount
+    case blockedUsers // WITLY SEAM (settings IA)
     
     enum UserStatusAction {
         /// Show status picker sheet to select a preset status.

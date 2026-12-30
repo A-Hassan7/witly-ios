@@ -20,7 +20,7 @@ struct PreviewTests {
     
     private let deviceConfig: ViewImageConfig = .iPhoneX
     private let simulatorDevice: String? = "iPhone14,6" // iPhone SE 3rd Generation
-    private let requiredOSVersion = (major: 26, minor: 5)
+    private let requiredOSVersion = (major: 27, minor: 2)
     /// The key is the name we will give to the snapshot
     /// The value is the actual device that will be used to render the preview
     private let snapshotDevices: [SnapshotDevice] = [.init(name: "iPhone", device: "iPhone 17"),
@@ -170,8 +170,8 @@ private extension PreviewDevice {
     }
 }
 
+@MainActor
 private extension Snapshotting where Value: SwiftUI.View, Format == UIImage {
-    @MainActor
     static func prefireImage(drawHierarchyInKeyWindow: Bool = false,
                              preferences: SnapshotPreferences,
                              layout: SwiftUISnapshotLayout = .sizeThatFits,
@@ -202,6 +202,8 @@ private extension Snapshotting where Value: SwiftUI.View, Format == UIImage {
                     controller = UIHostingController(rootView: view)
                 } else {
                     let hostingController = UIHostingController(rootView: view)
+                    // iOS 27 applies the window's safe area when rendering, which sizeThatFits ignores, clipping the content.
+                    hostingController.safeAreaRegions = []
                     
                     let maxSize = CGSize.zero
                     config.size = hostingController.sizeThatFits(in: maxSize)
@@ -221,9 +223,9 @@ private extension Snapshotting where Value: SwiftUI.View, Format == UIImage {
 private extension Diffing where Value == UIImage {
     static func prefireImage(preferences: SnapshotPreferences, scale: CGFloat?) -> Diffing {
         lazy var originalDiffing = Diffing.image(precision: preferences.precision, perceptualPrecision: preferences.perceptualPrecision, scale: scale)
-        return Diffing(toData: { originalDiffing.toData($0) },
-                       fromData: { originalDiffing.fromData($0) },
-                       diff: { originalDiffing.diff($0, $1) })
+        return .diff(toData: { originalDiffing.toData($0) },
+                     fromData: { originalDiffing.fromData($0) },
+                     diffV2: { originalDiffing.diffV2($0, $1) })
     }
 }
 

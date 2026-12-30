@@ -7,7 +7,7 @@
 //
 
 import Compound
-import SentrySwiftUI
+import Sentry
 import SwiftUI
 import SwiftUIIntrospect
 
@@ -29,8 +29,10 @@ struct HomeScreenContent: View {
         GeometryReader { geometry in
             ScrollView {
                 switch context.viewState.roomListMode {
-                case .skeletons:
+                case .awaitingCachedRooms, .skeletons:
                     skeletons
+                        // Laid out but hidden while awaiting so the rooms replace it without a growing animation.
+                        .opacity(context.viewState.roomListMode == .awaitingCachedRooms ? 0 : 1)
                 case .empty where emptyInbox.state == nil: // WITLY SEAM (empty-inbox)
                     skeletons
                 case .empty:
@@ -99,7 +101,7 @@ struct HomeScreenContent: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
-            .scrollDisabled(context.viewState.roomListMode == .skeletons)
+            .scrollDisabled(context.viewState.roomListMode == .skeletons || context.viewState.roomListMode == .awaitingCachedRooms)
             .scrollBounceBehavior(context.viewState.roomListMode == .empty ? .basedOnSize : .automatic)
             .animation(.elementDefault, value: context.viewState.roomListMode)
             .animation(.elementDefault, value: emptyInbox.state) // WITLY SEAM (empty-inbox)
@@ -143,11 +145,16 @@ struct HomeScreenContent: View {
                     }
                 }
                 
-                if case let .show(state) = context.viewState.securityBannerMode {
-                    HomeScreenRecoveryKeyConfirmationBanner(state: state, context: context)
-                } else if context.viewState.shouldShowNewSoundBanner {
-                    HomeScreenNewSoundBanner { context.send(viewAction: .dismissNewSoundBanner) }
+                Group {
+                    if case let .show(state) = context.viewState.securityBannerMode {
+                        HomeScreenRecoveryKeyConfirmationBanner(state: state, context: context)
+                    } else if context.viewState.shouldShowNewSoundBanner {
+                        HomeScreenNewSoundBanner { context.send(viewAction: .dismissNewSoundBanner) }
+                    } else if context.viewState.shouldShowMultiAccountGestureBanner {
+                        HomeScreenMultiAccountGestureBanner { context.send(viewAction: .dismissMultiAccountGestureBanner) }
+                    }
                 }
+                .padding(.horizontal, 16)
             }
             .background(Color.compound.bgCanvasDefault)
             .readHeight($topSectionHeight)

@@ -39,7 +39,7 @@ struct TimelineMediaPreviewDataSourceTests {
                                           isEditable: false,
                                           canBeRepliedTo: true,
                                           sender: .init(id: "Bob"),
-                                          content: .init(filename: "image.jpg", imageInfo: .mockImage, thumbnailInfo: nil, blurhash: nil))
+                                          content: .init(filename: "image.jpg", source: .mockImage, imageInfo: .mockImage(withThumbnail: false)))
         let firstGalleryItems: [GalleryItem] = [.mockImage(index: 0), .mockVideo(index: 1)]
         let secondGalleryItems: [GalleryItem] = [.mockImage(index: 0), .mockFile(index: 1), .mockImage(index: 2)]
         let timelineItems: [RoomTimelineItemProtocol] = [image,
@@ -148,7 +148,7 @@ struct TimelineMediaPreviewDataSourceTests {
         let dataSource = try assertInitialDataSource()
         
         // When one of the items changes but no pagination has occurred.
-        let deferred = deferFailure(dataSource.previewItemsPaginationPublisher, timeout: .seconds(1)) { _ in true }
+        let deferred = deferFailure(dataSource.previewItemsPaginationPublisher, timeout: .milliseconds(300)) { _ in true }
         dataSource.updatePreviewItems(itemViewStates: initialMediaViewStates)
         
         // Then no pagination should be detected and none of the data should have changed.
@@ -305,7 +305,7 @@ struct TimelineMediaPreviewDataSourceTests {
         #expect(dataSource.currentMediaItemID == initialItem.previewID, "The current item should also be the initial item.")
         
         // When the timeline loads more items but still doesn't include the initial item.
-        let failure = deferFailure(dataSource.previewItemsPaginationPublisher, timeout: .seconds(1)) { _ in true }
+        let failure = deferFailure(dataSource.previewItemsPaginationPublisher, timeout: .milliseconds(300)) { _ in true }
         let loadedItems = newChunk().map { RoomTimelineItemViewState(item: $0, groupStyle: .single) }
         dataSource.updatePreviewItems(itemViewStates: loadedItems)
         try await failure.fulfill()
@@ -354,7 +354,7 @@ struct TimelineMediaPreviewDataSourceTests {
                                   isEditable: false,
                                   canBeRepliedTo: false,
                                   sender: .init(id: "Alice"),
-                                  content: .init(filename: "upload.jpg", imageInfo: .mockImage, thumbnailInfo: nil, blurhash: nil))
+                                  content: .init(filename: "upload.jpg", source: .mockImage, imageInfo: .mockImage(withThumbnail: false)))
         }
         let localEcho = makeUpload(id: .transactionID("t1"))
         var items = newChunk()
@@ -367,7 +367,7 @@ struct TimelineMediaPreviewDataSourceTests {
         
         // When the upload completes and the timeline swaps the echo's transaction ID for its event ID.
         items[items.count - 1] = makeUpload(id: .eventID("$e1"))
-        let deferred = deferFailure(dataSource.previewItemsPaginationPublisher, timeout: .seconds(1)) { _ in true }
+        let deferred = deferFailure(dataSource.previewItemsPaginationPublisher, timeout: .milliseconds(300)) { _ in true }
         dataSource.updatePreviewItems(itemViewStates: items.map { RoomTimelineItemViewState(item: $0, groupStyle: .single) })
         try await deferred.fulfill()
         

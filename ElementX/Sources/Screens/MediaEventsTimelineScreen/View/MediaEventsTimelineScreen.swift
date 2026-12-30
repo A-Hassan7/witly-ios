@@ -135,7 +135,7 @@ struct MediaEventsTimelineScreen: View {
         LazyVStack(spacing: 0) {
             ProgressView()
                 .padding()
-                .opacity(context.viewState.isBackPaginating ? 1 : 0)
+                .opacity(context.viewState.canBackPaginate ? 1 : 0)
                 .scaleEffect(.init(width: 1, height: -1)) // Make sure it spins the right way around 🙃
             
             Rectangle()
@@ -307,17 +307,15 @@ struct MediaEventsTimelineScreen_Previews: PreviewProvider, TestablePreview {
             makeTimelineController(screenMode: screenMode)
         }
         
-        let appSettings = AppSettings.volatile()
         return TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "Preview room")),
                                  timelineController: timelineController,
                                  userSession: UserSessionMock(.init(contentScannerService: contentScannerService)),
                                  mediaPlayerProvider: MediaPlayerProviderMock(),
                                  userIndicatorController: UserIndicatorControllerMock(),
                                  appMediator: AppMediatorMock(.init()),
-                                 appSettings: appSettings,
                                  analyticsService: AnalyticsServiceMock(.init()),
-                                 emojiProvider: EmojiProvider(appSettings: appSettings),
-                                 linkMetadataProvider: LinkMetadataProvider(),
+                                 emojiProvider: EmojiProvider(userSettings: .mock()),
+                                 linkMetadataProvider: LinkMetadataProvider(userSession: UserSessionMock(.init())),
                                  timelineControllerFactory: TimelineControllerFactoryMock(.init()))
     }
     
@@ -384,9 +382,8 @@ struct MediaEventsTimelineScreen_Previews: PreviewProvider, TestablePreview {
                                      canBeRepliedTo: true,
                                      sender: .init(id: "@bob:matrix.org"),
                                      content: .init(filename: "image.jpg",
-                                                    imageInfo: .init(source: mediaSource, width: 2730, height: 2048, mimeType: "image/jpg", fileSize: nil),
-                                                    thumbnailInfo: nil,
-                                                    blurhash: "KpE4oyayR5|GbHb];3j@of"))
+                                                    source: mediaSource,
+                                                    imageInfo: .init(width: 2730, height: 2048, mimeType: "image/jpg", blurhash: "KpE4oyayR5|GbHb];3j@of")))
     }
     
     private static func makeFileItem(url: URL) -> FileRoomTimelineItem {

@@ -56,8 +56,8 @@ class LinkNewDeviceFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 
                 switch action {
-                case .linkMobileDevice(let progressPublisher):
-                    presentQRCodeScreen(mode: .linkMobile(progressPublisher))
+                case .linkMobileDevice(let operation):
+                    presentQRCodeScreen(mode: .linkMobile(operation))
                 case .linkDesktopComputer:
                     presentQRCodeScreen(mode: .linkDesktop(flowParameters.userSession.clientProxy.linkNewDeviceService()))
                 case .verifyWithAppLockPIN(let continuation):
@@ -89,6 +89,7 @@ class LinkNewDeviceFlowCoordinator: FlowCoordinatorProtocol {
                     continuation.resume(returning: false)
                     navigationStackCoordinator.setFullScreenCoverCoordinator(nil)
                 case .forceLogout:
+                    continuation.resume(returning: false)
                     actionsSubject.send(.forceLogout)
                 }
             }
@@ -101,6 +102,7 @@ class LinkNewDeviceFlowCoordinator: FlowCoordinatorProtocol {
     private func presentQRCodeScreen(mode: QRCodeLoginScreenMode) {
         let coordinator = QRCodeLoginScreenCoordinator(parameters: .init(mode: mode,
                                                                          canSignInManually: false, // No need to worry about this when linking a device.
+                                                                         elementProAppStoreURL: flowParameters.userSession.userSettings.app.elementProAppStoreURL,
                                                                          orientationManager: flowParameters.appMediator.windowManager,
                                                                          appMediator: flowParameters.appMediator))
         coordinator.actionsPublisher

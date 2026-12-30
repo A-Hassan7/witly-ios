@@ -23,6 +23,7 @@ struct JoinedRoomProxyMockConfiguration {
     var isDirect = false
     var isSpace = false
     var isEncrypted = true
+    var isEncryptionStateKnown = true
     var hasOngoingCall = true
     var activeRoomCallParticipants: [String] = []
     var canonicalAlias: String?
@@ -50,8 +51,8 @@ struct JoinedRoomProxyMockConfiguration {
     var powerLevelsConfiguration = RoomPowerLevelsProxyMock.Configuration()
 }
 
+@MainActor
 extension JoinedRoomProxyMock {
-    @MainActor
     convenience init(_ configuration: JoinedRoomProxyMockConfiguration) {
         self.init()
         
@@ -68,6 +69,7 @@ extension JoinedRoomProxyMock {
         knockRequestsStatePublisher = CurrentValueSubject(configuration.knockRequestsState).asCurrentValuePublisher()
         typingMembersPublisher = CurrentValueSubject([]).asCurrentValuePublisher()
         identityStatusChangesPublisher = CurrentValueSubject([]).asCurrentValuePublisher()
+        effectiveRetentionMaxLifetimePublisher = CurrentValueSubject(nil).asCurrentValuePublisher()
         
         makeLiveLocationServiceReturnValue = RoomLiveLocationServiceMock(.init())
         
@@ -116,6 +118,7 @@ extension JoinedRoomProxyMock {
         unbanUserReturnValue = .success(())
         
         let widgetDriver = ElementCallWidgetDriverMock()
+        widgetDriver.widgetID = UUID().uuidString
         widgetDriver.messagePublisher = .init()
         widgetDriver.actions = PassthroughSubject().eraseToAnyPublisher()
         
@@ -127,8 +130,8 @@ extension JoinedRoomProxyMock {
         
         elementCallWidgetDriverDeviceIDReturnValue = widgetDriver
         
-        matrixToPermalinkReturnValue = .success(.homeDirectory)
-        matrixToEventPermalinkReturnValue = .success(.homeDirectory)
+        permalinkReturnValue = .success(.homeDirectory)
+        eventPermalinkReturnValue = .success(.homeDirectory)
         loadDraftThreadRootEventIDReturnValue = .success(nil)
         clearDraftThreadRootEventIDReturnValue = .success(())
         sendTypingNotificationIsTypingReturnValue = .success(())
@@ -143,12 +146,14 @@ extension JoinedRoomProxyMock {
     }
 }
 
+@MainActor
 extension RoomInfoProxyMock {
-    @MainActor convenience init(_ configuration: JoinedRoomProxyMockConfiguration) {
+    convenience init(_ configuration: JoinedRoomProxyMockConfiguration) {
         self.init()
         
         id = configuration.id
-        isEncrypted = configuration.isEncrypted
+        isEncrypted = configuration.isEncryptionStateKnown && configuration.isEncrypted
+        isKnownUnencrypted = configuration.isEncryptionStateKnown && !configuration.isEncrypted
         displayName = configuration.name
         topic = configuration.topic
         avatarURL = configuration.avatarURL

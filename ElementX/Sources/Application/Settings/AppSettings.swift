@@ -15,23 +15,6 @@ import Foundation
 import Macros
 import SwiftUI
 
-/// Common settings between app and NSE
-nonisolated protocol CommonSettingsProtocol: AnyObject, Sendable {
-    var lastNotificationBootTime: TimeInterval? { get set }
-    var selectedNotificationTone: NotificationTone? { get set }
-    
-    var logLevel: LogLevel { get }
-    var traceLogPacks: Set<TraceLogPack> { get }
-    var bugReportRageshakeURL: RemotePreference<RageshakeConfiguration> { get }
-    var contentScannerURL: RemotePreference<URL?> { get }
-    var forceDisableE2EE: RemotePreference<Bool> { get }
-    var mapTilerConfiguration: RemotePreference<MapTilerConfiguration> { get }
-    
-    var enableOnlySignedDeviceIsolationMode: Bool { get }
-    var threadsEnabled: Bool { get }
-    var hideQuietNotificationAlerts: Bool { get }
-}
-
 nonisolated enum AppBuildType {
     case debug
     case nightly
@@ -68,15 +51,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
         store.reset()
     }
     
-    func resetSessionSpecificSettings() {
-        MXLog.warning("Resetting the user session specific AppSettings.")
-        resetHasRunIdentityConfirmationOnboarding()
-    }
-    
     // MARK: - Hooks
     
     // swiftlint:disable:next function_parameter_count
-    func override(accountProviders: [String],
+    func override(accountProviders: [AccountProvider],
                   allowOtherAccountProviders: Bool,
                   hideBrandChrome: Bool,
                   pushGatewayBaseURL: URL,
@@ -94,9 +72,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
                   historySharingDetailsURL: URL,
                   elementWebHosts: [String],
                   accountProvisioningHost: String,
+                  defaultPermalinkType: PermalinkType,
                   bugReportApplicationID: String,
                   analyticsTermsURL: URL?,
-                  mapTilerConfiguration: MapTilerConfiguration) {
+                  bundledMapTilerConfiguration: MapTilerConfiguration) {
         self.accountProviders = accountProviders
         self.allowOtherAccountProviders = allowOtherAccountProviders
         self.hideBrandChrome = hideBrandChrome
@@ -115,9 +94,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
         self.historySharingDetailsURL = historySharingDetailsURL
         self.elementWebHosts = elementWebHosts
         self.accountProvisioningHost = accountProvisioningHost
+        self.defaultPermalinkType = defaultPermalinkType
         self.bugReportApplicationID = bugReportApplicationID
         self.analyticsTermsURL = analyticsTermsURL
-        self.mapTilerConfiguration = RemotePreference(mapTilerConfiguration)
+        self.bundledMapTilerConfiguration = bundledMapTilerConfiguration
     }
     
     // MARK: - Application
@@ -128,20 +108,33 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference
     var lastVersionLaunched: String?
     
-    /// The Set of room identifiers of invites that the user already saw in the invites list.
-    /// This Set is being used to implement badges for unread invites.
-    @UserPreference(defaultValue: Set<String>())
-    var seenInvites: Set<String>
+    /// Whether a user session has ever been set up on this device. Deliberately not cleared on
+    /// logout: it stops the Classic app migration prompt from reappearing when an Element X
+    /// user is signed out unexpectedly (invalidated token, corrupted storage, etc).
+    @UserPreference(defaultValue: false)
+    var hasSignedInBefore: Bool
     
     /// Defaults to `true` for new users, and we use a migration to set it to `false` for existing users.
     @UserPreference(defaultValue: true)
     var hasSeenNewSoundBanner: Bool
     
+    /// Defaults to `true` so new users never see it. Developer options arms it for now, an upgrade migration will at launch.
+    @UserPreference(defaultValue: true)
+    var hasSeenMultiAccountAnnouncement: Bool
+    
+    /// Whether the banner explaining how to swipe the avatar to switch accounts has been dismissed.
+    @UserPreference(defaultValue: false)
+    var hasSeenMultiAccountGestureBanner: Bool
+    
+    /// Whether Settings lists the other accounts, rather than only showing their avatars.
+    @UserPreference(defaultValue: true)
+    var hasExpandedAccountPicker: Bool
+    
     /// The initial set of account providers shown to the user in the authentication flow.
     ///
     /// Account provider is the friendly term for the server name. It should not contain an `https` prefix and should
     /// match the last part of the user ID. For example `example.com` and not `https://matrix.example.com`.
-    private(set) var accountProviders = ["matrix.org"]
+    private(set) var accountProviders: [AccountProvider] = [.managed(serverName: "matrix.org", baseURL: "https://matrix-client.matrix.org")]
     /// Whether or not the user is allowed to manually enter their own account provider or must select from one of `defaultAccountProviders`.
     private(set) var allowOtherAccountProviders = true
     /// Whether the components surrounding the app brand/logo should be hidden or not
@@ -149,6 +142,8 @@ final nonisolated class AppSettings: @unchecked Sendable {
     
     /// The task identifier used for background app refresh. Also used in main target's the Info.plist
     let backgroundAppRefreshTaskIdentifier = "io.element.elementx.background.refresh"
+    /// The task identifier used for the search index backfill. Also used in main target's the Info.plist
+    let searchBackfillTaskIdentifier = "io.element.elementx.background.search-backfill"
     
     /// A URL where users can go read more about the app.
     private(set) var websiteURL: URL = "https://element.io"
@@ -186,9 +181,18 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(key: "previousServers", defaultValue: [])
     var previousServers: [String]
     
-    var defaultServer: String {
-        previousServers.first ?? accountProviders[0]
+    var defaultAccountProvider: AccountProvider {
+        if allowOtherAccountProviders {
+            previousServers.first.map { .generic($0) } ?? accountProviders[0]
+        } else {
+            accountProviders[0]
+        }
     }
+    
+    /// The type of permalinks the app generates, both internally and externally.
+    ///
+    /// Can be overridden by the ``permalinkType`` feature flag.
+    private(set) var defaultPermalinkType = PermalinkType.matrixTo
     
     // MARK: - Security
     
@@ -229,6 +233,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     /// **Note:** Setting this to false doesn't prevent someone from creating an account when the selected homeserver's MAS allows registration.
     let showCreateAccountButton = true
     
+    /// The maximum number of simultaneous user sessions that the app allows.
+    let multiAccountUserSessionLimit = 5
+    
     // MARK: - Notifications
     
     var pusherAppID: String {
@@ -244,26 +251,16 @@ final nonisolated class AppSettings: @unchecked Sendable {
         pushGatewayBaseURL.appending(path: "_matrix/push/v1/notify")
     }
     
-    @UserPreference(defaultValue: true)
-    var enableNotifications: Bool
-    
-    @UserPreference(defaultValue: true)
-    var enableInAppNotifications: Bool
-    
     @UserPreference(defaultValue: false)
-    var hideQuietNotificationAlerts: Bool
-    
-    /// Tag describing which set of device specific rules a pusher executes.
-    @UserPreference
-    var pusherProfileTag: String?
+    var hasRunNotificationPermissionsOnboarding: Bool
     
     /// The device's last boot time as recorded by the NSE.
     @UserPreference
     var lastNotificationBootTime: TimeInterval?
     
-    /// The sound played when delivering noisy notifications. If nil, use the ElementX default
-    @UserPreference
-    var selectedNotificationTone: NotificationTone?
+    /// The app icon badge value the app last computed from the SDK's unread notification counts.
+    @UserPreference(defaultValue: 0)
+    var lastKnownBadgeCount: Int
     
     // MARK: - Logging
     
@@ -275,23 +272,11 @@ final nonisolated class AppSettings: @unchecked Sendable {
     
     // MARK: - Bug report
     
-    let bugReportRageshakeURL: RemotePreference<RageshakeConfiguration> = .init(Secrets.rageshakeURL.map { .url(URL(string: $0)!) } ?? .disabled) // swiftlint:disable:this force_unwrapping
+    let bundledBugReportRageshakeConfiguration: RageshakeConfiguration = Secrets.rageshakeURL.map { .url(URL(string: $0)!) } ?? .disabled // swiftlint:disable:this force_unwrapping
     let bugReportSentryURL: URL? = Secrets.sentryDSN.map { URL(string: $0)! } // swiftlint:disable:this force_unwrapping
     let bugReportSentryRustURL: URL? = Secrets.sentryRustDSN.map { URL(string: $0)! } // swiftlint:disable:this force_unwrapping
     /// The name allocated by the bug report server
     private(set) var bugReportApplicationID = "element-x-ios"
-    
-    // MARK: - Content scanner
-    
-    /// The base URL of the content scanner server used to scan media before it is downloaded.
-    /// `nil` when content scanning is disabled.
-    let contentScannerURL: RemotePreference<URL?> = .init(nil)
-    
-    // MARK: - Encryption
-    
-    /// Whether the server forbids the use of E2EE: new rooms are created unencrypted and
-    /// enabling encryption on existing rooms is not offered.
-    let forceDisableE2EE: RemotePreference<Bool> = .init(false)
     
     // MARK: - Analytics
     
@@ -310,31 +295,12 @@ final nonisolated class AppSettings: @unchecked Sendable {
     }
     
     /// Whether the user has opted in to send analytics.
+    ///
+    /// **Note:** Opt-in is app-wide, not per-session.
     @UserPreference(defaultValue: AnalyticsConsentState.unknown)
     var analyticsConsentState: AnalyticsConsentState
     
-    /// Whether a user session has ever been set up on this device. Deliberately not cleared on
-    /// logout: it stops the Classic app migration prompt from reappearing when an Element X
-    /// user is signed out unexpectedly (invalidated token, corrupted storage, etc).
-    @UserPreference(defaultValue: false)
-    var hasSignedInBefore: Bool
-    
-    @UserPreference(defaultValue: false)
-    var hasRunNotificationPermissionsOnboarding: Bool
-    
-    @UserPreference(defaultValue: false)
-    var hasRunIdentityConfirmationOnboarding: Bool
-    
-    @UserPreference(defaultValue: false)
-    var hasRequestedLocationAlwaysLocationAuthorization: Bool
-    
-    @UserPreference(defaultValue: [FrequentlyUsedEmoji]())
-    var frequentlyUsedSystemEmojis: [FrequentlyUsedEmoji]
-    
     // MARK: - Live Location
-    
-    @UserPreference(key: "liveLocationSharingTimeoutDatesByRoomID", defaultValue: [String: LiveLocationSession]())
-    var liveLocationSharingSessionsByRoomID: [String: LiveLocationSession]
     
     @UserPreference(defaultValue: 10)
     var liveLocationMinimumDistanceUpdate: Int
@@ -342,13 +308,8 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: false)
     var liveLocationDisclaimerDisplayed: Bool
     
-    // MARK: - Home Screen
-    
-    @UserPreference(defaultValue: RoomListActivityVisibility.current)
-    var roomListActivityVisibility: RoomListActivityVisibility
-    
-    @UserPreference(defaultValue: true)
-    var roomListNotificationCountEnabled: Bool
+    @UserPreference(defaultValue: false)
+    var hasRequestedLocationAlwaysLocationAuthorization: Bool
     
     // MARK: - Room Screen
     
@@ -360,6 +321,9 @@ final nonisolated class AppSettings: @unchecked Sendable {
     
     @UserPreference(defaultValue: AudioPlaybackSpeed.default)
     var voiceMessagePlaybackSpeed: AudioPlaybackSpeed
+    
+    @UserPreference(defaultValue: [FrequentlyUsedEmoji]())
+    var frequentlyUsedSystemEmojis: [FrequentlyUsedEmoji]
     
     /// Whether or not to show a warning on the media caption composer so the user knows
     /// that captions might not be visible to users who are using other Matrix clients.
@@ -388,23 +352,17 @@ final nonisolated class AppSettings: @unchecked Sendable {
     // MARK: - Maps
     
     /// The locally-bundled MapTiler configuration.
-    static let bundledMapTilerConfiguration = MapTilerConfiguration(baseURL: "https://api.maptiler.com/maps",
-                                                                    apiKey: Secrets.mapLibreAPIKey,
-                                                                    lightStyleID: "9bc819c8-e627-474a-a348-ec144fe3d810",
-                                                                    darkStyleID: "dea61faf-292b-4774-9660-58fcef89a7f3")
-    
-    /// The MapTiler configuration used to build map URLs, which defaults to the bundled one.
-    private(set) var mapTilerConfiguration = RemotePreference(AppSettings.bundledMapTilerConfiguration)
-    
-    // MARK: - Presence
-    
-    @UserPreference(defaultValue: true)
-    var sharePresence: Bool
+    private(set) var bundledMapTilerConfiguration = MapTilerConfiguration(baseURL: "https://api.maptiler.com/maps",
+                                                                          apiKey: Secrets.mapLibreAPIKey,
+                                                                          lightStyleID: "9bc819c8-e627-474a-a348-ec144fe3d810",
+                                                                          darkStyleID: "dea61faf-292b-4774-9660-58fcef89a7f3")
     
     // MARK: - Feature Flags
     
-    /// Others
-    @UserPreference(defaultValue: true)
+    @UserPreference(defaultValue: AppBuildType.current != .release)
+    var developerOptionsEnabled: Bool
+    
+    @UserPreference(defaultValue: true) // WITLY SEAM (inbox defaults)
     var fuzzyRoomListSearchEnabled: Bool
     
     @UserPreference(defaultValue: false)
@@ -412,6 +370,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
     
     @UserPreference(defaultValue: false)
     var mentionsFilterEnabled: Bool
+    
+    /// Puts the invites filter first while there are invites and hides it when there are none.
+    @UserPreference(defaultValue: false)
+    var prominentInvitesFilterEnabled: Bool
     
     /// Configuration to enable only signed device isolation mode for  crypto. In this mode only devices signed by their owner will be considered in e2ee rooms.
     @UserPreference(defaultValue: false)
@@ -423,45 +385,74 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: false)
     var threadsEnabled: Bool
     
-    @UserPreference(defaultValue: false)
-    var messageMultiSelectEnabled: Bool
-    
-    @UserPreference(defaultValue: ProcessInfo().isiOSAppOnMac)
+    // WITLY SEAM (inbox defaults): off, so the inbox keeps its own search field and no Search tab is added.
+    @UserPreference(key: "globalSearchEnabledV2", defaultValue: false)
     var globalSearchEnabled: Bool
     
     @UserPreference(defaultValue: false)
     var focusEventOnNotificationTap: Bool
     
+    /// Link previews in unencrypted rooms, which always come from the homeserver.
     @UserPreference(defaultValue: false)
-    var linkPreviewsEnabled: Bool
+    var unencryptedRoomsLinkPreviewsEnabled: Bool
+    
+    @UserPreference(defaultValue: LinkPreviewMode.off)
+    var encryptedRoomsLinkPreviewsMode: LinkPreviewMode
     
     /// Enables *sending* gallery messages (multiple media in a single message).
     /// Received galleries are always rendered regardless of this flag.
     @UserPreference(defaultValue: false)
     var galleryEnabled: Bool
     
-    @UserPreference(defaultValue: false)
+    @UserPreference(defaultValue: AppBuildType.current != .release)
     var jumpToReadMarkerEnabled: Bool
     
     @UserPreference(defaultValue: false)
     var linkNewDeviceEnabled: Bool
     
-    @UserPreference(defaultValue: false)
-    var automaticBackPaginationEnabled: Bool
-    
     @UserPreference(key: "clientPausingAndResumingEnabledV2", defaultValue: false, volatile: true)
     var clientPausingAndResumingEnabled: Bool
     
-    @UserPreference(defaultValue: AppBuildType.current != .release)
-    var developerOptionsEnabled: Bool
+    @UserPreference(defaultValue: false)
+    var hideQuietNotificationAlerts: Bool
+    
+    /// Runs calls through the native matrix-rust-rtc stack instead of the Element Call web view.
+    @UserPreference(defaultValue: false)
+    var nativeCallEnabled: Bool
+    
+    @UserPreference(defaultValue: false)
+    var multiAccountEnabled: Bool
+    
+    /// Lets it snow on top of the whole app.
+    @UserPreference(defaultValue: false)
+    var snowEnabled: Bool
+    
+    /// A feature flag that overrides ``defaultPermalinkType`` when set.
+    @UserPreference
+    var permalinkType: PermalinkType?
     
     init(store: UserDefaultsProtocol) {
         self.store = store
+    }
+    
+    func userSettings(for userID: String) -> UserSettings {
+        UserSettings(appSettings: self, accountSettings: .init(userID: userID,
+                                                               store: store,
+                                                               bundledMapTilerConfiguration: bundledMapTilerConfiguration,
+                                                               bundledBugReportRageshakeConfiguration: bundledBugReportRageshakeConfiguration))
+    }
+    
+    /// Carries the old link previews toggle over to the per room type settings.
+    func migrateLinkPreviewsSetting() {
+        let linkPreviewsEnabled: Bool? = store["linkPreviewsEnabled"]
+        guard linkPreviewsEnabled == true else { return }
+        
+        // The old toggle used Apple everywhere, unencrypted rooms now only use the homeserver.
+        unencryptedRoomsLinkPreviewsEnabled = true
+        encryptedRoomsLinkPreviewsMode = .apple
     }
     
     static func volatile() -> AppSettings {
         AppSettings(store: VolatileUserDefaults())
     }
 }
-
-nonisolated extension AppSettings: CommonSettingsProtocol { }

@@ -10,18 +10,19 @@ import Combine
 import SwiftState
 import SwiftUI
 
-protocol AuthenticationFlowCoordinatorDelegate: AnyObject {
-    func authenticationFlowCoordinator(didLoginWithSession userSession: UserSessionProtocol)
+enum AuthenticationFlowCoordinatorAction {
+    case signInComplete(userSession: UserSessionProtocol)
+    case cancelAddingAccount
 }
 
 class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     private let authenticationService: AuthenticationServiceProtocol
-    private let bugReportService: BugReportServiceProtocol
-    private let navigationRootCoordinator: NavigationRootCoordinator
+    private let isAddingAccount: Bool
+    private let homeserverHistoryManager: HomeserverHistoryManager
     private let navigationStackCoordinator: NavigationStackCoordinator
+    private let bugReportService: BugReportServiceProtocol
     private let appMediator: AppMediatorProtocol
     private let appSettings: AppSettings
-    private let homeserverHistoryManager: HomeserverHistoryManager
     private let appHooks: AppHooks
     private let userIndicatorController: UserIndicatorControllerProtocol
     
@@ -84,6 +85,8 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
         
         /// The user has successfully signed in. The new session can be found in the `userInfo`.
         case signedIn
+        /// The user cancelled adding another account.
+        case cancelledAddingAccount
     }
     
     private let stateMachine: StateMachine<State, Event>
@@ -94,25 +97,28 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     // periphery:ignore - retaining purpose
     private var bugReportFlowCoordinator: BugReportFlowCoordinator?
     
-    weak var delegate: AuthenticationFlowCoordinatorDelegate?
+    private let actionsSubject: PassthroughSubject<AuthenticationFlowCoordinatorAction, Never> = .init()
+    var actionsPublisher: AnyPublisher<AuthenticationFlowCoordinatorAction, Never> {
+        actionsSubject.eraseToAnyPublisher()
+    }
     
     init(authenticationService: AuthenticationServiceProtocol,
+         isAddingAccount: Bool = false,
+         navigationStackCoordinator: NavigationStackCoordinator,
          bugReportService: BugReportServiceProtocol,
-         navigationRootCoordinator: NavigationRootCoordinator,
          appMediator: AppMediatorProtocol,
          appSettings: AppSettings,
          appHooks: AppHooks,
          userIndicatorController: UserIndicatorControllerProtocol) {
         self.authenticationService = authenticationService
+        self.isAddingAccount = isAddingAccount
+        homeserverHistoryManager = HomeserverHistoryManager(appSettings: appSettings)
+        self.navigationStackCoordinator = navigationStackCoordinator
         self.bugReportService = bugReportService
-        self.navigationRootCoordinator = navigationRootCoordinator
         self.appMediator = appMediator
         self.appSettings = appSettings
-        homeserverHistoryManager = HomeserverHistoryManager(appSettings: appSettings)
         self.appHooks = appHooks
         self.userIndicatorController = userIndicatorController
-        
-        navigationStackCoordinator = NavigationStackCoordinator()
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -177,13 +183,13 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     
     private func configureStateMachine() {
         stateMachine.addRoutes(event: .start, transitions: [.initial => .startScreen]) { [weak self] _ in
-            self?.showStartScreen(fromState: .initial)
+            self?.showStartScreen()
         }
         
         stateMachine.addRoutes(event: .applyProvisioningParameters, transitions: [.initial => .startScreen,
                                                                                   .startScreen => .startScreen]) { [weak self] context in
             guard let provisioningParameters = context.userInfo as? AccountProvisioningParameters else { fatalError("The authentication configuration is missing.") }
-            self?.showStartScreen(fromState: context.fromState, applying: provisioningParameters)
+            self?.showStartScreen(applying: provisioningParameters)
         }
         
         // QR Code
@@ -235,6 +241,10 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
             self?.userHasSignedIn(userSession: userSession)
         }
         
+        stateMachine.addRoutes(event: .cancelledAddingAccount, transitions: [.startScreen => .complete]) { [weak self] _ in
+            self?.actionsSubject.send(.cancelAddingAccount)
+        }
+        
         // Logging
         
         stateMachine.addAnyHandler(.any => .any) { context in
@@ -253,7 +263,7 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    private func showStartScreen(fromState: State, applying provisioningParameters: AccountProvisioningParameters? = nil) {
+    private func showStartScreen(applying provisioningParameters: AccountProvisioningParameters? = nil) {
         let mediaProvider = authenticationService.classicAppAccount.map { account in
             MediaProvider(mediaLoader: ClassicAppMediaLoader(classicAppAccount: account),
                           imageCache: .onlyInMemory,
@@ -262,7 +272,7 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
         
         let parameters = AuthenticationStartScreenParameters(authenticationService: authenticationService,
                                                              provisioningParameters: provisioningParameters,
-                                                             isBugReportServiceEnabled: bugReportService.isEnabled,
+                                                             isAddingAccount: isAddingAccount,
                                                              appMediator: appMediator,
                                                              appSettings: appSettings,
                                                              mediaProvider: mediaProvider,
@@ -281,10 +291,13 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
                 case .register:
                     stateMachine.tryEvent(.selectServer(.register))
                     
-                case .loginDirectlyWithOAuth(let oAuthData, let window):
-                    showOAuthAuthentication(oAuthData: oAuthData, presentationAnchor: window)
+                case .loginDirectlyWithOAuth(let oAuthData, let window, let continuation):
+                    showOAuthAuthentication(oAuthData: oAuthData, presentationAnchor: window, continuation: continuation)
                 case .loginDirectlyWithPassword(let loginHint):
                     stateMachine.tryEvent(.continueWithPassword, userInfo: loginHint)
+                    
+                case .cancelAddingAccount:
+                    stateMachine.tryEvent(.cancelledAddingAccount)
                     
                 case .reportProblem:
                     stateMachine.tryEvent(.reportProblem)
@@ -295,10 +308,6 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         navigationStackCoordinator.setRootCoordinator(coordinator)
-        
-        if fromState == .initial {
-            navigationRootCoordinator.setRootCoordinator(navigationStackCoordinator)
-        }
     }
     
     // MARK: - QR Code
@@ -307,6 +316,7 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
         let stackCoordinator = NavigationStackCoordinator()
         let coordinator = QRCodeLoginScreenCoordinator(parameters: .init(mode: .login(authenticationService),
                                                                          canSignInManually: appSettings.allowOtherAccountProviders, // No need to worry about provisioning links as we hide QR login.
+                                                                         elementProAppStoreURL: appSettings.elementProAppStoreURL,
                                                                          orientationManager: appMediator.windowManager,
                                                                          appMediator: appMediator))
         coordinator.actionsPublisher.sink { [weak self] action in
@@ -357,8 +367,8 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
                 guard let self else { return }
                 
                 switch action {
-                case .continueWithOAuth(let oAuthData, let window):
-                    showOAuthAuthentication(oAuthData: oAuthData, presentationAnchor: window)
+                case .continueWithOAuth(let oAuthData, let window, let continuation):
+                    showOAuthAuthentication(oAuthData: oAuthData, presentationAnchor: window, continuation: continuation)
                 case .continueWithPassword:
                     stateMachine.tryEvent(.continueWithPassword)
                 }
@@ -373,13 +383,16 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     /// **Note:** We have intentionally excluded this presentation from the state machine as it doesn't mutate our navigation stack and there
     /// isn't a robust way to detect why the user returned to the app when the MAS URL directly opens an external app for authentication without
     /// presenting a web authentication session.
-    private func showOAuthAuthentication(oAuthData: OAuthAuthorizationDataProxy, presentationAnchor: UIWindow) {
+    private func showOAuthAuthentication(oAuthData: OAuthAuthorizationDataProxy,
+                                         presentationAnchor: UIWindow,
+                                         continuation: OAuthAuthenticationPresenter.Continuation) {
         let presenter = OAuthAuthenticationPresenter(authenticationService: authenticationService,
                                                      redirectURL: appSettings.oAuthRedirectURL,
                                                      presentationAnchor: presentationAnchor,
                                                      appMediator: appMediator,
-                                                     appHooks: appHooks,
-                                                     userIndicatorController: userIndicatorController)
+                                                     presenterHook: appHooks.oAuthAuthenticationPresenterHook,
+                                                     userIndicatorController: userIndicatorController,
+                                                     continuation: continuation)
         oAuthPresenter = presenter
         
         Task {
@@ -422,10 +435,11 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     // MARK: - Bug Report
     
     private func startBugReportFlow() {
-        let coordinator = BugReportFlowCoordinator(parameters: .init(presentationMode: .sheet(navigationStackCoordinator),
-                                                                     userIndicatorController: userIndicatorController,
+        let coordinator = BugReportFlowCoordinator(parameters: .init(flow: .authentication(appSettings),
+                                                                     presentationMode: .sheet(navigationStackCoordinator),
                                                                      bugReportService: bugReportService,
-                                                                     userSession: nil))
+                                                                     bugReportHook: appHooks.bugReportHook,
+                                                                     userIndicatorController: userIndicatorController))
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
             case .complete:
@@ -443,14 +457,14 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     private func showDeveloperOptionsScreen() {
         let stackCoordinator = NavigationStackCoordinator()
         let coordinator = DeveloperOptionsScreenCoordinator(appSettings: appSettings,
-                                                            appHooks: appHooks,
+                                                            screenHook: appHooks.developerOptionsScreenHook,
                                                             clientProxy: nil)
         coordinator.actions
             .sink { action in
                 switch action {
                 case .clearCache:
                     break // Not sent when clientProxy == nil
-                case .labs:
+                case .labs, .moderationAndSafety, .mediaUploadQuality, .locationSharing: // WITLY SEAM (developer)
                     break // Not shown when signed out
                 }
             }
@@ -465,9 +479,9 @@ class AuthenticationFlowCoordinator: FlowCoordinatorProtocol {
     // MARK: - Completion
     
     private func userHasSignedIn(userSession: UserSessionProtocol) {
-        delegate?.authenticationFlowCoordinator(didLoginWithSession: userSession)
+        actionsSubject.send(.signInComplete(userSession: userSession))
         
-        let newServer = authenticationService.homeserver.value.address
-        homeserverHistoryManager.addServerToList(newServer)
+        let newAccountProvider = authenticationService.homeserver.value.accountProvider
+        homeserverHistoryManager.addServerToList(newAccountProvider.serverNameOrBaseURL)
     }
 }

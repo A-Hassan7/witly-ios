@@ -32,7 +32,6 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     
     override func start(in context: Context) -> CoordinatorProtocol? {
         let appSettings = context.appSettings
-        appSettings.hasRunIdentityConfirmationOnboarding = true
         appSettings.hasRunNotificationPermissionsOnboarding = true
         appSettings.analyticsConsentState = .optedOut
         
@@ -41,18 +40,17 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
-        let flowParameters = CommonFlowParameters(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id)))
+        userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
+        let flowParameters = CommonFlowParameters(userSession: userSession,
+                                                  availableSessionsPublisher: .init([.init(userSession: userSession)]),
                                                   bugReportService: BugReportServiceMock(.init()),
-                                                  elementCallService: ElementCallServiceMock(.init()),
                                                   timelineControllerFactory: WitlyMadeUp.timelineControllerFactory,
-                                                  emojiProvider: EmojiProvider(appSettings: appSettings),
-                                                  linkMetadataProvider: LinkMetadataProvider(),
+                                                  emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
+                                                  linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: appMediator,
-                                                  appSettings: appSettings,
-                                                  appHooks: AppHooks(),
                                                   analytics: context.analytics,
                                                   userIndicatorController: UserIndicatorControllerMock(),
-                                                  notificationManager: NotificationManagerMock(),
                                                   stateMachineFactory: StateMachineFactory(),
                                                   witlyAssistant: assistant)
         let session = UserSessionFlowCoordinator(isNewLogin: false, navigationRootCoordinator: context.navigationRootCoordinator,

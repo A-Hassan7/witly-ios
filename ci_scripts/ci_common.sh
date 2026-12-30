@@ -8,10 +8,10 @@ set -eEu
 install_xcode_cloud_brew_dependencies () {
     brew update
     # Homebrew refuses to install from third-party taps until they're explicitly
-    # trusted — tap + trust getsentry/tools before installing sentry-cli from it.
+    # trusted — tap + trust getsentry/tools before installing sentry from it.
     brew tap getsentry/tools
     brew trust getsentry/tools
-    brew install xcodegen pkl getsentry/tools/sentry-cli
+    brew install xcodegen pkl getsentry/tools/sentry
 }
 
 # Xcode Cloud only builds the project that its workflow names, so this writes the Witly Dev variant over ElementX.xcodeproj.
@@ -34,10 +34,10 @@ setup_github_actions_environment() {
     install_pinned_swiftformat
 }
 
-# Homebrew only offers the latest version, and 0.64 added rules that this code base isn't formatted for.
+# Homebrew only offers the latest version, and a new one can add rules that this code base isn't formatted for.
 install_pinned_swiftformat() {
-    local version="0.63.0"
-    local checksum="28c7802e11fa5ae113d903066439c6bb1be20a8ac1ad9709c42616a7e273fb0f"
+    local version="0.64.8"
+    local checksum="0e72c4bbd35c795723fcb1d9baf672eecac1a9569fed1bd8afc2f79f0c0ce67b"
     local directory="$RUNNER_TEMP/swiftformat-$version"
     
     mkdir -p "$directory"
@@ -63,7 +63,7 @@ setup_github_actions_translations_environment() {
 
 xcode_select_for_github_actions() {
     # We need to select it globally for our custom tools to use the same Xcode version.
-    sudo xcode-select -s /Applications/Xcode_26.5.0.app
+    sudo xcode-select -s /Applications/Xcode_27.2.app
 }
 
 generate_what_to_test_notes() {

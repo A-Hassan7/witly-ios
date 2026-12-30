@@ -113,7 +113,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         self.apiClient = apiClient
         self.styleControlsStore = styleControlsStore
         WitlyLog.info("suggestions: watching room \(roomID)")
-        watcher = WitlyRoomTimelineWatcher(timelineController: timelineController)
+        watcher = WitlyRoomTimelineWatcher(roomID: roomID, timelineController: timelineController, answered: assistant.answeredMessages)
         service = WitlySuggestionsService(apiClient: apiClient, streamClient: streamClient)
         ideasService = WitlyIdeasService(apiClient: apiClient, streamClient: streamClient)
         
@@ -214,6 +214,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard !isOff else { return }
         cancelRound()
         let replyTo = replyTarget
+        if replyTo == nil {
+            watcher.answeredNewestMessage()
+        }
         hasSkippedCards = false
         latestRound = WitlyRoomSuggestionsState(phase: .generating, request: customIntent, replyTo: replyTo)
         
@@ -287,7 +290,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Press and hold on a photo in the timeline.
     func makeSomething(from item: ImageRoomTimelineItem) {
         photoToMakeFrom = .init(id: item.id.uniqueID.value) { [mediaProvider] in
-            try? await mediaProvider?.loadImageDataFromSource(item.content.imageInfo.source).get()
+            try? await mediaProvider?.loadImageDataFromSource(item.content.source).get()
         }
     }
     
