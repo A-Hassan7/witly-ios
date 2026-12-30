@@ -32,7 +32,7 @@ final class WitlyChatSearch {
         }
     }
     
-    /// From the tap on, and a moment longer than the chat, as the system may only close the field or put the cursor back once it is gone.
+    /// From the tap on, and a moment longer than the chat, as the system may only close or empty the field once it is gone.
     var isBehindChat: Bool {
         isChatOpen() || chatClosedAt.map { ContinuousClock.now - $0 < .seconds(1) } == true
     }
@@ -41,6 +41,7 @@ final class WitlyChatSearch {
     @ObservationIgnored private(set) var isShown = false
     
     @ObservationIgnored private var chatClosedAt: ContinuousClock.Instant?
+    @ObservationIgnored private var hasGivenUpCursor = false
     
     private var found: [HomeScreenRoom] = []
     private var invitations: [HomeScreenRoom] = []
@@ -97,6 +98,18 @@ final class WitlyChatSearch {
     /// The chat that was opened from here is gone.
     func chatClosed() {
         chatClosedAt = .now
+        hasGivenUpCursor = false
+    }
+    
+    /// Asked when the field gets the cursor. After a chat the system puts it back by itself, but only once: the next time it was the user.
+    func shouldGiveUpCursor() -> Bool {
+        guard isBehindChat else { return false }
+        guard !isChatOpen() else { return true }
+        guard !hasGivenUpCursor else { return false }
+        hasGivenUpCursor = true
+        // Giving it up can close the field a moment later, which must not end the search either.
+        chatClosedAt = .now
+        return true
     }
     
     func forget() {
@@ -219,7 +232,7 @@ struct WitlyChatSearchScreen: View {
         .onDisappear(perform: search.disappeared)
         // The system puts the cursor back after a chat. The field stands at the top then, without its x, and the keyboard covers the bar.
         .onChange(of: isFocused) { _, isFocused in
-            if isFocused, search.isBehindChat {
+            if isFocused, search.shouldGiveUpCursor() {
                 self.isFocused = false
             }
         }

@@ -532,6 +532,34 @@ struct WitlyBarTests {
         #expect(!search.isShown)
     }
     
+    @Test
+    func afterAChatOnlyTheFirstCursorIsGivenUp() async throws {
+        var isChatOpen = false
+        let search = WitlyChatSearch(roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))), isChatOpen: { isChatOpen })
+        search.appeared()
+        #expect(!search.shouldGiveUpCursor())
+        
+        isChatOpen = true
+        #expect(search.shouldGiveUpCursor())
+        isChatOpen = false
+        search.chatClosed()
+        
+        // The system's, late in the second. The field may close after that, which has a second of its own.
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(search.shouldGiveUpCursor())
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(search.isBehindChat)
+        // The user's.
+        #expect(!search.shouldGiveUpCursor())
+        
+        // The next chat starts over, and later it is always the user.
+        search.chatClosed()
+        #expect(search.shouldGiveUpCursor())
+        search.chatClosed()
+        try await waitUntil { !search.isBehindChat }
+        #expect(!search.shouldGiveUpCursor())
+    }
+    
     @available(iOS 26, *) // There is no such tab before.
     @Test
     func backFromAFoundChatLeadsToTheSearch() async throws {
