@@ -127,6 +127,8 @@ private extension WitlyKnowsChatRow {
 
 /// The user, a person or a group.
 struct WitlyKnowsCardPage: View {
+    private static let topSpace: CGFloat = 14
+    
     let model: WitlyKnowsCardModel
     let mediaProvider: MediaProviderProtocol?
     let onOpenEverything: () -> Void
@@ -147,10 +149,11 @@ struct WitlyKnowsCardPage: View {
     var body: some View {
         WitlyKnowsPage(surface: .soft) {
             header
-                .padding(.vertical, 14)
+                .padding(.top, Self.topSpace)
+                .padding(.bottom, 14)
             if model.state.value != nil {
                 if model.isOff {
-                    // First, so that "Turn on" is in view however long the words are.
+                    // First, so that long words don't push "Turn on" down.
                     offNotice
                 }
                 VStack(spacing: WitlyTokens.Space.betweenTiles) {
@@ -170,6 +173,22 @@ struct WitlyKnowsCardPage: View {
                 }
             }
         }
+        .witlyKnowsBlursUnderBar(topSpace: Self.topSpace)
+    }
+    
+    /// Grows with the text only up to the accessibility sizes, where it stands above the name and would push everything down.
+    private var picture: some View {
+        let isAboveName = dynamicTypeSize.isAccessibilitySize
+        let size: CGFloat = isAboveName ? 72 : 56
+        return Group {
+            if let chat = model.chat {
+                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(size), mediaProvider: mediaProvider)
+                    .accessibilityHidden(true)
+            } else {
+                WitlyKnowsYouAvatar(size: size)
+            }
+        }
+        .dynamicTypeSize(isAboveName ? .large : dynamicTypeSize)
     }
     
     private var header: some View {
@@ -177,12 +196,7 @@ struct WitlyKnowsCardPage: View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 14))
         return layout {
-            if let chat = model.chat {
-                RoomAvatarImage(avatar: chat.avatar, avatarSize: .custom(56), mediaProvider: mediaProvider)
-                    .accessibilityHidden(true)
-            } else {
-                WitlyKnowsYouAvatar(size: 56)
-            }
+            picture
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.name)
                     .font(WitlyTokens.Fonts.dialogTitle)
@@ -225,7 +239,7 @@ struct WitlyKnowsCardPage: View {
     
     private var offNotice: some View {
         WitlyKnowsHero(mascot: .doze, size: 90, title: UntranslatedL10n.screenWitlyOffPageTitle,
-                       message: UntranslatedL10n.screenWitlyOffPageForgets) {
+                       message: UntranslatedL10n.screenWitlyOffPageForgets, spaceBelow: 20) {
             WitlyMainButton(title: UntranslatedL10n.screenWitlyOffTurnOn) {
                 Task { await model.chatSwitch?.turnOn() }
             }
@@ -494,7 +508,7 @@ struct WitlyKnowsEditorPage: View {
             if editor.hasDraft {
                 notice(UntranslatedL10n.screenWitlyKnowsDraftNote)
             }
-            if let problem = editor.draftProblem {
+            if let problem = look.problemToShow(in: editor) {
                 notice(problemText(problem))
             }
         }
