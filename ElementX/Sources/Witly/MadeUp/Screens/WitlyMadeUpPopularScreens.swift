@@ -21,6 +21,11 @@ class WitlyMadeUpPopularScreen: WitlyMadeUpScreen {
         ""
     }
     
+    /// The chat it is opened from.
+    var roomID: String? {
+        WitlyMadeUp.chats[0].id
+    }
+    
     /// Nil for the usual ones.
     var firstPage: WitlyMadeUpAnswer? {
         nil
@@ -46,6 +51,17 @@ final class WitlyMadeUpPopularGIFsScreen: WitlyMadeUpPopularScreen {
     
     override var kind: WitlyKlipyKind {
         .gif
+    }
+}
+
+/// Opened from no chat, so Send asks for one first.
+final class WitlyMadeUpPopularNoChatScreen: WitlyMadeUpPopularScreen {
+    override class var name: String {
+        "popular-no-chat"
+    }
+    
+    override var roomID: String? {
+        nil
     }
 }
 
@@ -154,7 +170,7 @@ private struct WitlyMadeUpPopularView: View {
                 isPresented = true
             }
             .sheet(isPresented: $isPresented) {
-                WitlyPopularSheet(assistant: assistant, roomID: WitlyMadeUp.chats[0].id, kind: screen.kind, words: screen.words)
+                WitlyPopularSheet(assistant: assistant, roomID: screen.roomID, kind: screen.kind, words: screen.words)
                     // Its end, for a picture of large text and of the row at the end.
                     .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
             }

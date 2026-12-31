@@ -289,11 +289,11 @@ struct WitlyCreationDeliveryTests {
         let file = URL.temporaryDirectory.appending(component: UUID().uuidString)
         let other = URL.temporaryDirectory.appending(component: UUID().uuidString)
         var count = 0
-        WitlySentFiles.whenSent(file) { count += 1 }
-        WitlySentFiles.sent([other])
+        WitlySentFiles.whenInItsChat(file) { count += 1 }
+        WitlySentFiles.inItsChat([other])
         #expect(count == 0)
-        WitlySentFiles.sent([file])
-        WitlySentFiles.sent([file])
+        WitlySentFiles.inItsChat([file])
+        WitlySentFiles.inItsChat([file])
         #expect(count == 1)
     }
     
@@ -306,7 +306,7 @@ struct WitlyCreationDeliveryTests {
         var count = 0
         // Only now, as the sign-outs of other tests forget all files.
         let sender = MediaSender {
-            WitlySentFiles.whenSent(file) { count += 1 }
+            WitlySentFiles.whenInItsChat(file) { count += 1 }
             return sentCount.map { .success($0) } ?? .failure(.sdkError(CancellationError()))
         }
         let preview = MediaUploadPreviewScreenViewModel(mediaURLs: [file],
