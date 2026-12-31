@@ -33,6 +33,7 @@ enum WitlyInboxA11yIdentifiers {
     static let clearSearch = "witly-inbox-clear_search"
     static let connectApp = "witly-inbox-connect_app"
     static let swipeFavourite = "witly-inbox-swipe_favourite"
+    static let swipeRead = "witly-inbox-swipe_read"
     static let swipeMute = "witly-inbox-swipe_mute"
     static let heldChat = "witly-inbox-held_chat"
 }
@@ -105,7 +106,7 @@ struct WitlyInboxScreen: View {
     
     /// Requests and invitations are on a page of their own.
     private var rows: [HomeScreenRoom] {
-        rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching)
+        chatActions.shown(rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching))
     }
     
     private var isCovered: Bool {
@@ -139,6 +140,7 @@ struct WitlyInboxScreen: View {
             .scrollDisabled(isLoading)
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
+            .onChange(of: rooms) { _, rooms in chatActions.listChanged(rooms) }
             .animation(.none, value: requests.requestIDs)
             // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
             .overlay(alignment: .top) {
@@ -434,7 +436,7 @@ struct WitlyInboxScreen: View {
         hasShownOpened = true
         switch opened.part {
         case .buttons: swipe.open(room.id)
-        case .read: swipe.showRead(room.id)
+        case .read: swipe.openStart(room.id)
         case .menu: hold(room)
         }
     }

@@ -9,26 +9,33 @@ import SwiftUI
 /// The chat that a finger moves, and the one whose buttons show. At most one at a time.
 ///
 /// To the left, the buttons take the place of the row's end, so the picture and the name stay. To the right, the row makes room
-/// for what will happen once the finger lifts.
+/// for two others. A finger that goes on, a full swipe, does what the first of them does once it lifts.
 @Observable
 final class WitlyChatSwipe {
     static let buttonsWidth: CGFloat = 154
     /// A finger that went less far didn't mean it.
     static let enough: CGFloat = 38
-    static let readWidth: CGFloat = 77
+    /// From here on a swipe to the right is a full one. Further than the buttons are wide, so that they can be opened without it.
+    static let full: CGFloat = 200
     /// How long a finger rests on a chat for its menu.
     static let holdTime: Duration = .milliseconds(480)
     
     private(set) var roomID: String?
     /// How much of the row's end the buttons take.
     private(set) var buttons: CGFloat = 0
-    /// How far the row has moved for read or unread.
-    private(set) var read: CGFloat = 0
+    /// How far the row has moved for the buttons at its start.
+    private(set) var startButtons: CGFloat = 0
+    /// Whether the chat changes between read and unread if the finger lifts now.
+    private(set) var isFull = false
     /// Counts what can be felt.
     private(set) var ticks = 0
     
-    /// Whether the buttons were there when the finger came down.
-    @ObservationIgnored private var wasOpen = false
+    private enum Side {
+        case start, end
+    }
+    
+    /// The buttons that were there when the finger came down.
+    @ObservationIgnored private var openSide: Side?
     @ObservationIgnored private var isEnough = false
     @ObservationIgnored private var touchedRoomID: String?
     /// The chat under a finger that has moved since it came down.
@@ -45,8 +52,12 @@ final class WitlyChatSwipe {
         }
     }
     
+    private var hasButtons: Bool {
+        buttons > 0 || startButtons > 0
+    }
+    
     func isOpen(_ roomID: String) -> Bool {
-        self.roomID == roomID && buttons > 0
+        self.roomID == roomID && hasButtons
     }
     
     /// Whether the finger on this chat does something else than tap it.
@@ -57,8 +68,8 @@ final class WitlyChatSwipe {
     func began(_ roomID: String) {
         // The finger that held a chat may still move.
         guard !isHolding, !isMenuShown else { return }
-        wasOpen = isOpen(roomID)
-        if !wasOpen {
+        openSide = !isOpen(roomID) ? nil : buttons > 0 ? .end : .start
+        if openSide == nil {
             close()
         }
         self.roomID = roomID
@@ -76,11 +87,32 @@ final class WitlyChatSwipe {
             ticks += 1
         }
         isEnough = isEnoughNow
+        let isFullNow = isFull(distance)
+        if isFullNow != isFull {
+            // Also on the way back, as lifting the finger then does something else.
+            ticks += 1
+            isFull = isFullNow
+        }
         
         guard !isStill else { return }
-        let start = wasOpen ? Self.buttonsWidth : 0
-        buttons = Self.slowed(max(0, start - distance), after: Self.buttonsWidth)
-        read = wasOpen ? 0 : Self.slowed(max(0, distance), after: Self.readWidth)
+        // Open buttons can only be closed the other way, so that one swipe never goes from one side to the other.
+        switch openSide {
+        case .end:
+            buttons = Self.slowed(max(0, Self.buttonsWidth - distance), after: Self.buttonsWidth)
+        case .start:
+            startButtons = Self.slowed(max(0, Self.buttonsWidth + distance), after: Self.full)
+        case nil:
+            buttons = Self.slowed(max(0, -distance), after: Self.buttonsWidth)
+            startButtons = Self.slowed(max(0, distance), after: Self.full)
+        }
+    }
+    
+    private func isFull(_ distance: CGFloat) -> Bool {
+        switch openSide {
+        case .end: false
+        case .start: Self.buttonsWidth + distance > Self.full
+        case nil: distance > Self.full
+        }
     }
     
     /// - Returns: whether the chat changes between read and unread.
@@ -88,21 +120,23 @@ final class WitlyChatSwipe {
         guard self.roomID == roomID else { return false }
         let isLeft = distance < -Self.enough
         let isRight = distance > Self.enough
-        read = 0
-        if isLeft || (wasOpen && !isRight) {
-            buttons = Self.buttonsWidth
-            return false
+        guard !isFull(distance) else {
+            close()
+            return true
         }
-        close()
-        return isRight && !wasOpen
+        switch openSide {
+        case .end: isRight ? close() : show(.end)
+        case .start: isLeft ? close() : show(.start)
+        case nil: isLeft ? show(.end) : isRight ? show(.start) : close()
+        }
+        return false
     }
     
     /// The gesture was stopped by something else.
     func cancelled(_ roomID: String) {
         guard self.roomID == roomID else { return }
-        read = 0
-        if wasOpen {
-            buttons = Self.buttonsWidth
+        if let openSide {
+            show(openSide)
         } else {
             close()
         }
@@ -110,13 +144,19 @@ final class WitlyChatSwipe {
     
     func open(_ roomID: String) {
         self.roomID = roomID
-        buttons = Self.buttonsWidth
+        show(.end)
     }
     
-    /// For pictures.
-    func showRead(_ roomID: String) {
+    /// Those that a swipe to the right opens.
+    func openStart(_ roomID: String) {
         self.roomID = roomID
-        read = Self.readWidth
+        show(.start)
+    }
+    
+    private func show(_ side: Side) {
+        buttons = side == .end ? Self.buttonsWidth : 0
+        startButtons = side == .start ? Self.buttonsWidth : 0
+        isFull = false
     }
     
     func fingerCameDown(_ roomID: String) {
@@ -156,7 +196,7 @@ final class WitlyChatSwipe {
     /// - Returns: whether the tap opens the chat.
     func tapped(_ roomID: String) -> Bool {
         guard !isTouching(roomID), !isMenuShown else { return false }
-        let hadButtons = buttons > 0
+        let hadButtons = hasButtons
         close()
         return !hadButtons
     }
@@ -176,7 +216,8 @@ final class WitlyChatSwipe {
         guard roomID != nil else { return }
         roomID = nil
         buttons = 0
-        read = 0
+        startButtons = 0
+        isFull = false
     }
     
     /// Further than it needs to go, the row only follows slowly.
@@ -208,8 +249,8 @@ struct WitlySwipeableChatRow: View {
         isActive ? swipe.buttons : 0
     }
     
-    private var readWidth: CGFloat {
-        isActive ? swipe.read : 0
+    private var startWidth: CGFloat {
+        isActive ? swipe.startButtons : 0
     }
     
     /// Where the text goes from right to left, so do the swipes.
@@ -226,12 +267,12 @@ struct WitlySwipeableChatRow: View {
                     Button(action.title) { onAction(action) }
                 }
             }
-            .padding(.leading, readWidth)
-            .padding(.trailing, buttonsWidth - readWidth)
+            .padding(.leading, startWidth)
+            .padding(.trailing, buttonsWidth - startWidth)
             // Overlays, so that they are always as high as the row.
             .overlay(alignment: .leading) {
-                if readWidth > 0 {
-                    readHint
+                if startWidth > 0 {
+                    startButtons
                 }
             }
             .overlay(alignment: .trailing) {
@@ -256,28 +297,31 @@ struct WitlySwipeableChatRow: View {
             }
     }
     
-    /// What happens once the finger lifts. VoiceOver has it as an action.
-    private var readHint: some View {
-        let isEnough = readWidth > WitlyChatSwipe.enough
-        let action = WitlyChatAction.read(room)
-        return label(action, icon: action == .markAsRead ? \.markAsRead : \.markAsUnread)
-            // Always as wide as in the end, so that the word is uncovered and doesn't grow.
-            .frame(width: WitlyChatSwipe.readWidth)
-            .foregroundStyle(isEnough ? accent.onFill : accent.text)
-            .frame(width: readWidth)
-            .frame(maxHeight: .infinity)
-            .background(isEnough ? accent.fill : accent.tint)
-            .clipped()
-            .accessibilityHidden(true)
+    /// The first is at the edge. In a full swipe it takes the place of the other, as that is what happens once the finger lifts.
+    private var startButtons: some View {
+        let read = WitlyChatAction.read(room)
+        return HStack(spacing: 0) {
+            button(read, icon: read == .markAsRead ? \.markAsRead : \.markAsUnread, color: accent.onFill, background: accent.fill)
+            if !swipe.isFull {
+                favouriteButton
+            }
+        }
+        .frame(width: startWidth)
+        .clipped()
+        .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: swipe.isFull)
     }
     
     private var buttons: some View {
         HStack(spacing: 0) {
-            button(.favourite(room), icon: room.isFavourite ? \.favouriteSolid : \.favourite, color: accent.text, background: accent.tint)
+            favouriteButton
             button(.mute(room), icon: room.badges.isMuteShown ? \.notifications : \.notificationsOff, color: accent.onFill, background: accent.fill)
         }
         .frame(width: buttonsWidth)
         .clipped()
+    }
+    
+    private var favouriteButton: some View {
+        button(.favourite(room), icon: room.isFavourite ? \.favouriteSolid : \.favourite, color: accent.text, background: accent.tint)
     }
     
     private func button(_ action: WitlyChatAction, icon: KeyPath<CompoundIcons, Image>, color: Color, background: Color) -> some View {
@@ -292,7 +336,7 @@ struct WitlySwipeableChatRow: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(action.isMute ? WitlyInboxA11yIdentifiers.swipeMute : WitlyInboxA11yIdentifiers.swipeFavourite)
+        .accessibilityIdentifier(action.swipeIdentifier)
     }
     
     private func label(_ action: WitlyChatAction, icon: KeyPath<CompoundIcons, Image>) -> some View {
@@ -360,11 +404,11 @@ struct WitlySwipeableChatRow: View {
 }
 
 private extension WitlyChatAction {
-    var isMute: Bool {
-        if case .mute = self {
-            true
-        } else {
-            false
+    var swipeIdentifier: String {
+        switch self {
+        case .markAsRead, .markAsUnread: WitlyInboxA11yIdentifiers.swipeRead
+        case .mute: WitlyInboxA11yIdentifiers.swipeMute
+        case .favourite, .showInfo, .report: WitlyInboxA11yIdentifiers.swipeFavourite
         }
     }
 }
