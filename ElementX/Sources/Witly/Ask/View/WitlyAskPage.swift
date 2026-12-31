@@ -163,6 +163,7 @@ struct WitlyAskPage: View {
     var body: some View {
         pageWithAddMenu
             .toolbar(.hidden, for: .navigationBar)
+            .witlyFindsWindowButtons()
             .navigationDestination(isPresented: $isPastShown) {
                 WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
             }
@@ -226,6 +227,7 @@ struct WitlyAskPage: View {
                 .opacity(conversation.isAnswering ? 0.4 : 1)
             headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
         }
+        .witlyClearsWindowButtons(margin: 9)
         .padding(.horizontal, 9)
         .frame(minHeight: WitlyTokens.rowHeight)
         // A slow pull at the sheet of a chat can start on one of them.
