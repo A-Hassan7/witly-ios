@@ -1664,7 +1664,7 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Back to results
     internal static var screenWitlyPopularBack: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_back") }
-    /// That didn’t work.
+    /// That didn’t work
     internal static var screenWitlyPopularFailed: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_failed") }
     /// GIF
     internal static var screenWitlyPopularGif: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_gif") }
