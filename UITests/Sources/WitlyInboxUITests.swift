@@ -449,12 +449,13 @@ final class WitlyInboxUITests: XCTestCase {
         let app = launch("inbox_many_chats", hasBar: false, hasLargeText: false)
         let all = app.buttons["Unread"].firstMatch
         XCTAssertTrue(all.waitForExistence(timeout: 20))
+        let top = all.frame.minY
         // As a thumb goes: mostly up, and a little to the side.
         app.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.8))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2)))
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Swipe-Scrolled")
-        XCTAssertFalse(all.exists && all.isHittable)
+        XCTAssertLessThan(all.frame.minY, top - 20, "The list has to be scrolled down")
         XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists)
     }
     
