@@ -182,7 +182,7 @@ private extension RoomMember {
     }
 }
 
-private extension RoomInfo {
+extension RoomInfo {
     static func mock(id: String) -> RoomInfo {
         RoomInfo(id: id,
                  encryptionState: .notEncrypted,

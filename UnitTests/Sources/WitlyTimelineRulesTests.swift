@@ -30,6 +30,24 @@ struct WitlyTimelineRulesTests {
         #expect(rules.hides(membership(.joined, of: "@slackbot:example.com"), from: "@slackbot:example.com"), "A bot from before each bridge had its own")
     }
     
+    @Test("A notice that the bridge took back is hidden, and a message that a person removed isn't")
+    func removedMessages() {
+        let removed = TimelineItemContent.msgLike(content: .init(kind: .redacted, inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+        #expect(rules.hides(removed, from: bot))
+        #expect(!rules.hides(removed, from: tess))
+        #expect(!rules.hides(removed, from: me))
+        #expect(!rules.hides(removed, from: "@whatsappbot:elsewhere.com"))
+    }
+    
+    @Test("Two kinds of notice have no row, whoever sent them", arguments: [("album", true), ("not_delivered", true), ("view_once", false), ("something_new", false)])
+    func noticesWithoutRow(kind: String, isHidden: Bool) {
+        let notice = TimelineItemContent.msgLike(content: .init(kind: .message(content: .init(msgType: .other(msgtype: "com.witly.notice.\(kind)", body: ""),
+                                                                                              body: "", isEdited: false, mentions: nil)),
+                                                                inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+        #expect(rules.hides(notice, from: bot) == isHidden)
+        #expect(rules.hides(notice, from: tess) == isHidden)
+    }
+    
     @Test("A bot's name on another server hides nothing", arguments: ["@whatsappbot:elsewhere.com", "@whatsappbot-1a2b3c4d:elsewhere.com"])
     func botNameOnOtherServer(stranger: String) {
         #expect(!rules.hides(membership(.joined, of: stranger), from: stranger))

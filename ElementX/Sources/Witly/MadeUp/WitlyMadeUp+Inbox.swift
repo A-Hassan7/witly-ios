@@ -76,7 +76,8 @@ private extension RoomListFilter {
         case .favourites: summary.isFavourite
         case .rooms: !summary.isDirect
         case .people: summary.isDirect
-        case .mentions, .invites, .lowPriority: false
+        case .invites: summary.joinRequestType?.isInvite == true
+        case .mentions, .lowPriority: false
         }
     }
 }

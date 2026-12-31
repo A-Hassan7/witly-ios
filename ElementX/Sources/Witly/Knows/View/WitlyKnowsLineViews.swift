@@ -52,6 +52,7 @@ struct WitlyKnowsFoundLineRow: View {
     var onForget: (() -> Void)?
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var sources: [WitlyContextSource] {
         loader == nil ? [] : Array(line.sources.prefix(5))
@@ -72,7 +73,7 @@ struct WitlyKnowsFoundLineRow: View {
                     }
                 } else {
                     WitlyKnowsLink(title: UntranslatedL10n.screenWitlyKnowsWhy, color: look.accentText) {
-                        withAnimation { showsSources = true }
+                        withAnimation(reduceMotion ? nil : .default) { showsSources = true }
                     }
                 }
             }

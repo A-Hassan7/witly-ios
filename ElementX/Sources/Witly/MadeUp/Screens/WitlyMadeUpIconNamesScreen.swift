@@ -19,14 +19,26 @@ final class WitlyMadeUpIconNamesScreen: WitlyMadeUpScreen {
         case "photo": AnyView(WitlyMadeUpViewer(isOwn: false))
         case "ownPhoto": AnyView(WitlyMadeUpViewer(isOwn: true))
         default:
-            AnyView(VStack(spacing: 0) {
-                KnockRequestsBannerView(requests: KnockRequestsBannerView_Previews.multipleRequests, onDismiss: { }, onAccept: nil, onViewAll: { })
-                Spacer()
-            })
+            AnyView(WitlyMadeUpBanner())
         }
     }
     
     private lazy var map = LocationSharingScreenViewModel.mock(type: .staticPinLocation)
+}
+
+/// It goes with either button, so that a test can see a tap.
+private struct WitlyMadeUpBanner: View {
+    @State private var isShown = true
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            if isShown {
+                KnockRequestsBannerView(requests: KnockRequestsBannerView_Previews.multipleRequests, onDismiss: { isShown = false }, onAccept: nil,
+                                        onViewAll: { isShown = false })
+            }
+            Spacer()
+        }
+    }
 }
 
 /// The viewer for photos and files. Without `WITLY_SENDER`, which is `number` or `unknown`, the sender has a name.
