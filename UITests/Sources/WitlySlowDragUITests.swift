@@ -173,6 +173,130 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(sheet, on: "Done")
     }
     
+    func testPlusMenu() {
+        let sheet = Sheet(screen: "plus-own", title: "Send to Flat 4")
+        checkSlowDrag(sheet, from: "File")
+        checkSlowDrag(sheet, from: "Camera")
+        checkTap(sheet, on: "File")
+    }
+    
+    // MARK: - Past questions of Ask Witly
+    
+    /// It is a page, and no sheet.
+    func testPastQuestions() {
+        let page = Sheet(screen: "ask-past", title: "Past questions")
+        checkSlowDrag(page, from: "Delete question", opens: "Delete this answer?")
+        checkSlowDrag(page, from: "Delete all questions and answers", opens: "Delete all answers?")
+    }
+    
+    func testPastQuestionsTap() {
+        let page = Sheet(screen: "ask-past", title: "Past questions")
+        checkTap(page, on: "Delete question", opens: "Delete this answer?")
+        checkTap(page, on: "Delete all questions and answers", opens: "Delete all answers?")
+    }
+    
+    // MARK: - Today's look: the panel
+    
+    /// These make new replies at once, which costs credits.
+    func testSuggestions() {
+        checkSlowDrag(Self.panel, from: "Make new ones", opens: Self.nextRound)
+        checkSlowDrag(Self.panel, from: "Back to suggestions for this chat", opens: Self.nextRound)
+    }
+    
+    func testSuggestionsTap() {
+        checkTap(Self.panel, on: "Make new ones", opens: Self.nextRound)
+        checkTap(Self.panel, on: "Back to suggestions for this chat", opens: Self.nextRound)
+    }
+    
+    /// It goes into the message field, and the panel closes.
+    func testSuggestionToPick() {
+        let reply = "six minutes. someone warn the neighbours"
+        checkSlowDrag(Self.panel, from: reply)
+        checkTap(Self.panel, on: reply)
+    }
+    
+    // MARK: - Today's look: Ask Witly
+    
+    /// It asks at once, which costs credits.
+    func testExampleQuestion() {
+        let sheet = Sheet(screen: "today-ask", title: "Ask anything, your chats included", environment: Self.today)
+        checkSlowDrag(sheet, from: Self.example)
+        checkTap(sheet, on: Self.example)
+    }
+    
+    func testReferencesOfAnAnswer() {
+        checkAnswer(from: "Show references")
+    }
+    
+    func testCopyAnAnswer() {
+        checkAnswer(from: "Copy")
+    }
+    
+    // MARK: - Today's look: making something
+    
+    /// Costs credits.
+    func testMakeInTheTool() {
+        checkSlowDrag(Self.tool, from: "Make video")
+        checkTap(Self.tool, on: "Make video")
+    }
+    
+    /// A tap gesture around the switch can keep it from taking taps.
+    func testSwitchInTheToolTap() {
+        checkTap(Self.tool, on: "Picture", opens: "Make picture")
+    }
+    
+    func testSwitchInAConversationTap() {
+        let sheet = Sheet(screen: "today-ask-tool", title: "Description", environment: Self.today, opener: Self.example)
+        checkTap(sheet, on: "Video", opens: "Make video")
+    }
+    
+    /// A video has one photo, so another one can be added once it is gone.
+    func testRemovePhotoInTheTool() {
+        var tool = Self.tool
+        // The button is small.
+        tool.distances = [20, -20]
+        checkSlowDrag(tool, from: "Remove photo", opens: "Add photo")
+        checkTap(tool, on: "Remove photo", opens: "Add photo")
+    }
+    
+    /// Costs credits. "In space" fills in what to make.
+    func testMakeFromAPhoto() {
+        let sheet = Sheet(screen: "today-photo", title: "By making this you agree to", environment: Self.today, opener: "In space")
+        checkSlowDrag(sheet, from: "Make picture")
+        checkTap(sheet, on: "Make picture")
+    }
+    
+    func testHowPhotosAreUsed() {
+        let line = "By making this you agree to how this is used"
+        checkSlowDrag(Self.tool, from: line, opens: "How this is used")
+        checkTap(Self.tool, on: line, opens: "How this is used")
+    }
+    
+    // MARK: - Today's look: a creation
+    
+    func testOpenACreation() {
+        let sheet = Sheet(screen: "today-creations", title: "Kept for 7 days.", environment: Self.today)
+        checkSlowDrag(sheet, from: "Picture", opens: "Gone in")
+        checkTap(sheet, on: "Picture", opens: "Gone in")
+    }
+    
+    func testSendACreation() {
+        checkSlowDrag(Self.creation, from: "Send to Priya")
+        checkTap(Self.creation, on: "Send to Priya")
+    }
+    
+    func testDeleteACreation() {
+        checkSlowDrag(Self.creation, from: "Delete", opens: "Delete this for good?")
+        checkTap(Self.creation, on: "Delete", opens: "Delete this for good?")
+    }
+    
+    /// It deletes what is being made at once.
+    func testCancelACreation() {
+        let sheet = Sheet(screen: "today-creation-making", title: "Usually about 3 minutes.", environment: Self.today)
+        checkSlowDrag(sheet, from: "Cancel")
+        checkTap(sheet, on: "Cancel")
+    }
+    
     // MARK: - The menu of a held chat
     
     /// A line is so high that the finger is still over it, and nothing scrolls yet.
@@ -191,13 +315,31 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private static let today = ["WITLY_REDESIGN": "0"]
+    private static let panel = Sheet(screen: "today-panel", title: "Suggestions for", environment: today)
+    /// The second round of the made-up panel always fails.
+    private static let nextRound = "Couldn't get suggestions"
+    private static let example = "What plans do I have this weekend?"
+    private static let tool = Sheet(screen: "today-tool", title: "Description", environment: today)
+    private static let creation = Sheet(screen: "today-creation", title: "Gone in", environment: today)
     private static let deletion = Sheet(screen: "message", title: "Delete for everyone?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1"],
                                         opener: "Delete for everyone")
     private static let removal = Sheet(screen: "message", title: "Remove message?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "0"],
                                        opener: "Remove message")
     
+    /// The button has another name once it is pressed.
+    private func checkAnswer(from title: String) {
+        let sheet = Sheet(screen: "today-ask", title: title, environment: Self.today, opener: Self.example)
+        checkSlowDrag(sheet, from: title)
+        checkTap(sheet, on: title)
+    }
+    
     /// Every way takes a second. A tap gesture stops only those of half a second or less.
-    private func checkSlowDrag(_ sheet: Sheet, from title: String) {
+    /// - Parameters:
+    ///   - sheet: Has the button.
+    ///   - title: Of the button.
+    ///   - result: The start of a line that is only there once the button was pressed, if the sheet stays open then.
+    private func checkSlowDrag(_ sheet: Sheet, from title: String, opens result: String? = nil) {
         var app: XCUIApplication?
         for distance in sheet.distances {
             let current = app ?? open(sheet)
@@ -215,7 +357,7 @@ final class WitlySlowDragUITests: XCTestCase {
             // What it does can come a moment after the sheet has gone.
             Thread.sleep(forTimeInterval: 1.5)
             attach(current, "\(sheet.screen)-\(title)-\(Int(distance))")
-            if !isOpen(sheet, in: current) || !button.exists || !button.isHittable {
+            if !isOpen(sheet, in: current) || !button.exists || !button.isHittable || result.map({ line($0, in: current).exists }) == true {
                 XCTFail("Moving by \(Int(distance)) points pressed \(title) in \(sheet.screen)")
                 // The next distance needs a new one.
                 app = nil
@@ -223,7 +365,7 @@ final class WitlySlowDragUITests: XCTestCase {
         }
     }
     
-    private func checkTap(_ sheet: Sheet, on title: String) {
+    private func checkTap(_ sheet: Sheet, on title: String, opens result: String? = nil) {
         let app = open(sheet)
         let button = button(title, in: app)
         scrollTo(button, in: app)
@@ -233,7 +375,12 @@ final class WitlySlowDragUITests: XCTestCase {
             return
         }
         button.tap()
-        XCTAssertTrue(line(of: sheet, in: app).waitForNonExistence(timeout: 5), "\(title) did nothing in \(sheet.screen)")
+        let hasWorked = if let result {
+            line(result, in: app).waitForExistence(timeout: 5)
+        } else {
+            line(of: sheet, in: app).waitForNonExistence(timeout: 5)
+        }
+        XCTAssertTrue(hasWorked, "\(title) did nothing in \(sheet.screen)")
         attach(app, "\(sheet.screen)-\(title)-Tap")
     }
     
@@ -243,7 +390,11 @@ final class WitlySlowDragUITests: XCTestCase {
     
     /// A title is a text, or a part of a button.
     private func line(of sheet: Sheet, in app: XCUIApplication) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", sheet.title)).firstMatch
+        line(sheet.title, in: app)
+    }
+    
+    private func line(_ start: String, in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
     
     /// Quickly, which presses nothing.

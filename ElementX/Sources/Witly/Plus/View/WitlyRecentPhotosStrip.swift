@@ -98,7 +98,7 @@ private struct WitlyRecentPhotoButton: View {
     @State private var picture: UIImage?
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             WitlyTokens.soft
                 .overlay {
                     if let picture {

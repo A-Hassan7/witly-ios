@@ -11,7 +11,7 @@ struct WitlyPhotoUseLine: View {
     @State private var isPresented = false
     
     var body: some View {
-        Button { isPresented = true } label: {
+        WitlySteadyButton { isPresented = true } label: {
             Text("\(UntranslatedL10n.screenWitlyCreateConsent) \(Text(UntranslatedL10n.screenWitlyCreateConsentLink).fontWeight(.semibold).foregroundStyle(WitlyBrand.colorScheme.accentText))")
                 .font(.compound.bodyXS)
                 .foregroundStyle(.compound.textSecondary)

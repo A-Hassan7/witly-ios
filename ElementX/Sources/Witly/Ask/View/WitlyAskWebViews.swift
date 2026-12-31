@@ -21,7 +21,7 @@ struct WitlyAskWebSourcesView: View {
                     .foregroundStyle(.compound.textSecondary)
             }
             ForEach(sources) { source in
-                Button { openURL(source.url) } label: { row(source) }
+                WitlySteadyButton { openURL(source.url) } label: { row(source) }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityRemoveTraits(.isButton)
@@ -77,7 +77,7 @@ private struct WitlyAskThumbnailView: View {
     @Environment(\.openURL) private var openURL
     
     var body: some View {
-        Button { openURL(image.url) } label: {
+        WitlySteadyButton { openURL(image.url) } label: {
             Color.compound.bgCanvasDefault
                 .frame(width: 84, height: 84)
                 .overlay {
@@ -133,7 +133,7 @@ struct WitlyAskAreaPrompt: View {
         } else {
             WitlyPillButton(title: UntranslatedL10n.screenWitlyAskAreaUse, action: onUse)
         }
-        Button(action: onDecline) {
+        WitlySteadyButton(action: onDecline) {
             Text(UntranslatedL10n.screenWitlyAskAreaNotNow)
                 .font(.compound.bodySMSemibold)
                 .foregroundStyle(.compound.textSecondary)

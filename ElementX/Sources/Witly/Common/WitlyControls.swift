@@ -13,7 +13,7 @@ struct WitlyPillButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 6) {
                 if let icon {
                     CompoundIcon(icon, size: .xSmall, relativeTo: .compound.bodySMSemibold)
@@ -120,7 +120,7 @@ struct WitlyPrimaryButton: View {
     @Environment(\.isEnabled) private var isEnabled
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 8) {
                 if isBusy {
                     ProgressView()
@@ -216,6 +216,7 @@ struct WitlyMessageField<Attachment: View>: View {
             .frame(minHeight: 44)
             .background(Color.compound.bgSubtleSecondary, in: RoundedRectangle(cornerRadius: 22))
             
+            // precheck:ignore steady-buttons: beside the message field and outside of the ScrollView, where a drag scrolls nothing (§13)
             Button(action: onSend) {
                 Group {
                     if isBusy {
