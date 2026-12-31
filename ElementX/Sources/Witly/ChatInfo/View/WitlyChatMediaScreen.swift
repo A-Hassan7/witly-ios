@@ -143,12 +143,9 @@ struct WitlyChatMediaScreen: View {
         case .file(let file): fileRow(item, icon: \.document, name: file.content.filename, size: file.content.fileSize)
         case .audio(let audio): fileRow(item, icon: \.audio, name: audio.content.filename, size: audio.content.fileSize)
         case .voice(let voice):
-            // Element's player, with its own button.
-            VoiceMessageMediaEventsTimelineView(timelineItem: voice, playerState: playerState(of: voice))
-                .padding(10)
-                .accessibleLongPress(named: L10n.actionOpenContextMenu) {
-                    context.send(viewAction: .longPressedItem(item: item))
-                }
+            WitlyChatVoiceRow(voice: voice, playerState: playerState(of: voice), finger: finger) {
+                context.send(viewAction: .longPressedItem(item: item))
+            }
         default: EmptyView()
         }
     }

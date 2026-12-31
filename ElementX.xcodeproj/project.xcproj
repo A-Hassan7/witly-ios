@@ -3658,6 +3658,7 @@
                         { "path": "WitlyChatMediaScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyChatPinsScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyChatSecurityScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyChatVoiceRow.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyOpenAppViews.swift", "target-membership": [ "ElementX/compile-sources" ] },
                       ],
                     },
