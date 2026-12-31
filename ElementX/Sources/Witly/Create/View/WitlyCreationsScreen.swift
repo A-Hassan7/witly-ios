@@ -212,8 +212,7 @@ struct WitlyCreationDetailView: View {
                     .witlyTouchArea()
             }
             .buttonStyle(.plain)
-            // On the button, as the question points at the view it belongs to.
-            .confirmationDialog(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $isDeleteConfirmationPresented, titleVisibility: .visible) {
+            .alert(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $isDeleteConfirmationPresented) {
                 Button(L10n.actionDelete, role: .destructive) {
                     Task {
                         if await assistant.creations.delete(id: id) {
@@ -221,6 +220,8 @@ struct WitlyCreationDetailView: View {
                         }
                     }
                 }
+                Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
             }
         }
     }

@@ -461,14 +461,14 @@ class JoinRoomScreenViewModel: JoinRoomScreenViewModelType, JoinRoomScreenViewMo
         defer { userIndicatorController.retractIndicatorWithId(roomID) }
         
         guard case let .invited(roomProxy) = room else {
-            userIndicatorController.submitIndicator(.init(title: L10n.errorUnknown))
+            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyInboxActionFailed)) // WITLY SEAM (decline-words)
             return false
         }
         
         let result = await roomProxy.rejectInvitation()
         
         if case .failure = result {
-            userIndicatorController.submitIndicator(.init(title: L10n.errorUnknown))
+            userIndicatorController.submitIndicator(.init(title: UntranslatedL10n.screenWitlyInboxActionFailed)) // WITLY SEAM (decline-words)
             return false
         }
         

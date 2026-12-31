@@ -32,6 +32,12 @@ extension UserProfile {
     }
 }
 
+extension TimelineItemSender {
+    var witlyName: String {
+        UserProfile(sender: self).witlyName
+    }
+}
+
 extension RoomMemberDetailsScreenViewState {
     /// Element's rule, which leaves out the people from other apps, and not for a bridge's bot either.
     var witlyShowsVerify: Bool {
@@ -78,6 +84,11 @@ extension [RoomMemberProxyProtocol] {
     /// Without the bridge's bot, which is nobody.
     var withoutWitlyBots: Self {
         filter { !WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+    }
+    
+    /// The bridge's own accounts that are in the chat now.
+    var witlyBotCount: Int {
+        count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
     }
     
     /// The app that a group comes from, by its bridge's bot.

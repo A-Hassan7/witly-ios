@@ -246,8 +246,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             actionsSubject.send(.presentRoomDetails(roomIdentifier: roomIdentifier))
         case .leaveRoom(let roomIdentifier):
             startLeaveRoomProcess(roomID: roomIdentifier)
-        case .confirmLeaveRoom(let roomIdentifier):
-            Task { await leaveRoom(roomID: roomIdentifier) }
+        case .confirmLeaveRoom(let roomIdentifier, let witlyRemoval): // WITLY SEAM (remove-from-chats)
+            Task { await leaveRoom(roomID: roomIdentifier, witlyRemoval: witlyRemoval) }
         case .reportRoom(let roomIdentifier):
             actionsSubject.send(.presentReportRoom(roomIdentifier: roomIdentifier))
         case .avatarAction(.showSettings):
@@ -533,11 +533,11 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         }
     }
     
-    private func leaveRoom(roomID: String) async {
+    private func leaveRoom(roomID: String, witlyRemoval: WitlyChatRemoval?) async { // WITLY SEAM (remove-from-chats)
         defer {
             userIndicatorController.retractIndicatorWithId(Self.leaveRoomLoadingID)
         }
-        userIndicatorController.submitIndicator(UserIndicator(id: Self.leaveRoomLoadingID, type: .modal, title: L10n.commonLeavingRoom, persistent: true))
+        userIndicatorController.submitIndicator(UserIndicator(id: Self.leaveRoomLoadingID, type: .modal, title: witlyRemoval?.runningText ?? L10n.commonLeavingRoom, persistent: true))
         
         guard case let .joined(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID),
               case .success = await roomProxy.leaveRoom() else {
@@ -545,10 +545,13 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             return
         }
         
-        userIndicatorController.submitIndicator(UserIndicator(id: UUID().uuidString,
-                                                              type: .toast,
-                                                              title: L10n.commonCurrentUserLeftRoom,
-                                                              icon: \.check))
+        // WITLY SEAM (remove-from-chats): the user hasn't left the chat, so nothing says so. Chat info says nothing either.
+        if witlyRemoval == nil {
+            userIndicatorController.submitIndicator(UserIndicator(id: UUID().uuidString,
+                                                                  type: .toast,
+                                                                  title: L10n.commonCurrentUserLeftRoom,
+                                                                  icon: \.check))
+        }
         actionsSubject.send(.roomLeft(roomIdentifier: roomID))
     }
     
@@ -660,7 +663,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         userIndicatorController.submitIndicator(UserIndicator(id: roomID, type: .modal, title: L10n.commonLoading, persistent: true))
         
         guard case let .invited(roomProxy) = await userSession.clientProxy.roomForIdentifier(roomID) else {
-            displayError()
+            displayDeclineError()
             return
         }
         
@@ -671,8 +674,13 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             userSession.notificationService.removeDeliveredMessageNotifications(for: roomID) // Normally handled by the room flow, but that's never presented in this case.
             userSettings.account.seenInvites.remove(roomID)
         case .failure:
-            displayError()
+            displayDeclineError()
         }
+    }
+    
+    /// WITLY SEAM (decline-words)
+    private func displayDeclineError() {
+        state.bindings.alertInfo = .init(id: UUID(), title: UntranslatedL10n.screenWitlyInboxActionFailed)
     }
     
     private func displayError(title: String? = nil, message: String? = nil) {
