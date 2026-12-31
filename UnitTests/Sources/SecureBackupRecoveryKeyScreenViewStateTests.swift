@@ -108,6 +108,24 @@ struct SecureBackupRecoveryKeyScreenViewStateTests {
         #expect(state.icon == \.checkCircleSolid)
     }
     
+    /// WITLY SEAM (backup-off): by the names of the pages, in both looks.
+    @Test
+    func theNoticeNamesPagesThatExist() {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        var state = makeState(mode: .setupRecovery, recoveryKey: "key")
+        state.isCompleted = true
+        
+        state.witlyIsRedesigned = false
+        #expect(state.completionNotice == "To change your recovery code, go to Settings → Privacy and security → Recovery code")
+        #expect(state.completionNotice?.hasSuffix([L10n.commonSettings, UntranslatedL10n.screenWitlyPrivacySecurityTitle,
+                                                   UntranslatedL10n.screenWitlyPrivacySecurityRecoveryCode].joined(separator: " → ")) == true)
+        
+        state.witlyIsRedesigned = true
+        #expect(state.completionNotice == "To change your recovery code, go to You → Privacy and lock → Recovery code")
+        #expect(state.completionNotice?.hasSuffix([L10n.commonYou, WitlySetting.privacy.title, WitlySetting.recovery.title].joined(separator: " → ")) == true)
+    }
+    
     @Test(arguments: [SecureBackupRecoveryKeyScreenViewMode.fixRecovery, .checkRecovery, .unknown])
     func completingElsewhereHasNoNotice(mode: SecureBackupRecoveryKeyScreenViewMode) {
         var state = makeState(mode: mode)

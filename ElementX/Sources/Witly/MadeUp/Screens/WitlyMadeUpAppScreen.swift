@@ -31,6 +31,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         WitlyMadeUp.clientProxy
     }
     
+    /// How the recovery of the account is. Set up, unless a screen is about that.
+    var recoveryState: SecureBackupRecoveryState {
+        .enabled
+    }
+    
     /// The words that "Ask Witly instead" takes from the search in `route`, and what Ask Witly had in its field before.
     var askedInstead: (words: String, draft: String)? {
         nil
@@ -81,6 +86,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         WitlyAppHooks.install(into: appHooks)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id),
                                                 userHooks: appHooks.userSessionHook.makeUserHooks(for: clientProxy)))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .verified, recoveryState: recoveryState))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),

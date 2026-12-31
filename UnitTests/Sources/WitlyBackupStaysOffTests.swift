@@ -180,6 +180,74 @@ struct WitlyBackupStaysOffTests {
         #expect(letGo.state(for: session) == nil)
     }
     
+    // MARK: Whether to offer a code
+    
+    /// It would switch the backup on again.
+    @Test
+    func afterSwitchingOffNoCodeIsOffered() async throws {
+        var app = try await openApp(ending: [.enabling, .enabled])
+        #expect(app.witlyIsBackupSwitchedOff == false)
+        try await switchOff(app)
+        try await reportNoRecovery(look: 1)
+        #expect(app.witlyIsBackupSwitchedOff == true)
+        
+        // What the phone knows, and whether the homeserver can be asked.
+        for (atLastSync, isOffline) in [(nil, false), (false, false), (true, false), (true, true)] as [(Bool?, Bool)] {
+            phone.state.withLock { ($0.isSwitchedOffAtLastSync, $0.isOffline) = (atLastSync, isOffline) }
+            app = try await openApp(ending: [.enabled, .unknown])
+            try await reportNoRecovery(look: 2)
+            #expect(app.witlyIsBackupSwitchedOff == true, "\(String(describing: atLastSync)), offline: \(isOffline)")
+        }
+    }
+    
+    @Test
+    func anAccountWithoutACodeIsOfferedOne() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        let app = try await openApp(ending: [.enabled])
+        #expect(app.witlyIsBackupSwitchedOff == true, "It hasn't asked yet, so nothing shows that may go again.")
+        
+        // Whoever offers a code hears of the answer.
+        var states = [SecureBackupRecoveryState]()
+        let news = app.recoveryState.sink { states.append($0) }
+        defer { news.cancel() }
+        try await reportNoRecovery(look: 2)
+        #expect(app.witlyIsBackupSwitchedOff == false)
+        #expect(states == [.unknown, .disabled, .disabled])
+    }
+    
+    /// Then a code is offered, as before.
+    @Test
+    func withoutAnAnswerTheAppCanNotTell() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { $0.isOffline = true }
+        let app = try await openApp(ending: [.enabled])
+        try await reportNoRecovery(look: 2)
+        #expect(app.witlyIsBackupSwitchedOff == nil)
+        #expect(SecureBackupController(encryption: EncryptionSDKMock(.init())).witlyIsBackupSwitchedOff == nil)
+    }
+    
+    /// Also if the answer to an earlier question comes later.
+    @Test
+    func switchedOnAgainACodeIsOffered() async throws {
+        try await switchOff(openApp(ending: [.enabling, .enabled]))
+        phone.state.withLock { ($0.isSwitchedOffAtLastSync, $0.isServerSlow) = (true, true) }
+        let app = try await openApp(ending: [.enabled, .unknown])
+        try await reportNoRecovery(look: 2, hasAnswer: false)
+        #expect(app.witlyIsBackupSwitchedOff == true)
+        
+        let isOn = deferFulfillment(app.keyBackupState, until: ending([.enabling, .enabled]))
+        #expect(await app.enable().isSuccess)
+        try await isOn.fulfill()
+        #expect(app.witlyIsBackupSwitchedOff == false)
+        phone.state.withLock { $0.isServerSlow = false }
+        try await settle()
+        #expect(app.witlyIsBackupSwitchedOff == false)
+        
+        // The phone's own answer is from before the tap, so only the homeserver's counts.
+        try await reportNoRecovery(look: 3)
+        #expect(app.witlyIsBackupSwitchedOff == false)
+    }
+    
     // MARK: What the account says
     
     @Test(arguments: [(#"{"enabled":false}"#, true), (#"{"enabled":true}"#, false), ("{}", nil), ("", nil)] as [(String, Bool?)])
@@ -226,6 +294,18 @@ struct WitlyBackupStaysOffTests {
         try await Task.sleep(for: .milliseconds(50))
     }
     
+    /// `look` counts how often the homeserver is asked since the start. The first time is about a backup that goes on.
+    private func reportNoRecovery(look: Int, hasAnswer: Bool = true) async throws {
+        phone.reportNoRecovery()
+        for _ in 0..<500 where phone.looks < look {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(phone.looks == look)
+        if hasAnswer {
+            try await settle()
+        }
+    }
+    
     private func ending(_ states: [Shown]) -> (Shown) -> Bool {
         var seen = [Shown]()
         return {
@@ -267,6 +347,8 @@ private final nonisolated class Phone: Sendable {
         var isServerSlow = false
         var looks = 0
         var openLooks = 0
+        /// That of the last start.
+        weak var encryption: EncryptionSDKMock?
         
         var hasBackup: Bool {
             backup != nil
@@ -338,7 +420,12 @@ private final nonisolated class Phone: Sendable {
             self.state.withLock { $0.backupOfCode = $0.storedBackup }
             return "invented-code"
         }
+        state.withLock { $0.encryption = encryption }
         return encryption
+    }
+    
+    func reportNoRecovery() {
+        state.withLock { $0.encryption }?.recoveryStateListenerListenerReceivedListener?.onUpdate(status: .disabled)
     }
     
     /// The SDK forgets the one before only at the end.

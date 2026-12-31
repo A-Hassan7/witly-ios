@@ -557,6 +557,26 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     }
 }
 
+/// The app without a recovery code. With `WITLY_BACKUP=off` that is so because the user has switched the backup off, and then nothing
+/// offers a code. `WitlyBackupUITests` looks for it in Chats and in You.
+final class WitlyMadeUpNoCodeScreen: WitlyMadeUpAppScreen {
+    override class var name: String {
+        "noCode"
+    }
+    
+    override var recoveryState: SecureBackupRecoveryState {
+        .disabled
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        let isOff = ProcessInfo.witlySetting("WITLY_BACKUP") == "off"
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: isOff ? .unknown : .enabled,
+                                                                              witlyIsBackupSwitchedOff: isOff))
+        return clientProxy
+    }
+}
+
 class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     override class var name: String {
         "devices"

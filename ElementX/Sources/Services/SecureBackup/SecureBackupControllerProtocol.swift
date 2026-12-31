@@ -53,6 +53,11 @@ protocol SecureBackupControllerProtocol {
     
     var keyBackupState: CurrentValuePublisher<SecureBackupKeyBackupState, Never> { get }
     
+    /// WITLY SEAM (backup-off): whether the user has switched the backup off, which matters while `recoveryState` is `disabled`: a code
+    /// would switch it on again, so nothing offers one. Nil when the app can't tell. Until it has asked it counts as switched off,
+    /// so that no offer comes and goes. `recoveryState` is sent again when this changes. Ask `WitlyRecoverySaveCheck`.
+    var witlyIsBackupSwitchedOff: Bool? { get }
+    
     func enable() async -> Result<Void, SecureBackupControllerError>
     func disable() async -> Result<Void, SecureBackupControllerError>
     

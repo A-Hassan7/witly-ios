@@ -346,6 +346,8 @@
 "screen_witly_security_show_code" = "Show my code";
 "screen_witly_security_new_code" = "Get a new code";
 "screen_witly_security_new_code_foot" = "A new code replaces the old one.";
+/* Once a new code is saved. The names are those of the tab, the page and its row. */
+"screen_witly_security_new_code_place" = "To change your recovery code, go to You → Privacy and lock → Recovery code";
 "screen_witly_security_code_message" = "Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.";
 "screen_witly_security_hide_code" = "Hide code";
 "screen_witly_security_hide_code_foot" = "Hides after 30 seconds.";
