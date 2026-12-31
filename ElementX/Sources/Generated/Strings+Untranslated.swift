@@ -470,6 +470,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatVoiceStop: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_stop") }
     /// This message will be sent once you send or remove the earlier one that wasn't sent.
     internal static var screenWitlyChatWaitingMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_waiting_message") }
+    /// Add description
+    internal static var screenWitlyDetailsAddDescription: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_add_description") }
     /// Add topic
     internal static var screenWitlyDetailsAddTopic: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_add_topic") }
     /// Change picture
@@ -1124,9 +1126,9 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenRoomChangeRoleConfirmDemoteSelfDescription: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_change_role_confirm_demote_self_description") }
     /// Block this person
     internal static var screenRoomMemberDetailsBlockUser: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_member_details_block_user") }
-    /// Plural format key: "%#@COUNT@"
-    internal static func screenRoomMultipleKnockRequestsTitle(_ p1: Int) -> String {
-      return UntranslatedL10n.tr("UntranslatedElement", "screen_room_multiple_knock_requests_title", p1)
+    /// Plural format key: "%1$@ and %2$#@COUNT@"
+    internal static func screenRoomMultipleKnockRequestsTitle(_ p1: Any, _ p2: Int) -> String {
+      return UntranslatedL10n.tr("UntranslatedElement", "screen_room_multiple_knock_requests_title", String(describing: p1), p2)
     }
     /// Doesn’t work in this chat. You won’t get alerts.
     internal static var screenRoomNotificationSettingsMentionsOnlyDisclaimer: String { return UntranslatedL10n.tr("UntranslatedElement", "screen_room_notification_settings_mentions_only_disclaimer") }

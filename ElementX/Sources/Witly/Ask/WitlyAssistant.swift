@@ -71,6 +71,7 @@ final class WitlyAssistant {
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     /// The questions whose answers are still to come, also after the app was closed.
     @ObservationIgnored private let kept: WitlyKeptQuestions
+    @ObservationIgnored private let drafts: WitlyAskDrafts
     @ObservationIgnored private let reader: WitlyAskReader
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
@@ -94,6 +95,7 @@ final class WitlyAssistant {
          popular: WitlyPopular = .init(),
          notificationCenter: NotificationCenter = .default,
          keptQuestions: WitlyKeptQuestions = .init(),
+         askDrafts: WitlyAskDrafts = .init(),
          askPatience: WitlyAskPatience = .init(),
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
@@ -103,6 +105,7 @@ final class WitlyAssistant {
         self.answeredMessages = answeredMessages
         self.thumbnails = thumbnails
         kept = keptQuestions
+        drafts = askDrafts
         let history = WitlyAskHistory(service: historyService)
         self.history = history
         self.sources = sources
@@ -173,6 +176,7 @@ final class WitlyAssistant {
                   ideaCounts: WitlyRedesign.showsCreations ? .init(apiClient: apiClient) : .init(),
                   popular: WitlyRedesign.showsPopular ? .init(client: WitlyKlipyClient()) : .init(),
                   keptQuestions: WitlyKeptQuestions(userID: clientProxy.userID, keychain: WitlyKeptQuestions.keychain),
+                  askDrafts: WitlyAskDrafts(userID: clientProxy.userID, directory: WitlyAskDrafts.directory),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
@@ -194,7 +198,8 @@ final class WitlyAssistant {
         if let conversation = conversations[scope] {
             return conversation
         }
-        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area, kept: kept)
+        let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history,
+                                                area: area, kept: kept, drafts: drafts)
         conversation.onLeft = { [weak self] in self?.readUnlessShown($0) }
         conversation.onLeftWhileAsking = { [weak self] in self?.reader.finish($1, in: $0) }
         conversations[scope] = conversation
@@ -298,12 +303,13 @@ final class WitlyAssistant {
         reader.read(question)
     }
     
-    /// Also the answers that are still to come. Nil for all conversations.
+    /// Also the answers that are still to come. Nil for all conversations, with what is typed in any of them, open or not.
     private func forget(id: String?) {
         if let id {
             reader.stop(id)
         } else {
             reader.stopAll()
+            drafts.removeAll()
         }
         kept.remove { id == nil || $0.conversationID == id }
         conversations.values.filter { id == nil || $0.id == id }.forEach { $0.forget() }

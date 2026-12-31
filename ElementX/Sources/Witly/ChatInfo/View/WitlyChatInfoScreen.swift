@@ -395,9 +395,9 @@ struct WitlyChatInfoScreen: View {
     private var moreRows: some View {
         let hasImagePacks = state.hasImagePacks && model.canChangeAccess(state)
         let hasSecurity = model.hasSecurity(state)
-        if model.takesPolls || hasImagePacks || hasSecurity {
+        if model.showsPolls || hasImagePacks || hasSecurity {
             WitlyBoardGroup {
-                if model.takesPolls {
+                if model.showsPolls {
                     row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
                         .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
                 }

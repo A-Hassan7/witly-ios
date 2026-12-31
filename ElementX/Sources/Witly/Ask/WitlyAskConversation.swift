@@ -66,6 +66,7 @@ final class WitlyAskConversation {
             // "Undo" would throw away what was typed since.
             if text != oldValue {
                 replacedDraft = nil
+                drafts.keep(text, for: scope)
             }
             // "Try again" would have nothing to send.
             if !hasText {
@@ -91,6 +92,7 @@ final class WitlyAskConversation {
     @ObservationIgnored private let history: WitlyAskHistory
     @ObservationIgnored private let area: WitlyAskArea
     @ObservationIgnored private let kept: WitlyKeptQuestions
+    @ObservationIgnored private let drafts: WitlyAskDrafts
     /// The user went on to something else before the answer to this was saved.
     @ObservationIgnored var onLeft: (WitlyKeptQuestion) -> Void = { _ in }
     /// The same before the server has taken the question of this conversation. The task ends with `onLeft` once it has.
@@ -110,15 +112,17 @@ final class WitlyAskConversation {
     }
     
     init(scope: WitlyAskScope, service: WitlyAskServiceProtocol, credits: WitlyCredits, creations: WitlyCreationStore, history: WitlyAskHistory,
-         area: WitlyAskArea, kept: WitlyKeptQuestions = .init()) {
+         area: WitlyAskArea, kept: WitlyKeptQuestions = .init(), drafts: WitlyAskDrafts = .init()) {
         self.area = area
         self.kept = kept
+        self.drafts = drafts
         self.scope = scope
         self.service = service
         self.credits = credits
         self.creations = creations
         self.history = history
         roomID = scope.roomID
+        text = drafts.text(for: scope)
     }
     
     deinit {

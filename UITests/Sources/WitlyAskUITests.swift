@@ -135,6 +135,23 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(askTab(in: app).isSelected)
     }
     
+    // MARK: - What is typed
+    
+    /// As in a chat, what was typed and not sent is there again.
+    func testClosingTheAppKeepsWhatIsTyped() {
+        let app = launch("askDraft", settings: ["WITLY_FRESH": "1"])
+        let before = field("Message Witly", in: app)
+        before.tapWhenThere()
+        before.typeText("When is karaoke?")
+        XCTAssertEqual(before.value as? String, "When is karaoke?")
+        
+        XCUIDevice.shared.press(.home)
+        app.terminate()
+        let after = field("Message Witly", in: launch("askDraft"))
+        XCTAssertEqual(after.value as? String, "When is karaoke?")
+        attach(app, "Typed-Before-Closing")
+    }
+    
     // MARK: - An answer that was charged
     
     /// The connection is gone for 15 seconds after the question.
@@ -724,12 +741,13 @@ final class WitlyAskUITests: XCTestCase {
         }
     }
     
-    private func launch(_ screen: String, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+    private func launch(_ screen: String, textSize: String = "UICTContentSizeCategoryL", settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
         for name in ["LOOK", "BAR", "ASK", "BOARD", "IN_CHAT", "IDEA_CARD", "MAKE"] {
             app.launchEnvironment["WITLY_\(name)"] = "1"
         }
+        app.launchEnvironment.merge(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app

@@ -32,6 +32,13 @@ extension WitlyMadeUp {
         }
     }
     
+    static var pollMessage: TimelineItemProxy {
+        let poll = MsgLikeKind.poll(question: "Pizza or pasta?", kind: .disclosed, maxSelections: 1, answers: [], votes: [:], endTime: nil, hasBeenEdited: false)
+        let content = TimelineItemContent.msgLike(content: .init(kind: poll, inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+        return .event(EventTimelineItemProxy(item: EventTimelineItem(configuration: .init(sender: priya.id, isOwn: false, content: content)),
+                                             uniqueID: .init("poll-message")))
+    }
+    
     static var mediaItems: [RoomTimelineItemProtocol] {
         var items: [RoomTimelineItemProtocol] = [separator("media-old", daysAgo: 40)]
         items.append(contentsOf: (0..<4).map { photo($0, daysAgo: 40) })
