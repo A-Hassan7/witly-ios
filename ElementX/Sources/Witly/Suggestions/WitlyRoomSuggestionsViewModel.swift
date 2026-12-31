@@ -855,6 +855,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         guard moodInProgress == nil else { return }
         let paid = paidIdeas[mood.id].flatMap { $0.isKept(at: now()) ? $0 : nil }
+        // One that comes back by itself is only read. Its time can end just now, and a new one would cost credits that nobody asked for.
+        guard isAsked || paid != nil else { return }
         guard paid != nil || !assistant.credits.isUsedUp else { return creditsAreUsedUp(isAutomatic: false) }
         moodInProgress = mood.id
         failedMood = nil

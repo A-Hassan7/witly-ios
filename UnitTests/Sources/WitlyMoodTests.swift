@@ -1408,6 +1408,13 @@ struct WitlyMoodTests {
     
     private final class Clock {
         var now = Date.now
+        /// How far it goes on each time that the view model looks at it.
+        var step: TimeInterval = 0
+        
+        func read() -> Date {
+            defer { now += step }
+            return now
+        }
     }
     
     private static func mood(_ id: String) -> WitlyMood {
@@ -1459,7 +1466,7 @@ struct WitlyMoodTests {
                                              styleControlsStore: WitlyStyleControlsStore(),
                                              assistant: assistant ?? .inert(),
                                              ideaCard: .init(composer: composer.context, lowCreditsStay: lowCreditsStay, keyboardWait: keyboardWait),
-                                             now: { [clock] in clock.now })
+                                             now: { [clock] in clock.read() })
     }
 }
 
@@ -2216,6 +2223,29 @@ extension WitlyMoodTests {
         viewModel.fieldMascotTapped()
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.idea?.text == "One more")
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("One more idea whose time ends while it is brought back isn't ordered anew, as nobody asked for it")
+    func oneMoreEndsAsItComesBack() async throws {
+        let assistant = WitlyAssistant.inert()
+        let left = try await finishedRound(assistant: assistant)
+        // The connection breaks while it is read after leaving, so only the server has it.
+        MoodURLProtocol.server.askDelay = 0.3
+        MoodURLProtocol.server.moreLosses = 1
+        left.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        left.stop()
+        try await waitUntil { MoodURLProtocol.server.moreLosses == 0 }
+        try await Task.sleep(for: .milliseconds(200))
+        
+        // It is still kept when it is taken back, and no longer two looks at the clock later.
+        clock.step = 100
+        let viewModel = makeViewModel(assistant: assistant)
+        clock.step = 0
+        #expect(viewModel.state.cards.count == 3, "its round is there")
+        #expect(viewModel.moodInProgress == nil)
+        try await Task.sleep(for: .milliseconds(200))
         #expect(MoodURLProtocol.server.asked.count == 2)
     }
     
