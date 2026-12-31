@@ -173,6 +173,41 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(sheet, on: "Done")
     }
     
+    // MARK: - Pages with their buttons at the lower edge, which scroll with large text
+    
+    func testStartOverWhileAnAppIsConnected() {
+        let page = Sheet(screen: "connect", title: "Approve the login on Instagram", environment: ["WITLY_CONNECT": "instagramWaiting"], size: .largest)
+        checkSlowDrag(page, from: "Start over")
+    }
+    
+    func testSaveANewRecoveryCode() {
+        checkSlowDrag(Self.newCode, from: "Save recovery code")
+    }
+    
+    /// Also after a press of nearly a second, which a tap gesture wouldn't notice.
+    func testContinueAfterANewRecoveryCodeWasSaved() {
+        for duration in [0.1, 0.9] {
+            let app = open(Self.newCode)
+            let save = button("Save recovery code", in: app)
+            let next = button("Continue", in: app)
+            scrollTo(save, in: app)
+            XCTAssertFalse(next.isEnabled)
+            save.press(forDuration: duration)
+            Thread.sleep(forTimeInterval: 3)
+            attach(app, "newRecoveryCode-Share-\(duration)")
+            XCTAssertFalse(save.exists && save.isHittable, "The page to share has to open")
+            let close = app.buttons["Close"].firstMatch
+            if close.exists, close.isHittable {
+                close.tap()
+            } else {
+                app.swipeDown(velocity: .fast)
+            }
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "newRecoveryCode-Saved-\(duration)")
+            XCTAssertTrue(next.waitForExistence(timeout: 5) && next.isEnabled, "Continue stays grey")
+        }
+    }
+    
     // MARK: - The menu of a held chat
     
     /// A line is so high that the finger is still over it, and nothing scrolls yet.
@@ -191,6 +226,7 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private static let newCode = Sheet(screen: "newRecoveryCode", title: "Save your recovery code somewhere safe", size: .largest)
     private static let deletion = Sheet(screen: "message", title: "Delete for everyone?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1"],
                                         opener: "Delete for everyone")
     private static let removal = Sheet(screen: "message", title: "Remove message?", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "0"],

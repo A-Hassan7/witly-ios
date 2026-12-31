@@ -349,7 +349,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button(L10n.actionStartOver) {
+            WitlySteadyButton(L10n.actionStartOver) {
                 context.send(viewAction: .startOver)
             }
             .buttonStyle(.compound(.tertiary))
@@ -465,7 +465,7 @@ struct WitlyOnboardingConnectScreen: View {
                 .buttonStyle(.compound(.primary))
                 .disabled(context.viewState.isLoading)
                 .accessibilityIdentifier("witlyInstagramVerifyButton")
-                Button(L10n.actionStartOver) {
+                WitlySteadyButton(L10n.actionStartOver) {
                     context.send(viewAction: .startOver)
                 }
                 .buttonStyle(.compound(.tertiary))
@@ -531,7 +531,7 @@ struct WitlyOnboardingConnectScreen: View {
             }
             .padding(.horizontal, 16)
         } bottomContent: {
-            Button(L10n.actionStartOver) {
+            WitlySteadyButton(L10n.actionStartOver) {
                 context.send(viewAction: .startOver)
             }
             .buttonStyle(.compound(.tertiary))
@@ -565,7 +565,7 @@ struct WitlyOnboardingConnectScreen: View {
                 .buttonStyle(.compound(.primary))
                 .disabled(context.viewState.isLoading)
                 .accessibilityIdentifier("witlyInstagramOpenChallengeButton")
-                Button(L10n.actionStartOver) {
+                WitlySteadyButton(L10n.actionStartOver) {
                     context.send(viewAction: .startOver)
                 }
                 .buttonStyle(.compound(.tertiary))

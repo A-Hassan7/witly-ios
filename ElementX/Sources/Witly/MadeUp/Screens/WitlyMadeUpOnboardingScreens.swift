@@ -54,6 +54,9 @@ final class WitlyMadeUpConnectScreen: WitlyMadeUpScreen {
         case "instagramLogin":
             viewModel.state.platform = .instagram
             viewModel.state.phase = .instagramLogin
+        case "instagramWaiting":
+            viewModel.state.platform = .instagram
+            viewModel.state.phase = .instagramWaiting(.init(loginId: "example", stepId: "example", instructions: nil, displayCode: nil, txnId: nil))
         case "whatsAppNumber":
             viewModel.state.phase = .phone
         default:
