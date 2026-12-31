@@ -673,6 +673,8 @@ Witly code has focused unit tests in `UnitTests/Sources/Witly*Tests.swift` (brid
 
 It can also be started by hand for a branch. A run takes about 18 to 23 minutes and doesn't include the picture tests. The result of a run for a pull request appears on GitHub as the check `ElementX | Witly Unit Tests | Test - iOS`. The "Tests" job on GitHub Actions, which often waits a long time for a free Mac, runs on pushes to `witly` and `develop`, or by hand: Actions → Unit Tests → Run workflow, with the branch. Do that for a pull request into `witly`, which Xcode Cloud doesn't test.
 
+**Text can be higher there than on your Mac.** With Hindi or Thai among the languages of a phone, iOS makes a line of the system font about a fifth higher, also in English text, and Xcode Cloud measured just that. So a test with real text must not count on the height of a line, and a made-up phone needs the clock and the keyboard of a real one (`PhoneScreen` in `WitlyMoodTests`). To see it on your Mac: `xcrun simctl spawn <phone> defaults write -g AppleLanguages -array en-US hi-IN`.
+
 A test build uses the committed `ElementX.xcodeproj`, not the Witly Dev variant, because `WitlyConfigTests` expects the production addresses.
 
 These tests run in Debug, but TestFlight and App Store builds are Release, where the optimiser can break code that passes here (§6). After changing how `Knows/` loads, also run `WitlyKnowsSettingsRouteTests` with `-configuration Release ENABLE_TESTABILITY=YES`.
