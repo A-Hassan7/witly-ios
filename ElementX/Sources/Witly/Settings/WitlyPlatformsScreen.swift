@@ -229,10 +229,10 @@ struct WitlyPlatformRemovalQuestion: ViewModifier {
     func body(content: Content) -> some View {
         content
             // Not a `confirmationDialog`, which iOS 26 shows without its Cancel.
-            .alert("Remove \(platform.name)?",
+            .alert(UntranslatedL10n.screenWitlyPlatformsRemoveQuestion(platform.name),
                    isPresented: isConfirmingRemoval,
                    presenting: context.platformPendingRemoval) { platform in
-                Button("Remove \(platform.name)", role: .destructive) {
+                Button(UntranslatedL10n.screenWitlyPlatformsRemoveConfirm(platform.name), role: .destructive) {
                     context.send(viewAction: .confirmRemoval(platform))
                 }
                 Button(L10n.actionCancel, role: .cancel) {
