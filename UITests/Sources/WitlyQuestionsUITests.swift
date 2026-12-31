@@ -58,6 +58,51 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
     }
     
+    /// On a hardware keyboard. By itself iOS presses the red button for Return.
+    func testReturnAndEscapeTakeTheWayOut() {
+        var app = launch("creation-page", settings: ["WITLY_END": "1"])
+        checkKeys(in: app, after: "Delete", question: "Delete this for good?")
+        
+        app = launch("creation-page-making")
+        checkKeys(in: app, after: "Cancel creation", question: "Cancel creation?")
+        
+        app = launch("slackStartOver")
+        checkKeys(in: app, after: "Start over", question: "Start over?")
+        
+        app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
+        let info = app.buttons["Info"].firstMatch
+        XCTAssertTrue(info.waitForExistence(timeout: 20))
+        info.tap()
+        checkKeys(in: app, after: "Delete file", question: "Delete for everyone?")
+        
+        app = launch("chatInfoGroupEnd", settings: ["WITLY_CHAT_INFO": "1"])
+        checkKeys(in: app, after: "Remove from Chats", question: "Remove this group from Chats?")
+    }
+    
+    /// Three buttons, and a group whose removal can be seen as it never ends.
+    func testReturnAndEscapeNeitherLogOutNorRemove() {
+        var app = launch("logOut", settings: ["WITLY_LOOK": "1", "WITLY_BAR": "1", "WITLY_BOARD": "1", "WITLY_LOG_OUT": "noCode"])
+        let account = app.buttons["witly-board-account"].firstMatch
+        XCTAssertTrue(account.waitForExistence(timeout: 20))
+        app.swipeUp()
+        account.tap()
+        let logOut = app.buttons["witly-account-logout"].firstMatch
+        XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+        for key in Self.keys {
+            logOut.tap()
+            press(key, on: app.alerts.firstMatch, in: app)
+            XCTAssertTrue(logOut.exists)
+        }
+        
+        app = launch("appLeaving", settings: ["WITLY_INBOX": "1"])
+        for key in Self.keys {
+            hold("Flat 4", in: app)
+            app.buttons["Remove from Chats"].firstMatch.tap()
+            press(key, on: app.alerts["Remove this group from Chats?"].firstMatch, in: app)
+            XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Removing group'")).firstMatch.exists)
+        }
+    }
+    
     /// Slack may not let the user delete.
     func testDeletingAMessageOnSlack() {
         let app = launch("message", settings: ["WITLY_MESSAGE": "slack", "WITLY_MESSAGE_MENU": "1"])
@@ -221,6 +266,30 @@ final class WitlyQuestionsUITests: XCTestCase {
         app.typeText("Spam")
         app.buttons["Send report"].firstMatch.tap()
         return app
+    }
+    
+    private static let keys = [XCUIKeyboardKey.return, .escape]
+    
+    /// Both keys close the question, and what it asks about is still there.
+    private func checkKeys(in app: XCUIApplication, after button: String, question title: String, line: UInt = #line) {
+        let opener = app.buttons[button].firstMatch
+        XCTAssertTrue(opener.waitForExistence(timeout: 20), line: line)
+        // Until the page or the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        for key in Self.keys {
+            opener.tap()
+            press(key, on: app.alerts[title].firstMatch, in: app, line: line)
+            XCTAssertTrue(opener.exists, "\(title) \(key == .return ? "Return" : "Escape") changes nothing.", line: line)
+        }
+    }
+    
+    private func press(_ key: XCUIKeyboardKey, on question: XCUIElement, in app: XCUIApplication, line: UInt = #line) {
+        XCTAssertTrue(question.waitForExistence(timeout: 20), line: line)
+        app.typeKey(key, modifierFlags: [])
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "\(key == .return ? "Return" : "Escape") closes it.", line: line)
+        // For what the red button would do.
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(app.alerts.firstMatch.exists, line: line)
     }
     
     /// - Parameter wayOut: the button that changes nothing.

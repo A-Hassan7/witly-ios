@@ -56,6 +56,7 @@ struct WitlyPastQuestionsPage: View {
                 Task { await delete(deletion) }
             }
             Button(L10n.actionCancel, role: .cancel) { }
+                .keyboardShortcut(.defaultAction)
         } message: { _ in
             Text(UntranslatedL10n.screenWitlyAskPastDeleteMessage)
         }

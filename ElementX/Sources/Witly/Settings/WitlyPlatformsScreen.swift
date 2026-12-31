@@ -238,6 +238,7 @@ struct WitlyPlatformRemovalQuestion: ViewModifier {
                 Button(L10n.actionCancel, role: .cancel) {
                     context.send(viewAction: .cancelRemoval)
                 }
+                .keyboardShortcut(.defaultAction)
             } message: { platform in
                 Text("Removing \(platform.name) stops it syncing across your Witly devices, and previously synced history may be removed from Witly. Your \(platform.name) account itself and your other apps aren’t affected.")
             }

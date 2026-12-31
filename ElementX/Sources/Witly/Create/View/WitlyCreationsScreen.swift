@@ -218,6 +218,7 @@ struct WitlyCreationDetailView: View {
                     }
                 }
                 Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
             }
         }
     }

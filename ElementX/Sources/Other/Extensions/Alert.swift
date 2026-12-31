@@ -96,6 +96,15 @@ struct AlertInfoButton: Identifiable {
     let action: (() -> Void)?
 }
 
+// WITLY SEAM (question-cancel)
+extension AlertInfo {
+    /// Return on a keyboard takes the way out of a question with a red button. By itself iOS presses the red one.
+    func witlyShortcut(for button: AlertButton) -> KeyboardShortcut? {
+        let buttons = [primaryButton, secondaryButton].compactMap(\.self) + (verticalButtons ?? [])
+        return button.role == .cancel && buttons.contains { $0.role == .destructive } ? .defaultAction : nil
+    }
+}
+
 struct AlertInfoTextField: Identifiable {
     let id = UUID()
     let placeholder: String
@@ -128,12 +137,14 @@ extension View {
             Button(item.primaryButton.title, role: item.primaryButton.role) {
                 item.primaryButton.action?()
             }
+            .keyboardShortcut(item.witlyShortcut(for: item.primaryButton)) // WITLY SEAM (question-cancel)
             .accessibilityIdentifier(A11yIdentifiers.alertInfo.primaryButton)
             
             if let secondaryButton = item.secondaryButton {
                 Button(secondaryButton.title, role: secondaryButton.role) {
                     secondaryButton.action?()
                 }
+                .keyboardShortcut(item.witlyShortcut(for: secondaryButton)) // WITLY SEAM (question-cancel)
                 .accessibilityIdentifier(A11yIdentifiers.alertInfo.secondaryButton)
             }
         } message: { item in

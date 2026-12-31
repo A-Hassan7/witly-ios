@@ -469,6 +469,28 @@ struct WitlyMessageMenuTests {
         #expect(isDeleted)
     }
     
+    @Test("Return on a keyboard takes the way out of every question with a red button, and nothing else")
+    func returnKeyInAQuestion() throws {
+        let delete = AlertInfo.witlyDelete(id: "delete", on: .whatsapp) { }
+        #expect(delete.witlyShortcut(for: delete.primaryButton) == .defaultAction)
+        #expect(try delete.witlyShortcut(for: #require(delete.secondaryButton)) == nil)
+        
+        let settings = AlertInfoButton(title: "Settings", action: nil)
+        let logOut = AlertInfo.witlyLogOut(id: "logOut", unsent: nil, instead: settings) { }
+        #expect(logOut.witlyShortcut(for: logOut.primaryButton) == nil)
+        #expect(logOut.witlyShortcut(for: settings) == nil)
+        #expect(try logOut.witlyShortcut(for: #require(logOut.secondaryButton)) == .defaultAction)
+        
+        // The red one among the buttons above.
+        let above = AlertInfo(id: "above", title: "", primaryButton: .init(title: "Cancel", role: .cancel, action: nil),
+                              verticalButtons: [.init(title: "Delete", role: .destructive, action: nil)])
+        #expect(above.witlyShortcut(for: above.primaryButton) == .defaultAction)
+        
+        // Without a red one iOS decides, as before.
+        let plain = AlertInfo(id: "plain", title: "", primaryButton: .init(title: "Cancel", role: .cancel, action: nil), secondaryButton: settings)
+        #expect(plain.witlyShortcut(for: plain.primaryButton) == nil)
+    }
+    
     @Test("Report opens Element's page")
     func report() {
         let item = text()

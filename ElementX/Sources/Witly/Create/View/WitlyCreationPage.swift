@@ -99,6 +99,7 @@ struct WitlyCreationPage: View {
                 .alert(UntranslatedL10n.screenWitlyCreationsCancelTitle, isPresented: $asksToCancel) {
                     Button(UntranslatedL10n.screenWitlyCreationsCancel, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
                     Button(UntranslatedL10n.screenWitlyCreationsCancelKeep, role: .cancel) { }
+                        .keyboardShortcut(.defaultAction)
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsCancelMessage)
                 }
@@ -181,6 +182,7 @@ struct WitlyCreationPage: View {
                 .alert(UntranslatedL10n.screenWitlyCreationsDeleteTitle, isPresented: $asksToDelete) {
                     Button(L10n.actionDelete, role: .destructive) { handler.delete(creation, onDeleted: onClose) }
                     Button(L10n.actionCancel, role: .cancel) { }
+                        .keyboardShortcut(.defaultAction)
                 } message: {
                     Text(UntranslatedL10n.screenWitlyCreationsDeleteMessage)
                 }

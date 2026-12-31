@@ -515,12 +515,14 @@ private struct WitlyChatInfoQuestions: ViewModifier {
             .alert(item: $context.alertInfo)
             .alert(item: leaveQuestion) { question in
                 Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
                 Button(question.confirmTitle, role: .destructive) { context.send(viewAction: .confirmLeave) }
             } message: { question in
                 Text(question.message)
             }
             .alert(item: $context.ignoreUserRoomAlertItem) { item in
                 Button(item.cancelTitle, role: .cancel) { }
+                    .keyboardShortcut(item.action == .ignore ? .defaultAction : nil)
                 Button(item.confirmationTitle, role: item.action == .ignore ? .destructive : nil) { context.send(viewAction: item.viewAction) }
             } message: { item in
                 Text(item.description)
