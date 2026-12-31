@@ -87,6 +87,8 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     /// On a hardware keyboard. By itself iOS presses the red button for Return. Escape is not checked: a test can't send it to the simulator.
     func testReturnAndCommandFullStopTakeTheWayOut() {
+        // Four starts of the app take longer than the two minutes of the test plan.
+        executionTimeAllowance = 300
         var app = launch("creation-page", settings: ["WITLY_END": "1"])
         checkKeys(in: app, after: "Delete", question: "Delete this for good?")
         
