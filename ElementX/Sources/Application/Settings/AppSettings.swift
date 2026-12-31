@@ -427,6 +427,10 @@ final nonisolated class AppSettings: @unchecked Sendable {
     @UserPreference(defaultValue: false)
     var snowEnabled: Bool
     
+    /// WITLY SEAM (flirting option): whether Flirting shows anywhere. Hiding it changes nothing about a chat where it is on.
+    @UserPreference(defaultValue: false)
+    var witlyFlirtingEnabled: Bool
+    
     /// A feature flag that overrides ``defaultPermalinkType`` when set.
     @UserPreference
     var permalinkType: PermalinkType?

@@ -469,28 +469,6 @@ extension WitlyKnowsHero where Action == EmptyView {
     }
 }
 
-/// A button that is only its words, in the accent.
-struct WitlyKnowsTextButton: View {
-    let title: String
-    let action: () -> Void
-    
-    @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.witlyAccent) private var accent
-    
-    var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(isEnabled ? accent.text : WitlyTokens.muted)
-                .padding(.vertical, 9)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
 /// What a page shows until it has something: grey shapes, or why there is nothing.
 struct WitlyKnowsPageStatus<Value>: View {
     let state: WitlyKnowsState<Value>

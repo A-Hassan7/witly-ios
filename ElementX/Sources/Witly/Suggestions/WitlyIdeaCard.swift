@@ -94,6 +94,9 @@ final class WitlyIdeaCard {
     @ObservationIgnored private var knownNoteHeights: [Note: CGFloat] = [:]
     /// Of a card with one whole line of any idea of the round. Set by `WitlyIdeaCardArea`, as it depends on the text size.
     var leastHeight: CGFloat = 48
+    /// Of a card with two whole lines of the idea that is on it, or with all of a shorter one. Beside a note it doesn't show with less, as one
+    /// word of a longer idea says nothing. Set by `WitlyIdeaCardArea` as well, and nil until it is measured.
+    var leastHeightBesideNote: CGFloat?
     /// Of each note with one whole line and its button. Set by `WitlyIdeaCardArea` too.
     var leastNoteHeights: [Note: CGFloat] = [:]
     /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
@@ -102,29 +105,29 @@ final class WitlyIdeaCard {
     /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight. On an iPhone on its
     /// side that is too little for a few words of large text, so there it may go up to the top bar.
     func maxHeight(isOnSide: Bool) -> CGFloat? {
-        share(isOnSide: isOnSide).map { max(leastHeight, $0) }
+        share(isOnSide: isOnSide).map { max(leastHeightNow, $0) }
     }
     
     /// The same with the row of moods under it, so that the two take no more room than a card by itself.
     func maxHeightAboveMoods(isOnSide: Bool) -> CGFloat? {
-        share(isOnSide: isOnSide).map { max(leastHeight, $0 - Self.moodsHeight) }
+        share(isOnSide: isOnSide).map { max(leastHeightNow, $0 - Self.moodsHeight) }
     }
     
-    /// Whether the row fits under one whole line. On a small iPhone with the largest text and the keyboard open it doesn't, for example.
-    /// The swipe and the menu of the mascot are there all the same.
+    /// Whether the row fits under one whole line, and beside a note under two, or all of a shorter idea. On a small iPhone with the largest
+    /// text and the keyboard open it doesn't, for example. The swipe and the menu of the mascot are there all the same.
     func hasRoomForMoods(isOnSide: Bool) -> Bool {
-        share(isOnSide: isOnSide).map { $0 >= leastHeight + Self.moodsHeight } ?? true
+        share(isOnSide: isOnSide).map { $0 >= leastHeightNow + Self.moodsHeight } ?? true
     }
     
-    /// Whether one whole line, the note and the whole message field fit. With the keyboard open on an iPhone on its side they don't, or
-    /// with a note in large text. Then the card stays away until there is room.
+    /// Whether one whole line and the whole message field fit, and beside a note two lines, or all of a shorter idea. With the keyboard
+    /// open on an iPhone on its side they don't, or with a note in large text. Then the card stays away until there is room.
     var hasRoom: Bool {
-        hasRoom(besideNote: noteHeight)
+        hasRoom(for: leastHeightNow, besideNote: noteHeight)
     }
     
     /// Whether a tap can bring that room, as it takes the note and the keyboard away.
     var canGetRoom: Bool {
-        isFieldFocused || hasRoom(besideNote: 0)
+        isFieldFocused || hasRoomWithoutNote
     }
     
     /// Not with the keyboard open on an iPhone on its side. The note is there once the keyboard is gone.
@@ -149,8 +152,17 @@ final class WitlyIdeaCard {
     static let spaceBelow: CGFloat = 13
     private static let moodsHeight = WitlyMoodRow.height + WitlyMoodRow.spaceBelow
     
-    private func hasRoom(besideNote noteHeight: CGFloat) -> Bool {
+    private var hasRoomWithoutNote: Bool {
+        hasRoom(for: leastHeight, besideNote: 0)
+    }
+    
+    private func hasRoom(for leastHeight: CGFloat, besideNote noteHeight: CGFloat) -> Bool {
         roomWithoutNote.map { $0 - noteHeight >= leastHeight + Self.spaceAbove + Self.spaceBelow } ?? true
+    }
+    
+    private var leastHeightNow: CGFloat {
+        guard note != nil, hasRoomForNote else { return leastHeight }
+        return leastHeightBesideNote ?? leastHeight
     }
     
     private var noteHeight: CGFloat {
@@ -305,7 +317,7 @@ final class WitlyIdeaCard {
     private func waitForAnswer() {
         isExpected = true
         isAsked = true
-        if isFieldFocused, isOnSide || !hasRoom(besideNote: 0) {
+        if isFieldFocused, isOnSide || !hasRoomWithoutNote {
             putKeyboardAway()
         }
     }

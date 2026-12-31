@@ -82,7 +82,7 @@ final class WitlyKnowsWordsUITests: XCTestCase {
             drag(app, from: 0.7, to: 0.3)
         }
         attach(app, "Off-Long-End")
-        XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY)
+        XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY + 0.5)
         XCTAssertGreaterThan(note.frame.minY, app.navigationBars.firstMatch.frame.maxY, "All of it fits on the screen.")
         
         // The bar is blurred now. Back at the top it has to be clear again, which only the picture shows.

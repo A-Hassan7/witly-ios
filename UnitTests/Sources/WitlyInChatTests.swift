@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import os
@@ -139,7 +140,7 @@ struct WitlyInChatTests {
     @Test
     func onlySwitchesAreDrawn() async {
         InChatURLProtocol.catalog = WitlyMadeUp.catalogAnswer
-        let model = makeModel(makeStore())
+        let model = makeModel(makeStore(showsFlirting: true))
         await model.load()
         #expect(model.styleControls.switches.map(\.name) == ["Flirting"])
         #expect(model.chatName == "Priya")
@@ -148,19 +149,48 @@ struct WitlyInChatTests {
     @Test(arguments: [#"{"prompts": []}"#, #"{"prompts": [{"feature": "suggestions/me_wittier", "is_default": true}]}"#])
     func anOlderServerHasNoSwitches(catalog: String) async {
         InChatURLProtocol.catalog = catalog
-        let model = makeModel(makeStore())
+        let model = makeModel(makeStore(showsFlirting: true))
         await model.load()
         #expect(model.styleControls.switches.isEmpty)
     }
     
     @Test
     func withoutAnAnswerTheLastSwitchesStay() async {
-        let model = makeModel(makeStore())
+        let model = makeModel(makeStore(showsFlirting: true))
         InChatURLProtocol.catalog = WitlyMadeUp.catalogAnswer
         await model.load()
         InChatURLProtocol.catalog = nil
         await model.load()
         #expect(model.styleControls.switches.count == 1)
+    }
+    
+    // MARK: - Hidden by Developer options
+    
+    @Test
+    func flirtingIsHiddenAtFirst() {
+        #expect(!AppSettings.volatile().witlyFlirtingEnabled)
+    }
+    
+    @Test
+    func hidingFlirtingCountsAtOnceAndKeepsWhatIsSaved() async {
+        account.saved = #"{"global": {}, "rooms": {"!priya:example.com": {"flirt": "on"}}}"#
+        InChatURLProtocol.catalog = WitlyMadeUp.catalogAnswer
+        let appSettings = AppSettings.volatile()
+        let model = makeModel(makeStore(showsFlirting: appSettings.witlyFlirtingEnabledPublisher))
+        await model.load()
+        let store = model.styleControls
+        #expect(store.switches.isEmpty)
+        #expect(store.shown(WitlyMadeUp.styleControls).map(\.id) == ["boldness"], "The panel of today keeps the others")
+        #expect(store.switchValues(inRoom: priya) == ["flirt": "on"], "It still goes with a request")
+        
+        appSettings.witlyFlirtingEnabled = true
+        #expect(store.switches.map(\.name) == ["Flirting"])
+        #expect(store.shown(WitlyMadeUp.styleControls) == WitlyMadeUp.styleControls)
+        #expect(store.isOn(flirting, inRoom: priya))
+        
+        appSettings.witlyFlirtingEnabled = false
+        #expect(store.switches.isEmpty)
+        #expect(account.written.isEmpty)
     }
     
     // MARK: - Flirting without chats
@@ -309,8 +339,8 @@ struct WitlyInChatTests {
     
     @Test
     func thePageReplacesTheSettingsOfThePanel() {
-        #expect(WitlyPanelTab.shown(withInChatPage: true) == [.suggestions, .askWitly, .wits])
-        #expect(WitlyPanelTab.shown(withInChatPage: false) == WitlyPanelTab.allCases)
+        #expect(WitlyPanelTab.shown(withInChatPage: true) == [.suggestions, .askWitly])
+        #expect(WitlyPanelTab.shown(withInChatPage: false) == [.suggestions, .askWitly, .settings])
     }
     
     @Test
@@ -346,11 +376,15 @@ struct WitlyInChatTests {
         .init(id: "flirt", name: "Flirting", description: "", defaultOption: "off", options: [.init(id: "off", label: "Off"), .init(id: "on", label: "On")])
     }
     
-    private func makeStore() -> WitlyStyleControlsStore {
+    private func makeStore(showsFlirting: Bool) -> WitlyStyleControlsStore {
+        makeStore(showsFlirting: Just(showsFlirting).eraseToAnyPublisher())
+    }
+    
+    private func makeStore(showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher()) -> WitlyStyleControlsStore {
         let clientProxy = ClientProxyMock(.init())
         clientProxy.witlyAccountDataEventEventTypeClosure = { [account] _ in await account.read() }
         clientProxy.setWitlyAccountDataEventEventTypeContentClosure = { [account] _, content in account.write(content) }
-        return WitlyStyleControlsStore(clientProxy: clientProxy)
+        return WitlyStyleControlsStore(clientProxy: clientProxy, showsFlirting: showsFlirting)
     }
     
     private func makeModel(_ store: WitlyStyleControlsStore) -> WitlyInChatModel {

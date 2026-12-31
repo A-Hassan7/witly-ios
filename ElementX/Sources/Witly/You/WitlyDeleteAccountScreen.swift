@@ -36,7 +36,7 @@ struct WitlyDeleteAccountScreen: View {
                 firstStep
                 secondStep
                 failure
-                WitlyBoardTextButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
+                WitlyTextButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
             case .deleting:
                 WitlyPageHero(title: UntranslatedL10n.screenWitlyAccountDeletionDeleting, message: UntranslatedL10n.screenWitlyAccountDeletionDeletingMessage) {
                     ProgressView().controlSize(.large)
@@ -245,6 +245,7 @@ struct WitlyDeleteAccountScreen: View {
         func body(content: Content) -> some View {
             content
                 .foregroundStyle(WitlyTokens.ink)
+                .accessibilityLabel(hint)
                 .background(alignment: .leading) {
                     if isEmpty {
                         Text(hint)

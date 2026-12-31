@@ -58,7 +58,7 @@ struct WitlyKnowsListPage: View {
             WitlyKnowsGroupFooter(text: UntranslatedL10n.screenWitlyKnowsEmptyPeople)
         }
         if model.seeAllCount != nil {
-            WitlyKnowsTextButton(title: UntranslatedL10n.screenWitlyKnowsPageSeeAll) {
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyKnowsPageSeeAll) {
                 withAnimation(reduceMotion ? nil : .default) { model.showsAll = true }
             }
             .padding(.top, 4)
@@ -487,7 +487,7 @@ struct WitlyKnowsEditorPage: View {
             WitlyMainButton(title: L10n.actionSave, action: onSave)
                 .disabled(!editor.canSave)
                 .padding(.top, 12)
-            WitlyKnowsTextButton(title: L10n.actionCancel, action: onCancel)
+            WitlyTextButton(title: L10n.actionCancel, action: onCancel)
                 .disabled(editor.isSaving)
                 .padding(.top, 4)
         }
@@ -509,6 +509,7 @@ struct WitlyKnowsEditorPage: View {
             TextField(text: $editor.text, prompt: Text(verbatim: ""), axis: .vertical) {
                 Text(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
             }
+            .accessibilityLabel(UntranslatedL10n.screenWitlyKnowsPagePlaceholder)
         }
         .font(WitlyTokens.Fonts.body)
         .foregroundStyle(WitlyTokens.ink)
