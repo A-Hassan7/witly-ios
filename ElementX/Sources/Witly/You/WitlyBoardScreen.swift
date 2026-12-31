@@ -49,6 +49,7 @@ struct WitlyBoardScreen: View {
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 6)
+            .witlySteadyButtons()
         }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
@@ -96,7 +97,7 @@ struct WitlyBoardScreen: View {
     
     /// On a line of its own it is as wide as the page, and its text can go on in a second line.
     private func findButton(isWide: Bool = false) -> some View {
-        Button(action: onFind) {
+        WitlySteadyButton(action: onFind) {
             HStack(spacing: 8) {
                 CompoundIcon(\.search, size: .small, relativeTo: WitlyTokens.Fonts.preview)
                     .accessibilityHidden(true)
@@ -119,7 +120,7 @@ struct WitlyBoardScreen: View {
     // MARK: - Account and rules
     
     private var accountTile: some View {
-        Button { onOpen(.account) } label: {
+        WitlySteadyButton { onOpen(.account) } label: {
             HStack(spacing: 13) {
                 LoadableAvatarImage(url: model.profile.avatarURL, name: model.profile.displayName, contentID: model.profile.id,
                                     avatarSize: .custom(56), mediaProvider: model.mediaProvider)
@@ -160,7 +161,7 @@ struct WitlyBoardScreen: View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
             : AnyLayout(HStackLayout(spacing: 11))
-        return Button {
+        return WitlySteadyButton {
             if isList {
                 areNeedsPresented = true
             } else {
@@ -232,7 +233,7 @@ struct WitlyBoardScreen: View {
         // As in the rows: with the largest text sizes the words go under the mascot, with the arrow at its right.
         let isLarge = dynamicTypeSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 13))
-        return Button { onOpen(.rules) } label: {
+        return WitlySteadyButton { onOpen(.rules) } label: {
             layout {
                 HStack(alignment: .top, spacing: 12) {
                     WitlyMascotView(.idea, size: 59, isAnimated: true)
@@ -294,7 +295,7 @@ struct WitlyBoardScreen: View {
     }
     
     private func tile(_ setting: WitlySetting, text: String, @ViewBuilder art: () -> some View) -> some View {
-        Button { onOpen(setting) } label: {
+        WitlySteadyButton { onOpen(setting) } label: {
             let picture = HStack(spacing: 4, content: art)
                 .frame(minHeight: 30)
                 .accessibilityHidden(true)

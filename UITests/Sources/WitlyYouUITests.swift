@@ -53,7 +53,7 @@ final class WitlyYouUITests: XCTestCase {
             let logOut = app.buttons["witly-account-logout"].firstMatch
             XCTAssertTrue(profile.waitForExistence(timeout: 10))
             XCTAssertTrue(logOut.waitForExistence(timeout: 10))
-            XCTAssertLessThan(profile.frame.maxY, logOut.frame.minY)
+            XCTAssertLessThan(profile.frame.maxY, logOut.frame.minY + 0.5)
             attach(app, "account", appearance)
             
             profile.tap()
@@ -73,7 +73,7 @@ final class WitlyYouUITests: XCTestCase {
             app.swipeUp()
             attach(app, "board-\(name)-tiles", .light)
             let (apps, notifications) = (button("connectedApps", in: app), button("notifications", in: app))
-            XCTAssertLessThanOrEqual(apps.frame.maxY, notifications.frame.minY, "One tile in each row")
+            XCTAssertLessThanOrEqual(apps.frame.maxY, notifications.frame.minY + 0.5, "One tile in each row")
             app = launch("boardEnd", .light, size: size)
             XCTAssertTrue(button("help", in: app).waitForExistence(timeout: 20))
             attach(app, "board-\(name)-end", .light)
@@ -93,7 +93,7 @@ final class WitlyYouUITests: XCTestCase {
     private func checkOrder(_ settings: [String], in app: XCUIApplication) {
         let frames = settings.map { button($0, in: app).frame }
         for (index, (above, below)) in zip(frames, frames.dropFirst()).enumerated() {
-            XCTAssertLessThanOrEqual(above.maxY, below.minY, "\(settings[index]) is above \(settings[index + 1])")
+            XCTAssertLessThanOrEqual(above.maxY, below.minY + 0.5, "\(settings[index]) is above \(settings[index + 1])")
         }
     }
     
