@@ -500,6 +500,18 @@ struct WitlyLoginWaitingPageTests {
         #expect(await api.starts == 1)
     }
     
+    @Test("The bridge fails while the page waits: the internet isn't blamed", arguments: ["M_UNKNOWN", "M_FORBIDDEN"])
+    func bridgeFailsWhileWaiting(code: String) async {
+        let api = FakeWaitingAPI(first: credentialsStep, replies: [.failure(AGChatAPIError(status: 502, detail: "x", code: code))])
+        let viewModel = makeViewModel(api)
+        await logInToInstagram(viewModel)
+        
+        #expect(await eventually { viewModel.state.errorMessage != nil })
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .stepFailed, verifying: false))
+        #expect(await api.waits.count == 1)
+    }
+    
     @Test("Our own server is away while the page waits: Instagram isn't blamed")
     func instagramServerAway() async {
         let api = FakeWaitingAPI(first: credentialsStep, replies: Array(repeating: .failure(AGChatAPIError(status: 502, detail: "x")), count: 3))

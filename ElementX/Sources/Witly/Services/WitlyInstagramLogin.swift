@@ -88,8 +88,9 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
     case rejected
     /// A step this app can't render (e.g. a choice list) or a browser step with an untrusted URL.
     case unsupportedStep
-    /// Instagram refused a sign-in step mid-flow — typically worth retrying.
+    /// Instagram refused a sign-in step mid-flow, or the bridge failed at it — typically worth retrying.
     case stepFailed
+    /// No answer of the bridge arrived, because the connection or our own server is away.
     case failed
     
     /// Maps a backend error (`code` is the bridge's errcode, see docs/mobile-integration.md). Some mean something else
@@ -130,6 +131,10 @@ nonisolated enum WitlyInstagramLoginError: Error, Equatable, Sendable {
              "FI.MAU.META_TOKEN_EXCHANGE_FAILED", "FI.MAU.META_INBOX_LOAD_FAILED":
             return .stepFailed
         default:
+            if api.status >= 500, let code = api.code, code.hasPrefix("M_") || code.hasPrefix("FI.MAU.") {
+                // The bridge did answer, so neither our server nor the internet was away.
+                return .stepFailed
+            }
             guard api.status == 400 else { return .failed }
             // The username and password were right, or Instagram wouldn't have asked for an approval.
             return isAwaitingApproval ? .notApproved : .rejected
