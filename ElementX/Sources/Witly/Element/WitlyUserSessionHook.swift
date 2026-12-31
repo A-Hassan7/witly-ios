@@ -7,7 +7,7 @@ import MatrixRustSDK
 
 /// Element's hooks for a signed-in user, with Witly's in place of some.
 nonisolated struct WitlyUserSessionHook: UserSessionHookProtocol {
-    /// Witly Dev has a row of its own there. Before signing in, Developer options ask `AppHooks` itself.
+    /// Witly Dev has a row of its own there. Without somebody signed in, as on Element's own sign-in, Developer options ask `AppHooks` itself.
     var developerOptionsScreenHook: DeveloperOptionsScreenHookProtocol = DefaultDeveloperOptionsScreenHook()
     var showsCalls = WitlyDevOnly.showsCalls
     
