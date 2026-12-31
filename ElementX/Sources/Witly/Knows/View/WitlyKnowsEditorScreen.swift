@@ -30,7 +30,7 @@ struct WitlyKnowsEditorScreen: View {
             .onAppear { isFocused = true }
             // Today's can have the person's name in it.
             .witlyKnowsPrivacy(lock, title: isNewLook ? UntranslatedL10n.screenWitlyKnowsYourWords : UntranslatedL10n.screenWitlyKnowsTitle,
-                               privateTitle: isNewLook ? nil : model.editorTitle(for: editor.note))
+                               privateTitle: isNewLook ? nil : model.editorTitle(for: editor.note), isFirstPage: true)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // Cancel goes with what the cover takes away.

@@ -86,7 +86,8 @@ final class WitlyKnowsLockUITests: XCTestCase {
         }
     }
     
-    /// A sheet that is open stays open, with its page behind it, and what was in both is there again after "Unlock".
+    /// A sheet that is open stays open, with its page behind it, and what was in both is there again after "Unlock". So are the buttons
+    /// of its bar, and no others. Covered it has only its ×.
     func testASheetOverAPageComesBack() throws {
         executionTimeAllowance = 600
         for isToday in [false, true] {
@@ -97,15 +98,18 @@ final class WitlyKnowsLockUITests: XCTestCase {
             let words = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'In your words'")).firstMatch
             open(words, in: app)
             let shown = try settledWords(in: app, containing: "My oldest friend")
+            let inBar = buttonsInFrontBar(of: app)
             
             leaveAndReturn(app)
             XCTAssertTrue(app.buttons["Unlock"].firstMatch.waitForExistence(timeout: 10))
             XCTAssertEqual(try leftovers(of: shown, in: app), [])
+            XCTAssertEqual(buttonsInFrontBar(of: app), ["Close"])
             attach(app, isToday ? "Words-Covered-Today" : "Words-Covered")
             
             let unlock = app.buttons.matching(identifier: "Unlock").allElementsBoundByIndex.first { $0.isHittable }
             try XCTUnwrap(unlock).tap()
             _ = try settledWords(in: app, containing: "My oldest friend")
+            XCTAssertEqual(buttonsInFrontBar(of: app), inBar)
             attach(app, isToday ? "Words-Back-Today" : "Words-Back")
         }
     }
@@ -168,6 +172,11 @@ final class WitlyKnowsLockUITests: XCTestCase {
             .sorted()
     }
     
+    /// Without those of a page behind a sheet, which can't be tapped.
+    private func buttonsInFrontBar(of app: XCUIApplication) -> Set<String> {
+        Set(app.navigationBars.buttons.allElementsBoundByIndex.filter(\.isHittable).map(\.label))
+    }
+    
     /// Returns once something is there and nothing changes any more.
     private func settledWords(in app: XCUIApplication, containing text: String) throws -> Set<String> {
         var last: Set<String> = []
@@ -188,7 +197,10 @@ final class WitlyKnowsLockUITests: XCTestCase {
         var words: Set<String> = []
         var elements = try app.snapshot().children
         while let element = elements.popLast() {
-            words.insert(element.label)
+            // What iOS calls the container of a bar. What is in it counts.
+            if element.elementType != .toolbar || element.label != "Toolbar" {
+                words.insert(element.label)
+            }
             if let text = element.value as? String, [.textField, .textView, .searchField].contains(element.elementType) {
                 words.insert(text)
             }

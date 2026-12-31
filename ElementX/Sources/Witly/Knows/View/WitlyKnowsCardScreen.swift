@@ -349,7 +349,7 @@ struct WitlyKnowsCardScreen: View {
             }
         }
         .witlyKnowsMessages(of: model)
-        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, isFirstPage: onClose != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             // The name is right below. The title is for the back button of the next screen, and never the name.

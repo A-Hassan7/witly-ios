@@ -98,7 +98,7 @@ struct WitlyKnowsListScreen: View {
         }
         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.list)
         .scrollDismissesKeyboard(.interactively)
-        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, isFirstPage: onClose != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let onClose {

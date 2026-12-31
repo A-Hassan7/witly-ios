@@ -148,7 +148,7 @@ struct WitlyKnowsTraceScreen: View {
             }
         }
         .compoundList()
-        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsWhyTheseReplies)
+        .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsWhyTheseReplies, isFirstPage: onClose != nil)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let onClose {
