@@ -177,6 +177,7 @@ struct WitlyIdentityResetTests {
     @Test(arguments: [SecureBackupRecoveryState.disabled, .incomplete, .unknown, .enabled], [SecureBackupKeyBackupState.enabled, .unknown])
     func signingOutWarnsWhenMessagesWouldBeLost(recovery: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState) async throws {
         clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: backup))
+        clientProxy.isOnlyDeviceLeftReturnValue = .success(true)
         let page = makePage()
         let asked = deferFulfillment(page.context.observe(\.alertInfo)) { $0 != nil }
         let notYet = deferFailure(page.actionsPublisher, timeout: .milliseconds(300)) { $0 == .logoutWithoutConfirmation }
@@ -187,6 +188,8 @@ struct WitlyIdentityResetTests {
         let alert = try #require(page.context.alertInfo)
         let isSafe = recovery == .enabled && backup == .enabled
         #expect(alert.title == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmTitle : L10n.screenSignoutRecoveryDisabledTitle))
+        #expect(alert.message == (isSafe ? UntranslatedL10n.screenWitlyLogoutConfirmMessage
+                : recovery == .disabled ? UntranslatedL10n.screenWitlyLogOutNoCode : L10n.screenSignoutKeyBackupDisabledSubtitle))
         #expect(alert.secondaryButton?.title == L10n.actionCancel)
         
         let deferred = deferFulfillment(page.actionsPublisher) { $0 == .logoutWithoutConfirmation }

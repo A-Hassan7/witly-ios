@@ -49,7 +49,7 @@ struct VoiceMessageRecordingButton: View {
                 CompoundIcon(\.stopSolid,
                              size: Compound.supportsGlass ? .medium : .small,
                              relativeTo: .compound.headingLG)
-                    .foregroundColor(.compound.iconOnSolidPrimary)
+                    .foregroundColor(.compound._onAccentFill) // WITLY SEAM (on-accent text)
                     .scaledPadding(Compound.supportsGlass ? 10 : 8, relativeTo: .compound.headingLG)
                     .background(.compound.bgActionPrimaryRest, in: .circle)
                     .compositingGroup()

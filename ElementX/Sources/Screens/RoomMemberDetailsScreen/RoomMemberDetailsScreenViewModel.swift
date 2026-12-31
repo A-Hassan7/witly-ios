@@ -73,7 +73,8 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         case .showUnignoreAlert:
             state.bindings.ignoreUserAlert = .init(action: .unignore)
         case .showIgnoreAlert:
-            state.bindings.ignoreUserAlert = .init(action: .ignore)
+            // WITLY SEAM (block words)
+            state.bindings.ignoreUserAlert = .init(action: .ignore, witlyMessage: WitlyBlockWords.message(userID: state.userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy))
         case .ignoreConfirmed:
             Task { await ignoreUser() }
         case .unignoreConfirmed:
@@ -105,6 +106,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
             switch userSession.clientProxy.directRoomForUserID(member.userID) {
             case .success(let roomID):
                 state.dmRoomID = roomID
+                state.witlyOtherApp = state.witlyOtherApp ?? WitlyOtherAppLink.inPlaceOfCalls(inRoom: roomID, clientProxy: userSession.clientProxy) // WITLY SEAM (open-app)
             case .failure:
                 break
             }

@@ -36,6 +36,8 @@ nonisolated struct AGChatAPIError: Error, Sendable {
     /// The bridge's own error code on a failed bridge login call (e.g. a security checkpoint), or the reason
     /// an AI request was turned down (`detail.code`); `nil` otherwise.
     var code: String?
+    /// The price to agree to first, with the code `price_first`.
+    var price: WitlyCreationPrice?
 }
 
 // MARK: - Installation sessions (P0: per-device Matrix sessions)
@@ -115,17 +117,38 @@ nonisolated struct WitlyStyleControl: Sendable, Codable, Identifiable, Equatable
         case id, name, description, options
         case defaultOption = "default"
     }
+    
+    /// Drawn as a switch and not as a choice, such as Flirting.
+    var isSwitch: Bool {
+        Set(options.map(\.id)) == ["off", "on"]
+    }
+    
+    /// What the server uses for a saved choice, which may be one that this control no longer has.
+    func value(saved: String?) -> String {
+        saved.flatMap { saved in options.first { $0.id == saved }?.id } ?? defaultOption
+    }
 }
 
-nonisolated struct WitlyCatalogPrompt: Sendable, Codable {
+nonisolated struct WitlyCatalogPrompt: Sendable, Decodable {
     let feature: String
     let isDefault: Bool
     let styleControls: [WitlyStyleControl]?
+    /// In the order to show them. Any number, also none, as from an older server.
+    let moods: [WitlyMood]
     
     enum CodingKeys: String, CodingKey {
         case feature
         case isDefault = "is_default"
         case styleControls = "style_controls"
+        case moods
+    }
+    
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        feature = try container.decode(String.self, forKey: .feature)
+        isDefault = try container.decode(Bool.self, forKey: .isDefault)
+        styleControls = try container.decodeIfPresent([WitlyStyleControl].self, forKey: .styleControls)
+        moods = container.readable(WitlyMood.self, forKey: .moods) ?? []
     }
 }
 
@@ -144,8 +167,13 @@ nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
     }
 }
 
-nonisolated struct WitlyCatalogResponse: Sendable, Codable {
+nonisolated struct WitlyCatalogResponse: Sendable, Decodable {
     let prompts: [WitlyCatalogPrompt]
+    
+    /// The prompt that the suggested replies in a chat come from, with their moods and controls.
+    var replies: WitlyCatalogPrompt? {
+        prompts.first { $0.feature == "suggestions/me_wittier" && $0.isDefault }
+    }
 }
 
 // MARK: - AI suggestions
@@ -438,8 +466,13 @@ nonisolated struct AGChatAPIClient: Sendable {
     /// identifiers only, never prompt text. The backend resolves these against the active prompt's
     /// own `style_controls_schema` and ignores anything it doesn't recognise.
     func postSuggestions(feature: String, variables: [String: Any], version: String? = nil,
-                         roomId: String? = nil, styleControls: [String: String]? = nil) async throws -> SuggestionsResponse {
+                         roomId: String? = nil, styleControls: [String: String]? = nil,
+                         oneMore: WitlySuggestionsService.OneMore? = nil) async throws -> SuggestionsResponse {
         var body: [String: Any] = ["feature": feature, "variables": variables]
+        if let oneMore {
+            body["mood"] = oneMore.mood
+            body["shown"] = oneMore.shown
+        }
         if let version {
             body["version"] = version
         }
@@ -622,7 +655,7 @@ nonisolated struct AGChatAPIClient: Sendable {
             WitlyLog.warning(path.contains("/login")
                 ? "← \(http.statusCode) \(method) \(loggedPath)"
                 : "← \(http.statusCode) \(method) \(loggedPath): \(detail)")
-            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data))
+            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data), price: extractPrice(data))
         }
         
         return (data, http.statusCode)
@@ -660,6 +693,13 @@ nonisolated struct AGChatAPIClient: Sendable {
     private func extractCode(_ data: Data) -> String? {
         guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         return object["code"] as? String ?? (object["detail"] as? [String: Any])?["code"] as? String
+    }
+    
+    private func extractPrice(_ data: Data) -> WitlyCreationPrice? {
+        struct Refusal: Decodable {
+            let detail: WitlyCreationPrice
+        }
+        return try? JSONDecoder().decode(Refusal.self, from: data).detail
     }
     
     private func extractDetail(_ data: Data, fallback: String) -> String {

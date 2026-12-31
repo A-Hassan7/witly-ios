@@ -34,7 +34,7 @@ enum TimelineViewModelAction {
     case displayRoom(roomID: String, via: [String])
     case displayMediaDetails(item: EventBasedMessageTimelineItemProtocol)
     // WITLY SEAM (create)
-    case makeSomething(from: ImageRoomTimelineItem)
+    case makeSomething(from: any EventBasedTimelineItemProtocol)
     // WITLY SEAM (suggestions)
     case suggestReply(eventID: String)
 }
@@ -160,6 +160,9 @@ struct TimelineViewState: BindableState {
     
     /// A closure that returns the associated room name give its alias
     var roomNameForAliasResolver: (@MainActor (String) -> String?)?
+    
+    // WITLY SEAM (message-menu)
+    var witlyMessageChat: WitlyMessageChat?
     
     var emojiProvider: EmojiProviderProtocol
     

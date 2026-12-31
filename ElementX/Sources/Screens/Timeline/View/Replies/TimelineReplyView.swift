@@ -242,7 +242,7 @@ struct TimelineReplyView: View {
                         .foregroundColor(.compound.textPrimary)
                         .accessibilityLabel(L10n.commonInReplyTo(sender.disambiguatedDisplayName ?? sender.id))
                     
-                    Text(context.viewState.buildMessagePreview(formattedBody: formattedBody, plainBody: plainBody))
+                    WitlyAddressText(context.viewState.buildMessagePreview(formattedBody: formattedBody, plainBody: plainBody)) // WITLY SEAM (chat look)
                         .font(.compound.bodyMD)
                         .foregroundColor(.compound.textSecondary)
                         .tint(.compound.textLinkExternal)

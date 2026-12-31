@@ -146,6 +146,8 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private func sendMedia(_ mediaInfos: [MediaInfo], caption: String?) async -> Int {
         var sentRoomCount = 0
         var hasFailure = false
+        WitlySentFiles.willTry(mediaURLs) // WITLY SEAM (sent-creation)
+        defer { WitlySentFiles.didTry(mediaURLs) }
         
         for mediaSender in mediaSenders {
             switch await mediaSender.sendMedia(mediaInfos, caption: caption, galleryEnabled: galleryEnabled) {
@@ -155,6 +157,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
                 sentRoomCount += 1
             case .success:
                 sentRoomCount += 1
+                WitlySentFiles.inItsChat(mediaURLs) // WITLY SEAM (sent-creation)
             case .failure(let error):
                 MXLog.error("Failed sending media with error: \(error)")
                 hasFailure = true

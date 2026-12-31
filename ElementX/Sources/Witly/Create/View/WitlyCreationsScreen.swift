@@ -149,7 +149,7 @@ private struct WitlyCreationTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .contentShape(RoundedRectangle(cornerRadius: 10))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(creation.kind.medium == .image ? L10n.commonImage : L10n.commonVideo), \(creation.prompt ?? "")")
+            .accessibilityLabel("\(creation.kind.medium == .image ? UntranslatedL10n.screenWitlyCreateKindImage : L10n.commonVideo), \(creation.prompt ?? "")")
             .task(id: creation.status) {
                 if creation.status == .done {
                     image = await store.image(for: creation)
@@ -174,7 +174,7 @@ struct WitlyCreationDetailView: View {
     }
     
     private var title: String {
-        creation?.kind == .video ? L10n.commonVideo : L10n.commonImage
+        creation?.kind == .video ? L10n.commonVideo : UntranslatedL10n.screenWitlyCreateKindImage
     }
     
     var body: some View {
@@ -230,26 +230,47 @@ struct WitlyCreationsScreen: View {
     }
     
     let assistant: WitlyAssistant
+    /// The chat it was opened in.
+    let roomID: String?
+    /// The name of that chat, for Send in today's list. The new one looks it up.
+    let recipientName: String?
+    /// Also when that is about a chat, its messages aren't on the screen.
+    let isFromAskWitly: Bool
     let onClose: () -> Void
     
+    private let openedID: WitlyCreation.ID?
     @State private var path: [Page]
     @State private var draft: WitlyCreationDraft?
     
-    init(assistant: WitlyAssistant, openedID: WitlyCreation.ID? = nil, onClose: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String? = nil, recipientName: String? = nil, isFromAskWitly: Bool = false,
+         openedID: WitlyCreation.ID? = nil, onClose: @escaping () -> Void) {
         self.assistant = assistant
+        self.roomID = roomID
+        self.recipientName = recipientName
+        self.isFromAskWitly = isFromAskWitly
         self.onClose = onClose
+        self.openedID = openedID
         _path = State(initialValue: openedID.map { [.creation($0)] } ?? [])
     }
     
     var body: some View {
+        if WitlyRedesign.showsCreations {
+            WitlyYourCreationsScreen(assistant: assistant, roomID: roomID, isFromAskWitly: isFromAskWitly, openedID: openedID, onClose: onClose)
+        } else {
+            today
+        }
+    }
+    
+    private var today: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
-            WitlyCreationsGrid(store: assistant.creations, onClose: onClose, onOpen: { path.append(.creation($0)) },
-                               onMakeOne: { draft = .init(scope: .inbox) })
+            WitlyCreationsGrid(store: assistant.creations, roomID: roomID, onClose: onClose, onOpen: { path.append(.creation($0)) },
+                               onMakeOne: { draft = .init(scope: roomID.map { .room(id: $0) } ?? .inbox) })
                 .navigationDestination(for: Page.self) { page in
                     switch page {
                     case .creation(let id):
-                        WitlyCreationDetailView(id: id, assistant: assistant, onClose: { path = [] }, onOpenTool: { draft = $0 })
+                        WitlyCreationDetailView(id: id, assistant: assistant, roomID: roomID, recipientName: recipientName,
+                                                onClose: { path = [] }, onOpenTool: { draft = $0 })
                     }
                 }
         }

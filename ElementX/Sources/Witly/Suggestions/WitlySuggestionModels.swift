@@ -17,6 +17,9 @@ nonisolated struct WitlySuggestion: Identifiable, Equatable, Sendable {
     let tone: String?
     /// When the card stops being worth offering. Nil from an older server.
     var expiresAt: Date?
+    /// The mood it is in. Nil from an older server, and for a reply without one, which shows all the same.
+    var mood: WitlyMood?
+    var shape = WitlyReplyShape.line
     
     func hasEnded(at date: Date) -> Bool {
         expiresAt.map { $0 <= date } ?? false
@@ -52,10 +55,14 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     var suggestions: [WitlySuggestion] = []
     /// Up to two, the best first. They come some seconds after the replies, and usually there are none.
     var ideas: [WitlyIdea] = []
+    /// How many there have been, with those that have gone since.
+    private(set) var ideaCount = 0
     /// What the user asked these suggestions to say, from the panel. Nil for suggestions about the chat itself.
     var request: String?
     /// The message these suggestions answer. Nil for suggestions about the chat itself.
     var replyTo: WitlyReplyTarget?
+    /// Which of `suggestions` is on the idea card.
+    var deck = WitlyIdeaDeck()
     
     static let idle = WitlyRoomSuggestionsState()
     static let maxIdeas = 2
@@ -71,6 +78,9 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
     mutating func add(_ idea: WitlyIdea) {
         guard [.generating, .streaming, .ready].contains(phase), ideas.count < Self.maxIdeas,
               !ideas.contains(where: { $0.id == idea.id }) else { return }
+        var idea = idea
+        idea.place = ideaCount
+        ideaCount += 1
         ideas.append(idea)
     }
 }

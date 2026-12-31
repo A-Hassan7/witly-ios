@@ -91,6 +91,7 @@ struct RoomScreen: View {
                 .padding()
                 .animation(.elementDefault, value: markAsReadSource)
             }
+            .background { WitlyChatWallpaper() } // WITLY SEAM (chat look): on the page, and behind what stands above the composer.
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .topBanners([
                 TopBannerLayer(verticalBanners: [
@@ -126,23 +127,16 @@ struct RoomScreen: View {
                                          mediaProvider: context.mediaProvider) { action in
                         context.send(viewAction: .footerViewAction(action))
                     }
+                    .background(Color.compound.bgCanvasDefault) // WITLY SEAM (chat look): a warning isn't on the wallpaper.
+                    .witlyRowAboveCard(.warning, witlySuggestionsViewModel.ideaCard) // WITLY SEAM (message field)
                     
-                    WitlyIdeasRoom(viewModel: witlySuggestionsViewModel) // WITLY SEAM (ideas)
-                    
-                    // WITLY SEAM: moved from ComposerToolbar.swift so it no longer separates the
-                    // suggestion carousel from the composer beneath it.
-                    if !composerToolbar.context.viewState.isRoomEncrypted {
-                        notEncryptedNotice
-                            .witlyIdeasEdge() // WITLY SEAM (ideas)
-                    }
-                    
-                    // WITLY SEAM: the compact suggestion bar sits between the timeline and the
-                    // standard composer, which remains Element's own and unmodified below.
-                    WitlySuggestionsBarContainer(viewModel: witlySuggestionsViewModel)
-                        .witlyIdeasEdge() // WITLY SEAM (ideas)
+                    // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
+                    WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
                     
                     composer
                         .padding(.top, 8)
+                        // WITLY SEAM (message field)
+                        .witlyMessageField(witlySuggestionsViewModel, hasField: context.viewState.canSendMessage && !context.viewState.hasSuccessor, isShown: !isMessageSelectionActive)
                         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
                         .environmentObject(timelineContext)
                         .environment(\.timelineContext, timelineContext)
@@ -160,6 +154,7 @@ struct RoomScreen: View {
                 WitlyIdeaStickersContainer(viewModel: witlySuggestionsViewModel, timelineContext: timelineContext, composerContext: composerToolbar.context,
                                            hasWarning: context.viewState.footerDetails != nil, edge: edge)
             }
+            .witlyRoomForCard(witlySuggestionsViewModel.ideaCard) // WITLY SEAM (message field)
             .particleEffect(timelineContext.viewState.particleEffect)
             .navigationBarBackButtonHidden(isMessageSelectionActive)
             .toolbarRole(RoomHeaderView.toolbarRole)
@@ -195,20 +190,6 @@ struct RoomScreen: View {
     
     private var witlySyncingBanner: some View {
         WitlySyncingBanner(text: "Catching up on older messages…")
-    }
-    
-    // WITLY SEAM: ported verbatim from ComposerToolbar.swift, which used to show this directly
-    // above the composer — now shown above the suggestion bar instead (see ComposerToolbar.swift).
-    private var notEncryptedNotice: some View {
-        Label {
-            Text(L10n.commonNotEncrypted)
-                .font(.compound.bodySM)
-                .foregroundStyle(.compound.textSecondary)
-        } icon: {
-            CompoundIcon(\.lockOff, size: .xSmall, relativeTo: .compound.bodyMD)
-                .foregroundStyle(.compound.iconInfoPrimary)
-        }
-        .padding(4.0)
     }
     
     private var pinnedItemsBanner: some View {
@@ -323,7 +304,7 @@ struct RoomScreen: View {
             // We are not sure why but when wrapped in the room screen the composer toolbar breaks the accessibility tests
             composerToolbar
         } else {
-            ComposerDisabledView()
+            WitlyNoFieldText() // WITLY SEAM (message field): Element's `ComposerDisabledView`, or the same words in Witly's field.
         }
     }
     
@@ -368,6 +349,7 @@ struct RoomScreen: View {
                            roomAvatar: context.viewState.roomAvatar,
                            dmRecipientDetails: context.viewState.dmRecipientDetails,
                            roomHistorySharingState: context.viewState.roomHistorySharingState,
+                           witlyChat: witlySuggestionsViewModel.forChatTitle, // WITLY SEAM (chat look)
                            mediaProvider: context.mediaProvider) {
                 context.send(viewAction: .displayRoomDetails)
             }
@@ -386,7 +368,7 @@ struct RoomScreen: View {
     @ToolbarContentBuilder
     private var roomActions: some ToolbarContent {
         if !ProcessInfo.processInfo.isiOSAppOnMac || context.viewState.isNativeCallingEnabled {
-            if context.viewState.shouldShowCallButton {
+            if context.viewState.witlyShowsCallControls(isNewLook: witlySuggestionsViewModel.forChatTitle != nil) { // WITLY SEAM (open-app)
                 RoomCallControlsToolbar(viewState: context.viewState) { isVoiceCall in
                     context.send(viewAction: .displayCall(isVoiceCall: isVoiceCall))
                 }
@@ -405,6 +387,11 @@ struct RoomScreen: View {
                     CompoundIcon(\.threads)
                 }
             }
+        }
+        
+        // WITLY SEAM (in-chat)
+        if WitlyRedesign.showsWitlyInChat || witlySuggestionsViewModel.forChatTitle != nil {
+            ToolbarItem(placement: .primaryAction) { WitlyChatMenuButton(viewModel: witlySuggestionsViewModel) }
         }
     }
 }

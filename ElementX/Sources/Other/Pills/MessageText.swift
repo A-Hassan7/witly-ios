@@ -36,6 +36,9 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
             guard value != nil else {
                 return
             }
+            if value is PillTextAttachment { // WITLY SEAM (chat look): its width may have changed. That of a custom emoji doesn't.
+                self.layoutManager.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+            }
             self.layoutManager.invalidateDisplay(forCharacterRange: range)
             updateClosure?()
         }
@@ -49,6 +52,12 @@ final class MessageTextView: UITextView, TextAttachmentViewProviderDelegate, UIG
     nonisolated func layoutManager(_ layoutManager: NSLayoutManager, shouldBreakLineByHyphenatingBeforeCharacterAt charIndex: Int) -> Bool {
         guard let textStorage = layoutManager.textStorage, charIndex < textStorage.length else {
             return true
+        }
+        
+        // WITLY SEAM (chat look): links and addresses are verbatim as well.
+        if textStorage.attribute(.witlyKeepsAddresses, at: charIndex, effectiveRange: nil) != nil,
+           !WitlyLineEnds.allowsHyphen(in: textStorage.string as NSString, at: charIndex) {
+            return false
         }
         
         let isCode = textStorage.attribute(.InlineCode, at: charIndex, effectiveRange: nil) != nil
@@ -107,6 +116,7 @@ struct MessageText: UIViewRepresentable {
     /// the reserved region fits on the last line (timestamp tucks) or wraps to a new
     /// line (timestamp drops below the text).
     var trailingReservedSize: CGSize = .zero
+    var witlyKeepsAddresses = WitlyRedesign.chatAccent() != nil // WITLY SEAM (chat look)
     
     private var textInputs: TextInputs {
         TextInputs(attributedString: attributedString,
@@ -121,6 +131,9 @@ struct MessageText: UIViewRepresentable {
         
         let combined = NSMutableAttributedString(attributedString: baseText)
         combined.applyParagraphWritingDirections()
+        if witlyKeepsAddresses { // WITLY SEAM (chat look)
+            combined.addAttribute(.witlyKeepsAddresses, value: true, range: NSRange(location: 0, length: combined.length))
+        }
         if trailingReservedSize.width > 0 {
             let attachment = TransparentTextAttachment()
             attachment.isAccessibilityElement = false

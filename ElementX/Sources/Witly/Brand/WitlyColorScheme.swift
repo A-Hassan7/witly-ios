@@ -36,14 +36,37 @@ struct WitlyColorScheme: Sendable, Identifiable, Equatable {
     /// `TimelineTableViewController`).
     let roomBackground: WitlyRoomBackground
     
+    /// Which of the four colours of the redesign this is. Nil for today's themes.
+    var redesign: WitlyAccent?
+    
     /// The soft fill behind accent-coloured text, as on a pill button.
     var accentTint: Color {
+        if let redesign {
+            return redesign.tint
+        }
         let accent = UIColor(accent)
         return Color(light: accent.withAlphaComponent(0.12), dark: accent.withAlphaComponent(0.2))
     }
 }
 
 extension WitlyColorScheme {
+    /// One of the four colours of the redesign. All values are those of `WitlyAccent` and `WitlyTokens`.
+    init(_ accent: WitlyAccent) {
+        self.init(id: accent.rawValue,
+                  name: accent.name,
+                  accent: accent.fill,
+                  // As every button of the drawing while it is held.
+                  accentPressed: accent.fill.opacity(0.68),
+                  accentText: accent.text,
+                  onAccent: accent.onFill,
+                  // Compound draws lines with these, and `fill` is too pale for a line.
+                  gradientStops: Array(repeating: accent.text, count: 4),
+                  bubbleIncoming: WitlyTokens.input,
+                  bubbleOutgoing: accent.bubble,
+                  roomBackground: WitlyRedesign.showsIdeaCard ? .wallpaper(WitlyTokens.Chat.wall) : .solid(WitlyTokens.Chat.wall),
+                  redesign: accent)
+    }
+    
     /// The shipping default. Accent/gradient values match web light-mode `--witly-accent` /
     /// `--witly-accent-pressed` / `--witly-accent-gradient`. Bubble colours are a light pastel-violet
     /// tint for outgoing vs. a neutral gray for incoming, dynamic across light/dark mode.
@@ -87,8 +110,8 @@ extension WitlyColorScheme {
                                                                  dark: UIColor(red: 0x16 / 255, green: 0x3A / 255, blue: 0x36 / 255, alpha: 1)),
                                            roomBackground: .pattern(.dots, tint: Color(red: 0x2D / 255, green: 0xD4 / 255, blue: 0xBF / 255)))
     
-    /// All built-in themes, keyed by `id` for `WitlyThemeStore`'s persistence lookup. Add a new theme
-    /// by adding a `static let` above and appending it here — nothing else needs to change.
+    /// Today's themes, keyed by `id` for `WitlyThemeStore`'s persistence lookup. They go when the redesign is in: its four
+    /// colours are `WitlyAccent.allCases`.
     static let all: [WitlyColorScheme] = [.violet, .midnight]
 }
 

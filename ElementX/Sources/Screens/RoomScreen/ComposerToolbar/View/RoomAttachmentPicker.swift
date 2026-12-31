@@ -13,7 +13,18 @@ import WysiwygComposer
 struct RoomAttachmentPicker: View {
     @ObservedObject var context: ComposerToolbarViewModel.Context
     
+    // WITLY SEAM (plus menu)
+    @Environment(\.witlyShowsPlusMenu) private var witlyShowsPlusMenu
+    
     var body: some View {
+        if witlyShowsPlusMenu {
+            WitlyPlusButton(context: context)
+        } else {
+            elementMenu
+        }
+    }
+    
+    private var elementMenu: some View {
         // Use a menu instead of the popover/sheet shown in Figma because overriding the colour scheme
         // results in a rendering bug on 17.1: https://github.com/element-hq/element-x-ios/issues/2157
         Menu {

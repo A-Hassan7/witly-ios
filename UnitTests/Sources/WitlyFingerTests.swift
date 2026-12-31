@@ -1,0 +1,323 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Testing
+import UIKit
+
+/// Whether a press counts, or the finger scrolled.
+struct WitlyFingerTests {
+    private let finger = WitlyFinger()
+    private let now = ContinuousClock.now
+    
+    @Test("A finger that moved up or down more than 10 points scrolls",
+          arguments: [(0, false), (10, false), (-10, false), (11, true), (-11, true), (150, true)] as [(CGFloat, Bool)])
+    func moved(by distance: CGFloat, isScrolling: Bool) {
+        finger.touched(at: 400)
+        finger.moved(to: 400 + distance)
+        #expect(finger.isScrolling(at: now) == isScrolling)
+        finger.lifted(at: now)
+        #expect(finger.isScrolling(at: now) == isScrolling)
+    }
+    
+    @Test("Many small steps count together")
+    func movedSlowly() {
+        finger.touched(at: 400)
+        for y in stride(from: 399, through: 380, by: -1) {
+            finger.moved(to: CGFloat(y))
+        }
+        #expect(finger.isScrolling(at: now))
+    }
+    
+    @Test("A finger that came back has still scrolled")
+    func cameBack() {
+        finger.touched(at: 400)
+        finger.moved(to: 370)
+        finger.moved(to: 400)
+        finger.lifted(at: now)
+        #expect(finger.isScrolling(at: now))
+    }
+    
+    @Test("However long the finger is down, and until 0.3 seconds after it has lifted")
+    func timeAfterLifting() {
+        finger.touched(at: 400)
+        finger.moved(to: 340)
+        #expect(finger.isScrolling(at: now + .seconds(60)))
+        finger.lifted(at: now)
+        #expect(finger.isScrolling(at: now + .milliseconds(299)))
+        #expect(!finger.isScrolling(at: now + .milliseconds(300)))
+    }
+    
+    @Test("A new touch starts again, also right after a scroll")
+    func newTouch() {
+        finger.touched(at: 400)
+        finger.moved(to: 340)
+        finger.lifted(at: now)
+        finger.touched(at: 340)
+        #expect(!finger.isScrolling(at: now))
+        finger.moved(to: 345)
+        finger.lifted(at: now + .milliseconds(50))
+        #expect(!finger.isScrolling(at: now + .milliseconds(50)))
+    }
+    
+    @Test("A button does nothing when a finger has scrolled, and presses again with the next touch")
+    func pressing() {
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        press()
+        #expect(count == 1)
+        finger.touched(at: 400)
+        finger.moved(to: 340)
+        press()
+        finger.lifted()
+        press()
+        #expect(count == 1)
+        finger.touched(at: 340)
+        finger.lifted()
+        press()
+        #expect(count == 2)
+    }
+    
+    @Test("A finger that rests holds a button once, and the press when it lifts does nothing")
+    func holding() {
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        finger.touched(at: 400)
+        finger.moved(to: 405)
+        #expect(!finger.isHolding())
+        #expect(finger.holds())
+        #expect(!finger.holds())
+        finger.lifted()
+        press()
+        #expect(count == 0)
+        finger.touched(at: 400)
+        finger.lifted()
+        press()
+        #expect(count == 1)
+    }
+    
+    @Test("A finger that scrolls holds nothing, and neither does a press without a finger")
+    func holdingNothing() {
+        #expect(!finger.holds())
+        finger.touched(at: 400)
+        finger.moved(to: 380)
+        #expect(!finger.holds())
+        finger.lifted()
+        #expect(!finger.holds())
+        #expect(!finger.isHolding())
+    }
+    
+    @Test("A finger that went sideways more than 10 points neither holds a button nor presses it", arguments: [-11, 11, 140] as [CGFloat])
+    func movedSideways(by distance: CGFloat) {
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        finger.touched(at: 400, x: 200)
+        finger.moved(to: 400, x: 200 + distance)
+        #expect(!finger.holds())
+        finger.lifted()
+        press()
+        #expect(count == 0)
+    }
+    
+    @Test("A finger that went sideways 10 points or less still presses a button, or holds it", arguments: [-10, 0, 10] as [CGFloat])
+    func movedSidewaysALittle(by distance: CGFloat) {
+        var count = 0
+        let press = finger.pressing { count += 1 }
+        finger.touched(at: 400, x: 200)
+        finger.moved(to: 400, x: 200 + distance)
+        finger.lifted()
+        press()
+        #expect(count == 1)
+        finger.touched(at: 400, x: 200)
+        finger.moved(to: 400, x: 200 + distance)
+        #expect(finger.holds())
+    }
+    
+    @Test("A press counts again 0.3 seconds after the finger that held has lifted")
+    func timeAfterHolding() {
+        finger.touched(at: 400)
+        #expect(finger.holds())
+        #expect(finger.isHolding(at: now + .seconds(60)))
+        finger.lifted(at: now)
+        #expect(finger.isHolding(at: now + .milliseconds(299)))
+        #expect(!finger.isHolding(at: now + .milliseconds(300)))
+    }
+    
+    @Test("A press without a touch counts before the first one, and later than 0.3 seconds after a scroll")
+    func withoutTouch() {
+        #expect(!finger.isScrolling(at: now))
+        finger.touched(at: 400)
+        finger.moved(to: 340)
+        finger.lifted(at: now)
+        #expect(!finger.isScrolling(at: now + .seconds(5)))
+    }
+    
+    // MARK: - The touches
+    
+    @Test("The first finger counts, and a second one neither starts again nor lifts it")
+    func touches() {
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        let first = Touch(y: 400)
+        let second = Touch(y: 100)
+        
+        recognizer.touchesBegan([first], with: .init())
+        first.y = 385
+        recognizer.touchesMoved([first], with: .init())
+        #expect(finger.isScrolling())
+        
+        recognizer.touchesBegan([second], with: .init())
+        recognizer.touchesEnded([second], with: .init())
+        #expect(finger.isScrolling(at: now + .seconds(60)), "It is still down")
+        
+        recognizer.touchesEnded([first], with: .init())
+        #expect(finger.isScrolling())
+        #expect(!finger.isScrolling(at: .now + .seconds(1)))
+    }
+    
+    @Test("A touch that the system takes away has lifted too")
+    func cancelledTouch() {
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        let touch = Touch(y: 400)
+        recognizer.touchesBegan([touch], with: .init())
+        touch.y = 300
+        recognizer.touchesMoved([touch], with: .init())
+        recognizer.touchesCancelled([touch], with: .init())
+        #expect(!finger.isScrolling(at: .now + .seconds(1)))
+    }
+    
+    @Test("It only watches, and only while the page is there")
+    func window() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let view = WitlyFingerMoveWatch.WindowView()
+        window.addSubview(view)
+        #expect(window.gestureRecognizers?.contains(view.recognizer) == true)
+        #expect(!view.recognizer.cancelsTouchesInView)
+        #expect(!view.recognizer.delaysTouchesBegan)
+        #expect(!view.recognizer.delaysTouchesEnded)
+        let scroll = UIPanGestureRecognizer()
+        #expect(!view.recognizer.canPrevent(scroll))
+        #expect(!view.recognizer.canBePrevented(by: scroll))
+        view.removeFromSuperview()
+        #expect(window.gestureRecognizers?.contains(view.recognizer) != true)
+    }
+    
+    // MARK: - An area
+    
+    @Test("A finger that rests on an area holds it once, and a button in it isn't pressed when it lifts")
+    func restingOnAnArea() async throws {
+        let list = try List(finger: finger)
+        var presses = 0
+        let press = finger.pressing { presses += 1 }
+        list.touch(y: 120)
+        #expect(list.holds == 0)
+        await list.area.hold?.value
+        #expect(list.holds == 1)
+        list.lift()
+        press()
+        #expect(list.holds == 1)
+        #expect(presses == 0)
+    }
+    
+    @Test("A finger that lifts before doesn't hold the area, and presses the button in it")
+    func tappingAnArea() async throws {
+        let list = try List(finger: finger)
+        var presses = 0
+        let press = finger.pressing { presses += 1 }
+        list.touch(y: 120)
+        list.lift()
+        press()
+        await list.area.hold?.value
+        #expect(list.holds == 0)
+        #expect(presses == 1)
+    }
+    
+    @Test("A finger that scrolls or goes sideways doesn't hold the area", arguments: [CGPoint(x: 50, y: 100), CGPoint(x: 80, y: 120)])
+    func movingOnAnArea(to end: CGPoint) async throws {
+        let list = try List(finger: finger)
+        list.touch(y: 120)
+        list.move(to: end)
+        await list.area.hold?.value
+        #expect(list.holds == 0)
+    }
+    
+    @Test("A finger beside the area, or on something that lies over the list, never holds it")
+    func touchingElsewhere() throws {
+        let list = try List(finger: finger)
+        list.touch(y: 300)
+        #expect(list.area.hold == nil)
+        list.lift()
+        list.touch(y: 120, on: list.bar)
+        #expect(list.area.hold == nil)
+        list.lift()
+        list.touch(y: 120)
+        #expect(list.area.hold != nil)
+        list.lift()
+    }
+    
+    /// An area from 100 to 160 in a list, and a bar over it.
+    private final class List {
+        let area = WitlyHoldArea.AreaView(frame: .init(x: 0, y: 100, width: 300, height: 60))
+        let bar = UIView(frame: .init(x: 0, y: 0, width: 300, height: 200))
+        private(set) var holds = 0
+        
+        private let window: UIWindow
+        private let scrollView = UIScrollView(frame: .init(x: 0, y: 0, width: 300, height: 600))
+        private let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        private var current = Touch(y: 0)
+        
+        init(finger: WitlyFinger) throws {
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            window = UIWindow(windowScene: scene)
+            // Or it could move by the safe area.
+            scrollView.contentInsetAdjustmentBehavior = .never
+            scrollView.addSubview(area)
+            window.addSubview(scrollView)
+            window.addSubview(bar)
+            recognizer.finger = finger
+            area.watch(finger)
+            area.onHold = { [weak self] in self?.holds += 1 }
+        }
+        
+        func touch(y: CGFloat, on view: UIView? = nil) {
+            current = Touch(x: 50, y: y, view: view ?? scrollView)
+            recognizer.touchesBegan([current], with: .init())
+        }
+        
+        func move(to point: CGPoint) {
+            current.x = point.x
+            current.y = point.y
+            recognizer.touchesMoved([current], with: .init())
+        }
+        
+        func lift() {
+            recognizer.touchesEnded([current], with: .init())
+        }
+    }
+    
+    private final class Touch: UITouch {
+        var x: CGFloat
+        var y: CGFloat
+        private let touchedView: UIView?
+        
+        init(x: CGFloat = 0, y: CGFloat, view: UIView? = nil) {
+            self.x = x
+            self.y = y
+            touchedView = view
+            super.init()
+        }
+        
+        override var view: UIView? {
+            touchedView
+        }
+        
+        override func location(in view: UIView?) -> CGPoint {
+            let point = CGPoint(x: x, y: y)
+            return view?.convert(point, from: nil) ?? point
+        }
+    }
+}

@@ -69,12 +69,14 @@ class UITestsAppCoordinator: AppCoordinatorProtocol, SecureWindowManagerDelegate
             .environment(\.analyticsService, analytics))
     }
     
+    // WITLY SEAM (made-up data): a link, such as the one to Settings, goes to iOS instead of ending the app.
     func handlePotentialPhishingAttempt(url: URL, openURLAction: @escaping (URL) -> Void) -> Bool {
-        fatalError("Not implemented.")
+        false
     }
     
+    // WITLY SEAM (made-up data)
     func handleDeepLink(_ url: URL, isExternalURL: Bool, windowType: SecondaryWindowType?) -> Bool {
-        fatalError("Not implemented.")
+        false
     }
     
     func handleAppRoute(_ appRoute: AppRoute, windowType: SecondaryWindowType?) {
@@ -304,8 +306,12 @@ class MockScreen: Identifiable {
             navigationStackCoordinator.setRootCoordinator(coordinator)
             return navigationStackCoordinator
         #if DEBUG
-        case .witlyDiagnosticsSignUp, .witlyDiagnosticsWhatsAppConnect:
+        case .witlyDiagnosticsNotSent, .witlyDiagnosticsSignUp, .witlyDiagnosticsWhatsAppConnect:
             return WitlyOnboardingDiagnosticsFixture.makeCoordinator(for: id)
+        case .witlyMadeUp:
+            return WitlyMadeUpScreen.startRequested(in: .init(navigationRootCoordinator: navigationRootCoordinator, windowManager: windowManager,
+                                                              appSettings: appSettings, analytics: analytics,
+                                                              userIndicatorController: userIndicatorController))
         #endif
         case .roomPlainNoAvatar:
             let navigationStackCoordinator = NavigationStackCoordinator()

@@ -302,7 +302,8 @@ class RoomSelectionScreenViewModel: RoomSelectionScreenViewModelType, RoomSelect
             rooms.append(.init(id: summary.id,
                                title: summary.name,
                                description: summary.roomListDescription,
-                               avatar: summary.avatar))
+                               avatar: summary.avatar,
+                               platform: summary.platform)) // WITLY SEAM (send-at-once)
         }
         
         state.rooms = rooms

@@ -43,11 +43,13 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private var encryptionSettingsFlowCoordinator: EncryptionSettingsFlowCoordinator?
     // periphery:ignore - retaining purpose
     private var linkNewDeviceFlowCoordinator: LinkNewDeviceFlowCoordinator?
-    // periphery:ignore - retaining purpose
     private var witlyPlatformsFlowCoordinator: WitlyPlatformsFlowCoordinator? // WITLY SEAM
     // periphery:ignore - retaining purpose
     private var witlyKnowsFlowCoordinator: WitlyKnowsFlowCoordinator? // WITLY SEAM (knows)
+    private weak var witlyBoardCoordinator: WitlyBoardCoordinator? // WITLY SEAM (board)
     private var witlyAccountDeletionCoordinator: WitlyAccountDeletionScreenCoordinator? // WITLY SEAM (account-deletion)
+    /// WITLY SEAM (tabs): shows the deletion page instead of pushing it, for a stack that the user could leave.
+    var witlyShowAccountDeletion: (() -> Void)?
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -95,7 +97,11 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                                                     isInSecondaryWindow: isInSecondaryWindow,
                                                                                     userIndicatorController: flowParameters.userIndicatorController))
         
-        settingsScreenCoordinator.actions
+        // WITLY SEAM (board): the Board takes the list's place and sends the same actions. See PATCHES.md.
+        let witlyBoardCoordinator = WitlyRedesign.showsBoard ? makeWitlyBoardCoordinator() : nil
+        self.witlyBoardCoordinator = witlyBoardCoordinator
+        
+        (witlyBoardCoordinator?.actions ?? settingsScreenCoordinator.actions)
             .sink { [weak self] action in
                 guard let self else { return }
                 
@@ -124,12 +130,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 case .moderationAndSafety:
                     presentModerationAndSafetySettings()
                 case .bugReport:
-                    bugReportFlowCoordinator = BugReportFlowCoordinator(parameters: .init(flow: .userSession(flowParameters.userSession),
-                                                                                          presentationMode: .push(navigationStackCoordinator),
-                                                                                          bugReportService: flowParameters.bugReportService,
-                                                                                          bugReportHook: flowParameters.userSession.userHooks.bugReportHook,
-                                                                                          userIndicatorController: flowParameters.userIndicatorController))
-                    bugReportFlowCoordinator?.start()
+                    presentBugReport() // WITLY SEAM (quick taps)
                     
                 case .logout:
                     actionsSubject.send(.runLogoutFlow)
@@ -152,8 +153,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 case .developerOptions:
                     presentDeveloperOptions()
                     
-                case .witlyPlatforms:
-                    presentWitlyPlatforms()
+                case .witlyPlatforms(let step):
+                    presentWitlyPlatforms(opening: step)
                 case .witlyKnows:
                     presentWitlyKnows()
                 case .witlyPrivacySecurity:
@@ -170,21 +171,70 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
-        navigationStackCoordinator.setRootCoordinator(settingsScreenCoordinator, animated: animated)
+        navigationStackCoordinator.setRootCoordinator(witlyBoardCoordinator ?? settingsScreenCoordinator, animated: animated)
+    }
+    
+    // WITLY SEAM (board): see PATCHES.md.
+    private func makeWitlyBoardCoordinator() -> WitlyBoardCoordinator {
+        WitlyBoardCoordinator(parameters: .init(navigationStackCoordinator: navigationStackCoordinator,
+                                                userSession: flowParameters.userSession,
+                                                appLockService: appLockService,
+                                                analytics: flowParameters.analytics,
+                                                assistant: flowParameters.witlyAssistant,
+                                                isBugReportServiceEnabled: userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled,
+                                                userIndicatorController: flowParameters.userIndicatorController))
+    }
+    
+    // WITLY SEAM (board): "See credits". The Board has a page for them, the list has them under Account.
+    func presentWitlyCredits() {
+        if let witlyBoardCoordinator {
+            witlyBoardCoordinator.open(.credits)
+        } else {
+            presentWitlyAccountManagement()
+        }
+    }
+    
+    // WITLY SEAM (quick taps): Element's lines from `.bugReport` above, with a guard. See PATCHES.md.
+    func presentBugReport() { // Not private, for the tests.
+        // A second quick tap. The page needs its coordinator to close after sending.
+        guard bugReportFlowCoordinator == nil else { return }
+        let coordinator = BugReportFlowCoordinator(parameters: .init(flow: .userSession(flowParameters.userSession),
+                                                                     presentationMode: .push(navigationStackCoordinator),
+                                                                     bugReportService: flowParameters.bugReportService,
+                                                                     bugReportHook: flowParameters.userSession.userHooks.bugReportHook,
+                                                                     userIndicatorController: flowParameters.userIndicatorController))
+        coordinator.actionsPublisher.sink { [weak self] action in
+            switch action {
+            case .complete:
+                self?.bugReportFlowCoordinator = nil
+            }
+        }
+        .store(in: &cancellables)
+        
+        bugReportFlowCoordinator = coordinator
+        coordinator.start()
     }
     
     // WITLY SEAM: Settings → Connected. All logic lives in Witly/Settings; see PATCHES.md.
-    private func presentWitlyPlatforms() {
+    func presentWitlyPlatforms(opening step: WitlyConnectedAppsStep? = nil) { // Not private, for the tests.
+        // A second quick tap. The list needs its coordinator for its rows.
+        guard witlyPlatformsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
                                                             diagnostics: .live(dsn: userSettings.app.bugReportSentryURL?.absoluteString))
+        if let witlyBoardCoordinator, userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled { // WITLY SEAM (you pages): see PATCHES.md.
+            flowCoordinator.onReport = { [weak witlyBoardCoordinator] in witlyBoardCoordinator?.open(.report) }
+        }
+        flowCoordinator.userIndicatorController = flowParameters.userIndicatorController // WITLY SEAM (you pages): "Checked just now".
         witlyPlatformsFlowCoordinator = flowCoordinator
-        flowCoordinator.start()
+        flowCoordinator.start(opening: step)
     }
     
     // WITLY SEAM (knows): Settings → What Witly knows. See PATCHES.md.
-    private func presentWitlyKnows() {
+    func presentWitlyKnows() { // Not private, for the tests.
+        // A second quick tap. The page needs its coordinator for its rows, and to go when the lock closes.
+        guard witlyKnowsFlowCoordinator?.hasScreens != true else { return }
         let flowCoordinator = WitlyKnowsFlowCoordinator(navigationStackCoordinator: navigationStackCoordinator,
                                                         knows: flowParameters.witlyAssistant.knows,
                                                         mediaProvider: flowParameters.userSession.mediaProvider)
@@ -233,6 +283,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func startEncryptionSettingsFlow() {
+        // WITLY SEAM (quick taps): a second one does nothing, as the page needs its coordinator for its buttons.
+        guard encryptionSettingsFlowCoordinator == nil else { return }
         let coordinator = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
                                                                               navigationStackCoordinator: navigationStackCoordinator))
@@ -281,6 +333,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.witlyPage = witlyBoardCoordinator?.profilePage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
@@ -343,7 +396,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentBlockedUsersScreen() {
-        let coordinator = BlockedUsersScreenCoordinator(parameters: .init(hideProfiles: userSettings.app.hideIgnoredUserProfiles,
+        let coordinator = BlockedUsersScreenCoordinator(parameters: .init(hideProfiles: userSettings.app.hideIgnoredUserProfiles && witlyBoardCoordinator == nil, // WITLY SEAM (you pages): names.
                                                                           userSession: flowParameters.userSession,
                                                                           userIndicatorController: flowParameters.userIndicatorController))
         navigationStackCoordinator.push(coordinator)
@@ -432,6 +485,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.redesignedPage = witlyBoardCoordinator?.devicesPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
@@ -449,10 +503,15 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             }
             .store(in: &cancellables)
         
+        coordinator.redesignedPage = witlyBoardCoordinator?.accountPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator)
     }
     
     private func presentWitlyAccountDeletion() {
+        if let witlyShowAccountDeletion { // WITLY SEAM (tabs)
+            return witlyShowAccountDeletion()
+        }
+        
         let session = WitlySession()
         let coordinator = WitlyAccountDeletionScreenCoordinator(session: session,
                                                                 acceptedDeletion: .init(userID: flowParameters.userSession.clientProxy.userID),

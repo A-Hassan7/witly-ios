@@ -29,6 +29,7 @@ public struct SendButton: View {
     
     private var iconColor: Color {
         guard isEnabled else { return .compound.iconQuaternary }
+        if let fillColors = Color.compound._fillColors { return fillColors.onAccent }
         return colorScheme == .light ? .compound.iconOnSolidPrimary : .compound.iconPrimary
     }
     

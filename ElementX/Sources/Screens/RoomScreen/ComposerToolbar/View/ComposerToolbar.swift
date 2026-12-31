@@ -14,6 +14,7 @@ import WysiwygComposer
 
 struct ComposerToolbar: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.witlyHasButtonRow) private var witlyHasButtonRow // WITLY SEAM (large text)
     
     @ObservedObject var context: ComposerToolbarViewModel.Context
     
@@ -38,6 +39,7 @@ struct ComposerToolbar: View {
     var body: some View {
         VStack(spacing: 8) {
             topBar
+                .witlyVoiceBar(context) // WITLY SEAM (plus menu)
             
             if context.composerFormattingEnabled {
                 if verticalSizeClass != .compact,
@@ -83,7 +85,7 @@ struct ComposerToolbar: View {
     }
     
     private var topBar: some View {
-        topBarLayout {
+        witlyOuterLayout { // WITLY SEAM (large text)
             mainTopBarContent
             
             if !context.composerFormattingEnabled {
@@ -91,12 +93,15 @@ struct ComposerToolbar: View {
                     ProgressView()
                         .scaledFrame(size: Compound.supportsGlass ? 44 : 36, relativeTo: .compound.headingLG)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
+                        .witlyRoundButton() // WITLY SEAM (large text)
                 } else if context.viewState.showSendButton {
                     sendButton
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
+                        .witlyRoundButton() // WITLY SEAM (large text)
                 } else {
                     voiceMessageRecordingButton(mode: context.viewState.isVoiceMessageModeActivated ? .recording : .idle)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
+                        .witlyRoundButton() // WITLY SEAM (large text)
                 }
             }
         }
@@ -106,6 +111,7 @@ struct ComposerToolbar: View {
     private var bottomBar: some View {
         HStack(alignment: .center, spacing: 4) {
             closeRTEButton
+                .witlyButtonRowStart() // WITLY SEAM (large text)
             
             FormattingToolbar(formatItems: context.formatItems) { action in
                 context.send(viewAction: .composerAction(action: action.composerAction))
@@ -113,6 +119,7 @@ struct ComposerToolbar: View {
             .padding(.horizontal, 5)
             
             sendButton
+                .witlyRoundButton() // WITLY SEAM (large text)
         }
     }
     
@@ -120,12 +127,26 @@ struct ComposerToolbar: View {
         HStackLayout(alignment: .bottom, spacing: 12)
     }
     
+    // WITLY SEAM (large text): formatting has a row under the field already, and a voice message needs none.
+    private var hasWitlyButtonRow: Bool {
+        witlyHasButtonRow && !context.composerFormattingEnabled && !context.viewState.isVoiceMessageModeActivated
+    }
+    
+    private var witlyOuterLayout: AnyLayout {
+        WitlyComposerLayout.outer(topBarLayout, hasRow: hasWitlyButtonRow)
+    }
+    
+    private var witlyInnerLayout: AnyLayout {
+        WitlyComposerLayout.inner(topBarLayout, hasRow: hasWitlyButtonRow)
+    }
+    
     private var mainTopBarContent: some View {
         ZStack(alignment: .bottom) {
-            topBarLayout {
+            witlyInnerLayout { // WITLY SEAM (large text)
                 if !context.composerFormattingEnabled {
                     RoomAttachmentPicker(context: context)
                         .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
+                        .witlyButtonRowStart() // WITLY SEAM (large text)
                 }
                 messageComposer
             }
@@ -270,6 +291,7 @@ struct ComposerToolbar: View {
             topBarLayout {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
+                    .witlyRoundButton(isSmall: true) // WITLY SEAM (large text)
                 VoiceMessageRecordingComposer(recorderState: state)
                     .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
@@ -277,6 +299,7 @@ struct ComposerToolbar: View {
             topBarLayout {
                 voiceMessageTrashButton
                     .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
+                    .witlyRoundButton(isSmall: true) // WITLY SEAM (large text)
                 voiceMessagePreviewComposer(audioPlayerState: state, waveform: waveform)
                     .modifier(VoiceMessageComposerStyleModifier(context: context))
             }
@@ -355,7 +378,7 @@ struct ComposerToolbarButtonStyle: ButtonStyle {
         
         func body(content: Content) -> some View {
             content
-                .foregroundStyle(.compound.iconOnSolidPrimary)
+                .foregroundStyle(isEnabled ? .compound._onAccentFill : .compound._onDisabledFill) // WITLY SEAM (on-accent text)
                 .scaledPadding(5, relativeTo: .compound.headingLG)
                 .background(backgroundColor(isPressed: isPressed), in: .circle)
         }

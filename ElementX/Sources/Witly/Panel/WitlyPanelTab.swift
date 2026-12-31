@@ -5,12 +5,16 @@
 
 import Foundation
 
-/// The Witly bottom sheet's four tabs (product-spec §7.3). Wits is still a shell, see `WitlyPanelPlaceholderView`.
+/// The Witly bottom sheet's tabs (product-spec §7.3).
 enum WitlyPanelTab: CaseIterable, Identifiable {
     case suggestions
     case askWitly
-    case wits
     case settings
+    
+    /// The page "Witly in this chat" takes the place of the settings here.
+    static func shown(withInChatPage: Bool = WitlyRedesign.showsWitlyInChat) -> [Self] {
+        allCases.filter { $0 != .settings || !withInChatPage }
+    }
     
     var id: Self {
         self
@@ -20,7 +24,6 @@ enum WitlyPanelTab: CaseIterable, Identifiable {
         switch self {
         case .suggestions: UntranslatedL10n.screenWitlySuggestionsTitle
         case .askWitly: UntranslatedL10n.screenWitlyAskTitle
-        case .wits: "Wits"
         case .settings: "Settings"
         }
     }
@@ -29,7 +32,6 @@ enum WitlyPanelTab: CaseIterable, Identifiable {
         switch self {
         case .suggestions: "sparkles"
         case .askWitly: "bubble.left.and.bubble.right"
-        case .wits: "person.2"
         case .settings: "slider.horizontal.3"
         }
     }

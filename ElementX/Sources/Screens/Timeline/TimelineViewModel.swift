@@ -112,7 +112,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                        pinnedEventIDs: roomProxy.infoPublisher.value.pinnedEventIDs,
                                                        emojiProvider: emojiProvider,
                                                        linkMetadataProvider: hideTimelineMedia ? nil : linkMetadataProvider,
-                                                       mapTilerConfiguration: userSettings.account.mapTilerConfiguration.publisher.value,
+                                                       mapTilerConfiguration: userSettings.account.mapTilerConfiguration.publisher.value.witlyInChats, // WITLY SEAM (no-location)
                                                        bindings: .init(reactionsCollapsed: [:])),
                    mediaProvider: userSession.mediaProvider,
                    contentScannerService: userSession.contentScannerService)
@@ -144,6 +144,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         state.roomNameForAliasResolver = { [weak self] alias in
             self?.userSession.clientProxy.roomSummaryForAlias(alias)?.name
         }
+        
+        state.witlyMessageChat = .init(roomID: roomProxy.id, clientProxy: userSession.clientProxy, timelineController: timelineController) // WITLY SEAM (message-menu)
         
         state.timelineState.paginationState = timelineController.paginationState
         state.timelineState.fullyReadEventID = timelineController.fullyReadEventID
@@ -500,6 +502,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.composer(action: .clear))
                 case .fullyReadEventID(let eventID):
                     state.timelineState.fullyReadEventID = eventID
+                case .witlyFailedRedacting: // WITLY SEAM (message-menu)
+                    if WitlyRedesign.showsMessageMenu {
+                        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+                    }
                 }
             }
             .store(in: &cancellables)

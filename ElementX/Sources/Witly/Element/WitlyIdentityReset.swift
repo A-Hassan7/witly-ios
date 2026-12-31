@@ -52,10 +52,16 @@ extension WitlyMissingIdentity {
     static func replace(for clientProxy: ClientProxyProtocol) async -> WitlyMissingIdentity {
         guard let clientProxy = clientProxy as? ClientProxy, let recovery = clientProxy.witlyFirstDeviceRecovery,
               let controller = clientProxy.secureBackupController as? SecureBackupController else { return .notMissing }
+        return await replace(with: recovery, controller: controller)
+    }
+    
+    /// Not private, for the tests.
+    static func replace(with recovery: WitlyFirstDeviceRecovery, controller: SecureBackupController) async -> WitlyMissingIdentity {
         let isMissing = await recovery.missingIdentity.isIdentityMissing()
         guard isMissing || recovery.isUnfinished else { return .notMissing }
         var outcome = WitlyMissingIdentity.notMissing
-        _ = await controller.witlySetUpRecovery {
+        // An identity alone makes no code, so nothing changes about what is said of the code. Finishing the sign-up does.
+        _ = await controller.witlySetUpRecovery(isFirstTry: !isMissing && !recovery.isPending) {
             if isMissing {
                 outcome = await recovery.missingIdentity.run()
             } else if await recovery.finishSignUp() {

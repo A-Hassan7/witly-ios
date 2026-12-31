@@ -45,8 +45,13 @@ struct TimelineView: View {
                                                              witlyIsOff: WitlyChatsOff.current.contains(timelineContext.viewState.roomID))
                     .makeActions()
                 if let actions {
-                    TimelineItemMenu(item: info.item, actions: actions)
-                        .environmentObject(timelineContext)
+                    if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
+                        WitlyMessageMenu(item: info.item, actions: actions)
+                            .environmentObject(timelineContext)
+                    } else {
+                        TimelineItemMenu(item: info.item, actions: actions)
+                            .environmentObject(timelineContext)
+                    }
                 }
             }
             .sheet(item: $timelineContext.reactionSummaryInfo) {
@@ -57,8 +62,13 @@ struct TimelineView: View {
                     .edgesIgnoringSafeArea([.bottom])
             }
             .sheet(item: $timelineContext.readReceiptsSummaryInfo) {
-                ReadReceiptsSummaryView(orderedReadReceipts: $0.orderedReceipts)
-                    .environmentObject(timelineContext)
+                if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
+                    WitlySeenBySheet(receipts: $0.orderedReceipts)
+                        .environmentObject(timelineContext)
+                } else {
+                    ReadReceiptsSummaryView(orderedReadReceipts: $0.orderedReceipts)
+                        .environmentObject(timelineContext)
+                }
             }
             .translationPresentation(isPresented: $timelineContext.showTranslation, text: timelineContext.textToBeTranslated ?? "")
             .onChange(of: timelineContext.showTranslation) { oldValue, newValue in

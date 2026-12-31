@@ -46,7 +46,7 @@ struct TimelineItemMenuActionProvider {
         }
         
         // WITLY SEAM (create)
-        if !witlyIsOff, item is ImageRoomTimelineItem, timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
+        if !witlyIsOff, item.witlyCanMakeSomething(fromWords: WitlyRedesign.makesFromMessages), timelineKind == .live || timelineKind == .detached, WitlyMakeSomething.isAvailable {
             actions.append(.makeSomething)
         }
         

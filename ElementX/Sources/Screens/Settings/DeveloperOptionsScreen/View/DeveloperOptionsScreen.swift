@@ -81,6 +81,12 @@ struct DeveloperOptionsScreen: View {
                     Text("The app will create `matrix:` URIs instead of `matrix.to` links.")
                 }
                 
+                // WITLY SEAM (flirting option)
+                Toggle(isOn: $context.witlyFlirtingEnabled) {
+                    Text(UntranslatedL10n.screenWitlyChatFlirting)
+                }
+                .accessibilityIdentifier(WitlyInChatA11yIdentifiers.flirtingOption)
+                
                 context.viewState.screenHook.generalSectionRows()
             }
             

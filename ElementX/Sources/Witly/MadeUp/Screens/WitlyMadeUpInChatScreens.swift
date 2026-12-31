@@ -1,0 +1,186 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+#if DEBUG
+import SwiftUI
+
+/// "Witly in this chat" as it is in the app, without Flirting. With `WITLY_CHAT=reading` and `WITLY_IDEA_CARD=1` for a chat that is only for reading.
+class WitlyMadeUpInChatScreen: WitlyMadeUpScreen {
+    fileprivate let coordinator = NavigationStackCoordinator()
+    private var flow: WitlyInChatFlowCoordinator?
+    private static var shown: WitlyMadeUpInChatScreen?
+    
+    override class var name: String {
+        "in-chat"
+    }
+    
+    /// "Flirting" in Developer options.
+    fileprivate var showsFlirting: Bool {
+        false
+    }
+    
+    fileprivate var assistant: WitlyAssistant {
+        WitlyMadeUp.assistant(showsFlirting: showsFlirting)
+    }
+    
+    fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
+        flow.openChat(roomID: WitlyMadeUp.chats[0].id)
+    }
+    
+    /// On a navigation stack, so that what the page leads to opens as well.
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        Self.shown = self
+        let assistant = assistant
+        let flow = WitlyInChatFlowCoordinator(navigationStackCoordinator: coordinator, assistant: assistant, mediaProvider: nil, onShowIdeas: { _ in },
+                                              hasField: WitlyIdeaCard.canTakeIdea(in: WitlyMadeUp.chats[0].roomProxy.infoPublisher.value))
+        self.flow = flow
+        coordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
+        open(flow, assistant)
+        WitlyMadeUp.scrollIfAsked()
+        return coordinator
+    }
+}
+
+/// The same while Developer options show Flirting, which is off in the chat.
+class WitlyMadeUpInChatFlirtingOffScreen: WitlyMadeUpInChatScreen {
+    override class var name: String {
+        "in-chat-flirting-off"
+    }
+    
+    override fileprivate var showsFlirting: Bool {
+        true
+    }
+}
+
+/// The same with Flirting on.
+final class WitlyMadeUpInChatFlirtingOnScreen: WitlyMadeUpInChatFlirtingOffScreen {
+    override class var name: String {
+        "in-chat-flirting"
+    }
+    
+    override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
+        super.open(flow, assistant)
+        Task { await assistant.styleControls.setRoomOverride(roomID: WitlyMadeUp.chats[0].id, controlID: WitlyStyleControlsStore.flirtID, optionID: "on") }
+    }
+}
+
+/// The same with Witly off.
+final class WitlyMadeUpInChatOffScreen: WitlyMadeUpInChatScreen {
+    override class var name: String {
+        "in-chat-off"
+    }
+    
+    override fileprivate var assistant: WitlyAssistant {
+        WitlyMadeUp.assistant(isOff: true)
+    }
+}
+
+/// The same with a server that lists no switches.
+final class WitlyMadeUpInChatNoSwitchesScreen: WitlyMadeUpInChatFlirtingOffScreen {
+    override class var name: String {
+        "in-chat-no-switches"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /ai/catalog": #"{"prompts": [{"feature": "suggestions/me_wittier", "is_default": true, "style_controls": []}]}"#]) { $1 }
+    }
+}
+
+/// "Flirting", with one chat where it is on.
+final class WitlyMadeUpFlirtingScreen: WitlyMadeUpInChatFlirtingOffScreen {
+    override class var name: String {
+        "flirting"
+    }
+    
+    override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
+        flow.openFlirting { WitlyMadeUp.knownChats }
+        Task { await assistant.styleControls.setRoomOverride(roomID: WitlyMadeUp.chats[2].id, controlID: WitlyStyleControlsStore.flirtID, optionID: "on") }
+    }
+}
+
+/// "Flirting" with an app that has no chats yet.
+class WitlyMadeUpFlirtingNoChatsScreen: WitlyMadeUpInChatFlirtingOffScreen {
+    override class var name: String {
+        "flirting-no-chats"
+    }
+    
+    override fileprivate func open(_ flow: WitlyInChatFlowCoordinator, _ assistant: WitlyAssistant) {
+        flow.openFlirting { [] }
+    }
+}
+
+/// "Flirting" without an app.
+final class WitlyMadeUpFlirtingNoAppScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-no-app"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": "[]"]) { $1 }
+    }
+}
+
+/// "Flirting" with an app that has to be connected again.
+final class WitlyMadeUpFlirtingStoppedScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-stopped"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .stopped]))]) { $1 }
+    }
+}
+
+/// The same with two of them.
+final class WitlyMadeUpFlirtingStoppedSeveralScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-stopped-several"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .stopped, .slack: .stopped]))]) { $1 }
+    }
+}
+
+/// "Flirting" while it isn't known which apps are connected.
+final class WitlyMadeUpFlirtingUnknownScreen: WitlyMadeUpFlirtingNoChatsScreen {
+    override class var name: String {
+        "flirting-unknown"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .unheardOf]))]) { $1 }
+    }
+}
+
+/// The page with the check before Witly is turned off.
+final class WitlyMadeUpInChatTurnOffScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "in-chat-turn-off"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.scrollIfAsked()
+        let model = WitlyInChatModel(roomID: WitlyMadeUp.chats[0].id, assistant: WitlyMadeUp.assistant(), apiClient: .init(session: WitlySession()))
+        return AnyView(ElementNavigationStack {
+            WitlyInChatScreen(model: model)
+                .task { model.chatSwitch.set(false) }
+        })
+    }
+}
+
+/// What ⋯ in a chat opens.
+final class WitlyMadeUpChatMenuScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-menu"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyTokens.wall.ignoresSafeArea().sheet(isPresented: .constant(true)) {
+            WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in }
+        })
+    }
+}
+#endif

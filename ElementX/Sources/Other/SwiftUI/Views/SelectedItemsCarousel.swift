@@ -50,7 +50,7 @@ struct SelectedItemsCarousel: View {
          removeAction: @escaping (RoomMemberDetails) -> Void) {
         let items = members.map { member in
             Item(id: member.id,
-                 title: member.name ?? member.id,
+                 title: WitlyRedesign.showsChatInfo ? member.witlyName : member.name ?? member.id, // WITLY SEAM (groups)
                  avatar: .user(url: member.avatarURL, name: member.name, contentID: member.id),
                  removeAction: isRemovable(member) ? { removeAction(member) } : nil)
         }

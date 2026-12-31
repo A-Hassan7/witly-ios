@@ -8,6 +8,7 @@
 
 import Combine
 @testable import ElementX
+import Foundation
 import MatrixRustSDKMocks
 import Testing
 
@@ -45,6 +46,124 @@ final class RoomFlowCoordinatorTests {
         
         try await clearRoute(expectedActions: [.finished])
         try await waitForStackToClear()
+    }
+    
+    /// WITLY SEAM (chat-info)
+    @Test("Reply ideas asked for in chat info open the chat when chat info came first, also after one of its pages was closed",
+          arguments: [false, true])
+    func replyIdeasFromRoomDetails(afterNotifications: Bool) async throws {
+        setupRoomFlowCoordinator()
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        
+        if afterNotifications {
+            detailsCoordinator.viewModel.context.send(viewAction: .processTapNotifications)
+            #expect(navigationStackCoordinator.stackCoordinators.last is RoomNotificationSettingsScreenCoordinator)
+            navigationStackCoordinator.pop(animated: false)
+            #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        }
+        
+        roomFlowCoordinator.showWitlyIdeas()
+        try await waitUntil { navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator }
+        let roomCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomScreenCoordinator)
+        try await waitUntil { roomCoordinator.witlySuggestionsViewModel.state.phase != .idle }
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+    }
+    
+    /// WITLY SEAM (chat-info)
+    @Test("What Witly knows opens from chat info only behind the lock, and goes again when the check isn't passed")
+    func witlyKnowsFromRoomDetails() async throws {
+        let appLockService = AppLockServiceMock.mock(pinCode: nil)
+        appLockService.verifyDeviceOwnerReasonReturnValue = .cancelled
+        let lock = WitlyKnowsLock(appLockService: appLockService)
+        let loader = WitlyKnowsLoader(service: WitlyPreviewContextService.samples, directory: WitlyPreviewKnowsDirectory.samples)
+        setupRoomFlowCoordinator(witlyAssistant: .inert(knows: .init(lock: lock, loader: loader)))
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        
+        detailsCoordinator.viewModel.context.send(viewAction: .processTapWitlyKnows)
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(lock.isCovered)
+        try await waitUntil { navigationStackCoordinator.stackCoordinators.isEmpty }
+        #expect(appLockService.verifyDeviceOwnerReasonCallsCount == 1)
+        #expect(!lock.isOpen)
+    }
+    
+    /// WITLY SEAM (chat-info)
+    @Test("A second quick tap on What Witly knows opens nothing more, and the page still goes when the lock closes")
+    func witlyKnowsTappedTwice() async throws {
+        let appLockService = AppLockServiceMock.mock(pinCode: nil)
+        appLockService.verifyDeviceOwnerReasonReturnValue = .verified
+        let lock = WitlyKnowsLock(appLockService: appLockService)
+        let loader = WitlyKnowsLoader(service: WitlyPreviewContextService.samples, directory: WitlyPreviewKnowsDirectory.samples)
+        setupRoomFlowCoordinator(witlyAssistant: .inert(knows: .init(lock: lock, loader: loader)))
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        
+        detailsCoordinator.viewModel.context.send(viewAction: .processTapWitlyKnows)
+        detailsCoordinator.viewModel.context.send(viewAction: .processTapWitlyKnows)
+        try await waitUntil { lock.isOpen }
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(appLockService.verifyDeviceOwnerReasonCallsCount == 1)
+        
+        lock.events.send(.closeScreens)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        
+        detailsCoordinator.viewModel.context.send(viewAction: .processTapWitlyKnows)
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1, "It opens again once the page is gone")
+    }
+    
+    /// WITLY SEAM (quick taps)
+    @Test("After Invite or Group details, a quick tap on another row of chat info opens nothing more, and the rows work once the sheet is gone",
+          arguments: [false, true])
+    func anotherRowTappedUnderASheet(isInvite: Bool) async throws {
+        setupRoomFlowCoordinator()
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        let context = detailsCoordinator.viewModel.context
+        #expect(navigationStackCoordinator.sheetCoordinator == nil)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        
+        context.send(viewAction: isInvite ? .processTapInvite : .processTapEdit)
+        let sheetCoordinator = try #require(navigationStackCoordinator.sheetCoordinator)
+        context.send(viewAction: .processTapPeople)
+        context.send(viewAction: .processTapRequestsToJoin)
+        context.send(viewAction: .processTapInvite)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        #expect(navigationStackCoordinator.sheetCoordinator === sheetCoordinator)
+        
+        navigationStackCoordinator.setSheetCoordinator(nil)
+        context.send(viewAction: .processTapPeople)
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(navigationStackCoordinator.stackCoordinators.last is RoomMembersListScreenCoordinator)
+        
+        navigationStackCoordinator.pop(animated: false)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        context.send(viewAction: .processTapNotifications)
+        #expect(navigationStackCoordinator.stackCoordinators.last is RoomNotificationSettingsScreenCoordinator)
+    }
+    
+    /// WITLY SEAM (quick taps)
+    @Test("The rows of chat info still work after its photos and files couldn't be opened")
+    func rowsWorkAfterMediaFails() async throws {
+        setupRoomFlowCoordinator()
+        timelineControllerFactory.buildMessageFilteredTimelineControllerFocusAllowedMessageTypesPresentationRoomProxyTimelineItemFactoryMediaProviderReturnValue = .failure(.roomProxyError(.eventNotFound))
+        try await processExpectingNewRootCoordinator(route: .roomDetails(roomID: "1"))
+        let detailsCoordinator = try #require(navigationStackCoordinator.rootCoordinator as? RoomDetailsScreenCoordinator)
+        let context = detailsCoordinator.viewModel.context
+        
+        context.send(viewAction: .processTapMediaEvents)
+        context.send(viewAction: .processTapPeople)
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty, "Photos and files may still come")
+        
+        // Taps until the row answers, as nothing else tells that the opening has failed.
+        try await waitUntil {
+            context.send(viewAction: .processTapPeople)
+            return !navigationStackCoordinator.stackCoordinators.isEmpty
+        }
+        #expect(navigationStackCoordinator.stackCoordinators.count == 1)
+        #expect(navigationStackCoordinator.stackCoordinators.last is RoomMembersListScreenCoordinator)
     }
     
     @Test
@@ -337,6 +456,40 @@ final class RoomFlowCoordinatorTests {
         #expect(navigationStackCoordinator.sheetCoordinator is MediaUploadPreviewScreenCoordinator)
     }
     
+    /// WITLY SEAM (send-at-once)
+    @Test("What was sent with a button that names the chat goes there once, without the preview, also in a chat that isn't open yet",
+          arguments: [true, false])
+    func sendAtOnceRoute(isOpen: Bool) async throws {
+        setupRoomFlowCoordinator()
+        let roomProxy = JoinedRoomProxyMock(.init(id: "1"))
+        clientProxy.roomForIdentifierClosure = { _ in .joined(roomProxy) }
+        let timeline = try #require(roomProxy.timeline as? TimelineProxyMock)
+        timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleReturnValue = .success(())
+        if isOpen {
+            try await processExpectingNewRootCoordinator(route: .room(roomID: "1", via: []))
+        }
+        
+        let file = URL.temporaryDirectory.appending(component: "\(UUID().uuidString).jpg")
+        try FileManager.default.copyItem(at: #require(Bundle.main.url(forResource: "preview_image", withExtension: "jpg")), to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let route = AppRoute.share(.mediaFiles(roomID: "1", mediaFiles: [.init(url: file, suggestedName: nil)]))
+        let actions = PassthroughSubject<WitlyAssistantAction, Never>()
+        actions
+            .sink { [roomFlowCoordinator] _ in roomFlowCoordinator?.handleAppRoute(route, animated: true) }
+            .store(in: &cancellables)
+        // Returns once the chat has it.
+        await WitlySendAtOnce.send(file, to: "1", through: actions)
+        
+        #expect(navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator)
+        #expect(navigationStackCoordinator.sheetCoordinator == nil)
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
+        
+        // The same file any other way: Element's preview asks.
+        try await processExpectingSheet(route: route)
+        #expect(navigationStackCoordinator.sheetCoordinator is MediaUploadPreviewScreenCoordinator)
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
+    }
+    
     @Test
     func shareTextRoute() async throws {
         setupRoomFlowCoordinator()
@@ -495,7 +648,7 @@ final class RoomFlowCoordinatorTests {
         }
     }
     
-    private func setupRoomFlowCoordinator(asChildFlow: Bool = false, roomType: RoomType? = nil) {
+    private func setupRoomFlowCoordinator(asChildFlow: Bool = false, roomType: RoomType? = nil, witlyAssistant: WitlyAssistant = .inert()) {
         cancellables.removeAll()
         clientProxy = ClientProxyMock(.init(userID: "hi@bob",
                                             roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms))),
@@ -532,7 +685,8 @@ final class RoomFlowCoordinatorTests {
                                                   appMediator: AppMediatorMock(.init()),
                                                   analytics: AnalyticsServiceMock(.init()),
                                                   userIndicatorController: UserIndicatorControllerMock(),
-                                                  stateMachineFactory: StateMachineFactory())
+                                                  stateMachineFactory: StateMachineFactory(),
+                                                  witlyAssistant: witlyAssistant)
         
         roomFlowCoordinator = RoomFlowCoordinator(roomID: roomID,
                                                   isChildFlow: asChildFlow,

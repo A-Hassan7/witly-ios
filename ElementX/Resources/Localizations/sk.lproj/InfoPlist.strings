@@ -1,6 +1,5 @@
-"NSCameraUsageDescription" = "Ak chcete nasnímať fotografie alebo videá a odosielať ich ako správu, Element X potrebuje prístup k fotoaparátu.";
-"NSFaceIDUsageDescription" = "Face ID sa používa na prístup k vašej aplikácii.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "To share your location live in chats, location access is needed when the app is in the background.";
-"NSLocationWhenInUseUsageDescription" = "Udeľte prístup k polohe, aby Element X mohol zdieľať vašu polohu.";
-"NSMicrophoneUsageDescription" = "Ak chcete nahrávať a odosielať správy so zvukom, Element X musí mať prístup k mikrofónu.";
-"NSPhotoLibraryUsageDescription" = "Toto vám umožní ukladať obrázky a videá do vašej knižnice fotografií.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
+"NSFaceIDUsageDescription" = "Lets you unlock Witly, open What Witly knows and show your recovery code.";
+"NSLocationWhenInUseUsageDescription" = "Lets Ask Witly use your rough area for local answers, if you turn that on.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

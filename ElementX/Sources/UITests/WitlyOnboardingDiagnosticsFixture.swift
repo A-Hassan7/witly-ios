@@ -13,8 +13,10 @@ enum WitlyOnboardingDiagnosticsFixture {
     static let recordIdentifier = "witlyDiagnosticsFixtureRecord"
     
     static func makeCoordinator(for id: UITestsScreenIdentifier) -> CoordinatorProtocol? {
-        let recorder = WitlyUITestsDiagnosticsRecorder()
-        let reporter = WitlyDiagnosticsReporter(sender: WitlyUITestsDiagnosticsSender(recorder: recorder),
+        // Two reports are refused at once, and the third takes its time. The other screens get their answer at once.
+        let recorder = WitlyUITestsDiagnosticsRecorder(refusals: id == .witlyDiagnosticsNotSent ? 2 : 0)
+        let reporter = WitlyDiagnosticsReporter(sender: WitlyUITestsDiagnosticsSender(recorder: recorder,
+                                                                                      delay: id == .witlyDiagnosticsNotSent ? .seconds(2) : .zero),
                                                 build: "uitests",
                                                 environment: "debug")
         let session = WitlySession(keychainService: "witly.uitests.diagnostics.session")
@@ -30,7 +32,7 @@ enum WitlyOnboardingDiagnosticsFixture {
                                                                        intent: .signUp,
                                                                        authService: authService,
                                                                        diagnostics: reporter))
-        case .witlyDiagnosticsWhatsAppConnect:
+        case .witlyDiagnosticsWhatsAppConnect, .witlyDiagnosticsNotSent:
             content = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: session,
                                                                           prepareBridge: { throw WitlyBridgeConnectError.failed("synthetic") },
                                                                           diagnostics: reporter))
@@ -49,10 +51,21 @@ enum WitlyOnboardingDiagnosticsFixture {
 @Observable
 private final class WitlyUITestsDiagnosticsRecorder {
     private var summaries: [String] = []
+    private var refusals: Int
+    
+    init(refusals: Int) {
+        self.refusals = refusals
+    }
     
     /// `count=<sent reports>;<fields of the latest report>`
     var label: String {
         "count=\(summaries.count);\(summaries.last ?? "none")"
+    }
+    
+    func refuses() -> Bool {
+        guard refusals > 0 else { return false }
+        refusals -= 1
+        return true
     }
     
     func record(_ summary: String) {
@@ -62,9 +75,14 @@ private final class WitlyUITestsDiagnosticsRecorder {
 
 private nonisolated struct WitlyUITestsDiagnosticsSender: WitlyDiagnosticsSender {
     let recorder: WitlyUITestsDiagnosticsRecorder
+    let delay: Duration
     
     func send(_ event: WitlyDiagnosticsEvent) async throws {
         let summary = try Self.summary(of: event)
+        guard await !recorder.refuses() else { throw WitlyDiagnosticsSendError.rejected }
+        if delay > .zero {
+            try await Task.sleep(for: delay)
+        }
         await recorder.record(summary)
     }
     

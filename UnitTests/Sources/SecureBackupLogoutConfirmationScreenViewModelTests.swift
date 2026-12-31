@@ -55,6 +55,21 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (own-devices)
+    @Test(arguments: [true, false])
+    func onlyAnAnswerMakesThisTheOnlyDevice(isGuess: Bool) {
+        let client = ClientProxyMock(.init(userID: "@guess:example.com", deviceID: "instguess"))
+        client.secureBackupController = secureBackupController
+        client.homeserverReachabilityPublisher = reachabilitySubject.asCurrentValuePublisher()
+        WitlyOwnDevices.setIsGuess(isGuess, userID: "@guess:example.com", deviceID: "instguess")
+        defer { WitlyOwnDevices.setIsGuess(false, userID: "@guess:example.com", deviceID: "instguess") }
+        
+        let state = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: client)), mode: .saveRecoveryKey).context.viewState
+        
+        #expect(state.title == L10n.screenSignoutSaveRecoveryKeyTitle)
+        #expect(state.subtitle == (isGuess ? L10n.screenSignoutOtherVerifiedDeviceDialogContent : L10n.screenSignoutSaveRecoveryKeySubtitle))
+    }
+    
+    /// WITLY SEAM (own-devices)
     @Test
     func aBackupThatIsGoneStopsTheLogoutOnce() async throws {
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)

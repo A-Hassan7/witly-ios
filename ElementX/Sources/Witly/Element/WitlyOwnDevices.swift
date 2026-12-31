@@ -5,6 +5,7 @@
 
 import Foundation
 import MatrixRustSDK
+import os
 
 /// The user's devices with keys, by asking the homeserver, as the SDK gives the app no list of them.
 ///
@@ -24,11 +25,31 @@ nonisolated struct WitlyOwnDevices: Sendable {
     
     /// Also `true` when the homeserver doesn't say: a warning too many is better than losing messages without one.
     func isOnlyDevice(_ session: Session) async -> Bool {
-        guard let deviceIDs = await keys(of: session)?.keys else {
+        let deviceIDs = await keys(of: session)?.keys
+        Self.setIsGuess(deviceIDs == nil, userID: session.userId, deviceID: session.deviceId)
+        guard let deviceIDs else {
             WitlyLog.warning("Couldn't ask for the user's devices, so this one counts as the only one")
             return true
         }
         return deviceIDs.allSatisfy { $0 == session.deviceId || Self.isWitlyAIDevice($0) }
+    }
+    
+    /// The devices of which the homeserver last didn't say whether they are the only one.
+    private static let guesses = OSAllocatedUnfairLock(initialState: Set<[String]>())
+    
+    /// Whether the last answer of `isOnlyDevice` was only the careful one. Then "This is your only device" may not be true.
+    static func isGuess(userID: String, deviceID: String) -> Bool {
+        guesses.withLock { $0.contains([userID, deviceID]) }
+    }
+    
+    static func setIsGuess(_ isGuess: Bool, userID: String, deviceID: String) {
+        guesses.withLock { guesses in
+            if isGuess {
+                guesses.insert([userID, deviceID])
+            } else {
+                guesses.remove([userID, deviceID])
+            }
+        }
     }
     
     /// The Ed25519 key of each device by device ID, empty if it has none. Nil when the homeserver doesn't say.

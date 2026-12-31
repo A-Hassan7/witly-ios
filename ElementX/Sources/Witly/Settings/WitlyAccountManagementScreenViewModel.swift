@@ -69,6 +69,8 @@ enum WitlyAccountManagementScreenCoordinatorAction {
 final class WitlyAccountManagementScreenCoordinator: CoordinatorProtocol {
     private let viewModel: WitlyAccountManagementScreenViewModel
     private var cancellables = Set<AnyCancellable>()
+    /// The redesign's page over the same view model, once it is on.
+    var redesignedPage: ((WitlyAccountManagementScreenViewModel.Context) -> AnyView)?
     
     private let actionsSubject = PassthroughSubject<WitlyAccountManagementScreenCoordinatorAction, Never>()
     var actionsPublisher: AnyPublisher<WitlyAccountManagementScreenCoordinatorAction, Never> {
@@ -92,7 +94,7 @@ final class WitlyAccountManagementScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(WitlyAccountManagementScreen(context: viewModel.context))
+        redesignedPage?(viewModel.context) ?? AnyView(WitlyAccountManagementScreen(context: viewModel.context))
     }
 }
 

@@ -167,7 +167,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // Never log the raw error — it may embed request/response detail — only that this
             // provider's sign-in failed.
             WitlyLog.error("\(provider.supabaseProviderID) sign-in failed")
-            state.errorMessage = "Sign-in failed. Please try again."
+            state.errorMessage = Self.signInFailed
             reportFailure(error, stage: provider.diagnosticsStage, startedAt: startedAt)
         }
     }
@@ -226,6 +226,17 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         }
     }
     
+    private static let signInFailed = "Sign-in failed. Please try again."
+    
+    /// Nobody should doubt a password or a code that was never looked at.
+    private func signInFailureMessage(for error: Error, ifRefused refused: String) -> String {
+        switch error {
+        case let error as SupabaseAuthError where error.refusesPasswordOrCode: refused
+        case let error as URLError where error.isWitlyOffline: UntranslatedL10n.screenWitlyDevicesOffline
+        default: Self.signInFailed
+        }
+    }
+    
     private func signInWithEmailPassword() async {
         let email = state.bindings.emailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let password = state.bindings.password
@@ -253,11 +264,11 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // or the password is wrong — distinguishing them would leak which emails are registered.
             // Only the HTTP status is logged.
             WitlyLog.error("Email/password sign-in failed (status \(error.status))")
-            state.errorMessage = "Incorrect email or password."
+            state.errorMessage = signInFailureMessage(for: error, ifRefused: "Incorrect email or password.")
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         } catch {
             WitlyLog.error("Email/password sign-in failed with an unexpected error")
-            state.errorMessage = "Incorrect email or password."
+            state.errorMessage = signInFailureMessage(for: error, ifRefused: "Incorrect email or password.")
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         }
     }
@@ -296,7 +307,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             actionsSubject.send(.authenticated)
         } catch {
             WitlyLog.error("Failed verifying email OTP")
-            state.errorMessage = "That code didn't work. Please try again."
+            state.errorMessage = signInFailureMessage(for: error, ifRefused: "That code didn't work. Please try again.")
             reportFailure(error, stage: .emailOTPVerify, startedAt: startedAt)
         }
     }
@@ -335,7 +346,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             actionsSubject.send(.authenticated)
         } catch {
             WitlyLog.error("Failed verifying phone OTP")
-            state.errorMessage = "That code didn't work. Please try again."
+            state.errorMessage = signInFailureMessage(for: error, ifRefused: "That code didn't work. Please try again.")
             reportFailure(error, stage: .phoneOTPVerify, startedAt: startedAt)
         }
     }

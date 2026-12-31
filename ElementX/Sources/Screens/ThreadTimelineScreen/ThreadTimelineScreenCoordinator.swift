@@ -46,6 +46,7 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     private let timelineViewModel: TimelineViewModelProtocol
     private var composerViewModel: ComposerToolbarViewModelProtocol
     private let userSettings: UserSettings
+    private let witlyPlusChat: @MainActor () -> WitlyPlusChat // WITLY SEAM (plus menu)
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -56,6 +57,10 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: ThreadTimelineScreenCoordinatorParameters) {
         userSettings = parameters.userSession.userSettings
+        // WITLY SEAM (plus menu)
+        witlyPlusChat = { [roomProxy = parameters.roomProxy, clientProxy = parameters.userSession.clientProxy] in
+            .init(roomProxy: roomProxy, clientProxy: clientProxy)
+        }
         
         viewModel = ThreadTimelineScreenViewModel(roomProxy: parameters.roomProxy, userSession: parameters.userSession)
         
@@ -172,7 +177,8 @@ final class ThreadTimelineScreenCoordinator: CoordinatorProtocol {
         
         return AnyView(ThreadTimelineScreen(context: viewModel.context,
                                             timelineContext: timelineViewModel.context,
-                                            composerToolbar: composerToolbar))
+                                            composerToolbar: composerToolbar)
+                .environment(\.witlyPlusChat, witlyPlusChat)) // WITLY SEAM (plus menu)
     }
     
     func focusOnEvent(eventID: String) {

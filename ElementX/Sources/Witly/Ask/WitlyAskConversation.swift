@@ -41,17 +41,40 @@ final class WitlyAskConversation {
         roomID.map { .room(id: $0) } ?? scope
     }
     
+    /// The chat that "Your creations" is limited to: the one Ask Witly is open in. A past question about a chat that was
+    /// opened over the inbox has everything there.
+    var creationsRoomID: String? {
+        scope.roomID
+    }
+    
     private(set) var entries: [Entry] = []
     private(set) var isAnswering = false
     /// The answer takes longer than most.
     private(set) var isSlow = false
     /// The last question was refused. Not kept: asking again or opening the screen again tries the server again.
     private(set) var isUnavailable = false
+    /// The question in the field couldn't be sent, see `takeBackUnsentQuestion()`.
+    private(set) var isOffline = false
     /// The references that show below each answer. None do until the user asks for them.
     var references: [Entry.ID: WitlyAskReferences] = [:]
     /// The one answer under which the user is asked for their general area, once per conversation.
     private(set) var areaPrompt: Entry.ID?
-    var text = ""
+    var text = "" {
+        didSet {
+            // "Undo" would throw away what was typed since.
+            if text != oldValue {
+                replacedDraft = nil
+            }
+            // "Try again" would have nothing to send.
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                isOffline = false
+            }
+        }
+    }
+    
+    /// What stood in the field before `replaceText(with:)`, for as long as it can be brought back.
+    private(set) var replacedDraft: String?
+    
     var photo: WitlyCreationPhoto?
     private(set) var photoProblem: WitlyCreationProblem?
     
@@ -103,6 +126,30 @@ final class WitlyAskConversation {
         text = ""
     }
     
+    /// Puts words from elsewhere into the field. The user's own draft can be brought back.
+    func replaceText(with words: String) {
+        // Words that were put there before, and not touched since, are no draft.
+        let draft = replacedDraft ?? text
+        text = words
+        let isLost = draft != words && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        replacedDraft = isLost ? draft : nil
+    }
+    
+    func bringBackDraft() {
+        guard let replacedDraft else { return }
+        text = replacedDraft
+    }
+    
+    /// Also when Ask Witly is closed meanwhile, which cancels the wait: the notice shouldn't be back hours later. But words
+    /// that came from elsewhere during the wait have a notice of their own.
+    func forgetReplacedDraft(after delay: Duration) async {
+        let words = text
+        try? await Task.sleep(for: delay)
+        if text == words {
+            replacedDraft = nil
+        }
+    }
+    
     func ask(_ question: String) {
         guard !isAnswering else { return }
         let history = Self.history(from: entries)
@@ -129,6 +176,7 @@ final class WitlyAskConversation {
         isAnswering = false
         isSlow = false
         isUnavailable = false
+        isOffline = false
         text = ""
         photo = nil
         photoProblem = nil
@@ -140,6 +188,36 @@ final class WitlyAskConversation {
     /// A refusal may be over by now, such as once a new account is set up. Nothing is sent by itself.
     func screenOpened() {
         isUnavailable = false
+    }
+    
+    /// Puts a question that never left the phone back into the field, where it can be sent as it was. If something else
+    /// was typed meanwhile, both stay where they are.
+    func takeBackUnsentQuestion() {
+        guard !isAnswering, text.isEmpty, entries.count >= 2, case .problem(.offline) = entries.last?.content,
+              case let .question(question, _) = entries[entries.count - 2].content else { return }
+        entries.removeLast(2)
+        text = question
+        isOffline = true
+        save()
+    }
+    
+    /// The Make sheet that Witly suggested in its latest answer, until something was made with it.
+    var latestTool: (id: Entry.ID, draft: WitlyCreationDraft)? {
+        guard let entry = entries.last, case let .tool(draft) = entry.content else { return nil }
+        return (entry.id, draft)
+    }
+    
+    /// The Make sheet that belongs to this answer, until something was made with it.
+    func tool(after id: Entry.ID) -> (id: Entry.ID, draft: WitlyCreationDraft)? {
+        guard let index = entries.firstIndex(where: { $0.id == id }), entries.indices.contains(index + 1),
+              case .answer = entries[index].content, case let .tool(draft) = entries[index + 1].content else { return nil }
+        return (entries[index + 1].id, draft)
+    }
+    
+    /// Whether a tool has no answer above it that could show it.
+    func isToolOnItsOwn(_ id: Entry.ID) -> Bool {
+        guard let index = entries.firstIndex(where: { $0.id == id }), index > 0, case .answer = entries[index - 1].content else { return true }
+        return false
     }
     
     // MARK: - General area
@@ -248,6 +326,7 @@ final class WitlyAskConversation {
         isAnswering = true
         isSlow = false
         isUnavailable = false
+        isOffline = false
         save()
         
         task = Task { [weak self, service, roomID, areaStore = area] in

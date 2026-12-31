@@ -157,7 +157,7 @@ struct WitlyAskView: View {
     @ViewBuilder
     private func problemCard(_ error: WitlyAskError, entryID: WitlyAskConversation.Entry.ID) -> some View {
         switch error {
-        case .failed:
+        case .failed, .offline:
             WitlyNoticeCard(title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(entryID) }
         case .busy:
@@ -207,6 +207,7 @@ struct WitlyAskView: View {
     
     private var bottomBar: some View {
         VStack(alignment: .leading, spacing: 8) {
+            WitlyAskDraftNotice(conversation: conversation)
             // The card in the introduction says the same with more room.
             if assistant.creations.isAvailable, room != nil || !conversation.isEmpty {
                 WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateTitle, icon: \.image, action: openCreate)
@@ -257,14 +258,15 @@ struct WitlyAskView: View {
 }
 
 /// What Ask Witly is for, until something was asked.
-private struct WitlyAskIntroduction: View {
+struct WitlyAskIntroduction: View {
     let room: WitlyAskRoom?
     let showsExamples: Bool
     let showsCreate: Bool
     let onAsk: (String) -> Void
     let onCreate: () -> Void
     
-    private var examples: [String] {
+    /// Questions to start with, which all need credits.
+    static func examples(for room: WitlyAskRoom?) -> [String] {
         guard let room else {
             return [UntranslatedL10n.screenWitlyAskExampleWeekend,
                     UntranslatedL10n.screenWitlyAskExampleDecline,
@@ -288,7 +290,7 @@ private struct WitlyAskIntroduction: View {
             }
             if showsExamples {
                 VStack(spacing: 8) {
-                    ForEach(examples, id: \.self) { example in
+                    ForEach(Self.examples(for: room), id: \.self) { example in
                         exampleButton(example)
                     }
                 }
@@ -353,12 +355,13 @@ private struct WitlyAskIntroduction: View {
     }
 }
 
-/// Ask Witly over the inbox, about all chats.
+/// Ask Witly about all chats: over the inbox, or as a tab.
 struct WitlyAskScreen: View {
     let conversation: WitlyAskConversation
     let assistant: WitlyAssistant
     let mediaProvider: MediaProviderProtocol?
-    let onClose: () -> Void
+    /// Nil as a tab, where there is nothing to close.
+    var onClose: (() -> Void)?
     
     var body: some View {
         VStack(spacing: 0) {
