@@ -815,6 +815,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// must not stop the app.
     private func checkTheKeyboard(_ sheet: Sheet) throws {
         executionTimeAllowance = 600
+        var hasMovedThePage = false
         for size in [Size.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityLarge, .largest] {
             let app = open(sheet, size: size)
             let name = "\(sheet.screen)-\(size)"
@@ -846,7 +847,7 @@ final class WitlySheetHeightUITests: XCTestCase {
                 XCTAssertLessThanOrEqual(button.frame.maxY, end + 0.5, "\(name): the keyboard covers the button")
             }
             
-            let low = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.windows.firstMatch.frame.midX, dy: end - 12))
+            let low = lowOnThePage(above: keyboard, in: app)
             let high = low.withOffset(.init(dx: 0, dy: -200))
             for (start, end) in [(low, high), (low, high), (high, low)] {
                 start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
@@ -855,15 +856,29 @@ final class WitlySheetHeightUITests: XCTestCase {
             XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(name) doesn't answer")
             attach(app, "\(name)-Keyboard-Dragged")
             
-            // To the end of the page, wherever that left it.
-            for _ in 0..<4 where button.frame.maxY > top(of: keyboard, in: app) + 0.5 {
-                low.press(forDuration: 0.05, thenDragTo: high)
+            // To the end of the page, wherever that left it. While the button is behind the keyboard the page can go up, so a pull that moves
+            // nothing wasn't on the page, and neither were the slow ones, which start at the same place.
+            for _ in 0..<4 {
+                let before = button.frame.maxY
+                guard before > top(of: keyboard, in: app) + 0.5 else { break }
+                let start = lowOnThePage(above: keyboard, in: app)
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -200)))
                 Thread.sleep(forTimeInterval: 1)
+                XCTAssertLessThan(button.frame.maxY, before - 1, "\(name): the pull didn't move the page")
+                hasMovedThePage = true
             }
             XCTAssertLessThanOrEqual(button.frame.maxY, top(of: keyboard, in: app) + 0.5, "\(name): the button can't be reached")
             XCTAssertTrue(button.isHittable, "\(name): the button can't be pressed")
             attach(app, "\(name)-Keyboard-End")
         }
+        XCTAssertTrue(hasMovedThePage, "\(sheet.screen): no pull had to move the page at any size, so nothing shows that they were on it")
+    }
+    
+    /// Where a finger that pulls goes down with the keyboard open. Without a bar the keyboard also has an empty strip of about 15 points above its
+    /// keys, and a finger there moves nothing, so this is well above that. In the margin, as the text field and the buttons begin 16 points from
+    /// the edge.
+    private func lowOnThePage(above keyboard: XCUIElement, in app: XCUIApplication) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: top(of: keyboard, in: app) - 60))
     }
     
     /// 300 points up in two seconds, twice, as that was enough. Then back down.
