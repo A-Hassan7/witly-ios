@@ -39,4 +39,93 @@ final class WitlyOnboardingAuthUITests: XCTestCase {
         mobile.coordinate(withNormalizedOffset: CGVector(dx: 0.82, dy: 0.5)).tap()
         XCTAssertTrue(app.textFields["witlyPhoneField"].waitForExistence(timeout: 5))
     }
+    
+    // MARK: - Putting the keyboard away
+    
+    /// This form fits above the keyboard, which has no key to put it away. Nothing is sent: the number is empty when Continue is tapped.
+    func testTheKeyboardGoesOnTheFormForANumber() {
+        let app = launchForm("witlyMobileNumberRow")
+        let phone = app.textFields["witlyPhoneField"]
+        openKeyboard(in: app, from: phone)
+        app.buttons["Continue"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["witlyAuthErrorMessage"].waitForExistence(timeout: 5), "A button works while the keyboard is open")
+        
+        checkKeyboardGoes(in: app, from: phone, text: "5550100", name: "Number")
+    }
+    
+    /// Nothing is sent: what is typed is no address.
+    func testTheKeyboardGoesOnTheFormForAnEmail() {
+        let app = launchForm("witlyEmailPasswordRow")
+        let email = app.textFields["witlyEmailField"]
+        checkKeyboardGoes(in: app, from: email, text: "dora", name: "Email")
+        
+        openKeyboard(in: app, from: email)
+        let password = app.secureTextFields["witlyPasswordField"]
+        password.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard stays when another field is tapped")
+        password.typeText("abc")
+        XCTAssertEqual(email.value as? String, "dora", "The other field has the keyboard now")
+        
+        beside(password, in: app).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        app.buttons["witlySubmitEmailPasswordButton"].tap()
+        XCTAssertTrue(app.staticTexts["witlyAuthErrorMessage"].waitForExistence(timeout: 5))
+    }
+    
+    /// Types something, and puts the keyboard away in each way. What was typed has to stay.
+    private func checkKeyboardGoes(in app: XCUIApplication, from field: XCUIElement, text: String, name: String) {
+        openKeyboard(in: app, from: field)
+        field.typeText(text)
+        
+        // The name of the field, right above it.
+        let label = field.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: -29))
+        let ways: [(name: String, move: () -> Void)] = [
+            ("Tap-Beside-The-Field", { self.beside(field, in: app).tap() }),
+            ("Tap-On-Its-Name", { label.tap() }),
+            ("Short-Drag", { label.press(forDuration: 0.05, thenDragTo: label.withOffset(.init(dx: 0, dy: 80)), withVelocity: 200, thenHoldForDuration: 0.3) })
+        ]
+        for way in ways {
+            openKeyboard(in: app, from: field)
+            attach(app, "Keyboard-\(name)-Before-\(way.name)")
+            way.move()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "\(name): the keyboard is still there after \(way.name)")
+            XCTAssertEqual(field.value as? String, text, "\(name): what was typed has to stay after \(way.name)")
+            attach(app, "Keyboard-\(name)-After-\(way.name)")
+        }
+    }
+    
+    private func openKeyboard(in app: XCUIApplication, from field: XCUIElement) {
+        let keyboard = app.keyboards.firstMatch
+        if !keyboard.exists {
+            field.tap()
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The simulator needs its own keyboard, without a hardware one")
+        }
+        // It may still be moving, and the form with it.
+        Thread.sleep(forTimeInterval: 1)
+    }
+    
+    /// At the edge of the screen.
+    private func beside(_ field: XCUIElement, in app: XCUIApplication) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 6, dy: field.frame.midY))
+    }
+    
+    private func launchForm(_ row: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment["UI_TESTS_SCREEN"] = UITestsScreenIdentifier.witlyOnboardingAuth.rawValue
+        app.launch()
+        XCTAssertTrue(app.buttons[row].waitForExistence(timeout: 10))
+        app.buttons[row].tap()
+        XCTAssertTrue(app.buttons["witlyAuthBackButton"].waitForExistence(timeout: 5))
+        // The form slides in.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 }

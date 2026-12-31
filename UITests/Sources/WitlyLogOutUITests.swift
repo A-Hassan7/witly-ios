@@ -5,11 +5,12 @@
 
 import XCTest
 
-/// Log out on the page Account in You, when the look for unsent messages takes 8 seconds. Run it on an iPhone.
+/// Log out on the page Account in You. Run it on an iPhone.
 @MainActor
 final class WitlyLogOutUITests: XCTestCase {
+    /// The look for unsent messages takes 8 seconds there.
     func testADoubleTapShowsThatItLooksAndAsksOnce() {
-        let app = launch()
+        let app = launch("logOut")
         let account = app.buttons["witly-board-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 20))
         account.tap()
@@ -40,9 +41,39 @@ final class WitlyLogOutUITests: XCTestCase {
         attach(app, "After-Cancel")
     }
     
-    private func launch() -> XCUIApplication {
+    func testWithoutARecoveryCodeTheWarningOffersOne() {
+        for isDark in [false, true] {
+            let appearance = isDark ? "dark" : "light"
+            let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": "noCode"])
+            let account = app.buttons["witly-board-account"].firstMatch
+            XCTAssertTrue(account.waitForExistence(timeout: 20))
+            if account.frame.midY > app.frame.midY {
+                // Away from the bar at the bottom.
+                app.swipeUp()
+            }
+            account.tap()
+            let logOut = app.buttons["witly-account-logout"].firstMatch
+            XCTAssertTrue(logOut.waitForExistence(timeout: 10))
+            logOut.tap()
+            
+            let warning = app.alerts.firstMatch
+            XCTAssertTrue(warning.waitForExistence(timeout: 20))
+            XCTAssertTrue(warning.buttons["Log out"].exists)
+            XCTAssertTrue(warning.buttons["Cancel"].exists)
+            XCTAssertFalse(warning.buttons["Settings"].exists)
+            attach(app, "Warning-no-code-\(appearance)")
+            
+            warning.buttons["Get a recovery code"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Save your recovery code"].firstMatch.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Get my code"].firstMatch.exists)
+            attach(app, "Save-your-recovery-code-\(appearance)")
+        }
+    }
+    
+    private func launch(_ screen: String, isDark: Bool = false, settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "logOut"]
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
+                                 "WITLY_DARK": isDark ? "1" : "0"].merging(settings) { $1 }
         for name in ["LOOK", "BAR", "BOARD"] {
             app.launchEnvironment["WITLY_\(name)"] = "1"
         }

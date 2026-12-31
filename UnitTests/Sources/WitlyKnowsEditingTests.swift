@@ -124,7 +124,7 @@ struct WitlyKnowsEditingTests {
         let loader = makeLoader()
         let list = WitlyKnowsListModel(loader: loader)
         await list.load()
-        #expect(list.entries.map(\.firstLine) == ["Met at school", "Works on the ward"])
+        #expect(list.entries.filter { !$0.isFailed }.map(\.firstLine) == ["Met at school", "Works on the ward"])
         
         let card = WitlyKnowsCardModel(subject: .chat(roomID: Self.sam), loader: loader)
         await card.load()
@@ -136,19 +136,19 @@ struct WitlyKnowsEditingTests {
         let load = Task { await list.load() }
         defer { load.cancel() }
         try await waitUntil { list.entries.first?.firstLine == "Has a dog" }
-        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        #expect(list.entries.filter { !$0.isFailed }.map(\.firstLine) == ["Has a dog", "Works on the ward"])
         load.cancel()
         await load.value
-        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        #expect(list.entries.filter { !$0.isFailed }.map(\.firstLine) == ["Has a dog", "Works on the ward"])
         
         // Also once they have failed again, and they are there as soon as they work.
         service.failureDelay = .zero
         await list.load()
-        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward"])
+        #expect(list.entries.filter { !$0.isFailed }.map(\.firstLine) == ["Has a dog", "Works on the ward"])
         service.brokenRoomIDs = []
         service.set("Your landlord", .chat, "!jo:example.com")
         await list.load()
-        #expect(list.entries.map(\.firstLine) == ["Has a dog", "Works on the ward", "Your landlord"])
+        #expect(list.entries.filter { !$0.isFailed }.map(\.firstLine) == ["Has a dog", "Works on the ward", "Your landlord"])
     }
     
     // MARK: - Failing

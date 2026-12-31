@@ -103,6 +103,10 @@ struct WitlyKnowsChat: Identifiable, Equatable {
 struct WitlyKnowsEntry: Identifiable, Equatable {
     let chat: WitlyKnowsChat
     let firstLine: String
+    /// It couldn't be loaded, and `firstLine` says so.
+    var isFailed = false
+    /// Which state of the chat the line is from (`WitlyKnowsLoader.version(of:)`). Nil when it isn't one that Witly wrote.
+    var version: Int?
     
     var id: String {
         chat.id
@@ -112,11 +116,22 @@ struct WitlyKnowsEntry: Identifiable, Equatable {
 struct WitlyKnowsOverview: Equatable {
     /// Whether the user's own card has anything on it.
     var knowsYou = false
-    /// Only chats with something to show, the most recent first.
+    /// Only chats with something to show, and those that couldn't be loaded, the most recent first.
     var entries: [WitlyKnowsEntry] = []
+    /// Whether answers are still to come.
+    var isLoading = false
+    /// Whether there are chats that nothing was found out about: not answered yet, or not asked for without a connection.
+    /// They aren't in `entries`.
+    var isMissingChats = false
     
+    /// Whether trying again could add something. Witly may know something about those chats, so the list has to say so.
+    var isIncomplete: Bool {
+        !isLoading && (isMissingChats || entries.contains(where: \.isFailed))
+    }
+    
+    /// Whether Witly knows nothing at all. Never while something is still to come or couldn't be checked.
     var isEmpty: Bool {
-        !knowsYou && entries.isEmpty
+        !knowsYou && entries.isEmpty && !isLoading && !isMissingChats
     }
 }
 

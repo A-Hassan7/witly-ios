@@ -26,16 +26,27 @@ import Foundation
     
     /// Behind a lock that is open, or that waits for Face ID.
     /// - Parameters:
+    ///   - isRefused: The first time Face ID is cancelled at once, and the next time it passes.
     ///   - offWords: What the user wrote about the chat that Witly is off in.
+    ///   - unchecked: Chats that the server can't check right now.
+    ///   - waiting: Chats that the server hasn't answered for yet.
     ///   - strangers: More people in every group, with the names that their app gives.
-    static func knows(isEmpty: Bool = false, isOpen: Bool = true, offWords: String? = nil, strangers: [UserProfile] = []) -> WitlyKnows {
+    static func knows(isEmpty: Bool = false, isOpen: Bool = true, isRefused: Bool = false, offWords: String? = nil,
+                      unchecked: [Chat] = [], waiting: [Chat] = [], strangers: [UserProfile] = []) -> WitlyKnows {
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
-        // It never answers, so that the locked screen stays.
-        appLockService.verifyDeviceOwnerReasonClosure = { _ in
+        // It never answers, so that the locked screen stays. With `isRefused` it is cancelled once, at the start or after coming back.
+        appLockService.verifyDeviceOwnerReasonClosure = { [appLockService] _ in
+            if isRefused {
+                return appLockService.verifyDeviceOwnerReasonCallsCount == 1 ? .cancelled : .verified
+            }
             try? await Task.sleep(for: .seconds(3600))
             return .cancelled
         }
         var service = isEmpty ? WitlyPreviewContextService() : knowsService
+        service.stuckBriefs = Set(waiting.map(\.id))
+        for chat in unchecked {
+            service.brokenBriefs[chat.id] = AGChatAPIError(status: 503, detail: "")
+        }
         if let offWords {
             service.notes.append(.init(kind: .chat, roomID: offChat.id, text: offWords))
         }

@@ -48,7 +48,7 @@ struct WitlyWholeLinesScrollView<Content: View>: View {
     var body: some View {
         ScrollView { content }
             .scrollTargetBehavior(WitlyWholeLinesBehavior(line: line))
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
             .onScrollGeometryChange(for: Bool.self) { [line] geometry in
                 geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - line / 2
             } action: { _, isMoreBelow in

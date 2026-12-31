@@ -76,7 +76,7 @@ struct TimelineItemMenuActionProvider {
             actions.append(.forward(itemID: item.id))
         }
         
-        if item.isEditable, canCurrentUserSendMessage {
+        if item.witlyCanBeEdited, canCurrentUserSendMessage { // WITLY SEAM (bridge notices)
             if item.supportsMediaCaption {
                 if item.hasMediaCaption {
                     actions.append(.editCaption)
@@ -110,7 +110,7 @@ struct TimelineItemMenuActionProvider {
             actions.append(.copyCaption)
         }
         
-        if item.isEditable, item.hasMediaCaption {
+        if item.witlyCanBeEdited, item.hasMediaCaption { // WITLY SEAM (bridge notices)
             actions.append(.removeCaption)
         }
         

@@ -32,6 +32,8 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
             .enableAutomaticBackPagination(enableAutomaticBackPagination: false) // WITLY SEAM (older messages)
+            .latestEventBackPaginationLimit(limit: WitlyLastMessage.requestLimit) // WITLY SEAM (older messages)
+            .witlyNotices() // WITLY SEAM (notices)
             .sqliteStore(config: .init(dataPath: sessionDirectories.dataPath, cachePath: sessionDirectories.cachePath)
                 .highEntropyPassphrase(passphrase: passphrase, base64Variant: .padded))
             .withSearchIndexStore(path: sessionDirectories.dataPath,
@@ -70,6 +72,8 @@ nonisolated struct ClientFactory: ClientFactoryProtocol {
                                       enableOnlySignedDeviceIsolationMode: appSettings.enableOnlySignedDeviceIsolationMode,
                                       threadsEnabled: appSettings.threadsEnabled)
             .enableAutomaticBackPagination(enableAutomaticBackPagination: false) // WITLY SEAM (older messages)
+            .latestEventBackPaginationLimit(limit: WitlyLastMessage.requestLimit) // WITLY SEAM (older messages)
+            .witlyNotices() // WITLY SEAM (notices)
             .sqliteStore(config: .init(dataPath: credentials.restorationToken.sessionDirectories.dataPath,
                                        cachePath: credentials.restorationToken.sessionDirectories.cachePath)
                     .highEntropyPassphrase(passphrase: credentials.restorationToken.passphrase, base64Variant: .padded))
