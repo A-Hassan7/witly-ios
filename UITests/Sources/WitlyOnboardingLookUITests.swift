@@ -8,6 +8,9 @@ import XCTest
 /// The first pages of the app, with a picture of each in light and in dark. Run it on the smallest iPhone too.
 @MainActor
 final class WitlyOnboardingLookUITests: XCTestCase {
+    /// What `inBothAppearances` asked for.
+    private var isDark: Bool?
+    
     override func tearDown() async throws {
         XCUIDevice.shared.appearance = .light
     }
@@ -33,9 +36,12 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         let signIn = app.buttons["Already have an account? Sign in"].firstMatch
         XCTAssertTrue(signIn.waitForExistence(timeout: 20))
         attach(app, "Welcome-Largest-Text")
-        for _ in 0..<4 where !signIn.isHittable {
+        // XCTest also calls a button hittable of which only the top edge shows.
+        let bottom = app.windows.firstMatch.frame.maxY
+        for _ in 0..<8 where signIn.frame.maxY > bottom {
             app.swipeUp()
         }
+        XCTAssertLessThanOrEqual(signIn.frame.maxY, bottom)
         XCTAssertTrue(signIn.isHittable)
         attach(app, "Welcome-Largest-Text-End")
     }
@@ -85,8 +91,30 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     private func inBothAppearances(_ check: (String) -> Void) {
         for (name, appearance) in [("Light", XCUIDevice.Appearance.light), ("Dark", .dark)] {
             XCUIDevice.shared.appearance = appearance
+            isDark = appearance == .dark
             check(name)
         }
+        isDark = nil
+    }
+    
+    /// A new simulator can take a while to change, and the app then still shows the other one.
+    private func waitForAppearance(isDark: Bool) {
+        let end = Date.now.addingTimeInterval(15)
+        while isDarkAtTheEdge() != isDark {
+            guard Date.now < end else { return XCTFail("The app isn't \(isDark ? "dark" : "light").") }
+            XCUIDevice.shared.appearance = isDark ? .dark : .light
+            RunLoop.current.run(until: .now.addingTimeInterval(0.5))
+        }
+    }
+    
+    /// Of the background at the left edge halfway down, where none of these pages has anything else. Nil if it can't be read.
+    private func isDarkAtTheEdge() -> Bool? {
+        guard let image = XCUIScreen.main.screenshot().image.cgImage,
+              let edge = image.cropping(to: CGRect(x: 0, y: image.height / 2, width: 4, height: 4)),
+              let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return nil }
+        context.draw(edge, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return context.data.map { $0.load(as: UInt8.self) < 128 }
     }
     
     private func open(_ screen: String, _ settings: [String: String] = [:], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
@@ -97,7 +125,11 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         return app
     }
     
+    /// In both appearances, only once the app has the one that the picture is for.
     private func attach(_ app: XCUIApplication, _ name: String) {
+        if let isDark {
+            waitForAppearance(isDark: isDark)
+        }
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways

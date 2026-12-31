@@ -15,6 +15,10 @@ struct WitlyAppsAroundMascot: View {
     let size: CGFloat
     /// The mascot in this theme's accent, see `WitlyMascotView`.
     var scheme: WitlyColorScheme?
+    /// A thin ring around each logo in dark, where a dark disc is hard to see.
+    var hasRingsInDark = false
+    
+    @Environment(\.colorScheme) private var colorScheme
     
     private var width: CGFloat {
         size + Self.room.width
@@ -38,6 +42,11 @@ struct WitlyAppsAroundMascot: View {
     
     private func logo(_ app: WitlyPlatformIdentity, angle: Double, x: CGFloat, y: CGFloat) -> some View {
         WitlyAppLogo(platform: app, size: 40)
+            .overlay {
+                if hasRingsInDark, colorScheme == .dark {
+                    Circle().strokeBorder(.white.opacity(0.2), lineWidth: 1)
+                }
+            }
             .rotationEffect(.degrees(angle))
             .shadow(color: .black.opacity(0.07), radius: 6, y: 4)
             .position(x: x, y: y)
@@ -49,7 +58,7 @@ struct WitlyWelcomeMascot: View {
     var body: some View {
         GeometryReader { geometry in
             if let size = Self.size(in: geometry.size) {
-                WitlyAppsAroundMascot(state: .idea, size: size, scheme: WitlyBrand.colorScheme)
+                WitlyAppsAroundMascot(state: .idea, size: size, scheme: WitlyBrand.colorScheme, hasRingsInDark: true)
                     .environment(\.witlyMascot, .dub)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
