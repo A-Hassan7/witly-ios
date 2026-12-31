@@ -265,7 +265,7 @@ struct WitlyRequestsTests {
         #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .notifying, requests: 3) == nil)
         #expect(WitlyInboxNoMatch.reason(unread, isAnswered: true, indexStatus: .ready, news: .unknown, requests: 3) == nil)
         // They aren't what the other filters are about.
-        #expect(WitlyInboxNoMatch.reason(.init(filters: [.favourites]), isAnswered: true, indexStatus: .ready, news: .none, requests: 3) == .nothingHere)
+        #expect(WitlyInboxNoMatch.reason(.init(filters: [.favourites]), isAnswered: true, indexStatus: .ready, news: .none, requests: 3) == .noFavourites)
         
         #expect(WitlyInboxNoMatch.onlyRequests(1).title == "No unread chats")
         #expect(WitlyInboxNoMatch.onlyRequests(1).message == "1 request to answer")
