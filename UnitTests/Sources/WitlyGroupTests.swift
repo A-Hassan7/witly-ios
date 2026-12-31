@@ -248,6 +248,16 @@ struct WitlyGroupTests {
         #expect(KnockRequestProxyMock(.init(eventID: "$1", userID: "@ines:example.com")).witlyName == "Unknown person")
     }
     
+    @Test("Who sent a photo or file goes by the name alone, else by the number, and never by an ID",
+          arguments: [("@whatsapp_447700900142:example.com", "Maya", "Maya"), ("@whatsapp_447700900142:example.com", nil, "+44 7700 900142"),
+                      ("@instagram_1001:example.com", "Unknown user", "Unknown person"), ("@ines:example.com", nil, "Unknown person")] as [(String, String?, String)])
+    func nameOfASender(id: String, displayName: String?, shown: String) {
+        // Element puts the ID beside a name that two people have.
+        for isAmbiguous in [false, true] {
+            #expect(TimelineItemSender(id: id, displayName: displayName, isDisplayNameAmbiguous: isAmbiguous).witlyName == shown)
+        }
+    }
+    
     @Test("Only a name gives a letter for the picture; a number and somebody unknown get the sign for a person", arguments: [
         ("Priya", "@priya:example.com", true), ("Unknown", "@instagram_1001:example.com", true),
         ("+44 7700 900142", "@whatsapp_447700900142:example.com", false), ("Unknown person", "@ines:example.com", false),
@@ -263,6 +273,12 @@ struct WitlyGroupTests {
         #expect(WitlyNamelessPicture.stands(for: "Unknown user", of: nameless, showsLook: true))
         #expect(WitlyNamelessPicture.stands(for: "Unknown user", of: "@messenger_1001:example.com", showsLook: true))
         #expect(!WitlyNamelessPicture.stands(for: "Unknown user", of: nameless, showsLook: false))
+        // Element's models say so in place of the bridge's words.
+        #expect(WitlyNamelessPicture.stands(for: "Unknown person", of: nameless, showsLook: true))
+        for number in ["+44 7700 900142", "+4∙∙∙∙∙∙42"] {
+            #expect(WitlyNamelessPicture.stands(for: number, of: "@whatsapp_447700900142:example.com", showsLook: true), "As in the list of people")
+            #expect(!WitlyNamelessPicture.stands(for: number, of: "@whatsapp_447700900142:example.com", showsLook: false))
+        }
         // Also once the bridge has learned the name.
         #expect(!WitlyNamelessPicture.stands(for: "Priya", of: nameless, showsLook: true))
         #expect(!WitlyNamelessPicture.stands(for: nil, of: nameless, showsLook: true))
@@ -316,8 +332,11 @@ struct WitlyGroupTests {
         #expect(person.shown(loaded).isIgnored)
         
         // An entry without the name doesn't take it away again, neither the one that came later nor the one from the opening.
-        members.send(member(nil, .ban))
+        members.send(member("Unknown person", .ban))
         try await wait { person.newest?.isBanned == true }
+        #expect(person.shown(loaded).witlyName == "Robin Vale")
+        members.send(member(nil, .leave))
+        try await wait { person.newest?.isBanned == false }
         #expect(person.shown(loaded).witlyName == "Robin Vale")
         let reopened = makePerson(userID, in: group)
         try await wait { reopened.newest != nil }
@@ -335,7 +354,7 @@ struct WitlyGroupTests {
     @Test("Where people are invited, those from other apps have no ID", arguments: [
         ("@whatsapp_447700900123:example.com", "Priya", "Priya"), ("@slack_t01-u1234:example.com", "Maya", "Maya"),
         ("@whatsapp_447700900123:example.com", nil, "+44 7700 900123"), ("@whatsapp_lid-1234:example.com", nil, "Unknown person"),
-        ("@instagram_1001:example.com", "Unknown user", "Unknown person")
+        ("@instagram_1001:example.com", "Unknown user", "Unknown person"), ("@messenger_1001:example.com", "Lena", "Lena")
     ] as [(String, String?, String)])
     func invitedFromAnotherApp(userID: String, name: String?, shownName: String) {
         let user = UserProfile(userID: userID, displayName: name)

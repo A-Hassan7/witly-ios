@@ -307,6 +307,7 @@ struct WitlyChatSearchScreen: View {
                     .font(WitlyTokens.Fonts.pageTitle)
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
+                    .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 8)
                 
@@ -316,6 +317,7 @@ struct WitlyChatSearchScreen: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.immediately)
+        .witlyFindsWindowButtons()
         .background(WitlyTokens.paper)
         .background { WitlySearchFieldObserver(onClose: fieldClosed) }
         .background { WitlySearchFieldTouches { search.isFieldTouched = $0 } }

@@ -74,11 +74,11 @@ struct WitlyPersonPicture: View {
     
     /// Not for a phone number or somebody unknown, where a letter would say nothing.
     static func hasLetter(_ name: String, of userID: String) -> Bool {
-        !name.hasPrefix("+") && name != UntranslatedL10n.screenWitlySettingsBlockedUnknown && WitlyBridgeIdentity.knownName(name, of: userID) != nil
+        WitlyPersonName.isName(name, of: userID)
     }
 }
 
-/// The sign for a person where Element's pictures would show the "U" of a bridge's "Unknown user". It fills the picture.
+/// The sign for a person where Element's pictures would show the "U" of "Unknown person" or the "+" of a phone number. It fills the picture.
 struct WitlyNamelessPicture: View {
     /// Of the person, for the colour.
     let contentID: String
@@ -86,7 +86,7 @@ struct WitlyNamelessPicture: View {
     /// Only in the new look. Today's app keeps the letter.
     /// - Parameter contentID: of the person, also for the chat with them. The ID of a chat doesn't say which app it is from, so its letter stays.
     static func stands(for name: String?, of contentID: String, showsLook: Bool = WitlyRedesign.showsLook) -> Bool {
-        showsLook && name != nil && WitlyBridgeIdentity.knownName(name, of: contentID) == nil
+        showsLook && name != nil && WitlyBridgeIdentity.isFromAnotherApp(userID: contentID) && !WitlyPersonName.isName(name, of: contentID)
     }
     
     var body: some View {

@@ -38,13 +38,47 @@ struct WitlyRulesScreen: View {
     /// Gets what was saved.
     let onSaved: (String) -> Void
     
+    @State private var isLeaving = false
+    @Environment(\.dismiss) private var dismiss
+    
+    private var editor: WitlyKnowsEditor? {
+        model.state.value
+    }
+    
+    private var hasChanges: Bool {
+        editor?.hasChanges == true
+    }
+    
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { WitlyTokens.paper.ignoresSafeArea() }
-            .navigationTitle(UntranslatedL10n.screenWitlySettingsRulesTitle)
+            .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlySettingsRulesTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .witlyKnowsPrivacy(lock)
+            // Also stops the swipe, which would lose what was typed.
+            .navigationBarBackButtonHidden(hasChanges)
+            .toolbar {
+                if hasChanges {
+                    ToolbarItem(placement: .navigation) {
+                        Button { isLeaving = true } label: { WitlyPageBackIcon() }
+                            .accessibilityLabel(L10n.actionBack)
+                            .disabled(editor?.isSaving == true)
+                    }
+                }
+            }
+            // Back stays above the cover. From there it only leaves, without saving.
+            .alert(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardTitle : L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
+                if let editor, editor.canSave(behind: lock) {
+                    Button(L10n.actionSave) { save(editor) }
+                }
+                Button(L10n.actionDiscard, role: .destructive) { dismiss() }
+                Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
+            } message: {
+                Text(lock.isCovered ? UntranslatedL10n.screenWitlySettingsRulesDiscardMessage : L10n.dialogUnsavedChangesDescription)
+            }
+            // It asks something else then.
+            .onChange(of: lock.isCovered) { isLeaving = false }
             // Nothing is asked for before the user has proved it's them.
             .task(id: lock.isOpen) {
                 guard lock.isOpen else { return }
@@ -62,7 +96,15 @@ struct WitlyRulesScreen: View {
         case .failed:
             problem(.none, UntranslatedL10n.screenWitlyKnowsFailedTitle)
         case .loaded(let editor):
-            WitlyRulesForm(editor: editor, lock: lock, onSaved: onSaved)
+            WitlyRulesForm(editor: editor) { save(editor) }
+        }
+    }
+    
+    private func save(_ editor: WitlyKnowsEditor) {
+        Task {
+            guard let saved = await editor.save() else { return }
+            onSaved(saved)
+            dismiss()
         }
     }
     
@@ -79,11 +121,8 @@ struct WitlyRulesScreen: View {
 private struct WitlyRulesForm: View {
     @Environment(\.dismiss) private var dismiss
     @Bindable var editor: WitlyKnowsEditor
-    let lock: WitlyKnowsLock
-    /// Gets what was saved.
-    let onSaved: (String) -> Void
+    let onSave: () -> Void
     
-    @State private var isLeaving = false
     @FocusState private var isFocused: Bool
     
     var body: some View {
@@ -104,9 +143,12 @@ private struct WitlyRulesForm: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)
                 VStack(spacing: 4) {
-                    WitlyMainButton(title: L10n.actionSave, action: save)
-                        .disabled(!editor.canSave)
-                        .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
+                    WitlyMainButton(title: L10n.actionSave) {
+                        isFocused = false
+                        onSave()
+                    }
+                    .disabled(!editor.canSave)
+                    .accessibilityIdentifier(WitlyBoardA11yIdentifiers.saveRules)
                     WitlyTextButton(title: L10n.actionCancel) { dismiss() }
                         .disabled(editor.isSaving)
                 }
@@ -115,32 +157,6 @@ private struct WitlyRulesForm: View {
             .padding(.vertical, 6)
         }
         .scrollDismissesKeyboard(.interactively)
-        // Also stops the swipe, which would lose what was typed.
-        .navigationBarBackButtonHidden(editor.hasChanges)
-        .toolbar {
-            if editor.hasChanges {
-                ToolbarItem(placement: .navigation) {
-                    Button { isLeaving = true } label: { WitlyPageBackIcon() }
-                        .accessibilityLabel(L10n.actionBack)
-                        .disabled(editor.isSaving)
-                }
-            }
-        }
-        .alert(L10n.dialogUnsavedChangesTitle, isPresented: $isLeaving) {
-            if editor.canSave {
-                Button(L10n.actionSave, action: save)
-            }
-            Button(L10n.actionDiscard, role: .destructive) { dismiss() }
-            Button(L10n.actionCancel, role: .cancel) { }
-        } message: {
-            Text(L10n.dialogUnsavedChangesDescription)
-        }
-        .onChange(of: lock.isCovered) { _, isCovered in
-            guard isCovered else { return }
-            // The keyboard's suggestions would show words of it in the app switcher.
-            isFocused = false
-            isLeaving = false
-        }
     }
     
     private var field: some View {
@@ -181,15 +197,6 @@ private struct WitlyRulesForm: View {
             Text(UntranslatedL10n.screenWitlyKnowsAddedElsewhere)
                 .font(WitlyTokens.Fonts.preview)
                 .foregroundStyle(WitlyTokens.ink)
-        }
-    }
-    
-    private func save() {
-        isFocused = false
-        Task {
-            guard let saved = await editor.save() else { return }
-            onSaved(saved)
-            dismiss()
         }
     }
 }

@@ -75,6 +75,7 @@ struct UserLocationCell: View {
                         .overlay(RoundedRectangle(cornerRadius: 99)
                             .inset(by: -0.5)
                             .stroke(.compound.borderInteractiveSecondary, lineWidth: 1))
+                        .witlyTapArea() // WITLY SEAM (tap area)
                         .accessibilityLabel(L10n.actionShare)
                 }
             }

@@ -58,6 +58,26 @@ struct RoomEventStringBuilderTests {
         #expect(otherPollString?.string == "Bob: Poll: Which is better?", "Everyone else's polls should be prefixed with their display name.")
     }
     
+    @Test("A bridge's notice is said in Witly's words, and one line stands without a name before it")
+    func bridgeNotices() {
+        let stateEventStringBuilder = RoomStateEventStringBuilder(userID: WitlyMadeUp.me.id)
+        let group = RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder, messageEventStringBuilder: stringBuilder.messageEventStringBuilder,
+                                           shouldPrefixSenderName: true)
+            .witlyPreviewBuilder(isDirect: false, platform: .instagram)
+        func text(_ kind: String, from sender: WitlyMadeUp.Person, body: String = "", by builder: RoomEventStringBuilder) -> String? {
+            guard case .event(let event) = WitlyMadeUp.notice(kind, id: "$notice", from: sender, body: body) else { return nil }
+            return builder.buildAttributedString(for: event)?.string
+        }
+        let priya = WitlyMadeUp.priyaOnWhatsApp
+        #expect(text("media_failed.photo", from: priya, by: group) == "Priya: Photo")
+        #expect(text("media_failed.photo", from: priya, body: "our dog", by: group) == "Priya: our dog")
+        #expect(text("media_failed.file", from: WitlyMadeUp.me, by: group) == "You: Attachment", "The room says which app it is")
+        #expect(text("pinned", from: priya, by: group) == "Priya pinned a message in WhatsApp")
+        #expect(text("album", from: priya, by: group) == nil)
+        #expect(text("not_delivered", from: WitlyMadeUp.whatsAppBot, by: group) == nil)
+        #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)) == "New message")
+    }
+    
     @Test
     func witlyDirectRoomPreviewHasNoSenderPrefixButGroupKeepsIt() {
         let bobMessage = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")
@@ -75,6 +95,19 @@ struct RoomEventStringBuilderTests {
         // A message that merely looks like a prefix is left alone: nothing is stripped from strings.
         let lookalike = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob", message: "Note: bring snacks")
         #expect(directBuilder.buildAttributedString(for: lookalike)?.string == "Note: bring snacks")
+    }
+    
+    @Test("The preview in the inbox leaves out what the chat doesn't show")
+    func hiddenEvents() {
+        let bob = TimelineItemSender(id: "@bob:matrix.org", displayName: "Bob")
+        let alice = TimelineItemSender(id: ownUserID, displayName: "Alice")
+        func membership(_ change: MembershipChange, of sender: TimelineItemSender) -> TimelineItemContent {
+            .roomMembership(userId: sender.id, userDisplayName: sender.displayName, change: change, reason: nil)
+        }
+        
+        #expect(stringBuilder.buildAttributedString(for: membership(.joined, of: alice), sender: alice, isOutgoing: true) == nil)
+        #expect(stringBuilder.buildAttributedString(for: .state(stateKey: "", content: .roomCreate(federate: true)), sender: bob, isOutgoing: false) == nil)
+        #expect(stringBuilder.buildAttributedString(for: membership(.left, of: bob), sender: bob, isOutgoing: false) != nil)
     }
     
     // MARK: - Helpers

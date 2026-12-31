@@ -13,6 +13,8 @@ nonisolated struct RoomEventStringBuilder {
     let stateEventStringBuilder: RoomStateEventStringBuilder
     let messageEventStringBuilder: RoomMessageEventStringBuilder
     let shouldPrefixSenderName: Bool
+    /// WITLY SEAM (bridge notices): the app that the room is from.
+    var witlyPlatform = WitlyPlatformIdentity.unknown
     
     func buildAttributedString(for eventItemProxy: EventTimelineItemProxy) -> AttributedString? {
         buildAttributedString(for: eventItemProxy.content,
@@ -21,12 +23,23 @@ nonisolated struct RoomEventStringBuilder {
     }
     
     func buildAttributedString(for content: TimelineItemContent, sender: TimelineItemSender, isOutgoing: Bool) -> AttributedString? {
+        // WITLY SEAM (hidden rows)
+        if WitlyTimelineRules(ownUserID: stateEventStringBuilder.userID).hides(content, from: sender.id) {
+            return nil
+        }
+        
         let displayName = sender.disambiguatedDisplayName ?? sender.id
         
         switch content {
         case .msgLike(let messageLikeContent):
             switch messageLikeContent.kind {
             case .message(let messageContent):
+                // WITLY SEAM (bridge notices)
+                if case .other(let type, let body) = messageContent.msgType,
+                   let notice = WitlyNotice(type: type, body: body, from: sender.id, ownUserID: stateEventStringBuilder.userID, roomPlatform: witlyPlatform) {
+                    if let line = notice.line(by: displayName) { return AttributedString(line) }
+                    return notice.shortText(by: displayName).map { prefix($0, with: displayName, isOutgoing: isOutgoing) }
+                }
                 return messageEventStringBuilder.buildAttributedString(for: messageContent.msgType, senderDisplayName: displayName, isOutgoing: isOutgoing)
             case .sticker:
                 if messageEventStringBuilder.style == .typeBolded {

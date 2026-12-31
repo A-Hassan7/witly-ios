@@ -292,6 +292,9 @@ enum TimelineAlertInfoType: Hashable {
     // WITLY SEAM (waiting-messages)
     case witlyWaiting
     case witlyRemoveUnsent(TimelineItemIdentifier)
+    // WITLY SEAM (message-menu)
+    case witlyDelete(TimelineItemIdentifier)
+    case witlyUndelivered(WitlyUndelivered, itemID: TimelineItemIdentifier) // WITLY SEAM (bridge notices)
     case unableToInvite
     case unknown
 }
@@ -334,6 +337,8 @@ struct TimelineState {
     var scrollToBottomPublisher = PassthroughSubject<Void, Never>()
     var scrollToFirstItemForDatePublisher = PassthroughSubject<Void, Never>()
     var scrollToReadMarkerPublisher = PassthroughSubject<TimelineItemIdentifier.UniqueID, Never>()
+    /// WITLY SEAM (hidden rows): a page of older messages has loaded, maybe without a new row.
+    var witlyPageLoadedPublisher = PassthroughSubject<Void, Never>()
     
     var itemsDictionary = OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState>()
     
@@ -370,6 +375,17 @@ struct TimelineState {
     
     func hasLoadedItem(with eventID: String) -> Bool {
         itemViewStates.contains { $0.identifier.eventID == eventID }
+    }
+    
+    /// WITLY SEAM (hidden rows): whether the event is in a row that stands for several.
+    func witlyHasFoldedItem(with eventID: String) -> Bool {
+        itemViewStates.contains { viewState in
+            if case .group(let item) = viewState.type {
+                item.itemIDs.contains { $0.eventID == eventID }
+            } else {
+                false
+            }
+        }
     }
 }
 
@@ -418,6 +434,7 @@ extension TimelineViewState {
         }
         return !timelineState.itemsDictionary.isEmpty
             && !timelineState.hasLoadedItem(with: fullyReadEventID)
+            && !timelineState.witlyHasFoldedItem(with: fullyReadEventID) // WITLY SEAM (hidden rows)
     }
     
     /// The string shown as the message preview.

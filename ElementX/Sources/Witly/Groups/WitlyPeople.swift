@@ -28,7 +28,13 @@ enum WitlyGroupsA11yIdentifiers {
 extension UserProfile {
     /// The name, else the phone number, else "Unknown person". Never an ID.
     var witlyName: String {
-        WitlyBlockedPeopleScreen.name(of: self) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        WitlyPersonName.shown(displayName, of: id)
+    }
+}
+
+extension TimelineItemSender {
+    var witlyName: String {
+        UserProfile(sender: self).witlyName
     }
 }
 
@@ -36,7 +42,7 @@ extension UserProfile {
     /// Where somebody is invited or a chat with them is started. Nil for people on Matrix, who keep their ID there: anybody can take
     /// another person's name, so only the ID tells two of them apart.
     var witlyNameFromAnotherApp: String? {
-        WitlyBridgeIdentity.isBridgeIdentity(userID: id) ? witlyName : nil
+        WitlyBridgeIdentity.isFromAnotherApp(userID: id) ? witlyName : nil
     }
     
     /// For a sentence about the person: with the ID in brackets on Matrix, and the ID alone without a name there.
@@ -59,7 +65,7 @@ extension KnockRequestProxyProtocol {
     
     /// The name, else the phone number, else nil.
     var witlyKnownName: String? {
-        WitlyBlockedPeopleScreen.name(of: UserProfile(userID: userID, displayName: displayName))
+        WitlyPersonName.known(displayName, of: userID)
     }
 }
 
@@ -91,6 +97,11 @@ extension [RoomMemberProxyProtocol] {
     /// Without the bridge's bot, which is nobody.
     var withoutWitlyBots: Self {
         filter { !WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+    }
+    
+    /// The bridge's own accounts that are in the chat now.
+    var witlyBotCount: Int {
+        count { $0.membership == .join && WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
     }
     
     /// The app that a group comes from, by its bridge's bot.

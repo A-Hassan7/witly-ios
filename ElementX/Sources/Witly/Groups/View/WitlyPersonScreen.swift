@@ -249,6 +249,7 @@ private struct WitlyPersonQuestions: ViewModifier {
         content
             .alert(item: $context.ignoreUserAlert) { item in
                 Button(item.cancelTitle, role: .cancel) { }
+                    .keyboardShortcut(item.action == .ignore ? .defaultAction : nil)
                 Button(item.confirmationTitle, role: item.action == .ignore ? .destructive : nil) { context.send(viewAction: item.viewAction) }
             } message: { item in
                 Text(item.description)

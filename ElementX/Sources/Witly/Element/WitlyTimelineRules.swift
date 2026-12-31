@@ -1,0 +1,129 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+import MatrixRustSDK
+
+/// Which events of Matrix a chat doesn't show, as no other chat app has them. The timeline and the preview in the inbox ask the same.
+///
+/// Never hides what a person wrote. What somebody must see always stays: a person who leaves or is removed, and encryption that is
+/// switched on.
+nonisolated struct WitlyTimelineRules {
+    /// Rows that stay until the owner decides otherwise. To hide one, add it to `alsoHidden`.
+    enum OpenRow {
+        case encryption
+        /// Somebody joins, is added, or accepts an invitation.
+        case personJoins
+        /// Somebody leaves by themselves.
+        case personLeaves
+    }
+    
+    let ownUserID: String
+    var alsoHidden: Set<OpenRow> = []
+    
+    /// - Parameter isDM: false where it isn't known, which only shows more.
+    func hides(_ content: TimelineItemContent, from senderID: String, isDM: Bool = false) -> Bool {
+        switch content {
+        case .state(_, let state):
+            hides(state, from: senderID)
+        case .roomMembership(let memberID, _, let change, _):
+            hides(change, of: memberID, from: senderID, isDM: isDM)
+        case .profileChange:
+            true
+        case .failedToParseState(let eventType, _, _):
+            // Its row only says "Unsupported event". Somebody may have been removed, so that one stays.
+            eventType != "m.room.member"
+        case .msgLike(let message):
+            hides(message, from: senderID)
+        case .failedToParseMessageLike, .callInvite, .rtcNotification:
+            false
+        }
+    }
+    
+    /// The closest event with a row, at or before the given one. The given one when it hasn't loaded, nil when none before it has a row.
+    func shownEventID(at eventID: String, in itemProxies: [TimelineItemProxy], isDM: Bool) -> String? {
+        let events = itemProxies.compactMap { itemProxy -> EventTimelineItemProxy? in
+            if case .event(let event) = itemProxy { event } else { nil }
+        }
+        guard let index = events.lastIndex(where: { $0.id.eventID == eventID }) else { return eventID }
+        return events[...index].last { $0.id.eventID != nil && !hides($0.content, from: $0.sender.id, isDM: isDM) }?.id.eventID
+    }
+    
+    /// Leaves out a day without a row, and the line for new messages when nothing comes after it.
+    static func withoutEmptyDays(_ items: [RoomTimelineItemProtocol]) -> [RoomTimelineItemProtocol] {
+        var kept = [RoomTimelineItemProtocol]()
+        var dayHasRows = false
+        for item in items.reversed() {
+            switch item {
+            case is SeparatorRoomTimelineItem:
+                if dayHasRows {
+                    kept.append(item)
+                }
+                dayHasRows = false
+            case is ReadMarkerRoomTimelineItem:
+                if !kept.isEmpty {
+                    kept.append(item)
+                }
+            default:
+                kept.append(item)
+                dayHasRows = true
+            }
+        }
+        return kept.reversed()
+    }
+    
+    // MARK: - Private
+    
+    /// What a bridge says that shows elsewhere or not at all. It takes back a notice that isn't true any more, which isn't "Message removed".
+    private func hides(_ message: MsgLikeContent, from senderID: String) -> Bool {
+        switch message.kind {
+        case .redacted:
+            isOwnBridgeBot(senderID)
+        case .message(let content):
+            if case .other(let type, _) = content.msgType { WitlyNotice.hasNoRow(type: type) } else { false }
+        default:
+            false
+        }
+    }
+    
+    private func hides(_ state: OtherState, from senderID: String) -> Bool {
+        switch state {
+        case .roomCreate:
+            true
+        case .roomEncryption:
+            alsoHidden.contains(.encryption)
+        case .roomName, .roomAvatar, .roomTopic:
+            // The bridge sets them up. When a person changes one, it is from that person.
+            isOwnBridgeBot(senderID)
+        default:
+            false
+        }
+    }
+    
+    private func hides(_ change: MembershipChange?, of memberID: String, from senderID: String, isDM: Bool) -> Bool {
+        switch change {
+        case .joined, .invited, .invitationAccepted:
+            // The bot invites everybody that it brings in, and then they join, which is a row of its own.
+            memberID == ownUserID
+                || isOwnBridgeBot(memberID)
+                || isOwnBridgeBot(senderID)
+                || isDM && isOnOwnServer(memberID) && WitlyBridgeIdentity.isBridgeGhost(userID: memberID)
+                || alsoHidden.contains(.personJoins)
+        case .left:
+            isOwnBridgeBot(memberID) || alsoHidden.contains(.personLeaves)
+        default:
+            false
+        }
+    }
+    
+    /// Nobody else's bot, as it must not join unseen.
+    private func isOwnBridgeBot(_ userID: String) -> Bool {
+        WitlyBridgeIdentity.isOwnBridgeBot(userID, ownUserID: ownUserID)
+    }
+    
+    private func isOnOwnServer(_ userID: String) -> Bool {
+        WitlyBridgeIdentity.isOnOwnServer(userID, ownUserID: ownUserID)
+    }
+}

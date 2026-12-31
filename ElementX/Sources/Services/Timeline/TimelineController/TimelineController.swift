@@ -58,7 +58,13 @@ class TimelineController: TimelineControllerProtocol {
         self.roomProxy = roomProxy
         liveTimeline = timelineProxy
         liveTimelineItemProvider = timelineProxy.timelineItemProvider
-        self.timelineItemFactory = timelineItemFactory
+        // WITLY SEAM (bridge notices)
+        if var factory = timelineItemFactory as? RoomTimelineItemFactory {
+            factory.witlyPlatform = .ofRoom(creators: roomProxy.infoPublisher.value.creators, ownUserID: roomProxy.ownUserID)
+            self.timelineItemFactory = factory
+        } else {
+            self.timelineItemFactory = timelineItemFactory
+        }
         self.mediaProvider = mediaProvider
         self.userSettings = userSettings
         
@@ -140,7 +146,7 @@ class TimelineController: TimelineControllerProtocol {
     }
     
     var fullyReadEventID: String? {
-        activeTimeline.fullyReadEventID
+        witlyShownEventID(at: activeTimeline.fullyReadEventID) // WITLY SEAM (hidden rows)
     }
     
     func processItemAppearance(_ itemID: TimelineItemIdentifier) async {
@@ -158,6 +164,14 @@ class TimelineController: TimelineControllerProtocol {
     func processItemDisappearance(_ itemID: TimelineItemIdentifier) { }
     
     func toggleReaction(_ reaction: String, to eventOrTransactionID: TimelineItemIdentifier.EventOrTransactionID) async {
+        // WITLY SEAM (bridge notices): sent again it could never be removed.
+        if case .eventID(let eventID) = eventOrTransactionID,
+           let item = timelineItems.first(where: { $0.id.eventID == eventID }) as? EventBasedTimelineItemProtocol,
+           let mark = item.properties.witlyKeptReactions.first(where: { WitlyKeptReaction.isSame($0.key, reaction) })?.value {
+            callbacks.send(.witlyReactionFailed(words: mark.title, question: mark.canTryAgain ? .witlyUndelivered(mark, itemID: item.id) : nil))
+            return
+        }
+        
         MXLog.info("Toggle reaction \(reaction) to \(eventOrTransactionID)")
         
         switch await activeTimeline.toggleReaction(reaction, to: eventOrTransactionID) {
@@ -459,7 +473,7 @@ class TimelineController: TimelineControllerProtocol {
             .prepend(activeTimeline.fullyReadEventID)
             .removeDuplicates()
             .sink { [weak self] eventID in
-                self?.callbacks.send(.fullyReadEventID(eventID))
+                self?.witlySendFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
             }
         
         isSwitchingTimelines = true
@@ -469,7 +483,8 @@ class TimelineController: TimelineControllerProtocol {
         callbacks.send(.isLive(activeTimelineItemProvider.kind == liveTimelineItemProvider.kind))
         
         let contentSizeChangePublisher = NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)
-        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.compactMap { [weak self] _ in
+        let sentAgainPublisher = NotificationCenter.default.publisher(for: WitlySentAgain.changed) // WITLY SEAM (bridge notices)
+        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.merge(with: sentAgainPublisher).compactMap { [weak self] _ in
             guard let activeTimelineProvider = self?.activeTimelineItemProvider else {
                 return nil
             }
@@ -484,6 +499,20 @@ class TimelineController: TimelineControllerProtocol {
         }.asCancellable()
     }
     
+    /// WITLY SEAM (hidden rows): what the last `fullyReadEventID` callback said.
+    private var witlySentFullyReadEventID: String?
+    
+    private func witlySendFullyReadEventID(_ eventID: String?) {
+        witlySentFullyReadEventID = witlyShownEventID(at: eventID)
+        callbacks.send(.fullyReadEventID(witlySentFullyReadEventID))
+    }
+    
+    private func witlyShownEventID(at eventID: String?) -> String? {
+        guard let eventID else { return nil }
+        return WitlyTimelineRules(ownUserID: roomProxy.ownUserID)
+            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM)
+    }
+    
     private func updateTimelineItems(itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) async {
         let isNewTimeline = isSwitchingTimelines
         isSwitchingTimelines = false
@@ -492,7 +521,12 @@ class TimelineController: TimelineControllerProtocol {
         let displayName = roomProxy.infoPublisher.value.displayName
         let hasPredecessor = roomProxy.predecessorRoom != nil
         
-        var newTimelineItems = await Task.detached { [timelineItemFactory, activeTimeline] in
+        let ownUserID = roomProxy.ownUserID
+        
+        // WITLY SEAM (bridge notices)
+        let sentAgain = WitlySentAgain(userID: ownUserID)
+        let (unanswered, answered) = (sentAgain.unanswered, sentAgain.answered)
+        let (builtItems, undelivered) = await Task.detached { [timelineItemFactory, activeTimeline] in
             var newTimelineItems = [RoomTimelineItemProtocol]()
             
             let collapsibleChunks = itemProxies.groupBy { $0.isItemCollapsible }
@@ -526,8 +560,10 @@ class TimelineController: TimelineControllerProtocol {
                 }
             }
             
-            return newTimelineItems
+            let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered, answered: answered)
+            return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
+        var newTimelineItems = builtItems
         
         // Kept while idle too, so the indicator doesn't flash between pages until the start of the timeline.
         switch paginationState.backward {
@@ -547,7 +583,34 @@ class TimelineController: TimelineControllerProtocol {
         timelineItems = newTimelineItems
         
         callbacks.send(.updatedTimelineItems(timelineItems: newTimelineItems, isSwitchingTimelines: isNewTimeline))
+        // WITLY SEAM (hidden rows): the event may only be known to be hidden now that it has loaded.
+        if witlySentFullyReadEventID != fullyReadEventID {
+            witlySendFullyReadEventID(activeTimeline.fullyReadEventID)
+        }
         self.paginationState = paginationState
+        witlyTakeBackReactions(undelivered.reactions)
+        witlySayWhatWasNotRemoved(undelivered.keptReactions)
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private let witlyOpenedAt = Date.now
+    private var witlySaidNoticeIDs = Set<String>()
+    
+    /// Only what happens while the chat is open, and each once. The minute is for a phone whose clock is ahead.
+    private func witlySayWhatWasNotRemoved(_ reactions: [WitlyKeptReaction]) {
+        for reaction in reactions where reaction.noticedAt > witlyOpenedAt.addingTimeInterval(-60) && witlySaidNoticeIDs.insert(reaction.noticeID).inserted {
+            callbacks.send(.witlyReactionFailed(words: reaction.mark.title))
+        }
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private func witlyTakeBackReactions(_ eventIDs: Set<String>) {
+        guard !eventIDs.isEmpty else { return }
+        Task { [weak self, reactions = WitlyUndeliveredReactions(roomProxy: roomProxy, timeline: activeTimeline)] in
+            if await reactions.takeBack(eventIDs) {
+                self?.callbacks.send(.witlyReactionFailed(words: UntranslatedL10n.screenWitlyUndeliveredReaction))
+            }
+        }
     }
     
     private nonisolated func buildTimelineItem(for itemProxy: TimelineItemProxy,

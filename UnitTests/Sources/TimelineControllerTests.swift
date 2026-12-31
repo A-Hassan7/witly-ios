@@ -107,6 +107,40 @@ struct TimelineControllerTests {
         #expect((try? result.get()) == (clearsComposer ? 1 : nil), "Only a send where no file went fails.")
     }
     
+    @Test("A day with only hidden events has no line, and neither has the end of the chat")
+    func dayWithOnlyHiddenEvents() async throws {
+        func event(_ id: String, _ content: TimelineItemContent) -> TimelineItemProxy {
+            .event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: id, sender: "@bob:matrix.org", content: content)), uniqueID: .init(id)))
+        }
+        let newName = TimelineItemContent.profileChange(displayName: "Bob", prevDisplayName: "B", avatarUrl: nil, prevAvatarUrl: nil)
+        let left = TimelineItemContent.roomMembership(userId: "@bob:matrix.org", userDisplayName: "Bob", change: .left, reason: nil)
+        let controller = makeController(liveTimeline: makeTimeline(itemProxies: [.virtual(.dateDivider(ts: 0), uniqueID: .init("day 1")),
+                                                                                 event("$name", newName),
+                                                                                 .virtual(.dateDivider(ts: 86_400_000), uniqueID: .init("day 2")),
+                                                                                 event("$left", left),
+                                                                                 event("$again", newName),
+                                                                                 .virtual(.readMarker, uniqueID: .init("new")),
+                                                                                 event("$last", newName)],
+                                                                   paginationState: .init(backward: .endReached, forward: .endReached)))
+        try await waitForTimelineItems(controller)
+        
+        #expect(controller.timelineItems.map(\.id.uniqueID.value) == ["day 2", "$left"])
+        #expect(controller.timelineItems.last is StateRoomTimelineItem, "One row that is left of several isn't folded")
+    }
+    
+    @Test("When the newest event that was read is hidden, the closest one with a row counts as read")
+    func hiddenFullyReadEvent() async throws {
+        let newName = TimelineItemContent.profileChange(displayName: "Bob", prevDisplayName: "B", avatarUrl: nil, prevAvatarUrl: nil)
+        let itemProxies = [TimelineItemProxy.event(.init(item: .init(configuration: .init(eventID: "$message")), uniqueID: .init("1"))),
+                           .event(.init(item: .init(configuration: .init(eventID: "$name", content: newName)), uniqueID: .init("2")))]
+        let timeline = makeTimeline(itemProxies: itemProxies, paginationState: .init(backward: .endReached, forward: .endReached))
+        timeline.fullyReadEventID = "$name"
+        let controller = makeController(liveTimeline: timeline)
+        try await waitForTimelineItems(controller)
+        
+        #expect(controller.fullyReadEventID == "$message")
+    }
+    
     // MARK: - Helpers
     
     @Test("A message that couldn't be deleted is reported", arguments: [false, true])
@@ -127,6 +161,90 @@ struct TimelineControllerTests {
         #expect(failures == (fails ? 1 : 0))
     }
     
+    @Test("A reaction that only the other app still has is never sent again, and what comes while the chat is open is said once")
+    func keptReaction() async throws {
+        roomProxy.ownUserID = WitlyMadeUp.me.id
+        func notRemoved(_ emoji: String, id: String, at date: Date, retry: Bool = false) -> TimelineItemProxy {
+            WitlyMadeUp.notice("not_delivered", id: id, from: WitlyMadeUp.whatsAppBot, field: ["what": "reaction_removal", "reaction": emoji, "message": "$event", "target": "$of\(id)", "retry": retry],
+                               about: "$removal\(id)", at: date)
+        }
+        let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$event", from: WitlyMadeUp.priyaOnWhatsApp),
+                                                  notRemoved("👍", id: "$old", at: Date(timeIntervalSince1970: 1000)), notRemoved("😂", id: "$new", at: .now)],
+                                    paginationState: .init(backward: .idle, forward: .endReached))
+        timeline.toggleReactionToReturnValue = .success(())
+        let controller = makeController(liveTimeline: timeline)
+        var said = [String]()
+        let cancellable = controller.callbacks.sink { callback in
+            if case .witlyReactionFailed(let words, _) = callback { said.append(words) }
+        }
+        defer { cancellable.cancel() }
+        try await waitForTimelineItems(controller)
+        
+        await controller.toggleReaction("😂", to: .eventID("$event"))
+        #expect(timeline.toggleReactionToCallsCount == 0)
+        #expect(said == ["Reaction not removed", "Reaction not removed"], "Once as it came and once for the tap")
+        
+        await controller.toggleReaction("😂\u{FE0F}", to: .eventID("$event"))
+        #expect(timeline.toggleReactionToCallsCount == 0, "The same emoji, as another app or the picker writes it")
+        said = []
+        
+        await controller.toggleReaction("👍", to: .eventID("$event"))
+        #expect(timeline.toggleReactionToCallsCount == 1, "In WhatsApp the newer one took its place")
+        #expect(said.isEmpty)
+    }
+    
+    @Test("A tap on a reaction that can be removed once more asks, and one that was goes at once")
+    func removedAgain() async throws {
+        let userID = "@removedagain:example.com"
+        roomProxy.ownUserID = userID
+        defer { WitlySentAgain.forget(userID: userID, defaults: .standard) }
+        let notice = WitlyMadeUp.notice("not_delivered", id: "$notice", from: WitlyMadeUp.whatsAppBot,
+                                        field: ["what": "reaction_removal", "reaction": "😂", "message": "$event", "target": "$reaction", "retry": true], about: "$removedAgain")
+        let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$event", from: WitlyMadeUp.priyaOnWhatsApp), notice],
+                                    paginationState: .init(backward: .endReached, forward: .endReached))
+        let controller = makeController(liveTimeline: timeline)
+        var asked = [String?]()
+        let cancellable = controller.callbacks.sink { callback in
+            if case .witlyReactionFailed(_, .witlyUndelivered(let mark, _)?) = callback { asked.append(mark.reactionID) }
+        }
+        defer { cancellable.cancel() }
+        try await waitForTimelineItems(controller)
+        await controller.toggleReaction("😂", to: .eventID("$event"))
+        #expect(asked == ["$reaction"])
+        #expect(timeline.toggleReactionToCallsCount == 0)
+        
+        let sentAgain = WitlySentAgain(userID: userID)
+        #expect(sentAgain.insert("$removedAgain"))
+        let deferred = deferFulfillment(controller.callbacks) { callback in
+            if case .updatedTimelineItems = callback { true } else { false }
+        }
+        sentAgain.setAnswered("$removedAgain")
+        try await deferred.fulfill()
+        #expect((controller.timelineItems.first as? TextRoomTimelineItem)?.properties.reactions.isEmpty == true)
+    }
+    
+    @Test("The mark changes at once when the connection breaks off during Try again")
+    func lostAnswer() async throws {
+        let userID = "@lostanswer:example.com"
+        roomProxy.ownUserID = userID
+        defer { WitlySentAgain.forget(userID: userID, defaults: .standard) }
+        let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$lostAnswer", from: WitlyMadeUp.me),
+                                                  WitlyMadeUp.notice("not_delivered", id: "$notice", from: WitlyMadeUp.whatsAppBot, about: "$lostAnswer")],
+                                    paginationState: .init(backward: .endReached, forward: .endReached))
+        let controller = makeController(liveTimeline: timeline)
+        try await waitForTimelineItems(controller)
+        #expect((controller.timelineItems.first as? TextRoomTimelineItem)?.localizedSendInfo == "Not sent")
+        
+        let sentAgain = WitlySentAgain(userID: userID)
+        #expect(sentAgain.insert("$lostAnswer"))
+        let deferred = deferFulfillment(controller.callbacks) { callback in
+            if case .updatedTimelineItems = callback { true } else { false }
+        }
+        sentAgain.setAnswerLost("$lostAnswer")
+        try await deferred.fulfill()
+        #expect((controller.timelineItems.first as? TextRoomTimelineItem)?.localizedSendInfo == "Might not have sent")
+    }
+    
     private func file() -> MediaInfo {
         .file(fileURL: URL(filePath: "/tmp/file.pdf"), fileInfo: FileInfo(mimetype: "application/pdf", size: 1, thumbnailInfo: nil, thumbnailSource: nil))
     }
@@ -137,7 +255,10 @@ struct TimelineControllerTests {
         let itemProxies = eventIDs.enumerated().map { index, eventID in
             TimelineItemProxy.event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: eventID)), uniqueID: .init("\(index)")))
         }
-        
+        return makeTimeline(kind: kind, itemProxies: itemProxies, paginationState: paginationState)
+    }
+    
+    private func makeTimeline(kind: TimelineKind = .live, itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) -> TimelineProxyMock {
         let provider = TimelineItemProviderMock()
         provider.kind = kind
         provider.itemProxies = itemProxies

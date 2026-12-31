@@ -58,6 +58,7 @@ struct AnnouncementView: View {
                     Button(action: dismissAction) {
                         CompoundIcon(\.close, size: .medium, relativeTo: .compound.bodyLGSemibold)
                             .foregroundStyle(.compound.iconSecondary)
+                            .witlyTapArea() // WITLY SEAM (tap area)
                     }
                     .accessibilityLabel(L10n.actionClose)
                 }
