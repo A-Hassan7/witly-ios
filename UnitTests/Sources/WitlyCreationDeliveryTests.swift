@@ -354,6 +354,17 @@ struct WitlyCreationDeliveryTests {
         try await expectCounted(["meme shown", "video shown", "video tapped"])
     }
     
+    @Test("A popular one has a kind of its own, and counts as sent once")
+    func popularIdeaIsCounted() async throws {
+        let idea = WitlyIdea(id: "1", format: .popularGIF, words: "One")
+        let counts = makeCounts()
+        counts.shown([idea])
+        counts.tapped(idea)
+        counts.sent(idea)
+        counts.sent(idea)
+        try await expectCounted(["popular_gif shown", "popular_gif tapped", "popular_gif sent"])
+    }
+    
     @Test
     func aCountIsAKindAndAnEventAndNothingElse() async throws {
         let configuration = URLSessionConfiguration.ephemeral

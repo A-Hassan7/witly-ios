@@ -99,7 +99,8 @@ final class WitlyCreationDraft: Identifiable {
     }
     
     convenience init(idea: WitlyIdea, scope: WitlyAskScope) {
-        self.init(scope: scope, kind: idea.format.kind, prompt: idea.prompt, lettering: idea.lettering, idea: idea)
+        // One without a kind never gets here: it opens the page for popular memes and GIFs.
+        self.init(scope: scope, kind: idea.format.kind ?? .meme, prompt: idea.prompt, lettering: idea.lettering, idea: idea)
     }
     
     func addPhoto(_ photo: WitlyCreationPhoto) {

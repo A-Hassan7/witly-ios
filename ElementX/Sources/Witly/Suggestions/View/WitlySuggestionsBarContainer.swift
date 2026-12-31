@@ -34,7 +34,10 @@ struct WitlySuggestionsBarContainer: View {
             WitlyPanelView(viewModel: viewModel)
         }
         .sheet(isPresented: $viewModel.isMascotMenuPresented, onDismiss: viewModel.mascotMenuClosed) {
-            WitlyMascotMenu(hasIdea: viewModel.mascotMenuIdea != nil, onChoose: viewModel.choose)
+            WitlyMascotMenu(hasIdea: viewModel.mascotMenuIdea != nil, hasPopular: viewModel.assistant.popular.isAvailable, onChoose: viewModel.choose)
+        }
+        .sheet(isPresented: $viewModel.isPopularPresented) {
+            WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID)
         }
         .sheet(item: $viewModel.photoToMakeFrom) { photo in
             if photo.quote != nil {
