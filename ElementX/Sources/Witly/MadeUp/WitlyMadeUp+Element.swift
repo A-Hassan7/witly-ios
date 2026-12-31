@@ -65,8 +65,9 @@ extension WitlyMadeUp.Chat {
     ///   - isAdmin: whether the user may change the chat, which anyone can ask to join.
     ///   - hasPins: whether the first messages are pinned.
     ///   - hasPhotos: whether somebody sent some.
+    ///   - hasPoll: whether somebody made one.
     ///   - canWrite: whether the user may send messages.
-    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true, canWrite: Bool = true) -> JoinedRoomProxyMock {
+    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true, hasPoll: Bool = false, canWrite: Bool = true) -> JoinedRoomProxyMock {
         let me = RoomMemberProxyMock(with: .init(userID: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name, membership: .join,
                                                  powerLevel: .init(value: isAdmin ? 100 : 0)))
         let members = [me] + people.map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
@@ -86,6 +87,9 @@ extension WitlyMadeUp.Chat {
         // Nor for this one, which is asked before a chat opens at a message. `ClientProxyMock` gives its own chats the same.
         roomProxy.loadOrFetchEventDetailsForReturnValue = .success(TimelineEventSDKMock())
         roomProxy.answerChatInfo(pins: Array(pinned), hasPhotos: hasPhotos)
+        if hasPoll {
+            roomProxy.timeline = TimelineProxyMock(.init(timelineItemProvider: SignallingTimelineItemProviderMock(itemProxies: [WitlyMadeUp.pollMessage])))
+        }
         return roomProxy
     }
 }

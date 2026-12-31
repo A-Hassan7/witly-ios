@@ -14,13 +14,22 @@ final class WitlyChatInfoUITests: XCTestCase {
     
     func testBetweenTwo() {
         checkNewLook("chatInfoApp", name: "person") { app, appearance in
+            let profile = scroll(to: app.buttons["Profile"].firstMatch, in: app)
+            XCTAssertTrue(profile.exists)
+            XCTAssertFalse(app.buttons["room_details-polls_history"].exists, "The chat is from WhatsApp and has no poll")
             // Its page would only have what is a tile here.
+            XCTAssertFalse(app.buttons["witly-chat_info-security"].exists)
+            attach(app, "person-rows", appearance)
+        }
+    }
+    
+    func testBetweenTwoWithAPoll() {
+        checkNewLook("chatInfoPollApp", name: "poll") { app, appearance in
             let polls = scroll(to: app.buttons["room_details-polls_history"].firstMatch, in: app)
             let profile = scroll(to: app.buttons["Profile"].firstMatch, in: app)
             XCTAssertTrue(polls.exists && profile.exists)
-            XCTAssertFalse(app.buttons["witly-chat_info-security"].exists)
-            XCTAssertLessThan(profile.frame.minY - polls.frame.maxY, 40, "Nothing is left in its place")
-            attach(app, "person-rows", appearance)
+            XCTAssertLessThan(profile.frame.minY - polls.frame.maxY, 40, "Nothing is left between them")
+            attach(app, "poll-rows", appearance)
         }
     }
     

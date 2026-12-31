@@ -232,6 +232,17 @@ class WitlyMadeUpGroupDetailsScreen: WitlyMadeUpPeopleAdminScreen {
     }
 }
 
+/// Without a description yet.
+final class WitlyMadeUpGroupDetailsEmptyScreen: WitlyMadeUpGroupDetailsScreen {
+    override class var name: String {
+        "groupDetailsEmpty"
+    }
+    
+    override var group: WitlyMadeUpGroup {
+        .init(isAdmin: true, topic: nil)
+    }
+}
+
 /// A channel has no picture. This one has no topic yet.
 final class WitlyMadeUpGroupDetailsSlackScreen: WitlyMadeUpGroupDetailsScreen {
     override class var name: String {

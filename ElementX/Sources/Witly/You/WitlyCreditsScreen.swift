@@ -40,7 +40,7 @@ struct WitlyCreditsScreen: View {
         ScrollView {
             VStack(spacing: 20) {
                 balance
-                WitlyBoardGroup(title: UntranslatedL10n.screenWitlyCreditsUses) {
+                WitlyBoardGroup(title: UntranslatedL10n.screenWitlyCreditsUses, hasCard: false) {
                     WitlyBoardRow(icon: .compound(\.chat), title: UntranslatedL10n.screenWitlyCreditsUsesReplies)
                     WitlyBoardRow(icon: .compound(\.search), title: UntranslatedL10n.screenWitlyAskTitle)
                     WitlyBoardRow(icon: .compound(\.image), title: UntranslatedL10n.screenWitlyCreditsUsesCreations)
