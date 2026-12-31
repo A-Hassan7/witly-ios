@@ -61,9 +61,11 @@ struct WitlyMakeSomethingScreen: View {
                                             recipientName: recipientName, onOpenTool: openTool, onRemoved: { self.creation = nil })
                         .frame(maxWidth: .infinity)
                         .padding(16)
+                        .witlySteadyButtons()
                 } else {
                     form
                         .padding(16)
+                        .witlySteadyButtons()
                 }
             }
         }

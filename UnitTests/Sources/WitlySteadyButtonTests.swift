@@ -92,7 +92,49 @@ struct WitlySteadyButtonTests {
             }
         }
     }
+    
+    @Test("So do the + menu, the past questions and the pages of today's look")
+    func todayPagesWatchFinger() async throws {
+        let assistant = WitlyAssistant.preview()
+        let conversation = assistant.conversation(for: .inbox)
+        let suggestions = WitlyRoomSuggestionsViewModel(roomID: "!made-up:example.com",
+                                                        timelineController: TimelineControllerMock(.init(timelineItems: [])),
+                                                        apiClient: AGChatAPIClient(session: WitlySession()),
+                                                        styleControlsStore: assistant.styleControls,
+                                                        assistant: assistant)
+        let plus = WitlyPlusSheet(chat: .init(), choices: [.file], photos: .init(library: WitlyMadeUpPhotoLibrary(access: .full))) { _ in }
+        let past = WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
+        let ask = WitlyAskView(conversation: conversation, assistant: assistant, mediaProvider: nil)
+        let tool = WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: .init(scope: .inbox))
+        let photo = WitlyMakeSomethingScreen(assistant: assistant, roomID: "!made-up:example.com", recipientName: nil) { nil }
+        let creation = WitlyCreationDetailView(id: "done", assistant: assistant, onClose: { }, onOpenTool: { _ in })
+        for view in [AnyView(plus), AnyView(past), AnyView(ask), AnyView(tool), AnyView(photo), AnyView(creation),
+                     AnyView(WitlyPanelSuggestionsView(viewModel: suggestions))] {
+            try await withWindow(showing: view) { window in
+                try await waitUntil { window.watchedFinger != nil }
+            }
+        }
+    }
     #endif
+    
+    @Test("The two buttons of today's look ask the finger as well, and VoiceOver still presses them")
+    func buttonsOfTodaysLook() async throws {
+        let view = VStack(spacing: 8) {
+            WitlyPillButton(title: "Pill") { presses.count += 1 }
+            WitlyPrimaryButton(title: "Primary") { presses.count += 1 }
+        }
+        .witlySteadyButtons()
+        try await withWindow(showing: view) { window in
+            for (index, title) in ["Pill", "Primary"].enumerated() {
+                let button = try await pulled(title, in: window)
+                #expect(button.accessibilityActivate())
+                try await waitUntil { presses.count > index }
+                // Once, and not also as a tap.
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(presses.count == index + 1)
+            }
+        }
+    }
     
     @Test("Element's dialogs watch the finger where the text is so large that their buttons scroll too",
           arguments: [(.xxxLarge, false), (.accessibility1, true)] as [(DynamicTypeSize, Bool)])
