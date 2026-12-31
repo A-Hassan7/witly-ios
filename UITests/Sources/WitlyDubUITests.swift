@@ -206,15 +206,48 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
-    /// They come 15 seconds after the replies.
+    /// They come 15 seconds after the replies, and the one for the kind fills the empty field.
     func testLateIdeas() {
         let app = openMakeSheetBeforeItsIdeas()
         attach(app, "dubMakeLate-Before")
         XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["On my way"].firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Not today"].firstMatch.exists)
-        XCTAssertFalse(app.buttons["JUST ONE SONG…"].firstMatch.isSelected, "They fill nothing in")
+        XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.isSelected)
+        let words = app.textFields["witly-make-prompt"].firstMatch.value as? String ?? ""
+        XCTAssertTrue(words.hasPrefix("Jonah taking the stage."), words)
+        XCTAssertEqual(app.textFields["witly-make-lettering"].firstMatch.value as? String, "JUST ONE SONG…")
+        // The words fade in.
+        Thread.sleep(forTimeInterval: 1)
         attach(app, "dubMakeLate-After")
+    }
+    
+    /// Only the row under a reply asks for an idea in the field.
+    func testLateIdeasFromTheMenu() {
+        let app = open("dubMakeLate")
+        XCTAssertTrue(app.buttons["witly-dub-make-meme"].waitForExistence(timeout: 20))
+        app.buttons["Put Dub away"].firstMatch.press(forDuration: 1)
+        let make = app.buttons["Make something"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        make.tap()
+        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 10), "Before they are there")
+        let meme = app.buttons["JUST ONE SONG…"].firstMatch
+        XCTAssertTrue(meme.waitForExistence(timeout: 30))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(meme.isSelected)
+        XCTAssertFalse((app.textFields["witly-make-prompt"].firstMatch.value as? String ?? "").hasPrefix("Jonah"))
+        attach(app, "dubMakeLate-Menu")
+    }
+    
+    /// With the cursor in the field nothing changes, though it is empty.
+    func testLateIdeasWithTheCursorInTheField() {
+        let app = openMakeSheetBeforeItsIdeas()
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        scene.tap()
+        // Longer than they take.
+        Thread.sleep(forTimeInterval: 20)
+        XCTAssertFalse((scene.value as? String ?? "").hasPrefix("Jonah"))
     }
     
     func testLateIdeasAfterATap() {

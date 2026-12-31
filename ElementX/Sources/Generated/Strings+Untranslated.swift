@@ -2154,6 +2154,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetIdeaCatLettering: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_idea_cat_lettering") }
     /// A grumpy cat that refuses to leave the sofa.
     internal static var screenWitlyCreateSheetIdeaCatScene: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_idea_cat_scene") }
+    /// Idea filled in
+    internal static var screenWitlyCreateSheetIdeaFilledIn: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_idea_filled_in") }
     /// That idea is gone.
     internal static var screenWitlyCreateSheetIdeaGone: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_idea_gone") }
     /// On my way

@@ -182,6 +182,8 @@
 "screen_witly_create_sheet_already_made_message" = "It finished before you could stop it. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_message_charged" = "It finished before you could stop it, and it used AI credits. It’s in Your creations.";
 "screen_witly_create_sheet_already_made_title" = "Already made";
+/* VoiceOver says it when an idea of Witly comes while the sheet is open and is filled in by itself. */
+"screen_witly_create_sheet_idea_filled_in" = "Idea filled in";
 /* A short notice in the chat, after the sheet of an idea closed by itself. */
 "screen_witly_create_sheet_idea_gone" = "That idea is gone.";
 "screen_witly_creations_kind_meme" = "Meme";

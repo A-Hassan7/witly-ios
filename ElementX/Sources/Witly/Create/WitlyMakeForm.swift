@@ -413,6 +413,16 @@ final class WitlyMakeForm {
         store.counts.tapped(idea)
     }
     
+    /// For an idea that comes while the sheet is open and nobody has begun with anything there. Somebody can be about to tap Make for what was
+    /// there before, so it orders nothing yet. It doesn't count as tapped, as nobody chose it.
+    /// - Returns: false if there is something already.
+    func fillInLate(_ idea: WitlyIdea) -> Bool {
+        guard !isLocked, text(of: .prompt).isEmpty, text(of: .lettering).isEmpty else { return false }
+        choose(.witly(idea))
+        priceIsReadAt = .now + priceReadingTime
+        return true
+    }
+    
     /// Until something in it is changed.
     func isChosen(_ choice: WitlyMakeIdea) -> Bool {
         guard text(of: .prompt) == Self.trimmed(choice.prompt) else { return false }

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import os
@@ -882,6 +883,36 @@ struct WitlyIdeasTests {
         }
         #expect(viewModel.ideasToMake.isEmpty)
         #expect(viewModel.ideaToFillIn(for: .meme) == nil)
+    }
+    
+    @Test("Into a sheet that is open already goes the one of its kind, also when another comes a moment before it")
+    func lateIdeaOfTheKind() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1"), Self.picture("i2")]
+        let viewModel = makeViewModelForMakeSheet()
+        #expect(viewModel.lateIdeaToFillIn(for: .image) == nil)
+        // Whatever there was before each change.
+        var filledIn: Set<String> = []
+        let changes = viewModel.objectWillChange.sink { [unowned viewModel] in
+            if let idea = viewModel.lateIdeaToFillIn(for: .image) {
+                filledIn.insert(idea.id)
+            }
+        }
+        defer { changes.cancel() }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.ideas.count == 2 && viewModel.lateIdeaToFillIn(for: .image) != nil }
+        #expect(viewModel.lateIdeaToFillIn(for: .image)?.id == "i2")
+        #expect(viewModel.lateIdeaToFillIn(for: .meme)?.id == "i1")
+        #expect(filledIn.isSubset(of: ["i2"]))
+    }
+    
+    @Test("When Witly has said all of them and none is of its kind, a picture takes the best one and a meme takes none")
+    func lateIdeaOfAnotherKind() async throws {
+        IdeasURLProtocol.server.ideas = [Self.picture("i1")]
+        let viewModel = makeViewModelForMakeSheet()
+        viewModel.generate()
+        try await waitUntil { viewModel.lateIdeaToFillIn(for: .video) != nil }
+        #expect(viewModel.lateIdeaToFillIn(for: .video)?.id == "i1")
+        #expect(viewModel.lateIdeaToFillIn(for: .meme) == nil)
     }
     
     @Test("Another chat never has them, also with the same assistant")

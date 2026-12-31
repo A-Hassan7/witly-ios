@@ -140,6 +140,35 @@ struct WitlyMakeIdeaTests {
         #expect(await empty.make()?.ideaID == "i1")
     }
     
+    @Test("An idea that comes late fills an empty sheet, and a tap on Make that lands just then orders nothing")
+    func fillInLateIdea() async {
+        let form = await emptyForm(.meme, priceReadingTime: .seconds(60))
+        #expect(form.fillInLate(.meme))
+        #expect(form.content.prompt == "A singer takes the stage ")
+        #expect(form.content.lettering == "JUST ONE SONG")
+        #expect(form.isChosen(.witly(.meme)))
+        #expect(form.canMake, "The button doesn't change")
+        #expect(await form.make() == nil)
+        #expect(await service.ideaOrders.isEmpty)
+        
+        let read = await emptyForm(.meme)
+        #expect(read.fillInLate(.meme))
+        #expect(await read.make()?.ideaID == "i1")
+    }
+    
+    @Test("It never takes the place of anything that is there", arguments: ["scene", "words", "idea"])
+    func lateIdeaIsNoReplacement(filled: String) async {
+        let form = await emptyForm(.meme)
+        switch filled {
+        case "scene": form.content.prompt = "Nobody claps"
+        case "words": form.content.lettering = "TWO SONGS"
+        default: form.choose(.cat)
+        }
+        let before = form.content
+        #expect(!form.fillInLate(.meme))
+        #expect(form.content == before)
+    }
+    
     @Test("An idea that is filled in from the chat counts as tapped once, and only when the sheet is there")
     func filledInIdeaCountsAsTapped() async throws {
         let (events, continuation) = AsyncStream.makeStream(of: WitlyIdeaEvent.self)
@@ -152,6 +181,8 @@ struct WitlyMakeIdeaTests {
         // Back from a sheet on top of it, and a tap on the same idea in the sheet.
         form.sheetCameUp()
         store.counts.tapped(.meme)
+        // One that came by itself was tapped by nobody.
+        _ = await emptyForm(.video, store: store).fillInLate(.video)
         try await Task.sleep(for: .milliseconds(100))
         continuation.finish()
         var counted: [WitlyIdeaEvent] = []

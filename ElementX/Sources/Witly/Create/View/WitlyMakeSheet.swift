@@ -37,9 +37,13 @@ struct WitlyMakeSheet: View {
     let onMade: (WitlyCreation) -> Void
     /// Those that Witly has for the chat now. `ideas` are the ones on the sheet.
     private let latestIdeas: [WitlyIdea]
+    /// The one of `latestIdeas` that an untouched, empty sheet is filled in with when it comes.
+    private let lateIdea: WitlyIdea?
     
     @State private var form: WitlyMakeForm
     @State private var ideas: WitlyMakeSheetIdeas
+    /// The words of `lateIdea` were just filled in, and fade in from here.
+    @State private var isTextComing = false
     @State private var finger = WitlyFinger()
     @State private var openedAt = Date.now
     @State private var page: Page
@@ -61,19 +65,21 @@ struct WitlyMakeSheet: View {
     /// - Parameters:
     ///   - draft: what is filled in already.
     ///   - chosenIdea: one of `ideas` that is filled in as if it was tapped. If it turns out to be gone the sheet stays, unlike with the idea of a draft.
+    ///   - lateIdea: one of `ideas` that comes while the sheet is open, and is filled in if nothing was tapped or typed by then. Nil where a
+    ///     late idea only takes the place of a picture.
     ///   - ideas: those that Witly has for this chat, the best first. Without them the first two pictures are the same for everybody.
-    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, chosenIdea: WitlyIdea? = nil, ideas: [WitlyIdea] = [],
+    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, chosenIdea: WitlyIdea? = nil, lateIdea: WitlyIdea? = nil, ideas: [WitlyIdea] = [],
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
         let form = WitlyMakeForm(draft: draft, store: assistant.creations, credits: assistant.credits)
         if let chosenIdea {
             form.fillIn(chosenIdea)
         }
-        self.init(assistant: assistant, form: form, ideas: ideas,
+        self.init(assistant: assistant, form: form, lateIdea: lateIdea, ideas: ideas,
                   onIdeaGone: onIdeaGone, onIdeaOver: onIdeaOver, onMade: onMade)
     }
     
-    init(assistant: WitlyAssistant, form: WitlyMakeForm, ideas: [WitlyIdea] = [], quote: String? = nil, author: WitlyMakeAuthor? = nil,
+    init(assistant: WitlyAssistant, form: WitlyMakeForm, lateIdea: WitlyIdea? = nil, ideas: [WitlyIdea] = [], quote: String? = nil, author: WitlyMakeAuthor? = nil,
          page: Page = .form, isKindMenuOpen: Bool = false, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
@@ -84,6 +90,7 @@ struct WitlyMakeSheet: View {
         self.onIdeaOver = onIdeaOver
         self.onMade = onMade
         latestIdeas = ideas
+        self.lateIdea = lateIdea
         _form = State(initialValue: form)
         _ideas = State(initialValue: .init(ideas))
         _page = State(initialValue: page)
@@ -183,10 +190,9 @@ struct WitlyMakeSheet: View {
                 ideas.settle()
             }
         }
-        .onChange(of: latestIdeas) { _, latest in
-            withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) { ideas.take(latest) }
-            countShownIdeas()
-        }
+        .onChange(of: latestIdeas) { ideasCame() }
+        .onChange(of: lateIdea) { ideasCame() }
+        .onChange(of: isTextComing) { isTextComing = false }
     }
     
     private var starts: [WitlyMakeIdea] {
@@ -222,7 +228,7 @@ struct WitlyMakeSheet: View {
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
                 }
-                WitlyMakeNote(form: form, kind: kind, focus: $focus, onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
+                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, focus: $focus, onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
                 if !form.usedPhotos.isEmpty {
                     WitlyMakePhotoTick(form: form)
@@ -274,6 +280,22 @@ struct WitlyMakeSheet: View {
             }
             .padding(.top, 16)
         } foot: { }
+    }
+    
+    /// Takes them in, and fills the best one in if nobody has begun with anything here.
+    private func ideasCame() {
+        var isFilledIn = false
+        withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) {
+            ideas.take(latestIdeas)
+            if let lateIdea, !ideas.isSettled, starts.contains(.witly(lateIdea)) {
+                isFilledIn = form.fillInLate(lateIdea)
+            }
+        }
+        countShownIdeas()
+        if isFilledIn {
+            isTextComing = !reduceMotion
+            announce(UntranslatedL10n.screenWitlyCreateSheetIdeaFilledIn)
+        }
     }
     
     // MARK: - What a tap does
@@ -379,10 +401,23 @@ struct WitlyMakeSheet: View {
     }
 }
 
+/// Gone at once, and back softly.
+private struct WitlyMakeTextFade: ViewModifier {
+    let isTextComing: Bool
+    
+    func body(content: Content) -> some View {
+        content
+            .opacity(isTextComing ? 0 : 1)
+            .animation(isTextComing ? nil : WitlyTokens.Make.ideasCome, value: isTextComing)
+    }
+}
+
 /// The one place to write in: the scene, and below it the words on a meme, or the photo and the shape.
 private struct WitlyMakeNote: View {
     @Bindable var form: WitlyMakeForm
     let kind: WitlyMakeKind
+    /// For a moment, when Witly fills it in. Then the words fade in.
+    let isTextComing: Bool
     let focus: FocusState<WitlyMakeKind.Box.Field?>.Binding
     let onAddPhoto: () -> Void
     let onOptions: () -> Void
@@ -431,6 +466,7 @@ private struct WitlyMakeNote: View {
             .font(WitlyTokens.Fonts.bodyStrong)
             .foregroundStyle(WitlyTokens.ink)
             .witlyMakeLines(2, upTo: 2)
+            .modifier(WitlyMakeTextFade(isTextComing: isTextComing))
             .focused(focus, equals: .prompt)
             .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
             .accessibilityIdentifier("witly-make-prompt")
@@ -458,6 +494,7 @@ private struct WitlyMakeNote: View {
             TextField("", text: $form.content.lettering, axis: .vertical)
                 .foregroundStyle(WitlyTokens.ink)
                 .witlyMakeLines(1)
+                .modifier(WitlyMakeTextFade(isTextComing: isTextComing))
                 .focused(focus, equals: .lettering)
                 .submitLabel(.done)
                 // The model chooses where lines break, so the return key ends typing.

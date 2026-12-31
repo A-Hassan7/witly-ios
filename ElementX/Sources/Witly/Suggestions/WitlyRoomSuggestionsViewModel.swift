@@ -191,6 +191,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Since when a card is gone that went by itself.
     private var cardWentAt = Date.distantPast
     private var ideasTask: Task<Void, Never>?
+    /// Witly looks for ideas beside the round that is there now, and more can come.
+    @Published private var isLookingForIdeas = false
     private var endOfCardsTask: Task<Void, Never>?
     /// The latest round had cards that this build can't show.
     private var hasSkippedCards = false
@@ -874,6 +876,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return ideas.first { $0.format.kind == kind } ?? (kind == .meme ? nil : ideas.first)
     }
     
+    /// The same for a sheet that was opened without one and is still untouched. One of another kind waits until Witly has said all of them, as
+    /// they come one after the other and the next can be of this kind.
+    func lateIdeaToFillIn(for kind: WitlyCreationKind) -> WitlyIdea? {
+        guard let idea = ideaToFillIn(for: kind), idea.format.kind == kind || !isLookingForIdeas else { return nil }
+        return idea
+    }
+    
     func canBeMade(_ idea: WitlyIdea) -> Bool {
         // Without one it is for a popular meme or GIF, and those show nowhere.
         guard let kind = idea.format.kind else { return false }
@@ -1281,6 +1290,7 @@ extension WitlyRoomSuggestionsViewModel {
         creditsTask?.cancel()
         generationTask?.cancel()
         ideasTask?.cancel()
+        isLookingForIdeas = false
         endOneMore()
     }
     
@@ -1288,6 +1298,7 @@ extension WitlyRoomSuggestionsViewModel {
     private func lookForIdeas(besideReplies repliesID: String, isRefresh: Bool) {
         // Without the Make sheet the new look has no place for them, and beside a warning they show nowhere.
         guard ideaCard?.offersMaking != false, ideaCard?.hasWarning != true else { return }
+        isLookingForIdeas = true
         ideasTask = Task { [weak self, ideasService] in
             do {
                 for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {
@@ -1301,6 +1312,8 @@ extension WitlyRoomSuggestionsViewModel {
                 guard !Task.isCancelled else { return }
                 WitlyLog.warning("ideas: failed: \(type(of: error))")
             }
+            guard !Task.isCancelled else { return }
+            self?.isLookingForIdeas = false
         }
     }
     

@@ -80,6 +80,7 @@ enum WitlyMakeIdea: Identifiable, Equatable, Sendable {
 final class WitlyMakeSheetIdeas {
     /// The best first.
     private(set) var ideas: [WitlyIdea]
+    /// Whatever comes now is neither shown nor filled in.
     @ObservationIgnored private(set) var isSettled = false
     
     init(_ ideas: [WitlyIdea]) {
