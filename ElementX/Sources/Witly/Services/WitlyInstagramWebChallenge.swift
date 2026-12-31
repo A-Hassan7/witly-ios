@@ -38,6 +38,38 @@ nonisolated struct WitlyWebChallenge: Equatable, Sendable, Identifiable {
         "\(loginId)/\(stepId)"
     }
     
+    /// What Instagram wants to be done in the window, as far as it is known.
+    nonisolated enum Kind: Equatable, Sendable {
+        /// A sign-in or a check of the account, after which Witly takes the cookies of the session.
+        case signIn
+        /// "I'm not a robot". Witly takes its result and sends it on.
+        case captcha
+        case unknown
+        
+        /// What the user is told before the window opens. Each says only what is true of its kind.
+        var explanation: String {
+            switch self {
+            case .signIn:
+                "Instagram wants to check it’s you. What you type in the window that opens goes straight to Instagram. From this check, Witly only gets the sign-in that connects your chats."
+            case .captcha:
+                "Instagram wants to check you’re a real person. Do the check in the window that opens. Witly passes the result on to Instagram."
+            case .unknown:
+                "Instagram wants to check it’s you. Do the check in the window that opens."
+            }
+        }
+    }
+    
+    /// By the bridge's name for the step, and only if it also asks for what that kind is known to need.
+    var kind: Kind {
+        let takesScriptResult = fields.contains(where: \.fromScript)
+        let takesCookies = fields.contains { $0.cookieName != nil }
+        return switch stepId {
+        case "fi.mau.meta.instagram.web_challenge" where !takesScriptResult: .signIn
+        case "fi.mau.meta.instagram.web_captcha" where !takesCookies: .captcha
+        default: .unknown
+        }
+    }
+    
     static func == (lhs: WitlyWebChallenge, rhs: WitlyWebChallenge) -> Bool {
         lhs.loginId == rhs.loginId && lhs.stepId == rhs.stepId && lhs.url == rhs.url
             && lhs.doneURLPattern == rhs.doneURLPattern && lhs.fields == rhs.fields

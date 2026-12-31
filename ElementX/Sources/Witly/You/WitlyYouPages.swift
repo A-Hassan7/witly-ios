@@ -61,7 +61,8 @@ final class WitlyYouPages {
         case .status:
             return AnyView(WitlyStatusScreen(context: settings.context))
         case .help:
-            return AnyView(WitlyHelpScreen(appSettings: parameters.userSession.userSettings.app, canReport: parameters.isBugReportServiceEnabled, onOpen: onOpen))
+            return AnyView(WitlyHelpScreen(appSettings: parameters.userSession.userSettings.app, canReport: parameters.isBugReportServiceEnabled,
+                                           hasDeveloperOptions: parameters.hasDeveloperOptions, onOpen: onOpen))
         default:
             return nil
         }
