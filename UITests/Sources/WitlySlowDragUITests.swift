@@ -14,6 +14,8 @@ final class WitlySlowDragUITests: XCTestCase {
         case usual = "UICTContentSizeCategoryL"
         /// The largest that isn't an accessibility size.
         case largest = "UICTContentSizeCategoryXXXL"
+        /// The smallest accessibility size, where Element's question before a log-out has its buttons in what scrolls.
+        case accessibility = "UICTContentSizeCategoryAccessibilityM"
     }
     
     /// Something with buttons that goes once one of them is pressed.
@@ -91,6 +93,43 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(removal(isToday: false), on: "Cancel")
     }
     
+    // MARK: - Questions of Element's
+    
+    func testInvite() {
+        let sheet = Sheet(screen: "question-invite", title: "Send invite?")
+        checkSlowDrag(sheet, from: "Send invite")
+        checkSlowDrag(sheet, from: "Cancel")
+        checkTap(sheet, on: "Send invite")
+    }
+    
+    func testRemoveFile() {
+        let sheet = Sheet(screen: "question-remove-file", title: "Delete file?")
+        checkSlowDrag(sheet, from: "Remove")
+        checkSlowDrag(sheet, from: "Cancel")
+        checkTap(sheet, on: "Cancel")
+    }
+    
+    func testMessageNotSent() {
+        let sheet = Sheet(screen: "question-not-sent", title: "Your message was not sent")
+        checkSlowDrag(sheet, from: "Cancel for now")
+        checkTap(sheet, on: "Cancel for now")
+    }
+    
+    func testLogOutWithLargeText() {
+        let sheet = Sheet(screen: "logOutOnlyDevice", title: "Do you have your recovery code?", size: .accessibility)
+        checkSlowDrag(sheet, from: "Log out")
+        checkTap(sheet, on: "Log out")
+    }
+    
+    // MARK: - Your creation
+    
+    /// This one sends to the chat at once. The page is as high as the screen, and it moves with the finger.
+    func testYourCreation() {
+        let sheet = Sheet(screen: "creation-page-sheet", title: "Your creation", environment: ["WITLY_MAKE": "1"])
+        checkSlowDrag(sheet, from: "Send to Priya")
+        checkTap(sheet, on: "Send to Priya")
+    }
+    
     // MARK: - Other small sheets
     
     func testMenuOfAChat() {
@@ -155,6 +194,7 @@ final class WitlySlowDragUITests: XCTestCase {
             let current = app ?? open(sheet)
             app = current
             let button = button(title, in: current)
+            scrollTo(button, in: current)
             guard isOpen(sheet, in: current), button.isHittable else {
                 attach(current, "\(sheet.screen)-\(title)-Missing")
                 XCTFail("\(title) can't be reached")
@@ -177,6 +217,7 @@ final class WitlySlowDragUITests: XCTestCase {
     private func checkTap(_ sheet: Sheet, on title: String) {
         let app = open(sheet)
         let button = button(title, in: app)
+        scrollTo(button, in: app)
         guard isOpen(sheet, in: app), button.isHittable else {
             attach(app, "\(sheet.screen)-\(title)-Missing")
             XCTFail("\(title) can't be reached")
@@ -196,9 +237,20 @@ final class WitlySlowDragUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", sheet.title)).firstMatch
     }
     
-    /// A second line of the button is read out after its title, and an icon can be before it.
+    /// Quickly, which presses nothing.
+    private func scrollTo(_ button: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<4 where !button.isHittable {
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+        }
+    }
+    
+    /// Exactly this one goes first, as a line of the page behind can end with the same words. Otherwise a second line of the button
+    /// is read out after its title, and an icon can be before it.
     private func button(_ title: String, in app: XCUIApplication) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@ OR label ENDSWITH %@", title, title + ", ", ", " + title)).firstMatch
+        let exact = app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
+        guard !exact.exists else { return exact }
+        return app.buttons.matching(NSPredicate(format: "label == %@ OR label BEGINSWITH %@ OR label ENDSWITH %@", title, title + ", ", ", " + title)).firstMatch
     }
     
     private func open(_ sheet: Sheet) -> XCUIApplication {

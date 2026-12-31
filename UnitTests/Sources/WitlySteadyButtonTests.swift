@@ -59,6 +59,8 @@ struct WitlySteadyButtonTests {
     
     private let presses = Presses()
     
+    /// It can't show that the buttons ask the finger: a plain `Button` in such a sheet would pass too, though a slow pull presses it.
+    /// `WitlySlowDragUITests` shows that, so a new sheet needs a made-up screen and a test there as well.
     @Test("Each of these sheets watches the finger, and VoiceOver, which needs none, presses also after it has pulled",
           arguments: Sheet.allCases.filter { $0 != .removeMedia })
     func sheetWatchesFinger(sheet: Sheet) async throws {
@@ -74,14 +76,41 @@ struct WitlySteadyButtonTests {
         }
     }
     
-    @Test("So do those whose buttons only close them")
-    func closingSheetsWatchFinger() async throws {
+    #if DEBUG
+    @Test("So do the other pages with buttons in what scrolls")
+    func otherPagesWatchFinger() async throws {
+        let assistant = WitlyMadeUp.askAssistant()
         let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
+        let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil)
+        let creation = WitlyCreationPage(id: "made-up", assistant: assistant, place: .init(), onClose: { }, onCreations: { }, onOpenTool: { _ in })
+        let address = JoinRoomByAddressView(context: JoinRoomByAddressView_Previews.viewModel.context)
         let (media, kept) = view(of: .removeMedia)
         defer { withExtendedLifetime(kept) { } }
-        for view in [AnyView(WitlyTestingNote()), AnyView(sources), media] {
+        for view in [AnyView(WitlyTestingNote()), AnyView(sources), AnyView(ask), AnyView(creation), AnyView(address), media] {
             try await withWindow(showing: view) { window in
                 try await waitUntil { window.watchedFinger != nil }
+            }
+        }
+    }
+    #endif
+    
+    @Test("Element's dialogs watch the finger where the text is so large that their buttons scroll too",
+          arguments: [(.xxxLarge, false), (.accessibility1, true)] as [(DynamicTypeSize, Bool)])
+    func dialogWatchesFinger(dynamicTypeSize: DynamicTypeSize, isWatched: Bool) async throws {
+        let dialog = FullscreenDialog {
+            Text("Log out?")
+        } bottomContent: {
+            WitlySteadyButton("Log out") { presses.count += 1 }
+        }
+        .environment(\.dynamicTypeSize, dynamicTypeSize)
+        try await withWindow(showing: dialog) { window in
+            try await waitUntil { window.accessibleButton("Log out") != nil }
+            if isWatched {
+                let button = try await pulled("Log out", in: window)
+                #expect(button.accessibilityActivate())
+                try await waitUntil { presses.count == 1 }
+            } else {
+                #expect(window.watchedFinger == nil)
             }
         }
     }
