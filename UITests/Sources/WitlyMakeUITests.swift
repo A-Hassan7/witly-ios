@@ -148,7 +148,32 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
         attach(app, "Make-Busy")
         app.buttons["View"].firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Your creations"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Make"].waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 2)
+        XCTAssertFalse(app.buttons["witly-make-another"].isEnabled)
+        attach(app, "Make-Busy-View")
+        app.navigationBars["Make"].buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(news.waitForExistence(timeout: 5), "The sheet is still there.")
+    }
+    
+    /// The sheet was closed while it was ordered, and it was done by then. Its page says so, and closes the sheet with it.
+    func testWhatWasAlreadyMadeOpensThePageMake() {
+        let app = open("make-made", textSize: usual)
+        let send = app.buttons["witly-creation-send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Already made"].exists)
+        attach(app, "Make-Already-Made")
+        app.navigationBars["Make"].buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["witly-make-order"].waitForNonExistence(timeout: 5))
+    }
+    
+    /// Nobody knows whether there is one, so the sheet says it, without a way to Your creations.
+    func testAnOrderThatCannotBeStoppedIsSaidInTheSheet() {
+        let app = open("make-cancel", textSize: usual)
+        XCTAssertTrue(app.staticTexts["Couldn’t stop it"].waitForExistence(timeout: 20))
+        attach(app, "Make-Not-Stopped")
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS 'Your creations'")).firstMatch.exists)
     }
     
     /// The reason stands there too, not only that it's over for today.

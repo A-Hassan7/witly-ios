@@ -153,6 +153,31 @@ struct WitlyMakingStatusTests {
         try await waitUntil { pictures(status) == [id] }
     }
     
+    // MARK: - The page Make
+    
+    @Test("A tab for each, in the order in which they were asked for, also for what was asked for elsewhere")
+    func tabs() async throws {
+        let running = WitlyCreation(id: "elsewhere", kind: .image, status: .running, prompt: "Sun", createdAt: .now.addingTimeInterval(-60))
+        let server = PricedServer([running, creation("old")])
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        await store.refresh()
+        let id = try await make(in: store).id
+        #expect(status.tabs(openedAt: id) == ["elsewhere", id])
+        #expect(store.isBusy, "Then there can't be another one.")
+        // Only the one it was opened at is there without being told by the pill or being made.
+        #expect(status.tabs(openedAt: "old") == ["old", "elsewhere", id])
+        #expect(status.tabs(openedAt: "unknown") == ["elsewhere", id, "unknown"])
+        
+        await server.finish(id)
+        try await waitUntil { store.creation(id: id)?.status == .done }
+        #expect(!store.isBusy)
+        #expect(status.tabs(openedAt: "elsewhere") == ["elsewhere", id])
+        // Its tab was opened, so the next page has none for it.
+        status.pageOpened(id)
+        #expect(status.tabs(openedAt: "elsewhere") == ["elsewhere"])
+    }
+    
     // MARK: - Not made
     
     @Test("It goes before the others, stays, and is put away by itself")

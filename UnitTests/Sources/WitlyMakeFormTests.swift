@@ -604,6 +604,9 @@ struct WitlyMakeFormTests {
         #expect(await making.value == nil)
         #expect(await cancelling.value == stops)
         #expect(form.notice == (stops ? nil : .notCancelled))
+        // Its page says the rest.
+        #expect(form.notStoppedID == (stops ? nil : "1"))
+        #expect(WitlyMakeFormNotice.notice(of: form) == nil)
         #expect(await service.deleted == (stops ? ["1"] : []))
         if !stops {
             // The user knows now, so Cancel closes the sheet. Make can't order another.
@@ -756,6 +759,7 @@ struct WitlyMakeFormTests {
         await service.connect()
         #expect(await !form.cancel())
         #expect(form.notice == .alreadyMade(isCharged: credits != nil))
+        #expect(form.notStoppedID == "1")
         #expect(await service.deleted.isEmpty)
         #expect(form.isLocked)
         #expect(!form.isUnsettled)
@@ -914,6 +918,9 @@ struct WitlyMakeFormTests {
             }
             #expect(await form.cancel() == isConnected)
             #expect(form.notice == (isConnected ? nil : .notCancelled))
+            // Nobody knows whether there is one, so there is no page for it, and the sheet says so itself.
+            #expect(form.notStoppedID == nil)
+            #expect(WitlyMakeFormNotice.notice(of: form) == form.notice)
             #expect(await service.deleted == (isConnected ? ["1"] : []))
         }
     }

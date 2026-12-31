@@ -89,13 +89,13 @@ final class WitlySlowScrollUITests: XCTestCase {
     
     // MARK: - A finished creation
     
-    /// Opened from its card in a chat. This one goes on to sending it there.
+    /// On the page Make. This one goes on to sending it to its chat.
     func testFinishedCreationFromSend() {
-        checkSlowScroll("creation-sheet", from: "Send to Priya", start: .end)
+        checkSlowScroll("make-page", from: "Send to Priya", start: .end)
     }
     
     func testFinishedCreationTap() {
-        checkTap("creation-sheet", on: "Send to Priya", start: .end)
+        checkTap("make-page", on: "Send to Priya", start: .end)
     }
     
     // MARK: - Your creations

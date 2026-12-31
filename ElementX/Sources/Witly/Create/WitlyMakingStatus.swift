@@ -89,6 +89,15 @@ final class WitlyMakingStatus {
         return .words(shown, title: title, opens: subject)
     }
     
+    /// What the page Make has a tab for, in the order in which they were asked for: the one it opens at, what the pill shows, and whatever
+    /// else is being made.
+    func tabs(openedAt id: WitlyCreation.ID) -> [WitlyCreation.ID] {
+        let shown = Set(waiting.suffix(Self.limit).map(\.id) + [id])
+        let tabs = store.creations.reversed().filter { shown.contains($0.id) || $0.isInProgress }.map(\.id)
+        // It isn't loaded yet.
+        return tabs.contains(id) ? tabs : tabs + [id]
+    }
+    
     /// Whether anything is being made, also something that was put away. The mascot in the message field thinks meanwhile.
     var isMaking: Bool {
         isOn && store.creations.contains { $0.isInProgress && store.memory.isOwn($0.id) }

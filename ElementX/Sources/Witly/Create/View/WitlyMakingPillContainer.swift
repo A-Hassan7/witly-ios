@@ -9,21 +9,14 @@ import SwiftUI
 /// nothing to say. It owns the sheets that open from there.
 struct WitlyMakingPillContainer: View {
     private enum Sheet: Identifiable {
-        case creation(WitlyCreation.ID)
-        /// The page of one that is being made, which becomes the finished one by itself.
-        case making(WitlyCreation.ID)
-        /// Everything that was made for this chat.
-        case all
-        case make(WitlyCreationDraft)
+        /// The page Make, at this one.
+        case page(WitlyCreation.ID)
         /// "Try again", filled in.
         case again(WitlyMakeForm, from: WitlyCreation.ID)
         
         var id: String {
             switch self {
-            case .creation(let id): id
-            case .making(let id): "making-\(id)"
-            case .all: "all"
-            case .make(let draft): draft.id.uuidString
+            case .page(let id): id
             case .again(_, let id): "again-\(id)"
             }
         }
@@ -93,10 +86,11 @@ struct WitlyMakingPillContainer: View {
     
     private func open(_ creation: WitlyCreation) {
         guard let roomID = chat?.roomID, store.roomID(of: creation) == roomID else {
-            assistant.actions.send(.showCreation(creation.id))
+            // Sending from there opens that chat, for which this page may have to go.
+            assistant.actions.send(.showMakePage(creation.id))
             return
         }
-        sheet = creation.isInProgress ? .making(creation.id) : .creation(creation.id)
+        sheet = .page(creation.id)
     }
     
     private func tryAgain(_ creation: WitlyCreation) {
@@ -119,47 +113,19 @@ struct WitlyMakingPillContainer: View {
     @ViewBuilder
     private func page(of sheet: Sheet) -> some View {
         switch sheet {
-        case .creation(let id):
-            WitlyFinishedSheet(id: id, assistant: assistant, place: place) { draft in
-                // Not if it was closed while the photos were loading.
-                if self.sheet?.id == id {
-                    self.sheet = .make(draft)
+        case .page(let id):
+            WitlyMakePageSheet(start: .init(id: id), assistant: assistant, place: place) {
+                // Not another one that was opened while this one was being stopped.
+                if case .page(id) = self.sheet {
+                    self.sheet = nil
                 }
             }
-        case .making(let id):
-            makingPage(id)
-        case .all:
-            WitlyYourCreationsScreen(assistant: assistant, roomID: chat?.roomID, openedID: nil) { self.sheet = nil }
-        case .make(let draft):
-            WitlyCreateScreen(assistant: assistant, recipientName: place.name, onMade: { _ in }, draft: draft)
         case .again(let form, let id):
             WitlyMakeSheet(assistant: assistant, form: form) { _ in
                 // The new one takes the place of the one that wasn't made.
                 store.memory.putAway(id)
             }
         }
-    }
-    
-    private func makingPage(_ id: WitlyCreation.ID) -> some View {
-        ElementNavigationStack {
-            WitlyCreationPage(id: id, assistant: assistant, place: place, onClose: {
-                // Not another one that was opened while this one was being stopped or deleted.
-                if case .making(id) = sheet {
-                    sheet = nil
-                }
-            }, onCreations: { sheet = .all }, onOpenTool: { draft in
-                // Not if it was closed while the photos were loading.
-                if case .making(id) = sheet {
-                    sheet = .make(draft)
-                }
-            })
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    ToolbarButton(role: .close) { sheet = nil }
-                }
-            }
-        }
-        .presentationDragIndicator(.visible)
     }
 }
 
@@ -181,123 +147,5 @@ extension View {
                     .witlyRowAboveCard(.making, viewModel.ideaCard)
                 }
             }
-    }
-}
-
-/// A finished creation, opened from the pill in its own chat: send it, change it, or say how it was.
-struct WitlyFinishedSheet: View {
-    let id: WitlyCreation.ID
-    let assistant: WitlyAssistant
-    /// The chat it was opened in.
-    let place: WitlyAssistant.Destination
-    let onOpenTool: (WitlyCreationDraft) -> Void
-    
-    /// So that the main button is in view without scrolling, at the usual text size.
-    private static let pictureHeight: CGFloat = 270
-    
-    @State private var handler: WitlyCreationHandler
-    @State private var height: CGFloat = 560
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    
-    init(id: WitlyCreation.ID, assistant: WitlyAssistant, place: WitlyAssistant.Destination, onOpenTool: @escaping (WitlyCreationDraft) -> Void) {
-        self.id = id
-        self.assistant = assistant
-        self.place = place
-        self.onOpenTool = onOpenTool
-        _handler = State(initialValue: .init(assistant: assistant))
-    }
-    
-    var body: some View {
-        ScrollView {
-            content
-                .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.top, 26 - WitlyGrabberStrip.height)
-                .padding(.bottom, 6)
-                .witlySteadyButtons()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .witlyScrollsBelowGrabber()
-        .background(WitlyTokens.paper)
-        .presentationDetents([.height(height)])
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(WitlyTokens.Radius.sheet)
-        .presentationBackground(WitlyTokens.paper)
-        .onAppear {
-            handler.isShown = true
-            assistant.making.pageOpened(id)
-        }
-        .onDisappear {
-            handler.isShown = false
-            assistant.making.pageClosed(id)
-        }
-    }
-    
-    // MARK: - Private
-    
-    @ViewBuilder
-    private var content: some View {
-        if let creation = assistant.creations.creation(id: id) {
-            let destination = assistant.destination(of: creation, shownIn: place)
-            if let problem = creation.problem {
-                WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
-                                        onEdit: assistant.creations.canStartNew ? { prompt in
-                                            handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
-                                        } : nil)
-                    .disabled(handler.isBusy)
-            } else {
-                finished(creation, destination: destination)
-            }
-        } else {
-            WitlyCreationFailedView(problem: .expired)
-        }
-    }
-    
-    private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        let goal = handler.goal(of: creation, insteadOf: destination)
-        return VStack(spacing: 0) {
-            Text(assistant.creations.name(of: creation.kind))
-                .font(WitlyTokens.Fonts.dialogTitle)
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityAddTraits(.isHeader)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            WitlyPictureLayout(maxHeight: Self.pictureHeight) {
-                WitlyCreationMediaView(creation: creation, store: assistant.creations, cornerRadius: 15, showsMark: false)
-            }
-            .padding(.top, 12)
-            WitlyCreationPriceView(creation: creation, assistant: assistant)
-                .padding(.top, 10)
-            WitlyCreationRatingView(creation: creation, store: assistant.creations)
-                .padding(.top, 8)
-            if let result = creation.result {
-                WitlyCreationFoot(expiresAt: result.expiresAt)
-                    .padding(.top, 10)
-            }
-            WitlyMainButton(title: goal.sendTitle, isBusy: handler.isBusy(with: creation)) { handler.send(creation, to: goal) }
-                .accessibilityIdentifier("witly-creation-send")
-                .padding(.top, 14)
-            WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(id)) }
-                .padding(.top, 6)
-            if goal.offersAnotherChat {
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.choosingID = creation.id }
-            }
-            // Below each other when large text needs the room.
-            let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
-            layout { quietButtons(creation, destination: destination) }
-        }
-        .disabled(handler.isBusy(with: creation))
-        .witlyChoosesChat(for: handler, assistant: assistant)
-    }
-    
-    @ViewBuilder
-    private func quietButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {
-        let isSaved = handler.savedID == creation.id
-        WitlyTextButton(title: isSaved ? UntranslatedL10n.screenWitlyCreateSaved : L10n.actionSave) { handler.save(creation) }
-            .disabled(isSaved)
-        if assistant.creations.canMake(creation.kind) {
-            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateChange) {
-                handler.change(creation, in: destination.scope, open: onOpenTool)
-            }
-        }
     }
 }

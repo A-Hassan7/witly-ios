@@ -5,18 +5,14 @@
 
 import XCTest
 
-/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. On made-up data. Run it on iOS 26 or
+/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. On made-up data. The one about
+/// "Stop making" has a card of its own: `WitlyMakingUITests`. Run it on iOS 26 or
 /// newer, where a `confirmationDialog` leaves its Cancel out.
 @MainActor
 final class WitlyQuestionsUITests: XCTestCase {
     func testDeletingACreation() {
         let app = launch("creation-page", settings: ["WITLY_END": "1"])
         checkCancel(in: app, after: "Delete", question: "Delete this for good?", confirm: "Delete")
-    }
-    
-    func testStoppingACreation() {
-        let app = launch("creation-page-making")
-        checkCancel(in: app, after: "witly-creation-stop", question: "Stop making this picture?", confirm: "Stop", wayOut: "Keep going")
     }
     
     func testStartingOverOnSlack() {
@@ -89,13 +85,10 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     /// On a hardware keyboard. By itself iOS presses the red button for Return. Escape is not checked: a test can't send it to the simulator.
     func testReturnAndCommandFullStopTakeTheWayOut() {
-        // Four starts of the app take longer than the two minutes of the test plan.
+        // Three starts of the app take longer than the two minutes of the test plan.
         executionTimeAllowance = 300
         var app = launch("creation-page", settings: ["WITLY_END": "1"])
         checkKeys(in: app, after: "Delete", question: "Delete this for good?")
-        
-        app = launch("creation-page-making")
-        checkKeys(in: app, after: "witly-creation-stop", question: "Stop making this picture?", wayOut: "Keep going")
         
         app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
         let info = app.buttons["Info"].firstMatch

@@ -93,8 +93,6 @@ final class WitlyMakeForm {
     static let limitPause = Duration.seconds(300)
     /// How long a chosen photo may take, such as from iCloud. Then it counts as one that can't be read, as Make waits for it.
     static let readingLimit = Duration.seconds(60)
-    /// How many the server makes at the same time.
-    static let atOnce = 2
     /// A kind can take fewer photos. With 1 the sheet is for a single photo.
     static let maxPhotos = WitlyCreationDraft.maxPhotos
     
@@ -139,6 +137,8 @@ final class WitlyMakeForm {
     private(set) var isCancelling = false
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
     private var cancelNotice: Notice?
+    /// What was ordered by the time the user gave up.
+    private var cancelledID: WitlyCreation.ID?
     /// The idea it was opened from isn't there any more, so there is nothing to make. Nothing the user wrote is lost, as only an
     /// unchanged idea is ordered by its ID, and nothing can be changed while it is.
     private(set) var isIdeaGone = false
@@ -313,7 +313,7 @@ final class WitlyMakeForm {
     
     /// As many are being made as the server makes at the same time. Make comes back by itself once one is done.
     var isBusy: Bool {
-        store.creations.count(where: \.isInProgress) >= Self.atOnce
+        store.isBusy
     }
     
     /// The card. Nil while there is nothing to say.
@@ -326,6 +326,11 @@ final class WitlyMakeForm {
             return .noAnswer
         }
         return isBusy ? .problem(.busy) : hasNoSignal ? .noSignal : problem.map(Notice.problem)
+    }
+    
+    /// What Cancel couldn't stop, if it is known which one that is. The page Make then says what `notice` does, and the sheet has no card.
+    var notStoppedID: WitlyCreation.ID? {
+        cancelNotice == nil ? nil : cancelledID
     }
     
     /// Make was tapped too early. Says what is missing from then on.
@@ -707,6 +712,7 @@ final class WitlyMakeForm {
             isDone = true
             return creation
         }
+        cancelledID = creation.id
         for attempt in 0..<3 {
             try? await Task.sleep(for: retryDelay * attempt)
             do {

@@ -16,7 +16,7 @@ struct WitlyMakeFoot: View {
     let onFindOut: () -> Void
     let onBill: () -> Void
     let onCredits: () -> Void
-    let onCreations: () -> Void
+    let onMaking: () -> Void
     let onPhotoUse: () -> Void
     
     /// Nil where the price can't be cut, as it doesn't scroll.
@@ -34,7 +34,7 @@ struct WitlyMakeFoot: View {
     var body: some View {
         VStack(spacing: 0) {
             if let notice = form.notice, WitlyMakeNews.says(notice) {
-                WitlyMakeNews(notice: notice, kind: kind.id, onCredits: onCredits, onCreations: onCreations)
+                WitlyMakeNews(notice: notice, kind: kind.id, onCredits: onCredits, onMaking: onMaking)
             } else if let line = form.changeLine {
                 WitlyMakeNewsText(title: line)
             }
@@ -70,7 +70,8 @@ struct WitlyMakeNews: View {
     var kind = WitlyCreationKind.image
     /// Nil on a page that only says what is wrong.
     var onCredits: (() -> Void)?
-    var onCreations: (() -> Void)?
+    /// Opens what is being made.
+    var onMaking: (() -> Void)?
     
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -107,7 +108,7 @@ struct WitlyMakeNews: View {
     
     private var action: WitlyMakeNotice.Action? {
         switch notice {
-        case .problem(.busy): onCreations.map { .init(title: L10n.actionView, perform: $0) }
+        case .problem(.busy): onMaking.map { .init(title: L10n.actionView, perform: $0) }
         case .problem(.outOfCredits): onCredits.map { .init(title: UntranslatedL10n.screenWitlyCreditsAction, perform: $0) }
         default: nil
         }

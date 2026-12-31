@@ -140,6 +140,17 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(sheet, on: "Send to Priya")
     }
     
+    // MARK: - The page Make
+    
+    func testMakePage() {
+        let ready = Sheet(screen: "make-page", title: "Meme ready", environment: ["WITLY_MAKE": "1"])
+        checkSlowDrag(ready, from: "Send to Priya")
+        checkTap(ready, on: "Send to Priya")
+        let making = Sheet(screen: "make-page-making", title: "Making your picture", environment: ["WITLY_MAKE": "1"])
+        checkSlowDrag(making, from: "Stop making")
+        checkTap(making, on: "Stop making")
+    }
+    
     // MARK: - Make
     
     /// Make stands below what scrolls, and the sheet follows the finger. The made-up server says no to every order, and the sheet stays and

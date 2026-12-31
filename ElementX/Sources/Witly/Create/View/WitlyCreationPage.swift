@@ -5,8 +5,8 @@
 
 import SwiftUI
 
-/// "Your creation": one of "Your creations", with everything that can be done with it. Also while it is being made, and when
-/// it wasn't.
+/// "Your creation": one of "Your creations", with everything that can be done with it. Also when it
+/// wasn't made. While it is being made there is `WitlyMakePage` instead: open it through `WitlyOpenedCreation`.
 struct WitlyCreationPage: View {
     let id: WitlyCreation.ID
     let assistant: WitlyAssistant
@@ -20,9 +20,6 @@ struct WitlyCreationPage: View {
     @State private var handler: WitlyCreationHandler
     @State private var height: CGFloat = 700
     @State private var asksToDelete = false
-    @State private var asksToStop = false
-    /// Stays while the question goes away, which has its name in it.
-    @State private var creationToStop: WitlyCreation?
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grows with the text, as the faces of Good and Not funny do.
@@ -56,20 +53,6 @@ struct WitlyCreationPage: View {
         .background(WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyCreationsOneTitle)
         .navigationBarTitleDisplayMode(.inline)
-        // Not on its button, which goes once the creation is ready. The question then goes too, as there is nothing left to stop.
-        .alert(UntranslatedL10n.screenWitlyCreationsStopTitle(creationToStop.map { store.name(of: $0.kind).lowercased() } ?? ""),
-               isPresented: $asksToStop, presenting: creationToStop) { creation in
-            Button(L10n.actionStop, role: .destructive) { handler.cancel(creation, onStopped: onClose) }
-            Button(UntranslatedL10n.screenWitlyCreationsStopKeep, role: .cancel) { }
-                .keyboardShortcut(.defaultAction)
-        } message: { _ in
-            Text(UntranslatedL10n.screenWitlyCreationsStopMessage)
-        }
-        .onChange(of: store.creation(id: id)?.isInProgress) { _, isInProgress in
-            if isInProgress != true {
-                asksToStop = false
-            }
-        }
         .onAppear {
             handler.isShown = true
             assistant.making.pageOpened(id)
@@ -91,9 +74,7 @@ struct WitlyCreationPage: View {
     private var content: some View {
         if let creation = store.creation(id: id) {
             let destination = assistant.destination(of: creation, shownIn: place)
-            if creation.isInProgress {
-                making(creation)
-            } else if let problem = creation.problem {
+            if let problem = creation.problem {
                 WitlyCreationFailedView(problem: problem, hasPhotos: creation.photoIDs?.isEmpty == false,
                                         onEdit: store.canStartNew ? { prompt in
                                             handler.edit(creation, prompt: prompt, in: destination.scope, open: onOpenTool)
@@ -110,23 +91,6 @@ struct WitlyCreationPage: View {
                 .accessibilityLabel(L10n.commonLoading)
                 .padding(.top, 48)
         }
-    }
-    
-    private func making(_ creation: WitlyCreation) -> some View {
-        let name = store.name(of: creation.kind).lowercased()
-        let title = UntranslatedL10n.screenWitlyCreationsMakingTitle(name)
-        let hint = creation.kind == .video ? UntranslatedL10n.screenWitlyCreationsMakingVideoHint : UntranslatedL10n.screenWitlyCreationsMakingPictureHint
-        return WitlyCreationMessage(mascot: .think, isAnimated: true, title: title, message: hint) {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyCreationsTitle, action: onCreations)
-            WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop) {
-                creationToStop = creation
-                asksToStop = true
-            }
-            .accessibilityIdentifier("witly-creation-stop")
-            .padding(.top, 4)
-            WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
-        }
-        .padding(.top, 48)
     }
     
     private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination) -> some View {

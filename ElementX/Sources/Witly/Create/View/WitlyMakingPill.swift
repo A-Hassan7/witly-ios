@@ -192,7 +192,7 @@ struct WitlyMakingPill: View {
 }
 
 /// Turns once a second. With Reduce Motion it stands still.
-private struct WitlyMakingWheel: View {
+struct WitlyMakingWheel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {

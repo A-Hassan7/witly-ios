@@ -501,10 +501,11 @@ final class WitlyMadeUpMakeAlreadyMadeScreen: WitlyMadeUpMakeLostScreen {
     
     override func prepare(_ form: WitlyMakeForm) async {
         await super.prepare(form)
-        let made = #"{"id": "made", "kind": "meme", "status": "done", "prompt": "\#(draft.prompt)", "lettering": "\#(draft.lettering)", "credits": 1000, "created_at": "2026-12-30T09:00:00Z"}"#
-        WitlyMadeUpServer.answers.withLock {
-            $0["GET /create"] = .init(WitlyMadeUp.createAnswer.replacing(#""creations": []"#, with: #""creations": [\#(made)]"#))
-        }
+        var made = WitlyMadeUp.readyMeme
+        made.prompt = draft.prompt
+        made.lettering = draft.lettering
+        let answers = WitlyMadeUp.answers(with: [made])
+        WitlyMadeUpServer.answers.withLock { $0.merge(answers) { $1 } }
         _ = await form.cancel()
     }
 }

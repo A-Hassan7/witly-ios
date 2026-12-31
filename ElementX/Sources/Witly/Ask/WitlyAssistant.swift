@@ -13,6 +13,8 @@ enum WitlyAssistantAction {
     case showConversation(WitlyAskScope)
     /// Shows everything made, opened at one of them.
     case showCreation(WitlyCreation.ID)
+    /// Shows the page Make, opened at one of them.
+    case showMakePage(WitlyCreation.ID)
     case openMessage(roomID: String, eventID: String)
     /// Opens a chat for its reply ideas. Send it with `WitlyAssistant.showIdeas(in:)`.
     case showIdeas(roomID: String)

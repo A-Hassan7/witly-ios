@@ -83,10 +83,11 @@ struct WitlySteadyButtonTests {
         let sources = WitlyAskSourcesSheet(answer: WitlyMadeUp.mixedAnswer, references: .all, loader: WitlyPreviewSourceLoader(), mediaProvider: nil) { _ in }
         let ask = WitlyAskPage(conversation: assistant.conversation(for: .inbox), assistant: assistant, mediaProvider: nil)
         let creation = WitlyCreationPage(id: "made-up", assistant: assistant, place: .init(), onClose: { }, onCreations: { }, onOpenTool: { _ in })
+        let makePage = WitlyMakePageSheet(start: .init(id: "made-up"), assistant: assistant) { }
         let address = JoinRoomByAddressView(context: JoinRoomByAddressView_Previews.viewModel.context)
         let (media, kept) = view(of: .removeMedia)
         defer { withExtendedLifetime(kept) { } }
-        for view in [AnyView(WitlyTestingNote()), AnyView(sources), AnyView(ask), AnyView(creation), AnyView(address), media] {
+        for view in [AnyView(WitlyTestingNote()), AnyView(sources), AnyView(ask), AnyView(creation), AnyView(makePage), AnyView(address), media] {
             try await withWindow(showing: view) { window in
                 try await waitUntil { window.watchedFinger != nil }
             }

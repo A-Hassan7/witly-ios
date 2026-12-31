@@ -319,60 +319,128 @@ final class WitlyMadeUpAppCreationScreen: WitlyMadeUpCreationReadyScreen {
     }
 }
 
-// MARK: - The sheet
+// MARK: - The page Make
 
-/// The finished meme, as it opens from its card. Send closes it, and sends nothing.
-class WitlyMadeUpCreationSheetScreen: WitlyMadeUpScreen {
+/// The page Make with the finished meme, as it opens from the pill. Send closes it, and sends nothing.
+class WitlyMadeUpMakePageScreen: WitlyMadeUpScreen {
     override class var name: String {
-        "creation-sheet"
+        "make-page"
     }
     
-    var creation: WitlyCreation {
-        WitlyMadeUp.readyMeme
+    /// One tab each. It opens at the first.
+    var creations: [WitlyCreation] {
+        [WitlyMadeUp.readyMeme]
+    }
+    
+    var cancelNotice: WitlyMakeForm.Notice? {
+        nil
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }.merging(WitlyMadeUp.answers(with: [creation])) { $1 }
+        super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }.merging(WitlyMadeUp.answers(with: creations)) { $1 }
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpCreationSheetView(id: creation.id, assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+        AnyView(WitlyMadeUpMakePageView(start: .init(id: creations[0].id, cancelNotice: cancelNotice), ids: creations.map(\.id),
+                                        assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
     }
 }
 
-final class WitlyMadeUpCreationTallSheetScreen: WitlyMadeUpCreationSheetScreen {
+final class WitlyMadeUpMakePageMakingScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {
-        "creation-sheet-tall"
+        "make-page-making"
     }
     
-    override var creation: WitlyCreation {
-        WitlyMadeUp.tallPicture
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningPicture]
     }
 }
 
-final class WitlyMadeUpCreationNotMadeSheetScreen: WitlyMadeUpCreationSheetScreen {
+/// One is being made, and one is ready.
+final class WitlyMadeUpMakePageTwoScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {
-        "creation-sheet-not-made"
+        "make-page-two"
     }
     
-    override var creation: WitlyCreation {
-        WitlyMadeUp.failedPicture
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningVideo, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// Both are being made, so there can't be another one. One has a description that is far too long for the page.
+final class WitlyMadeUpMakePageBusyScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-busy"
+    }
+    
+    override var creations: [WitlyCreation] {
+        var long = WitlyMadeUp.runningVideo
+        long.prompt = Array(repeating: "Jonah takes a bow, the cape falls over the front row, and nobody asks for another song.", count: 6).joined(separator: " ")
+        return [WitlyMadeUp.runningPicture, long]
+    }
+}
+
+final class WitlyMadeUpMakePageTallScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-tall"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.tallPicture]
+    }
+}
+
+final class WitlyMadeUpMakePageNotMadeScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-made"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.failedPicture]
     }
 }
 
 /// The company behind the model turned it down.
-final class WitlyMadeUpCreationRefusedSheetScreen: WitlyMadeUpCreationSheetScreen {
+final class WitlyMadeUpMakePageRefusedScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {
-        "creation-sheet-refused"
+        "make-page-refused"
     }
     
-    override var creation: WitlyCreation {
-        WitlyMadeUp.refusedPicture
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.refusedPicture]
     }
 }
 
-private struct WitlyMadeUpCreationSheetView: View {
-    let id: WitlyCreation.ID
+/// The user stopped it, and nobody knows whether it is still made.
+final class WitlyMadeUpMakePageNotStoppedScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-stopped"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningPicture]
+    }
+    
+    override var cancelNotice: WitlyMakeForm.Notice? {
+        .notCancelled
+    }
+}
+
+/// The user stopped it, and it was done by then.
+final class WitlyMadeUpMakePageAlreadyMadeScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-already-made"
+    }
+    
+    override var cancelNotice: WitlyMakeForm.Notice? {
+        .alreadyMade(isCharged: true)
+    }
+}
+
+private struct WitlyMadeUpMakePageView: View {
+    let start: WitlyMakePage.Start
+    /// As if these had been asked for on this phone.
+    let ids: [WitlyCreation.ID]
     let assistant: WitlyAssistant
     
     @State private var isPresented = false
@@ -381,14 +449,17 @@ private struct WitlyMadeUpCreationSheetView: View {
         WitlyTokens.Chat.wall
             .ignoresSafeArea()
             .task {
+                ids.forEach(assistant.creations.memory.asked)
                 await assistant.refresh()
                 isPresented = true
             }
             // As `WitlyMakingPillContainer` does.
             .onReceive(assistant.actions) { _ in isPresented = false }
             .sheet(isPresented: $isPresented) {
-                WitlyFinishedSheet(id: id, assistant: assistant, place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name)) { _ in }
-                    .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
+                WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name)) {
+                    isPresented = false
+                }
+                .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
             }
     }
 }

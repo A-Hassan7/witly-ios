@@ -24,6 +24,9 @@ final class WitlyCreationStore {
         var requestID: String?
     }
     
+    /// How many the server makes at the same time.
+    static let atOnce = 2
+    
     /// What can be made now. Empty until the backend has said so.
     private(set) var kinds: [WitlyCreationKind] = [] {
         didSet { onAvailabilityChange?(isAvailable) }
@@ -61,6 +64,11 @@ final class WitlyCreationStore {
     @ObservationIgnored let readyPublisher = PassthroughSubject<WitlyCreation, Never>()
     /// The same for something that wasn't made.
     @ObservationIgnored let failedPublisher = PassthroughSubject<WitlyCreation, Never>()
+    
+    /// As many are being made as the server makes at the same time, wherever they were asked for.
+    var isBusy: Bool {
+        creations.count(where: \.isInProgress) >= Self.atOnce
+    }
     
     var isAvailable: Bool {
         !kinds.isEmpty
@@ -224,7 +232,14 @@ final class WitlyCreationStore {
         guard creation.status != .done else { return creation }
         do {
             let latest = try await service.cancel(id: creation.id)
-            guard latest.status != .done else { return latest }
+            guard latest.status != .done else {
+                // Every page says so now, and not only after the next look, which would say it a second time. That one can also have been faster.
+                if self.creation(id: creation.id)?.isInProgress == true {
+                    pollingTasks[creation.id]?.cancel()
+                    update(latest)
+                }
+                return latest
+            }
         } catch let error as AGChatAPIError where error.status == 404 {
             // Already gone.
         }

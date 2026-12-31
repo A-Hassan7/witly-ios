@@ -9,6 +9,8 @@ import SwiftUI
 /// a message in the middle of a page, where it is a little smaller. While it is inactive it is grey. Today's screens have `WitlyPrimaryButton`.
 struct WitlyMainButton: View {
     let title: String
+    /// The name of a symbol before the title.
+    var icon: String?
     var isBusy = false
     /// Only as wide as its title, which still wraps where it doesn't fit.
     var isCompact = false
@@ -21,6 +23,10 @@ struct WitlyMainButton: View {
             HStack(spacing: 8) {
                 if isBusy {
                     ProgressView()
+                } else if let icon {
+                    Image(systemName: icon)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .accessibilityHidden(true)
                 }
                 Text(title)
             }

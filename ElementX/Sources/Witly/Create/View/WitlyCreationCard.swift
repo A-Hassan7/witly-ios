@@ -177,7 +177,7 @@ struct WitlyInlineCreation: View {
         .background { Color.clear.witlyChoosesChat(for: handler, assistant: assistant) }
         .sheet(isPresented: $isOpen, onDismiss: openNextDraft) {
             ElementNavigationStack {
-                WitlyCreationPage(id: creation.id, assistant: assistant, place: destination, onClose: close, onCreations: showCreations, onOpenTool: { draft in
+                WitlyOpenedCreation(id: creation.id, assistant: assistant, place: destination, onClose: close, onCreations: showCreations, onOpenTool: { draft in
                     nextDraft = draft
                     isOpen = false
                 })

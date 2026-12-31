@@ -42,7 +42,7 @@ struct WitlyMakeSheet: View {
     @State private var isKindMenuOpen = false
     @State private var isPickerPresented = false
     @State private var showsPhotoUse = false
-    @State private var showsCreations = false
+    @State private var openedMaking: WitlyMakePage.Start?
     @State private var showsPopular = false
     @State private var height: CGFloat = 498
     @State private var room = WitlyMakeRoom.current
@@ -105,8 +105,8 @@ struct WitlyMakeSheet: View {
         // Swiping it away wouldn't say whether it is still made. The × does.
         .interactiveDismissDisabled(form.isUnsettled)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in room = .current }
-        .sheet(isPresented: $showsCreations) {
-            WitlyCreationsScreen(assistant: assistant, roomID: form.scope.roomID) { showsCreations = false }
+        .sheet(item: $openedMaking, onDismiss: makePageClosed) { start in
+            WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: form.scope.roomID)) { openedMaking = nil }
         }
         .sheet(isPresented: $showsPopular) {
             WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
@@ -124,6 +124,11 @@ struct WitlyMakeSheet: View {
         }
         .onChange(of: form.goneIdeas) { old, new in
             new.subtracting(old).forEach(onIdeaOver)
+        }
+        .onChange(of: form.notStoppedID, initial: true) { _, id in
+            if let id {
+                openedMaking = .init(id: id, cancelNotice: form.notice)
+            }
         }
         .onChange(of: form.quietLine) { _, line in announce(line) }
         .onChange(of: form.changeLine) { _, line in announce(line) }
@@ -184,12 +189,12 @@ struct WitlyMakeSheet: View {
                         .accessibilityIdentifier("witly-make-line")
                         .modifier(WitlyMakeComesIntoView(value: line))
                 }
-                WitlyMakeFormNotice(form: form, kind: kind, onCreations: { showsCreations = true })
-                    .padding(.top, form.notice.map { !WitlyMakeNews.says($0) } == true ? 12 : 0)
+                WitlyMakeFormNotice(form: form, kind: kind)
+                    .padding(.top, WitlyMakeFormNotice.notice(of: form) == nil ? 0 : 12)
             }
         } foot: {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
-                          onBill: { show(.bill) }, onCredits: showCredits, onCreations: { showsCreations = true },
+                          onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking,
                           onPhotoUse: { showsPhotoUse = true })
         }
         .overlay {
@@ -289,6 +294,18 @@ struct WitlyMakeSheet: View {
     
     private func reload() {
         Task { await assistant.refresh() }
+    }
+    
+    /// Whatever is in the way of another one, also if another phone asked for it.
+    private func showMaking() {
+        openedMaking = assistant.creations.creations.last(where: \.isInProgress).map { .init(id: $0.id) }
+    }
+    
+    /// After Cancel there is nothing left to do here.
+    private func makePageClosed() {
+        if form.notStoppedID != nil {
+            dismiss()
+        }
     }
     
     private func showCredits() {

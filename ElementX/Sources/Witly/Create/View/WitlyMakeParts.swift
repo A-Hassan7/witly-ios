@@ -131,11 +131,15 @@ struct WitlyMakeNotice: View {
 struct WitlyMakeFormNotice: View {
     let form: WitlyMakeForm
     let kind: WitlyMakeKind
-    let onCreations: () -> Void
+    
+    /// Nil once the page Make says it.
+    static func notice(of form: WitlyMakeForm) -> WitlyMakeForm.Notice? {
+        form.notStoppedID == nil ? form.notice.flatMap { WitlyMakeNews.says($0) ? nil : $0 } : nil
+    }
     
     var body: some View {
-        if let notice = form.notice, !WitlyMakeNews.says(notice) {
-            WitlyMakeNotice(notice: notice, kind: kind.id, onCreations: onCreations, background: WitlyTokens.Make.note)
+        if let notice = Self.notice(of: form) {
+            WitlyMakeNotice(notice: notice, kind: kind.id, background: WitlyTokens.Make.note)
                 .modifier(WitlyMakeComesIntoView(value: notice))
         }
     }

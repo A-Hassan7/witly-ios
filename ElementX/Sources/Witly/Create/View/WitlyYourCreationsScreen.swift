@@ -37,8 +37,8 @@ struct WitlyYourCreationsScreen: View {
                     }
                 }
                 .navigationDestination(item: $openedID) { id in
-                    WitlyCreationPage(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { close(id) },
-                                      onCreations: { openedID = nil }, onOpenTool: { draft = $0 })
+                    WitlyOpenedCreation(id: id, assistant: assistant, place: .init(roomID: roomID), onClose: { close(id) }, onCloseAll: onClose,
+                                        onCreations: { openedID = nil }, onOpenTool: { draft = $0 })
                         // Another one is a new page, with nothing saved yet.
                         .id(id)
                 }

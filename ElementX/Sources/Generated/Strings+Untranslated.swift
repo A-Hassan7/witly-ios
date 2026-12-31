@@ -2088,16 +2088,14 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Make another
     internal static var screenWitlyCreationsMakeAnother: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_make_another") }
+    /// Make
+    internal static var screenWitlyCreationsMakePageTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_make_page_title") }
     /// Make a video
     internal static var screenWitlyCreationsMakeVideo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_make_video") }
     /// Making picture
     internal static var screenWitlyCreationsMakingImage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_image") }
     /// Usually under a minute. You can come back later.
     internal static var screenWitlyCreationsMakingPictureHint: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_picture_hint") }
-    /// Making your %1$@
-    internal static func screenWitlyCreationsMakingTitle(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_title", String(describing: p1))
-    }
     /// Making video
     internal static var screenWitlyCreationsMakingVideo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_making_video") }
     /// Usually about 3 minutes. You can come back later.
@@ -2134,6 +2132,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreationsStopTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_stop_title", String(describing: p1))
     }
+    /// Failed
+    internal static var screenWitlyCreationsTabFailed: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_tab_failed") }
+    /// Making
+    internal static var screenWitlyCreationsTabMaking: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_tab_making") }
+    /// Ready
+    internal static var screenWitlyCreationsTabReady: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_tab_ready") }
     /// This week
     internal static var screenWitlyCreationsThisWeek: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_this_week") }
     /// Your creations

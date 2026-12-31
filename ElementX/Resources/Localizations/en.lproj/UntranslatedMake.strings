@@ -232,10 +232,14 @@
 "screen_witly_creations_make_another" = "Make another";
 "screen_witly_creations_none_title" = "No creations yet";
 "screen_witly_creations_none_message" = "Your pictures and videos stay here for 7 days.";
-/* A kind in small letters, such as "Making your picture". Localazy: change %x$@ -> %x$s */
-"screen_witly_creations_making_title" = "Making your %1$@";
 "screen_witly_creations_making_picture_hint" = "Usually under a minute. You can come back later.";
 "screen_witly_creations_making_video_hint" = "Usually about 3 minutes. You can come back later.";
+/* The title of the page with what is being made. */
+"screen_witly_creations_make_page_title" = "Make";
+/* On a tab, after "Picture", "Meme" or "Video". */
+"screen_witly_creations_tab_making" = "Making";
+"screen_witly_creations_tab_ready" = "Ready";
+"screen_witly_creations_tab_failed" = "Failed";
 "screen_witly_creations_stop" = "Stop making";
 /* A kind in small letters, such as "Stop making this picture?". Its buttons are "Stop" and "Keep going". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_stop_title" = "Stop making this %1$@?";

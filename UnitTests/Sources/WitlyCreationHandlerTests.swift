@@ -129,6 +129,39 @@ struct WitlyCreationHandlerTests {
         #expect(handler.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
     }
     
+    @Test("Every page knows at once, and is told only once")
+    func aLateCancelTellsThatItIsReady() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        var ready: [WitlyCreation.ID] = []
+        let cancellable = assistant.creations.readyPublisher.sink { ready.append($0.id) }
+        await server.finish()
+        let made = try await assistant.creations.stop(creation)
+        #expect(made?.status == .done)
+        #expect(assistant.creations.creation(id: creation.id)?.status == .done)
+        // Longer than until the next look at it.
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(ready == [creation.id])
+        withExtendedLifetime(cancellable) { }
+    }
+    
+    @Test("What the Make sheet found out when it was closed stands on the page Make")
+    func whatCameOfClosingTheMakeSheet() async throws {
+        let server = MakingServer()
+        let assistant = makeAssistant(server)
+        let creation = try await make(in: assistant)
+        let handler = WitlyCreationHandler(assistant: assistant, cancelNotice: .notCancelled, about: creation.id)
+        #expect(handler.note(about: creation) == .cancel(.notCancelled))
+        #expect(handler.note(about: self.creation("other", roomID: sam)) == nil)
+        await server.finish()
+        try await waitUntil { assistant.creations.creation(id: creation.id)?.status == .done }
+        let ready = try #require(assistant.creations.creation(id: creation.id))
+        #expect(handler.note(about: ready) == nil)
+        let late = WitlyCreationHandler(assistant: assistant, cancelNotice: .alreadyMade(isCharged: true), about: creation.id)
+        #expect(late.note(about: ready) == .cancel(.alreadyMade(isCharged: true)))
+    }
+    
     @Test
     func aFailedCancelSaysSoUntilItIsReady() async throws {
         let server = MakingServer()
