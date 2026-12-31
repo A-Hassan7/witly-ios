@@ -567,7 +567,7 @@ By the name from their app, else by the phone number, else "Unknown person": nev
 - **No name** is an empty one, the ID, the first part of the ID, and what the bridges of Instagram and Messenger put there, "Unknown user" (`WitlyBridgeIdentity.knownName`). On Matrix "sam" is a name for `@sam:example.com`, and a person there without a name stays without one.
 - **A number** can be hidden in part by WhatsApp: "+4∙∙∙∙∙∙42". It is shown as it comes.
 - **Ask the right question:** `shown` for a page, `known` for a sentence that can do without a name ("Invited you to chat") and for the AI, `isName` for the first letter in a picture. A `displayName` of somebody from another app is never nil, so don't ask that.
-- **Two people with the same name** have no ID beside it. Several without a name are all "Unknown person"; to tell them apart, change `shown`.
+- **Two people with the same name:** somebody from another app has no ID beside it. Somebody on Matrix keeps it: there anybody can take another person's name, and new names have no row (§8.7). Several without a name are all "Unknown person"; to tell them apart, change `shown`.
 - **A chat** with one person is called after them, by the best name there is, as the bridge may have named it before it knew one. In a group without a name of its own the SDK lists the people, and their raw names are replaced there (`chatName`). A name that somebody chose stays.
 - **Not yet:** second lines that show an ID in Element's lists, people whose entry hasn't loaded, the bot in the list after "@", and pushes.
 - The made-up screen is `chat-names`.

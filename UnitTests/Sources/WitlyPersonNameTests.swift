@@ -69,12 +69,17 @@ struct WitlyPersonNameTests {
         #expect(!UserProfile(userID: hidden).isVerified, "An ID that somebody typed isn't a person yet")
     }
     
-    @Test("Two people with the same name have no ID beside it")
-    func sameName() {
-        let sender = TimelineItemSender(id: robin, displayName: "Robin", isDisplayNameAmbiguous: true)
-        #expect(sender.disambiguatedDisplayName == "Robin")
-        #expect(!sender.isDisplayNameAmbiguous, "A bubble shows the ID by this")
-        #expect(RoomMemberProxy(member: member(robin, "Robin", isAmbiguous: true)).disambiguatedDisplayName == "Robin")
+    /// On Matrix anybody can take another person's name at any moment, and nothing else would show it.
+    @Test("Of two people with the same name, only one on Matrix has the ID beside it",
+          arguments: [("@whatsapp_447700900142:made.up", false), ("@instagram_1001:made.up", false), ("@messenger_1001:made.up", false),
+                      ("@slack_t1-u2:made.up", false), ("@robin:made.up", true), ("@robin:elsewhere.made.up", true)])
+    func sameName(id: String, showsID: Bool) {
+        let shown = showsID ? "Robin (\(id))" : "Robin"
+        let sender = TimelineItemSender(id: id, displayName: "Robin", isDisplayNameAmbiguous: true)
+        #expect(sender.disambiguatedDisplayName == shown)
+        #expect(sender.isDisplayNameAmbiguous == showsID, "A bubble shows the ID by this")
+        #expect(RoomMemberProxy(member: member(id, "Robin", isAmbiguous: true)).disambiguatedDisplayName == shown)
+        #expect(RoomMemberProxy(member: member(id, "Robin")).disambiguatedDisplayName == "Robin")
     }
     
     @Test("Somebody who leaves is called by the same rule")

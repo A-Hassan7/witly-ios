@@ -25,7 +25,12 @@ final nonisolated class RoomMemberProxy: RoomMemberProxyProtocol {
     }
     
     var disambiguatedDisplayName: String? {
-        displayName // WITLY SEAM (person names): no ID beside a name that two people have.
+        guard let displayName else {
+            return nil
+        }
+        
+        // WITLY SEAM (person names): no ID beside the name of somebody from another app.
+        return member.isNameAmbiguous && !WitlyBridgeIdentity.isFromAnotherApp(userID: userID) ? "\(displayName) (\(userID))" : displayName
     }
     
     var avatarURL: URL? {
