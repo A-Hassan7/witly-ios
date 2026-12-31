@@ -5,14 +5,17 @@
 
 import XCTest
 
-/// Sheets that are as high as their content. Run it on a small iPhone with a button, such as an iPhone SE: there the app stopped answering
-/// for good when a finger moved up and down in one with large text. It then fails because the app says nothing any more.
+/// Sheets that are as high as their content. **Run it on an iPhone SE (3rd generation) with iOS 27.3**: there the app stopped answering for good
+/// when a finger moved once, slowly, in the menu of a message or in a creation. It then fails because the app says nothing any more.
+/// On iOS 27.0 and on a larger iPhone it passes without the fix too, and proves nothing.
 /// The tests for an iPhone on its side are for any iPhone.
 @MainActor
 final class WitlySheetHeightUITests: XCTestCase {
     private enum Size: String {
         case usual = "UICTContentSizeCategoryL"
         case extraExtraLarge = "UICTContentSizeCategoryXXL"
+        /// The largest that isn't an accessibility size. Both sheets froze with it.
+        case extraExtraExtraLarge = "UICTContentSizeCategoryXXXL"
         /// The largest there is.
         case largest = "UICTContentSizeCategoryAccessibilityXXXL"
     }
@@ -47,7 +50,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     func testMessageMenuWithLargeText() {
-        checkSwipes(messageMenu, size: .extraExtraLarge)
+        checkSwipes(messageMenu, size: .extraExtraExtraLarge)
     }
     
     func testCreationWithTheLargestText() {
@@ -55,16 +58,30 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     func testCreationWithLargeText() {
-        checkSwipes(creation, size: .extraExtraLarge)
+        checkSwipes(creation, size: .extraExtraExtraLarge)
     }
     
-    func testSlowDragsInTheMessageMenu() {
+    /// The menu of the user's own message has other rows, and so another height.
+    func testSlowDragsInTheMenuOfAnOwnMessage() {
+        checkSlowDrags(messageMenu, size: .extraExtraExtraLarge)
+    }
+    
+    func testSlowDragsInTheMenuOfSomebodysMessage() {
+        var menu = messageMenu
+        menu.environment["WITLY_MESSAGE"] = "theirs"
+        checkSlowDrags(menu, size: .extraExtraExtraLarge)
+    }
+    
+    func testSlowDragsInTheMessageMenuWithTheLargestText() {
         checkSlowDrags(messageMenu, size: .largest)
     }
     
     func testSlowDragsInACreation() {
-        checkSlowDrags(creation, size: .largest)
         checkSlowDrags(creation, size: .extraExtraLarge)
+    }
+    
+    func testSlowDragsInACreationWithLargerText() {
+        checkSlowDrags(creation, size: .extraExtraExtraLarge)
     }
     
     func testMakeSheet() {
@@ -204,11 +221,14 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkAnswer(of: app, to: sheet, size: size)
     }
     
+    /// 300 points up in two seconds, twice, as that was enough. Then back down.
     private func checkSlowDrags(_ sheet: Sheet, size: Size) {
         let app = open(sheet, size: size)
-        let middle = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-        for distance in [-200, 200, -60, 60, -200, 120] as [CGFloat] {
-            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(100), thenHoldForDuration: 0.3)
+        let low = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.8))
+        let high = low.withOffset(.init(dx: 0, dy: -300))
+        attach(app, "\(sheet.screen)-\(size)-Open")
+        for (start, end) in [(low, high), (low, high), (high, low)] {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .init(150), thenHoldForDuration: 0)
         }
         checkAnswer(of: app, to: sheet, size: size)
     }

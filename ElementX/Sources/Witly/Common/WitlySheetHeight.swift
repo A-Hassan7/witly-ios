@@ -7,8 +7,10 @@ import SwiftUI
 
 extension View {
     /// For a sheet that is as high as its content, in place of `presentationDetents`. If the content doesn't fit on the screen the sheet
-    /// is a usual large one, so what is in it has to scroll. Its height then no longer depends on the content, and two heights that
-    /// take turns stop doing so (`WitlySheetHeight`).
+    /// is a usual large one, so what is in it has to scroll.
+    ///
+    /// On iOS 27.3 the app stopped answering for good when a finger moved in a sheet that asked for more height than a small iPhone has, and
+    /// so scrolled. A large one that scrolls has no such fault, and neither has one that is high enough for its content. iOS 27.0 has it in none.
     ///
     /// An iPhone on its side makes a page of every sheet, without a grabber, and nothing shows how to close it. With this it stays a sheet
     /// at the lower edge, with a strip of what is behind it above.
@@ -27,7 +29,8 @@ extension View {
 /// The height a sheet takes from its content.
 ///
 /// A sheet on iOS 26 or newer is narrower while it is low than when it is high. So its height decides its width, the width where the
-/// lines break, and the lines its height: with large text two heights can take turns, each the reason for the other.
+/// lines break, and the lines its height: two heights could take turns, each the reason for the other. This stops that. Whether it is part
+/// of the fault above isn't known.
 nonisolated struct WitlySheetHeight: Equatable {
     /// How long a height counts as one it has just had.
     static let memory: Duration = .milliseconds(500)
@@ -61,8 +64,8 @@ nonisolated struct WitlySheetHeight: Equatable {
 
 /// The room for a sheet. It comes from the window alone, so no sheet can change it.
 nonisolated struct WitlySheetRoom: Equatable {
-    /// A sheet less than this below the highest that iOS allows is a large one.
-    static let spare: CGFloat = 24
+    /// A sheet less than this below the status bar is a large one. More than iOS needs, as it doesn't say how high a sheet can be at most.
+    static let spare: CGFloat = 40
     /// What shows of the page behind above a sheet on an iPhone on its side.
     static let strip: CGFloat = 44
     

@@ -101,11 +101,12 @@ struct WitlySheetHeightTests {
     @Test
     func aSheetThatFitsIsAsHighAsItsContent() {
         #expect(small.detents(for: 400, or: [], standsLowOnItsSide: true) == [.height(400)])
+        #expect(small.detents(for: 607, or: [], standsLowOnItsSide: true) == [.height(607)])
         #expect(usual.detents(for: 700, or: [], standsLowOnItsSide: true) == [.height(700)])
         #expect(usual.detents(for: 569, or: [.large], standsLowOnItsSide: false) == [.height(569), .large])
     }
     
-    @Test(arguments: [624, 700, 1400] as [CGFloat])
+    @Test(arguments: [608, 700, 1400] as [CGFloat])
     func aSheetThatNeedsNearlyAllOfASmallScreenIsALargeOne(height: CGFloat) {
         #expect(small.detents(for: height, or: [], standsLowOnItsSide: true) == [.large])
         #expect(small.detents(for: height, or: [.medium], standsLowOnItsSide: false) == [.large])
@@ -114,8 +115,8 @@ struct WitlySheetHeightTests {
     /// What the bottom keeps free comes on top of the height of a sheet.
     @Test
     func theEdgesOfTheScreenCount() {
-        #expect(usual.fits(754))
-        #expect(!usual.fits(755))
+        #expect(usual.fits(738))
+        #expect(!usual.fits(739))
     }
     
     @Test
