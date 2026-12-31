@@ -99,7 +99,7 @@ final class WitlyCreationDraft: Identifiable {
     }
     
     convenience init(idea: WitlyIdea, scope: WitlyAskScope) {
-        // One without a kind never gets here: it opens the page for popular memes and GIFs.
+        // One without a kind never gets here: Witly's ideas for popular memes and GIFs show nowhere.
         self.init(scope: scope, kind: idea.format.kind ?? .meme, prompt: idea.prompt, lettering: idea.lettering, idea: idea)
     }
     

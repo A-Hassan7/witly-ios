@@ -140,7 +140,8 @@ final class WitlyMadeUpStickerFailedScreen: WitlyMadeUpStickersScreen {
     }
 }
 
-/// Witly thought of a popular GIF, and a tap searches for it. It has the row for popular ones in the menu of the mascot too.
+/// Witly also thought of a popular GIF, which must not show. It has the row for popular ones in the menu of the mascot, and the link on the
+/// Make sheet.
 final class WitlyMadeUpPopularStickerScreen: WitlyMadeUpStickersScreen {
     override class var name: String {
         "stickers-popular"

@@ -742,18 +742,21 @@ struct WitlyIdeasTests {
     
     // MARK: - Popular ones
     
-    @Test("A popular idea shows only while the server has KLIPY on, and else takes no place from another", arguments: [true, false])
-    func popularSticker(isOn: Bool) async throws {
-        let assistant = makeAssistant(popular: .init(client: PopularFake(isOn: isOn)))
+    @Test("Witly's idea for a popular one shows nowhere, takes no place from another, and KLIPY hears nothing of it", arguments: [true, false])
+    func popularIdeaIsLeftOut(isOn: Bool) async throws {
+        let klipy = PopularFake(isOn: isOn)
+        let assistant = makeAssistant(popular: .init(client: klipy))
         await assistant.popular.refresh()
         let viewModel = makeViewModelWithCard(assistant: assistant)
         IdeasURLProtocol.server.ideas = [Self.popularGIF("i0"), Self.meme("i1"), Self.meme("i2")]
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready && viewModel.peekingIdeas.count == 2 }
-        #expect(viewModel.peekingIdeas.map(\.id) == (isOn ? ["i0", "i1"] : ["i1", "i2"]))
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        #expect(viewModel.state.ideas.map(\.id) == ["i1", "i2"])
+        #expect(await klipy.asked.isEmpty)
     }
     
-    @Test("Without the idea card a popular idea is left out, as today's stickers can't open it")
+    @Test("Nor among today's stickers")
     func popularIdeaWithoutCard() async throws {
         let assistant = makeAssistant(popular: .init(client: PopularFake()))
         await assistant.popular.refresh()
@@ -762,31 +765,6 @@ struct WitlyIdeasTests {
         viewModel.generate()
         try await waitUntil { !viewModel.state.ideas.isEmpty }
         #expect(viewModel.state.ideas.map(\.id) == ["i1"])
-    }
-    
-    @Test("KLIPY hears nothing of a popular idea before the user taps it")
-    func popularIdeaIsSearchedAfterTap() async throws {
-        let klipy = PopularFake()
-        let assistant = makeAssistant(popular: .init(client: klipy))
-        await assistant.popular.refresh()
-        let viewModel = try await roundWithCard([Self.popularGIF("i0")], assistant: assistant)
-        #expect(viewModel.peekingIdeas.map(\.id) == ["i0"])
-        #expect(await klipy.asked.isEmpty)
-        
-        try viewModel.openIdea(#require(viewModel.frontIdea))
-        #expect(viewModel.ideaToMake?.id == "i0")
-        #expect(assistant.isPanelPresented)
-    }
-    
-    @Test("The sticker goes when KLIPY is switched off meanwhile")
-    func popularStickerGoesWhenOff() async throws {
-        let klipy = PopularFake()
-        let assistant = makeAssistant(popular: .init(client: klipy))
-        await assistant.popular.refresh()
-        let viewModel = try await roundWithCard([Self.popularGIF("i0"), Self.meme("i1")], assistant: assistant)
-        await klipy.fail(with: .unavailable)
-        _ = try? await assistant.popular.page(1, of: "", in: .gif)
-        #expect(viewModel.peekingIdeas.map(\.id) == ["i1"])
     }
     
     @Test("The menu of the mascot opens popular memes and GIFs, which close like the other sheets")

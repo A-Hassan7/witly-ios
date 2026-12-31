@@ -137,25 +137,16 @@ struct WitlyPopularTests {
         try await waitUntil { search.feed.items.map(\.id) == ["c", "d"] }
     }
     
-    @Test("Only the results for an idea's own words and kind are those of the idea")
-    func firstSearch() async throws {
-        let search = WitlyPopularSearch(popular: popular, kind: .gif, words: " karaoke ")
+    @Test("The page opens with an empty field and what is popular, so no word goes to KLIPY that the user didn't type")
+    func opensWithoutWords() async throws {
+        let search = WitlyPopularSearch(popular: popular)
+        #expect(search.words.isEmpty)
+        #expect(search.kind == .meme)
         search.start()
-        #expect(search.isFirstSearch)
-        search.words = "cats"
-        #expect(search.isFirstSearch, "Not before Search is tapped")
-        search.search()
-        #expect(!search.isFirstSearch)
-        search.words = "karaoke"
-        search.search()
-        #expect(search.isFirstSearch)
-        search.show(.meme)
-        #expect(!search.isFirstSearch)
-        search.show(.gif)
-        search.words = ""
-        search.wordsChanged()
-        #expect(!search.isFirstSearch)
         try await waitUntil { search.feed.phase == .ready }
+        search.show(.gif)
+        try await waitUntil { search.feed.phase == .ready }
+        #expect(await klipy.asked == ["static-memes  1", "gifs  1"])
     }
     
     // MARK: - More
@@ -217,6 +208,71 @@ struct WitlyPopularTests {
         await klipy.fail(with: nil)
         search.search()
         try await waitUntil { search.feed.items.map(\.id) == ["c"] }
+    }
+    
+    @Test("What it says when nothing is found, and only a search can be cleared", arguments: [true, false])
+    func nothingFoundMessage(isSearch: Bool) async throws {
+        let search = WitlyPopularSearch(popular: popular, words: isSearch ? "jazz walrus" : "")
+        #expect(message(of: search)?.title == "Searching…")
+        #expect(message(of: search)?.button == nil)
+        search.start()
+        try await waitUntil { search.feed.phase == .ready }
+        let message = message(of: search)
+        #expect(message?.title == "Nothing found")
+        #expect(message?.message == "Try different words or clear the search.")
+        #expect(message?.button == (isSearch ? .clearSearch : nil))
+    }
+    
+    @Test("Every failure has the same words, except for the limit, and Try again is there only where it can help", arguments: [
+        (WitlyKlipyError.failed, "That didn’t work", true),
+        (.noConnection, "That didn’t work", true),
+        (.unavailable, "That didn’t work", false),
+        (.limitReached, "Limit reached", false)
+    ])
+    func failureMessage(error: WitlyKlipyError, title: String, canTryAgain: Bool) async throws {
+        await klipy.fail(with: error)
+        let search = WitlyPopularSearch(popular: popular)
+        search.start()
+        try await waitUntil { search.feed.phase == .failed(error) }
+        let message = message(of: search)
+        #expect(message?.title == title)
+        #expect(message?.message == (error == .limitReached ? "Try KLIPY again later." : nil))
+        #expect(message?.button == (canTryAgain ? .tryAgain : nil))
+        #expect(message?.mascot == WitlyMascotState.none)
+    }
+    
+    @Test("Below results that stay there is no mascot, and results by themselves need no words")
+    func messageBelowResults() async throws {
+        await klipy.answer("", in: .meme, with: ["a"], ["b"])
+        let search = WitlyPopularSearch(popular: popular)
+        search.start()
+        try await waitUntil { search.feed.phase == .ready }
+        #expect(message(of: search) == nil)
+        await klipy.fail(with: .failed)
+        search.showMore()
+        #expect(message(of: search) == nil, "Loading more is said in its own way")
+        try await waitUntil { search.feed.phase == .failed(.failed) }
+        #expect(message(of: search)?.button == .tryAgain)
+        #expect(message(of: search)?.mascot == nil)
+    }
+    
+    // MARK: - Sizes
+    
+    @Test("A result is as high as three tenths of the phone's width, within its limits", arguments: [(320.0, 96.0), (375, 112.5), (300, 94), (440, 116), (956, 116)])
+    func tileHeight(width: Double, height: Double) {
+        #expect(abs(WitlyPopularLayout.tileHeight(inWidth: width) - height) < 0.01)
+    }
+    
+    @Test("The sheet is at its full height at once on a short phone, on its side and with large text")
+    func alwaysFull() {
+        let usual = CGSize(width: 375, height: 812)
+        #expect(!WitlyPopularLayout.isAlwaysFull(windowSize: usual, textSize: .large, isOnItsSide: false))
+        #expect(!WitlyPopularLayout.isAlwaysFull(windowSize: usual, textSize: .xxLarge, isOnItsSide: false))
+        #expect(WitlyPopularLayout.isAlwaysFull(windowSize: usual, textSize: .xxxLarge, isOnItsSide: false))
+        #expect(WitlyPopularLayout.isAlwaysFull(windowSize: .init(width: 812, height: 375), textSize: .large, isOnItsSide: true))
+        #expect(WitlyPopularLayout.isAlwaysFull(windowSize: .init(width: 375, height: 667), textSize: .large, isOnItsSide: false))
+        // While the phone is turned back, its window can still be the wide one.
+        #expect(!WitlyPopularLayout.isAlwaysFull(windowSize: .init(width: 812, height: 375), textSize: .large, isOnItsSide: false))
     }
     
     // MARK: - Whether it is there
@@ -351,6 +407,10 @@ struct WitlyPopularTests {
     }
     
     // MARK: - Helpers
+    
+    private func message(of search: WitlyPopularSearch) -> WitlyPopularMessage.Content? {
+        .init(feed: search.feed, isSearch: !search.searchedWords.isEmpty)
+    }
     
     /// Taps Send. The task ends once the file is in the chat.
     private func send(_ item: WitlyKlipyItem, foundWith words: String,

@@ -19,11 +19,11 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         XCTAssertEqual(send.label, "Send to Priya")
         assertBecomesTrue { send.isEnabled }
-        XCTAssertTrue(app.staticTexts["Just one song"].exists)
-        XCTAssertTrue(app.staticTexts["Powered by KLIPY"].exists)
+        XCTAssertTrue(app.staticTexts["Meme"].exists)
+        XCTAssertTrue(app.images["Just one song"].exists)
         attach(app, "Popular-Preview")
         
-        app.buttons["Back to results"].tap()
+        app.buttons["Back"].tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 5))
         XCTAssertTrue(item.isHittable)
     }
@@ -39,7 +39,6 @@ final class WitlyPopularUITests: XCTestCase {
         app.buttons["Report to KLIPY"].tap()
         let notice = app.staticTexts["Reported to KLIPY"]
         XCTAssertTrue(notice.waitForExistence(timeout: 5))
-        XCTAssertLessThan(notice.frame.maxY, app.staticTexts["Powered by KLIPY"].frame.minY)
         attach(app, "Popular-Reported")
         XCTAssertTrue(item.exists, "Results are never taken out.")
     }
@@ -78,6 +77,10 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, "karaoke")
         
+        // It is there while the cursor is in the field.
+        XCTAssertFalse(app.buttons["Clear"].exists)
+        field.tap()
+        XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
     }
@@ -95,31 +98,81 @@ final class WitlyPopularUITests: XCTestCase {
     
     func testWhatItSaysWithoutResults() {
         for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"),
-                                ("popular-failed", "That didn’t work"), ("popular-offline", "No signal")] {
+                                ("popular-failed", "That didn’t work"), ("popular-offline", "That didn’t work")] {
             let app = open(screen)
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
-            XCTAssertTrue(app.staticTexts["Powered by KLIPY"].exists)
-            XCTAssertEqual(app.buttons["Try again"].exists, ["popular-failed", "popular-offline"].contains(screen))
+            XCTAssertTrue(app.textFields["witly-popular-field"].exists)
+            let tryAgain = app.buttons["Try again"]
+            XCTAssertEqual(tryAgain.exists, ["popular-failed", "popular-offline"].contains(screen))
+            if tryAgain.exists {
+                XCTAssertEqual(tryAgain.frame.minY - app.staticTexts[title].frame.maxY, 16, accuracy: 1)
+            }
+            XCTAssertEqual(app.buttons["Clear search"].exists, screen == "popular-nothing")
             attach(app, "State-\(screen)")
         }
     }
     
-    /// Everything scrolls then, or the results would have no room.
+    func testClearSearchBringsBackWhatIsPopular() {
+        let app = open("popular-nothing")
+        let clear = app.buttons["Clear search"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.textFields["witly-popular-field"].value as? String, "jazz walrus")
+        clear.tap()
+        XCTAssertTrue(app.buttons["Preview Nailed it"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(clear.waitForNonExistence(timeout: 5))
+    }
+    
+    func testThreeAreBesideEachOther() {
+        let app = open("popular")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.element(boundBy: 3).waitForExistence(timeout: 10))
+        let frames = (0..<4).map { items.element(boundBy: $0).frame }
+        for index in 1...2 {
+            XCTAssertEqual(frames[index].minY, frames[0].minY, accuracy: 1)
+            XCTAssertEqual(frames[index].minX - frames[index - 1].maxX, 8, accuracy: 1)
+        }
+        XCTAssertEqual(frames[3].minX, frames[0].minX, accuracy: 1)
+        XCTAssertEqual(frames[3].minY - frames[0].maxY, 8, accuracy: 1)
+        // Four whole rows, also before the sheet is pulled up. A short phone has less room.
+        if app.frame.height >= 800 {
+            assertBecomesTrue { items.count >= 12 }
+            XCTAssertLessThanOrEqual(items.element(boundBy: 11).frame.maxY, app.frame.maxY)
+        }
+    }
+    
+    /// Not on a short phone, where the sheet has only one height.
+    func testTheHandle() throws {
+        let app = open("popular")
+        let item = app.buttons["Preview Just one song"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        let handle = app.buttons["witly-popular-handle"]
+        try XCTSkipUnless(app.frame.height >= 716, "A short phone")
+        XCTAssertEqual(handle.label, "Expand")
+        let low = item.frame.minY
+        // Its upper end, as the field covers the lower one.
+        let bar = handle.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
+        bar.tap()
+        assertBecomesTrue { handle.label == "Collapse" && item.frame.minY < low - 40 }
+        attach(app, "Popular-Expanded")
+        bar.tap()
+        assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
+    }
+    
+    /// The field has a row of its own then, for the whole of "Search KLIPY".
     func testTheLargestText() {
         let app = open("popular", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         attach(app, "Popular-Largest-Text")
-        XCTAssertLessThanOrEqual(app.staticTexts["Powered by KLIPY"].frame.maxY, item.frame.minY, "Above the results, which go on and on")
-        XCTAssertTrue(app.buttons["Cancel"].firstMatch.isHittable)
-        // On a small phone it is below the edge.
-        if !item.isHittable {
-            app.swipeUp()
-            attach(app, "Popular-Largest-Text-Results")
-        }
+        XCTAssertFalse(app.buttons["witly-popular-handle"].exists, "It is at its full height at once")
+        XCTAssertLessThanOrEqual(app.textFields["witly-popular-field"].frame.maxY, app.buttons["Memes"].frame.minY)
+        XCTAssertTrue(app.buttons["Close"].firstMatch.isHittable)
         assertBecomesTrue { item.isHittable }
         item.tap()
-        XCTAssertTrue(app.staticTexts["Powered by KLIPY"].waitForExistence(timeout: 5))
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertTrue(send.isHittable)
+        XCTAssertGreaterThan(app.images["Just one song"].frame.height, 100)
         attach(app, "Popular-Largest-Text-Preview")
     }
     
@@ -131,7 +184,7 @@ final class WitlyPopularUITests: XCTestCase {
         link.tap()
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
-        app.buttons["Cancel"].firstMatch.tap()
+        app.buttons["witly-popular-close"].tap()
         XCTAssertTrue(item.waitForNonExistence(timeout: 5))
         XCTAssertTrue(link.exists)
     }
@@ -147,44 +200,13 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
     }
     
-    func testTheStickerSearchesForItsWords() {
-        let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
-        let sticker = app.buttons["witly-idea-peek"]
-        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
-        XCTAssertEqual(sticker.label, "Popular GIF idea. karaoke")
-        attach(app, "Popular-Sticker")
-        sticker.tap()
-        let item = app.buttons["Preview On repeat"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 10))
-        XCTAssertEqual(app.textFields["witly-popular-field"].value as? String, "karaoke")
-        XCTAssertFalse(app.buttons["Preview Good morning"].exists)
-        
-        item.tap()
-        let send = app.buttons["witly-popular-send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5))
-        assertBecomesTrue { send.isEnabled }
-        send.doubleTap()
-        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
-        attach(app, "Popular-Sent")
-        
-        // Two that were meant count as two, so one that was sent twice would as well.
-        // Below a message of the user's own no idea shows by itself, so the mascot is asked.
-        app.buttons["Reply ideas"].tap()
-        XCTAssertTrue(sticker.waitForExistence(timeout: 10))
-        sendFromTheMakeSheet(app)
-        WitlySendAtOnceUITests.assertAreSent(2, in: app)
-        attach(app, "Popular-Two-Sent")
-    }
-    
-    /// The page is over the Make sheet then, and both have to go for the chat.
+    /// Witly thought of a popular GIF as well, which shows nowhere. The page is over the Make sheet, and both have to go for the chat.
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         let sticker = app.buttons["witly-idea-peek"]
         XCTAssertTrue(sticker.waitForExistence(timeout: 20))
-        sticker.tap()
-        XCTAssertTrue(app.textFields["witly-popular-field"].waitForExistence(timeout: 10))
-        app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(app.textFields["witly-popular-field"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(sticker.label.hasPrefix("Meme idea"), sticker.label)
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Popular GIF idea'")).firstMatch.exists)
         sendFromTheMakeSheet(app)
         WitlySendAtOnceUITests.assertIsSentOnce(in: app)
         attach(app, "Popular-Sent-From-Make")
@@ -212,17 +234,16 @@ final class WitlyPopularUITests: XCTestCase {
         attach(app, "Popular-Choose-Chat")
         chat.tap()
         XCTAssertTrue(chat.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Just one song"].exists, "The same one is still open.")
+        XCTAssertTrue(app.images["Just one song"].exists, "The same one is still open.")
         assertBecomesTrue { send.label == "Send to Priya" && send.isHittable }
         attach(app, "Popular-Chat-Chosen")
     }
     
     // MARK: - Helpers
     
-    /// From the idea for a meme to make, once the one for a popular GIF is behind it or gone.
+    /// From the idea for a meme to make.
     private func sendFromTheMakeSheet(_ app: XCUIApplication) {
         let sticker = app.buttons["witly-idea-peek"]
-        // The other idea comes to the front: a meme to make.
         assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
         sticker.tap()
         let title = app.staticTexts["Make something"]
@@ -235,7 +256,8 @@ final class WitlyPopularUITests: XCTestCase {
         let send = app.buttons["witly-popular-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
-        send.tap()
+        // A second tap must not send it twice.
+        send.doubleTap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
         XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
     }
