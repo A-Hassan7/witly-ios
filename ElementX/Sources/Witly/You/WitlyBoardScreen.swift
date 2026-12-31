@@ -132,7 +132,7 @@ struct WitlyBoardScreen: View {
                     .dynamicTypeSize(.large)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(model.accountTexts[0])
+                    WitlyWholeWords(text: model.accountTexts[0])
                         .font(WitlyTokens.Fonts.tileTitle)
                         .foregroundStyle(WitlyTokens.ink)
                     if model.accountTexts.count > 1 {
