@@ -239,23 +239,37 @@ final class WitlyMakeUITests: XCTestCase {
         let top = max(app.scrollViews.containing(.textField, identifier: "witly-make-prompt").firstMatch.frame.minY, 0)
         XCTAssertLessThan(scene.frame.minY, top, "It is higher than the room, with its end in sight.")
         
-        // The first key only puts the simulator's own keyboard away, in Apple's apps too.
-        for _ in 0..<3 where scene.frame.minY < top - 20 {
-            scene.typeKey(.upArrow, modifierFlags: .command)
-            _ = becomesTrue { scene.frame.minY >= top - 20 }
-        }
-        XCTAssertGreaterThanOrEqual(scene.frame.minY, top - 20)
-        attach(app, "Make-Cursor-Start")
+        // A field that goes past the edge of the screen can be cut there for a test, and on an iPhone SE that is just above the form. So what moves
+        // is seen on the price below the field and on the title above it, which scroll with it.
+        let price = app.buttons["witly-make-price"].firstMatch
+        let title = app.buttons["witly-make-kind"].firstMatch
+        // The first key only puts the simulator's own keyboard away, in Apple's apps too. There is no line below for the cursor.
+        scene.typeKey(.downArrow, modifierFlags: [])
+        _ = becomesTrue { !app.keyboards.firstMatch.exists }
+        Thread.sleep(forTimeInterval: 1)
+        let end = price.frame.minY
+        let belowField = end - scene.frame.maxY
         
-        let start = scene.frame.minY
+        for _ in 0..<3 where price.frame.minY < end + 100 {
+            scene.typeKey(.upArrow, modifierFlags: .command)
+            _ = becomesTrue { price.frame.minY >= end + 100 }
+        }
+        // Until the scrolling ends.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Make-Cursor-Start")
+        let start = price.frame.minY
+        XCTAssertGreaterThan(start, end + 100, "The form has to follow the cursor to the start")
+        XCTAssertGreaterThanOrEqual(scene.frame.minY, top - 20)
+        XCTAssertGreaterThan(title.frame.maxY, top - 80, "The first line, right below the title, has to be in sight")
+        
         for _ in 0..<14 {
             scene.typeKey(.downArrow, modifierFlags: [])
         }
-        assertBecomesTrue { scene.frame.minY < start - 50 }
+        assertBecomesTrue { price.frame.minY < start - 50 }
         attach(app, "Make-Cursor-Down")
         
         scene.typeKey(.downArrow, modifierFlags: .command)
-        assertBecomesTrue { scene.frame.maxY <= app.frame.maxY }
+        assertBecomesTrue { price.frame.minY - belowField <= app.frame.maxY }
         attach(app, "Make-Cursor-End")
     }
     

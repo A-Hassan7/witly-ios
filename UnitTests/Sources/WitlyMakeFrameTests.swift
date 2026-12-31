@@ -11,6 +11,8 @@ import Testing
 /// with iOS 27.3. What the pull does there is in `WitlySheetHeightUITests`.
 struct WitlyMakeFrameTests {
     private let window: UIWindow
+    /// The top of the sheet, below the status bar.
+    private let sheet = UIView()
     private let head = UIView()
     private let foot = UIView()
     
@@ -34,6 +36,9 @@ struct WitlyMakeFrameTests {
     func stays() async throws {
         defer { window.isHidden = true }
         try await show(contentHeight: 1500)
+        // Before any pull they are at the edges of the sheet, so nothing holds them in a wrong place.
+        #expect(abs(frame(of: head).minY - frame(of: sheet).minY) < 1)
+        #expect(abs(frame(of: foot).maxY - (frame(of: sheet).maxY - 24)) < 1)
         for part in [head, foot] {
             let before = frame(of: part)
             let scrollView = try #require(scrollView(around: part))
@@ -82,8 +87,20 @@ struct WitlyMakeFrameTests {
         .environment(\.witlyMakeRoom, .init())
         .environment(\.verticalSizeClass, .regular)
         .dynamicTypeSize(.large)
-        window.rootViewController = UIHostingController(rootView: page)
+        let host = UIHostingController(rootView: page)
+        let behind = UIViewController()
+        window.rootViewController = behind
         window.isHidden = false
+        try await waitUntil { window.safeAreaInsets.top > 0 }
+        // As a sheet, which starts below the status bar. In a page over all of the window the scroll view of the title would also take the room
+        // behind the status bar, 62 on an iPhone 17. No user sees that: the Make sheet is never such a page while its title stays in its place.
+        sheet.frame = behind.view.bounds.inset(by: .init(top: window.safeAreaInsets.top, left: 0, bottom: 0, right: 0))
+        behind.view.addSubview(sheet)
+        behind.addChild(host)
+        host.view.frame = sheet.bounds
+        sheet.addSubview(host.view)
+        host.didMove(toParent: behind)
+        try await waitUntil { host.view.safeAreaInsets.top == 0 }
         try await waitUntil { head.window != nil && foot.window != nil && frame(of: head).height == 54 && frame(of: foot).height == 60 }
     }
     
