@@ -326,8 +326,10 @@ private struct WitlySheetHeightCheck: UIViewControllerRepresentable {
         }
         
         private func check() {
-            guard let height, let window = view.window,
-                  let sheet = sequence(first: self as UIViewController, next: \.parent).lazy.compactMap(\.sheetPresentationController).first else { return }
+            // Nothing is presented but the outermost one, so only that surely has the right sheet.
+            let outermost: UIViewController = sequence(first: self as UIViewController, next: \.parent).reduce(self) { $1 }
+            // A page says a height below 0 until its parts are measured.
+            guard let height, height > 0, let window = view.window, let sheet = outermost.sheetPresentationController else { return }
             let page = sheet.presentedViewController
             // What changes on the way up is lost.
             if let coordinator = page.transitionCoordinator {
