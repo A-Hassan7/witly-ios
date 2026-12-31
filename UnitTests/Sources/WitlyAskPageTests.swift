@@ -393,6 +393,23 @@ struct WitlyAskPageTests {
     }
     
     @Test
+    func fromASearchBackAlwaysLeadsToTheSearch() async throws {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        var closed = 0
+        let page = WitlyAskPage(conversation: conversation, assistant: assistant, onBackToSearch: { closed += 1 })
+        #expect(page.showsBack)
+        page.goBack()
+        #expect(closed == 1)
+        
+        conversation.ask(question)
+        try await waitUntil { !conversation.isAnswering }
+        page.goBack()
+        #expect(closed == 2)
+        #expect(!conversation.isEmpty)
+    }
+    
+    @Test
     func theQuestionThatWasJustLeftIsAmongTheRecentOnes() async throws {
         let assistant = makeAssistant(SwitchableAskService())
         let conversation = assistant.conversation(for: .inbox)

@@ -43,8 +43,10 @@ struct WitlyAskPage: View {
     let assistant: WitlyAssistant
     /// The chat it is about.
     var room: WitlyAskRoom?
-    /// Goes back to that chat. Nil in the tab, whose start page has nothing behind it.
+    /// Goes back to that chat. Nil in the tab.
     var onBack: (() -> Void)?
+    /// Goes back to the search that it was opened from.
+    var onBackToSearch: (() -> Void)?
     /// Told when the past questions open and close. The tab hides the bar for them, as it has the last word on that.
     var onPushedPage: (Bool) -> Void = { _ in }
     /// The menu of the +.
@@ -101,9 +103,9 @@ struct WitlyAskPage: View {
         }
     }
     
-    /// Not on the start page of the tab.
+    /// Not on the start page of the tab, unless a search is behind it.
     var showsBack: Bool {
-        onBack != nil || !conversation.isEmpty
+        onBack != nil || onBackToSearch != nil || !conversation.isEmpty
     }
     
     /// Only one mascot moves at a time: the one that is working, or says what went wrong, stands above the notice.
@@ -126,6 +128,10 @@ struct WitlyAskPage: View {
     private var page: some View {
         VStack(spacing: 0) {
             header
+            // Not over a chat, which has it itself.
+            if room == nil, WitlyRedesign.showsCreations {
+                WitlyMakingPillContainer(assistant: assistant) { assistant.isPanelPresented = $0 }
+            }
             messages
         }
         // A tap anywhere above the field puts the keyboard away, which covers the bottom bar. Together with what else is tapped there, so
@@ -240,12 +246,15 @@ struct WitlyAskPage: View {
         .overlay(alignment: .bottom) {
             WitlyTokens.edge.frame(height: 1)
         }
+        .witlyIsTopBar()
     }
     
-    /// To the chat it was opened from. In the tab to the start page, where the conversation is among the recent questions.
+    /// To the chat or the search it was opened from. Else in the tab to the start page, where the conversation is among the recent questions.
     func goBack() {
         if let onBack {
             onBack()
+        } else if let onBackToSearch {
+            onBackToSearch()
         } else {
             conversation.leave()
         }

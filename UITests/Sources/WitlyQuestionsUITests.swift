@@ -14,9 +14,9 @@ final class WitlyQuestionsUITests: XCTestCase {
         checkCancel(in: app, after: "Delete", question: "Delete this for good?", confirm: "Delete")
     }
     
-    func testCancellingACreation() {
+    func testStoppingACreation() {
         let app = launch("creation-page-making")
-        checkCancel(in: app, after: "Cancel creation", question: "Cancel creation?", confirm: "Cancel creation")
+        checkCancel(in: app, after: "witly-creation-stop", question: "Stop making this picture?", confirm: "Stop", wayOut: "Keep going")
     }
     
     func testStartingOverOnSlack() {
@@ -95,7 +95,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         checkKeys(in: app, after: "Delete", question: "Delete this for good?")
         
         app = launch("creation-page-making")
-        checkKeys(in: app, after: "Cancel creation", question: "Cancel creation?")
+        checkKeys(in: app, after: "witly-creation-stop", question: "Stop making this picture?", wayOut: "Keep going")
         
         app = launch("iconNames", settings: ["WITLY_ICON": "ownPhoto", "WITLY_MESSAGE_MENU": "1"])
         let info = app.buttons["Info"].firstMatch

@@ -58,7 +58,6 @@
 "screen_witly_inbox_empty_unknown_message" = "We can’t tell if new messages are coming in right now.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_inbox_no_hits_title" = "No “%1$@”";
-"screen_witly_inbox_no_hits_message" = "Search looks at chat names. Ask Witly to look inside messages.";
 "screen_witly_inbox_no_hits_ask" = "Ask Witly instead";
 "screen_witly_requests_title" = "Requests";
 /* Localazy: change %1$@ -> %1$s, %2$@ -> %2$s */
@@ -85,10 +84,10 @@
 "screen_witly_inbox_favourite" = "Favourite";
 "screen_witly_inbox_unfavourite" = "Unfavourite";
 "screen_witly_inbox_swipe_read" = "Read";
+/* VoiceOver opens the menu of a chat with it. */
+"screen_witly_inbox_chat_actions" = "Chat actions";
 "screen_witly_inbox_muted" = "Muted in Witly";
 "screen_witly_inbox_action_failed" = "That didn’t work. Try again.";
-"screen_witly_inbox_only_witly" = "Mute and favourite only change Witly.";
-"screen_witly_inbox_report_note" = "Goes to your private server. It might not get read.";
 "screen_witly_block_message" = "You won’t see their messages in Witly.";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_block_message_app" = "You won’t see their messages in Witly. They can still message and call you on %1$@.";

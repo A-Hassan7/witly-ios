@@ -171,6 +171,8 @@
 "screen_witly_settings_rules_subtitle" = "When replying for you";
 "screen_witly_settings_rules_placeholder" = "What should Witly always do or never do?";
 "screen_witly_settings_rules_footer" = "Up to 2,000 characters. Applies in every chat.";
+"screen_witly_settings_rules_discard_title" = "Discard changes?";
+"screen_witly_settings_rules_discard_message" = "Unlock first if you want to save them.";
 "screen_witly_settings_saved" = "Saved";
 "screen_witly_settings_notifications" = "Notifications";
 "screen_witly_settings_privacy" = "Privacy and lock";

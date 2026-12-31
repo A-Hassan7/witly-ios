@@ -127,6 +127,34 @@ final class WitlyInboxUITests: XCTestCase {
         }
     }
     
+    /// VoiceOver skips the mascot, so its colour has to tell it from Element's logo, which has no red.
+    func testTheEmptySideOfAWideIPhoneShowsTheMascot() throws {
+        continueAfterFailure = false
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for isDark in [false, true] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = XCUIApplication()
+            app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "app",
+                                     "WITLY_REDESIGN": "1", "WITLY_DARK": isDark ? "1" : "0"]
+            app.launch()
+            let priya = row("Priya", in: app)
+            Thread.sleep(forTimeInterval: 2)
+            try XCTSkipUnless(app.frame.width > 900, "Only an iPhone Pro Max on its side has room for a chat beside the list")
+            
+            // The one of the app is broken on a phone on its side with iOS 27.0.
+            let screenshot = XCUIScreen.main.screenshot()
+            let attachment = XCTAttachment(screenshot: screenshot)
+            attachment.name = "Empty-Side-\(isDark ? "Dark" : "Light")"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            
+            // The mascot has about 5100 points of coral, the logo 8600 of other colours.
+            let points = try colouredPoints(of: screenshot, screen: app.frame.size, rightOf: priya.frame.maxX + 2)
+            XCTAssertGreaterThan(points.coral, 3000, "The mascot isn't there")
+            XCTAssertLessThan(points.other, 300, "Something else is there, such as Element's logo")
+        }
+    }
+    
     // MARK: - Requests
     
     /// It opens a page, so a tap doesn't choose it.
@@ -254,10 +282,11 @@ final class WitlyInboxUITests: XCTestCase {
             let launched = Date.now
             let filter = app.buttons["Unread"].firstMatch
             XCTAssertTrue(filter.waitForExistence(timeout: 12))
+            let top = filter.frame.minY
             app.swipeUp()
             app.swipeUp()
             Thread.sleep(forTimeInterval: 2)
-            XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+            XCTAssertLessThan(filter.frame.minY, top - 20, "The list has to be scrolled down")
             let before = try chatsInView(of: app)
             XCTAssertGreaterThanOrEqual(before.count, 2)
             attach(app, "\(screen)-Scrolled-Before")
@@ -270,8 +299,9 @@ final class WitlyInboxUITests: XCTestCase {
             }
             try checkStayed(before, in: app)
             attach(app, "\(screen)-Scrolled-After")
-            // Above what is in view, so it did come or go by now.
-            XCTAssertEqual(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists, comes)
+            // In the slim bar only the sign shows it.
+            XCTAssertEqual(app.buttons["witly-inbox-requests_sign"].firstMatch.exists, comes)
+            XCTAssertFalse(app.buttons["witly-inbox-requests_waiting"].firstMatch.exists)
             
             for _ in 0..<4 {
                 app.swipeDown()
@@ -290,9 +320,10 @@ final class WitlyInboxUITests: XCTestCase {
         let launched = Date.now
         let filter = app.buttons["Unread"].firstMatch
         XCTAssertTrue(filter.waitForExistence(timeout: 12))
+        let top = filter.frame.minY
         app.swipeUp()
         Thread.sleep(forTimeInterval: 2)
-        XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+        XCTAssertLessThan(filter.frame.minY, top - 20, "The list has to be scrolled down")
         let before = try chatsInView(of: app)
         // One is opened, and at least one more has to be there to compare.
         XCTAssertGreaterThanOrEqual(before.count, 2)
@@ -446,12 +477,13 @@ final class WitlyInboxUITests: XCTestCase {
         let app = launch("inbox_many_chats", hasBar: false, hasLargeText: false)
         let all = app.buttons["Unread"].firstMatch
         XCTAssertTrue(all.waitForExistence(timeout: 20))
+        let top = all.frame.minY
         // As a thumb goes: mostly up, and a little to the side.
         app.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.8))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.2)))
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Swipe-Scrolled")
-        XCTAssertFalse(all.exists && all.isHittable)
+        XCTAssertLessThan(all.frame.minY, top - 20, "The list has to be scrolled down")
         XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists)
     }
     
@@ -476,28 +508,26 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Unread"].firstMatch.isHittable)
     }
     
-    /// With the largest text the lines of the menu scroll, and "Cancel" stays below them.
-    func testCancelClosesTheMenuOfAChat() {
+    /// With the largest text the rows of the menu scroll, and the chat stays above them.
+    func testATapBesideItClosesTheMenuOfAChat() {
         for hasLargeText in [false, true] {
             let app = launch("inbox_held", hasBar: false, hasLargeText: hasLargeText)
             let menu = app.descendants(matching: .any)["witly-inbox-held_chat"].firstMatch
             XCTAssertTrue(menu.waitForExistence(timeout: 20))
-            let cancel = app.buttons["Cancel"].firstMatch
-            XCTAssertTrue(cancel.isHittable)
-            XCTAssertLessThanOrEqual(cancel.frame.maxY, app.frame.maxY + 0.5)
-            attach(app, "Hold-Cancel\(hasLargeText ? "-Large" : "")")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Hold-Open\(hasLargeText ? "-Large" : "")")
             
             if hasLargeText {
-                let frame = cancel.frame
-                for _ in 0..<3 {
+                let info = app.buttons["Chat info"].firstMatch
+                for _ in 0..<3 where !info.isHittable {
                     app.swipeUp()
                 }
                 Thread.sleep(forTimeInterval: 1)
-                attach(app, "Hold-Cancel-Large-End")
-                XCTAssertTrue(app.staticTexts["Mute and favourite only change Witly."].firstMatch.isHittable)
-                XCTAssertEqual(cancel.frame.minY, frame.minY, accuracy: 1)
+                attach(app, "Hold-Open-Large-End")
+                XCTAssertTrue(info.isHittable)
             }
-            cancel.tap()
+            // The edge of the screen, which neither the chat nor its menu reaches.
+            app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 5, dy: 0)).tap()
             XCTAssertTrue(menu.waitForNonExistence(timeout: 5))
         }
     }
@@ -541,6 +571,38 @@ final class WitlyInboxUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         return row
+    }
+    
+    /// How many points right of `edge` are coral, and how many have another colour. Black, white and grey don't count.
+    private func colouredPoints(of screenshot: XCUIScreenshot, screen: CGSize, rightOf edge: CGFloat) throws -> (coral: Int, other: Int) {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        XCTAssertGreaterThan(screenshot.image.size.width, screenshot.image.size.height, "The picture isn't on its side")
+        let image = UIGraphicsImageRenderer(size: screen, format: format).image { _ in screenshot.image.draw(in: .init(origin: .zero, size: screen)) }
+        let (width, height) = (Int(screen.width), Int(screen.height))
+        let context = try XCTUnwrap(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        try context.draw(XCTUnwrap(image.cgImage), in: .init(x: 0, y: 0, width: width, height: height))
+        let data = try XCTUnwrap(context.data)
+        
+        var points = (coral: 0, other: 0)
+        // The bytes are the context's.
+        withExtendedLifetime(context) {
+            let bytes = UnsafeRawBufferPointer(start: data, count: width * height * 4)
+            for y in 0..<height {
+                for x in Int(edge)..<width {
+                    let start = (y * width + x) * 4
+                    let (red, green, blue) = (Int(bytes[start]), Int(bytes[start + 1]), Int(bytes[start + 2]))
+                    if red - max(green, blue) > 40 {
+                        points.coral += 1
+                    } else if max(red, green, blue) - min(red, green, blue) > 40 {
+                        points.other += 1
+                    }
+                }
+            }
+        }
+        return points
     }
     
     private func checkSame(_ frame: CGRect, _ before: CGRect, _ name: String) {

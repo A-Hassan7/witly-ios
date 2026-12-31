@@ -248,11 +248,12 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
     }
     
     private func announce(_ creation: WitlyCreation) {
+        // The pill on every page says it.
+        guard !WitlyRedesign.showsCreations else { return }
         // Where it was asked for, it shows by itself.
         if let scope = assistant.scope(showing: creation.id), assistant.shownScopes.contains(scope) {
             return
         }
-        guard !assistant.isShownInItsChat(creation) else { return }
         Task { [weak self] in
             guard let thumbnail = await self?.assistant.creations.image(for: creation), let self else { return }
             let id = "witly-creation-ready-\(creation.id)"

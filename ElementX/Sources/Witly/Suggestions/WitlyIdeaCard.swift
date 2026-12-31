@@ -67,15 +67,34 @@ final class WitlyIdeaCard {
         didSet {
             guard isOpen != oldValue else { return }
             if isOpen {
+                if row != .makeAndSuggestions {
+                    row = .makeAndSuggestions
+                }
                 comeUp()
             } else {
+                isThinking = false
                 goDown()
             }
         }
     }
     
+    /// What the row under the card has. Each tap on the mascot starts with the first.
+    nonisolated enum Row: Hashable {
+        case makeAndSuggestions
+        case moods
+        /// What can be made.
+        case make
+        case hint
+    }
+    
+    private(set) var row = Row.makeAndSuggestions
+    /// What the user has written for a hint and not sent yet. It stays when the card goes, as with a new message in the chat.
+    var hint = ""
+    /// The card is open for an idea that isn't there yet.
+    @ObservationIgnored private(set) var isThinking = false
+    
     /// Whether the card, its moods and the stickers stand there, and the messages make room for them. All of that starts together, a moment
-    /// after the card was opened: the mascot winks first.
+    /// after the card was opened: the mascot moves first.
     private(set) var isUp = false
     /// Whether the card goes without shrinking into the mascot, as its words are in the field now.
     @ObservationIgnored private(set) var goesAtOnce = false
@@ -89,22 +108,35 @@ final class WitlyIdeaCard {
     private(set) var noteToSay: Note?
     private(set) var isFieldFree = true
     private(set) var isFieldFocused = false
-    /// Whether ideas for pictures peek out beside the card. Only with the Make sheet: today's tool has no field for the words of a meme.
+    /// Whether the row under the card has "Make". Only with the Make sheet: today's tool has no field for the words of a meme.
     var offersMaking = WitlyRedesign.showsMakeSheet
+    /// Whether ideas for pictures peek out beside the card. The row has their place now, so they show only on made-up data, and the server
+    /// isn't asked for any.
+    var showsStickers = WitlyIdeaCard.newCardsShowStickers
+    /// Changed only by the made-up app with stickers, which can't reach the card of its chat.
+    static var newCardsShowStickers = false
     /// A warning about someone's identity shows above the message field. A joke next to it would make it look like one. Set by
     /// `WitlyIdeaStickersContainer`.
     var hasWarning = false
     /// Not in a chat that is only for reading or was replaced. No round starts there, as it costs credits and an idea has nowhere
     /// to go. Set by `witlyMessageField(_:hasField:isShown:)` too, as it can change.
-    var hasField = true
+    var hasField = true {
+        didSet { closeMenuWithoutField() }
+    }
+    
     /// Not while messages are selected. Set by `witlyMessageField(_:hasField:isShown:)`.
-    var isFieldShown = true
-    /// Other rows between the chat and the message field.
-    enum Row {
+    var isFieldShown = true {
+        didSet { closeMenuWithoutField() }
+    }
+    
+    /// Other things between the chat and the message field.
+    enum Neighbour {
         /// About somebody's identity.
         case warning
         /// What `WitlyMessageFieldArea` has above the card, such as "Not encrypted".
         case notices
+        /// The pill about what is being made. Above the chat, but it takes room as well.
+        case making
         /// What there is to say under the card, or in its place.
         case note
     }
@@ -119,8 +151,12 @@ final class WitlyIdeaCard {
     /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
     /// leaves the field no more. But the field may stay at one line until the card closes.
     var fieldHeight: CGFloat = 0
+    /// Of the whole screen, whatever the keyboard covers. Set by `witlyRoomForCard(_:)`.
+    var phoneHeight: CGFloat?
+    /// One of the five accessibility text sizes. Set by `WitlyIdeaCardArea`.
+    var hasLargestText = false
     /// Set by `witlyRowAboveCard(_:_:)`.
-    var rowHeights: [Row: CGFloat] = [:] {
+    var rowHeights: [Neighbour: CGFloat] = [:] {
         didSet {
             if let note, let height = rowHeights[.note], height > 0, height != oldValue[.note] {
                 knownNoteHeights[note] = height
@@ -141,15 +177,22 @@ final class WitlyIdeaCard {
     /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
     var isOnSide = false
     
-    /// A long idea gets at most 60% of the room above the field, so that some of the chat stays in sight. On an iPhone on its
-    /// side that is too little for a few words of large text, so there it may go up to the top bar.
+    /// A long idea gets at most 60% of the room above the field and about a sixth of the screen, so that some of the chat stays in sight. On
+    /// an iPhone on its side that is too little for a few words of large text, so there it may go up to the top bar. The largest text sizes
+    /// have only the first limit.
     func maxHeight(isOnSide: Bool) -> CGFloat? {
-        share(isOnSide: isOnSide).map { max(leastHeightNow, $0) }
+        limited(share(isOnSide: isOnSide), isOnSide: isOnSide)
     }
     
-    /// The same with the row of moods under it, so that the two take no more room than a card by itself.
+    /// The same with the row under it, so that the two take no more of the room than a card by itself.
     func maxHeightAboveMoods(isOnSide: Bool) -> CGFloat? {
-        share(isOnSide: isOnSide).map { max(leastHeightNow, $0 - Self.moodsHeight) }
+        limited(share(isOnSide: isOnSide).map { $0 - Self.moodsHeight }, isOnSide: isOnSide)
+    }
+    
+    private func limited(_ height: CGFloat?, isOnSide: Bool) -> CGFloat? {
+        guard let height else { return nil }
+        guard !isOnSide, !hasLargestText, let phoneHeight else { return max(leastHeightNow, height) }
+        return max(leastHeightNow, min(height, phoneHeight * (phoneHeight <= 620 ? 0.2 : 0.17)))
     }
     
     /// Whether the row fits under one whole line, and beside a note under two, or all of a shorter idea. On a small iPhone with the largest
@@ -187,9 +230,9 @@ final class WitlyIdeaCard {
     }
     
     /// Around the card.
-    static let spaceAbove: CGFloat = 8
-    static let spaceBelow: CGFloat = 13
-    private static let moodsHeight = WitlyMoodRow.height + WitlyMoodRow.spaceBelow
+    static let spaceAbove: CGFloat = 10
+    static let spaceBelow: CGFloat = 8
+    private static let moodsHeight = WitlyDubRow.height + WitlyDubRow.spaceBelow
     
     private var hasRoomWithoutNote: Bool {
         hasRoom(for: leastHeight, besideNote: 0)
@@ -197,6 +240,27 @@ final class WitlyIdeaCard {
     
     private func hasRoom(for leastHeight: CGFloat, besideNote noteHeight: CGFloat) -> Bool {
         roomWithoutNote.map { $0 - noteHeight >= leastHeight + Self.spaceAbove + Self.spaceBelow } ?? true
+    }
+    
+    /// Around the menu of the mascot.
+    static let spaceAboveMenu: CGFloat = 10
+    static let spaceBelowMenu: CGFloat = 14
+    /// Of the chat, as long as the whole menu fits under it.
+    private static let chatAboveMenu: CGFloat = 88
+    /// With all its rows and the field, at the usual text size.
+    private static let wholeMenuHeight: CGFloat = 270
+    /// Its field and a few rows, which scroll.
+    private static let leastMenuHeight: CGFloat = 180
+    /// Its field alone.
+    private static let hintHeight: CGFloat = 58
+    
+    /// Its rows scroll when it would be higher. The message field stays whole.
+    var maxMenuHeight: CGFloat? {
+        menuRoom.map { max($0 - Self.chatAboveMenu, min($0, Self.wholeMenuHeight), Self.hintHeight) }
+    }
+    
+    private var menuRoom: CGFloat? {
+        roomWithoutNote.map { $0 - Self.spaceAboveMenu - Self.spaceBelowMenu }
     }
     
     private var leastHeightNow: CGFloat {
@@ -218,10 +282,11 @@ final class WitlyIdeaCard {
     
     /// Of the room, for the card and the moods.
     private func share(isOnSide: Bool) -> CGFloat? {
-        roomWithoutNote.map { roomWithoutNote in
-            let room = roomWithoutNote - noteHeight
-            return isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6
-        }
+        roomWithoutNote.map { share(of: $0 - noteHeight - (isLowCreditsLineThere ? lowCreditsHeight : 0), isOnSide: isOnSide) }
+    }
+    
+    private func share(of room: CGFloat, isOnSide: Bool) -> CGFloat {
+        isOnSide ? room - Self.spaceAbove - Self.spaceBelow : room * 0.6
     }
     
     /// Whether an idea could go into the field now. Without that there is no card, and nothing to say in its place either.
@@ -237,22 +302,61 @@ final class WitlyIdeaCard {
     
     /// The user hasn't seen the idea yet. The card stays away until they tap the mascot, which has the face for it meanwhile.
     private(set) var isWaiting = false
-    /// Whether the mascot may move for the idea. It must not wink at somebody who is writing.
-    private(set) var movesForIdea = true
     
     /// The user has sent something after using an idea of this round, so the card has no more to offer: the others are for a message that is answered.
     /// "Get an idea" in the menu of the mascot makes a new round.
     private(set) var isDone = false
     
-    /// "New idea · Uses AI credits", for a moment after a tap that costs some.
-    private(set) var saysUsesCredits = false
+    /// "AI credits are running low", for a moment.
+    private(set) var saysCreditsAreLow = false
+    /// Of that line, with the space around it. Set by `WitlyIdeaCardArea`, before it shows.
+    var lowCreditsHeight: CGFloat = 66
+    
+    /// Whether it has its place above the card now.
+    var isLowCreditsLineThere: Bool {
+        saysCreditsAreLow && hasRoomForLowCredits
+    }
+    
+    /// Nothing gives way to it: neither the card nor the row under it, and a note comes first.
+    var hasRoomForLowCredits: Bool {
+        guard note == nil else { return false }
+        guard let roomWithoutNote else { return true }
+        let room = roomWithoutNote - lowCreditsHeight
+        let leastWithRow = leastHeight + Self.moodsHeight
+        let hasRow = share(of: roomWithoutNote, isOnSide: isOnSide) >= leastWithRow
+        return room >= leastHeight + Self.spaceAbove + Self.spaceBelow && (!hasRow || share(of: room, isOnSide: isOnSide) >= leastWithRow)
+    }
+    
+    /// Whether the menu of the mascot is there, in place of the card. An idea that comes meanwhile waits.
+    private(set) var isMenuShown = false
+    let menuSlide = WitlyMenuSlide()
+    /// The middle of the mascot on the screen, for the tip of its menu.
+    var mascotX: CGFloat?
+    /// What is in the field of the menu. It goes with the menu, unlike `hint`.
+    var menuHint = ""
+    var isHintFocused = false
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
+    /// An idea was put into the field, or taken back with Undo.
+    @ObservationIgnored var onUse: ((Bool) -> Void)?
     
     /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
-    @ObservationIgnored var isChatAtBottom = true
+    @ObservationIgnored var isChatAtBottom = true {
+        didSet { lively.isReading = !isChatAtBottom }
+    }
     
+    /// How the mascot in the field moves.
+    @ObservationIgnored let lively = WitlyLivelyDirector()
+    /// Whether there is anything in the field, also a space.
+    private(set) var hasDraft = false
+    
+    /// The words left the field a moment ago.
+    var hasJustSent: Bool {
+        emptiedAt.map { $0.duration(to: .now) < .seconds(2) } ?? false
+    }
+    
+    @ObservationIgnored private var emptiedAt: ContinuousClock.Instant?
     /// For as long as it can be brought back.
     private var replacedDraft: Draft?
     @ObservationIgnored private var replacedDraftTask: Task<Void, Never>?
@@ -265,20 +369,28 @@ final class WitlyIdeaCard {
     /// The round is for a message that came in while the user had the chat open.
     @ObservationIgnored private var isForNews = false
     @ObservationIgnored private var isAnswered = false
-    @ObservationIgnored private var hasUsedIdea = false
+    /// One of this round's ideas was put into the field, and not taken back.
+    @ObservationIgnored private var hasUsedIdea = false {
+        didSet { onUse?(hasUsedIdea) }
+    }
+    
     @ObservationIgnored private var field = Field()
     @ObservationIgnored private var isInserting = false
     /// When the card put the keyboard away. Nil once the user is in the field again.
     @ObservationIgnored private var keyboardPutAwayAt: ContinuousClock.Instant?
     @ObservationIgnored private let composer: ComposerToolbarViewModelType.Context
     @ObservationIgnored private let undoStay: Duration
-    @ObservationIgnored private let creditsStay: Duration
-    @ObservationIgnored private var creditsTask: Task<Void, Never>?
+    @ObservationIgnored private let lowCreditsStay: Duration
+    @ObservationIgnored private var lowCreditsTask: Task<Void, Never>?
     @ObservationIgnored private let cardDelay: Duration
     @ObservationIgnored private let keyboardWait: Duration
     @ObservationIgnored private let notificationCenter: NotificationCenter
-    /// The mascot gets its idea with this opening. It has the face already for one that waited, and doesn't move beside a draft.
-    @ObservationIgnored private var isWinking = false
+    @ObservationIgnored private let cardDelayAfterTap: Duration
+    @ObservationIgnored private let reducesMotion: () -> Bool
+    /// The mascot hops for an idea that has just come. It doesn't move beside a draft.
+    @ObservationIgnored private var isHopping = false
+    /// The user has just tapped the mascot, which hops for that too.
+    @ObservationIgnored private var isTapped = false
     @ObservationIgnored private var upTask: Task<Void, Never>?
     @ObservationIgnored private var keptRoomTask: Task<Void, Never>?
     @ObservationIgnored private var keyboardCancellables = Set<AnyCancellable>()
@@ -288,18 +400,24 @@ final class WitlyIdeaCard {
     ///   - composer: Of the chat.
     ///   - hasField: Until the screen is there and knows it, as a round can be asked for before that.
     ///   - undoStay: How long Undo is offered.
-    ///   - creditsStay: How long it says that a new idea uses credits.
-    ///   - cardDelay: From the start of the wink to that of the card.
+    ///   - lowCreditsStay: How long it says that the credits are running low. As long as with Undo, as it has a button too.
+    ///   - cardDelay: From the moment the mascot gets the idea to that of the card.
+    ///   - cardDelayAfterTap: The same from a tap on the mascot, when the finger lifts.
+    ///   - reducesMotion: Then the card waits for neither.
     ///   - keyboardWait: How long the messages stay where they are when no keyboard comes, as with one of hardware.
     ///   - notificationCenter: Where the keyboard says that it comes.
     init(composer: ComposerToolbarViewModelType.Context, hasField: Bool = true, undoStay: Duration = WitlyTokens.Stay.messageWithUndo,
-         creditsStay: Duration = WitlyTokens.Stay.shortMessage, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
+         lowCreditsStay: Duration = WitlyTokens.Stay.messageWithUndo, cardDelay: Duration = .seconds(WitlyTokens.Motion.cardDelay),
+         cardDelayAfterTap: Duration = .seconds(WitlyTokens.Motion.cardDelayAfterTap),
+         reducesMotion: @escaping () -> Bool = { UIAccessibility.isReduceMotionEnabled },
          keyboardWait: Duration = .seconds(0.7), notificationCenter: NotificationCenter = .default) {
         self.composer = composer
         self.hasField = hasField
         self.undoStay = undoStay
-        self.creditsStay = creditsStay
+        self.lowCreditsStay = lowCreditsStay
         self.cardDelay = cardDelay
+        self.cardDelayAfterTap = cardDelayAfterTap
+        self.reducesMotion = reducesMotion
         self.keyboardWait = keyboardWait
         self.notificationCenter = notificationCenter
         
@@ -315,6 +433,8 @@ final class WitlyIdeaCard {
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
+                        lively.somethingHappened()
+                        closeMenu()
                     }
                 }
             }
@@ -348,7 +468,12 @@ final class WitlyIdeaCard {
     // MARK: - The round
     
     func roundStarted(isAsked: Bool, isForNews: Bool) {
-        close()
+        if isAsked, isOpen {
+            // The user asks from the card, which would else go and come back.
+            clearNote()
+        } else {
+            close()
+        }
         forgetWaiting()
         self.isForNews = isForNews
         isAnswered = false
@@ -364,6 +489,20 @@ final class WitlyIdeaCard {
         clearNote()
         isAnswered = false
         waitForAnswer()
+    }
+    
+    /// Shows at once that the idea the user asked for is being made.
+    func openToThink() {
+        guard canTakeIdea, isExpected else { return }
+        isHopping = false
+        onOpen?()
+        isOpen = true
+        isThinking = true
+    }
+    
+    func show(_ row: Row) {
+        guard isOpen, self.row != row else { return }
+        self.row = row
     }
     
     /// On an iPhone on its side the keyboard goes, so that there is room for the idea, or for the reason why there is none. What the user
@@ -390,21 +529,35 @@ final class WitlyIdeaCard {
         isDone = hasUsedIdea
     }
     
+    /// The user sent an idea of this round that they had put into the field before they left the chat.
+    func endRound() {
+        close()
+        forgetWaiting()
+        isDone = true
+    }
+    
     /// The first idea of a round is there. The card comes up by itself only for somebody who asked, or for a message that came
     /// in before their eyes, at the end of the chat and without a draft.
     /// - Parameter isForField: false when the user has begun or ended a reply since the round started.
     func ideaArrived(isForField: Bool = true) {
         isAsked = false
+        isThinking = false
         guard !isAnswered else { return }
-        movesForIdea = field.isEmpty
-        if isForField, canTakeIdea, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
-            open()
+        moveForIdea()
+        if isForField, canTakeIdea, !isMenuShown, isExpected || (isForNews && isChatAtBottom && field.isEmpty) {
+            open(isNew: true)
         } else {
+            if isOpen {
+                isOpen = false
+            }
             isWaiting = true
         }
     }
     
     func roundEnded(with note: Note) {
+        if isThinking {
+            isOpen = false
+        }
         guard isExpected || (isAsked && isOnSide) else { return }
         self.note = note
         noteToSay = hasWaitingNote ? note : nil
@@ -416,7 +569,7 @@ final class WitlyIdeaCard {
     /// The note comes first, and a card that waits comes with it where both fit. Else that waits for the next tap on the mascot.
     private func comeUpBesideNote() {
         if isWaiting {
-            isWinking = false
+            isHopping = false
             isOpen = true
         }
     }
@@ -425,31 +578,48 @@ final class WitlyIdeaCard {
     /// since they asked.
     /// - Parameter isForField: false when the user has begun or ended a reply meanwhile.
     func oneMoreArrived(isForField: Bool) {
+        // One that comes by itself, as after the user was away, only gives the mascot the face.
+        let wasAsked = isAsked
         isAsked = false
+        if wasAsked {
+            moveForIdea()
+        }
         guard !isOpen, !isAnswered else { return }
-        if isForField, canTakeIdea, isExpected {
-            open()
+        if isForField, canTakeIdea, !isMenuShown, isExpected {
+            open(isNew: true)
         } else {
-            movesForIdea = field.isEmpty
             isWaiting = true
         }
     }
     
-    /// The user tapped something that costs credits.
-    func creditsAreUsed() {
-        creditsTask?.cancel()
-        saysUsesCredits = true
-        creditsTask = Task { [weak self, creditsStay] in
-            try? await Task.sleep(for: creditsStay)
-            guard !Task.isCancelled else { return }
-            self?.saysUsesCredits = false
+    /// Beside a draft only the face changes: the mascot must not hop at somebody who is writing.
+    private func moveForIdea() {
+        if field.isEmpty, !isAnswered {
+            lively.suggestionsArrived()
         }
     }
     
-    /// The server refused, and took none.
-    func creditsAreNotUsed() {
-        creditsTask?.cancel()
-        saysUsesCredits = false
+    func sayCreditsAreLow() {
+        lowCreditsTask?.cancel()
+        animateLowCredits { saysCreditsAreLow = true }
+        lowCreditsTask = Task { [weak self, lowCreditsStay] in
+            try? await Task.sleep(for: lowCreditsStay)
+            guard !Task.isCancelled else { return }
+            self?.putLowCreditsAway()
+        }
+    }
+    
+    /// They are used up by now, or the user went to see them.
+    func putLowCreditsAway() {
+        lowCreditsTask?.cancel()
+        if saysCreditsAreLow {
+            animateLowCredits { saysCreditsAreLow = false }
+        }
+    }
+    
+    /// The messages make room for the line.
+    private func animateLowCredits(_ change: () -> Void) {
+        WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2), change)
     }
     
     /// The user looks at another idea.
@@ -481,7 +651,7 @@ final class WitlyIdeaCard {
     
     /// The user types. A note that they couldn't see goes on waiting too.
     private func closeForTyping() {
-        if isOpen, !hasRoom {
+        if isOpen, !isThinking, !hasRoom {
             waitForTap()
         }
         guard hasWaitingNote || (note == nil && isAsked && isOnSide) else { return close() }
@@ -493,17 +663,24 @@ final class WitlyIdeaCard {
     
     // MARK: - The user
     
-    func open() {
+    /// - Parameter isNew: The idea has just come, and the mascot hops for it.
+    func open(isNew: Bool = false) {
         clearNote()
-        isWinking = !isWaiting && field.isEmpty
+        isHopping = isNew && field.isEmpty
         if hasRoom {
             forgetWaiting()
         } else {
             isWaiting = true
         }
-        movesForIdea = field.isEmpty
         onOpen?()
         isOpen = true
+    }
+    
+    /// Everything that a tap on the mascot does goes through this, so that a card that it brings comes at the top of the hop.
+    func mascotTapped(_ action: () -> Void) {
+        isTapped = true
+        action()
+        isTapped = false
     }
     
     /// After a tap on the mascot. Where the card doesn't fit above the keyboard, the keyboard goes. What the user has typed stays.
@@ -525,6 +702,31 @@ final class WitlyIdeaCard {
         WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
     }
     
+    /// Takes the place of the card. The idea on it is still there, and the next tap on the mascot shows it. The keyboard goes only where
+    /// it leaves too little room.
+    func openMenu() {
+        guard !isMenuShown else { return }
+        close()
+        menuHint = ""
+        if isFieldFocused, let menuRoom, menuRoom < Self.leastMenuHeight {
+            putKeyboardAway()
+        }
+        isMenuShown = true
+    }
+    
+    /// Without a movement.
+    func closeMenu() {
+        guard isMenuShown else { return }
+        isMenuShown = false
+        isHintFocused = false
+    }
+    
+    private func closeMenuWithoutField() {
+        if !hasField || !isFieldShown {
+            closeMenu()
+        }
+    }
+    
     nonisolated enum Swipe {
         case putAway
         case next
@@ -536,7 +738,7 @@ final class WitlyIdeaCard {
         if isSwipeDown(translation, predicted: predicted) {
             return .putAway
         }
-        let isFarEnough = abs(translation.width) >= 40 || (abs(predicted.width) >= 120 && translation.width.sign == predicted.width.sign)
+        let isFarEnough = abs(translation.width) >= 38 || (abs(predicted.width) >= 120 && translation.width.sign == predicted.width.sign)
         guard abs(translation.width) > abs(translation.height), isFarEnough else { return nil }
         // The next one comes in from the side that the text ends at.
         return (translation.width < 0) == isRightToLeft ? .previous : .next
@@ -574,6 +776,7 @@ final class WitlyIdeaCard {
         }
         insertedText = field.text
         hasUsedIdea = true
+        lively.suggestionUsed()
         offerUndo(draft)
         return true
     }
@@ -598,11 +801,17 @@ final class WitlyIdeaCard {
     /// Long enough for SwiftUI to have drawn what changed before. In one go with that, the movement would be lost.
     private static let nextFrame: Duration = .milliseconds(30)
     
+    private var delay: Duration {
+        guard !reducesMotion() else { return Self.nextFrame }
+        if isTapped {
+            return cardDelayAfterTap
+        }
+        return isHopping ? cardDelay : Self.nextFrame
+    }
+    
     private func comeUp() {
         goesAtOnce = false
-        // With Reduce Motion there is no wink and no movement, but the same wait: the other ideas of the round come within it. Without it the
-        // card would be there first, and then its moods, with a jump of the messages for each.
-        upTask = Task { [weak self, delay = isWinking ? cardDelay : Self.nextFrame] in
+        upTask = Task { [weak self, delay] in
             try? await Task.sleep(for: delay)
             guard !Task.isCancelled else { return }
             WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom) { self?.isUp = true }
@@ -674,10 +883,19 @@ final class WitlyIdeaCard {
         if self.needsHint != needsHint {
             self.needsHint = needsHint
         }
+        if hasDraft == new.text.isEmpty {
+            hasDraft = !new.text.isEmpty
+        }
         
         guard !isInserting else { return }
+        // Not when an edit of a sent message begins or ends.
+        if new.text != old.text, new.isFree, old.isFree {
+            lively.textChanged(isFirst: old.text.isEmpty, isEmpty: new.text.isEmpty)
+            emptiedAt = new.text.isEmpty ? .now : nil
+        }
         if new.text != old.text || new.isFormatted != old.isFormatted {
             if !isLastCorrection(new) {
+                closeMenu()
                 closeForTyping()
             }
             // After an edit, or once it was sent, there is nothing left to undo.
@@ -685,13 +903,15 @@ final class WitlyIdeaCard {
             offerUndo(nil)
         } else if new.isFree != old.isFree {
             close()
+            closeMenu()
         }
     }
     
     /// Before the card could get room again. It comes back by itself only to an empty field. With text in it, it waits as it does upright
     /// after the user has typed. Not after a tap on the mascot, which put the keyboard away for the card.
     private func waitWithoutRoom() {
-        if isOpen, !hasRoom, !field.isEmpty, keyboardPutAwayAt == nil {
+        // The field for a hint opens a keyboard of its own.
+        if isOpen, !isThinking, row != .hint, !hasRoom, !field.isEmpty, keyboardPutAwayAt == nil {
             waitForTap()
         }
     }
@@ -699,7 +919,6 @@ final class WitlyIdeaCard {
     private func waitForTap() {
         isOpen = false
         isWaiting = true
-        movesForIdea = false
     }
     
     /// The keyboard may still correct the last word as it goes, which isn't the user typing. A message that was sent leaves nothing.
@@ -741,9 +960,52 @@ extension WitlyRoomSuggestionsViewModel {
         return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.hasRoom && idea != nil
     }
     
+    /// Whether the card says that the idea the user asked for is being made.
+    var isThinkingShowing: Bool {
+        guard let ideaCard, idea == nil, state.phase == .generating, !isOff else { return false }
+        return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.hasRoom
+    }
+    
+    /// While the user writes a hint the row stays, though the keyboard can leave no room for the card.
+    private var isHintShowing: Bool {
+        guard let ideaCard, idea != nil || state.phase == .generating, !isOff else { return false }
+        return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.row == .hint
+    }
+    
+    /// Whether a tap on the mascot puts something away.
+    var isDubShowing: Bool {
+        isIdeaShowing || isThinkingShowing || isHintShowing
+    }
+    
     /// Whether the card is to be seen: a moment later than the mascot gets the idea.
     var isCardUp: Bool {
-        isIdeaShowing && ideaCard?.isUp == true
+        (isIdeaShowing || isThinkingShowing) && ideaCard?.isUp == true
+    }
+    
+    func isRowUp(isOnSide: Bool) -> Bool {
+        guard let ideaCard, ideaCard.isUp else { return false }
+        return isHintShowing || (isCardUp && ideaCard.hasRoomForMoods(isOnSide: isOnSide))
+    }
+    
+    /// In place of the words on the card: an idea is being made for it.
+    var isCardThinking: Bool {
+        guard let idea else { return true }
+        return moodInProgress != nil && moodInProgress == idea.mood?.id
+    }
+    
+    /// The reply on the card, while it is right to say that it can be swiped: it is done, others in more than one mood are behind it, and the
+    /// user does nothing else with the row or the message field.
+    var ideaToSwipe: WitlySuggestion.ID? {
+        guard let ideaCard, state.phase == .ready, isIdeaShowing, isRowUp(isOnSide: ideaCard.isOnSide), !isCardThinking, ideaCard.row == .makeAndSuggestions,
+              state.moods.count > 1, nextIdea?.mood != nil, ideaCard.needsHint, !ideaCard.isFieldFocused, ideaCard.note == nil else { return nil }
+        return idea?.id
+    }
+    
+    /// What a swipe goes to.
+    var nextIdea: WitlySuggestion? {
+        let cards = state.cards
+        guard cards.count > 1, let index = cards.firstIndex(where: { $0.id == idea?.id }) else { return nil }
+        return cards[(index + 1) % cards.count]
     }
     
     /// One that the user hasn't seen, or that has no room.
@@ -759,7 +1021,9 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// The mascot in the message field. It has three states there.
     var fieldMascot: WitlyMascotState {
-        if moodInProgress != nil {
+        if ideaCard?.isMenuShown == true {
+            .read
+        } else if moodInProgress != nil || assistant.making.isMaking {
             .think
         } else if isIdeaShowing || hasWaitingIdea {
             .idea
@@ -768,25 +1032,48 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
+    /// What the mascot in the field stands for, for one that has its own movements there.
+    var livelySituation: WitlyLivelyDirector.Situation {
+        var jobs = Set(assistant.making.inProgress.map { "creation \($0.id)" })
+        if state.phase == .generating {
+            jobs.insert("round")
+        }
+        if let moodInProgress {
+            jobs.insert("mood \(moodInProgress)")
+        }
+        return .init(jobs: jobs, isMenuShown: isMascotMenuPresented || ideaCard?.isMenuShown == true, hasIdea: isIdeaShowing || hasWaitingIdea, hasDraft: ideaCard?.hasDraft == true)
+    }
+    
     /// For VoiceOver: what a tap on the mascot does.
-    var fieldMascotLabel: String {
-        if ideaCard?.hasWaitingNote == true || (hasWaitingIdea && ideaCard?.canGetRoom == true) {
-            UntranslatedL10n.screenWitlyChatPageIdeas
-        } else if isIdeaShowing {
-            UntranslatedL10n.screenWitlyIdeasPutAway
-        } else {
+    /// - Parameter mascot: The one the user chose.
+    func fieldMascotLabel(_ mascot: WitlyMascot) -> String {
+        if isDubShowing || ideaCard?.isMenuShown == true {
+            UntranslatedL10n.screenWitlyDubPutAway(mascot.name)
+        } else if idea != nil, ideaCard?.canGetRoom == false, ideaCard?.hasWaitingNote != true {
             UntranslatedL10n.screenWitlyIdeasMascot
+        } else {
+            UntranslatedL10n.screenWitlyDubShow(mascot.name)
         }
     }
     
-    /// Shows the card or puts it away. A note that waits for room comes first. Without an idea, or where the card can't get room, it opens the menu. It never spends credits.
+    /// Shows the card or puts it away. A note that waits for room comes first. Without an idea it asks for one, which uses AI credits. Where the
+    /// card can't get room it opens the menu. While the menu of a held mascot is there it only closes that.
     func fieldMascotTapped() {
+        ideaCard?.mascotTapped(tapMascot)
+    }
+    
+    private func tapMascot() {
         guard let ideaCard else { return }
-        if isIdeaShowing {
+        if ideaCard.isMenuShown {
+            ideaCard.closeMenu()
+        } else if isDubShowing {
             ideaCard.putAway()
         } else if ideaCard.hasWaitingNote {
             ideaCard.showNote()
-        } else if idea != nil, ideaCard.canGetRoom {
+        } else if idea == nil {
+            guard !hasCardJustGone else { return }
+            getIdea()
+        } else if ideaCard.canGetRoom {
             ideaCard.openWithRoom()
         } else {
             openMascotMenu()
@@ -794,7 +1081,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     func fieldMascotHeld() {
-        openMascotMenu()
+        openMascotCard()
     }
 }
 

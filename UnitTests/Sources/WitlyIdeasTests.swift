@@ -124,8 +124,11 @@ struct WitlyIdeasTests {
         #expect(IdeasURLProtocol.server.rounds == 2)
         #expect(viewModel.state.phase == .ready)
         
-        // Only the first time: replies cost credits.
-        #expect(makeViewModel(assistant: assistant).state.phase == .idle)
+        // Only the first time: replies cost credits. The ones from before are there.
+        let again = makeViewModel(assistant: assistant)
+        #expect(again.state.phase == .ready)
+        try await waitForTheRoundOfAnotherChat()
+        #expect(IdeasURLProtocol.server.rounds == 3, "The other chat's two, and one here")
     }
     
     @Test
@@ -391,9 +394,9 @@ struct WitlyIdeasTests {
         viewModel.assistant.knows.loader.forgottenRooms.send("!other:b")
         #expect(viewModel.state.ideas.count == 1)
         
+        // The replies can rest on what was forgotten too.
         viewModel.assistant.knows.loader.forgottenRooms.send("!a:b")
-        #expect(viewModel.state.ideas.isEmpty)
-        #expect(viewModel.state.suggestions.count == 1)
+        #expect(viewModel.state == .idle)
     }
     
     @Test
@@ -413,6 +416,215 @@ struct WitlyIdeasTests {
         #expect(viewModel.state.ideas.isEmpty)
         #expect(viewModel.state.phase == .ready)
         #expect(viewModel.state.suggestions.count == 1)
+    }
+    
+    // MARK: - Coming back to a chat
+    
+    @Test
+    func theLastRoundIsThereWhenTheUserComesBack() async throws {
+        let assistant = WitlyAssistant.inert()
+        let round = try await roundThatWasLeft(assistant)
+        #expect(round.suggestions.count == 1)
+        
+        let viewModel = makeViewModel(assistant: assistant)
+        #expect(viewModel.state == round)
+        // They are enough, as new ones cost credits.
+        viewModel.showIdeas()
+        #expect(viewModel.state == round)
+        
+        // The chat of another account, or of another start of the app.
+        #expect(makeViewModel().state == .idle)
+    }
+    
+    @Test
+    func theyWaitForTheMessagesOfTheChat() async throws {
+        let assistant = WitlyAssistant.inert()
+        let round = try await roundThatWasLeft(assistant)
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        #expect(viewModel.state == .idle)
+        update(timeline, [message("old", at: -60)])
+        #expect(viewModel.state == round)
+    }
+    
+    @Test
+    func aMessageThatCameInMeanwhileEndsThem() async throws {
+        let assistant = WitlyAssistant.inert()
+        _ = try await roundThatWasLeft(assistant)
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        update(timeline, [message("old", at: -60), message("new", at: 60)])
+        #expect(viewModel.state == .idle)
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        viewModel.stop()
+    }
+    
+    @Test("Also when the user answered it on another device, and a new round then fails", arguments: [true, false])
+    func aMessageThatWasAnsweredElsewhereEndsThem(isThereAtOnce: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        _ = try await roundThatWasLeft(assistant)
+        let items = [message("old", at: -60), message("new", at: 60), message("own", at: 70, isOutgoing: true)]
+        let timeline = TimelineControllerMock(.init(timelineItems: isThereAtOnce ? items : []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        update(timeline, items)
+        #expect(viewModel.state == .idle)
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        
+        IdeasURLProtocol.server.replies = []
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed }
+        viewModel.stop()
+        #expect(makeViewModel(assistant: assistant, timelineController: timeline).state == .idle)
+    }
+    
+    @Test("A round that is asked for before the old ideas are back doesn't save them")
+    func askingAtOnceEndsOldOnes() async throws {
+        let assistant = WitlyAssistant.inert()
+        _ = try await roundThatWasLeft(assistant)
+        let timeline = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        timeline.timelineItems = [message("new", at: 60), message("own", at: 70, isOutgoing: true)]
+        viewModel.generate()
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        viewModel.stop()
+    }
+    
+    @Test("In the open chat too, when both messages come at once")
+    func aMessageThatIsAnsweredElsewhereEndsThem() async throws {
+        let assistant = WitlyAssistant.inert()
+        let old = message("old", at: -60)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = makeViewModel(assistant: assistant, timelineController: timeline)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        update(timeline, [old, message("new", at: 60), message("own", at: 70, isOutgoing: true)])
+        #expect(viewModel.state == .idle)
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        viewModel.stop()
+    }
+    
+    @Test("While the chat shows an older part, nobody knows whether they are still about the newest message")
+    func anOlderPartOfTheChatBringsNoneBack() async throws {
+        let assistant = WitlyAssistant.inert()
+        _ = try await roundThatWasLeft(assistant)
+        let timeline = TimelineControllerMock(.init(timelineKind: .detached, timelineItems: [message("old", at: -60)]))
+        #expect(makeViewModel(assistant: assistant, timelineController: timeline).state == .idle)
+        #expect(assistant.keptRounds.round(in: "!a:b") != nil)
+    }
+    
+    @Test("Once one was sent they are over, with today's bar and with the card", arguments: [true, false])
+    func aSentIdeaEndsThem(hasCard: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        let items = [message("before", at: -70, isOutgoing: true), message("old", at: -60)]
+        let timeline = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = try await roundThatIsOpen(assistant, timeline, hasCard: hasCard)
+        try viewModel.insertSuggestion(#require(viewModel.state.suggestions.first))
+        #expect(assistant.keptRounds.round(in: "!a:b") != nil, "It isn't sent yet")
+        
+        update(timeline, items + [message("own", at: 70, isOutgoing: true)])
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        // Nor does what happens to the bar's other ideas afterwards.
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        viewModel.stop()
+        #expect(makeViewModel(assistant: assistant, timelineController: timeline).state == .idle)
+    }
+    
+    @Test("Also one that waited as a draft while the chat was closed", arguments: [true, false], [true, false])
+    func anIdeaSentAfterComingBackEndsThem(hasCard: Bool, isSentWhileOpen: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        let items = [message("old", at: -60), message("before", at: -50, isOutgoing: true)]
+        let timeline = TimelineControllerMock(.init(timelineItems: items))
+        let first = try await roundThatIsOpen(assistant, timeline, hasCard: hasCard)
+        try first.insertSuggestion(#require(first.state.suggestions.first))
+        first.stop()
+        
+        let sent = items + [message("own", at: 70, isOutgoing: true)]
+        if isSentWhileOpen {
+            let second = hasCard ? makeViewModelWithCard(assistant: assistant, timelineController: timeline)
+                : makeViewModel(assistant: assistant, timelineController: timeline)
+            // The message from before is no answer.
+            update(timeline, items)
+            #expect(second.state.phase == .ready)
+            #expect(assistant.keptRounds.round(in: "!a:b") != nil)
+            update(timeline, sent)
+            #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+            if hasCard {
+                second.fieldMascotTapped()
+                #expect(!second.isIdeaShowing)
+            }
+            second.stop()
+        } else {
+            timeline.timelineItems = sent
+        }
+        #expect(makeViewModel(assistant: assistant, timelineController: timeline).state == .idle)
+    }
+    
+    @Test("The user's own words don't end them, nor an idea that was taken back", arguments: [true, false])
+    func ownWordsKeepThem(hasCard: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        let items = [message("old", at: -60)]
+        let timeline = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = try await roundThatIsOpen(assistant, timeline, hasCard: hasCard)
+        composer.context.plainComposerText = .init(string: "My own")
+        viewModel.composerDraftTextProvider = { "My own" }
+        try viewModel.insertSuggestion(#require(viewModel.state.suggestions.first))
+        if hasCard {
+            viewModel.ideaCard?.undo()
+        } else {
+            viewModel.undoInsertion()
+        }
+        update(timeline, items + [message("own", at: 70, isOutgoing: true)])
+        viewModel.stop()
+        #expect(makeViewModel(assistant: assistant, timelineController: timeline).state.phase == .ready)
+    }
+    
+    @Test
+    func aChatThatWasOffOrForgottenMeanwhileShowsNone() async throws {
+        let assistant = WitlyAssistant.inert()
+        _ = try await roundThatWasLeft(assistant)
+        assistant.knows.loader.chatsOff.changed("!other:b", isOff: true)
+        #expect(assistant.keptRounds.round(in: "!a:b") != nil)
+        assistant.knows.loader.chatsOff.changed("!a:b", isOff: true)
+        assistant.knows.loader.chatsOff.changed("!a:b", isOff: false)
+        #expect(makeViewModel(assistant: assistant).state == .idle)
+        
+        _ = try await roundThatWasLeft(assistant)
+        assistant.knows.loader.forgottenRooms.send("!a:b")
+        #expect(makeViewModel(assistant: assistant).state == .idle)
+    }
+    
+    @Test
+    func whatEndedMeanwhileIsGone() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let assistant = WitlyAssistant.inert()
+        let first = makeViewModel(assistant: assistant)
+        first.generate()
+        try await waitUntil { first.state.phase == .ready && !first.state.ideas.isEmpty }
+        first.stop()
+        
+        let viewModel = makeViewModel(clock: Clock(now: end), assistant: assistant)
+        #expect(viewModel.state.suggestions.count == 1)
+        #expect(viewModel.state.ideas.isEmpty)
+        #expect(assistant.keptRounds.round(in: "!a:b")?.ideas.isEmpty == true)
+    }
+    
+    @Test
+    func onlyARoundAboutTheChatWithAnIdeaIsKept() throws {
+        let kept = WitlyKeptRounds()
+        let suggestion = try #require(WitlyMadeUp.replies.first)
+        kept.keep(.init(phase: .generating), in: "!a:b")
+        kept.keep(.init(phase: .failed), in: "!a:b")
+        kept.keep(.init(phase: .ready, suggestions: [suggestion], replyTo: .init(eventID: "$1", senderID: "@sam:b", body: "Keys?")), in: "!a:b")
+        #expect(kept.round(in: "!a:b") == nil)
+        
+        // The user left before the last one had come.
+        kept.keep(.init(phase: .streaming, suggestions: [suggestion]), in: "!a:b")
+        #expect(kept.round(in: "!a:b") == .init(phase: .ready, suggestions: [suggestion]))
+        // A new one that comes to nothing doesn't take its place.
+        kept.keep(.init(phase: .generating), in: "!a:b")
+        #expect(kept.round(in: "!a:b") != nil)
+        #expect(kept.round(in: "!other:b") == nil)
     }
     
     // MARK: - Beside the idea card
@@ -466,6 +678,7 @@ struct WitlyIdeasTests {
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.isEmpty)
         #expect(viewModel.frontIdea == nil)
+        viewModel.stop()
     }
     
     @Test("They never stand there without the card: once a reply was used and sent, both are over until the next round")
@@ -476,14 +689,11 @@ struct WitlyIdeasTests {
         viewModel.ideaCard?.userAnswered()
         #expect(viewModel.fieldMascot == .rest)
         
+        IdeasURLProtocol.server.ideas = [Self.meme("i3")]
         viewModel.fieldMascotTapped()
         #expect(!viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.isEmpty)
-        #expect(viewModel.isMascotMenuPresented, "Without a card the mascot opens its menu")
-        viewModel.isMascotMenuPresented = false
-        
-        IdeasURLProtocol.server.ideas = [Self.meme("i3")]
-        viewModel.generate()
+        #expect(viewModel.state.phase == .generating, "Without a card the mascot asks for the next round")
         try await waitUntil { viewModel.state.phase == .ready && !viewModel.state.ideas.isEmpty }
         #expect(viewModel.isIdeaShowing)
         #expect(viewModel.peekingIdeas.map(\.id) == ["i3"])
@@ -515,6 +725,7 @@ struct WitlyIdeasTests {
         #expect(viewModel.state == .idle)
         viewModel.fieldMascotTapped()
         #expect(viewModel.peekingIdeas.isEmpty)
+        viewModel.stop()
     }
     
     @Test("The first idea has the first colour and the second the other, and each keeps its own until it goes")
@@ -537,7 +748,7 @@ struct WitlyIdeasTests {
         #expect(state.ideas.map(\.place) == [1])
     }
     
-    @Test("A quiet line under the card doesn't cover the stickers", arguments: [WitlyIdeaCard.Note.failed, .outOfCredits, .nothing])
+    @Test("A quiet line under the card doesn't cover the stickers, and the one about credits is above it", arguments: [WitlyIdeaCard.Note.failed, .outOfCredits, .nothing])
     func stickersAboveNote(note: WitlyIdeaCard.Note) async throws {
         let viewModel = try await roundWithCard()
         let card = try #require(viewModel.ideaCard)
@@ -558,7 +769,7 @@ struct WitlyIdeasTests {
         card.roundEnded(with: note)
         try await waitUntil { card.rowHeights[.note, default: 0] > 20 }
         #expect(viewModel.isIdeaShowing)
-        let noteTop = try fieldTop - Int(#require(card.rowHeights[.note]))
+        let noteTop = try note == .outOfCredits ? fieldTop : fieldTop - Int(#require(card.rowHeights[.note]))
         try await waitUntil { abs(frontStickerEnd(in: window) - noteTop) <= 2 }
         
         card.clearNote()
@@ -577,6 +788,21 @@ struct WitlyIdeasTests {
         viewModel.ideaCard?.offersMaking = false
         #expect(viewModel.peekingIdeas.isEmpty)
         #expect(viewModel.isIdeaShowing)
+        viewModel.ideaCard?.offersMaking = true
+        viewModel.ideaCard?.showsStickers = false
+        #expect(viewModel.peekingIdeas.isEmpty)
+    }
+    
+    @Test("The row under the card has their place, so the server isn't asked for any")
+    func noIdeasForTheRow() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let viewModel = makeViewModel(ideaCard: .init(composer: composer.context))
+        #expect(viewModel.ideaCard?.showsStickers == false)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(IdeasURLProtocol.server.asked.isEmpty)
+        #expect(viewModel.state.ideas.isEmpty)
     }
     
     @Test("An idea of a kind that can't be made now doesn't peek out")
@@ -587,9 +813,11 @@ struct WitlyIdeasTests {
         let assistant = makeAssistant(kinds: list.makeKinds)
         let viewModel = try await roundWithCard([Self.meme("i1"), Self.picture("i2")], assistant: assistant)
         #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"], "Not known yet")
+        #expect(viewModel.kindsToMake == [.meme, .image, .video])
         
         await assistant.creations.refresh()
         #expect(assistant.creations.makeKinds?.map(\.id) == [.image])
+        #expect(viewModel.kindsToMake == [.image])
         #expect(viewModel.peekingIdeas.map(\.id) == ["i2"])
     }
     
@@ -685,9 +913,9 @@ struct WitlyIdeasTests {
         try await waitUntil { !viewModel.saysIdeaIsGone }
         #expect(try !hasNotice(chat))
         
-        viewModel.ideaCard?.creditsAreUsed()
+        viewModel.ideaCard?.sayCreditsAreLow()
         #expect(try hasNotice(chat))
-        viewModel.ideaCard?.creditsAreNotUsed()
+        viewModel.ideaCard?.putLowCreditsAway()
         #expect(try !hasNotice(chat))
     }
     
@@ -739,9 +967,11 @@ struct WitlyIdeasTests {
         viewModel.stop()
         #expect(viewModel.ideaToMake == nil)
     }
-    
-    // MARK: - Popular ones
-    
+}
+
+// MARK: - Popular ones
+
+extension WitlyIdeasTests {
     @Test("A popular idea shows only while the server has KLIPY on, and else takes no place from another", arguments: [true, false])
     func popularSticker(isOn: Bool) async throws {
         let assistant = makeAssistant(popular: .init(client: PopularFake(isOn: isOn)))
@@ -837,6 +1067,7 @@ struct WitlyIdeasTests {
         let viewModel = makeViewModel(clock: clock, assistant: assistant, timelineController: timelineController)
         let card = WitlyIdeaCard(composer: composer.context)
         card.offersMaking = true
+        card.showsStickers = true
         viewModel.ideaCard = card
         return viewModel
     }
@@ -913,6 +1144,23 @@ struct WitlyIdeasTests {
     
     private static func event(_ payload: String) -> WitlyAIRawStreamEvent {
         .init(name: "suggestion", data: Data(payload.utf8))
+    }
+    
+    private func roundThatIsOpen(_ assistant: WitlyAssistant, _ timeline: TimelineControllerMock, hasCard: Bool) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = hasCard ? makeViewModelWithCard(assistant: assistant, timelineController: timeline)
+            : makeViewModel(assistant: assistant, timelineController: timeline)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        return viewModel
+    }
+    
+    /// The chat is closed again.
+    private func roundThatWasLeft(_ assistant: WitlyAssistant) async throws -> WitlyRoomSuggestionsState {
+        let viewModel = makeViewModel(assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.stop()
+        return viewModel.state
     }
     
     private func finishedRoundWithIdeas(clock: Clock? = nil) async throws -> WitlyRoomSuggestionsViewModel {

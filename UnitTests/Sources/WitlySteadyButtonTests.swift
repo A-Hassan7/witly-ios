@@ -181,7 +181,9 @@ struct WitlySteadyButtonTests {
             let cancellable = viewModel.actionsPublisher.sink { _ in press() }
             return (AnyView(ResolveVerifiedUserSendFailureScreen(context: viewModel.context)), [viewModel, cancellable])
         case .chatMenu:
-            return (AnyView(WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: false)) { _ in press() }), [])
+            let slide = WitlyMenuSlide()
+            let items = [WitlyMenuItem(id: "info", icon: .compound(\.info), title: UntranslatedL10n.screenWitlyChatInfoTitle)]
+            return (AnyView(WitlyMenuCard(items: items, slide: slide, identifier: "menu", onChoose: { _ in press() }, onClose: { })), [slide])
         case .mascotMenu:
             return (AnyView(WitlyMascotMenu(hasIdea: true) { _ in press() }), [])
         case .apps:

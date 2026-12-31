@@ -89,6 +89,7 @@ private struct KeypadButtonStyle: ButtonStyle {
                     .foregroundColor(.compound.textPrimary)
             }
             .opacity(configuration.isPressed ? 0.3 : 1.0)
+            .witlyTapArea() // WITLY SEAM (tap area): Delete has no circle that would react.
     }
 }
 

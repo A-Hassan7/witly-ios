@@ -34,8 +34,9 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
         }
     }
     
-    fileprivate var subtitle: String? {
-        self == .idea ? UntranslatedL10n.screenWitlyIdeasUsesCredits : nil
+    func subtitle(hasNoCredits: Bool) -> String? {
+        guard self == .idea else { return nil }
+        return hasNoCredits ? UntranslatedL10n.screenWitlyCreateSheetNoCreditsTitle : UntranslatedL10n.screenWitlyIdeasUsesCredits
     }
     
     fileprivate var icon: CompoundIcon {
@@ -54,13 +55,14 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
 }
 
 extension WitlyRoomSuggestionsViewModel {
-    /// Holding the mascot in the message field, or tapping it without an idea.
+    /// Tapping the mascot in the message field where the card can't get room. Holding it opens `WitlyMascotCard`.
     func openMascotMenu() {
         mascotMenuChoice = nil
         mascotMenuIdea = idea
         isMascotMenuPresented = true
-        // It may not be known yet, if the phone was offline when the app started.
+        // They may not be known yet, if the phone was offline when the app started.
         Task { await assistant.popular.refresh() }
+        Task { await assistant.credits.loadIfNeeded() }
     }
     
     /// Only the first tap counts: the menu can still be tapped while it goes away, and an idea costs credits.
@@ -85,19 +87,21 @@ extension WitlyRoomSuggestionsViewModel {
         case .row(.popular): isPopularPresented = true
         case .row(.chat): onMenuItem?(.witly)
         case .row(.ask): onMenuItem?(.ask)
-        case .hint(let hint): generate(customIntent: hint)
+        case .hint(let hint): giveHint(hint)
         case nil: break
         }
     }
 }
 
-/// "Reply ideas", the menu of the mascot in the message field.
+/// "Reply ideas", for a tap on the mascot in the message field where the card can't get room.
 struct WitlyMascotMenu: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     /// There is an idea already, for one more like it.
     let hasIdea: Bool
     var hasPopular = false
+    /// A tap on the first row then says so on the card, with "See credits", and asks for nothing.
+    var hasNoCredits = false
     let onChoose: (WitlyMascotMenuChoice) -> Void
     
     @State private var hint = ""
@@ -119,7 +123,7 @@ struct WitlyMascotMenu: View {
                 // With large text the icon stands above the words, so the lines start where the rows do.
                 WitlyRowGroup(lines: dynamicTypeSize.isAccessibilitySize ? .wholeRow : .afterIcon) {
                     ForEach(WitlyMascotMenuRow.allCases.filter { $0 != .popular || hasPopular }) { row in
-                        WitlyMascotMenuButton(row: row, hasIdea: hasIdea) { onChoose(.row(row)) }
+                        WitlyMascotMenuButton(row: row, hasIdea: hasIdea, hasNoCredits: hasNoCredits) { onChoose(.row(row)) }
                     }
                 }
                 WitlyPageField(hint: UntranslatedL10n.screenWitlySuggestionsPlaceholder, text: $hint, isMultiline: true)
@@ -141,9 +145,8 @@ struct WitlyMascotMenu: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.interactively)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.Chat.paper)
@@ -156,6 +159,7 @@ private struct WitlyMascotMenuButton: View {
     
     let row: WitlyMascotMenuRow
     let hasIdea: Bool
+    let hasNoCredits: Bool
     let action: () -> Void
     
     var body: some View {
@@ -189,7 +193,7 @@ private struct WitlyMascotMenuButton: View {
     }
     
     private var words: some View {
-        WitlyRowText(title: row.title(hasIdea: hasIdea), subtitle: row.subtitle)
+        WitlyRowText(title: row.title(hasIdea: hasIdea), subtitle: row.subtitle(hasNoCredits: hasNoCredits))
             .foregroundStyle(WitlyTokens.ink)
     }
     
@@ -209,5 +213,7 @@ struct WitlyMascotMenu_Previews: PreviewProvider {
             .previewDisplayName("With an idea")
         WitlyMascotMenu(hasIdea: false) { _ in }
             .previewDisplayName("Without an idea")
+        WitlyMascotMenu(hasIdea: true, hasNoCredits: true) { _ in }
+            .previewDisplayName("Without credits")
     }
 }

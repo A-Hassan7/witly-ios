@@ -185,17 +185,20 @@ struct WitlyKnowsTraceTests {
     
     @Test
     func theTraceOpensOnlyBehindTheLock() async throws {
-        for (result, count) in [(AppLockDeviceOwnerResult.cancelled, 0), (.verified, 1)] {
+        for result in [AppLockDeviceOwnerResult.cancelled, .verified] {
             let service = makeAppLock(result)
+            let knows = makeKnows(service)
             let stack = NavigationStackCoordinator()
             stack.setRootCoordinator(BlankCoordinator())
-            let flow = WitlyKnowsFlowCoordinator(navigationStackCoordinator: stack, knows: makeKnows(service), mediaProvider: nil)
+            let flow = WitlyKnowsFlowCoordinator(navigationStackCoordinator: stack, knows: knows, mediaProvider: nil)
             flow.open(.trace(.replies(roomID: sam)))
             // Shown, but covered, until the check is done.
             #expect(stack.stackCoordinators.count == 1)
             try await waitUntil { service.verifyDeviceOwnerReasonCallsCount == 1 }
             try await Task.sleep(for: .milliseconds(50))
-            #expect(stack.stackCoordinators.count == count)
+            // Without passing it stays covered, with "Unlock".
+            #expect(stack.stackCoordinators.count == 1)
+            #expect(knows.lock.isCovered == (result == .cancelled))
         }
     }
     

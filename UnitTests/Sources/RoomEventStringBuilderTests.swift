@@ -58,6 +58,26 @@ struct RoomEventStringBuilderTests {
         #expect(otherPollString?.string == "Bob: Poll: Which is better?", "Everyone else's polls should be prefixed with their display name.")
     }
     
+    @Test("A bridge's notice is said in Witly's words, and one line stands without a name before it")
+    func bridgeNotices() {
+        let stateEventStringBuilder = RoomStateEventStringBuilder(userID: WitlyMadeUp.me.id)
+        let group = RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder, messageEventStringBuilder: stringBuilder.messageEventStringBuilder,
+                                           shouldPrefixSenderName: true)
+            .witlyPreviewBuilder(isDirect: false, platform: .instagram)
+        func text(_ kind: String, from sender: WitlyMadeUp.Person, body: String = "", by builder: RoomEventStringBuilder) -> String? {
+            guard case .event(let event) = WitlyMadeUp.notice(kind, id: "$notice", from: sender, body: body) else { return nil }
+            return builder.buildAttributedString(for: event)?.string
+        }
+        let priya = WitlyMadeUp.priyaOnWhatsApp
+        #expect(text("media_failed.photo", from: priya, by: group) == "Priya: Photo")
+        #expect(text("media_failed.photo", from: priya, body: "our dog", by: group) == "Priya: our dog")
+        #expect(text("media_failed.file", from: WitlyMadeUp.me, by: group) == "You: Attachment", "The room says which app it is")
+        #expect(text("pinned", from: priya, by: group) == "Priya pinned a message in WhatsApp")
+        #expect(text("album", from: priya, by: group) == nil)
+        #expect(text("not_delivered", from: WitlyMadeUp.whatsAppBot, by: group) == nil)
+        #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)) == "New message")
+    }
+    
     @Test
     func witlyDirectRoomPreviewHasNoSenderPrefixButGroupKeepsIt() {
         let bobMessage = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")
