@@ -41,6 +41,7 @@ struct WitlyPanelSuggestionsView: View {
                         .disabled(!viewModel.canStartRound)
                 }
                 .padding(16)
+                .witlySteadyButtons()
             }
             .scrollDismissesKeyboard(.interactively)
             
@@ -60,7 +61,7 @@ struct WitlyPanelSuggestionsView: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             labelledText(UntranslatedL10n.screenWitlySuggestionsRequest, request)
             Spacer(minLength: 0)
-            Button(action: viewModel.clearRequest) {
+            WitlySteadyButton(action: viewModel.clearRequest) {
                 CompoundIcon(\.close, size: .xSmall, relativeTo: .compound.bodySM)
                     .foregroundStyle(.compound.iconSecondary)
                     .contentShape(Rectangle().inset(by: -14))
@@ -119,7 +120,7 @@ struct WitlyPanelSuggestionsView: View {
     }
     
     private func suggestionRow(_ suggestion: WitlySuggestion) -> some View {
-        Button {
+        WitlySteadyButton {
             viewModel.insertSuggestion(suggestion)
             dismiss()
         } label: {

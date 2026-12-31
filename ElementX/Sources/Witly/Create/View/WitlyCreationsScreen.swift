@@ -56,7 +56,7 @@ struct WitlyCreationsGrid: View {
                             .accessibilityAddTraits(.isHeader)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
                             ForEach(day.creations) { creation in
-                                Button { onOpen(creation.id) } label: {
+                                WitlySteadyButton { onOpen(creation.id) } label: {
                                     WitlyCreationTile(creation: creation, store: store)
                                 }
                                 .buttonStyle(.plain)
@@ -66,6 +66,7 @@ struct WitlyCreationsGrid: View {
                 }
             }
             .padding(16)
+            .witlySteadyButtons()
         }
     }
     
@@ -81,6 +82,7 @@ struct WitlyCreationsGrid: View {
                 Task { await store.refresh() }
             }
             .padding(16)
+            .witlySteadyButtons()
         }
     }
     
@@ -190,6 +192,7 @@ struct WitlyCreationDetailView: View {
                     }
                 }
                 .padding(16)
+                .witlySteadyButtons()
             }
         }
         .background(Color.compound.bgCanvasDefault)
@@ -202,7 +205,7 @@ struct WitlyCreationDetailView: View {
                 .font(.compound.bodySM)
                 .foregroundStyle(.compound.textSecondary)
             Spacer()
-            Button { isDeleteConfirmationPresented = true } label: {
+            WitlySteadyButton { isDeleteConfirmationPresented = true } label: {
                 Text(L10n.actionDelete)
                     .font(.compound.bodyMDSemibold)
                     .foregroundStyle(.compound.textCriticalPrimary)

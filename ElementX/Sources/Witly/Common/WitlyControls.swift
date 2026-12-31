@@ -13,7 +13,7 @@ struct WitlyPillButton: View {
     let action: () -> Void
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 6) {
                 if let icon {
                     CompoundIcon(icon, size: .xSmall, relativeTo: .compound.bodySMSemibold)
@@ -120,7 +120,7 @@ struct WitlyPrimaryButton: View {
     @Environment(\.isEnabled) private var isEnabled
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             HStack(spacing: 8) {
                 if isBusy {
                     ProgressView()
