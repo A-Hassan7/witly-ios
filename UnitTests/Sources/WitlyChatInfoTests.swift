@@ -188,23 +188,29 @@ struct WitlyChatInfoTests {
         #expect(state.canEditBaseInfo && state.canEditRolesOrPermissions && state.canSeeKnockingRequests)
     }
     
-    @Test("A group from another app is only removed from Witly", arguments: [(.whatsapp, "WhatsApp"), (.instagram, "Instagram"), (.slack, "Slack")] as [(WitlyPlatformIdentity, String)])
-    func leavingAGroupFromAnotherApp(platform: WitlyPlatformIdentity, name: String) {
+    @Test("A group from WhatsApp is only removed from Chats")
+    func removingAGroupFromChats() {
         let state = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
-        let app = state.witlyAppKeepingGroup(platform)
-        #expect(app == name)
+        let app = state.witlyAppKeepingGroup(.whatsapp)
+        #expect(app == "WhatsApp")
         
         let question = WitlyLeaveQuestion(.init(roomID: flat.id, isDM: false, state: .private), appName: app)
-        #expect(question.title == "Remove this group from Witly?")
-        #expect(question.message == "You’ll still be in the group on \(name).")
+        #expect(question.title == "Remove this group from Chats?")
+        #expect(question.message == "You’ll still be in the group on WhatsApp. It comes back here when something new happens in it.")
         #expect(question.confirmTitle == "Remove")
-        #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Witly")
+        #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Chats")
     }
     
-    @Test("A group from no other app and a chat between two keep their words")
+    @Test("All other groups and every chat between two keep their words")
     func leavingOtherChats() {
-        #expect(WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState.witlyAppKeepingGroup(.unknown) == nil)
-        #expect(WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState.witlyAppKeepingGroup(.whatsapp) == nil)
+        let group = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
+        for platform in WitlyPlatformIdentity.allCases where platform != .whatsapp {
+            #expect(group.witlyAppKeepingGroup(platform) == nil)
+        }
+        let chat = WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState
+        for platform in WitlyPlatformIdentity.allCases {
+            #expect(chat.witlyAppKeepingGroup(platform) == nil)
+        }
         for isDM in [true, false] {
             let item = LeaveRoomAlertItem(roomID: flat.id, isDM: isDM, state: .private)
             let question = WitlyLeaveQuestion(item, appName: nil)

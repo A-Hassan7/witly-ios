@@ -187,8 +187,20 @@ final class WitlyChatInfoModel {
     }
 }
 
-/// What is asked before the user leaves a chat. A group from another app only goes from Witly, as leaving isn't passed on.
-/// It doesn't say that the group stays away: the bridge may bring it back.
+/// Which chats from another app only go from Chats when the user leaves them here. Leaving isn't passed on, so the user stays in them
+/// there, and the bridge brings them back with the next message or reaction. The words for it stay with what was tried with a real
+/// account. All other chats keep "Leave chat" and Element's question.
+enum WitlyChatRemoval {
+    /// To add Instagram or Slack, put it here.
+    private static let groups: Set<WitlyPlatformIdentity> = [.whatsapp]
+    
+    /// The app in which the user stays in the group. Nil for a group that keeps "Leave chat".
+    static func appKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
+        groups.contains(platform) ? platform.displayName : nil
+    }
+}
+
+/// What is asked before the user leaves a chat, or removes a group from Chats (`WitlyChatRemoval`).
 struct WitlyLeaveQuestion: AlertProtocol {
     let title: String
     let message: String
@@ -216,9 +228,10 @@ extension RoomDetailsScreenViewState {
         dmRecipientInfo == nil && (!isDirect || accountOwner != nil)
     }
     
-    /// The app in which the user stays in the group after leaving it here. Nil for a chat between two and for a group from no other app.
+    /// The app in which the user stays in the group after removing it here (`WitlyChatRemoval`). Nil for all other chats, also for one
+    /// that began between two and has more people now.
     func witlyAppKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
-        witlyIsGroup ? platform.displayName : nil
+        witlyIsGroup && !isDirect ? WitlyChatRemoval.appKeepingGroup(platform) : nil
     }
     
     /// What the tile "Notifications" says.
