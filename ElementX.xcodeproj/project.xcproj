@@ -3755,6 +3755,7 @@
                     { "path": "WitlyInboxFilter.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyInstallationCredentialStore.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLogoutCheck.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyLogOutQuestionOnItsSide.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMatrix4SDefaultKeyRemoteProbe.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMissingIdentityRepair.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnDevices.swift", "target-membership": [ "ElementX/compile-sources" ] },

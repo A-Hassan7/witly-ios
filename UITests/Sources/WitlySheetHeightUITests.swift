@@ -193,12 +193,71 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// Element's questions without a close button, whose "Cancel" is below the screen there. A page doesn't go when it is pulled down.
     func testQuestionsOnTheirSide() {
         for (screen, button, title) in [("question-invite", "Cancel", "Send invite?"), ("question-remove-file", "Cancel", "Delete file?"),
-                                        ("question-not-sent", "Cancel for now", "Your message was not sent")] {
+                                        ("question-not-sent", "Cancel for now", "Your message was not sent"),
+                                        ("question-remove-device", "Cancel", "Remove this device from your account?"),
+                                        ("question-captions", "OK", "Captions might not be visible")] {
             XCUIDevice.shared.orientation = .landscapeLeft
             let app = open(.init(screen: screen, button: button), size: .usual)
             let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
             attachScreen("Side-\(screen)")
             checkPullingDownCloses(line, in: app)
+        }
+    }
+    
+    /// Its two buttons stay in place upright, and covered the title and the text here.
+    func testTheQuestionBeforeALogOutCanBeReadOnItsSide() {
+        for isDark in [false, true] {
+            let app = openRemoveDevice(size: .usual, isDark: isDark)
+            let window = app.windows.firstMatch.frame
+            let remove = app.buttons["Remove"].firstMatch
+            let cancel = app.buttons["Cancel"].firstMatch
+            checkTheQuestion(in: app, isAbove: min(remove.frame.minY, cancel.frame.minY))
+            XCTAssertLessThanOrEqual(max(remove.frame.maxY, cancel.frame.maxY), window.maxY, "The buttons have to be in view")
+            XCTAssertGreaterThan(app.staticTexts["Remove this device from your account?"].frame.minY, 40, "Something of what is behind has to show above it")
+            attachScreen("Side-Log-Out-Question-\(isDark ? "Dark" : "Light")")
+        }
+    }
+    
+    /// Here not all of it fits, so it scrolls.
+    func testTheQuestionBeforeALogOutCanBeReadOnItsSideWithLargeText() {
+        for size in [Size.extraExtraExtraLarge, .largest] {
+            let app = openRemoveDevice(size: size, isDark: false)
+            attachScreen("Side-Log-Out-Question-\(size)")
+            checkTheQuestion(in: app, isAbove: app.buttons["Remove"].firstMatch.frame.minY)
+            let cancel = app.buttons["Cancel"].firstMatch
+            for _ in 0..<4 where !cancel.isHittable {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            attachScreen("Side-Log-Out-Question-\(size)-End")
+            cancel.tap()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "Cancel has to close it")
+        }
+    }
+    
+    /// Turned while it is open, it is the page with the buttons in place, and back.
+    func testTurningWithTheQuestionBeforeALogOutOpen() {
+        let app = openRemoveDevice(size: .usual, isDark: false)
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        attachScreen("Log-Out-Question-Turned")
+        checkTheQuestion(in: app, isAbove: app.buttons["Remove"].firstMatch.frame.minY)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        attachScreen("Log-Out-Question-Turned-Back")
+        checkTheQuestion(in: app, isAbove: app.buttons["Remove"].firstMatch.frame.minY)
+    }
+    
+    /// For its picture, with the keyboard open. The address has to be in view above it.
+    func testJoinByAddressOnItsSide() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = open(.init(screen: "question-join-address", button: "Continue"), size: .usual)
+        attachScreen("Side-Join-By-Address")
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.isHittable)
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists {
+            XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY)
         }
     }
     
@@ -227,6 +286,21 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func openRemoveDevice(size: Size, isDark: Bool) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        return open(.init(screen: "question-remove-device", button: "Cancel", environment: ["WITLY_DARK": isDark ? "1" : "0"]), size: size)
+    }
+    
+    /// The title and, below it, the text are in the window and end above the buttons.
+    private func checkTheQuestion(in app: XCUIApplication, isAbove buttons: CGFloat) {
+        let title = app.staticTexts["Remove this device from your account?"].firstMatch
+        let text = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Make sure you always have access")).firstMatch
+        XCTAssertTrue(title.exists && text.exists)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(title.frame), "The title has to be in view")
+        XCTAssertLessThanOrEqual(title.frame.maxY, text.frame.minY)
+        XCTAssertLessThanOrEqual(text.frame.maxY, buttons, "A button covers the text")
+    }
     
     private func checkPullingDownCloses(_ element: XCUIElement, in app: XCUIApplication) {
         guard element.waitForExistence(timeout: 5) else {

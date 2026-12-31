@@ -16,6 +16,9 @@ struct SecureBackupLogoutConfirmationScreen: View {
     @State private var navigationBarHeight: CGFloat = .zero
     @State private var contentHeight: CGFloat = .zero
     @State private var buttonsHeight: CGFloat = .zero
+    // WITLY SEAM (sheet height)
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var witlyHeightOnItsSide: CGFloat = .zero
     
     private let topPadding = UIConstants.titleTopPaddingToNavigationBar
     private let spacing = 16.0
@@ -24,24 +27,35 @@ struct SecureBackupLogoutConfirmationScreen: View {
         context.viewState.mode
     }
     
+    /// WITLY SEAM (sheet height): the buttons would cover the whole question.
+    private var witlyIsOnItsSide: Bool {
+        mode == .confirmationOnly && verticalSizeClass == .compact
+    }
+    
     /// The height of the sheet when it is only as tall as its content, which is how the question is shown.
     private var fittedSheetHeight: CGFloat {
         navigationBarHeight + topPadding + contentHeight + spacing + buttonsHeight + UIConstants.actionButtonBottomPadding
     }
     
     var body: some View {
-        FullscreenDialog(topPadding: topPadding, spacing: spacing) {
-            content
-        } bottomContent: {
-            buttons
+        Group { // WITLY SEAM (sheet height)
+            if witlyIsOnItsSide {
+                WitlyLogOutQuestionOnItsSide(context: context, height: $witlyHeightOnItsSide)
+            } else {
+                FullscreenDialog(topPadding: topPadding, spacing: spacing) {
+                    content
+                } bottomContent: {
+                    buttons
+                }
+            }
         }
         .toolbar { toolbar }
         .background()
         .backgroundStyle(.compound.bgCanvasDefault)
-        .toolbarVisibility(.visible, for: .navigationBar)
+        .toolbarVisibility(witlyIsOnItsSide ? .hidden : .visible, for: .navigationBar) // WITLY SEAM (sheet height)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
         // WITLY SEAM (sheet height): without a close button, "Cancel" can be below the screen on an iPhone on its side.
-        .witlySheetHeight(mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
+        .witlySheetHeight(witlyIsOnItsSide ? witlyHeightOnItsSide : mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: !mode.showsCloseButton)
         .presentationDragIndicator(mode.showsCloseButton ? .automatic : .visible)
         .alert(item: $context.alertInfo)
     }
