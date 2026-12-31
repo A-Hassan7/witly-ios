@@ -584,6 +584,112 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessageSeenRead: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_seen_read") }
     /// Suggest
     internal static var screenWitlyMessageSuggest: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_suggest") }
+    /// Attachment
+    internal static var screenWitlyNoticeAttachment: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_attachment") }
+    /// WhatsApp call
+    internal static var screenWitlyNoticeCall: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_call") }
+    /// A message didn’t come through
+    internal static var screenWitlyNoticeError: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_error") }
+    /// Attachment didn’t load
+    internal static var screenWitlyNoticeFailedAttachment: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_attachment") }
+    /// Audio didn’t load
+    internal static var screenWitlyNoticeFailedAudio: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_audio") }
+    /// File didn’t load
+    internal static var screenWitlyNoticeFailedFile: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_file") }
+    /// Photo didn’t load
+    internal static var screenWitlyNoticeFailedPhoto: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_photo") }
+    /// Sticker didn’t load
+    internal static var screenWitlyNoticeFailedSticker: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_sticker") }
+    /// Video didn’t load
+    internal static var screenWitlyNoticeFailedVideo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_video") }
+    /// Voice message didn’t load
+    internal static var screenWitlyNoticeFailedVoice: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_failed_voice") }
+    /// A new member can see earlier messages
+    internal static var screenWitlyNoticeHistoryShared: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_history_shared") }
+    /// Huddle started
+    internal static var screenWitlyNoticeHuddle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle") }
+    /// Huddle ended
+    internal static var screenWitlyNoticeHuddleEnded: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle_ended") }
+    /// Join it in Slack.
+    internal static var screenWitlyNoticeHuddleNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_huddle_note") }
+    /// %1$@ kept a message
+    internal static func screenWitlyNoticeKept(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_kept", String(describing: p1))
+    }
+    /// Live location
+    internal static var screenWitlyNoticeLiveLocation: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_live_location") }
+    /// New message
+    internal static var screenWitlyNoticeNewMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_new_message") }
+    /// Something new in %1$@
+    internal static func screenWitlyNoticeOther(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_other", String(describing: p1))
+    }
+    /// One-time code
+    internal static var screenWitlyNoticePasscode: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_passcode") }
+    /// To keep it safe, it only shows in WhatsApp on your phone.
+    internal static var screenWitlyNoticePasscodeNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_passcode_note") }
+    /// %1$@ pinned a message in WhatsApp
+    internal static func screenWitlyNoticePinned(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_pinned", String(describing: p1))
+    }
+    /// It’s no longer on your phone.
+    internal static var screenWitlyNoticeReasonGone: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_reason_gone") }
+    /// It’s too big to show here. See it in %1$@.
+    internal static func screenWitlyNoticeReasonLarge(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_reason_large", String(describing: p1))
+    }
+    /// It may load once WhatsApp is open on your phone.
+    internal static var screenWitlyNoticeReasonPhone: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_reason_phone") }
+    /// This one only shows on your phone
+    internal static var screenWitlyNoticeRestricted: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_restricted") }
+    /// See it in %1$@.
+    internal static func screenWitlyNoticeSeeIt(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_see_it", String(describing: p1))
+    }
+    /// %1$@ mentioned this chat in a status
+    internal static func screenWitlyNoticeStatusMention(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_status_mention", String(describing: p1))
+    }
+    /// Disappearing messages changed
+    internal static var screenWitlyNoticeTimerChanged: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_changed") }
+    /// Disappearing messages are off
+    internal static var screenWitlyNoticeTimerOff: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_off") }
+    /// %1$@ turned off disappearing messages
+    internal static func screenWitlyNoticeTimerOffBy(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_off_by", String(describing: p1))
+    }
+    /// Disappearing messages are on
+    internal static var screenWitlyNoticeTimerOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_on") }
+    /// Disappearing messages set to %1$@
+    internal static func screenWitlyNoticeTimerSet(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_set", String(describing: p1))
+    }
+    /// %1$@ set disappearing messages to %2$@
+    internal static func screenWitlyNoticeTimerSetBy(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_set_by", String(describing: p1), String(describing: p2))
+    }
+    /// %1$@ stopped keeping a message
+    internal static func screenWitlyNoticeUnkept(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unkept", String(describing: p1))
+    }
+    /// %1$@ unpinned a message in WhatsApp
+    internal static func screenWitlyNoticeUnpinned(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unpinned", String(describing: p1))
+    }
+    /// Can’t show this message here
+    internal static var screenWitlyNoticeUnsupported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unsupported") }
+    /// View once message
+    internal static var screenWitlyNoticeViewOnce: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_view_once") }
+    /// Open it in %1$@ on your phone.
+    internal static func screenWitlyNoticeViewOnceNote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_view_once_note", String(describing: p1))
+    }
+    /// Waiting for this message
+    internal static var screenWitlyNoticeWaiting: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_waiting") }
+    /// This can take a while.
+    internal static var screenWitlyNoticeWaitingNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_waiting_note") }
+    /// Waiting for a message
+    internal static var screenWitlyNoticeWaitingShort: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_waiting_short") }
     /// Group admin
     internal static var screenWitlyPeopleGroupAdmin: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_people_group_admin") }
     /// Nobody found.
@@ -654,6 +760,66 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySuggestionsTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_title") }
     /// Undo
     internal static var screenWitlySuggestionsUndo: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_suggestions_undo") }
+    /// Check %1$@ first, or it may send twice.
+    internal static func screenWitlyUndeliveredCheck(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_check", String(describing: p1))
+    }
+    /// Connect %1$@ again, then try again.
+    internal static func screenWitlyUndeliveredConnect(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_connect", String(describing: p1))
+    }
+    /// Not deleted in %1$@
+    internal static func screenWitlyUndeliveredDeletion(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_deletion", String(describing: p1))
+    }
+    /// Others may still see it.
+    internal static var screenWitlyUndeliveredDeletionNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_deletion_note") }
+    /// The connection dropped, so we can’t tell if it was sent.
+    internal static var screenWitlyUndeliveredDropped: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_dropped") }
+    /// Check %1$@ before you send it again.
+    internal static func screenWitlyUndeliveredDroppedCheck(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_dropped_check", String(describing: p1))
+    }
+    /// Edit not sent
+    internal static var screenWitlyUndeliveredEdit: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit") }
+    /// The connection dropped, so we can’t tell if it was changed.
+    internal static var screenWitlyUndeliveredEditDropped: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_dropped") }
+    /// Edit might not have sent
+    internal static var screenWitlyUndeliveredEditMaybe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_maybe") }
+    /// %1$@ may still show the old text.
+    internal static func screenWitlyUndeliveredEditMaybeNote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_maybe_note", String(describing: p1))
+    }
+    /// %1$@ didn’t allow this edit.
+    internal static func screenWitlyUndeliveredEditNotAllowed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_not_allowed", String(describing: p1))
+    }
+    /// %1$@ still shows the old text.
+    internal static func screenWitlyUndeliveredEditNote(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_edit_note", String(describing: p1))
+    }
+    /// It’s too big for %1$@.
+    internal static func screenWitlyUndeliveredLarge(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_large", String(describing: p1))
+    }
+    /// Might not have sent
+    internal static var screenWitlyUndeliveredMaybe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_maybe") }
+    /// %1$@ didn’t allow it.
+    internal static func screenWitlyUndeliveredNotAllowed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_not_allowed", String(describing: p1))
+    }
+    /// Reaction not sent
+    internal static var screenWitlyUndeliveredReaction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_reaction") }
+    /// Reaction not removed
+    internal static var screenWitlyUndeliveredReactionRemoval: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_reaction_removal") }
+    /// Reaction might not be removed
+    internal static var screenWitlyUndeliveredReactionRemovalMaybe: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_reaction_removal_maybe") }
+    /// %1$@ can’t take this kind of message.
+    internal static func screenWitlyUndeliveredUnsupported(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_unsupported", String(describing: p1))
+    }
+    /// Something went wrong.
+    internal static var screenWitlyUndeliveredWrong: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_undelivered_wrong") }
     /// Minimise message text field
     internal static var a11yCollapseMessageTextField: String { return UntranslatedL10n.tr("UntranslatedElement", "a11y_collapse_message_text_field") }
     /// Gallery, photo %1$d

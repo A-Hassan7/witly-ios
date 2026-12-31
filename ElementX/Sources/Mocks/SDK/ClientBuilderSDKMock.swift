@@ -31,7 +31,9 @@ nonisolated extension ClientBuilderSDKMock {
         homeserverUrlUrlClosure = { [unowned self] _ in self }
         httpSettingsSettingsClosure = { [unowned self] _ in self }
         inMemoryStoreClosure = { [unowned self] in self }
+        latestEventBackPaginationLimitLimitClosure = { [unowned self] _ in self }
         requestConfigConfigClosure = { [unowned self] _ in self }
+        restrictedMessageTypesPrefixCountedClosure = { [unowned self] _, _ in self }
         roomKeyRecipientStrategyStrategyClosure = { [unowned self] _ in self }
         serverNameOrHomeserverUrlServerNameOrUrlClosure = { [unowned self] _ in self }
         setSessionDelegateSessionDelegateClosure = { [unowned self] _ in self }

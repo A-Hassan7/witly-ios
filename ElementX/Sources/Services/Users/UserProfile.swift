@@ -38,14 +38,14 @@ nonisolated struct UserProfile: Hashable, Identifiable {
     
     init(rustUserProfile: MatrixRustSDK.UserProfile) {
         id = rustUserProfile.userId
-        displayName = rustUserProfile.displayName
+        displayName = WitlyPersonName.modelName(rustUserProfile.displayName, of: rustUserProfile.userId) // WITLY SEAM (person names)
         avatarURL = rustUserProfile.avatarUrl.flatMap(URL.init(string:))
         status = .init(rustStatus: rustUserProfile.status, rustCall: rustUserProfile.call)
     }
     
     init(rustRoomHero: MatrixRustSDK.RoomHero) {
         id = rustRoomHero.userId
-        displayName = rustRoomHero.displayName
+        displayName = WitlyPersonName.modelName(rustRoomHero.displayName, of: rustRoomHero.userId) // WITLY SEAM (person names)
         avatarURL = rustRoomHero.avatarUrl.flatMap(URL.init(string:))
         status = .init(rustStatus: rustRoomHero.status, rustCall: rustRoomHero.call)
     }
