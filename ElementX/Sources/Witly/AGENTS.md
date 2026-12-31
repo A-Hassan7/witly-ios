@@ -705,6 +705,10 @@ Confirming signs the device first and stores the key of the message backup last.
 between, the page never opens again although older messages stay locked. `WitlyUnfinishedRecovery` finishes that for as
 long as a session lives: verified, but recovery incomplete.
 
+**A backup that the user switched off stays off** (`WitlyBackupChoice`, seam #142). The account holds that choice
+(`m.key_backup`), but the SDK reports the deleted backup as enabled again at every start. So take the state of the backup from
+`SecureBackupController.keyBackupState`, not from `Encryption.backupState()`.
+
 ## 11. Build / test commands (inherited from root `AGENTS.md`)
 
 **The order of the checks**, from the quick one that runs anywhere to the one full run before the merge, is in [`docs/testing.md`](../../../docs/testing.md).

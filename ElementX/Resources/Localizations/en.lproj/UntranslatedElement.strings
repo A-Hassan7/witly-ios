@@ -44,7 +44,7 @@
 "screen_recovery_key_save_description" = "Write down this recovery code somewhere safe, like a password manager, encrypted note, or a physical safe.";
 "screen_recovery_key_save_key_description" = "Tap to copy recovery code";
 "screen_recovery_key_save_title" = "Save your recovery code somewhere safe";
-"screen_recovery_key_setup_confirmation_description" = "You will not be able to access your new recovery code after this step.";
+"screen_recovery_key_setup_confirmation_description" = "Keep it somewhere safe. You’ll need it to open your old messages on a new phone.";
 "screen_recovery_key_setup_confirmation_title" = "Have you saved your recovery code?";
 "screen_recovery_key_setup_generate_key" = "Generate your recovery code";
 "screen_recovery_key_setup_title" = "Create recovery code";
