@@ -65,31 +65,96 @@ nonisolated enum WitlyResend {
     }
 }
 
-/// Sends again, one at a time for each event.
-final class WitlyResender {
-    private let send: (WitlyResend.Event) async -> Bool
-    private let delete: (_ eventID: String) async -> Void
-    private var running = Set<String>()
+/// The events that were sent again from this phone, so that none ever is twice, from whichever page and also after a start of the app.
+/// Every page asks the same list. Only IDs are kept.
+struct WitlySentAgain {
+    private static let limit = 1000
     
-    /// - Parameters:
-    ///   - send: Whether the user's own server has it.
-    ///   - delete: The failed message.
-    init(send: @escaping (WitlyResend.Event) async -> Bool, delete: @escaping (String) async -> Void) {
-        self.send = send
-        self.delete = delete
+    let userID: String
+    var defaults: UserDefaults = .standard
+    
+    func contains(_ eventID: String) -> Bool {
+        eventIDs.contains(eventID)
     }
     
-    convenience init(roomID: String, clientProxy: ClientProxyProtocol) {
-        self.init { event in
-            guard let room = clientProxy.roomSummaryForIdentifier(roomID)?.room else { return false }
+    /// False if it was there.
+    func insert(_ eventID: String) -> Bool {
+        guard !contains(eventID) else { return false }
+        defaults.set(Array((eventIDs + [eventID]).suffix(Self.limit)), forKey: Self.key(userID))
+        return true
+    }
+    
+    func remove(_ eventID: String) {
+        defaults.set(eventIDs.filter { $0 != eventID }, forKey: Self.key(userID))
+    }
+    
+    /// The account leaves this phone.
+    static func forget(userID: String, defaults: UserDefaults) {
+        defaults.removeObject(forKey: key(userID))
+    }
+    
+    private var eventIDs: [String] {
+        defaults.stringArray(forKey: Self.key(userID)) ?? []
+    }
+    
+    private static func key(_ userID: String) -> String {
+        "witly.sentAgain.\(userID)"
+    }
+}
+
+/// Sends again, each event at most once.
+struct WitlyResender {
+    enum Answer {
+        /// The user's own server has it.
+        case sent
+        /// It certainly doesn't.
+        case refused
+        /// The connection broke off, so it may have it.
+        case unknown
+    }
+    
+    let sentAgain: WitlySentAgain
+    let send: (WitlyResend.Event) async -> Answer
+    /// The failed message.
+    let delete: (_ eventID: String) async -> Void
+    
+    /// False if the user has to know that it didn't work, and can try once more.
+    func resend(_ undelivered: WitlyUndelivered, original: String?, latestEdit: String?) async -> Bool {
+        guard let event = WitlyResend.event(for: undelivered, original: original, latestEdit: latestEdit) else { return false }
+        // Noted before it goes out: another page may ask meanwhile, and the app can be closed before there is an answer.
+        guard sentAgain.insert(undelivered.failedEventID) else { return true }
+        switch await send(event) {
+        case .sent:
+            if undelivered.what == .message {
+                await delete(undelivered.failedEventID)
+            }
+            return true
+        case .refused:
+            sentAgain.remove(undelivered.failedEventID)
+            return false
+        case .unknown:
+            // If it did arrive, the next sync shows it in the place of the failed one.
+            return true
+        }
+    }
+}
+
+extension WitlyResender {
+    init(roomID: String, clientProxy: ClientProxyProtocol) {
+        sentAgain = .init(userID: clientProxy.userID)
+        send = { event in
+            // Without a connection nothing goes out, and the user can try again later.
+            guard clientProxy.homeserverReachabilityPublisher.value == .reachable,
+                  let room = clientProxy.roomSummaryForIdentifier(roomID)?.room else { return .refused }
             do {
                 _ = try await room.sendRaw(eventType: event.type, content: event.content)
-                return true
+                return .sent
             } catch {
                 WitlyLog.warning("notices: couldn't send again: \(type(of: error))")
-                return false
+                return Self.isRefusal(error) ? .refused : .unknown
             }
-        } delete: { eventID in
+        }
+        delete = { eventID in
             do {
                 try await clientProxy.roomSummaryForIdentifier(roomID)?.room.redact(eventId: eventID, reason: nil)
             } catch {
@@ -99,14 +164,12 @@ final class WitlyResender {
         }
     }
     
-    /// False if the user has to know that it didn't work. A second tap meanwhile does nothing.
-    func resend(_ undelivered: WitlyUndelivered, original: String?, latestEdit: String?) async -> Bool {
-        guard running.insert(undelivered.failedEventID).inserted else { return true }
-        defer { running.remove(undelivered.failedEventID) }
-        guard let event = WitlyResend.event(for: undelivered, original: original, latestEdit: latestEdit), await send(event) else { return false }
-        if undelivered.what == .message {
-            await delete(undelivered.failedEventID)
+    /// Whether the server answered with a reason of its own. Anything else can come after it has taken the event.
+    static func isRefusal(_ error: Error) -> Bool {
+        guard case ClientError.MatrixApi(let kind, _, _, _) = error else { return false }
+        return switch kind {
+        case .forbidden, .limitExceeded, .tooLarge, .badJson, .unknownToken: true
+        default: false
         }
-        return true
     }
 }

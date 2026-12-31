@@ -25,6 +25,11 @@ nonisolated extension WitlyMadeUp {
         return event(.other(msgtype: WitlyNotice.typePrefix + kind, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: date)
     }
     
+    /// Any type that the SDK doesn't know.
+    static func event(type: String, body: String, id: String, from sender: Person, json: String, about failedID: String? = nil) -> TimelineItemProxy {
+        event(.other(msgtype: type, body: body), body: body, id: id, from: sender, json: json, about: failedID, at: .mock)
+    }
+    
     /// - Parameters:
     ///   - firstID: The very first message that this one was sent again for.
     ///   - editID: Its newest edit.

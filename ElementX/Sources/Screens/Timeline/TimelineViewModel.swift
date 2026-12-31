@@ -1223,7 +1223,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
                 self?.timelineInteractionHandler.redact(itemID, reason: nil)
             }
-        case .witlyUndelivered(let undelivered, let itemID): // WITLY SEAM (bridge notices)
+        case .witlyUndelivered(var undelivered, let itemID): // WITLY SEAM (bridge notices)
+            if state.witlyMessageChat?.wasSentAgain(undelivered) == true { undelivered.mayRetry = false }
             state.bindings.alertInfo = .init(id: type,
                                              title: undelivered.title,
                                              message: undelivered.explanation,

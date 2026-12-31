@@ -81,6 +81,7 @@ final class WitlySignOutCleanup {
         files.removeAll()
         WitlyAcceptedDeletion(userID: departure.account.userID, defaults: defaults).forget()
         WitlyAnsweredMessages.forget(userID: departure.account.userID, defaults: defaults)
+        WitlySentAgain.forget(userID: departure.account.userID, defaults: defaults)
         WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         WitlyCreationMemory.remove(userID: departure.account.userID, from: defaults)
         forgetSentFiles()

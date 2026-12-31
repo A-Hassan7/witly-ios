@@ -361,7 +361,6 @@ extension WitlyMessageMenu {
     
     /// The key of the user's own reaction with this emoji. Apps differ in the sign after it that asks for its coloured form.
     static func ownReaction(_ emoji: String, in reactions: [AggregatedReaction]) -> String? {
-        let plain = { (key: String) in key.unicodeScalars.filter { $0 != "\u{FE0F}" }.map(\.value) }
-        return reactions.first { $0.isHighlighted && plain($0.key) == plain(emoji) }?.key
+        reactions.first { $0.isHighlighted && WitlyKeptReaction.isSame($0.key, emoji) }?.key
     }
 }

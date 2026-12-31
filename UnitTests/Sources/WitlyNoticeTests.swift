@@ -5,6 +5,7 @@
 
 @testable import ElementX
 import Foundation
+import MatrixRustSDK
 import Testing
 
 struct WitlyNoticeTests {
@@ -190,6 +191,92 @@ struct WitlyNoticeTests {
         #expect(WitlyPlatformIdentity.ofRoom(creators: [bot, "@slackbot:example.com"], ownUserID: me) == .unknown)
     }
     
+    // MARK: - Whole events
+    
+    // The SDK only hands over the type and the body, so all else has to come from the JSON of the event.
+    
+    @Test("A bubble from the event as the server has it", arguments: [
+        (#""msgtype":"com.witly.notice.media_failed.photo","body":"Our dog","com.witly.notice":{"v":1,"reason":"waiting_for_phone","text":"Failed"}"#,
+         "Photo didn’t load", "It may load once WhatsApp is open on your phone."),
+        (#""msgtype":"com.witly.notice.media_failed.video","body":"","com.witly.notice":{"v":1,"reason":"not_on_phone","text":"Failed"}"#,
+         "Video didn’t load", "It’s no longer on your phone."),
+        (#""msgtype":"com.witly.notice.media_failed.voice","body":"","com.witly.notice":{"v":1,"reason":"too_large","text":"Failed"}"#,
+         "Voice message didn’t load", "It’s too big to show here. See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.media_failed.audio","body":"","com.witly.notice":{"v":1,"reason":"failed","text":"Failed"}"#,
+         "Audio didn’t load", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.media_failed.file","body":"","com.witly.notice":{"v":1,"reason":"failed","text":"Failed"}"#,
+         "File didn’t load", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.media_failed.sticker","body":"","com.witly.notice":{"v":1,"reason":"failed","text":"Failed"}"#,
+         "Sticker didn’t load", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.view_once","body":"","com.witly.notice":{"v":1,"text":"View once"}"#,
+         "View once message", "Open it in WhatsApp on your phone."),
+        (#""msgtype":"com.witly.notice.passcode","body":"","com.witly.notice":{"v":1,"text":"Code"}"#,
+         "One-time code", "To keep it safe, it only shows in WhatsApp on your phone."),
+        (#""msgtype":"com.witly.notice.waiting","body":"","com.witly.notice":{"v":1,"text":"Waiting"}"#,
+         "Waiting for this message", "This can take a while."),
+        (#""msgtype":"com.witly.notice.restricted","body":"","com.witly.notice":{"v":1,"text":"Phone only"}"#,
+         "This one only shows on your phone", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.unsupported","body":"","com.witly.notice":{"v":1,"text":"Unknown"}"#,
+         "Can’t show this message here", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.live_location","body":"on my way","com.witly.notice":{"v":1,"text":"Live"}"#,
+         "Live location", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.call","body":"","com.witly.notice":{"v":1,"text":"Call"}"#, "WhatsApp call", nil as String?),
+        (#""msgtype":"com.witly.notice.error","body":"","com.witly.notice":{"v":1,"text":"Error"}"#,
+         "A message didn’t come through", "See it in WhatsApp."),
+        (#""msgtype":"com.witly.notice.other","body":"","com.witly.notice":{"v":1,"text":"New"}"#,
+         "Something new in WhatsApp", "See it in WhatsApp.")
+    ])
+    func bubbleFromEvent(content: String, title: String, line: String?) throws {
+        let row = try #require(WitlyMadeUp.rows(of: [event(content)]).first as? NoticeRoomTimelineItem)
+        #expect(row.content.witlyNotice?.title == title)
+        #expect(row.content.witlyNotice?.secondLine == line)
+        #expect(row.body == (content.contains("Our dog") ? "Our dog" : content.contains("on my way") ? "on my way" : ""))
+    }
+    
+    @Test("A line in the middle from the event as the server has it", arguments: [
+        (#""msgtype":"com.witly.notice.pinned","body":"","com.witly.notice":{"v":1}"#, "Priya pinned a message in WhatsApp"),
+        (#""msgtype":"com.witly.notice.unpinned","body":"","com.witly.notice":{"v":1}"#, "Priya unpinned a message in WhatsApp"),
+        (#""msgtype":"com.witly.notice.kept","body":"","com.witly.notice":{"v":1}"#, "Priya kept a message"),
+        (#""msgtype":"com.witly.notice.unkept","body":"","com.witly.notice":{"v":1}"#, "Priya stopped keeping a message"),
+        (#""msgtype":"com.witly.notice.history_shared","body":"","com.witly.notice":{"v":1}"#, "A new member can see earlier messages"),
+        (#""msgtype":"com.witly.notice.status_mention","body":"","com.witly.notice":{"v":1}"#, "Priya mentioned this chat in a status"),
+        (#""msgtype":"com.witly.notice.timer","body":"","com.witly.notice":{"v":1,"state":"on","seconds":604800}"#, "Priya set disappearing messages to 7 days"),
+        (#""msgtype":"com.witly.notice.timer","body":"","com.witly.notice":{"v":1,"state":"changed","seconds":86400}"#, "Priya set disappearing messages to 24 hours"),
+        (#""msgtype":"com.witly.notice.timer","body":"","com.witly.notice":{"v":1,"state":"off","seconds":0}"#, "Priya turned off disappearing messages"),
+        (#""msgtype":"com.witly.notice.huddle_ended","body":"","com.witly.notice":{"v":1}"#, "Huddle ended")
+    ])
+    func lineFromEvent(content: String, line: String) throws {
+        let row = try #require(WitlyMadeUp.rows(of: [event(content)]).first as? StateRoomTimelineItem)
+        #expect(row.body == line)
+    }
+    
+    @Test("An edited one from its newest edit, which is what the SDK has then")
+    func editedEvent() throws {
+        let new = #""msgtype":"com.witly.notice.media_failed.photo","body":"","com.witly.notice":{"v":1,"reason":"not_on_phone"}"#
+        let old = #""msgtype":"com.witly.notice.media_failed.photo","body":"* ","com.witly.notice":{"v":1,"reason":"failed"}"#
+        let relation = #""m.relates_to":{"rel_type":"m.replace","event_id":"$event"}"#
+        let row = try #require(WitlyMadeUp.rows(of: [event(#"\#(old),"m.new_content":{\#(new)},\#(relation)"#)]).first as? NoticeRoomTimelineItem)
+        #expect(row.content.witlyNotice?.secondLine == "It’s no longer on your phone.")
+    }
+    
+    @Test("Everything about what wasn't delivered from the event as the server has it")
+    func undeliveredFromEvent() throws {
+        func notices(_ field: String) throws -> WitlyUndeliveredNotices {
+            let content = #""msgtype":"com.witly.notice.not_delivered","body":"","com.witly.notice":{"v":1,\#(field)},"m.relates_to":{"m.in_reply_to":{"event_id":"$failed"}}"#
+            return try WitlyUndeliveredNotices(in: [event(content, from: bot, about: "$failed")], ownUserID: me)
+        }
+        let message = try #require(notices(#""what":"message","reason":"timeout","certain":false,"retry":true"#).marks["$failed"])
+        #expect(message == .init(what: .message, failedEventID: "$failed", reason: "timeout", isCertain: false, mayRetry: true, app: "WhatsApp"))
+        let edit = try #require(notices(#""what":"edit","reason":"unsupported","certain":true,"retry":false,"target":"$mine""#).marks["$mine"])
+        #expect(edit == .init(what: .edit, failedEventID: "$failed", reason: "unsupported", isCertain: true, mayRetry: false, app: "WhatsApp"))
+        #expect(try notices(#""what":"deletion","target":"$mine""#).marks["$mine"]?.what == .deletion)
+        #expect(try notices(#""what":"reaction","target":"$theirs""#).reactions == ["$failed"])
+        let kept = try #require(notices(#""what":"reaction_removal","target":"$r","reaction":"❤️","message":"$theirs","certain":false"#).keptReactions.first)
+        #expect(kept.key == "❤️")
+        #expect(kept.messageID == "$theirs")
+        #expect(!kept.isCertain)
+    }
+    
     // MARK: - Rows
     
     @Test("A bubble and a line go through the app's own way of making rows")
@@ -218,6 +305,17 @@ struct WitlyNoticeTests {
     }
     
     // MARK: - Helpers
+    
+    /// An event as it comes from the server, handed over as the SDK does it: the type and the body, and beside them the whole JSON.
+    private func event(_ content: String, from sender: String? = nil, about failedID: String? = nil) throws -> TimelineItemProxy {
+        let sender = sender ?? priya
+        let json = #"{"type":"m.room.message","event_id":"$event","sender":"\#(sender)","origin_server_ts":1798700000000,"room_id":"!a:example.com","unsigned":{"age":12},"content":{\#(content)}}"#
+        let object = try #require(JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let content = try #require(object["content"] as? [String: Any])
+        let shown = content["m.new_content"] as? [String: Any] ?? content
+        return try WitlyMadeUp.event(type: #require(shown["msgtype"] as? String), body: #require(shown["body"] as? String), id: "$event",
+                                     from: .init(name: "Priya", id: sender), json: json, about: failedID)
+    }
     
     private func makeNotice(_ kind: String, from sender: String, in room: WitlyPlatformIdentity = .whatsapp, field: String? = nil, body: String = "") -> WitlyNotice? {
         WitlyNotice(type: "com.witly.notice.\(kind)", body: body, from: sender, ownUserID: me, roomPlatform: room,

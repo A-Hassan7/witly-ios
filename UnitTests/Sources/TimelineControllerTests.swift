@@ -184,9 +184,13 @@ struct TimelineControllerTests {
         #expect(timeline.toggleReactionToCallsCount == 0)
         #expect(said == ["Reaction not removed", "Reaction not removed"], "Once as it came and once for the tap")
         
+        await controller.toggleReaction("😂\u{FE0F}", to: .eventID("$event"))
+        #expect(timeline.toggleReactionToCallsCount == 0, "The same emoji, as another app or the picker writes it")
+        said = []
+        
         await controller.toggleReaction("👍", to: .eventID("$event"))
         #expect(timeline.toggleReactionToCallsCount == 1, "In WhatsApp the newer one took its place")
-        #expect(said.count == 2)
+        #expect(said.isEmpty)
     }
     
     private func file() -> MediaInfo {

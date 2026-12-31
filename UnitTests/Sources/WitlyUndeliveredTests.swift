@@ -5,12 +5,15 @@
 
 @testable import ElementX
 import Foundation
+import MatrixRustSDK
 import Testing
 
 @MainActor
 struct WitlyUndeliveredTests {
     private let me = WitlyMadeUp.me
     private let bot = WitlyMadeUp.whatsAppBot
+    private let hi = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"hi"}}"#
+    private let defaults = UserDefaults(suiteName: "WitlyUndeliveredTests.\(UUID().uuidString)")
     
     @Test("A message that didn't go out says so in the place of its time, and the notice has no row")
     func message() throws {
@@ -211,17 +214,63 @@ struct WitlyUndeliveredTests {
         #expect(WitlyResend.event(for: mark, original: original, latestEdit: nil) == nil)
     }
     
-    @Test("The failed one is deleted only once the new one is there", arguments: [true, false])
-    func deletesAfterSending(isSent: Bool) async throws {
-        var steps = [String]()
-        let resender = WitlyResender { _ in
-            steps.append("send")
-            return isSent
-        } delete: { steps.append("delete \($0)") }
-        let original = #"{"type":"m.room.message","content":{"msgtype":"m.text","body":"hi"}}"#
+    @Test("The failed one is deleted only once the new one is there", arguments: [
+        (WitlyResender.Answer.sent, ["send", "delete $mine"], true),
+        (.refused, ["send"], false),
+        (.unknown, ["send"], true)
+    ])
+    func deletesAfterSending(answer: WitlyResender.Answer, expected: [String], isDone: Bool) async throws {
         let mark = try #require(makeMark([:]))
-        #expect(await resender.resend(mark, original: original, latestEdit: nil) == isSent)
-        #expect(steps == (isSent ? ["send", "delete $mine"] : ["send"]))
+        var steps = [String]()
+        let resender = try makeResender { steps.append("send")
+            return answer
+        } delete: { steps.append("delete \($0)") }
+        #expect(await resender.resend(mark, original: hi, latestEdit: nil) == isDone)
+        #expect(steps == expected)
+    }
+    
+    @Test("It never goes out twice, not from another page meanwhile and not after a new start", arguments: [WitlyResender.Answer.sent, .unknown])
+    func sendsOnce(answer: WitlyResender.Answer) async throws {
+        let mark = try #require(makeMark([:]))
+        var sent = 0
+        var isDoneMeanwhile: Bool?
+        let otherPage = try makeResender { sent += 1
+            return answer
+        }
+        let page = try makeResender { sent += 1
+            isDoneMeanwhile = await otherPage.resend(mark, original: hi, latestEdit: nil)
+            return answer
+        }
+        #expect(await page.resend(mark, original: hi, latestEdit: nil))
+        #expect(isDoneMeanwhile == true)
+        #expect(await otherPage.resend(mark, original: hi, latestEdit: nil))
+        
+        let afterStart = try makeResender { sent += 1
+            return answer
+        }
+        #expect(await afterStart.resend(mark, original: hi, latestEdit: nil))
+        #expect(afterStart.sentAgain.contains("$mine"))
+        #expect(sent == 1)
+        
+        try WitlySentAgain.forget(userID: me.id, defaults: #require(defaults))
+        #expect(!afterStart.sentAgain.contains("$mine"))
+    }
+    
+    @Test("What the server refused can be tried once more")
+    func triesOnceMore() async throws {
+        let mark = try #require(makeMark([:]))
+        var answers = [WitlyResender.Answer.sent, .refused]
+        let resender = try makeResender { answers.removeLast() }
+        #expect(await !resender.resend(mark, original: hi, latestEdit: nil))
+        #expect(await resender.resend(mark, original: hi, latestEdit: nil))
+        #expect(answers.isEmpty)
+    }
+    
+    @Test("Only a reason of the server's own counts as a refusal")
+    func refusal() {
+        #expect(WitlyResender.isRefusal(ClientError.MatrixApi(kind: .forbidden, code: "M_FORBIDDEN", msg: "", details: nil)))
+        #expect(!WitlyResender.isRefusal(ClientError.MatrixApi(kind: .unknown, code: "M_UNKNOWN", msg: "", details: nil)))
+        #expect(!WitlyResender.isRefusal(ClientError.Generic(msg: "The connection was lost", details: nil)))
     }
     
     @Test("What was sent again hides the failed one, deleted or not", arguments: [false, true])
@@ -315,8 +364,17 @@ struct WitlyUndeliveredTests {
         }
         #expect(added(to: [reaction("😂", from: priya)], isOnlyOne: true) == ["😂": 2])
         #expect(added(to: [reaction("😂", from: me.id)], isOnlyOne: false) == ["😂": 1], "It is there for real")
+        #expect(added(to: [reaction("😂\u{FE0F}", from: me.id)], isOnlyOne: false) == ["😂\u{FE0F}": 1])
+        #expect(added(to: [reaction("😂\u{FE0F}", from: priya)], isOnlyOne: true) == ["😂\u{FE0F}": 2])
         #expect(added(to: [reaction("👍", from: me.id)], isOnlyOne: true) == ["👍": 1])
         #expect(added(to: [reaction("👍", from: me.id)], isOnlyOne: false) == ["👍": 1, "😂": 1])
+    }
+    
+    @Test("An emoji is the same with and without the invisible sign for its form", arguments: [
+        ("❤", "❤\u{FE0F}", true), ("❤\u{FE0E}", "❤\u{FE0F}", true), ("👍", "👍", true), ("👍", "👍🏽", false), ("❤", "👍", false)
+    ])
+    func sameEmoji(one: String, other: String, isSame: Bool) {
+        #expect(WitlyKeptReaction.isSame(one, other) == isSame)
     }
     
     @Test("The words for a reaction that wasn't removed")
@@ -326,6 +384,11 @@ struct WitlyUndeliveredTests {
     }
     
     // MARK: - Helpers
+    
+    /// Each is a page of its own, on the same phone.
+    private func makeResender(send: @escaping () async -> WitlyResender.Answer, delete: @escaping (String) async -> Void = { _ in }) throws -> WitlyResender {
+        try .init(sentAgain: .init(userID: me.id, defaults: #require(defaults)), send: { _ in await send() }, delete: delete)
+    }
     
     /// On the message `$theirs`.
     private func notRemoved(_ emoji: String?) -> TimelineItemProxy {

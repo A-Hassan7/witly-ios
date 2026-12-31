@@ -167,7 +167,7 @@ class TimelineController: TimelineControllerProtocol {
         // WITLY SEAM (bridge notices): sent again it could never be removed.
         if case .eventID(let eventID) = eventOrTransactionID,
            let item = timelineItems.first(where: { $0.id.eventID == eventID }) as? EventBasedTimelineItemProtocol,
-           let isCertain = item.properties.witlyKeptReactions[reaction] {
+           let isCertain = item.properties.witlyKeptReactions.first(where: { WitlyKeptReaction.isSame($0.key, reaction) })?.value {
             callbacks.send(.witlyReactionFailed(words: WitlyKeptReaction.title(isCertain: isCertain)))
             return
         }

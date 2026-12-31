@@ -20,7 +20,7 @@ nonisolated struct WitlyUndelivered: Hashable {
     /// False if it may have gone out all the same.
     let isCertain: Bool
     /// Whether the bridge says that trying again makes sense.
-    let mayRetry: Bool
+    var mayRetry: Bool
     /// The name of the app that didn't get it.
     let app: String
     
@@ -84,14 +84,20 @@ nonisolated struct WitlyKeptReaction: Hashable {
         isCertain ? UntranslatedL10n.screenWitlyUndeliveredReactionRemoval : UntranslatedL10n.screenWitlyUndeliveredReactionRemovalMaybe
     }
     
+    /// Whether two keys are the same emoji. Apps differ in the invisible sign after it that asks for its coloured or its plain form.
+    static func isSame(_ key: String, _ other: String) -> Bool {
+        let plain = { (key: String) in key.unicodeScalars.map(\.value).filter { $0 != 0xFE0F && $0 != 0xFE0E } }
+        return plain(key) == plain(other)
+    }
+    
     func added(to reactions: [AggregatedReaction], ownUserID: String) -> [AggregatedReaction] {
-        guard let key, !reactions.contains(where: { $0.isHighlighted && (isOnlyOne || $0.key == key) }) else { return reactions }
+        guard let key, !reactions.contains(where: { $0.isHighlighted && (isOnlyOne || Self.isSame($0.key, key)) }) else { return reactions }
         let me = ReactionSender(id: ownUserID, timestamp: noticedAt)
-        guard let index = reactions.firstIndex(where: { $0.key == key }) else {
+        guard let index = reactions.firstIndex(where: { Self.isSame($0.key, key) }) else {
             return reactions + [.init(accountOwnerID: ownUserID, key: key, senders: [me])]
         }
         var reactions = reactions
-        reactions[index] = .init(accountOwnerID: ownUserID, key: key, senders: [me] + reactions[index].senders)
+        reactions[index] = .init(accountOwnerID: ownUserID, key: reactions[index].key, senders: [me] + reactions[index].senders)
         return reactions
     }
 }
