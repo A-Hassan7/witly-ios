@@ -229,12 +229,37 @@ struct WitlyPersonNameTests {
         ("Tess is here, ask Tess", #"Tess is here, ask <a href="https://matrix.to/#/@tess:made.up">Tess</a>"#, "Tess is here, ask [Tess](https://matrix.to/#/@tess:made.up)"),
         ("R& D: Tess", #"R&amp; D: <a href="matrix:u/tess:made.up">Tess</a>"#, "R& D: [Tess](matrix:u/tess:made.up)"),
         ("[Tess](https://matrix.to/#/@tess:made.up)", #"<a href="https://matrix.to/#/@tess:made.up">Tess</a>"#, "[Tess](https://matrix.to/#/@tess:made.up)"),
-        ("@tess:made.up", #"<a href="https://matrix.to/#/@tess:made.up">@tess:made.up</a>"#, "@tess:made.up"),
+        ("@tess:made.up", #"<a href="https://matrix.to/#/@tess:made.up">@tess:made.up</a>"#, "[@tess:made.up](https://matrix.to/#/@tess:made.up)"),
+        ("Ask @ndrew", #"Ask <a href="https://matrix.to/#/@andrew:made.up">@ndrew</a>"#, "Ask [@ndrew](https://matrix.to/#/@andrew:made.up)"),
         ("Tess", #"<a href="https://made.up">Tess</a>"#, "Tess")
     ])
     func editedMention(plainText: String, html: String, expected: String) {
         #expect(WitlyMentionText.restoringMentions(in: plainText, from: html) == expected)
         #expect(WitlyMentionText.restoringMentions(in: plainText, from: nil) == plainText)
+    }
+    
+    @Test("Only the ID of the link counts as an ID in the text of a mention", arguments: [
+        ("@tess:made.up", "https://matrix.to/#/@tess:made.up", true), ("@tess:made.up", "https://matrix.to/#/%40tess%3Amade.up", true),
+        ("@tess:made.up", "matrix:u/tess:made.up", true), ("@tess:made.up", "https://matrix.to/#/@tess:made.up.example", false),
+        ("@ndrew", "https://matrix.to/#/@andrew:made.up", false), ("Tess", "https://matrix.to/#/@tess:made.up", false)
+    ])
+    func idInAMention(text: String, link: String, isID: Bool) throws {
+        #expect(try WitlyMentionText.isID(text, in: #require(URL(string: link))) == isID)
+    }
+    
+    @Test("VoiceOver says no ID for who a message or a quote is from, also on Matrix. Today's look keeps it", arguments: [
+        .init(id: "@robin:made.up", name: nil, platform: .unknown, expected: ["Unknown person", "You", "@robin:made.up"]),
+        .init(id: "@robin:made.up", name: "@robin:made.up", platform: .unknown, expected: ["Unknown person", "You", "@robin:made.up"]),
+        .init(id: "@robin:made.up", name: "Robin", platform: .unknown, expected: ["Robin", "Robin", "Robin"]),
+        .init(id: "@whatsapp_447700900142:made.up", name: nil, platform: .whatsapp, expected: ["+44 7700 900142", "+44 7700 900142", "@whatsapp_447700900142:made.up"])
+    ] as [Listed])
+    func spoken(_ listed: Listed) {
+        let words: [String?] = [
+            WitlyPersonName.spoken(listed.name, of: listed.id, isOwn: false, isNewLook: true),
+            WitlyPersonName.spoken(listed.name, of: listed.id, isOwn: true, isNewLook: true),
+            WitlyPersonName.spoken(listed.name, of: listed.id, isOwn: false, isNewLook: false)
+        ]
+        #expect(words == listed.expected, "Somebody else's, the user's own, and today's look")
     }
     
     @Test("The list of who reacted knows the app of the chat, and whose name somebody else has too")

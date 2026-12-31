@@ -450,7 +450,9 @@ nonisolated struct AttributedStringBuilder: AttributedStringBuilderProtocol {
                let matrixEntity = parseMatrixEntityFrom(uri: url.absoluteString) {
                 switch matrixEntity.id {
                 case .user(let userID):
-                    mentionBuilder.handleUserMention(for: attributedString, in: range, url: url, userID: userID, userDisplayName: nil)
+                    // WITLY SEAM (person names): the name that the plain message field put there, in the new look. Else nil, as Element has it.
+                    let displayName = attributedString.attribute(.MatrixUserDisplayName, at: range.location, effectiveRange: nil) as? String
+                    mentionBuilder.handleUserMention(for: attributedString, in: range, url: url, userID: userID, userDisplayName: displayName)
                 case .room(let roomID):
                     mentionBuilder.handleRoomIDMention(for: attributedString, in: range, url: url, roomID: roomID)
                 case .roomAlias(let alias):

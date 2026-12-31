@@ -678,9 +678,13 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         } else {
             let attributedString = NSMutableAttributedString(string: text)
             
-            parseUserMentionsMarkdown(text) { range, url in
+            parseUserMentionsMarkdown(text) { range, url, name in
                 // Call your handleUserMention function here
                 attributedString.addAttribute(.link, value: url, range: range)
+                // WITLY SEAM (person names): else the message goes out with the ID as the text of the mention.
+                if witlyHasNewLook, !name.isEmpty {
+                    attributedString.addAttribute(.MatrixUserDisplayName, value: witlyMentionName(name, url: url), range: range)
+                }
             }
             
             let matches = MatrixEntityRegex.allUsersRegex.matches(in: attributedString.string)
@@ -694,7 +698,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         }
     }
     
-    private func parseUserMentionsMarkdown(_ text: String, callback: (NSRange, URL) -> Void) {
+    private func parseUserMentionsMarkdown(_ text: String, callback: (NSRange, URL, String) -> Void) {
         // Define the regex pattern
         let pattern = "\\[(.*?)\\]\\((https://matrix\\.to/#/@.*?|matrix:u/.*?)\\)"
         
@@ -718,9 +722,16 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             let urlString = nsText.substring(with: urlRange)
             
             if let url = URL(string: urlString) {
-                callback(fullRange, url)
+                callback(fullRange, url, nsText.substring(with: match.range(at: 1)))
             }
         }
+    }
+    
+    /// WITLY SEAM (person names): the text that a mention had. If that was the ID, as Element's formatting editor writes it, the name.
+    private func witlyMentionName(_ text: String, url: URL) -> String {
+        guard WitlyMentionText.isID(text, in: url) else { return text }
+        let member = roomProxy.membersPublisher.value.first { $0.userID == text }
+        return WitlyPersonName.inChat(member?.displayName, of: text, isLoaded: true, platform: .ofRoom(roomProxy))
     }
     
     private func createLinkAlert() {

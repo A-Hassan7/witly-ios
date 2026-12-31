@@ -31,6 +31,12 @@ nonisolated enum WitlyPersonName {
         return name ?? userID
     }
     
+    /// Who VoiceOver says a message or a quote is from. In the new look never an ID, which is long to listen to, also on Matrix.
+    @MainActor static func spoken(_ name: String?, of userID: String, isOwn: Bool, isNewLook: Bool = WitlyRedesign.chatAccent() != nil) -> String {
+        guard isNewLook else { return name ?? userID }
+        return known(name, of: userID) ?? (isOwn ? L10n.commonYou : unknown)
+    }
+    
     /// What Element's models hold as the name of a person. Only people from other apps change: on Matrix a person without a name
     /// stays without one, as Element's pages for writing to somebody new need to know that.
     static func modelName(_ name: String?, of userID: String) -> String? {
