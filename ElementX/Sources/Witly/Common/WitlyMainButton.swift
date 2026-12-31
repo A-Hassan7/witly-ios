@@ -52,6 +52,8 @@ struct WitlyMainButtonStyle: ButtonStyle {
             .padding(.horizontal, 18)
             .padding(.vertical, 9)
             .frame(maxWidth: isCompact ? nil : .infinity, minHeight: isCompact ? 48 : 53)
+            // The fill too: where there is no room, a frame with only a least height is lower than what is in it.
+            .fixedSize(horizontal: false, vertical: true)
             .background(colors.fill, in: shape)
             .contentShape(shape)
             .opacity(configuration.isPressed ? 0.68 : 1)
