@@ -114,10 +114,11 @@ final class WitlySlowDragUITests: XCTestCase {
     
     // MARK: - A message
     
+    /// Not Priya: the message comes from that chat, so the page leaves it out.
     func testChooseAChatToForwardTo() {
         let page = Sheet(screen: "message-forward", title: "Choose chats", environment: ["WITLY_SHEET": "1"])
-        checkSlowDrag(page, from: "Priya", opens: "Send · 1")
-        checkTap(page, on: "Priya", opens: "Send · 1")
+        checkSlowDrag(page, from: "Mum", opens: "Send · 1")
+        checkTap(page, on: "Mum", opens: "Send · 1")
     }
     
     /// The new menu asks in an alert, whose buttons are beside each other.
