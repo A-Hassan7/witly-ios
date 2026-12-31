@@ -33,7 +33,7 @@ enum HomeScreenViewAction {
     case detachRoom(roomIdentifier: String)
     case showRoomDetails(roomIdentifier: String)
     case leaveRoom(roomIdentifier: String)
-    case confirmLeaveRoom(roomIdentifier: String)
+    case confirmLeaveRoom(roomIdentifier: String, witlyRemoval: WitlyChatRemoval? = nil) // WITLY SEAM (remove-from-chats)
     case reportRoom(roomIdentifier: String)
     case avatarAction(AvatarSettingsButton.Action)
     case startChat

@@ -14,6 +14,12 @@ struct WitlyCompoundHook: AppCoordinatorHookProtocol {
     @MainActor
     func configure() {
         Self.apply(WitlyBrand.colorScheme, colors: Color.compound, uiColors: UIColor.compound)
+        
+        // An alert takes its colour from the window, and SwiftUI can't give it another. From iOS 26 on only the button for Return is filled
+        // with it, which is Cancel beside a red button. Before that it is the colour of every button's word, so it stays.
+        if #available(iOS 26, *) {
+            UIView.appearance(whenContainedInInstancesOf: [UIAlertController.self]).tintColor = UIColor(WitlyTokens.quietFill)
+        }
     }
     
     /// Applies a specific scheme directly rather than reading `WitlyBrand.colorScheme` (which reads

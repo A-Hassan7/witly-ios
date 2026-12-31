@@ -13,6 +13,7 @@ enum WitlyChatAction: Hashable {
     case mute(Bool)
     case showInfo
     case report
+    case remove(WitlyChatRemoval)
     
     static func read(_ room: HomeScreenRoom) -> Self {
         room.badges.isDotShown ? .markAsRead : .markAsUnread
@@ -26,8 +27,16 @@ enum WitlyChatAction: Hashable {
         .mute(!room.badges.isMuteShown)
     }
     
+    /// A chat from no other app can be left in chat info.
     static func all(for room: HomeScreenRoom, canReport: Bool) -> [Self] {
-        [.read(room), .favourite(room), .mute(room), .showInfo] + (canReport ? [.report] : [])
+        var actions: [Self] = [.read(room), .favourite(room), .mute(room), .showInfo]
+        if canReport {
+            actions.append(.report)
+        }
+        if let removal = WitlyLeaving(room.platform, isGroup: !room.isDirect).removal {
+            actions.append(.remove(removal))
+        }
+        return actions
     }
     
     var title: String {
@@ -40,6 +49,16 @@ enum WitlyChatAction: Hashable {
         case .mute(false): L10n.commonUnmute
         case .showInfo: UntranslatedL10n.screenWitlyChatInfoTitle
         case .report: UntranslatedL10n.screenWitlyChatInfoReportAction
+        case .remove: UntranslatedL10n.screenWitlyChatInfoRemoveAction
+        }
+    }
+    
+    /// In red, as in chat info.
+    var isDanger: Bool {
+        if case .remove = self {
+            true
+        } else {
+            false
         }
     }
     
@@ -138,7 +157,7 @@ final class WitlyChatActions {
         case .favourite(let isFavourite): await failUnless(setFavourite(isFavourite, roomID))
         case .mute(true): await mute(roomID)
         case .mute(false): await unmute(roomID)
-        case .showInfo, .report: break
+        case .showInfo, .report, .remove: break
         }
     }
     

@@ -132,6 +132,7 @@ private struct WitlyRulesForm: View {
             }
             Button(L10n.actionDiscard, role: .destructive) { dismiss() }
             Button(L10n.actionCancel, role: .cancel) { }
+                .keyboardShortcut(.defaultAction)
         } message: {
             Text(L10n.dialogUnsavedChangesDescription)
         }
