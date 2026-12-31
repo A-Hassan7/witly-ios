@@ -16,6 +16,7 @@ struct WitlyInboxTop: View {
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.witlyWindowButtons) private var windowButtons
     
     let title: String
     let waiting: WitlyWaitingRequests?
@@ -25,7 +26,8 @@ struct WitlyInboxTop: View {
     let onShowRequests: () -> Void
     
     var body: some View {
-        WitlyInboxTopLayout(isStacked: dynamicTypeSize.isAccessibilitySize) {
+        WitlyInboxTopLayout(isStacked: dynamicTypeSize.isAccessibilitySize,
+                            titleOffset: WitlyWindowButtons.titleOffset(buttons: windowButtons, margin: Self.marginLeading)) {
             Text(title)
                 .font(WitlyTokens.Fonts.pageTitle)
                 .foregroundStyle(WitlyTokens.ink)
@@ -59,12 +61,13 @@ struct WitlyInboxTop: View {
         // Keeps the title and the button apart for VoiceOver.
         .accessibilityElement(children: .contain)
         .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: waiting == nil)
-        .padding(.leading, WitlyTokens.Space.screenEdge + 2)
+        .padding(.leading, Self.marginLeading)
         .padding(.trailing, WitlyTokens.Space.screenEdge)
         .padding(.top, Self.paddingTop)
         .padding(.bottom, Self.paddingBottom)
     }
     
+    static let marginLeading = WitlyTokens.Space.screenEdge + 2
     static let paddingTop: CGFloat = 6
     static let paddingBottom: CGFloat = 10
 }
@@ -144,6 +147,8 @@ nonisolated struct WitlyInboxTopLayout: Layout {
     
     /// At the accessibility sizes nothing stands beside the title.
     let isStacked: Bool
+    /// The title, and what stands beside it, start this much further right. Lines below it don't.
+    var titleOffset: CGFloat = 0
     
     private struct Item {
         let part: WitlyInboxTopPart
@@ -181,19 +186,19 @@ nonisolated struct WitlyInboxTopLayout: Layout {
         let noSignal = part(.noSignal)
         let noSignalSize = noSignal?.sizeThatFits(.unspecified)
         let isNoSignalBeside = !isStacked && noSignalSize != nil
-        let titleWidth = isNoSignalBeside ? max(0, width - Self.beforeNoSignal - (noSignalSize?.width ?? 0)) : width
+        let titleWidth = max(0, width - titleOffset - (isNoSignalBeside ? Self.beforeNoSignal + (noSignalSize?.width ?? 0) : 0))
         let idealTitleWidth = title.sizeThatFits(.unspecified).width
         
         // The first line, from left to right.
         let titleProposal = ProposedViewSize(width: min(idealTitleWidth, titleWidth), height: nil)
-        var row = [Item(part: .title, size: title.sizeThatFits(titleProposal), proposal: titleProposal)]
+        var row = [Item(part: .title, x: titleOffset, size: title.sizeThatFits(titleProposal), proposal: titleProposal)]
         
         let besideX = idealTitleWidth + Self.besideTitle
         if !isStacked, let beside = part(.beside), titleWidth > besideX {
             let proposal = ProposedViewSize(width: titleWidth - besideX, height: nil)
             let size = beside.sizeThatFits(proposal)
             if size.width > 0 {
-                row.append(.init(part: .beside, x: besideX, size: size, proposal: proposal))
+                row.append(.init(part: .beside, x: titleOffset + besideX, size: size, proposal: proposal))
             }
         }
         if isNoSignalBeside, let noSignalSize {

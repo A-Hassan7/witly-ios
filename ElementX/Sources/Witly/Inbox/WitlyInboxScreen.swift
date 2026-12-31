@@ -158,6 +158,7 @@ struct WitlyInboxScreen: View {
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
+            .witlyFindsWindowButtons()
             // For the way back from a chat.
             .navigationTitle(title)
             .sheet(isPresented: $isAppsMenuShown, onDismiss: appsMenuClosed) {
