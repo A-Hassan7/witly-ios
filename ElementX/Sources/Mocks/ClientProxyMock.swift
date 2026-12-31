@@ -90,6 +90,7 @@ extension ClientProxyMock {
         
         logoutReturnValue = true // WITLY SEAM (sign-out)
         witlyUnsentMessageCountReturnValue = 0 // WITLY SEAM (unsent-messages)
+        witlySends = WitlySendsInProgress()
         hasDevicesToVerifyAgainstReturnValue = .success(true)
         hasEncryptedRoomsReturnValue = .success(true)
         accountURLActionReturnValue = "https://matrix.org/account"

@@ -2677,6 +2677,11 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
         set(value) { underlyingIsSearchBackfillRunning = value }
     }
     nonisolated(unsafe) var underlyingIsSearchBackfillRunning: Bool!
+    var witlySends: WitlySendsInProgress {
+        get { return underlyingWitlySends }
+        set(value) { underlyingWitlySends = value }
+    }
+    nonisolated(unsafe) var underlyingWitlySends: WitlySendsInProgress!
     var liveLocationOwnInfoUpdatesPublisher: AnyPublisher<LiveLocationOwnInfoUpdate, Never> {
         get { return underlyingLiveLocationOwnInfoUpdatesPublisher }
         set(value) { underlyingLiveLocationOwnInfoUpdatesPublisher = value }

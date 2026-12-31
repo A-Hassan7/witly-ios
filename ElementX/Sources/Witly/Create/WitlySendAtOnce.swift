@@ -21,6 +21,8 @@ enum WitlySendAtOnce {
     private static let maxUploadSize: UInt = 1 << 30
     
     private static var steps: [URL: Step] = [:]
+    /// What the question before a log-out counts.
+    private static var announced: [URL: WitlySendsInProgress.Announcement] = [:]
     
     /// Returns once the file is in its chat or can't get there any more, so that its button can stay busy until then.
     /// - Parameter limit: how long it may take to close the sheets and to open the chat. If that takes longer, Element's preview opens.
@@ -32,6 +34,20 @@ enum WitlySendAtOnce {
         // Cancelled with the sheet that it was sent from. The file goes on its way.
         while isGoing(file), !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
+        }
+    }
+    
+    /// Counts a file from the tap on, until it is in the queue of its chat or can't get there any more. `WitlyAssistantNavigator` calls it.
+    static func announce(_ file: URL, to sends: WitlySendsInProgress) {
+        guard case .onItsWay(let end) = steps[file] else { return }
+        let announcement = sends.announce(1)
+        announced.updateValue(announcement, forKey: file)?.end()
+        Task {
+            try? await Task.sleep(until: end, clock: .continuous)
+            guard announced[file] === announcement else { return }
+            if case .inItsChat = steps[file] { return }
+            // From now on Element's preview asks first.
+            stopCounting(file)
         }
     }
     
@@ -54,7 +70,13 @@ enum WitlySendAtOnce {
             willSend()
             WitlySentFiles.willTry([file])
             defer { WitlySentFiles.didTry([file]) }
-            switch await sender.sendMedia(media, caption: nil, galleryEnabled: false) {
+            let send = { await sender.sendMedia(media, caption: nil, galleryEnabled: false) }
+            let result = if let announcement = announced[file] {
+                await announcement.send(send)
+            } else {
+                await send()
+            }
+            switch result {
             case .success:
                 WitlySentFiles.inItsChat([file])
             case .failure:
@@ -70,14 +92,20 @@ enum WitlySendAtOnce {
     /// It is in its chat, or can't get there.
     static func finish(_ file: URL) {
         steps[file] = nil
+        stopCounting(file)
     }
     
     /// At a sign-out.
     static func forgetAll() {
         steps = [:]
+        announced.keys.forEach(stopCounting)
     }
     
     // MARK: - Private
+    
+    private static func stopCounting(_ file: URL) {
+        announced.removeValue(forKey: file)?.end()
+    }
     
     private static func isGoing(_ file: URL) -> Bool {
         switch steps[file] {
