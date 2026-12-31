@@ -90,7 +90,7 @@ final class WitlyKnowsLoader {
         }
         
         // An empty list would say that Witly knows nobody.
-        if let failure, entries(for: chats, notes: notes).isEmpty {
+        if let failure, self.entries(for: chats, notes: notes).isEmpty {
             throw failure
         }
         let entries = chats.filter { !chatsOff.isOff($0.id) }.compactMap { listEntry(for: $0, notes: notes) }
