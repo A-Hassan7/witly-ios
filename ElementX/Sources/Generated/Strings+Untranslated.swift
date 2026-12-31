@@ -414,6 +414,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReportLeaveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_leave_failed_title") }
     /// Report
     internal static var screenWitlyChatReportMessageTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_message_title") }
+    /// Reported, but the chat couldn’t be removed.
+    internal static var screenWitlyChatReportRemoveFailedTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_remove_failed_title") }
     /// It comes back when something new happens in it.
     internal static var screenWitlyChatReportRemoveNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_report_remove_note") }
     /// Send report
@@ -424,6 +426,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatReported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported") }
     /// Chat reported and left
     internal static var screenWitlyChatReportedAndLeft: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_left") }
+    /// Reported and removed from Chats
+    internal static var screenWitlyChatReportedAndRemoved: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_reported_and_removed") }
     /// Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops.
     internal static var screenWitlyChatSecurityAi: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_security_ai") }
     /// Share private link

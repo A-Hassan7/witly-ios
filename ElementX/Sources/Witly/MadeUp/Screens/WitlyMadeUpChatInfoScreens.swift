@@ -301,20 +301,45 @@ final class WitlyMadeUpChatInfoGroupLeavingScreen: WitlyMadeUpChatInfoGroupAppSc
 
 // MARK: - Reporting a chat
 
-/// Element's page that reports a chat, here a group from WhatsApp.
+/// Element's page that reports a chat, here a group from WhatsApp. It stays after the report. With `WITLY_REPORT=notRemoved` the
+/// report arrives and leaving fails.
 final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
-    private let viewModel = ReportRoomScreenViewModel(roomProxy: WitlyMadeUp.chats[1].infoRoomProxy(), userIndicatorController: UserIndicatorControllerMock())
+    private let chat = WitlyMadeUp.chats[1]
+    private var viewModel: ReportRoomScreenViewModel?
     
     override class var name: String {
         "reportChat"
     }
     
     override var view: AnyView {
-        let chat = WitlyMadeUp.chats[1]
-        return AnyView(ElementNavigationStack { [viewModel] in
-            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.platform),
-                             witlyIsRemoval: WitlyChatRemoval.isOnlyFromChats(chat.platform, isGroup: chat.isGroup))
-        })
+        AnyView(viewModel.map { WitlyMadeUpReportChatView(viewModel: $0, chat: chat) })
+    }
+    
+    /// With Element's messages over the app, which say how it went.
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let roomProxy = chat.infoRoomProxy()
+        roomProxy.reportRoomReasonReturnValue = .success(())
+        roomProxy.leaveRoomReturnValue = ProcessInfo.witlySetting("WITLY_REPORT") == "notRemoved" ? .failure(.eventNotFound) : .success(())
+        viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController,
+                                              witlyIsRemoval: chat.isRemovalFromChats)
+        return super.start(in: context)
+    }
+}
+
+private extension WitlyMadeUp.Chat {
+    var isRemovalFromChats: Bool {
+        WitlyChatRemoval.isOnlyFromChats(platform, isGroup: isGroup)
+    }
+}
+
+private struct WitlyMadeUpReportChatView: View {
+    let viewModel: ReportRoomScreenViewModel
+    let chat: WitlyMadeUp.Chat
+    
+    var body: some View {
+        ElementNavigationStack {
+            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.platform), witlyIsRemoval: chat.isRemovalFromChats)
+        }
     }
 }
 

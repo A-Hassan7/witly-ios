@@ -35,7 +35,8 @@ final class ReportRoomScreenCoordinator: CoordinatorProtocol {
         witlyFoot = WitlyReportWords.foot(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)
         witlyIsRemoval = WitlyReportWords.isRemoval(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)
         viewModel = ReportRoomScreenViewModel(roomProxy: parameters.roomProxy,
-                                              userIndicatorController: parameters.userIndicatorController)
+                                              userIndicatorController: parameters.userIndicatorController,
+                                              witlyIsRemoval: witlyIsRemoval)
     }
     
     func start() {
