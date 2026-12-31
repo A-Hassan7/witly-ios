@@ -201,6 +201,14 @@ final class WitlyChatSwipe {
         return !hadButtons
     }
     
+    /// SwiftUI can take a finger that swiped for a tap on the button it started on.
+    /// - Returns: whether the button does something.
+    func buttonTapped(_ roomID: String) -> Bool {
+        guard !isTouching(roomID) else { return false }
+        close()
+        return true
+    }
+    
     /// The row left the list, maybe with the finger still on it. Then the gesture may never say that it ended.
     func disappeared(_ roomID: String) {
         if self.roomID == roomID {
@@ -326,7 +334,7 @@ struct WitlySwipeableChatRow: View {
     
     private func button(_ action: WitlyChatAction, icon: KeyPath<CompoundIcons, Image>, color: Color, background: Color) -> some View {
         Button {
-            animate { swipe.close() }
+            guard animate({ swipe.buttonTapped(room.id) }) else { return }
             onAction(action)
         } label: {
             label(action, icon: icon)

@@ -425,6 +425,22 @@ final class WitlyInboxUITests: XCTestCase {
         XCTAssertEqual(favourite.label, "Unfavourite", "the chat has its star")
     }
     
+    func testASwipeFromAnOpenButtonDoesNotPressIt() {
+        let app = launch("inbox", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        let start = favourite.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: -80, dy: 0)))
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5), "the swipe closes the buttons")
+        
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        attach(app, "Swipe-From-Button")
+        XCTAssertEqual(favourite.label, "Favourite", "the chat got no star")
+    }
+    
     func testAStarThatFailsGoesAgain() {
         let app = launch("inbox_failing", hasBar: true, hasLargeText: false)
         let kofi = row("Kofi", in: app)

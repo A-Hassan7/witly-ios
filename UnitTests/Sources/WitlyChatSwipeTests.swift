@@ -218,6 +218,29 @@ struct WitlyChatSwipeTests {
         #expect(!swipe.isTouching("a"))
     }
     
+    /// SwiftUI can take a finger for a tap although it went on to swipe.
+    @Test(arguments: [-60.0, 60])
+    func aSwipeFromAnOpenButtonDoesNotPressIt(distance: CGFloat) async {
+        let swipe = WitlyChatSwipe()
+        swipe.openStart("a")
+        swipe.began("a")
+        swipe.moved("a", by: distance)
+        #expect(!swipe.buttonTapped("a"))
+        #expect(swipe.isOpen("a"), "the swipe says what becomes of the buttons")
+        let changesRead = swipe.ended("a", by: distance)
+        #expect(changesRead == (distance > 0))
+        swipe.released("a")
+        #expect(!swipe.buttonTapped("a"), "the tap can come just after the finger lifted")
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        
+        // A real tap does what the button says, and closes the buttons.
+        swipe.openStart("a")
+        #expect(swipe.buttonTapped("a"))
+        #expect(!swipe.isOpen("a"))
+    }
+    
     /// The list can move another chat under the finger just before it taps.
     @Test
     func whileButtonsShowATapOnAnyChatOnlyClosesThem() {
