@@ -20,6 +20,8 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     var isOffline = false
     /// Opens, and then says nothing until it times out, which takes a second here.
     var isSilent = false
+    /// Seconds until it comes.
+    var delay: TimeInterval = 0
     /// What other requests get from then on, by method and path.
     var changes: [String: WitlyMadeUpAnswer] = [:]
     
@@ -46,6 +48,15 @@ nonisolated struct WitlyMadeUpAnswer: ExpressibleByStringLiteral, Sendable {
     }
 }
 
+/// For `perform(_:with:afterDelay:)`.
+private final nonisolated class WitlyMadeUpLateAnswer: NSObject {
+    let answer: WitlyMadeUpAnswer
+    
+    init(_ answer: WitlyMadeUpAnswer) {
+        self.answer = answer
+    }
+}
+
 /// Answers every request to Witly's services in the made-up app, so none leaves the simulator. What has no answer is a 404.
 final nonisolated class WitlyMadeUpServer: URLProtocol {
     /// By method and path, such as `GET /ai/credits`. One with the query as well, such as `GET /context/brief?room_id=!mum:example.com`,
@@ -69,6 +80,16 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
             answers.merge(answer?.changes ?? [:]) { $1 }
             return answer
         } ?? .init(#"{"detail": "Not in the made-up data"}"#, status: 404)
+        if answer.delay > 0 {
+            perform(#selector(sendLate), with: WitlyMadeUpLateAnswer(answer), afterDelay: answer.delay)
+        } else {
+            send(answer, to: url)
+        }
+    }
+    
+    override func stopLoading() { }
+    
+    private func send(_ answer: WitlyMadeUpAnswer, to url: URL) {
         guard !answer.isOffline else {
             client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
             return
@@ -84,7 +105,10 @@ final nonisolated class WitlyMadeUpServer: URLProtocol {
         client?.urlProtocolDidFinishLoading(self)
     }
     
-    override func stopLoading() { }
+    @objc private func sendLate(_ late: Any) {
+        guard let late = late as? WitlyMadeUpLateAnswer, let url = request.url else { return }
+        send(late.answer, to: url)
+    }
     
     @objc private func timeOut() {
         client?.urlProtocol(self, didFailWithError: URLError(.timedOut))

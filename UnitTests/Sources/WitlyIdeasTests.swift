@@ -793,16 +793,93 @@ struct WitlyIdeasTests {
         #expect(viewModel.peekingIdeas.isEmpty)
     }
     
-    @Test("The row under the card has their place, so the server isn't asked for any")
-    func noIdeasForTheRow() async throws {
+    @Test("The row under the card has their place, so they show nowhere in the chat and wait for the Make sheet")
+    func ideasForTheMakeSheet() async throws {
+        let viewModel = try await roundForMakeSheet([Self.meme("i1"), Self.picture("i2")])
+        #expect(IdeasURLProtocol.server.asked.count == 1, "Once for each round, as beside today's bar")
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.peekingIdeas.isEmpty)
+        #expect(viewModel.ideasToMake.map(\.id) == ["i1", "i2"])
+        #expect(viewModel.ideaToFillIn(for: .meme)?.id == "i1")
+        #expect(viewModel.ideaToFillIn(for: .image)?.id == "i2")
+        #expect(viewModel.ideaToFillIn(for: .video) == nil)
+        
+        // The menu of the mascot takes the place of the card.
+        viewModel.openMascotCard()
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.ideasToMake.map(\.id) == ["i1", "i2"])
+        
+        viewModel.removeIdea("i1")
+        #expect(viewModel.ideasToMake.map(\.id) == ["i2"], "It is being made, or has gone")
+    }
+    
+    @Test("Without the Make sheet the new look has no place for them, so the server isn't asked")
+    func noIdeasWithoutTheMakeSheet() async throws {
         IdeasURLProtocol.server.ideas = [Self.meme("i1")]
         let viewModel = makeViewModel(ideaCard: .init(composer: composer.context))
-        #expect(viewModel.ideaCard?.showsStickers == false)
+        #expect(viewModel.ideaCard?.offersMaking == false)
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready }
         try await Task.sleep(for: .milliseconds(100))
         #expect(IdeasURLProtocol.server.asked.isEmpty)
-        #expect(viewModel.state.ideas.isEmpty)
+        #expect(viewModel.ideasToMake.isEmpty)
+    }
+    
+    @Test("The Make sheet has none beside a warning about somebody's identity")
+    func noIdeasForTheMakeSheetBesideWarning() async throws {
+        let viewModel = try await roundForMakeSheet([Self.meme("i1")])
+        #expect(viewModel.ideasToMake.count == 1)
+        viewModel.ideaCard?.hasWarning = true
+        #expect(viewModel.ideasToMake.isEmpty)
+    }
+    
+    @Test("An idea for a popular meme or GIF isn't on the Make sheet either")
+    func popularIdeaForTheMakeSheet() async throws {
+        IdeasURLProtocol.server.ideas = [Self.popularGIF("i1"), Self.meme("i2")]
+        let viewModel = makeViewModelForMakeSheet()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && !viewModel.state.ideas.isEmpty }
+        #expect(viewModel.ideasToMake.map(\.id) == ["i2"])
+    }
+    
+    @Test("Where Witly is switched off, or has forgotten the chat, the Make sheet has none", arguments: [true, false])
+    func ideasForTheMakeSheetWhenOff(isForgotten: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = try await roundForMakeSheet([Self.meme("i1")], assistant: assistant)
+        #expect(viewModel.ideasToMake.count == 1)
+        if isForgotten {
+            assistant.knows.loader.forgottenRooms.send("!other:b")
+            #expect(viewModel.ideasToMake.count == 1, "That was another chat")
+            assistant.knows.loader.forgottenRooms.send("!a:b")
+        } else {
+            assistant.knows.loader.chatsOff.changed("!other:b", isOff: true)
+            #expect(viewModel.ideasToMake.count == 1, "That was another chat")
+            assistant.knows.loader.chatsOff.changed("!a:b", isOff: true)
+        }
+        #expect(viewModel.ideasToMake.isEmpty)
+        #expect(viewModel.ideaToFillIn(for: .meme) == nil)
+    }
+    
+    @Test("Another chat never has them, also with the same assistant")
+    func ideasOfAnotherChat() async throws {
+        let assistant = WitlyAssistant.inert()
+        let viewModel = try await roundForMakeSheet([Self.meme("i1")], assistant: assistant)
+        #expect(viewModel.ideasToMake.count == 1)
+        viewModel.stop()
+        let other = makeViewModelForMakeSheet(assistant: assistant, roomID: "!other:b")
+        #expect(other.ideasToMake.isEmpty)
+        #expect(other.ideaToFillIn(for: .meme) == nil)
+    }
+    
+    @Test("They are over once a reply of their round was sent, and stay after the user's own words")
+    func ideasForTheMakeSheetAfterSending() async throws {
+        let viewModel = try await roundForMakeSheet([Self.meme("i1")])
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.ideasToMake.count == 1)
+        viewModel.fieldMascotTapped()
+        try viewModel.insertSuggestion(#require(viewModel.idea))
+        viewModel.ideaCard?.userAnswered()
+        #expect(viewModel.ideasToMake.isEmpty)
     }
     
     @Test("An idea of a kind that can't be made now doesn't peek out")
@@ -1077,6 +1154,21 @@ extension WitlyIdeasTests {
         return viewModel
     }
     
+    /// As in the app: the row has the place of the stickers.
+    private func roundForMakeSheet(_ ideas: [String], assistant: WitlyAssistant = .inert()) async throws -> WitlyRoomSuggestionsViewModel {
+        IdeasURLProtocol.server.ideas = ideas
+        let viewModel = makeViewModelForMakeSheet(assistant: assistant)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == ideas.count }
+        return viewModel
+    }
+    
+    private func makeViewModelForMakeSheet(assistant: WitlyAssistant = .inert(), roomID: String = "!a:b") -> WitlyRoomSuggestionsViewModel {
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.offersMaking = true
+        return makeViewModel(assistant: assistant, ideaCard: card, roomID: roomID)
+    }
+    
     private func makeViewModelWithCard(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
                                        timelineController: TimelineControllerMock = .init(.init())) -> WitlyRoomSuggestionsViewModel {
         let viewModel = makeViewModel(clock: clock, assistant: assistant, timelineController: timelineController)
@@ -1233,13 +1325,14 @@ extension WitlyIdeasTests {
     private func makeViewModel(clock: Clock? = nil, assistant: WitlyAssistant = .inert(),
                                timelineController: TimelineControllerMock = .init(.init()),
                                ideaCard: WitlyIdeaCard? = nil,
+                               roomID: String = "!a:b",
                                debounce: Duration = WitlyRoomTimelineWatcher.debounceInterval) -> WitlyRoomSuggestionsViewModel {
         let clock = clock ?? Clock(now: end.addingTimeInterval(-3600))
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [IdeasURLProtocol.self]
         let urlSession = URLSession(configuration: configuration)
         let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
-        return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+        return WitlyRoomSuggestionsViewModel(roomID: roomID,
                                              timelineController: timelineController,
                                              apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
                                              streamClient: .init(urlSession: urlSession),

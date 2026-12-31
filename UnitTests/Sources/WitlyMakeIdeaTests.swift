@@ -50,6 +50,29 @@ struct WitlyMakeIdeaTests {
         #expect(WitlyMakeIdea.shown(of: [old, known, .meme]) == [.witly(.meme), .snail])
     }
     
+    @Test("Ideas that come late take the places of the two for everybody, each as it comes, and nothing that is there moves")
+    func lateIdeas() {
+        let ideas = WitlyMakeSheetIdeas([])
+        #expect(WitlyMakeIdea.shown(of: ideas.ideas) == [.cat, .snail])
+        ideas.take([.video])
+        #expect(WitlyMakeIdea.shown(of: ideas.ideas) == [.witly(.video), .snail])
+        ideas.take([.video, .meme])
+        #expect(ideas.ideas == [.video, .meme])
+        ideas.take([])
+        ideas.take([.image])
+        #expect(ideas.ideas == [.video, .meme])
+    }
+    
+    @Test("Once the user has tapped or typed, ideas that come change nothing")
+    func lateIdeasAfterTap() {
+        let ideas = WitlyMakeSheetIdeas([.video])
+        #expect(!ideas.isSettled)
+        ideas.settle()
+        ideas.take([.video, .meme])
+        #expect(ideas.isSettled)
+        #expect(ideas.ideas == [.video])
+    }
+    
     @Test("A tap on an idea fills everything in and spends nothing")
     func chooseIdea() async {
         let form = await emptyForm(.meme)
@@ -65,6 +88,22 @@ struct WitlyMakeIdeaTests {
         #expect(!form.isChosen(.cat), "It is the user's own now")
         #expect(await service.orders.isEmpty)
         #expect(await service.ideaOrders.isEmpty)
+    }
+    
+    @Test("A kind from the row in the chat is filled in as if its idea was tapped, before the server has said what it makes")
+    func chooseIdeaBeforeKinds() async {
+        let store = WitlyCreationStore(service: service)
+        let credits = WitlyCredits { .init(tokensRemaining: 2_000_000, tokensAllocated: 2_000_000) }
+        let form = WitlyMakeForm(draft: .init(scope: .room(id: "!a:b"), kind: .meme), store: store, credits: credits, priceReadingTime: .zero)
+        #expect(form.kind == nil)
+        form.choose(.witly(.meme))
+        await store.refresh()
+        await credits.refresh()
+        #expect(form.kind?.id == .meme)
+        #expect(form.isChosen(.witly(.meme)))
+        #expect(form.canMake)
+        #expect(await service.ideaOrders.isEmpty)
+        #expect(await form.make()?.ideaID == "i1")
     }
     
     @Test("A picture takes only the scene, and stays a picture")

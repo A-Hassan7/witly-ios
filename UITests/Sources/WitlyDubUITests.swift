@@ -167,6 +167,64 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    /// Witly's ideas wait there for the Make sheet: the one for the kind is filled in, and the menu opens it empty.
+    func testMakeHasTheIdeas() {
+        for isDark in [false, true] {
+            let app = open("dubMakeIdeas", isDark: isDark)
+            let (meme, video) = (app.buttons["JUST ONE SONG…"].firstMatch, app.buttons["Jonah's red cape flies up in the spotlight"].firstMatch)
+            let scene = app.textFields["witly-make-prompt"].firstMatch
+            for kind in ["meme", "video", "image"] {
+                let button = app.buttons["witly-dub-make-\(kind)"]
+                XCTAssertTrue(button.waitForExistence(timeout: 20), kind)
+                Thread.sleep(forTimeInterval: 1)
+                button.tap()
+                XCTAssertTrue(meme.waitForExistence(timeout: 10), kind)
+                XCTAssertTrue(video.exists, kind)
+                XCTAssertEqual(meme.isSelected, kind == "meme", kind)
+                XCTAssertEqual(video.isSelected, kind == "video", kind)
+                let words = scene.value as? String ?? ""
+                XCTAssertEqual(words.hasPrefix("Jonah taking the stage."), kind == "meme", "\(kind): \(words)")
+                XCTAssertEqual(words.hasPrefix("The spotlight swings"), kind == "video", "\(kind): \(words)")
+                attach(app, "dubMakeIdeas-\(kind)-\(isDark ? "Dark" : "Light")")
+                app.buttons["witly-make-close"].tap()
+                XCTAssertTrue(meme.waitForNonExistence(timeout: 5), kind)
+            }
+            
+            app.buttons["Put Dub away"].firstMatch.press(forDuration: 1)
+            let make = app.buttons["Make something"].firstMatch
+            XCTAssertTrue(make.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1)
+            make.tap()
+            XCTAssertTrue(meme.waitForExistence(timeout: 10))
+            XCTAssertTrue(video.exists)
+            XCTAssertFalse(meme.isSelected || video.isSelected)
+            XCTAssertFalse((scene.value as? String ?? "").hasPrefix("Jonah"))
+            attach(app, "dubMakeIdeas-Menu-\(isDark ? "Dark" : "Light")")
+        }
+    }
+    
+    /// They come 15 seconds after the replies.
+    func testLateIdeas() {
+        let app = openMakeSheetBeforeItsIdeas()
+        attach(app, "dubMakeLate-Before")
+        XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.waitForExistence(timeout: 30))
+        XCTAssertTrue(app.buttons["On my way"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Not today"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["JUST ONE SONG…"].firstMatch.isSelected, "They fill nothing in")
+        attach(app, "dubMakeLate-After")
+    }
+    
+    func testLateIdeasAfterATap() {
+        let app = openMakeSheetBeforeItsIdeas()
+        let cat = app.buttons["Not today"].firstMatch
+        cat.tap()
+        // Longer than they take.
+        Thread.sleep(forTimeInterval: 20)
+        XCTAssertTrue(cat.isSelected)
+        XCTAssertTrue(app.buttons["On my way"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["JUST ONE SONG…"].firstMatch.exists)
+    }
+    
     /// All in the row makes a new round, and the row stays open.
     func testAll() {
         let app = open("dubMoods")
@@ -339,6 +397,17 @@ final class WitlyDubUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func openMakeSheetBeforeItsIdeas() -> XCUIApplication {
+        let app = open("dubMakeLate")
+        let button = app.buttons["witly-dub-make-meme"]
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        button.tap()
+        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["On my way"].firstMatch.exists)
+        return app
+    }
     
     /// Nothing in the row or on the card leaves the screen, and it all stands above the message field.
     private func checkRow(in app: XCUIApplication, _ place: String) {

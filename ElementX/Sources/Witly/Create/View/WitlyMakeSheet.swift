@@ -32,10 +32,12 @@ struct WitlyMakeSheet: View {
     /// An idea is being made, or one that was chosen in the sheet turned out to be gone. Either way it shouldn't be offered any more.
     let onIdeaOver: (WitlyIdea.ID) -> Void
     let onMade: (WitlyCreation) -> Void
+    /// Those that Witly has for the chat now. `ideas` are the ones on the sheet.
+    private let latestIdeas: [WitlyIdea]
     
     @State private var form: WitlyMakeForm
-    /// Those of the moment it was opened, so that nothing changes under the finger.
-    @State private var ideas: [WitlyIdea]
+    @State private var ideas: WitlyMakeSheetIdeas
+    @State private var finger = WitlyFinger()
     @State private var openedAt = Date.now
     @State private var page: Page
     @State private var photos: WitlyMakePhotos
@@ -53,10 +55,16 @@ struct WitlyMakeSheet: View {
     
     /// - Parameters:
     ///   - draft: what is filled in already.
+    ///   - chosenIdea: one of `ideas` that is filled in as if it was tapped. If it turns out to be gone the sheet stays, unlike with the idea of a draft.
     ///   - ideas: those that Witly has for this chat, the best first. Without them the first two pictures are the same for everybody.
-    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, ideas: [WitlyIdea] = [], onIdeaGone: @escaping () -> Void = { },
-         onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in }, onMade: @escaping (WitlyCreation) -> Void) {
-        self.init(assistant: assistant, form: .init(draft: draft, store: assistant.creations, credits: assistant.credits), ideas: ideas,
+    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, chosenIdea: WitlyIdea? = nil, ideas: [WitlyIdea] = [],
+         onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
+         onMade: @escaping (WitlyCreation) -> Void) {
+        let form = WitlyMakeForm(draft: draft, store: assistant.creations, credits: assistant.credits)
+        if let chosenIdea {
+            form.choose(.witly(chosenIdea))
+        }
+        self.init(assistant: assistant, form: form, ideas: ideas,
                   onIdeaGone: onIdeaGone, onIdeaOver: onIdeaOver, onMade: onMade)
     }
     
@@ -70,14 +78,66 @@ struct WitlyMakeSheet: View {
         self.onIdeaGone = onIdeaGone
         self.onIdeaOver = onIdeaOver
         self.onMade = onMade
+        latestIdeas = ideas
         _form = State(initialValue: form)
-        _ideas = State(initialValue: ideas)
+        _ideas = State(initialValue: .init(ideas))
         _page = State(initialValue: page)
         _photos = State(initialValue: .init(library: library))
         _isKindMenuOpen = State(initialValue: isKindMenuOpen)
     }
     
     var body: some View {
+        pages
+            .environment(\.witlyMakeRoom, room)
+            .background(WitlyTokens.input.ignoresSafeArea())
+            // On its side the iPhone has no room for a low one, and the × shows at once.
+            .witlySheetHeight(height, standsLowOnItsSide: false)
+            // It has a × instead.
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(WitlyTokens.Make.corner)
+            .presentationBackground(WitlyTokens.input)
+            // Swiping it away wouldn't say whether it is still made. The × does.
+            .interactiveDismissDisabled(form.isUnsettled)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in room = .current }
+            .sheet(item: $openedMaking, onDismiss: makePageClosed) { start in
+                WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: form.scope.roomID)) { openedMaking = nil }
+            }
+            .sheet(isPresented: $showsPopular) {
+                WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
+            }
+            .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
+            .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
+            // Prices and limits can have changed since the last time.
+            .task { await assistant.refresh() }
+            .onAppear(perform: countShownIdeas)
+            .onChange(of: form.isIdeaGone) { _, isGone in
+                if isGone {
+                    onIdeaGone()
+                    dismiss()
+                }
+            }
+            .onChange(of: form.goneIdeas) { old, new in
+                new.subtracting(old).forEach(onIdeaOver)
+            }
+            .onChange(of: form.notStoppedID, initial: true) { _, id in
+                if let id {
+                    openedMaking = .init(id: id, cancelNotice: form.notice)
+                }
+            }
+            .onChange(of: form.quietLine) { _, line in announce(line) }
+            .onChange(of: form.changeLine) { _, line in announce(line) }
+            .onChange(of: form.notice) { _, notice in
+                if let notice {
+                    let texts = WitlyMakeNotice.texts(of: notice, kind: form.kind?.id ?? .image)
+                    announce([texts.title, texts.message].compactMap(\.self).joined(separator: ". "))
+                }
+            }
+            .onChange(of: page) { AccessibilityNotification.ScreenChanged().post() }
+    }
+    
+    // MARK: - Private
+    
+    private var pages: some View {
         Group {
             if let kind = form.kind {
                 switch page {
@@ -95,57 +155,28 @@ struct WitlyMakeSheet: View {
                 nothingToMake
             }
         }
-        .environment(\.witlyMakeRoom, room)
-        .background(WitlyTokens.input.ignoresSafeArea())
-        // On its side the iPhone has no room for a low one, and the × shows at once.
-        .witlySheetHeight(height, standsLowOnItsSide: false)
-        // It has a × instead.
-        .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(WitlyTokens.Make.corner)
-        .presentationBackground(WitlyTokens.input)
-        // Swiping it away wouldn't say whether it is still made. The × does.
-        .interactiveDismissDisabled(form.isUnsettled)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in room = .current }
-        .sheet(item: $openedMaking, onDismiss: makePageClosed) { start in
-            WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: form.scope.roomID)) { openedMaking = nil }
-        }
-        .sheet(isPresented: $showsPopular) {
-            WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
-        }
-        .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
-        .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
-        // Prices and limits can have changed since the last time.
-        .task { await assistant.refresh() }
-        .onAppear { assistant.creations.counts.shown(starts.compactMap(\.witlyIdea)) }
-        .onChange(of: form.isIdeaGone) { _, isGone in
-            if isGone {
-                onIdeaGone()
-                dismiss()
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
+        .onAppear { finger.onTouch = { [weak ideas = ideas] in ideas?.settle() } }
+        // For VoiceOver and a keyboard, which need no finger.
+        .onChange(of: isInUse, initial: true) { _, isInUse in
+            if isInUse {
+                ideas.settle()
             }
         }
-        .onChange(of: form.goneIdeas) { old, new in
-            new.subtracting(old).forEach(onIdeaOver)
+        .onChange(of: latestIdeas) { _, latest in
+            withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) { ideas.take(latest) }
+            countShownIdeas()
         }
-        .onChange(of: form.notStoppedID, initial: true) { _, id in
-            if let id {
-                openedMaking = .init(id: id, cancelNotice: form.notice)
-            }
-        }
-        .onChange(of: form.quietLine) { _, line in announce(line) }
-        .onChange(of: form.changeLine) { _, line in announce(line) }
-        .onChange(of: form.notice) { _, notice in
-            if let notice {
-                let texts = WitlyMakeNotice.texts(of: notice, kind: form.kind?.id ?? .image)
-                announce([texts.title, texts.message].compactMap(\.self).joined(separator: ". "))
-            }
-        }
-        .onChange(of: page) { AccessibilityNotification.ScreenChanged().post() }
     }
     
-    // MARK: - Private
-    
     private var starts: [WitlyMakeIdea] {
-        WitlyMakeIdea.shown(of: ideas, without: form.goneIdeas, at: openedAt)
+        WitlyMakeIdea.shown(of: ideas.ideas, without: form.goneIdeas, at: openedAt)
+    }
+    
+    /// Whether the user has begun with something here.
+    private var isInUse: Bool {
+        focus != nil || page != .form || isKindMenuOpen || isPickerPresented || showsPopular || showsPhotoUse || openedMaking != nil
+            || form.content.isAgreed || form.hasTried || form.isLocked
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
@@ -227,7 +258,12 @@ struct WitlyMakeSheet: View {
     
     // MARK: - What a tap does
     
+    private func countShownIdeas() {
+        assistant.creations.counts.shown(starts.compactMap(\.witlyIdea))
+    }
+    
     private func choose(_ idea: WitlyMakeIdea) {
+        ideas.settle()
         if let idea = idea.witlyIdea, !form.isChosen(.witly(idea)) {
             assistant.creations.counts.tapped(idea)
         }
