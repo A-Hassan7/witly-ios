@@ -32,7 +32,8 @@ nonisolated enum WitlyDialogButtons {
         isSmallPhone && size >= .xLarge ? max(0, usual - 24) : usual
     }
     
-    /// Such as the SE, however it is held. The next larger one is 812 high.
+    /// Such as the SE, however it is held. A larger one with Display Zoom doesn't count, though it can be as low as 693 and narrower than an SE.
+    /// Nobody has tried yet whether the app stops there.
     static func isSmallPhone(_ screen: CGSize, isPhone: Bool) -> Bool {
         isPhone && max(screen.width, screen.height) <= 667
     }

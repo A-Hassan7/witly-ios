@@ -3786,6 +3786,7 @@
                     { "path": "WitlyServiceRoomQuieter.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlySessionRestorer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyShareMediaSender.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlySteadyShareStyle.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyTimelineRules.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUnfinishedRecovery.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUserSessionHook.swift", "target-membership": [ "ElementX/compile-sources" ] },

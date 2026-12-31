@@ -142,10 +142,8 @@ struct SecureBackupRecoveryKeyScreen: View {
                 ShareLink(item: recoveryKey) {
                     Label(L10n.screenRecoveryKeySaveAction, icon: \.download)
                 }
-                .buttonStyle(.compound(.secondary))
-                .simultaneousGesture(TapGesture().onEnded { _ in
-                    context.send(viewAction: .keySaved)
-                })
+                // WITLY SEAM (slow scroll): one press for both, or "Continue" can stay grey after the code was saved.
+                .buttonStyle(WitlySteadyShareStyle { context.send(viewAction: .keySaved) })
             }
             
             WitlySteadyButton { // WITLY SEAM (slow scroll)
