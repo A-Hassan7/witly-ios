@@ -82,7 +82,7 @@ struct WitlyMakingStatusTests {
             Issue.record("No words")
             return
         }
-        #expect(opened.id == first, "The words open the one that is still being made.")
+        #expect(opened?.id == first, "The words open the one that is still being made.")
         
         // It says so for as long as the other one is being made.
         await server.finish(first)
@@ -94,16 +94,77 @@ struct WitlyMakingStatusTests {
         #expect(pictures(status) == [second])
     }
     
-    @Test
-    func onlyTheLastTwoShow() async {
-        let store = makeStore(PricedServer([creation("3"), creation("2"), creation("1")]))
+    // MARK: - Three or more
+    
+    @Test("The two that were finished last show, and the words say how many wait, for as long as they do")
+    func threeReady() async throws {
+        // The first one that was asked for took the longest.
+        let store = makeStore(PricedServer([creation("3", age: 20), creation("2", age: 30), creation("1", age: 10)]))
         ["1", "2", "3"].forEach { store.memory.asked(for: $0) }
         let status = makeStatus(store)
         await store.refresh()
-        #expect(pictures(status) == ["2", "3"])
-        // But all of them go, as another one would look as if it hadn't worked.
+        #expect(words(status) == "3 ready")
+        #expect(status.content?.creations.map(\.id) == ["1", "3"])
+        #expect(opened(by: status) == nil, "They open Your creations.")
+        // Longer than words stay otherwise.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(words(status) == "3 ready")
+        
+        // All of them go, as another one would look as if it hadn't worked.
         status.putAway()
         #expect(status.content == nil)
+        #expect(store.creations.count == 3, "They stay in Your creations.")
+    }
+    
+    @Test("What is being made comes first, whenever it was asked for")
+    func twoReadyAndOneBeingMade() async throws {
+        let server = PricedServer([creation("2", age: 10), creation("1", age: 20)])
+        let store = makeStore(server)
+        ["1", "2"].forEach { store.memory.asked(for: $0) }
+        let status = makeStatus(store)
+        await store.refresh()
+        let making = try await make(in: store).id
+        #expect(words(status) == "2 ready · 1 making")
+        #expect(status.content?.creations.map(\.id) == [making, "2"])
+        #expect(opened(by: status) == nil)
+        
+        await server.finish(making)
+        try await waitUntil { words(status) == "3 ready" }
+        #expect(status.content?.creations.map(\.id) == [making, "2"])
+    }
+    
+    @Test("Opening one takes only that one away, and closing it opens nothing")
+    func openingOneOfFour() async {
+        let store = makeStore(PricedServer((1...4).reversed().map { creation("\($0)", age: Double(100 - $0)) }))
+        (1...4).forEach { store.memory.asked(for: "\($0)") }
+        let status = makeStatus(store)
+        await store.refresh()
+        #expect(words(status) == "4 ready")
+        #expect(status.content?.creations.map(\.id) == ["4", "3"])
+        
+        status.pageOpened("4")
+        #expect(words(status) == "3 ready")
+        #expect(status.content?.creations.map(\.id) == ["3", "2"])
+        status.pageClosed("4")
+        #expect(words(status) == "3 ready")
+        #expect(["1", "2", "3"].allSatisfy(store.memory.isAwaited), "None of the others counts as opened.")
+        
+        // Two are as they always were.
+        status.pageOpened("2")
+        status.pageClosed("2")
+        #expect(pictures(status) == ["1", "3"])
+    }
+    
+    @Test
+    func oneThatWasNotMadeGoesBeforeThree() async {
+        let failed = WitlyCreation(id: "failed", kind: .image, status: .failed, reason: "model_error", roomID: sam, createdAt: .now)
+        let store = makeStore(PricedServer([creation("3"), creation("2"), creation("1"), failed]))
+        ["1", "2", "3", "failed"].forEach { store.memory.asked(for: $0) }
+        let status = makeStatus(store)
+        await store.refresh()
+        #expect(status.content == .failed(failed))
+        status.putAway()
+        #expect(words(status) == "3 ready")
     }
     
     @Test
@@ -178,6 +239,31 @@ struct WitlyMakingStatusTests {
         #expect(status.tabs(openedAt: "elsewhere") == ["elsewhere"])
     }
     
+    @Test("With three or more waiting it has what the pill shows, and none of them counts as opened but the one it opens at")
+    func tabsOfThree() async {
+        let failed = WitlyCreation(id: "failed", kind: .image, status: .failed, reason: "model_error", roomID: sam, createdAt: .now)
+        let server = PricedServer([creation("3", age: 20), creation("2", age: 30), creation("1", age: 10)])
+        let store = makeStore(server)
+        ["1", "2", "3", "failed"].forEach { store.memory.asked(for: $0) }
+        let status = makeStatus(store)
+        await store.refresh()
+        #expect(status.content?.creations.map(\.id) == ["1", "3"])
+        #expect(status.tabs(openedAt: "1") == ["1", "3"])
+        // From "Your creations".
+        #expect(status.tabs(openedAt: "2") == ["1", "2", "3"])
+        
+        status.pageOpened("1")
+        status.pageClosed("1")
+        #expect(["2", "3"].allSatisfy(store.memory.isAwaited))
+        
+        let other = makeStore(PricedServer([creation("2"), failed, creation("1")]))
+        ["1", "2", "failed"].forEach { other.memory.asked(for: $0) }
+        let behind = makeStatus(other)
+        await other.refresh()
+        #expect(behind.content == .failed(failed))
+        #expect(behind.tabs(openedAt: "failed") == ["1", "failed", "2"], "What waits behind it is there too.")
+    }
+    
     // MARK: - Not made
     
     @Test("It goes before the others, stays, and is put away by itself")
@@ -195,9 +281,50 @@ struct WitlyMakingStatusTests {
         }
         #expect(shown.id == failed)
         #expect(said.texts == ["Nothing was made, try again in Make"])
+        #expect(status.isMaking, "The mascot thinks about the other one.")
         
         status.putAway()
         #expect(words(status) == "Making your picture")
+    }
+    
+    @Test("With nothing else being made the mascot rests again")
+    func theMascotRestsOnceItWasNotMade() async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        let failed = try await failed(in: store, on: server)
+        #expect(status.content == .failed(failed))
+        #expect(!status.isMaking)
+    }
+    
+    // MARK: - The question
+    
+    private let page = CGSize(width: 393, height: 700)
+    private let card = CGSize(width: 288, height: 130)
+    
+    @Test("The card stands 6 below the button, or 6 above it where there is no room")
+    func whereTheQuestionStands() {
+        let high = CGRect(x: 16, y: 300, width: 361, height: 44)
+        let below = WitlyStopQuestionLayout.origin(of: card, beside: high, on: page)
+        #expect(below == .init(x: 52.5, y: 350))
+        
+        let low = CGRect(x: 16, y: 560, width: 361, height: 44)
+        let above = WitlyStopQuestionLayout.origin(of: card, beside: low, on: page)
+        #expect(above.y + card.height == low.minY - 6)
+        
+        // The last place with room below.
+        let last = CGRect(x: 16, y: 700 - 12 - 130 - 6 - 44, width: 361, height: 44)
+        #expect(WitlyStopQuestionLayout.origin(of: card, beside: last, on: page).y == last.maxY + 6)
+    }
+    
+    @Test("Without room on either side it stays on the page")
+    func theQuestionWithTheLargestText() {
+        let small = CGSize(width: 320, height: 400)
+        let button = CGRect(x: 16, y: 180, width: 288, height: 60)
+        #expect(WitlyStopQuestionLayout.origin(of: .init(width: 288, height: 300), beside: button, on: small).y == 88)
+        #expect(WitlyStopQuestionLayout.origin(of: .init(width: 288, height: 380), beside: button, on: small).y == 8)
+        #expect(WitlyStopQuestionLayout.width(on: small) == 288)
+        #expect(WitlyStopQuestionLayout.width(on: .init(width: 300, height: 400)) == 282)
     }
     
     @Test("One that was stopped on another device is no failure")
@@ -290,13 +417,20 @@ struct WitlyMakingStatusTests {
         return title
     }
     
+    /// Nil if the words open "Your creations", or there are none.
+    private func opened(by status: WitlyMakingStatus) -> WitlyCreation.ID? {
+        guard case .words(_, _, let creation) = status.content else { return nil }
+        return creation?.id
+    }
+    
     private func pictures(_ status: WitlyMakingStatus) -> [WitlyCreation.ID]? {
         guard case .pictures(let creations) = status.content else { return nil }
         return creations.map(\.id)
     }
     
-    private func creation(_ id: String) -> WitlyCreation {
-        .init(id: id, kind: .image, status: .done, roomID: sam, createdAt: .now, finishedAt: .now,
+    /// - Parameter age: so many seconds ago it was finished.
+    private func creation(_ id: String, age: Double = 0) -> WitlyCreation {
+        .init(id: id, kind: .image, status: .done, roomID: sam, createdAt: .now, finishedAt: .now.addingTimeInterval(-age),
               result: .init(fileID: id, mediaType: "image/jpeg", expiresAt: .now.addingTimeInterval(6 * 86400)))
     }
 }

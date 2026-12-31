@@ -20,6 +20,8 @@ struct WitlyMakingPill: View {
     let status: WitlyMakingStatus
     let store: WitlyCreationStore
     let onOpen: (WitlyCreation) -> Void
+    /// Opens "Your creations", where all are that wait.
+    let onOpenAll: () -> Void
     let onTryAgain: (WitlyCreation) -> Void
     
     /// How far the finger has pulled it up.
@@ -46,7 +48,7 @@ struct WitlyMakingPill: View {
                 failed(creation)
             case .words(let creations, let title, let creation):
                 // One that is being made has its kind and its wheel in the words.
-                if creations.count > 1 || status.isReady(creation) {
+                if creations.count > 1 || creations.allSatisfy(status.isReady) {
                     pictures(creations, isHidden: creations.count == 1)
                 }
                 words(title, of: creation, isAlone: creations.count == 1)
@@ -94,12 +96,19 @@ struct WitlyMakingPill: View {
         }
     }
     
-    private func words(_ title: String, of creation: WitlyCreation, isAlone: Bool) -> some View {
-        let hasSymbol = isAlone && !status.isReady(creation)
-        return WitlySteadyButton { onOpen(creation) } label: {
+    /// - Parameter creation: what they open, nil for "Your creations".
+    private func words(_ title: String, of creation: WitlyCreation?, isAlone: Bool) -> some View {
+        let lone = isAlone ? creation.flatMap { status.isReady($0) ? nil : $0 } : nil
+        return WitlySteadyButton {
+            if let creation {
+                onOpen(creation)
+            } else {
+                onOpenAll()
+            }
+        } label: {
             HStack(spacing: gap) {
-                if hasSymbol {
-                    symbol(of: creation.kind)
+                if let lone {
+                    symbol(of: lone.kind)
                         .frame(width: 20, height: 20)
                         .frame(width: 30, height: 30)
                         .background(accent.text.opacity(0.1), in: .circle)
@@ -113,14 +122,14 @@ struct WitlyMakingPill: View {
             }
             .font(WitlyTokens.Fonts.note.weight(.semibold))
             .foregroundStyle(accent.text)
-            .padding(.leading, hasSymbol ? 7 : 1)
+            .padding(.leading, lone == nil ? 1 : 7)
             .padding(.trailing, 12)
             .padding(.vertical, 6)
             .frame(minHeight: Self.height)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyMakingOpen(title))
+        .accessibilityLabel(creation == nil ? UntranslatedL10n.screenWitlyMakingOpenAll(title) : UntranslatedL10n.screenWitlyMakingOpen(title))
         .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
         .accessibilityIdentifier("witly-making-open")
     }
@@ -263,6 +272,7 @@ struct WitlyMakingPill_Previews: PreviewProvider {
             pill(.words([WitlyMadeUp.runningPicture, WitlyMadeUp.runningVideo], title: "Making 2", opens: WitlyMadeUp.runningPicture))
             pill(.words([WitlyMadeUp.readyMeme, WitlyMadeUp.runningVideo], title: "1 ready · 1 making", opens: WitlyMadeUp.runningVideo))
             pill(.words([WitlyMadeUp.readyMeme], title: "Meme ready", opens: WitlyMadeUp.readyMeme))
+            pill(.words([WitlyMadeUp.readyPicture, WitlyMadeUp.readyMeme], title: "3 ready", opens: nil))
             pill(.pictures([WitlyMadeUp.readyMeme]))
             pill(.failed(WitlyMadeUp.failedPicture))
         }
@@ -271,7 +281,7 @@ struct WitlyMakingPill_Previews: PreviewProvider {
     }
     
     private static func pill(_ content: WitlyMakingStatus.Content) -> some View {
-        WitlyMakingPill(content: content, status: assistant.making, store: assistant.creations) { _ in } onTryAgain: { _ in }
+        WitlyMakingPill(content: content, status: assistant.making, store: assistant.creations) { _ in } onOpenAll: { } onTryAgain: { _ in }
     }
 }
 #endif

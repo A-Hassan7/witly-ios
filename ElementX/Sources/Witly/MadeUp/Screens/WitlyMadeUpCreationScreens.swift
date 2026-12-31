@@ -10,7 +10,7 @@ extension WitlyMadeUp {
     /// As if these had been asked for on this phone, so that the pill shows them.
     static var creationMemory: WitlyCreationMemory {
         let memory = WitlyCreationMemory()
-        for creation in [readyMeme, readyPicture, runningPicture, runningVideo, failedPicture] {
+        for creation in [readyMeme, readyPicture, tallPicture, runningPicture, runningVideo, failedPicture] {
             memory.asked(for: creation.id)
         }
         return memory
@@ -69,23 +69,32 @@ extension WitlyMadeUp {
         return answers
     }
     
-    /// The picture that is being made is done the next time the app asks.
-    static var finishedAnswers: [String: WitlyMadeUpAnswer] {
+    /// The picture that is being made, once it is done.
+    static var madePicture: WitlyCreation {
         var made = runningPicture
         made.status = .done
         made.credits = 1000
         made.finishedAt = .now
         made.result = readyPicture.result
-        return answers(with: [made]).filter { $0.key != "GET /create" }
+        return made
+    }
+    
+    /// The picture that is being made is done the next time the app asks.
+    static var finishedAnswers: [String: WitlyMadeUpAnswer] {
+        answers(with: [madePicture]).filter { $0.key != "GET /create" }
+    }
+    
+    /// What "Stop" on the picture that is being made gets.
+    /// - Parameter made: as it was done by then. Without it nobody knows whether it is still made.
+    static func stopAnswers(made: WitlyCreation?) -> [String: WitlyMadeUpAnswer] {
+        var answer = made.map { WitlyMadeUpAnswer(json(object($0))) } ?? .init("{}", status: 504)
+        answer.changes = made.map { answers(with: [$0]) } ?? [:]
+        return ["POST /create/\(runningPicture.id)/cancel": answer]
     }
     
     /// The picture that is being made is done the 13th time the app asks, some 40 seconds after the chat has opened.
     static var slowlyFinishedAnswers: [String: WitlyMadeUpAnswer] {
-        var made = runningPicture
-        made.status = .done
-        made.credits = 1000
-        made.finishedAt = .now
-        made.result = readyPicture.result
+        let made = madePicture
         let path = "GET /create/\(made.id)"
         var all = answers(with: [made])
         var next = all[path]
@@ -182,6 +191,29 @@ final class WitlyMadeUpCreationFinishesScreen: WitlyMadeUpCreationMakingScreen {
     }
 }
 
+/// "Stop" on its page comes too late, as it is done by then.
+final class WitlyMadeUpMakingStoppedLateScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-stopped-late"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.stopAnswers(made: WitlyMadeUp.madePicture)) { $1 }
+    }
+}
+
+/// "Stop" on its page gets no answer.
+final class WitlyMadeUpMakingNotStoppedScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-not-stopped"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.stopAnswers(made: nil)) { $1 }
+    }
+}
+
+/// Nothing else is being made, so the mascot in the message field rests. In `making-behind-not-made` it thinks.
 final class WitlyMadeUpCreationNotMadeScreen: WitlyMadeUpCreationReadyScreen {
     override class var name: String {
         "creation-not-made"
@@ -211,6 +243,28 @@ final class WitlyMadeUpMakingTwoReadyScreen: WitlyMadeUpCreationReadyScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.readyPicture, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// Three are ready, and none was opened.
+final class WitlyMadeUpMakingThreeReadyScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-three-ready"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.readyPicture, WitlyMadeUp.tallPicture, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// Two are ready, and one is still being made.
+final class WitlyMadeUpMakingThreeScreen: WitlyMadeUpCreationReadyScreen {
+    override class var name: String {
+        "making-three"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.readyPicture, WitlyMadeUp.readyMeme, WitlyMadeUp.runningVideo]
     }
 }
 
@@ -498,77 +552,6 @@ private struct WitlyMadeUpCreationAskView: View {
         }
         .background(WitlyTokens.paper)
         .task { await assistant.refresh() }
-    }
-}
-
-/// Cancel was tapped, and it was done by then.
-class WitlyMadeUpCreationCancelLateScreen: WitlyMadeUpScreen {
-    override class var name: String {
-        "creation-cancel-late"
-    }
-    
-    /// What the server says to Cancel, if anything.
-    var made: WitlyCreation? {
-        var made = WitlyMadeUp.runningPicture
-        made.status = .done
-        made.credits = 1000
-        made.finishedAt = .now
-        made.result = WitlyMadeUp.tallPicture.result
-        return made
-    }
-    
-    override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(WitlyMadeUp.assistantAnswers) { $1 }.merging(WitlyMadeUp.answers(with: [WitlyMadeUp.runningPicture])) { $1 }
-    }
-    
-    override var view: AnyView {
-        AnyView(WitlyMadeUpCreationCancelView(made: made, assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
-    }
-}
-
-/// Cancel was tapped, and nobody knows whether it is still made.
-final class WitlyMadeUpCreationCancelFailedScreen: WitlyMadeUpCreationCancelLateScreen {
-    override class var name: String {
-        "creation-cancel-failed"
-    }
-    
-    override var made: WitlyCreation? {
-        nil
-    }
-}
-
-private struct WitlyMadeUpCreationCancelView: View {
-    let made: WitlyCreation?
-    let assistant: WitlyAssistant
-    
-    @State private var handler: WitlyCreationHandler
-    
-    init(made: WitlyCreation?, assistant: WitlyAssistant) {
-        self.made = made
-        self.assistant = assistant
-        _handler = State(initialValue: .init(assistant: assistant))
-    }
-    
-    var body: some View {
-        ScrollView {
-            if let creation = assistant.creations.creation(id: WitlyMadeUp.runningPicture.id) {
-                VStack(spacing: 4) {
-                    WitlyCreationCard(creation: creation, store: assistant.creations, onOpen: { }, onSend: { })
-                    WitlyCreationNote(creation: creation, handler: handler) { }
-                }
-                .padding(10)
-            }
-        }
-        .background(WitlyTokens.paper)
-        .task {
-            await assistant.refresh()
-            let path = "POST /create/\(WitlyMadeUp.runningPicture.id)/cancel"
-            let answers = made.map { made in
-                WitlyMadeUp.answers(with: [made]).merging([path: .init(WitlyMadeUp.json(WitlyMadeUp.object(made)))]) { $1 }
-            } ?? [path: .init("{}", status: 504)]
-            WitlyMadeUpServer.answers.withLock { $0.merge(answers) { $1 } }
-            handler.cancel(WitlyMadeUp.runningPicture)
-        }
     }
 }
 

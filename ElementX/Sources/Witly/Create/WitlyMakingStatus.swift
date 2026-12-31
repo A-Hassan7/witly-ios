@@ -15,14 +15,15 @@ import SwiftUI
 final class WitlyMakingStatus {
     /// How long it says in words that something is ready. Then only its picture stays.
     static let wordsStay = Duration.seconds(3)
-    /// The newest ones. The server makes no more at once.
+    /// So many show. The server makes no more at once, and of more that wait the words say how many.
     static let limit = 2
     
     enum Content: Equatable {
         /// Goes before the others, so that it isn't missed.
         case failed(WitlyCreation)
-        /// The words, and what they open. In the order in which they were asked for, whatever is ready first.
-        case words([WitlyCreation], title: String, opens: WitlyCreation)
+        /// The words, and what they open: nil for "Your creations", as more wait than show. One or two are in the order in which they were
+        /// asked for, whatever is ready first.
+        case words([WitlyCreation], title: String, opens: WitlyCreation?)
         /// Ready for a while.
         case pictures([WitlyCreation])
         
@@ -69,11 +70,12 @@ final class WitlyMakingStatus {
     
     /// Nil if there is nothing to say.
     var content: Content? {
-        let shown = Array(waiting.suffix(Self.limit))
+        let shown = waiting
         guard !shown.isEmpty else { return nil }
         if let failed = shown.first(where: isFailed) {
             return .failed(failed)
         }
+        guard shown.count <= Self.limit else { return several(shown) }
         let making = shown.filter { !isReady($0) }
         let new = shown.first { $0.id == newID }
         guard let subject = making.first ?? new else { return .pictures(shown) }
@@ -89,10 +91,12 @@ final class WitlyMakingStatus {
         return .words(shown, title: title, opens: subject)
     }
     
-    /// What the page Make has a tab for, in the order in which they were asked for: the one it opens at, what the pill shows, and whatever
-    /// else is being made.
+    /// What the page Make has a tab for, in the order in which they were asked for: the one it opens at, what the pill shows, or would show
+    /// without one that wasn't made, and whatever else is being made.
     func tabs(openedAt id: WitlyCreation.ID) -> [WitlyCreation.ID] {
-        let shown = Set(waiting.suffix(Self.limit).map(\.id) + [id])
+        let waiting = waiting
+        let pill = waiting.count > Self.limit ? several(waiting.filter { !isFailed($0) }).creations : waiting
+        let shown = Set(pill.map(\.id) + [id])
         let tabs = store.creations.reversed().filter { shown.contains($0.id) || $0.isInProgress }.map(\.id)
         // It isn't loaded yet.
         return tabs.contains(id) ? tabs : tabs + [id]
@@ -161,6 +165,20 @@ final class WitlyMakingStatus {
     private var waiting: [WitlyCreation] {
         guard isOn else { return [] }
         return store.waiting.reversed()
+    }
+    
+    /// More than can show: what is being made, then what was finished last. The words stay, as only they say that there are more.
+    private func several(_ all: [WitlyCreation]) -> Content {
+        let making = all.filter { !isReady($0) }
+        let ready = all.reversed().filter(isReady).sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
+        let title = if making.isEmpty {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralReady(ready.count)
+        } else if ready.isEmpty {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralMaking(making.count)
+        } else {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralBoth(ready.count, making.count)
+        }
+        return .words(Array((making + ready).prefix(Self.limit)), title: title, opens: nil)
     }
     
     private func isFailed(_ creation: WitlyCreation) -> Bool {

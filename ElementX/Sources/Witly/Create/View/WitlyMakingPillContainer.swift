@@ -11,12 +11,15 @@ struct WitlyMakingPillContainer: View {
     private enum Sheet: Identifiable {
         /// The page Make, at this one.
         case page(WitlyCreation.ID)
+        /// Everything, for whatever chat, as the pill counts it.
+        case everything
         /// "Try again", filled in.
         case again(WitlyMakeForm, from: WitlyCreation.ID)
         
         var id: String {
             switch self {
             case .page(let id): id
+            case .everything: "everything"
             case .again(_, let id): "again-\(id)"
             }
         }
@@ -61,7 +64,8 @@ struct WitlyMakingPillContainer: View {
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
-                WitlyMakingPill(content: content, status: assistant.making, store: store, onOpen: open, onTryAgain: tryAgain)
+                WitlyMakingPill(content: content, status: assistant.making, store: store, onOpen: open, onOpenAll: { sheet = .everything },
+                                onTryAgain: tryAgain)
                     .padding(.vertical, Self.paddingVertical)
                     .padding(.horizontal, 12)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
@@ -120,6 +124,8 @@ struct WitlyMakingPillContainer: View {
                     self.sheet = nil
                 }
             }
+        case .everything:
+            WitlyYourCreationsScreen(assistant: assistant, roomID: nil, openedID: nil) { self.sheet = nil }
         case .again(let form, let id):
             WitlyMakeSheet(assistant: assistant, form: form) { _ in
                 // The new one takes the place of the one that wasn't made.

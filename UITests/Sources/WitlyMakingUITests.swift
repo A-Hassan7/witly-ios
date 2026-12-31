@@ -45,27 +45,31 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         XCTAssertEqual(stop.label, "Stop making")
         XCTAssertTrue(app.staticTexts["Usually under a minute. You can come back later."].exists)
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
         attach(app, "Making-Page")
+        let button = stop.frame
         
         stop.tap()
-        let question = question(in: app)
-        XCTAssertTrue(app.staticTexts["Stop making this picture?"].exists)
-        XCTAssertTrue(app.staticTexts["This attempt still counts towards the daily limit."].exists)
+        let question = app.otherElements["witly-stop-question"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        XCTAssertTrue(question.staticTexts["This attempt still counts towards the daily limit."].exists)
         attach(app, "Stop-Question")
-        app.buttons["Keep going"].tap()
+        XCTAssertTrue(question.staticTexts["Stop making this picture?"].exists)
+        // Beside the button, and never on it.
+        let gap = question.frame.minY >= button.maxY ? question.frame.minY - button.maxY : button.minY - question.frame.maxY
+        XCTAssertEqual(gap, 6, accuracy: 1)
+        XCTAssertLessThanOrEqual(question.frame.width, 288.5)
+        let answers = ["Keep going", "Stop"].map { question.buttons[$0].frame }
+        XCTAssertEqual(answers[0].width, answers[1].width, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(answers[0].height, 44 - 0.5)
+        question.buttons["Keep going"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(stop.exists)
         
-        // Beside it is the same as "Keep going".
         stop.tap()
         XCTAssertTrue(question.waitForExistence(timeout: 5))
-        app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.3)).tap()
-        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(stop.exists)
-        
-        stop.tap()
-        XCTAssertTrue(question.waitForExistence(timeout: 5))
-        app.buttons["Stop"].tap()
+        question.buttons["Stop"].tap()
         XCTAssertTrue(stop.waitForNonExistence(timeout: 10))
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5), "The pill goes too.")
     }
@@ -95,19 +99,84 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
-    /// On a hardware keyboard. The first key after the simulator's start does nothing, so it gets a second try.
-    func testReturnGoesOnMakingIt() {
-        let app = open("make-page-making")
+    /// On a hardware keyboard, and with a finger beside the card. A question for each, as the first one after the simulator's start ignores
+    /// every key. Escape can't be sent to the simulator.
+    func testNothingButStopStopsIt() {
+        let app = open("creation-making")
+        pill(app, says: "Making your picture").tap()
         let stop = app.buttons["witly-creation-stop"]
-        XCTAssertTrue(stop.waitForExistence(timeout: 20))
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        let question = app.otherElements["witly-stop-question"]
+        
         stop.tap()
-        let question = question(in: app)
-        app.typeKey("\n", modifierFlags: [])
-        if !question.waitForNonExistence(timeout: 2) {
-            app.typeKey("\n", modifierFlags: [])
-        }
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        app.coordinate(withNormalizedOffset: .init(dx: 0.03, dy: 0.5)).tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(stop.exists, "It wasn't stopped.")
+        
+        let keys: [(key: String, flags: XCUIElement.KeyModifierFlags)] = [("\n", []), (".", .command)]
+        for (key, flags) in keys {
+            stop.tap()
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+            app.typeKey(key, modifierFlags: flags)
+            if !question.waitForNonExistence(timeout: 2) {
+                question.buttons["Keep going"].tap()
+                XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+                stop.tap()
+                XCTAssertTrue(question.waitForExistence(timeout: 5))
+                app.typeKey(key, modifierFlags: flags)
+            }
+            XCTAssertTrue(question.waitForNonExistence(timeout: 5), "\(flags == .command ? "Command and full stop" : "Return") closes it.")
+        }
+        // For what "Stop" would do.
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(stop.exists)
+    }
+    
+    func testTheQuestionInLightAndDark() {
+        for (isDark, appearance) in [("0", "Light"), ("1", "Dark")] {
+            let app = open("make-page-making", settings: ["WITLY_DARK": isDark])
+            let stop = app.buttons["witly-creation-stop"]
+            XCTAssertTrue(stop.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            stop.tap()
+            _ = question(in: app)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Stop-Question-\(appearance)")
+        }
+    }
+    
+    /// It was done by then. The page stays, and has the finished one.
+    func testStoppingTooLate() {
+        let app = open("making-stopped-late")
+        _ = notice(app, title: "Already made")
+        XCTAssertTrue(app.buttons["witly-creation-send"].exists)
+        XCTAssertFalse(app.buttons["witly-creation-stop"].exists)
+    }
+    
+    func testStoppingWithoutAnAnswer() {
+        let app = open("making-not-stopped")
+        let notice = notice(app, title: "Couldn’t stop it")
+        XCTAssertFalse(app.buttons["witly-creation-stop"].exists, "The words stand in its place.")
+        // The words lead to where it will be.
+        notice.tap()
+        XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
+    }
+    
+    /// Until what is being made is over, also once the pill was put away.
+    func testTheMascotThinksAsLongAsSomethingIsMade() {
+        var app = open("creation-making")
+        let pill = pill(app, says: "Making your picture")
+        XCTAssertEqual(mascot(app).value as? String, "Thinking")
+        swipe(pill, by: -60)
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(mascot(app).value as? String, "Thinking")
+        attach(app, "Mascot-After-Swipe")
+        
+        app = open("creation-not-made")
+        XCTAssertTrue(app.buttons["witly-making-try-again"].waitForExistence(timeout: 20))
+        XCTAssertNotEqual(mascot(app).value as? String, "Thinking")
+        attach(app, "Mascot-After-Nothing-Was-Made")
     }
     
     /// There is nothing left to stop then. The page becomes the finished one, and nothing on it moves.
@@ -276,6 +345,65 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(self.pill(app, says: "Making your video").exists)
     }
     
+    func testThreeWait() {
+        let app = open("making-three-ready")
+        let words = app.buttons["3 ready, open Your creations"]
+        XCTAssertTrue(words.waitForExistence(timeout: 20))
+        let pictures = app.buttons.matching(identifier: "witly-making-picture")
+        XCTAssertEqual(pictures.count, 2)
+        // Longer than words stay otherwise.
+        Thread.sleep(forTimeInterval: 4)
+        XCTAssertTrue(words.exists)
+        attach(app, "Three-Ready")
+        
+        words.tap()
+        XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Just made"].exists)
+        attach(app, "Three-Your-Creations")
+        app.navigationBars["Your creations"].buttons.firstMatch.tap()
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "Nothing was opened yet.")
+        
+        // One opens on the page Make. It goes, and the chat is back without the next one.
+        let label = pictures.element(boundBy: 0).label
+        pictures.element(boundBy: 0).tap()
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Make"].exists)
+        XCTAssertEqual("\(app.staticTexts["witly-make-page-title"].firstMatch.label), open in Make", label)
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 2, "What the pill showed.")
+        attach(app, "Three-Page")
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(send.exists)
+        XCTAssertFalse(words.exists)
+        XCTAssertEqual(pictures.count, 2)
+        attach(app, "Three-One-Opened")
+    }
+    
+    func testThreeWithOneBeingMade() {
+        let app = open("making-three")
+        let words = app.buttons["2 ready · 1 making, open Your creations"]
+        XCTAssertTrue(words.waitForExistence(timeout: 20))
+        let pictures = app.buttons.matching(identifier: "witly-making-picture")
+        XCTAssertEqual(pictures.count, 2)
+        XCTAssertEqual(pictures.element(boundBy: 0).label, "Making your video, open in Make")
+        attach(app, "Three-One-Being-Made")
+        
+        pictures.element(boundBy: 0).tap()
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["Make"].exists)
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "It is still being made.")
+        XCTAssertFalse(app.buttons["witly-creation-send"].exists)
+        
+        swipe(words, by: -60)
+        XCTAssertTrue(words.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(pictures.count, 0)
+    }
+    
     func testTwoAtOnce() {
         _ = pill(open("creationsMaking"), says: "Making 2")
     }
@@ -342,17 +470,42 @@ final class WitlyMakingUITests: XCTestCase {
         return question
     }
     
+    /// Taps "Stop" on its page.
+    /// - Returns: what the page says then.
+    private func notice(_ app: XCUIApplication, title: String) -> XCUIElement {
+        pill(app, says: "Making your picture").tap()
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        stop.tap()
+        let question = app.otherElements["witly-stop-question"]
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
+        question.buttons["Stop"].tap()
+        let notice = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+        XCTAssertTrue(notice.waitForExistence(timeout: 10))
+        // Until it stands.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Not-Stopped")
+        return notice
+    }
+    
+    /// The one in the message field.
+    private func mascot(_ app: XCUIApplication) -> XCUIElement {
+        app.buttons["Reply ideas"].firstMatch
+    }
+    
     private func swipe(_ element: XCUIElement, by distance: CGFloat) {
         let start = element.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)))
     }
     
-    private func open(_ screen: String, switches: [String] = [], textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+    private func open(_ screen: String, switches: [String] = [], settings: [String: String] = [:],
+                      textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
             .merging((["WITLY_CREATIONS", "WITLY_IDEA_CARD", "WITLY_LOOK"] + switches).map { ($0, "1") }) { $1 }
+            .merging(settings) { $1 }
         app.launch()
         return app
     }

@@ -172,6 +172,16 @@ struct WitlyThemeContrastTests {
         }
     }
     
+    @Test
+    func theQuietButtonsOfASmallCardCanBeRead() {
+        for style in Self.styles {
+            for text in [WitlyTokens.ink, WitlyTokens.danger] {
+                #expect(contrast(rgb(text, style), rgb(WitlyTokens.quietButton, style)) >= Self.minimum, "\(style.rawValue)")
+            }
+            #expect(contrast(rgb(WitlyTokens.muted, style), rgb(WitlyTokens.input, style)) >= Self.minimum)
+        }
+    }
+    
     /// What Element's screens write, on what they write it on.
     @Test(arguments: WitlyAccent.allCases)
     func everyScreenCanBeReadInTheFourColours(accent: WitlyAccent) {

@@ -51,7 +51,8 @@ struct WitlyMakePage: View {
     @State private var selectedID: WitlyCreation.ID
     @State private var handler: WitlyCreationHandler
     @State private var sheet: Sheet?
-    @State private var asksToStop = false
+    /// The question about it is open.
+    @State private var creationToStop: WitlyCreation?
     /// Stays while the page goes away, as the store doesn't have it any more.
     @State private var stopped: WitlyCreation?
     @State private var isClosing = false
@@ -86,15 +87,10 @@ struct WitlyMakePage: View {
                 .frame(maxWidth: .infinity)
                 .witlySteadyButtons()
         }
-        .scrollDisabled(asksToStop)
-        .accessibilityHidden(asksToStop)
+        .scrollDisabled(creationToStop != nil)
+        .accessibilityHidden(creationToStop != nil)
         .onGeometryChange(for: CGSize.self) { .init(width: $0.size.width, height: $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom) } action: { size = $0 }
-        .overlayPreferenceValue(WitlyStopButtonAnchor.self) { anchor in
-            if asksToStop, let anchor, let creation = creation(selectedID) {
-                WitlyStopQuestion(title: UntranslatedL10n.screenWitlyCreationsStopTitle(store.name(of: creation.kind).lowercased()), button: anchor,
-                                  onKeep: keepGoing, onStop: { stop(creation) })
-            }
-        }
+        .witlyStopQuestion(about: $creationToStop, named: { store.name(of: $0.kind).lowercased() }, onStop: stop)
         .background(WitlyTokens.paper)
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
@@ -109,14 +105,18 @@ struct WitlyMakePage: View {
         .onChange(of: store.creation(id: selectedID)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.
             if isInProgress != true {
-                asksToStop = false
+                creationToStop = nil
             }
             if isInProgress == nil {
                 selectedIsGone()
             }
         }
+        .onChange(of: creationToStop == nil) { _, isAnswered in
+            // VoiceOver goes back to the button. After "Stop" there is none.
+            isStopFocused = isAnswered
+        }
         .onChange(of: selectedID) { old, new in
-            asksToStop = false
+            creationToStop = nil
             assistant.making.pageClosed(old)
             assistant.making.pageOpened(new)
         }
@@ -214,10 +214,10 @@ struct WitlyMakePage: View {
             if creation.isInProgress {
                 // One or the other: it was tried, and it can't be tried again from here.
                 if handler.note(about: creation) == nil {
-                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop, isQuiet: true) { asksToStop = true }
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsStop, isQuiet: true) { creationToStop = creation }
                         .accessibilityIdentifier("witly-creation-stop")
                         .accessibilityFocused($isStopFocused)
-                        .anchorPreference(key: WitlyStopButtonAnchor.self, value: .bounds) { $0 }
+                        .witlyAsksToStop()
                 } else {
                     note(about: creation)
                 }
@@ -256,13 +256,7 @@ struct WitlyMakePage: View {
         }
     }
     
-    private func keepGoing() {
-        asksToStop = false
-        isStopFocused = true
-    }
-    
     private func stop(_ creation: WitlyCreation) {
-        asksToStop = false
         stopped = creation
         handler.cancel(creation) {
             isClosing = true

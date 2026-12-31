@@ -5,9 +5,8 @@
 
 import XCTest
 
-/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. On made-up data. The one about
-/// "Stop making" has a card of its own: `WitlyMakingUITests`. Run it on iOS 26 or
-/// newer, where a `confirmationDialog` leaves its Cancel out.
+/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. "Stop making" is a card of our
+/// own, in `WitlyMakingUITests`. On made-up data. Run it on iOS 26 or newer, where a `confirmationDialog` leaves its Cancel out.
 @MainActor
 final class WitlyQuestionsUITests: XCTestCase {
     func testDeletingACreation() {

@@ -88,6 +88,8 @@ nonisolated enum WitlyTokens {
     static let muted = Color(witlyLight: 0x61656D, dark: 0xB7B8C0)
     /// Cancel in a question with a red button, under a white word. Never the accent.
     static let quietFill = Color(witlyLight: 0x61656D, dark: 0x61656D)
+    /// The buttons of a small card on `input`, each with a word in `ink` or `danger`.
+    static let quietButton = Color(witlyLight: 0xEDEFF2, dark: 0x424550)
     /// Lines between rows.
     static let edge = Color(witlyLight: 0xE6E6E7, dark: 0x303136)
     /// Groups, tiles and quiet buttons.
@@ -112,7 +114,7 @@ nonisolated enum WitlyTokens {
     static let switchOff = Color(witlyHex: 0x888A92).opacity(0.47)
     /// Behind an open sheet.
     static let scrim = Color(witlyHex: 0x11131A).opacity(0.32)
-    /// Around a small card that asks something on a page.
+    /// Behind a small card, whose page has to stay easy to see.
     static let veil = Color(witlyHex: 0x11131A).opacity(0.125)
     
     /// An open chat, which is a little darker in dark mode than the other screens. The other colours are the same there.
