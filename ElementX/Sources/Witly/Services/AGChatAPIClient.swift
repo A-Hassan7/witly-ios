@@ -566,6 +566,12 @@ nonisolated struct AGChatAPIClient: Sendable {
                                  timeout: timeout)
     }
     
+    /// Ends a login that the user left, and answers how the bridge is now: `CONNECTED` if the login finished just
+    /// before. Harmless for one that is over. A server from before this route answers `404`.
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        try await request("/bridges/\(service.rawValue)/login/\(Self.pathComponent(loginId))/cancel", method: "POST", timeout: 15)
+    }
+    
     static func loginStepBody(stepId: String, stepType: String, txnId: String?, data: [String: String]) -> [String: Any] {
         var body: [String: Any] = ["step_id": stepId, "step_type": stepType, "data": data]
         if let txnId, !txnId.isEmpty {
@@ -579,7 +585,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? ""
     }
     
-    /// The path as it may be logged: the login attempt ID in `/login/{id}/step` is never written out.
+    /// The path as it may be logged: the login attempt ID in `/login/{id}/step` and `/cancel` is never written out.
     static func redactedLogPath(_ path: String) -> String {
         var components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         if let index = components.firstIndex(of: "login"), index + 2 < components.count {

@@ -47,6 +47,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private var pairingTask: Task<Void, Never>?
     private var loginWaiter: WitlyLoginWaiter?
     private var isInBackground = false
+    private let openLogins: WitlyOpenLogins
+    private var hasLeft = false
     
     private var isAwaitingInstagramApproval: Bool {
         if case .instagramWaiting = state.phase {
@@ -84,7 +86,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         self.recentConnections = recentConnections
         let api = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
         let connectController = WitlyBridgeConnectController(api: api)
-        self.whatsAppLogin = whatsAppLogin ?? api
+        let openLogins = WitlyOpenLogins()
+        self.openLogins = openLogins
+        self.whatsAppLogin = openLogins.tracking(whatsAppLogin ?? api)
         self.prepareBridge =
             prepareBridge ?? {
                 _ = try await connectController.ensureBridgeReady(service: .whatsapp)
@@ -97,8 +101,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             prepareSlackBridge ?? {
                 try await connectController.ensureNewBridgeReadyWithoutRecreate(service: .slack)
             }
-        self.instagramLogin = instagramLogin ?? WitlyInstagramLogin(api: api)
-        self.slackLogin = slackLogin ?? WitlySlackLogin(api: api, matrixDeviceID: matrixDeviceID)
+        self.instagramLogin = (instagramLogin ?? WitlyInstagramLogin(api: api)).tracked(by: openLogins)
+        self.slackLogin = (slackLogin ?? WitlySlackLogin(api: api, matrixDeviceID: matrixDeviceID)).tracked(by: openLogins)
         self.slackAccountID = slackAccountID ?? { await witlySession.userID }
         self.isSlackLoginEnabled = isSlackLoginEnabled
         self.now = now
@@ -118,9 +122,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
     }
     
-    /// Leaving the page ends the waiting; the login itself lives on in the bridge until it runs out.
-    isolated deinit {
-        pairingTask?.cancel()
+    func stop() {
+        hasLeft = true
+        // Setting up a bridge goes on without the page. For Slack a login would follow by itself.
+        if state.phase != .preparing || state.platform == .slack {
+            beginAttempt()
+        }
+        endOpenLogins()
     }
     
     override func process(viewAction: WitlyOnboardingConnectViewAction) {
@@ -172,6 +180,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .startOver:
             guard state.platform != .slack else { return }
             beginAttempt()
+            endOpenLogins()
             loginId = nil
             currentStep = nil
             state.errorMessage = nil
@@ -239,7 +248,29 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         beginAttempt()
         clearInstagramSecrets()
         dropSlackAttempt()
+        hasLeft = true
+        endOpenLogins()
         actionsSubject.send(action)
+    }
+    
+    /// Ends in the bridge what the user leaves unfinished, without making them wait. If that login finished in the
+    /// same moment, the app is connected and is shown like that.
+    private func endOpenLogins() {
+        guard let ending = openLogins.end() else { return }
+        let platform = state.platform.settingsPlatform
+        Task { [weak self, recentConnections] in
+            guard await ending.value else { return }
+            guard let self, !hasLeft else {
+                recentConnections.record(platform)
+                return
+            }
+            clearDiagnostics()
+            clearInstagramSecrets()
+            dropSlackAttempt()
+            state.errorMessage = nil
+            state.bindings.isShowingWebChallenge = false
+            showConnected()
+        }
     }
     
     @discardableResult
@@ -678,17 +709,19 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             return
         }
         dropSlackAttempt()
+        endOpenLogins()
         let generation = beginAttempt()
         state.phase = .preparing
         state.errorMessage = nil
         workTask = Task { await startSlackLogin(generation: generation) }
     }
     
-    /// Ends the attempt without touching the bridge: no delete, no logout, nothing provisioned.
+    /// Ends the attempt and its login. Nothing else in the bridge: no delete, no logout, nothing provisioned.
     private func invalidateSlackAttempt() {
         guard state.platform == .slack else { return }
         let wasActive = Self.isSlackAttemptActive(state.phase)
         dropSlackAttempt()
+        endOpenLogins()
         if wasActive {
             state.phase = .slackStartOverRequired
             state.errorMessage = UntranslatedL10n.screenWitlySlackErrorInterrupted
@@ -893,6 +926,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     
     /// The login succeeded; the old chats are still on their way, so remember when for the status screens.
     private func showConnected() {
+        openLogins.forget()
         recentConnections.record(state.platform.settingsPlatform)
         state.phase = .connected
     }

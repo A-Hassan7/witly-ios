@@ -61,6 +61,10 @@ private actor FakeWaitingAPI: WitlyBridgeLoginAPI {
         return afterFirst
     }
     
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        throw AGChatAPIError(status: 404, detail: "Not Found")
+    }
+    
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
         statusReads += 1
         let status = statuses.count > 1 ? statuses.removeFirst() : statuses[0]
@@ -469,12 +473,10 @@ struct WitlyLoginWaitingPageTests {
     @Test("Leaving the page ends the waiting")
     func leavingThePage() async {
         let api = FakeWaitingAPI(first: credentialsStep)
-        var viewModel: WitlyOnboardingConnectViewModel? = makeViewModel(api)
-        if let viewModel {
-            await waitForApproval(viewModel, api)
-        }
+        let viewModel = makeViewModel(api)
+        await waitForApproval(viewModel, api)
         
-        viewModel = nil
+        viewModel.stop()
         
         #expect(await eventually { await api.openWaits == 0 })
         #expect(await api.waits.count == 1)

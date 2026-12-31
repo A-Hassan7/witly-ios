@@ -22,6 +22,7 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
     private(set) var startedFlows: [String] = []
     private(set) var submitted: [(stepType: String, data: [String: String])] = []
     private(set) var submittedTargets: [(loginID: String, stepID: String)] = []
+    private(set) var cancelled: [String] = []
     
     init(flows: [String], starts: [String: LoginStep], submits: [Result<LoginStep, Error>] = []) {
         self.flows = flows
@@ -51,6 +52,12 @@ private actor FakeLoginAPI: WitlyBridgeLoginAPI {
         submitted.append((stepType, data))
         submittedTargets.append((loginId, stepId))
         return try submits.removeFirst().get()
+    }
+    
+    /// Like a server that can't end a login yet.
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        cancelled.append(loginId)
+        throw AGChatAPIError(status: 404, detail: "Not Found")
     }
     
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
@@ -1024,6 +1031,7 @@ struct WitlySlackLoginTests {
     func logPathsNeverContainTheLoginID() {
         #expect(AGChatAPIClient.redactedLogPath("/bridges/slack/login/secret-id/step/s/user_input") == "/bridges/slack/login/{id}/step/s/user_input")
         #expect(AGChatAPIClient.redactedLogPath("/bridges/slack/login/start") == "/bridges/slack/login/start")
+        #expect(AGChatAPIClient.redactedLogPath("/bridges/slack/login/secret-id/cancel") == "/bridges/slack/login/{id}/cancel")
     }
 }
 
@@ -1308,7 +1316,7 @@ struct WitlySlackConnectViewModelTests {
     }
     
     @Test
-    func leavingTheSceneDropsTheAttemptAndNeverTouchesTheBridge() async {
+    func leavingTheSceneDropsTheAttemptAndEndsOnlyItsLogin() async {
         let (viewModel, api) = await atEmailStep(submits: [.success(slackCodeStep)])
         viewModel.state.bindings.slackEmail = "a@example.com"
         viewModel.process(viewAction: .submitSlackEmail)
@@ -1317,8 +1325,11 @@ struct WitlySlackConnectViewModelTests {
         
         viewModel.process(viewAction: .slackSceneInactive)
         #expect(viewModel.state.bindings.slackEmailCode.isEmpty)
+        #expect(await api.cancelled.isEmpty)
         
         viewModel.process(viewAction: .slackSceneInvalidated)
+        await waitForCancel(api)
+        #expect(await api.cancelled == ["sl1"])
         #expect(viewModel.state.phase == .slackStartOverRequired)
         #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorInterrupted)
         #expect(await api.submitted.count == 1)
@@ -1339,6 +1350,14 @@ struct WitlySlackConnectViewModelTests {
         await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
         
         #expect(await api.startedFlows == ["email", "email"])
+        #expect(await api.cancelled == ["sl1"])
+    }
+    
+    private func waitForCancel(_ api: FakeLoginAPI) async {
+        for _ in 0..<200 {
+            guard await api.cancelled.isEmpty else { return }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
     }
 }
 
