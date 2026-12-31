@@ -128,8 +128,8 @@ struct WitlyAskReply: View {
                 WitlyAskImagesView(images: answer.images, loader: thumbnails)
                     .padding(.vertical, 4)
             }
-            if answer.showsNotFromChatsNote {
-                Text(UntranslatedL10n.screenWitlyAskNotFromChats)
+            if let note = answer.note {
+                Text(note.text)
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
             }

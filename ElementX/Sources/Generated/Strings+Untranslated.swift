@@ -78,6 +78,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_failed_title") }
     /// Not available
     internal static var screenWitlyAskFieldUnavailable: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_field_unavailable") }
+    /// From Witly’s help
+    internal static var screenWitlyAskFromHelp: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_from_help") }
     /// What’s up?
     internal static var screenWitlyAskHello: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_hello") }
     /// Delete all
