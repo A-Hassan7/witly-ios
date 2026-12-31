@@ -5,6 +5,7 @@
 
 import Combine
 import Compound
+import os
 import SwiftUI
 
 // Made-up data for previews. Never put anything from a real chat here.
@@ -30,6 +31,8 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var isStuck = false
     /// The chats Witly is switched off in.
     var off: [String] = []
+    /// The same for a screen where the user switches it, which asks again after that. Then it goes before `off`.
+    var switchedOff: OSAllocatedUnfairLock<[String]>?
     
     func notes() async throws -> [WitlyContextNote] {
         try await check()
@@ -81,7 +84,7 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func offChats() async throws -> [String] {
         try await check()
-        return off
+        return switchedOff?.withLock { $0 } ?? off
     }
     
     func offCheck(roomID: String) async throws -> WitlyForgetCheck {
@@ -91,10 +94,12 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func turnOff(roomID: String, code: String) async throws {
         try await forget(roomID: roomID, id: nil, code: code)
+        switchedOff?.withLock { $0 = [roomID] + $0.filter { $0 != roomID } }
     }
     
     func turnOn(roomID: String) async throws {
         try await check()
+        switchedOff?.withLock { $0.removeAll { $0 == roomID } }
     }
     
     private func check() async throws {
