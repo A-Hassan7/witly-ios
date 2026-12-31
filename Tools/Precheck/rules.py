@@ -393,7 +393,7 @@ def name_twice(change):
 
 # MARK: - Buttons
 
-@rule("steady-buttons", "250, 253, 255", only_warns=True)
+@rule("steady-buttons", "250, 253, 255")
 def steady_buttons(change):
     if not any(file.path.startswith(steady.FOLDER + "/") and "/MadeUp/" not in file.path for file in change.present(".swift")):
         return
@@ -595,16 +595,24 @@ def seam(change):
     row = re.compile(r"\|\s*(\d+[a-z]?)\s*(?:\(([^)|]*)\))?[^|]*\|")
     # Together with what the base has by now, as another pull request may have taken the number.
     tip = git("show", change.base_name + ":PATCHES.md", root=change.root, check=False)
+    
+    def numbered(text):
+        return [(match[1], match[2]) for match in map(row.match, text.splitlines()) if match]
+    
+    # A row without a name may get one, if it is the row that this branch started with and still the only one of its number.
+    ours = [number for number, _ in numbered(patches)]
+    nameless = {number for number, name in numbered(change.base_text("PATCHES.md")) if name is None and ours.count(number) == 1}
     for text, is_ours in ((tip, False), (patches, True)):
         for number, line in enumerate(text.splitlines(), 1):
             match = row.match(line)
             if not match:
                 continue
             taken = rows.setdefault(match[1], (match[2], number if is_ours else None))
-            other = taken[0] != match[2] or is_ours and taken[1] not in (None, number)
+            is_named_now = taken[0] is None and match[1] in nameless
+            other = taken[0] != match[2] and not is_named_now or is_ours and taken[1] not in (None, number)
             if is_ours and other and number in changed.added:
-                yield "PATCHES.md", number, ("Seam number {} is taken by “{}”. Take the next free number at the moment of the last merge of the base, and use the name, "
-                                             "not the number, everywhere else, so that only this row has to change.".format(match[1], taken[0]))
+                yield "PATCHES.md", number, ("Seam number {} is taken by {}. Take the next free number at the moment of the last merge of the base, and use the name, "
+                                             "not the number, everywhere else, so that only this row has to change.".format(match[1], "“{}”".format(taken[0]) if taken[0] else "a row without a name"))
             if is_ours and taken[1] is None:
                 rows[match[1]] = (taken[0], number)
 

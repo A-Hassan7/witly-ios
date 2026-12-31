@@ -51,7 +51,7 @@ def leave_line(number, text):
         else:
             gh("api", "repos/{}/issues/{}/comments".format(REPO, number), "--input", "-", body=json.dumps({"body": TITLE + "\n" + text}))
     except (Fault, OSError, ValueError) as error:
-        print("This line isn't in the pull request ({}). Add it to its comment by hand:\n{}".format(error, text))
+        print("This line isn't in pull request {} ({}). Add it to its comment by hand:\n{}".format(number, error, text))
 
 
 def runs_in(comments):
@@ -95,8 +95,22 @@ def waits(runs):
     return result
 
 
+def same_run(run):
+    """A joined run leaves the same line in each of its pull requests."""
+    return run["kind"], run["head"][:7], run["start"], run["end"]
+
+
 def table(runs, merged):
-    """One row for each week. A pull request counts in the week it was merged in, with all its runs, and one that is open doesn't count yet."""
+    """One row for each week. A pull request counts in the week it was merged in, with all its runs, and one that is open doesn't count yet.
+    
+    A joined run is shared out: with four pull requests, each has a quarter of the run and of its minutes."""
+    together = defaultdict(set)
+    for run in runs:
+        together[same_run(run)].add(run["pr"])
+    
+    def share(run):
+        return 1 / len(together[same_run(run)])
+    
     rows = defaultdict(lambda: {"merged": 0, "full": [], "stage1": [], "minutes": [], "waits": []})
     for number, when in merged.items():
         own = [run for run in runs if run["pr"] == number and run["kind"] != "asked"]
@@ -105,8 +119,8 @@ def table(runs, merged):
         row = rows[week(when)]
         row["merged"] += 1
         for kind in ("full", "stage1"):
-            row[kind].append(sum(run["kind"] == kind for run in own))
-        row["minutes"].append(sum(minutes(run) for run in own))
+            row[kind].append(sum(share(run) for run in own if run["kind"] == kind))
+        row["minutes"].append(sum(minutes(run) * share(run) for run in own))
     for asked, length in waits(runs):
         rows[week(asked)]["waits"].append(length)
     
@@ -152,13 +166,14 @@ def record(options):
             moment(text)
         except ValueError:
             raise Fault("times are in UTC, such as {}".format(now))
-    leave_line(options.pr, "- `run` {} {} {} {} {}".format(head[:9], options.kind, start, end, result))
+    for number in dict.fromkeys(options.pr):
+        leave_line(number, "- `run` {} {} {} {} {}".format(head[:9], options.kind, start, end, result))
     return 0
 
 
 def add_commands(commands):
     recording = commands.add_parser("record", help="write down a question for a slot, or a run")
-    recording.add_argument("--pr", type=int, required=True)
+    recording.add_argument("--pr", type=int, nargs="+", required=True, help="all pull requests of a joined run in one command, so that it counts once")
     recording.add_argument("--kind", choices=KINDS, required=True, help="`asked` when a slot is asked for, `full` after a full run. Stage 1 does it itself with --pr")
     recording.add_argument("--head", help="the commit (default: HEAD)")
     recording.add_argument("--start", help="in UTC, such as 2026-12-31T14:05Z")

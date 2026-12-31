@@ -375,6 +375,8 @@ See `compound-ios/Sources/Compound/` for full component set.
 
 **Before asking for Mac slot: `Tools/Precheck/precheck` must pass.** Runs on Linux too. Order of checks, who skips what, new rule: [`docs/testing.md`](docs/testing.md).
 
+**Keep PRs small: several reviewed ones share one full Mac run, risky ones run alone.** How: [`docs/testing.md`, Joined runs](docs/testing.md#joined-runs).
+
 **Always use `tests` skill** for any test work — write, edit, review, run, mocks, snapshots. All test rules live there.
 
 ---

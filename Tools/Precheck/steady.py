@@ -16,8 +16,8 @@ SHARED = {"WitlySteadyButton", "WitlyMainButton", "WitlyTextButton", "WitlyQuiet
 BUTTON = re.compile(r"(?<![.\w])(Button|Witly\w*Button|WitlyBoardRow|WitlyRow)\s*(?=[({])")
 # What reaches a real person or costs credits, by the names in the button's action.
 SENDS = re.compile(r"\b(?:\w+\.)*(send|onSend|sendNow|share|confirm|onConfirm|make|order|startMaking|refreshAll\w*|moodTapped|giveHint|generate|regenerate)\b(?!\w*:)(?!\(viewAction)")
-# A drag doesn't reach these, or iOS shows them, or they are a page of their own.
-APART = re.compile(r"\.(toolbar|safeAreaInset|safeAreaBar|alert|confirmationDialog|sheet|fullScreenCover|popover|contextMenu|swipeActions|accessibilityActions|accessibilityAction)\b\s*(?=[({])")
+# A drag doesn't reach these, or iOS shows them, such as the lines of a `Menu`, or they are a page of their own.
+APART = re.compile(r"(?:(?<![.\w])Menu|\.(?:toolbar|safeAreaInset|safeAreaBar|alert|confirmationDialog|sheet|fullScreenCover|popover|contextMenu|swipeActions|accessibilityActions|accessibilityAction))\b\s*(?=[({])")
 SHEET = re.compile(r"\.(sheet|popover)\b\s*(?=[({])")
 SCROLL = re.compile(r"(?<![.\w])(?:Witly\w*)?ScrollView\b")
 IS_SHEET = re.compile(r"\.(presentationDetents|presentationDragIndicator|witlySheetHeight)\b")
@@ -160,6 +160,11 @@ def unsteady(change):
     steady = by_path(views.reach(views.spans(re.compile(r"\.witlySteadyButtons\((?:hasSwitch: true)?\)|\.environment\(\\\.witlyFinger\b"), lambda code, match: (receiver(code, match.start()), match.start()))))
     
     seen = set()
+    # A button of ours asks the finger only if it is made of one that does.
+    asks = re.compile(r"\b(?:{})\b|[fF]inger".format("|".join(SHARED)))
+    plain = {kind for kind in views.types - SHARED if (kind, "body") in views.parts
+             and not any(asks.search(views.codes[part.path], *part.whole) for part in views.parts[kind, "body"])}
+    
     for path, parts in views.in_path.items():
         code = views.codes[path]
         for part in parts:
@@ -173,7 +178,7 @@ def unsteady(change):
                     if (path, at) in seen or re.search(r"[fF]inger", call):
                         continue
                     seen.add((path, at))
-                    is_steady = name in SHARED or name != "Button"
+                    is_steady = name != "Button" and name not in plain
                     if inside(scrolling, path, at) and (name == "Button" or name in SHARED and not inside(steady, path, at)):
                         yield Found(path, at, end, name, "scroll", part.whole)
                     elif SENDS.search(call.split("label:")[0] if name == "Button" else call) and not (is_steady and inside(steady, path, at)):

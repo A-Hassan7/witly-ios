@@ -1,6 +1,6 @@
 # Testing a change, from the first line to the merge
 
-A slot on a Mac is scarce: a full run takes 40 to 90 minutes. So the cheap checks come first, and a pull request asks for a slot only once they have passed. The full run stays as it was: every pull request with code has one before it is merged, on exactly the commit that is merged.
+A slot on a Mac is scarce: a full run takes 40 to 90 minutes. So the cheap checks come first, and a pull request asks for a slot only once they have passed. Every pull request with code is in a full run before it is merged, with exactly the commit that is merged: together with others ([joined runs](#joined-runs)), or alone if it is risky.
 
 ## The order
 
@@ -9,10 +9,10 @@ A slot on a Mac is scarce: a full run takes 40 to 90 minutes. So the cheap check
 | 1 | **Stage 0:** `Tools/Precheck/precheck` | Anywhere, also Linux | Seconds. The first time it fetches SwiftLint and SwiftFormat | Nobody |
 | 2 | **Stage 1:** `Tools/Precheck/precheck mac --pr <number>` | A Mac | 10 minutes or less is the aim, with a warm build folder | "Docs only" and "small" |
 | 3 | **Review** of code and docs, and its fixes. After each fix stage 0 again, and stage 1 if the fix is not small | | | Nobody |
-| 4 | **One full run** on the final commit, and QA where it is needed (`ElementX/Sources/Witly/AGENTS.md` §11) | A Mac or Xcode Cloud | 40 to 90 minutes | Only "docs only" |
-| 5 | **Merge** of that commit. A new commit, also a merge of the base, needs step 4 again | | | |
+| 4 | **One full run** with the final commit, usually [joined with others](#joined-runs), and QA where it is needed (`ElementX/Sources/Witly/AGENTS.md` §11) | A Mac or Xcode Cloud | 40 to 90 minutes | Only "docs only" |
+| 5 | **Merge** of that commit. A new commit, also a merge of the base, needs step 4 again, except for [a repair in one test file](#joined-runs) | | | |
 
-**Risky areas always have the full run and QA**, however small the change: sign-in, keys and recovery, sending, deleting, log-out, credits, app lock.
+**Risky areas always have the full run and QA**, however small the change: sign-in, keys and recovery, sending, deleting, blocking, declining or banning people, log-out, credits, app lock.
 
 ## Stage 0
 
@@ -69,6 +69,18 @@ The last line says `PRECHECK PASSED`, or `PRECHECK FAILED` with up to three faul
 
 **It builds the normal app** (`ElementX.xcodeproj`), as the full unit tests do. `--app dev` builds `WitlyDev.xcodeproj` and runs only UI tests, as the test plan of the unit tests names the other project (`ElementX/Sources/Witly/AGENTS.md` §11).
 
+## Joined runs
+
+This is the standing way of working. **Keep pull requests small.** Each one passes stage 0 and one review by itself. Then several go through one full run on a Mac together.
+
+- **The branch:** `batch/<name>`, made of `witly-dev` and the reviewed heads, with one merge commit for each pull request. It is only for the test and is never merged. Once the run is green, each pull request is merged by itself, at the head that was in the run.
+- **Always build it.** Two pull requests that git joins without a conflict can still fail to compile together: 246 and 248 both added the same name.
+- **These run alone:** signing in or out, encryption, backup and recovery, and deleting. The coordinator decides what goes together, and how many.
+- **If something fails,** the runner goes on with the rest. The name of the test and the merge commit show which pull request it was. Only if that isn't clear, run that one test on the single pull request. That pull request is dropped or repaired, and the result holds for the others.
+- **A repair after the run** that touches only one test file needs only that test again. Any other repair needs a full run again.
+
+**Not changed:** Xcode Cloud for risky pull requests, QA's checks, and the full run on `witly-dev` before every TestFlight build.
+
 ## A mistake that comes back becomes a rule
 
 When a review or a Mac run finds the same mistake a second time, add a rule. Don't add a sentence to a guide: nobody can remember all of them.
@@ -96,7 +108,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
 | `test-arguments-actor` | Test arguments that belong to the main actor | 211, 228 |
 | `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
-| `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()`. **Only warns for now** | 250, 253, 255 |
+| `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()` | 250, 253, 255 |
 | `takes-pulls` | In a sheet, something that stays in place beside what scrolls, without `.witlyTakesPulls()`. **Only warns:** the text doesn't show whether the sheet gets its full height, and on a small iPhone `WitlySheetPull` holds such a pull back too | 255, 275 |
 | `project-file` | A new file that isn't in the project, or a removed one that still is | 197, 236 |
 | `debug-only` | Something from `#if DEBUG` used in a release build | 199, 200 |
@@ -117,5 +129,7 @@ Each run leaves one line in one comment of its pull request, with the commit, th
 ```bash
 Tools/Precheck/precheck record --pr 243 --kind full --head <commit> --start 2026-12-31T14:05Z --end 2026-12-31T15:10Z --result passed
 ```
+
+After a [joined run](#joined-runs), name all its pull requests in one command (`--pr 243 248 251`), with the head of the `batch/` branch as `--head`. The run then counts once, and its minutes are shared out over them.
 
 This needs `gh` signed in with an account that may write here. Without it, the command prints the line, to be added by hand. A pull request counts in the week it was merged in. One without any line isn't counted.
