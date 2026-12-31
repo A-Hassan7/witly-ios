@@ -165,7 +165,12 @@ final class WitlyMakingUITests: XCTestCase {
         stop.tap()
         let question = question(in: app)
         XCTAssertTrue(question.waitForExistence(timeout: 5))
-        XCTAssertTrue(notice.exists)
+        // The page can't be read while it asks.
+        question.buttons["Keep going"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(notice.waitForExistence(timeout: 5))
+        stop.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5))
         question.buttons["Stop"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         XCTAssertTrue(notice.waitForExistence(timeout: 10))
