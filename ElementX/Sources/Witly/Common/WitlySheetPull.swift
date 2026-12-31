@@ -35,7 +35,8 @@ final class WitlySheetPull {
     private var turnedOff: [UIGestureRecognizer] = []
     private var isSheetHeld = false
     
-    /// Whether the finger has gone as far as a pull at the sheet, which is off. It is no tap any more.
+    /// Whether the finger has gone as far as a pull at the sheet, which is off. It is no tap any more. Never on text, where nothing gets pressed
+    /// and the finger may be moving the cursor or a selection.
     private(set) var takesFinger = false
     
     func touched(_ view: UIView?, at y: CGFloat) {
@@ -51,7 +52,7 @@ final class WitlySheetPull {
         if turnedOff.isEmpty {
             turnOff(at: y, from: start, view: view, sheet: sheet)
         }
-        if isSheetHeld, y < start - WitlyFinger.slack {
+        if isSheetHeld, y < start - WitlyFinger.slack, !Self.isOnText(view) {
             takesFinger = true
         }
     }
@@ -122,6 +123,12 @@ final class WitlySheetPull {
             inside.append(around)
         }
         return false
+    }
+    
+    /// Not on a button in a text field, such as the one that clears it.
+    static func isOnText(_ view: UIView) -> Bool {
+        let touched = sequence(first: view, next: \.superview).first { $0 is UIControl || $0 is UITextView }
+        return touched is UITextField || touched is UITextView
     }
     
     /// iOS has them on the view around the page. What scrolls has one of its own, which stays.

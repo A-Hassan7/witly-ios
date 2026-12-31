@@ -8,8 +8,9 @@ import SwiftUI
 extension View {
     /// For each text field in a `FullscreenDialog`. Once the keyboard is open the page then scrolls by itself: to the field and the buttons where
     /// these scroll, and where they stay in place until the field is above them.
-    func witlyDialogField() -> some View {
-        modifier(WitlyDialogFieldModifier())
+    /// - Parameter clearsFixedButtons: false for a page that scrolls to the field by itself where its buttons stay in place.
+    func witlyDialogField(clearsFixedButtons: Bool = true) -> some View {
+        modifier(WitlyDialogFieldModifier(clearsFixedButtons: clearsFixedButtons))
     }
     
     /// Around everything that scrolls in the dialog, down to the buttons if they scroll too.
@@ -18,7 +19,7 @@ extension View {
     ///   - buttonsHeight: That of the buttons that stay in place, with the space above and below them. Nil where they scroll.
     func witlyShowsDialogField(in height: CGFloat, above buttonsHeight: CGFloat? = nil, scrollView: ScrollViewProxy) -> some View {
         backgroundPreferenceValue(WitlyDialogFieldKey.self) { field in
-            if let field {
+            if let field, buttonsHeight == nil || field.clearsFixedButtons {
                 GeometryReader { geometry in
                     let bounds = geometry[field.bounds]
                     let place = WitlyDialogFieldPlace(top: bounds.minY.rounded(), bottom: bounds.maxY.rounded(.up), contentHeight: geometry.size.height.rounded(),
@@ -81,6 +82,7 @@ private nonisolated struct WitlyDialogFieldTarget: Hashable {
 private nonisolated struct WitlyDialogField {
     let id: UUID
     let bounds: Anchor<CGRect>
+    let clearsFixedButtons: Bool
 }
 
 private nonisolated enum WitlyDialogFieldKey: PreferenceKey {
@@ -92,6 +94,8 @@ private nonisolated enum WitlyDialogFieldKey: PreferenceKey {
 }
 
 private struct WitlyDialogFieldModifier: ViewModifier {
+    let clearsFixedButtons: Bool
+    
     @FocusState private var isFocused: Bool
     @State private var id = UUID()
     
@@ -99,6 +103,6 @@ private struct WitlyDialogFieldModifier: ViewModifier {
         content
             .focused($isFocused)
             .id(id)
-            .anchorPreference(key: WitlyDialogFieldKey.self, value: .bounds) { isFocused ? .init(id: id, bounds: $0) : nil }
+            .anchorPreference(key: WitlyDialogFieldKey.self, value: .bounds) { isFocused ? .init(id: id, bounds: $0, clearsFixedButtons: clearsFixedButtons) : nil }
     }
 }

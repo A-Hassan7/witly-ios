@@ -120,6 +120,33 @@ struct WitlySheetPullTests {
         pull.lifted()
     }
     
+    @Test("A finger on text is never taken, as it may be moving the cursor, but the sheet stays where it is")
+    func text() async throws {
+        defer { window.isHidden = true }
+        let sheet = try await present(.large())
+        let pulls = WitlySheetPull.pulls(at: sheet)
+        let textView = UITextView()
+        textView.isScrollEnabled = false
+        let page = try #require(bar.superview)
+        page.addSubview(textView)
+        let inside = UIView()
+        field.addSubview(inside)
+        for view in [field, inside, textView] {
+            pull.touched(view, at: 200)
+            pull.moved(to: 100)
+            #expect(pulls.allSatisfy { !$0.isEnabled })
+            #expect(!pull.takesFinger)
+            pull.lifted()
+        }
+        
+        let clear = UIButton()
+        field.addSubview(clear)
+        pull.touched(clear, at: 200)
+        pull.moved(to: 100)
+        #expect(pull.takesFinger, "A button in the field can be pressed")
+        pull.lifted()
+    }
+    
     @Test("What counts is whether something scrolls when the finger goes up, not when it went down")
     func contentThatChanges() async throws {
         defer { window.isHidden = true }
