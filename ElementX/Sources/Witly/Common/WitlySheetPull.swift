@@ -13,6 +13,9 @@ import UIKit.UIGestureRecognizerSubclass
 /// can't help in two places: a navigation bar can't stand in a `ScrollView`, and a `UITextField` keeps a finger that was on it for about 0.15 s
 /// before it moved. So this turns off the sheet's own pull as soon as such a finger goes up, until it lifts. Pulling down moves the sheet as
 /// before. A low sheet can still be pulled up, until it has its full height.
+///
+/// There is a second way to the sheet: a scroll view that can't scroll hands the whole pull on to it (`handsOn`). One that can scroll, or that
+/// bounces, only gives it as much as the sheet needs to its full height. So the pull of such a scroll view is turned off too.
 final class WitlySheetPull {
     /// Less than the 10 points after which iOS takes a finger for a pull.
     static let slack: CGFloat = 4
@@ -24,15 +27,18 @@ final class WitlySheetPull {
     private var start: CGFloat?
     private var hasPulledDown = false
     private weak var sheet: UIViewController?
-    /// What moves the sheet that the finger is on.
+    /// What can move the sheet that the finger is on.
     private var pulls: [UIGestureRecognizer] = []
     private var turnedOff: [UIGestureRecognizer] = []
     
     func touched(_ view: UIView?, at y: CGFloat) {
         lifted()
-        guard let view, let sheet = Self.sheet(around: view), !Self.isTakenByWhatScrolls(view) else { return }
+        guard let view, let sheet = Self.sheet(around: view) else { return }
         self.sheet = sheet
-        pulls = Self.pulls(at: sheet)
+        pulls = Self.pullsHandedOn(from: view)
+        if !Self.isTakenByWhatScrolls(view) {
+            pulls += Self.pulls(at: sheet)
+        }
         start = y
     }
     
@@ -106,6 +112,28 @@ final class WitlySheetPull {
             .filter { !($0 is UIScrollView) && !($0 is UIWindow) }
             .flatMap { $0.gestureRecognizers ?? [] }
             .filter { $0 is UIPanGestureRecognizer }
+    }
+    
+    /// Of the scroll views around the view that hand their pull on to the sheet.
+    static func pullsHandedOn(from view: UIView) -> [UIGestureRecognizer] {
+        sequence(first: view, next: \.superview)
+            // While somebody types, a text field has a scroll view inside whose pull is on the field itself.
+            .flatMap { $0 is UITextField ? scrollViews(in: $0) : [$0 as? UIScrollView].compactMap(\.self) }
+            .filter(handsOn)
+            .map(\.panGestureRecognizer)
+    }
+    
+    /// iOS goes by the same. What scrolls sideways it leaves out, so that never moves the sheet.
+    private static func handsOn(_ scrollView: UIScrollView) -> Bool {
+        let insets = scrollView.adjustedContentInset
+        let isHigher = scrollView.contentSize.height + insets.top + insets.bottom > scrollView.bounds.height
+        let isWider = scrollView.contentSize.width + insets.left + insets.right > scrollView.bounds.width
+        return scrollView.isScrollEnabled && !isHigher && !isWider && !scrollView.alwaysBounceHorizontal
+            && !(scrollView.alwaysBounceVertical && scrollView.bouncesVertically)
+    }
+    
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        view.subviews.flatMap { [$0 as? UIScrollView].compactMap(\.self) + scrollViews(in: $0) }
     }
     
     private static func scrolls(_ scrollView: UIScrollView) -> Bool {

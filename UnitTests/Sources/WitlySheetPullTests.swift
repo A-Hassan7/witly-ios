@@ -71,6 +71,53 @@ struct WitlySheetPullTests {
         #expect(isOn(pulls))
     }
     
+    @Test("A scroll view that can't scroll would hand its pull on to the sheet, so that is turned off too, and what scrolls around it is not")
+    func whatCanNotScroll() async throws {
+        defer { window.isHidden = true }
+        let sheet = try await present(.large())
+        let pulls = WitlySheetPull.pulls(at: sheet)
+        let list = try #require(row.superview as? UIScrollView)
+        let inside = UIScrollView()
+        inside.frame = .init(x: 0, y: 0, width: 200, height: 50)
+        inside.contentSize = inside.bounds.size
+        list.addSubview(inside)
+        pull.touched(inside, at: 200)
+        pull.moved(to: 180)
+        #expect(!inside.panGestureRecognizer.isEnabled)
+        #expect(list.panGestureRecognizer.isEnabled)
+        #expect(isOn(pulls), "The list takes the finger")
+        pull.lifted()
+        #expect(inside.panGestureRecognizer.isEnabled)
+        
+        // iOS doesn't let one that scrolls sideways move the sheet.
+        inside.contentSize.width = 400
+        #expect(WitlySheetPull.pullsHandedOn(from: inside).isEmpty)
+        inside.contentSize.width = 200
+        inside.alwaysBounceVertical = true
+        #expect(WitlySheetPull.pullsHandedOn(from: inside).isEmpty)
+    }
+    
+    @Test("While somebody types, the text field's own scroll view doesn't hand a pull on to the sheet")
+    func fieldInUse() async throws {
+        defer { window.isHidden = true }
+        window.makeKey()
+        _ = try await present(.large())
+        field.frame = .init(x: 0, y: 0, width: 200, height: 40)
+        #expect(WitlySheetPull.pullsHandedOn(from: field).isEmpty)
+        try #require(field.becomeFirstResponder())
+        defer { field.resignFirstResponder() }
+        for _ in 0..<300 where WitlySheetPull.pullsHandedOn(from: field).isEmpty {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let handedOn = WitlySheetPull.pullsHandedOn(from: field)
+        #expect(!handedOn.isEmpty, "iOS has the text elsewhere now, so look at a pull at a field in use again")
+        pull.touched(field, at: 200)
+        pull.moved(to: 180)
+        #expect(handedOn.allSatisfy { !$0.isEnabled })
+        pull.lifted()
+        #expect(isOn(handedOn))
+    }
+    
     @Test("A low sheet can still be pulled up")
     func lowSheet() async throws {
         defer { window.isHidden = true }

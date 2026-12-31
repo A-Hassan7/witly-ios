@@ -207,7 +207,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         let field = app.textFields["witly-popular-field"].firstMatch
         let keyboard = app.keyboards.firstMatch
         field.tap()
-        try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
         // Until a low sheet is at its full height.
         Thread.sleep(forTimeInterval: 1)
         let place = field.frame
@@ -215,7 +215,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         field.typeText("kara")
         pullSlowly(at: field, in: app)
         checkAnswers(app, "The field with the keyboard")
-        XCTAssertTrue(keyboard.exists, "A pull at the field doesn't put the keyboard away")
+        XCTAssertTrue(shows(keyboard, in: app, within: 1), "A pull at the field doesn't put the keyboard away")
         XCTAssertEqual(field.frame.minY, place.minY, accuracy: 1)
         field.typeText("oke")
         XCTAssertEqual(field.value as? String, "karaoke")
@@ -279,14 +279,17 @@ final class WitlySheetHeightUITests: XCTestCase {
         let app = open(.init(screen: "encryptionResetPassword", button: "Reset identity"), size: .usual)
         let field = app.secureTextFields.firstMatch
         let keyboard = app.keyboards.firstMatch
-        if !keyboard.waitForExistence(timeout: 3) {
+        if !shows(keyboard, in: app, within: 3) {
             field.tap()
         }
-        try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        let hasKeyboard = shows(keyboard, in: app)
         // Until the page has scrolled.
         Thread.sleep(forTimeInterval: 2)
         let button = app.buttons["Reset identity"].firstMatch
-        XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5)
+        if hasKeyboard {
+            XCTAssertLessThanOrEqual(button.frame.maxY, keyboard.frame.minY + 0.5)
+        }
+        // Without the keyboard too: the field is in use, and a pull at it stopped the app there.
         for (name, part) in [("the button", button), ("the field", field)] {
             for pull in 1...3 {
                 pullSlowly(at: part, in: app)
@@ -294,6 +297,24 @@ final class WitlySheetHeightUITests: XCTestCase {
             }
         }
         attach(app, "encryptionResetPassword-Keyboard-Pulled")
+        try XCTSkipUnless(hasKeyboard, "The pulls went through, but without the keyboard. The simulator has to show its own.")
+    }
+    
+    /// While somebody types, a text field has a scroll view of its own, which hands a pull on to the sheet. With and without the keyboard.
+    func testSlowDragsAtAFieldInUse() {
+        executionTimeAllowance = 600
+        for sheet in [popular, .init(screen: "enterRecoveryCode", button: "Confirm")] {
+            let app = open(sheet, size: .usual)
+            let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.secureTextFields.firstMatch
+            field.tap()
+            // Until a low sheet is at its full height, and the keyboard stands.
+            Thread.sleep(forTimeInterval: 2)
+            for pull in 1...3 {
+                pullSlowly(at: field, in: app)
+                checkAnswers(app, "\(sheet.screen), pull \(pull)")
+            }
+            attach(app, "\(sheet.screen)-In-Use-Pulled")
+        }
     }
     
     func testSlowDragsAtTheBarsOfOtherPages() {
@@ -434,7 +455,7 @@ final class WitlySheetHeightUITests: XCTestCase {
                 Thread.sleep(forTimeInterval: 1)
             }
             field.tap()
-            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
             field.typeText("nina")
             // Until the page has scrolled.
             Thread.sleep(forTimeInterval: 1)
@@ -451,7 +472,7 @@ final class WitlySheetHeightUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 2)
             attach(app, "connect-\(size)-Next")
             
-            XCTAssertTrue(keyboard.exists, "\(size): the keyboard has gone")
+            XCTAssertTrue(shows(keyboard, in: app, within: 1), "\(size): the keyboard has gone")
             let bar = app.navigationBars.firstMatch
             let button = button("Log in", in: app)
             // The text of the field has 11 points of its background above and below it.
@@ -628,7 +649,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.isHittable)
         let keyboard = app.keyboards.firstMatch
-        if keyboard.exists {
+        if shows(keyboard, in: app, within: 1) {
             XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY + 0.5)
         }
     }
@@ -752,6 +773,16 @@ final class WitlySheetHeightUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
     }
     
+    /// It also exists below the screen, where a simulator with a keyboard of its own keeps it.
+    private func shows(_ keyboard: XCUIElement, in app: XCUIApplication, within time: TimeInterval = 10) -> Bool {
+        let end = Date.now.addingTimeInterval(time)
+        repeat {
+            if keyboard.exists, keyboard.frame.height > 100, keyboard.frame.maxY <= app.windows.firstMatch.frame.maxY + 0.5 { return true }
+            Thread.sleep(forTimeInterval: 0.25)
+        } while Date.now < end
+        return false
+    }
+    
     private func checkAnswers(_ app: XCUIApplication, _ what: String) {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(what): the app doesn't answer")
     }
@@ -764,14 +795,14 @@ final class WitlySheetHeightUITests: XCTestCase {
             let name = "\(sheet.screen)-\(size)"
             let field = app.textFields.firstMatch.exists ? app.textFields.firstMatch : app.secureTextFields.firstMatch
             let keyboard = app.keyboards.firstMatch
-            if !keyboard.waitForExistence(timeout: 3) {
+            if !shows(keyboard, in: app, within: 3) {
                 for _ in 0..<4 where !field.isHittable {
                     app.swipeUp()
                     Thread.sleep(forTimeInterval: 1)
                 }
                 field.tap()
             }
-            try XCTSkipUnless(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
             // Until the page has scrolled.
             Thread.sleep(forTimeInterval: 2)
             attach(app, "\(name)-Keyboard")
