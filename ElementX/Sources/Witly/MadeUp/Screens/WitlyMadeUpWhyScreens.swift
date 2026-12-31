@@ -106,7 +106,7 @@ private extension WitlyMadeUp {
                          priya.id: .init(sections: [
                              "history": [line("Friday is karaoke night.", "Seven people are coming.", from: priya.messages[0].id, in: priya)],
                              "in_jokes": [line("Jonah wants the whole song.", "All six minutes of it.",
-                                              from: priya.messages[3].id, priya.messages[2].id, priya.messages[1].id, priya.messages[0].id,
+                                               from: priya.messages[3].id, priya.messages[2].id, priya.messages[1].id, priya.messages[0].id,
                                                in: priya)],
                              "relationship": [line("Priya likes a dry joke.", "The drier the better.", in: priya, isGuess: true),
                                               line("You usually offer to sing together.", "She picks the song.", from: "$gone", in: priya)],
