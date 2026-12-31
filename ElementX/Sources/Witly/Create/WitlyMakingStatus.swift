@@ -34,20 +34,8 @@ final class WitlyMakingStatus {
         }
     }
     
-    enum Retry {
-        case made
-        /// The user has to look first, such as at another price. Everything is filled in.
-        case needsSheet(WitlyMakeForm)
-        /// The same again would end the same. Its page says why, and what can be changed.
-        case needsPage
-    }
-    
     /// Said in words just now.
     private(set) var newID: WitlyCreation.ID?
-    /// Ordered again just now.
-    private(set) var retriedID: WitlyCreation.ID?
-    /// What there was before that.
-    @ObservationIgnored private var knownIDs: Set<WitlyCreation.ID> = []
     
     @ObservationIgnored private var openedIDs: [WitlyCreation.ID] = []
     @ObservationIgnored private var words: Task<Void, Never>?
@@ -101,7 +89,7 @@ final class WitlyMakingStatus {
     
     /// Whether anything is being made, also something that was put away. The mascot in the message field thinks meanwhile.
     var isMaking: Bool {
-        isOn && (retriedID != nil || store.creations.contains { $0.isInProgress && store.memory.isOwn($0.id) })
+        isOn && store.creations.contains { $0.isInProgress && store.memory.isOwn($0.id) }
     }
     
     /// "Making your picture", "Picture ready" or "Nothing was made".
@@ -144,26 +132,16 @@ final class WitlyMakingStatus {
         }
     }
     
-    /// Orders the same once more, for the price that the user agreed to when they asked for it. That is known as long as the app runs.
-    /// In any other case the Make sheet asks, as nothing is made for a price that the user hasn't seen.
-    func tryAgain(_ creation: WitlyCreation, credits: WitlyCredits) async -> Retry {
-        guard retriedID == nil, canStartNew, creation.problem?.canTryAgain == true else { return .needsPage }
-        knownIDs = Set(store.creations.map(\.id))
-        retriedID = creation.id
-        defer { retriedID = nil }
+    /// The Make sheet with everything filled in, for one that wasn't made. It shows the price, and the user taps Make.
+    /// Nil if the same again would end the same, or nothing can be started: its page says why, and what can be changed.
+    func formToTryAgain(_ creation: WitlyCreation, credits: WitlyCredits) async -> WitlyMakeForm? {
+        guard canStartNew, creation.problem?.canTryAgain == true else { return nil }
         let origin = store.origin(of: creation.id)
         let draft = await WitlyCreationDraft(scope: origin?.scope ?? creation.roomID.map { .room(id: $0) } ?? .inbox, kind: creation.kind,
                                              prompt: creation.prompt ?? "", lettering: creation.lettering ?? "",
                                              photos: store.originalPhotos(of: creation.id), aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
                                              seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID)
-        let form = WitlyMakeForm(draft: draft, store: store, credits: credits)
-        guard let origin, let agreed = origin.agreedCredits, form.price?.credits == agreed, form.kind?.id == creation.kind,
-              form.usedPhotos == origin.photos else { return .needsSheet(form) }
-        // They said so for these very photos.
-        form.content.isAgreed = true
-        guard await form.make() != nil else { return .needsSheet(form) }
-        store.putAway([creation])
-        return .made
+        return WitlyMakeForm(draft: draft, store: store, credits: credits)
     }
     
     // MARK: - Private
@@ -171,14 +149,11 @@ final class WitlyMakingStatus {
     /// Oldest first.
     private var waiting: [WitlyCreation] {
         guard isOn else { return [] }
-        let waiting = Array(store.waiting.reversed())
-        // Its new one is there, a moment before the old one goes.
-        guard let retriedID, waiting.contains(where: { !knownIDs.contains($0.id) }) else { return waiting }
-        return waiting.filter { $0.id != retriedID }
+        return store.waiting.reversed()
     }
     
     private func isFailed(_ creation: WitlyCreation) -> Bool {
-        creation.problem != nil && creation.id != retriedID
+        creation.problem != nil
     }
     
     private func gotReady(_ creation: WitlyCreation) {

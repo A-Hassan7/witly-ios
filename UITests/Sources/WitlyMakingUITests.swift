@@ -86,12 +86,12 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(picture.waitForNonExistence(timeout: 5), "It was opened.")
     }
     
-    /// The app doesn't know the price that was agreed to any more, so the Make sheet asks.
+    /// Nothing is ordered before the user has seen the price and taps Make.
     func testTryAgain() {
         let app = open("creation-not-made", switches: ["WITLY_MAKE"])
         let again = app.buttons["witly-making-try-again"]
         XCTAssertTrue(again.waitForExistence(timeout: 20))
-        XCTAssertEqual(again.label, "Nothing was made, try again")
+        XCTAssertEqual(again.label, "Nothing was made, try again in Make")
         attach(app, "Nothing-Was-Made")
         again.tap()
         XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))

@@ -2071,7 +2071,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreationsUsed(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_creations_used", String(describing: p1))
     }
-    /// Nothing was made, try again
+    /// Nothing was made, try again in Make
     internal static var screenWitlyMakingFailedLabel: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_failed_label") }
     /// %1$@, open in Make
     internal static func screenWitlyMakingOpen(_ p1: Any) -> String {
