@@ -96,7 +96,8 @@ struct WitlyMakeIdeaTests {
         let credits = WitlyCredits { .init(tokensRemaining: 2_000_000, tokensAllocated: 2_000_000) }
         let form = WitlyMakeForm(draft: .init(scope: .room(id: "!a:b"), kind: .meme), store: store, credits: credits, priceReadingTime: .zero)
         #expect(form.kind == nil)
-        form.choose(.witly(.meme))
+        form.fillIn(.meme)
+        form.sheetCameUp()
         await store.refresh()
         await credits.refresh()
         #expect(form.kind?.id == .meme)
@@ -104,6 +105,44 @@ struct WitlyMakeIdeaTests {
         #expect(form.canMake)
         #expect(await service.ideaOrders.isEmpty)
         #expect(await form.make()?.ideaID == "i1")
+    }
+    
+    @Test("A second tap on the kind that lands on Make orders nothing")
+    func doubleTapOnKind() async {
+        let form = await emptyForm(.meme, priceReadingTime: .seconds(60))
+        form.fillIn(.meme)
+        form.sheetCameUp()
+        #expect(form.canMake, "The button doesn't change")
+        #expect(await form.make() == nil)
+        #expect(await service.ideaOrders.isEmpty)
+        #expect(form.isChosen(.witly(.meme)))
+        
+        // Without an idea there is nothing to wait for.
+        let empty = await emptyForm(.meme, priceReadingTime: .seconds(60))
+        empty.sheetCameUp()
+        empty.choose(.witly(.meme))
+        #expect(await empty.make()?.ideaID == "i1")
+    }
+    
+    @Test("An idea that is filled in from the chat counts as tapped once, and only when the sheet is there")
+    func filledInIdeaCountsAsTapped() async throws {
+        let (events, continuation) = AsyncStream.makeStream(of: WitlyIdeaEvent.self)
+        let store = WitlyCreationStore(service: service, counts: .init { _, event in continuation.yield(event) })
+        // One that SwiftUI makes and never shows.
+        await emptyForm(.meme, store: store).fillIn(.meme)
+        let form = await emptyForm(.meme, store: store)
+        form.fillIn(.meme)
+        form.sheetCameUp()
+        // Back from a sheet on top of it, and a tap on the same idea in the sheet.
+        form.sheetCameUp()
+        store.counts.tapped(.meme)
+        try await Task.sleep(for: .milliseconds(100))
+        continuation.finish()
+        var counted: [WitlyIdeaEvent] = []
+        for await event in events {
+            counted.append(event)
+        }
+        #expect(counted == [.tapped])
     }
     
     @Test("A picture takes only the scene, and stays a picture")
@@ -431,13 +470,13 @@ struct WitlyMakeIdeaTests {
     
     // MARK: - Private
     
-    private func emptyForm(_ kind: WitlyCreationKind) async -> WitlyMakeForm {
-        let store = WitlyCreationStore(service: service)
+    private func emptyForm(_ kind: WitlyCreationKind, store: WitlyCreationStore? = nil, priceReadingTime: Duration = .zero) async -> WitlyMakeForm {
+        let store = store ?? WitlyCreationStore(service: service)
         let credits = WitlyCredits { .init(tokensRemaining: 2_000_000, tokensAllocated: 2_000_000) }
         await store.refresh()
         await credits.refresh()
         return WitlyMakeForm(draft: .init(scope: .room(id: "!a:b"), kind: kind), store: store, credits: credits,
-                             retryDelay: .milliseconds(1), priceReadingTime: .zero)
+                             retryDelay: .milliseconds(1), priceReadingTime: priceReadingTime)
     }
     
     private func form(_ idea: WitlyIdea, credits left: Int = 2_000_000, store: WitlyCreationStore? = nil,

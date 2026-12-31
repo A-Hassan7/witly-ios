@@ -825,8 +825,22 @@ struct WitlyIdeasTests {
         #expect(viewModel.ideasToMake.isEmpty)
     }
     
-    @Test("The Make sheet has none beside a warning about somebody's identity")
+    @Test("Beside a warning about somebody's identity the server isn't asked, and that round has none later either")
     func noIdeasForTheMakeSheetBesideWarning() async throws {
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        let viewModel = makeViewModelForMakeSheet()
+        viewModel.ideaCard?.hasWarning = true
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(IdeasURLProtocol.server.asked.isEmpty)
+        #expect(viewModel.ideasToMake.isEmpty)
+        viewModel.ideaCard?.hasWarning = false
+        #expect(viewModel.ideasToMake.isEmpty)
+    }
+    
+    @Test("A warning that comes later hides those that are there")
+    func warningAfterIdeasForTheMakeSheet() async throws {
         let viewModel = try await roundForMakeSheet([Self.meme("i1")])
         #expect(viewModel.ideasToMake.count == 1)
         viewModel.ideaCard?.hasWarning = true
@@ -880,6 +894,28 @@ struct WitlyIdeasTests {
         try viewModel.insertSuggestion(#require(viewModel.idea))
         viewModel.ideaCard?.userAnswered()
         #expect(viewModel.ideasToMake.isEmpty)
+    }
+    
+    @Test("After a new message they do what the replies beside them do: those for the whole chat go, those for one message stay", arguments: [true, false])
+    func ideasForTheMakeSheetAfterNewMessage(isForOneMessage: Bool) async throws {
+        let old = message("$1", at: 50)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.offersMaking = true
+        let viewModel = makeViewModel(timelineController: timeline, ideaCard: card)
+        IdeasURLProtocol.server.ideas = [Self.meme("i1")]
+        if isForOneMessage {
+            viewModel.suggestReply(toEventID: "$1")
+        } else {
+            viewModel.generate()
+        }
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == 1 }
+        #expect(viewModel.ideasToMake.count == 1)
+        
+        update(timeline, [old, message("$2", at: 100)])
+        #expect(viewModel.state.suggestions.isEmpty == !isForOneMessage)
+        #expect(viewModel.ideasToMake.isEmpty == !isForOneMessage)
+        viewModel.stop()
     }
     
     @Test("An idea of a kind that can't be made now doesn't peek out")

@@ -62,7 +62,7 @@ struct WitlyMakeSheet: View {
          onMade: @escaping (WitlyCreation) -> Void) {
         let form = WitlyMakeForm(draft: draft, store: assistant.creations, credits: assistant.credits)
         if let chosenIdea {
-            form.choose(.witly(chosenIdea))
+            form.fillIn(chosenIdea)
         }
         self.init(assistant: assistant, form: form, ideas: ideas,
                   onIdeaGone: onIdeaGone, onIdeaOver: onIdeaOver, onMade: onMade)
@@ -109,7 +109,10 @@ struct WitlyMakeSheet: View {
             .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
             // Prices and limits can have changed since the last time.
             .task { await assistant.refresh() }
-            .onAppear(perform: countShownIdeas)
+            .onAppear {
+                countShownIdeas()
+                form.sheetCameUp()
+            }
             .onChange(of: form.isIdeaGone) { _, isGone in
                 if isGone {
                     onIdeaGone()

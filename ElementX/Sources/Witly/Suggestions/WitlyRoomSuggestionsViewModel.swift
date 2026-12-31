@@ -858,7 +858,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     }
     
     /// Witly's ideas for the Make sheet, the best first. Unlike `peekingIdeas` they are there without the card too, as the sheet is also opened
-    /// from a menu. They are over with their round: after a new message, or once the user has sent one of its replies.
+    /// from a menu. They stay and go with the replies of their round.
     var ideasToMake: [WitlyIdea] {
         guard let ideaCard, ideaCard.offersMaking, !ideaCard.hasWarning, !ideaCard.isDone, !isRoundOver, !isOff else { return [] }
         return state.ideas.filter { canBeMade($0) }
@@ -1262,8 +1262,8 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// Beside the replies, which never wait for this. When it fails there are simply no ideas.
     private func lookForIdeas(besideReplies repliesID: String, isRefresh: Bool) {
-        // Without the Make sheet the new look has no place for them.
-        guard ideaCard?.offersMaking != false else { return }
+        // Without the Make sheet the new look has no place for them, and beside a warning they show nowhere.
+        guard ideaCard?.offersMaking != false, ideaCard?.hasWarning != true else { return }
         ideasTask = Task { [weak self, ideasService] in
             do {
                 for try await idea in ideasService.ideas(besideReplies: repliesID, isRefresh: isRefresh) {
