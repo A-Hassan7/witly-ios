@@ -125,7 +125,7 @@ struct KnockRequestsListScreenViewModelTests {
     }
     
     @Test("WITLY SEAM (groups): the questions name the person, and never by ID", arguments: [("Ines", "Decline Ines?", "Decline and ban Ines?"),
-                                                                                             (nil, "Decline this request?", "Decline and ban this person?")])
+                                                                                             (nil, "Decline this request?", "Decline and ban this person?")] as [(String?, String, String)])
     func declineQuestions(name: String?, decline: String, ban: String) throws {
         let request = KnockRequestProxyMock(.init(eventID: "1", userID: "@whatsapp_lid-1:matrix.org", displayName: name))
         let viewModel = KnockRequestsListScreenViewModel(roomProxy: JoinedRoomProxyMock(.init(knockRequestsState: .loaded([request]), joinRule: .knock)),
