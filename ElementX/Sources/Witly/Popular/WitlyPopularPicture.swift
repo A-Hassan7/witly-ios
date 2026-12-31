@@ -23,7 +23,8 @@ struct WitlyPopularPicture: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
-        WitlyTokens.field
+        Rectangle()
+            .fill(WitlyPopularWell())
             .overlay {
                 if let still, let data, let file {
                     Color.clear

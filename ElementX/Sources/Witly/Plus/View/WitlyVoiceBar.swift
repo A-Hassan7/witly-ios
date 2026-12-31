@@ -166,6 +166,7 @@ struct WitlyVoiceBar: View {
             
             track
             
+            // precheck:ignore steady-buttons: beside the message field and outside of the ScrollView, where a drag scrolls nothing (§13)
             WitlyVoiceButton(icon: \.sendSolid, title: UntranslatedL10n.screenWitlyChatVoiceSend, color: accent.onFill, fill: accent.fill, isBusy: isBusy) {
                 if let action = sending.send(in: context.viewState.composerMode) {
                     context.send(viewAction: action)

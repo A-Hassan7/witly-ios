@@ -151,10 +151,42 @@ final class WitlyChatActions {
     /// Chats whose notifications are being changed. A second tap meanwhile would take that for what the user had before.
     @ObservationIgnored private var changing: Set<String> = []
     
-    /// - Parameter stay: how long a notice shows. Shorter in tests.
-    init(clientProxy: ClientProxyProtocol, stay: @escaping (Notice) -> Duration = { $0.stay }) {
+    private struct Favourite {
+        var isFavourite: Bool
+        /// The server hasn't answered yet.
+        var isAsking = true
+    }
+    
+    /// What the user just chose, until the list knows it too, so that the star comes and goes at once.
+    private var favourites: [String: Favourite] = [:]
+    @ObservationIgnored private let timeForList: Duration
+    
+    /// - Parameters:
+    ///   - stay: how long a notice shows. Shorter in tests.
+    ///   - timeForList: how long the list may take to know what the server has taken. After that it is right, whatever it says.
+    init(clientProxy: ClientProxyProtocol, stay: @escaping (Notice) -> Duration = { $0.stay }, timeForList: Duration = .seconds(30)) {
         self.clientProxy = clientProxy
         self.stay = stay
+        self.timeForList = timeForList
+    }
+    
+    /// The chats with the stars that the user has just given them or taken away.
+    func shown(_ rooms: [HomeScreenRoom]) -> [HomeScreenRoom] {
+        guard !favourites.isEmpty else { return rooms }
+        return rooms.map { room in
+            guard let isFavourite = favourites[room.id]?.isFavourite, isFavourite != room.isFavourite else { return room }
+            return room.witly(isFavourite: isFavourite)
+        }
+    }
+    
+    /// From then on it counts again what the list says, as the star can also change on another device.
+    func listChanged(_ rooms: [HomeScreenRoom]) {
+        guard !favourites.isEmpty else { return }
+        for room in rooms {
+            if let favourite = favourites[room.id], !favourite.isAsking, favourite.isFavourite == room.isFavourite {
+                favourites[room.id] = nil
+            }
+        }
     }
     
     /// Those that open a page aren't done here.
@@ -162,7 +194,7 @@ final class WitlyChatActions {
         switch action {
         case .markAsRead: await failUnless(markAsRead(roomID))
         case .markAsUnread: await failUnless(markAsUnread(roomID))
-        case .favourite(let isFavourite): await failUnless(setFavourite(isFavourite, roomID))
+        case .favourite(let isFavourite): await setFavourite(isFavourite, roomID)
         case .mute(true): await mute(roomID)
         case .mute(false): await unmute(roomID)
         case .showInfo, .report, .remove: break
@@ -231,7 +263,7 @@ final class WitlyChatActions {
         }
     }
     
-    /// The swipe was felt, so it can't fail without a word. The row shows only what is saved, so it is as before.
+    /// The swipe was felt, so it can't fail without a word. The row is as before: only a star shows before it is saved, and goes again.
     private func fail(undoing muted: Muted? = nil) {
         // Another chat may have been muted meanwhile. Its "Undo" is the newer one.
         // Away from the inbox only the message waits for the user.
@@ -268,7 +300,28 @@ final class WitlyChatActions {
         return true
     }
     
-    private func setFavourite(_ isFavourite: Bool, _ roomID: String) async -> Bool {
+    private func setFavourite(_ isFavourite: Bool, _ roomID: String) async {
+        let isAsking = favourites[roomID]?.isAsking == true
+        favourites[roomID] = .init(isFavourite: isFavourite)
+        // One request at a time, so that the last tap counts. The one under way goes on with this.
+        guard !isAsking else { return }
+        var sent: Bool?
+        while let wanted = favourites[roomID]?.isFavourite, wanted != sent {
+            guard await saveFavourite(wanted, roomID) else {
+                favourites[roomID] = nil
+                return fail()
+            }
+            sent = wanted
+        }
+        favourites[roomID]?.isAsking = false
+        Task { [weak self, timeForList] in
+            try? await Task.sleep(for: timeForList)
+            guard let self, favourites[roomID]?.isAsking == false else { return }
+            favourites[roomID] = nil
+        }
+    }
+    
+    private func saveFavourite(_ isFavourite: Bool, _ roomID: String) async -> Bool {
         guard let room = await room(roomID) else { return false }
         if case .failure(let error) = await room.flagAsFavourite(isFavourite) {
             MXLog.error("Failed changing favourite of room \(roomID) with error: \(error)")
@@ -319,5 +372,13 @@ final class WitlyChatActions {
             return nil
         }
         return room
+    }
+}
+
+private extension HomeScreenRoom {
+    func witly(isFavourite: Bool) -> HomeScreenRoom {
+        .init(id: id, roomID: roomID, type: type, badges: badges, name: name, isDirect: isDirect, isHighlighted: isHighlighted, isFavourite: isFavourite,
+              timestamp: timestamp, lastMessage: lastMessage, lastMessageState: lastMessageState, avatar: avatar, statusEmoji: statusEmoji,
+              canonicalAlias: canonicalAlias, isTombstoned: isTombstoned, platform: platform)
     }
 }

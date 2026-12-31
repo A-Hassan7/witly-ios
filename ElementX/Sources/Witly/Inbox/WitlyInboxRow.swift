@@ -114,7 +114,7 @@ struct WitlyInboxRow: View {
     @ViewBuilder
     private var marks: some View {
         if room.isFavourite {
-            CompoundIcon(\.favourite, size: .custom(15), relativeTo: WitlyTokens.Fonts.bodyStrong)
+            CompoundIcon(\.favouriteSolid, size: .custom(15), relativeTo: WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(accent.text)
                 .accessibilityLabel(L10n.commonFavourited)
         }

@@ -76,8 +76,7 @@ struct WitlyPlusSheet: View {
             }
             .padding(.top, 24 - WitlyGrabberStrip.height)
             .padding(.bottom, 16)
-            // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-            .simultaneousGesture(TapGesture())
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
         .witlyScrollsBelowGrabber(on: WitlyTokens.Chat.paper)
@@ -123,7 +122,7 @@ struct WitlyPlusTile: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
-        Button(action: action) {
+        WitlySteadyButton(action: action) {
             VStack(spacing: 6) {
                 CompoundIcon(icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
                     .foregroundStyle(isDark ? WitlyTokens.Chat.paper : accent.text)

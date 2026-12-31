@@ -36,6 +36,19 @@ class WitlyMadeUpBoardScreen: WitlyMadeUpScreen {
     }
 }
 
+/// A name that is one long word.
+final class WitlyMadeUpBoardLongNameScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "boardLongName"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        let clientProxy: ClientProxyMock = WitlyMadeUp.clientProxy
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: WitlyMadeUp.me.id, displayName: "Christopher"))
+        return WitlyMadeUp.boardParameters(clientProxy: clientProxy)
+    }
+}
+
 /// Slack stopped, and the recovery code isn't saved.
 final class WitlyMadeUpBoardNeedsScreen: WitlyMadeUpBoardScreen {
     override class var name: String {

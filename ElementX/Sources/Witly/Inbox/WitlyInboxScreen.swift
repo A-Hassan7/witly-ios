@@ -35,6 +35,7 @@ enum WitlyInboxA11yIdentifiers {
     static let clearSearch = "witly-inbox-clear_search"
     static let connectApp = "witly-inbox-connect_app"
     static let swipeFavourite = "witly-inbox-swipe_favourite"
+    static let swipeRead = "witly-inbox-swipe_read"
     static let swipeMute = "witly-inbox-swipe_mute"
     static let heldChat = "witly-inbox-held_chat"
     static let heldRow = "witly-inbox-held_row"
@@ -123,7 +124,7 @@ struct WitlyInboxScreen: View {
     
     /// Requests and invitations are on a page of their own.
     private var rows: [HomeScreenRoom] {
-        rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching)
+        chatActions.shown(rooms.witlyInboxRows(requestIDs: requests.requestIDs, isSearching: isSearching))
     }
     
     private var isCovered: Bool {
@@ -183,6 +184,7 @@ struct WitlyInboxScreen: View {
             }
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
+            .onChange(of: rooms) { _, rooms in chatActions.listChanged(rooms) }
             .animation(.none, value: requests.requestIDs)
             .overlay(alignment: .top) { bar }
             // Nothing else would keep the chats, and the search field, from showing behind the clock.
@@ -579,7 +581,7 @@ struct WitlyInboxScreen: View {
         hasShownOpened = true
         switch opened.part {
         case .buttons: swipe.open(room.id)
-        case .read: swipe.showRead(room.id)
+        case .read: swipe.openStart(room.id)
         case .menu:
             Task {
                 // Until the chat has its place.

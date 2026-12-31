@@ -4010,6 +4010,7 @@
                         { "path": "WitlyMadeUpSignUpScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpStickerScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpTabScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyMadeUpTodayScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpUnknownUserScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpWhyScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMadeUpYouPagesScreens.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5418,6 +5419,7 @@
             { "path": "WitlySlowScrollUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyTapAreaUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyWallpaperUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyYouUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
           ],
         }, {
           "kind": "group",

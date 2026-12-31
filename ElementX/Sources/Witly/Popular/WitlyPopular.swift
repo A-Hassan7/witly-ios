@@ -7,7 +7,7 @@ import Combine
 import SwiftUI
 
 extension WitlyRedesign {
-    /// The page for popular memes and GIFs, and Witly's ideas for them. Reached from the Make sheet and the idea card.
+    /// The page for popular memes and GIFs. Reached from the Make sheet and the mascot.
     static let showsPopular = isOn("WITLY_POPULAR")
 }
 
@@ -57,7 +57,7 @@ final class WitlyPopular {
     ///   - words: the search that found it. Empty if it was among the popular ones.
     ///   - onSent: is called once it is in the chat.
     func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
-              onSent: @escaping () -> Void) async throws {
+              onSent: @escaping () -> Void = { }) async throws {
         guard let (file, format) = item.fileToSend else { throw WitlyKlipyError.failed }
         let round = files.round
         let picture = try await data(of: file)

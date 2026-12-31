@@ -464,13 +464,68 @@ final class WitlyInboxUITests: XCTestCase {
         attach(app, "Swipe-Muted-Turned-Back")
     }
     
-    func testASwipeToTheRightDoesNotOpenTheChat() {
+    func testASwipeToTheRightOffersFavouriteWhoseStarShowsAtOnce() {
+        let app = launch("inbox", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["witly-inbox-swipe_read"].firstMatch.isHittable)
+        XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists, "that one is on the other side")
+        attach(app, "Swipe-Right-Buttons")
+        // A tap on the chat only closes the buttons.
+        kofi.coordinate(withNormalizedOffset: .init(dx: 0.4, dy: 0.5)).tap()
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
+        
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertEqual(favourite.label, "Favourite")
+        favourite.tap()
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5))
+        attach(app, "Swipe-Favourite")
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertEqual(favourite.label, "Unfavourite", "the chat has its star")
+    }
+    
+    func testASwipeFromAnOpenButtonDoesNotPressIt() {
+        let app = launch("inbox", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        let start = favourite.coordinate(withNormalizedOffset: .init(dx: 0.7, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: -80, dy: 0)))
+        XCTAssertTrue(favourite.waitForNonExistence(timeout: 5), "the swipe closes the buttons")
+        
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        attach(app, "Swipe-From-Button")
+        XCTAssertEqual(favourite.label, "Favourite", "the chat got no star")
+    }
+    
+    func testAStarThatFailsGoesAgain() {
+        let app = launch("inbox_failing", hasBar: true, hasLargeText: false)
+        let kofi = row("Kofi", in: app)
+        drag(kofi, from: 0.3, to: 0.55)
+        let favourite = app.buttons["witly-inbox-swipe_favourite"].firstMatch
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        favourite.tap()
+        XCTAssertTrue(app.staticTexts["That didn’t work. Try again."].firstMatch.waitForExistence(timeout: 5))
+        attach(app, "Swipe-Favourite-Failed")
+        drag(kofi, from: 0.3, to: 0.55)
+        XCTAssertTrue(favourite.waitForExistence(timeout: 5))
+        XCTAssertEqual(favourite.label, "Favourite")
+    }
+    
+    func testAFullSwipeToTheRightDoesNotOpenTheChat() {
         let app = launch("app", hasBar: true, hasLargeText: false)
-        drag(row("Kofi", in: app), from: 0.3, to: 0.8)
+        drag(row("Kofi", in: app), from: 0.15, to: 0.95)
         Thread.sleep(forTimeInterval: 1)
         attach(app, "Swipe-Right")
         XCTAssertTrue(app.buttons["Unread"].firstMatch.isHittable)
-        XCTAssertFalse(app.buttons["witly-inbox-swipe_mute"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["witly-inbox-swipe_read"].firstMatch.exists, "it is done, and no button stays")
     }
     
     func testScrollingFromAChatDoesNotSwipeIt() {

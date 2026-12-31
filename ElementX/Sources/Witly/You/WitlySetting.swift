@@ -66,11 +66,11 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .sound, .allChats: Self.notifications.title
         case .slack, .whatsapp, .instagram: Self.connectedApps.title
         case .blocked, .lock, .recovery: Self.privacy.title
-        case .devices, .deleteAccount: Self.account.title
+        case .profile, .devices, .deleteAccount: Self.account.title
         case .status: Self.profile.title
         case .report, .developerOptions: Self.help.title
         case .creations, .pastQuestions: Self.credits.title
-        case .knows, .connectedApps, .look, .privacy, .credits, .account, .profile, .help: UntranslatedL10n.screenWitlySettingsYou
+        case .knows, .connectedApps, .look, .privacy, .credits, .account, .help: UntranslatedL10n.screenWitlySettingsYou
         }
     }
     

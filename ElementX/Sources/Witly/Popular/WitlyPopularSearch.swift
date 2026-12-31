@@ -30,9 +30,6 @@ final class WitlyPopularSearch {
     private(set) var kind: WitlyKlipyKind
     /// What the results are for. Empty for what is popular now.
     private(set) var searchedWords = ""
-    /// What the page opened with, such as the words of an idea.
-    private let firstWords: String
-    private let firstKind: WitlyKlipyKind
     private var feeds: [WitlyKlipyKind: Feed] = [:]
     
     @ObservationIgnored private let popular: WitlyPopular
@@ -40,23 +37,16 @@ final class WitlyPopularSearch {
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var tasks: [WitlyKlipyKind: Task<Void, Never>] = [:]
     
-    /// Whether these are still the results that the page opened with, and not those of a search of the user's own or of the other kind.
-    var isFirstSearch: Bool {
-        searchedWords == firstWords && kind == firstKind
-    }
-    
     var feed: Feed {
         feeds[kind] ?? .init()
     }
     
-    /// - Parameter words: what to search for at once, such as those of an idea. Empty for what is popular now.
+    /// - Parameter words: what to search for at once, only for tests and made-up screens. The app opens with what is popular now.
     init(popular: WitlyPopular, kind: WitlyKlipyKind = .meme, words: String = "") {
         self.popular = popular
         self.kind = kind
         self.words = words
-        firstWords = Self.trimmed(words)
-        firstKind = kind
-        searchedWords = firstWords
+        searchedWords = Self.trimmed(words)
     }
     
     /// The page came up.

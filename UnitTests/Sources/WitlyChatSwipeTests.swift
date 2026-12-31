@@ -12,6 +12,7 @@ import Testing
 /// Swiping and holding a chat in the new inbox.
 struct WitlyChatSwipeTests {
     private let width = WitlyChatSwipe.buttonsWidth
+    private let full = WitlyChatSwipe.full
     private let inbox = UUID()
     
     // MARK: - Swipe
@@ -22,7 +23,7 @@ struct WitlyChatSwipeTests {
         swipe.began("a")
         swipe.moved("a", by: -60)
         #expect(swipe.buttons == 60)
-        #expect(swipe.read == 0)
+        #expect(swipe.startButtons == 0)
         // Further than the buttons are wide, it only follows slowly.
         swipe.moved("a", by: -width - 40)
         #expect(swipe.buttons == width + 10)
@@ -32,16 +33,85 @@ struct WitlyChatSwipeTests {
     }
     
     @Test
-    func aSwipeToTheRightChangesReadOnceTheFingerLifts() {
+    func aSwipeToTheRightOpensTheOtherButtonsAndStaysOpen() async {
         let swipe = WitlyChatSwipe()
         swipe.began("a")
         swipe.moved("a", by: 50)
-        #expect(swipe.read == 50)
+        #expect(swipe.startButtons == 50)
         #expect(swipe.buttons == 0)
-        let changesRead = swipe.ended("a", by: 50)
+        #expect(!swipe.isFull)
+        #expect(!swipe.ended("a", by: 50), "only the buttons do something")
+        #expect(swipe.isOpen("a"))
+        #expect(swipe.startButtons == width)
+        #expect(swipe.buttons == 0)
+        
+        // The finger that swiped is no tap, also just after it lifted.
+        swipe.released("a")
+        #expect(!swipe.tapped("a"))
+        #expect(swipe.startButtons == width)
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        
+        // A tap on the chat closes them, and only the next one opens it.
+        #expect(!swipe.isTouching("a"), "or the tap would do nothing")
+        #expect(!swipe.tapped("a"), "it only closes the buttons")
+        #expect(swipe.startButtons == 0)
+        #expect(!swipe.isOpen("a"))
+        #expect(swipe.tapped("a"))
+    }
+    
+    @Test
+    func aFullSwipeToTheRightChangesReadOnceTheFingerLifts() {
+        let swipe = WitlyChatSwipe()
+        swipe.began("a")
+        swipe.moved("a", by: full + 40)
+        #expect(swipe.isFull)
+        #expect(swipe.startButtons == full + 10, "from there on it follows slowly")
+        let changesRead = swipe.ended("a", by: full + 40)
         #expect(changesRead)
         #expect(swipe.roomID == nil)
-        #expect(swipe.read == 0)
+        #expect(swipe.startButtons == 0)
+        #expect(!swipe.isFull)
+    }
+    
+    /// The finger may think again.
+    @Test
+    func aFullSwipeThatCameBackOnlyShowsTheButtons() {
+        let swipe = WitlyChatSwipe()
+        swipe.began("a")
+        swipe.moved("a", by: full + 20)
+        swipe.moved("a", by: full - 20)
+        #expect(!swipe.isFull)
+        #expect(swipe.ticks == 3, "far enough, full, and not full any more")
+        #expect(!swipe.ended("a", by: full - 20))
+        #expect(swipe.startButtons == width)
+    }
+    
+    @Test
+    func theButtonsAtTheStartCloseToTheLeftAndGoOnToTheRight() {
+        let swipe = WitlyChatSwipe()
+        swipe.openStart("a")
+        swipe.began("a")
+        swipe.moved("a", by: -100)
+        #expect(swipe.startButtons == width - 100)
+        swipe.moved("a", by: -width - 60)
+        #expect(swipe.startButtons == 0)
+        #expect(swipe.buttons == 0, "the other two need a swipe of their own")
+        #expect(!swipe.ended("a", by: -width - 60))
+        #expect(!swipe.isOpen("a"))
+        
+        swipe.openStart("a")
+        swipe.began("a")
+        #expect(!swipe.ended("a", by: 10))
+        #expect(swipe.startButtons == width)
+        
+        swipe.began("a")
+        swipe.moved("a", by: full - width + 10)
+        #expect(swipe.isFull)
+        let changesRead = swipe.ended("a", by: full - width + 10)
+        #expect(changesRead)
+        #expect(!swipe.isOpen("a"))
     }
     
     /// Nor does one that came back.
@@ -56,7 +126,7 @@ struct WitlyChatSwipeTests {
         #expect(swipe.roomID == nil)
     }
     
-    /// To the right it closes them, and doesn't mark the chat as well.
+    /// To the right it closes them, and neither opens the others nor marks the chat, however far it goes.
     @Test
     func openButtonsAreClosedByASwipeToTheRight() {
         let swipe = WitlyChatSwipe()
@@ -64,8 +134,10 @@ struct WitlyChatSwipeTests {
         swipe.began("a")
         swipe.moved("a", by: 100)
         #expect(swipe.buttons == width - 100)
-        #expect(swipe.read == 0)
-        let changesRead = swipe.ended("a", by: 100)
+        swipe.moved("a", by: full + 100)
+        #expect(swipe.startButtons == 0)
+        #expect(!swipe.isFull)
+        let changesRead = swipe.ended("a", by: full + 100)
         #expect(!changesRead)
         #expect(!swipe.isOpen("a"))
         
@@ -103,6 +175,13 @@ struct WitlyChatSwipeTests {
         swipe.moved("a", by: 100)
         swipe.cancelled("a")
         #expect(swipe.buttons == width)
+        
+        swipe.openStart("a")
+        swipe.began("a")
+        swipe.moved("a", by: full)
+        swipe.cancelled("a")
+        #expect(swipe.startButtons == width)
+        #expect(!swipe.isFull)
     }
     
     @Test
@@ -113,6 +192,13 @@ struct WitlyChatSwipeTests {
         #expect(swipe.buttons == 0)
         #expect(!swipe.ended("a", by: -100))
         #expect(swipe.isOpen("a"))
+        
+        swipe.close()
+        swipe.began("a")
+        swipe.moved("a", by: full + 20, isStill: true)
+        #expect(swipe.startButtons == 0)
+        let changesRead = swipe.ended("a", by: full + 20)
+        #expect(changesRead)
     }
     
     /// Once per swipe, when it is far enough.
@@ -141,6 +227,29 @@ struct WitlyChatSwipeTests {
             DispatchQueue.main.async { continuation.resume() }
         }
         #expect(!swipe.isTouching("a"))
+    }
+    
+    /// SwiftUI can take a finger for a tap although it went on to swipe.
+    @Test(arguments: [-60.0, 60])
+    func aSwipeFromAnOpenButtonDoesNotPressIt(distance: CGFloat) async {
+        let swipe = WitlyChatSwipe()
+        swipe.openStart("a")
+        swipe.began("a")
+        swipe.moved("a", by: distance)
+        #expect(!swipe.buttonTapped("a"))
+        #expect(swipe.isOpen("a"), "the swipe says what becomes of the buttons")
+        let changesRead = swipe.ended("a", by: distance)
+        #expect(changesRead == (distance > 0))
+        swipe.released("a")
+        #expect(!swipe.buttonTapped("a"), "the tap can come just after the finger lifted")
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        
+        // A real tap does what the button says, and closes the buttons.
+        swipe.openStart("a")
+        #expect(swipe.buttonTapped("a"))
+        #expect(!swipe.isOpen("a"))
     }
     
     /// The list can move another chat under the finger just before it taps.
@@ -186,9 +295,9 @@ struct WitlyChatSwipeTests {
         #expect(swipe.isHolding)
         #expect(!swipe.tapped("kofi"))
         swipe.began("kofi")
-        swipe.moved("kofi", by: 100)
-        #expect(swipe.read == 0)
-        #expect(!swipe.ended("kofi", by: 100))
+        swipe.moved("kofi", by: full + 100)
+        #expect(swipe.startButtons == 0)
+        #expect(!swipe.ended("kofi", by: full + 100))
         
         // The tap may also come late, when the menu is there.
         swipe.isMenuShown = true
@@ -296,6 +405,85 @@ struct WitlyChatSwipeTests {
         await actions.perform(.favourite(false), roomID: "a")
         #expect(room.flagAsFavouriteReceivedInvocations == [true, false])
         #expect(actions.muted == nil)
+    }
+    
+    /// The server can take seconds.
+    @Test
+    func theStarShowsBeforeTheServerAnswers() async throws {
+        let (actions, room, _) = setUp()
+        let list = try [listed("Kofi"), listed("Priya")]
+        #expect(list.map(\.isFavourite) == [false, true])
+        let answer = AsyncStream<Void>.makeStream()
+        room.flagAsFavouriteClosure = { _ in
+            for await _ in answer.stream { break }
+            return .success(())
+        }
+        
+        let request = Task { await actions.perform(.favourite(true), roomID: list[0].id) }
+        await wait { room.flagAsFavouriteCallsCount == 1 }
+        #expect(actions.shown(list).map(\.isFavourite) == [true, true])
+        #expect(actions.shown(list).map(\.name) == list.map(\.name), "nothing moves up")
+        answer.continuation.yield()
+        await request.value
+        #expect(actions.shown(list).map(\.isFavourite) == [true, true], "the list doesn't know it yet")
+        
+        // Once it does, another device can take the star away again.
+        actions.listChanged(actions.shown(list))
+        #expect(actions.shown(list).map(\.isFavourite) == [false, true])
+        #expect(actions.notice == nil)
+    }
+    
+    @Test
+    func aStarThatCannotBeSavedGoesAgainAndItSaysSo() async throws {
+        let (actions, room, _) = setUp()
+        let kofi = try listed("Kofi")
+        let priya = try listed("Priya")
+        room.flagAsFavouriteReturnValue = .failure(.eventNotFound)
+        await actions.perform(.favourite(true), roomID: kofi.id)
+        #expect(hasFailed(actions))
+        #expect(actions.shown([kofi]) == [kofi])
+        await actions.perform(.favourite(false), roomID: priya.id)
+        #expect(actions.shown([priya]) == [priya])
+    }
+    
+    /// The answers could come in another order than the taps.
+    @Test
+    func theLastOfTwoQuickTapsCounts() async throws {
+        let (actions, room, _) = setUp()
+        let kofi = try listed("Kofi")
+        let answer = AsyncStream<Void>.makeStream()
+        room.flagAsFavouriteClosure = { _ in
+            for await _ in answer.stream { break }
+            return .success(())
+        }
+        let request = Task { await actions.perform(.favourite(true), roomID: kofi.id) }
+        await wait { room.flagAsFavouriteCallsCount == 1 }
+        await actions.perform(.favourite(false), roomID: kofi.id)
+        #expect(room.flagAsFavouriteCallsCount == 1, "one request at a time")
+        #expect(!actions.shown([kofi])[0].isFavourite)
+        
+        answer.continuation.finish()
+        await request.value
+        #expect(room.flagAsFavouriteReceivedInvocations == [true, false])
+        #expect(!actions.shown([kofi])[0].isFavourite)
+    }
+    
+    /// The list may never say it, as when another device took the star away at once.
+    @Test
+    func afterAWhileTheListIsRight() async throws {
+        let room = JoinedRoomProxyMock(.init())
+        room.flagAsFavouriteReturnValue = .success(())
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomForIdentifierClosure = { _ in .joined(room) }
+        let actions = WitlyChatActions(clientProxy: clientProxy, timeForList: .milliseconds(50))
+        let kofi = try listed("Kofi")
+        await actions.perform(.favourite(true), roomID: kofi.id)
+        #expect(actions.shown([kofi])[0].isFavourite)
+        await wait { !actions.shown([kofi])[0].isFavourite }
+    }
+    
+    private func listed(_ name: String) throws -> HomeScreenRoom {
+        try #require(WitlyMadeUp.chats.map { HomeScreenRoom(summary: $0.summary) }.first { $0.name == name })
     }
     
     @Test

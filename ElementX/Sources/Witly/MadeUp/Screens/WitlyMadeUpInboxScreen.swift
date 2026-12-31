@@ -724,7 +724,7 @@ final class WitlyMadeUpInboxSwipedMutedScreen: WitlyMadeUpInboxSwipedScreen {
     }
 }
 
-/// To the right, with the finger still down.
+/// To the right.
 final class WitlyMadeUpInboxSwipedReadScreen: WitlyMadeUpInboxSwipedScreen {
     override class var name: String {
         "inbox_swiped_read"

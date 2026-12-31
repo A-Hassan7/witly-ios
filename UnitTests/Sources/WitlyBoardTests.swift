@@ -22,7 +22,7 @@ struct WitlyBoardTests {
         #expect(model.needs.isEmpty)
         #expect(model.appsText == "3 connected")
         #expect(model.shownApps == [.whatsapp, .instagram, .slack])
-        #expect(model.privacyText == "Lock on")
+        #expect(model.privacyText == "Lock on · Code saved")
         #expect(model.creditsText == "99% left")
         #expect(model.devicesText == "2 devices")
     }
@@ -34,7 +34,7 @@ struct WitlyBoardTests {
         
         #expect(model.needs == [.saveCode, .reconnect(.slack), .finishSetup(.whatsapp)])
         #expect(model.appsText == "Slack stopped")
-        #expect(model.privacyText == "Lock on")
+        #expect(model.privacyText == "Lock on · Code needed")
         #expect(model.needs.map(\.setting) == [.recovery, .slack, .whatsapp])
         #expect(model.needs.map(\.title) == ["Save recovery code", "Reconnect Slack", "Finish WhatsApp setup"])
         #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code, Slack and 1 more")
@@ -92,6 +92,28 @@ struct WitlyBoardTests {
         await model.refresh()
         
         #expect(model.appsText == "1 connected")
+    }
+    
+    // MARK: - The user's account
+    
+    @Test
+    func theAccountHasTheNameAndTheDevices() async {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: "@sam:example.com", displayName: "Sam"))
+        let model = makeModel(clientProxy: clientProxy)
+        #expect(model.accountTexts == ["Sam", "Account"])
+        
+        await model.refresh()
+        #expect(model.accountTexts == ["Sam", "Account", "2 devices"])
+    }
+    
+    @Test("Without a name the account is called Account, never by its ID", arguments: [nil, "", " "] as [String?])
+    func theAccountWithoutAName(name: String?) async {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.userProfilePublisher = .init(UserProfile(userID: "@sam:example.com", displayName: name))
+        let model = makeModel(clientProxy: clientProxy)
+        await model.refresh()
+        #expect(model.accountTexts == ["Account", "2 devices"])
     }
     
     // MARK: - An account that is gone completely
@@ -263,7 +285,7 @@ struct WitlyBoardTests {
         #expect(model.needs == [.enterCode])
         #expect(model.needs.map(\.title) == ["Enter recovery code"])
         #expect(model.needs.map(\.setting) == [.recovery])
-        #expect(model.privacyText == "Lock on")
+        #expect(model.privacyText == "Lock on · Code needed")
     }
     
     @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .settingUp, .unknown])
@@ -319,16 +341,25 @@ struct WitlyBoardTests {
         #expect(makeModel(appLock: onlyPIN).lockName == "PIN")
     }
     
-    /// Nothing else, except that a code in doubt takes its place.
-    @Test(arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .unknown])
-    func theTileSaysWhetherThereIsALock(recovery: SecureBackupRecoveryState) async {
+    /// And what is known about the recovery code. A code in doubt takes the place of both.
+    @Test(arguments: [(SecureBackupRecoveryState.enabled, " · Code saved"), (.disabled, " · Code needed"), (.incomplete, " · Code needed"), (.unknown, "")])
+    func theTileSaysWhetherThereIsALock(recovery: SecureBackupRecoveryState, code: String) async {
         for (pinCode, text) in [("2023", "Lock on"), (nil, "Lock off")] {
             let model = makeModel(recoveryState: recovery, appLock: .mock(pinCode: pinCode))
             await model.refresh()
-            #expect(model.privacyText == text)
+            #expect(model.privacyText == text + code)
             let inDoubt = makeModel(recoveryState: recovery, isCodeConfirmed: false, appLock: .mock(pinCode: pinCode))
             #expect(inDoubt.privacyText == "Code not confirmed")
         }
+    }
+    
+    /// Matrix calls it set up, but this phone has no code that works, or nobody could say so yet.
+    @Test(arguments: [WitlySavedRecoveryCode.Copy.missing, .unknown])
+    func theTileCallsNoCodeSavedThatIsNotCertain(savedCopy: WitlySavedRecoveryCode.Copy) async {
+        let model = makeModel(savedCopy: savedCopy)
+        #expect(model.privacyText == "Lock on")
+        await model.refresh()
+        #expect(model.privacyText == "Lock on")
     }
     
     @Test
@@ -738,6 +769,7 @@ struct WitlyBoardTests {
                            clientProxy: ClientProxyMock = .init(.init(deviceID: "PHONE")),
                            verificationState: SessionVerificationState = .verified, recoveryState: SecureBackupRecoveryState = .enabled,
                            isCodeConfirmed: Bool = true, isOnFirstTry: Bool = false,
+                           savedCopy: WitlySavedRecoveryCode.Copy = .works,
                            notifications: UNAuthorizationStatus = .authorized, areNotificationsEnabled: Bool = true,
                            appLock: AppLockServiceMock = .mock(), recentConnections: WitlyRecentConnections = .init()) -> WitlyBoardModel {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
@@ -750,7 +782,7 @@ struct WitlyBoardTests {
                      platformsService: platforms, credits: Self.credits(credits), devicesService: FakeDevices(result: devices),
                      appsInterval: .milliseconds(5), recentConnections: recentConnections,
                      recoverySaveCheck: .init(clientProxy: clientProxy, storage: WitlyMadeUp.RecoveryStorage(isPending: !isCodeConfirmed),
-                                              isOnFirstTry: { isOnFirstTry })) { .works }
+                                              isOnFirstTry: { isOnFirstTry })) { savedCopy }
     }
 }
 

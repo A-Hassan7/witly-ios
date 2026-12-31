@@ -15,8 +15,10 @@ extension View {
     /// scrolls, the sheet follows the finger, and SwiftUI presses the button when the finger lifts (Apple's FB18927179). It goes inside
     /// the `ScrollView`, and the buttons in it are `WitlySteadyButton`, as the shared ones are, such as `WitlyMainButton`.
     /// Buttons outside of the `ScrollView` don't need it.
-    func witlySteadyButtons() -> some View {
-        modifier(WitlySteadyButtons())
+    /// - Parameter hasSwitch: whether a segmented `Picker` is in it. There is no tap gesture around it then, as one can keep the picker from
+    ///   taking taps. So every button in it has to be a `WitlySteadyButton`: a plain one isn't even safe from a quick pull.
+    func witlySteadyButtons(hasSwitch: Bool = false) -> some View {
+        modifier(WitlySteadyButtons(hasSwitch: hasSwitch))
     }
 }
 
@@ -58,13 +60,23 @@ extension WitlySteadyButton where Label == Text {
 }
 
 private struct WitlySteadyButtons: ViewModifier {
+    let hasSwitch: Bool
+    
     @State private var finger = WitlyFinger()
     
     func body(content: Content) -> some View {
-        content
-            // Enough for a quick pull. After half a second of rest it isn't, so each button also asks the finger.
-            .simultaneousGesture(TapGesture())
+        withTapGesture(content)
             .background { WitlyFingerMoveWatch(finger: finger) }
             .environment(\.witlyFinger, finger)
+    }
+    
+    @ViewBuilder
+    private func withTapGesture(_ content: Content) -> some View {
+        if hasSwitch {
+            content
+        } else {
+            // Enough for a quick pull. After half a second of rest it isn't, so each button also asks the finger.
+            content.simultaneousGesture(TapGesture())
+        }
     }
 }

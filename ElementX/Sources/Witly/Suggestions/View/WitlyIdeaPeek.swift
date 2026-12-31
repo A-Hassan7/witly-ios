@@ -12,7 +12,8 @@ extension WitlyRoomSuggestionsViewModel {
     var peekingIdeas: [WitlyIdea] {
         guard let ideaCard, isIdeaShowing, ideaCard.showsStickers, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
         return state.ideas.filter { idea in
-            guard let kind = idea.format.kind else { return assistant.popular.isAvailable }
+            // Without one it is for a popular meme or GIF, and those show nowhere.
+            guard let kind = idea.format.kind else { return false }
             // Not one of a kind that the server is known not to make now.
             return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
         }
@@ -29,8 +30,7 @@ extension WitlyRoomSuggestionsViewModel {
         return ideas.first { $0.id == ideaInFront } ?? ideas.first
     }
     
-    /// Opens the Make sheet, filled in. Nothing is made or charged before Make. For a popular one it opens the page for popular memes
-    /// and GIFs, and only then KLIPY is asked for its words. A second tap doesn't open it again.
+    /// Opens the Make sheet, filled in. Nothing is made or charged before Make. A second tap doesn't open it again.
     func openIdea(_ idea: WitlyIdea) {
         guard ideaToMake == nil, peekingIdeas.contains(idea) else { return }
         assistant.creations.counts.tapped(idea)
@@ -56,19 +56,11 @@ struct WitlyIdeaPeek: ViewModifier {
                 viewModel.assistant.creations.counts.shown(front.map { [$0] } ?? [])
             }
             .sheet(item: $viewModel.ideaToMake, onDismiss: viewModel.ideaSheetClosed) { idea in
-                if let kind = idea.format.popularKind {
-                    WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, kind: kind, words: idea.words,
-                                      onSent: { [weak viewModel, counts = viewModel.assistant.creations.counts] in
-                                          counts.sent(idea)
-                                          viewModel?.removeIdea(idea.id)
-                                      })
-                } else {
-                    WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)),
-                                   ideas: [idea] + viewModel.peekingIdeas.filter { $0.id != idea.id },
-                                   onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
-                                   onIdeaOver: { viewModel.removeIdea($0) },
-                                   onMade: { _ in })
-                }
+                WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)),
+                               ideas: [idea] + viewModel.peekingIdeas.filter { $0.id != idea.id },
+                               onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
+                               onIdeaOver: { viewModel.removeIdea($0) },
+                               onMade: { _ in })
             }
     }
     

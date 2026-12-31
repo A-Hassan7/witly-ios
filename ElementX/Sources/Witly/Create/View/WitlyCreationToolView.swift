@@ -40,7 +40,7 @@ struct WitlyCreationToolView: View {
                         .foregroundStyle(.compound.textPrimary)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    Button(action: onClose) {
+                    WitlySteadyButton(action: onClose) {
                         CompoundIcon(\.close, size: .small, relativeTo: .compound.bodyMDSemibold)
                             .foregroundStyle(.compound.iconSecondary)
                             .witlyTapArea()
@@ -125,7 +125,7 @@ struct WitlyCreationToolView: View {
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .accessibilityLabel(L10n.commonImage)
             .overlay(alignment: .topTrailing) {
-                Button { draft.removePhoto(id: photo.id) } label: {
+                WitlySteadyButton { draft.removePhoto(id: photo.id) } label: {
                     WitlyRemoveLabel()
                 }
                 .buttonStyle(.plain)
@@ -134,7 +134,7 @@ struct WitlyCreationToolView: View {
     }
     
     private var addPhotoButton: some View {
-        Button { isPickerPresented = true } label: {
+        WitlySteadyButton { isPickerPresented = true } label: {
             VStack(spacing: 6) {
                 CompoundIcon(\.plus, size: .small, relativeTo: .compound.bodySM)
                 Text(UntranslatedL10n.screenWitlyCreateAddPhoto)
@@ -162,7 +162,7 @@ struct WitlyCreationToolView: View {
                     .foregroundStyle(.compound.textSecondary)
                 Spacer()
                 if !isEditingPrompt {
-                    Button(UntranslatedL10n.screenWitlyCreateChange) {
+                    WitlySteadyButton(UntranslatedL10n.screenWitlyCreateChange) {
                         isEditingPrompt = true
                         isPromptFocused = true
                     }
@@ -361,6 +361,7 @@ struct WitlyCreateScreen: View {
                     // A new draft is a new form.
                     .id(draft.id)
                     .padding(16)
+                    .witlySteadyButtons(hasSwitch: true)
                 }
             }
             .background(Color.compound.bgCanvasDefault)

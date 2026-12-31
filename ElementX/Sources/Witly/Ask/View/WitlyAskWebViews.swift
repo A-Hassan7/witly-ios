@@ -21,7 +21,7 @@ struct WitlyAskWebSourcesView: View {
                     .foregroundStyle(.compound.textSecondary)
             }
             ForEach(sources) { source in
-                Button { openURL(source.url) } label: { row(source) }
+                WitlySteadyButton { openURL(source.url) } label: { row(source) }
                     .buttonStyle(.plain)
                     .accessibilityElement(children: .combine)
                     .accessibilityRemoveTraits(.isButton)
@@ -133,7 +133,7 @@ struct WitlyAskAreaPrompt: View {
         } else {
             WitlyPillButton(title: UntranslatedL10n.screenWitlyAskAreaUse, action: onUse)
         }
-        Button(action: onDecline) {
+        WitlySteadyButton(action: onDecline) {
             Text(UntranslatedL10n.screenWitlyAskAreaNotNow)
                 .font(.compound.bodySMSemibold)
                 .foregroundStyle(.compound.textSecondary)
