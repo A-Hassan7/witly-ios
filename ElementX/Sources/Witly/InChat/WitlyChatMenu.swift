@@ -91,6 +91,7 @@ struct WitlyChatMenu: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.top, 24)
             .padding(.bottom, 8)
+            .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)

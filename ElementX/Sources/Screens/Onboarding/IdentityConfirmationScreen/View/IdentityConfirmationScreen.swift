@@ -50,12 +50,9 @@ struct IdentityConfirmationScreen: View {
             TitleAndIcon(title: L10n.screenIdentityConfirmationTitle,
                          subtitle: L10n.screenIdentityConfirmationSubtitle,
                          icon: \.lockSolid,
-                         iconStyle: .defaultSolid,
-                         button: .init(title: L10n.actionLearnMore) {
-                             UIApplication.shared.open(context.viewState.learnMoreURL)
-                         })
-                         .padding(.horizontal, 8)
-                         .padding(.bottom, 24)
+                         iconStyle: .defaultSolid) // WITLY SEAM (no Element links)
+                .padding(.horizontal, 8)
+                .padding(.bottom, 24)
             
             AccountInfoCardView(userProfile: context.viewState.userProfile,
                                 mediaProvider: context.mediaProvider)

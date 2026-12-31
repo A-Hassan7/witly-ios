@@ -209,7 +209,7 @@ struct SettingsScreen: View {
                     .accessibilityIdentifier(A11yIdentifiers.settingsScreen.about)
             
             // WITLY SEAM (developer): the only developer entry; Labs and the Advanced controls nest inside it.
-            if context.viewState.showDeveloperOptions {
+            if context.viewState.witlyShowsDeveloperOptions() { // WITLY SEAM (dev only)
                 ListRow(label: .default(title: L10n.commonDeveloperOptions,
                                         icon: \.code),
                         kind: .navigationLink {
@@ -233,7 +233,7 @@ struct SettingsScreen: View {
         .compoundListSectionFooter()
         .textSelection(.enabled)
         .padding(.top, 24)
-        .onTapGesture(count: 7) {
+        .witlyDeveloperOptionsTaps { // WITLY SEAM (dev only)
             context.send(viewAction: .enableDeveloperOptions)
         }
     }

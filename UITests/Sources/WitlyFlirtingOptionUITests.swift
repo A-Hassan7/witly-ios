@@ -95,7 +95,8 @@ final class WitlyFlirtingOptionUITests: XCTestCase {
     private func launch(_ screen: String) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
-        for name in ["LOOK", "BAR", "BOARD", "IN_CHAT", "IDEA_CARD"] {
+        // The last one is only in Witly Dev without this.
+        for name in ["LOOK", "BAR", "BOARD", "IN_CHAT", "IDEA_CARD", "DEVELOPER_OPTIONS"] {
             app.launchEnvironment["WITLY_\(name)"] = "1"
         }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
