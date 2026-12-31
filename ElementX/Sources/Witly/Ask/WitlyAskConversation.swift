@@ -66,10 +66,15 @@ final class WitlyAskConversation {
                 replacedDraft = nil
             }
             // "Try again" would have nothing to send.
-            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !hasText {
                 isOffline = false
             }
         }
+    }
+    
+    /// Spaces and line breaks alone are nothing, as they are never sent.
+    var hasText: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     
     /// What stood in the field before `replaceText(with:)`, for as long as it can be brought back.

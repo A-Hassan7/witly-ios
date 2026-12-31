@@ -67,7 +67,7 @@ struct WitlyAskPage: View {
     
     /// Questions to start with. They all need credits. Not over something the user typed, as a tap on one takes its place.
     var chips: [String] {
-        guard conversation.isEmpty, conversation.text.isEmpty, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
+        guard conversation.isEmpty, !conversation.hasText, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
         return WitlyAskIntroduction.examples(for: room)
     }
     
@@ -83,7 +83,7 @@ struct WitlyAskPage: View {
     /// The Make sheet that opens by itself after an answer. Not while the user types, also with the keyboard put away in the middle of a
     /// question, or is elsewhere: "Edit idea" under the answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
     func toolToOpen(isTyping: Bool) -> (id: WitlyAskConversation.Entry.ID, draft: WitlyCreationDraft)? {
-        guard !isTyping, conversation.text.isEmpty, assistant.shownScopes.contains(conversation.scope) else { return nil }
+        guard !isTyping, !conversation.hasText, assistant.shownScopes.contains(conversation.scope) else { return nil }
         return conversation.latestTool
     }
     

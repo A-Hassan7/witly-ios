@@ -175,6 +175,15 @@ struct WitlyAskPageTests {
         #expect(!conversation.isOffline)
     }
     
+    @Test("Spaces and line breaks alone are nothing typed", arguments: [("", true), (" ", true), (" \n\n ", true), (" a", false)])
+    func examplesOnlyShowOverAnEmptyField(text: String, areShown: Bool) {
+        let assistant = makeAssistant(SwitchableAskService())
+        let conversation = assistant.conversation(for: .inbox)
+        conversation.text = text
+        #expect(conversation.hasText != areShown)
+        #expect(page(assistant).chips.isEmpty != areShown)
+    }
+    
     @Test
     func onlyOneMascotMoves() async throws {
         let service = SwitchableAskService(error: .failed)
@@ -229,6 +238,9 @@ struct WitlyAskPageTests {
         conversation.text = "Who else"
         #expect(page(assistant).toolToOpen(isTyping: false) == nil)
         #expect(conversation.text == "Who else")
+        // Spaces and line breaks alone are nothing typed.
+        conversation.text = " \n"
+        #expect(page(assistant).toolToOpen(isTyping: false) != nil)
         // "Edit idea" is there in each case.
         #expect(conversation.tool(after: conversation.entries[1].id) != nil)
         
