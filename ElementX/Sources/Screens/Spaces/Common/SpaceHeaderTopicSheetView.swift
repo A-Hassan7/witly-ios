@@ -30,7 +30,7 @@ struct SpaceHeaderTopicSheetView: View {
             .padding(16)
             .readHeight($sheetHeight)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
         .padding(.top, topPadding) // For the drag indicator
         .presentationDetents([.height(sheetHeight + topPadding)])
         .presentationDragIndicator(.visible)

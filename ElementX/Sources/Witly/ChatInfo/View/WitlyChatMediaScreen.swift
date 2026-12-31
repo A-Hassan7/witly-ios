@@ -47,7 +47,6 @@ struct WitlyChatMediaScreen: View {
         .sheet(item: $context.mediaPreviewSheetViewModel) { sheet in
             if let mediaItem = sheet.state.currentItem.mediaItem {
                 TimelineMediaPreviewDetailsView(item: mediaItem, context: sheet.context, preferredColorScheme: nil, sheetHeight: $sheetHeight)
-                    .presentationDetents([.height(sheetHeight)])
             }
         }
     }

@@ -79,6 +79,11 @@ final class WitlyKnowsEditor: Identifiable {
         hasChanges && !isSaving && !isGenerating && length <= WitlyKnowsNote.maxLength
     }
     
+    /// For a button that stays above the cover: nothing is saved while the lock is closed.
+    func canSave(behind lock: WitlyKnowsLock) -> Bool {
+        canSave && !lock.isCovered
+    }
+    
     /// What was saved, or nil when it wasn't. Then everything the user typed is still in the box.
     func save() async -> String? {
         guard canSave else { return nil }

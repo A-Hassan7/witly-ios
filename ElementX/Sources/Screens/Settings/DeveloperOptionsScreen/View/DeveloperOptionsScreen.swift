@@ -67,10 +67,7 @@ struct DeveloperOptionsScreen: View {
             }
             
             Section("General") {
-                Toggle(isOn: $context.linkNewDeviceEnabled) {
-                    Text("Link new device with QR code")
-                }
-                
+                // WITLY SEAM (no device linking): without the switch for it.
                 Toggle(isOn: $context.globalSearchEnabled) {
                     Text("Global search")
                     Text("Moves search to a separate tab")

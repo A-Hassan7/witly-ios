@@ -89,7 +89,7 @@ struct WitlyOnboardingAuthScreen: View {
                 .padding(.horizontal, 16)
                 .frame(maxWidth: .infinity, minHeight: geometry.size.height)
             }
-            .scrollBounceBehavior(.basedOnSize)
+            .scrollBounceBehavior(.basedOnSize) // swiftlint:disable:this witly_sheet_bounce
             .scrollDismissesKeyboard(.interactively)
         }
     }

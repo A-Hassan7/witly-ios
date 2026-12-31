@@ -379,9 +379,8 @@ struct WitlyBoardNeedsSheet: View {
             .witlySteadyButtons()
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
         }
-        .scrollBounceBehavior(.basedOnSize)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
     }
 }

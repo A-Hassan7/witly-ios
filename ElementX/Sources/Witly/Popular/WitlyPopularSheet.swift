@@ -60,7 +60,7 @@ struct WitlyPopularSheet: View {
             }
         }
         .background(WitlyTokens.paper)
-        .presentationDetents(scrollsAll ? [.large] : [Self.lowDetent, .large], selection: .init { scrollsAll ? .large : detent } set: { detent = $0 })
+        .witlySheetHeight(nil, or: scrollsAll ? [.large] : [Self.lowDetent, .large], selection: .init { scrollsAll ? .large : detent } set: { detent = $0 })
         .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
@@ -494,7 +494,6 @@ private struct WitlyPopularItemPage: View {
             .padding(.bottom, 6)
             .simultaneousGesture(TapGesture())
         }
-        .scrollBounceBehavior(.basedOnSize)
         .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .onDisappear { task?.cancel() }

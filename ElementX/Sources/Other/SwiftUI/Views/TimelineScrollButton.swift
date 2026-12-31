@@ -91,6 +91,7 @@ struct TimelineScrollButton: View {
                         .offset(y: direction == .down ? badgeOffsetMagnitude : -badgeOffsetMagnitude)
                 }
             }
+            .witlyTapArea() // WITLY SEAM (tap area)
         }
         .opacity(isHidden ? 0 : 1)
         .allowsHitTesting(!isHidden)
