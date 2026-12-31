@@ -7,6 +7,9 @@
 "screen_witly_diagnostics_share" = "Share diagnostics";
 "screen_witly_instagram_log_in" = "Log in";
 "screen_witly_instagram_skip" = "Skip for now";
+/* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
+"screen_witly_preparing_title" = "Getting %1$@ ready…";
+"screen_witly_preparing_message" = "This only takes a moment.";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";
