@@ -252,24 +252,50 @@ struct WitlyOutOfCreditsTests {
         #expect(assistant.credits.helpLimit != nil)
     }
     
-    /// The limit ends at midnight UTC.
+    /// The limit ends at midnight UTC. How a time is written is up to the system, and differs between its versions.
     @Test("The time of new free questions is that of the phone",
-          arguments: [("Europe/London", "en_GB", -60, "You’ll get 30 more tomorrow."),
-                      ("America/New_York", "en_GB", -60, "You’ll get 30 more at 19:00."),
-                      ("Europe/Berlin", "en_GB", -120, "You’ll get 30 more tomorrow at 01:00."),
+          arguments: [("America/New_York", "en_GB", -60, false, "19:00"),
+                      ("Europe/Berlin", "en_GB", -120, true, "1:00"),
                       // Midnight has passed there.
-                      ("Europe/Berlin", "en_GB", -30, "You’ll get 30 more at 01:00."),
-                      ("Asia/Kolkata", "en_GB", -60, "You’ll get 30 more at 05:30."),
-                      // The time ends with a full stop there.
-                      ("America/Toronto", "en_CA", -60, "You’ll get 30 more at 7:00 p.m."),
-                      ("Europe/Berlin", "en_CA", -120, "You’ll get 30 more tomorrow at 1:00 a.m.")])
-    func theTimeOfNewQuestions(zone: String, locale: String, minutes: Int, message: String) throws {
+                      ("Europe/Berlin", "en_GB", -30, false, "1:00"),
+                      ("Asia/Kolkata", "en_GB", -60, false, "5:30"),
+                      ("America/Toronto", "en_CA", -60, false, "7:00"),
+                      ("Europe/Berlin", "en_CA", -120, true, "1:00"),
+                      // The time can end with a full stop there.
+                      ("America/New_York", "es_US", -60, false, "7:00")])
+    func theTimeOfNewQuestions(zone: String, locale: String, minutes: Int, isTomorrow: Bool, hour: String) throws {
+        let timeZone = try #require(TimeZone(identifier: zone))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: locale)
+        formatter.timeZone = timeZone
+        formatter.dateStyle = .none
+        formatter.timeStyle = .short
+        let written = formatter.string(from: Self.midnight)
+        let time = written.hasSuffix(".") ? String(written.dropLast()) : written
+        
+        let shown = message(minutes: minutes, in: timeZone, locale: locale)
+        #expect(withPlainSpaces(shown) == withPlainSpaces("You’ll get 30 more \(isTomorrow ? "tomorrow " : "")at \(time)."))
+        #expect(shown.contains(hour))
+        #expect(!shown.hasSuffix(".."))
+    }
+    
+    @Test
+    func newQuestionsAtMidnightComeTomorrow() throws {
+        let london = try #require(TimeZone(identifier: "Europe/London"))
+        #expect(message(minutes: -60, in: london, locale: "en_GB") == "You’ll get 30 more tomorrow.")
+    }
+    
+    /// - Parameter minutes: from the end of the limit.
+    private func message(minutes: Int, in timeZone: TimeZone, locale: String) -> String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = try #require(TimeZone(identifier: zone))
-        let limit = WitlyHelpLimit(questions: 30, resetsAt: Self.midnight)
-        let shown = limit.message(at: Self.midnight + Double(minutes * 60), calendar: calendar, locale: Locale(identifier: locale))
-        // The space before "p.m." is a narrow one in some versions of iOS.
-        #expect(shown.replacing(/\s/, with: " ") == message)
+        calendar.timeZone = timeZone
+        return WitlyHelpLimit(questions: 30, resetsAt: Self.midnight)
+            .message(at: Self.midnight + Double(minutes * 60), calendar: calendar, locale: Locale(identifier: locale))
+    }
+    
+    /// The one before "PM" can be a narrow one.
+    private func withPlainSpaces(_ text: String) -> String {
+        text.replacing(/\s/, with: " ")
     }
     
     /// Of the redesign and of today's look, each with its usual title.
