@@ -137,6 +137,22 @@ struct WitlyInboxBarTests {
         #expect(empty.frames[.back]?.maxY == 120)
     }
     
+    @Test("With the accessibility text sizes \"Cancel\" or \"No signal\" is under the title, and no name shows through it")
+    func thePaperIsBehindTheLineUnderTheTitle() {
+        let topHeight: CGFloat = 126
+        for hasFilters in [false, true] {
+            // On the way, before the filters are there.
+            let layout = layout(room(393, topHeight: topHeight), shape(20, gap: 90), gap: 90, hasLineBelowTitle: true)
+            let frames = layout.frames(width: 393, topHeight: topHeight, field: 90, hasFilters: hasFilters, sign: nil).frames
+            #expect(frames[.back] == CGRect(x: 0, y: 0, width: 393, height: topHeight))
+            #expect(hasFilters || frames[.line]?.minY == topHeight)
+        }
+        // Without that line it is the slim bar.
+        let slim = layout(room(393), shape(300)).frames(width: 393, topHeight: Self.topHeight, hasFilters: false, sign: nil).frames
+        #expect(slim[.back]?.maxY == 52)
+        #expect(slim[.line]?.minY == 52)
+    }
+    
     // MARK: - Who gets the room
     
     @Test
@@ -199,8 +215,9 @@ struct WitlyInboxBarTests {
         .init(width: width, title: title, titleSize: titleSize, noSignal: noSignal, sign: sign, topHeight: topHeight)
     }
     
-    private func layout(_ room: WitlyInboxBarRoom, _ shape: WitlyInboxBarShape, gap: CGFloat = 0, isFieldPinned: Bool = false) -> WitlyInboxBarLayout {
-        .init(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned,
+    private func layout(_ room: WitlyInboxBarRoom, _ shape: WitlyInboxBarShape, gap: CGFloat = 0, isFieldPinned: Bool = false,
+                        hasLineBelowTitle: Bool = false) -> WitlyInboxBarLayout {
+        .init(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned, hasLineBelowTitle: hasLineBelowTitle,
               compactY: room.filtersY, filtersX: room.filtersStart(shrunk: shape.title) * shape.beside,
               filtersEnd: room.end(beside: shape.beside, sign: shape.sign), signEnd: room.signEnd, isSignBesideFilters: room.isBesideTitle)
     }

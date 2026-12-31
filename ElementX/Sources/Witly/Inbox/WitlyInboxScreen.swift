@@ -309,7 +309,7 @@ struct WitlyInboxScreen: View {
     private var bar: some View {
         let hasFilters = context.viewState.roomListMode == .rooms && !isSearching
         return WitlyInboxBar(topPace: topPace, waiting: waiting, hasFilters: hasFilters, gap: showsSearchField ? searchFieldHeight : 0,
-                             isFieldPinned: isSearchFieldPinned, hasNoSignal: isOffline, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
+                             isFieldPinned: isSearchFieldPinned, hasNoSignal: isOffline, hasCancel: isSearchOpen, onShowRequests: onShowRequests) { shrunk, onTitleFrame in
             WitlyInboxTop(title: title, waiting: waiting, noSignal: isOffline ? .shown : topPace.content.isOffline ? .place : .none,
                           mediaProvider: context.mediaProvider, shrunk: shrunk, onTitleFrame: onTitleFrame,
                           onTapTitle: { topPace.goToTop(isAnimated: true) }, onCancelSearch: isSearchOpen ? cancelSearch : nil,

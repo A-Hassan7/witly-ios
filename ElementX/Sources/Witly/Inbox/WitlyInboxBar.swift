@@ -21,6 +21,8 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
     /// During a search nothing at the top moves. Else the field scrolls away with the list.
     let isFieldPinned: Bool
     let hasNoSignal: Bool
+    /// Whether "Cancel" is beside the title, or under it.
+    let hasCancel: Bool
     let onShowRequests: () -> Void
     /// Gets how far the title has shrunk, and what to call with its place in `WitlyInboxBarSpace`.
     @ViewBuilder let top: (_ shrunk: CGFloat, _ onTitleFrame: @escaping (CGRect) -> Void) -> Top
@@ -43,7 +45,7 @@ struct WitlyInboxBar<Top: View, Field: View, Filters: View>: View {
         let start = room.filtersStart(shrunk: shape.title) * beside
         
         WitlyInboxBarLayout(travel: shape.travel, gap: gap, fieldTravel: shape.fieldTravel, isFieldPinned: isFieldPinned,
-                            compactY: room.filtersY, filtersX: start,
+                            hasLineBelowTitle: dynamicTypeSize.isAccessibilitySize && (hasNoSignal || hasCancel), compactY: room.filtersY, filtersX: start,
                             filtersEnd: room.end(beside: beside, sign: sign), signEnd: room.signEnd, isSignBesideFilters: room.isBesideTitle) {
             if gap > 0 {
                 // It goes behind the title and its paper, which are behind the field where that stays.
@@ -292,6 +294,8 @@ nonisolated struct WitlyInboxBarLayout: Layout {
     let gap: CGFloat
     let fieldTravel: CGFloat
     let isFieldPinned: Bool
+    /// "No signal" or "Cancel" stays under the title while the list scrolls, as with the accessibility text sizes.
+    let hasLineBelowTitle: Bool
     let compactY: CGFloat
     let filtersX: CGFloat
     let filtersEnd: CGFloat
@@ -318,8 +322,8 @@ nonisolated struct WitlyInboxBarLayout: Layout {
     func frames(width: CGFloat, topHeight: CGFloat, field: CGFloat? = nil, hasFilters: Bool, sign: CGSize?) -> (frames: [WitlyInboxBarPart: CGRect], end: CGFloat) {
         let filtersY = max(compactY, topHeight + gap - travel)
         let isThere = filtersY <= compactY
-        // With the field, where that stays.
-        let backEnd = isFieldPinned ? topHeight + gap : Self.slimEnd
+        // Behind all that stays: the field, or the line under the title.
+        let backEnd = isFieldPinned ? topHeight + gap : hasLineBelowTitle ? max(topHeight, Self.slimEnd) : Self.slimEnd
         let end = hasFilters ? filtersY + Self.filtersHeight + Self.belowFilters : backEnd
         var frames: [WitlyInboxBarPart: CGRect] = [
             .top: .init(x: 0, y: 0, width: width, height: topHeight),
