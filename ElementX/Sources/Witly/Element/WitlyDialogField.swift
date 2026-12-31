@@ -6,27 +6,33 @@
 import SwiftUI
 
 extension View {
-    /// For each text field in a `FullscreenDialog`. Where the buttons scroll, the page then scrolls to the field and the buttons by itself.
+    /// For each text field in a `FullscreenDialog`. Once the keyboard is open the page then scrolls by itself: to the field and the buttons where
+    /// these scroll, and where they stay in place until the field is above them.
     func witlyDialogField() -> some View {
         modifier(WitlyDialogFieldModifier())
     }
     
-    /// Around everything that scrolls in the dialog, down to the buttons.
-    /// - Parameter height: The room above the keyboard.
-    func witlyShowsDialogField(in height: CGFloat, scrollView: ScrollViewProxy) -> some View {
+    /// Around everything that scrolls in the dialog, down to the buttons if they scroll too.
+    /// - Parameters:
+    ///   - height: The room above the keyboard.
+    ///   - buttonsHeight: That of the buttons that stay in place, with the space above and below them. Nil where they scroll.
+    func witlyShowsDialogField(in height: CGFloat, above buttonsHeight: CGFloat? = nil, scrollView: ScrollViewProxy) -> some View {
         backgroundPreferenceValue(WitlyDialogFieldKey.self) { field in
             if let field {
                 GeometryReader { geometry in
-                    let place = WitlyDialogFieldPlace(top: geometry[field.bounds].minY.rounded(), contentHeight: geometry.size.height.rounded(), height: height.rounded())
+                    let bounds = geometry[field.bounds]
+                    let place = WitlyDialogFieldPlace(top: bounds.minY.rounded(), bottom: bounds.maxY.rounded(.up), contentHeight: geometry.size.height.rounded(),
+                                                      height: height.rounded(), buttonsHeight: buttonsHeight?.rounded(.up))
                     Color.clear.task(id: WitlyDialogFieldTarget(field: field.id, place: place)) {
                         // Until the keyboard stands, and SwiftUI has scrolled to the field.
                         try? await Task.sleep(for: .milliseconds(350))
                         guard !Task.isCancelled else { return }
                         withAnimation {
-                            if place.fitsWithButtons {
-                                scrollView.scrollTo(WitlyDialogFieldPlace.buttons, anchor: .bottom)
-                            } else {
-                                scrollView.scrollTo(field.id, anchor: .top)
+                            switch place.target {
+                            case .buttons: scrollView.scrollTo(WitlyDialogFieldPlace.buttons, anchor: .bottom)
+                            case .fieldAtTheTop: scrollView.scrollTo(field.id, anchor: .top)
+                            case .fieldAboveTheButtons: scrollView.scrollTo(field.id, anchor: .bottom)
+                            case nil: break
                             }
                         }
                     }
@@ -42,14 +48,28 @@ nonisolated struct WitlyDialogFieldPlace: Hashable {
     /// The id of the buttons.
     static let buttons = "witlyDialogButtons"
     
+    enum Target {
+        case buttons, fieldAtTheTop, fieldAboveTheButtons
+    }
+    
     let top: CGFloat
+    let bottom: CGFloat
     let contentHeight: CGFloat
     /// The room above the keyboard.
     let height: CGFloat
+    /// Of the buttons that stay in place. Nil where they scroll.
+    var buttonsHeight: CGFloat?
     
-    /// The field and all below it. Otherwise the field goes to the upper edge, with as much of the buttons below it as there is room for.
-    var fitsWithButtons: Bool {
-        contentHeight - top <= height
+    /// Where to scroll. Nil if the field shows as it is.
+    var target: Target? {
+        guard let buttonsHeight else {
+            // The field and all below it. Otherwise the field goes to the upper edge, with as much of the buttons below it as there is room for.
+            return contentHeight - top <= height ? .buttons : .fieldAtTheTop
+        }
+        // SwiftUI scrolls to the field too, but not always far enough: with the bar for passwords above the keys half of it stayed under the button.
+        let room = height - buttonsHeight
+        guard bottom > room else { return nil }
+        return bottom - top <= room ? .fieldAboveTheButtons : .fieldAtTheTop
     }
 }
 

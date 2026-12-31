@@ -97,6 +97,51 @@ struct WitlySheetPullTests {
         #expect(WitlySheetPull.pullsHandedOn(from: inside).isEmpty)
     }
     
+    @Test("A finger that goes up as far as a pull is no tap on what it is on, such as the grey handle, but one on what scrolls is left alone")
+    func noTap() async throws {
+        defer { window.isHidden = true }
+        _ = try await present(.large())
+        pull.touched(bar, at: 60)
+        pull.moved(to: 52)
+        #expect(!pull.takesFinger, "A tap isn't always still")
+        pull.moved(to: 49)
+        #expect(pull.takesFinger)
+        pull.moved(to: 60)
+        #expect(pull.takesFinger, "Also if it comes back")
+        pull.lifted()
+        #expect(!pull.takesFinger)
+        
+        pull.touched(bar, at: 60)
+        pull.moved(to: 100)
+        #expect(!pull.takesFinger, "The sheet's own pull has it")
+        pull.touched(row, at: 200)
+        pull.moved(to: 100)
+        #expect(!pull.takesFinger)
+        pull.lifted()
+    }
+    
+    @Test("What counts is whether something scrolls when the finger goes up, not when it went down")
+    func contentThatChanges() async throws {
+        defer { window.isHidden = true }
+        _ = try await present(.large())
+        let list = try #require(row.superview as? UIScrollView)
+        let inside = UIScrollView()
+        inside.frame = .init(x: 0, y: 0, width: 200, height: 50)
+        inside.contentSize = .init(width: 200, height: 100)
+        list.addSubview(inside)
+        pull.touched(inside, at: 200)
+        inside.contentSize.height = 50
+        pull.moved(to: 180)
+        #expect(!inside.panGestureRecognizer.isEnabled)
+        pull.lifted()
+        
+        pull.touched(inside, at: 200)
+        inside.contentSize.height = 100
+        pull.moved(to: 180)
+        #expect(inside.panGestureRecognizer.isEnabled)
+        pull.lifted()
+    }
+    
     @Test("While somebody types, the text field's own scroll view doesn't hand a pull on to the sheet")
     func fieldInUse() async throws {
         defer { window.isHidden = true }

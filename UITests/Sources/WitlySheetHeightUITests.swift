@@ -362,6 +362,19 @@ final class WitlySheetHeightUITests: XCTestCase {
         attach(app, "today-panel-Handle")
     }
     
+    /// The pull is held back, and a button of iOS's bar must not take it for a tap.
+    func testASlowDragAtAButtonInABarDoesNotPressIt() {
+        let app = open(.init(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"]), size: .usual)
+        let close = app.buttons["Close"].firstMatch
+        for way in [26, 300] as [CGFloat] {
+            pullSlowly(at: close, atMost: way, in: app)
+            checkAnswers(app, "a pull by \(way)")
+            XCTAssertTrue(close.exists, "A pull by \(way) pressed it")
+        }
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5), "A tap still has to close it")
+    }
+    
     /// Only pulling it up is held back.
     func testPullingDownTheBarOfYourCreationsClosesIt() {
         let app = open(.init(screen: "today-creations", button: "Close", environment: ["WITLY_CREATIONS": "1"]), size: .usual)
