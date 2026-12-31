@@ -70,16 +70,61 @@ private extension WitlyMadeUp {
     static let devices = [WitlyDevice(id: "MADEUP", name: "iPhone 17", lastActiveAt: nil, isThisDevice: true),
                           WitlyDevice(id: "MADEUPTOO", name: "iPad Air", lastActiveAt: .now.addingTimeInterval(-86400), isThisDevice: false)]
     
-    static func deletion(_ step: WitlyAccountDeletionStep) -> AnyView {
-        let viewModel = WitlyAccountDeletionScreen_Previews.viewModel(at: step)
-        if step == .confirm {
-            viewModel.state.bindings.confirmation = WitlyAccountDeletionScreenViewState.confirmationPhrase
-        }
+    /// The whole way from `explain` works, and deletes nothing.
+    static func deletion(_ step: WitlyAccountDeletionStep, page deletionPage: WitlyDeletionPages.Page? = nil, method: WitlyReauthMethod = .google,
+                         failure: WitlyAccountDeletionError? = nil, typed: String = "", service: Deletion = .init()) -> AnyView {
+        let viewModel = WitlyAccountDeletionScreenViewModel(accountService: Deletion.Account(), deletionService: service,
+                                                            acceptedDeletion: .init(userID: me.id, defaults: nil))
+        viewModel.state.step = step
+        viewModel.state.failure = failure
+        viewModel.state.bindings.confirmation = typed
         if step == .reauthenticate {
-            viewModel.state.methods = [.password(email: "alex@example.com")]
-            viewModel.state.selectedMethod = viewModel.state.methods.first
+            viewModel.state.methods = [method]
+            viewModel.state.selectedMethod = method
         }
-        return page(WitlyDeleteAccountScreen(context: viewModel.context), keeping: viewModel)
+        return page(WitlyDeleteAccountScreen(context: viewModel.context, hasCloseButton: true, page: deletionPage), keeping: viewModel)
+    }
+    
+    /// Says yes to everything, unless it is told otherwise. It asks no server.
+    struct Deletion: WitlyAccountDeletionServiceProtocol {
+        struct Account: WitlyAccountServiceProtocol {
+            func identity() async throws -> WitlyAccountIdentity {
+                .init(user: .init(id: "made-up", email: "sam@example.com", phone: nil, emailConfirmedAt: "2026-01-01T00:00:00Z",
+                                  appMetadata: .init(provider: "google", providers: ["google"])))
+            }
+            
+            func credits() async throws -> WitlyCreditsState {
+                .unavailable
+            }
+        }
+        
+        var signInFailure: WitlyAccountDeletionError?
+        var failure: WitlyAccountDeletionError?
+        
+        func requestChallenge() async throws -> WitlyDeletionChallenge {
+            .init(challengeID: "made-up", expiresAt: .now.addingTimeInterval(300), ttlSeconds: 300, maxAuthAgeSeconds: 300)
+        }
+        
+        func startReauthentication(_ method: WitlyReauthMethod) async throws { }
+        
+        func completeReauthentication(_ method: WitlyReauthMethod, secret: String) async throws -> WitlyFreshCredential {
+            if let signInFailure {
+                throw signInFailure
+            }
+            return .init(accessToken: "", userID: "made-up", obtainedAt: .now)
+        }
+        
+        func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws {
+            // Long enough for a look at the page.
+            try? await Task.sleep(for: .seconds(5))
+            if let failure {
+                throw failure
+            }
+        }
+        
+        func deletionProgress() async -> WitlyDeletionProgress {
+            .notRequested
+        }
     }
 }
 
@@ -564,6 +609,7 @@ final class WitlyMadeUpDevicesSignOutScreen: WitlyMadeUpDevicesScreen {
 
 // MARK: - Delete account
 
+/// What changes. From here every step works, with Google as the way to sign in.
 final class WitlyMadeUpDeleteAccountScreen: WitlyMadeUpScreen {
     override class var name: String {
         "deleteAccount"
@@ -574,25 +620,97 @@ final class WitlyMadeUpDeleteAccountScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The first step, with the box for the password, from its end.
+/// The same, but the sign-in fails.
+final class WitlyMadeUpDeleteAccountNotSignedInScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountNotSignedIn"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.explain, service: .init(signInFailure: .reauthFailed))
+    }
+}
+
+/// The same, but the server refuses in the end.
+final class WitlyMadeUpDeleteAccountRejectedScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountRejected"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.explain, service: .init(failure: .rejected))
+    }
+}
+
+final class WitlyMadeUpDeleteAccountCheckScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountCheck"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.explain, page: .check)
+    }
+}
+
+/// The first step, with the box for the password.
 final class WitlyMadeUpDeleteAccountPasswordScreen: WitlyMadeUpScreen {
     override class var name: String {
         "deleteAccountPassword"
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUp.deletion(.reauthenticate).defaultScrollAnchor(.bottom))
+        WitlyMadeUp.deletion(.reauthenticate, method: .password(email: "sam@example.com"))
     }
 }
 
-/// The second step, with DELETE typed, from its end.
+final class WitlyMadeUpDeleteAccountFailedScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountFailed"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.reauthenticate, failure: .reauthFailed)
+    }
+}
+
+final class WitlyMadeUpDeleteAccountOfflineScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountOffline"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.explain, page: .check, failure: .networkUnavailable)
+    }
+}
+
+final class WitlyMadeUpDeleteAccountConfirmEmptyScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountConfirmEmpty"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.confirm)
+    }
+}
+
+/// The second step, with DELETE typed.
 final class WitlyMadeUpDeleteAccountConfirmScreen: WitlyMadeUpScreen {
     override class var name: String {
         "deleteAccountConfirm"
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUp.deletion(.confirm).defaultScrollAnchor(.bottom))
+        WitlyMadeUp.deletion(.confirm, typed: WitlyAccountDeletionScreenViewState.confirmationPhrase)
+    }
+}
+
+final class WitlyMadeUpDeleteAccountDeletingScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "deleteAccountDeleting"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.deletion(.deleting)
     }
 }
 
