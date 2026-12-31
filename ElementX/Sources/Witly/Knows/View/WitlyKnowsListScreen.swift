@@ -19,6 +19,8 @@ final class WitlyKnowsListModel {
     private static let shortListCount = 4
     
     @ObservationIgnored private let loader: WitlyKnowsLoader
+    /// Goes up with every load. Only the newest one shows what it finds.
+    @ObservationIgnored private var loadCount = 0
     
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -44,9 +46,25 @@ final class WitlyKnowsListModel {
         return count
     }
     
-    /// Whether chats may be missing from the list because they couldn't be checked.
-    var isIncomplete: Bool {
-        state.value?.isIncomplete == true
+    /// What stands under the list while it isn't all there.
+    enum Remainder: Equatable {
+        case loading
+        /// With whether chats can be missing. Those that failed are in the list, and say so themselves.
+        case tryAgain(isMissingChats: Bool)
+    }
+    
+    var remainder: Remainder? {
+        guard let overview = state.value else { return nil }
+        if overview.isLoading, !isCheckingAgain {
+            return .loading
+        }
+        return overview.isIncomplete || isCheckingAgain ? .tryAgain(isMissingChats: overview.isMissingChats) : nil
+    }
+    
+    /// Whether to say that nobody was found, or that there is nobody yet.
+    var saysNobody: Bool {
+        guard entries.isEmpty, offChats.isEmpty, let overview = state.value else { return false }
+        return !overview.isLoading && !overview.isMissingChats
     }
     
     /// The chats Witly is switched off in, those of them that are in the inbox.
@@ -71,11 +89,31 @@ final class WitlyKnowsListModel {
     }
     
     func load() async {
-        // Chats that keep failing can take a while to do so.
-        if state.value != nil, let overview = try? await loader.overviewWithoutFailed() {
+        loadCount += 1
+        let load = loadCount
+        do {
+            let overview = try await loader.overview { part in
+                if load == loadCount, !losesChats(part) {
+                    state = .loaded(part)
+                }
+            }
+            guard load == loadCount else { return }
             state = .loaded(overview)
+        } catch {
+            guard load == loadCount else { return }
+            state = await state.updated { throw error }
+            // Nothing more comes. When the screen went away, it loads again once it is back.
+            if !Task.isCancelled, var overview = state.value, overview.isLoading {
+                overview.isLoading = false
+                state = .loaded(overview)
+            }
         }
-        state = await state.updated { try await loader.overview() }
+    }
+    
+    /// Whether chats on the screen would go away until their answers are in, as after the lock has closed.
+    private func losesChats(_ part: WitlyKnowsOverview) -> Bool {
+        guard part.isMissingChats, let shown = state.value else { return false }
+        return !Set(part.entries.map(\.id)).isSuperset(of: shown.entries.map(\.id))
     }
     
     func retry() async {
@@ -141,7 +179,7 @@ struct WitlyKnowsListScreen: View {
                         youSection
                     }
                     peopleSection
-                    incompleteSection
+                    remainderSection
                     offSection
                 }
             } else {
@@ -244,7 +282,7 @@ struct WitlyKnowsListScreen: View {
                         .compoundListSectionHeader()
                 }
             }
-        } else if model.offChats.isEmpty, model.isSearching || !model.isIncomplete {
+        } else if model.saysNobody {
             Section { } footer: {
                 WitlyKnowsFooter(text: model.isSearching
                     ? UntranslatedL10n.screenWitlyKnowsNothingFound(model.query) : UntranslatedL10n.screenWitlyKnowsEmptyPeople)
@@ -253,8 +291,18 @@ struct WitlyKnowsListScreen: View {
     }
     
     @ViewBuilder
-    private var incompleteSection: some View {
-        if model.isIncomplete {
+    private var remainderSection: some View {
+        switch model.remainder {
+        case .loading:
+            Section {
+                ListRow(kind: .custom {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(ListRowPadding.insets)
+                        .accessibilityLabel(L10n.commonLoading)
+                })
+            }
+        case .tryAgain(let isMissingChats):
             Section {
                 ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart),
                         details: model.isCheckingAgain ? .isWaiting(true) : nil,
@@ -262,9 +310,13 @@ struct WitlyKnowsListScreen: View {
                     .disabled(model.isCheckingAgain)
                     .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.listTryAgain)
             } footer: {
-                Text(UntranslatedL10n.screenRoomlistPlatformsPartial)
-                    .compoundListSectionFooter()
+                if isMissingChats {
+                    Text(UntranslatedL10n.screenRoomlistPlatformsPartial)
+                        .compoundListSectionFooter()
+                }
             }
+        case nil:
+            EmptyView()
         }
     }
 }

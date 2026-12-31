@@ -18,6 +18,8 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     var draft: String?
     /// Chats whose brief fails, each with its own error.
     var brokenBriefs: [String: any Error] = [:]
+    /// Chats whose brief never comes.
+    var stuckBriefs: Set<String> = []
     /// Fails everything.
     var error: (any Error)?
     /// Fails forgetting and switching off, after a check that works.
@@ -40,6 +42,9 @@ nonisolated struct WitlyPreviewContextService: WitlyContextServiceProtocol {
     
     func brief(roomID: String) async throws -> WitlyContextSections {
         try await check()
+        if stuckBriefs.contains(roomID) {
+            try await Task.sleep(for: .seconds(3600))
+        }
         if let error = brokenBriefs[roomID] {
             throw error
         }
@@ -179,6 +184,13 @@ extension WitlyPreviewContextService {
         return service
     }()
     
+    /// Two chats haven't answered yet.
+    static let answering: Self = {
+        var service = samples
+        service.stuckBriefs = ["!mum:example.com", "!jo:example.com"]
+        return service
+    }()
+    
     /// It couldn't check any of those it knows something about, and knows nothing about the others.
     static let noneChecked = Self(brokenBriefs: notChecked(["!sam:example.com", "!priya:example.com"]))
     
@@ -232,6 +244,7 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         list(.preview(service: .init(error: URLError(.notConnectedToInternet)))).previewDisplayName("Offline")
         list(.preview(service: .init(error: AGChatAPIError(status: 500, detail: "")))).previewDisplayName("Failed")
         list(.preview(service: .incomplete)).previewDisplayName("Some not checked")
+        list(.preview(service: .answering)).previewDisplayName("Some still loading")
         list(.preview(service: .noneChecked)).previewDisplayName("Known ones not checked")
         list(.preview(isOpen: false)).previewDisplayName("Locked")
         
@@ -277,6 +290,7 @@ struct WitlyKnowsPreviews_Previews: PreviewProvider, TestablePreview {
         list(.preview(service: .init(), directory: .samples)).previewDisplayName("New: brand new")
         list(.preview(service: .init(error: URLError(.notConnectedToInternet)))).previewDisplayName("New: offline")
         list(.preview(service: .incomplete)).previewDisplayName("New: some not checked")
+        list(.preview(service: .answering)).previewDisplayName("New: some still loading")
         list(.preview(service: .noneChecked)).previewDisplayName("New: known ones not checked")
         list(.preview(isOpen: false)).previewDisplayName("New: locked")
         card(.chat(roomID: "!sam:example.com")).previewDisplayName("New: person")

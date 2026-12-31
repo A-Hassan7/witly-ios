@@ -60,6 +60,17 @@ final class WitlyMadeUpKnowsIncompleteScreen: WitlyMadeUpKnowsScreen {
     }
 }
 
+/// The server has answered for the first chats only.
+final class WitlyMadeUpKnowsAnsweringScreen: WitlyMadeUpKnowsScreen {
+    override class var name: String {
+        "knowsAnswering"
+    }
+    
+    override var knows: WitlyKnows {
+        WitlyMadeUp.knows(waiting: Array(WitlyMadeUp.chats.dropFirst(3)))
+    }
+}
+
 /// It can't check any it knows something about, and nothing else is known.
 final class WitlyMadeUpKnowsUncheckedScreen: WitlyMadeUpKnowsScreen {
     override class var name: String {
