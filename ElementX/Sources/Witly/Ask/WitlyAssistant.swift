@@ -29,6 +29,8 @@ enum WitlyAssistantAction {
 final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
+    /// Popular memes and GIFs, one for all screens.
+    @ObservationIgnored let popular: WitlyPopular
     @ObservationIgnored let knows: WitlyKnows
     /// How the replies sound, one for all chats, so that every page and an open chat agree.
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
@@ -74,6 +76,7 @@ final class WitlyAssistant {
          creationPollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval,
          creationMemory: WitlyCreationMemory = .init(),
          ideaCounts: WitlyIdeaCounts = .init(),
+         popular: WitlyPopular = .init(),
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
@@ -85,6 +88,7 @@ final class WitlyAssistant {
         self.knows = knows
         self.styleControls = styleControls
         self.photoLibrary = photoLibrary
+        self.popular = popular
         credits = WitlyCredits(load: loadCredits)
         creations = WitlyCreationStore(service: creationService, memory: creationMemory, counts: ideaCounts,
                                        pollingInterval: creationPollingInterval)
@@ -119,6 +123,7 @@ final class WitlyAssistant {
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
                   creationMemory: WitlyRedesign.showsCreations ? .init(userID: clientProxy.userID, defaults: .standard) : .init(),
                   ideaCounts: WitlyRedesign.showsCreations ? .init(apiClient: apiClient) : .init(),
+                  popular: WitlyRedesign.showsPopular ? .init(client: WitlyKlipyClient()) : .init(),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
@@ -126,7 +131,8 @@ final class WitlyAssistant {
     func refresh() async {
         async let credits: Void = credits.refresh()
         async let creations: Void = creations.refresh()
-        _ = await (credits, creations)
+        async let popular: Void = popular.refresh()
+        _ = await (credits, creations, popular)
     }
     
     /// Tells the server that the user opened a chat. Nothing waits for it and a failure is dropped.
