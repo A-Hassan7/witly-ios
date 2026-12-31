@@ -167,6 +167,11 @@ class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
         "appsRemove"
     }
     
+    /// Those with chats on the phone, also after the removal.
+    var appsWithChats: Set<WitlyPlatformIdentity> {
+        []
+    }
+    
     /// The status that answers the removal, and what the server says about the apps from then on.
     var outcome: (status: Int, apps: WitlyMadeUpAnswer) {
         (204, .init(WitlyMadeUp.appList([.whatsapp])))
@@ -183,11 +188,31 @@ class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
     override func start(in context: Context) -> CoordinatorProtocol? {
         let stackCoordinator = NavigationStackCoordinator()
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator, witlySession: WitlySession(),
-                                                            matrixDeviceID: nil, diagnostics: .live(dsn: nil))
+                                                            matrixDeviceID: nil, appsWithChats: Just(appsWithChats).eraseToAnyPublisher(),
+                                                            diagnostics: .live(dsn: nil))
         flowCoordinator.onReport = { }
         Self.shown = (stackCoordinator, flowCoordinator)
         flowCoordinator.startAsRoot { }
         return stackCoordinator
+    }
+}
+
+/// The account of WhatsApp is gone completely, and its chats are still there. They stay when it is removed.
+final class WitlyMadeUpAppsSignedOutScreen: WitlyMadeUpAppsRemoveScreen {
+    override class var name: String {
+        "appsSignedOut"
+    }
+    
+    override var appsWithChats: Set<WitlyPlatformIdentity> {
+        [.whatsapp]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var removal = WitlyMadeUpAnswer("", status: 204)
+        removal.changes = ["GET /bridges": "[]"]
+        return super.answers.merging(["GET /bridges": .init(WitlyMadeUp.bridgesAnswer([.whatsapp: .signedOut])),
+                                      "GET /bridges/whatsapp/login": #"{"logins": []}"#,
+                                      "DELETE /bridges/whatsapp": removal]) { $1 }
     }
 }
 

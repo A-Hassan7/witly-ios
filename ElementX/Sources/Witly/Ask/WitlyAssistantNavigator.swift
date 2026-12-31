@@ -192,6 +192,7 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
         let flowCoordinator = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stackCoordinator,
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: userSession.clientProxy.deviceID,
+                                                            appsWithChats: userSession.clientProxy.witlyAppsWithChats,
                                                             diagnostics: .live(dsn: diagnosticsURL?.absoluteString))
         flowCoordinator.userIndicatorController = userIndicatorController
         if let makeReport {

@@ -931,7 +931,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func logout(userID: String) {
-        navigationRootCoordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: appSettings.hideBrandChrome))
+        navigationRootCoordinator.setRootCoordinator(SplashScreenCoordinator()) // WITLY SEAM (empty page)
         showLoadingIndicator()
         
         // The account's removal moves on to the next account or authentication.
@@ -939,7 +939,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func clearCache(userID: String) {
-        navigationRootCoordinator.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: appSettings.hideBrandChrome))
+        navigationRootCoordinator.setRootCoordinator(SplashScreenCoordinator()) // WITLY SEAM (empty page)
         showLoadingIndicator()
         
         // The account's restoration moves on to its flow again, or its removal to the next account or authentication.
