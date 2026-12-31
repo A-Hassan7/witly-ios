@@ -142,7 +142,7 @@ struct WitlyAskPage: View {
                 headerButton(\.image, UntranslatedL10n.screenWitlyCreationsTitle) { sheet = .creations }
             }
             headerButton(\.history, UntranslatedL10n.screenWitlyAskPastTitle) { isPastShown = true }
-                // Opening another conversation would lose the answer that is on its way.
+                // The answer that is on its way shows here.
                 .disabled(conversation.isAnswering)
                 .opacity(conversation.isAnswering ? 0.4 : 1)
             headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
@@ -194,8 +194,7 @@ struct WitlyAskPage: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.top, 12)
                 .padding(.bottom, Self.roomAtEnd)
-                // Or a slow scroll also presses the button it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                .simultaneousGesture(TapGesture())
+                .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
             .scrollBounceBehavior(.basedOnSize)

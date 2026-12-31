@@ -101,6 +101,53 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Past questions"].exists)
     }
     
+    // MARK: - An answer that was charged
+    
+    /// The connection is gone for 15 seconds after the question.
+    func testAnAnswerSurvivesALostConnection() {
+        let app = launch("askLost")
+        let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+        field.firstMatch.tapWhenThere()
+        field.firstMatch.typeText("When is karaoke?")
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+        
+        Thread.sleep(forTimeInterval: 8)
+        attach(app, "Lost-Connection")
+        XCTAssertFalse(failure(in: app).exists, "The answer can still come")
+        XCTAssertTrue(app.buttons["Sources"].firstMatch.waitForExistence(timeout: 40))
+        XCTAssertFalse(failure(in: app).exists)
+        attach(app, "Answer-After-A-Lost-Connection")
+    }
+    
+    /// Asked half a minute before the app was opened, which closed right after the question.
+    func testAnAnswerSurvivesClosingTheApp() {
+        let app = launch("askClosed")
+        openPastQuestion(in: app)
+        attach(app, "Opened-Again")
+        let answer = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nobody has told Jonah yet'")).firstMatch
+        XCTAssertTrue(answer.waitForExistence(timeout: 40))
+        XCTAssertFalse(failure(in: app).exists)
+        attach(app, "Answer-After-Closing")
+    }
+    
+    /// Asked six minutes before: the server doesn't have the answer any more.
+    func testAnAnswerThatIsGoneIsAFailure() {
+        let app = launch("askTooLate")
+        openPastQuestion(in: app)
+        XCTAssertTrue(failure(in: app).waitForExistence(timeout: 20))
+        attach(app, "Too-Late")
+    }
+    
+    private func openPastQuestion(in app: XCUIApplication) {
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Who tells Jonah?'")).firstMatch.tapWhenThere()
+        XCTAssertTrue(app.navigationBars["Past questions"].waitForNonExistence(timeout: 10))
+    }
+    
+    private func failure(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Witly couldn’t answer this'")).firstMatch
+    }
+    
     // MARK: - Slow scrolls in the sheet of a chat
     
     // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.
@@ -116,6 +163,8 @@ final class WitlyAskUITests: XCTestCase {
         let sources = app.buttons["Sources"].firstMatch
         XCTAssertTrue(sources.waitForExistence(timeout: 20))
         checkSlowScroll(app, from: sources, isAtEnd: true)
+        // A finger that rests first. A tap gesture around the buttons stops nothing then.
+        checkSlowScroll(app, from: sources, isAtEnd: true, afterResting: 1.2)
         sources.tap()
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch.waitForExistence(timeout: 10),
                       "A tap still opens them")
@@ -189,7 +238,7 @@ final class WitlyAskUITests: XCTestCase {
     }
     
     /// Moves the finger slowly, in one and a half seconds. Either button shows something over the page when it is pressed.
-    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool) {
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool, afterResting rest: TimeInterval = 0.05) {
         for distance in [34, 60] as [CGFloat] {
             // Quickly, which presses nothing. The other way it would close the sheet.
             for _ in 0..<4 where isAtEnd {
@@ -203,10 +252,10 @@ final class WitlyAskUITests: XCTestCase {
             }
             let before = button.frame.minY
             let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
+            start.press(forDuration: rest, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
                         withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
             Thread.sleep(forTimeInterval: 1.5)
-            attach(app, "Slow-Scroll-\(Int(distance))")
+            attach(app, "Slow-Scroll-\(rest)-\(Int(distance))")
             guard button.exists, button.isHittable else {
                 XCTFail("Scrolling by \(Int(distance)) points pressed \(button)")
                 return
