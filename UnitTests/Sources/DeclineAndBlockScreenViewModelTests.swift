@@ -77,4 +77,23 @@ struct DeclineAndBlockScreenViewModelTests {
         #expect(clientProxy.reportRoomForIdentifierReasonCalled)
         #expect(clientProxy.ignoreUserCalled)
     }
+    
+    /// WITLY SEAM (decline-words)
+    @Test
+    mutating func aFailedDeclineCanBeTriedAgain() async throws {
+        let room = InvitedRoomProxyMock(.init(id: "!room:matrix.org"))
+        room.rejectInvitationReturnValue = .failure(.sdkError(ClientProxyMockError.generic))
+        clientProxy.roomForIdentifierClosure = { _ in .invited(room) }
+        
+        let asked = deferFulfillment(context.$viewState) { $0.bindings.alert != nil }
+        context.send(viewAction: .decline)
+        try await asked.fulfill()
+        
+        let alert = try #require(context.viewState.bindings.alert)
+        #expect(alert.title == "That didn’t work. Try again.")
+        #expect(alert.message == nil)
+        #expect(alert.primaryButton.title == L10n.actionDismiss)
+        #expect(alert.secondaryButton?.title == L10n.actionTryAgain)
+        #expect(!clientProxy.ignoreUserCalled)
+    }
 }

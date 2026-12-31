@@ -764,7 +764,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         let logOut: () -> Void = { [weak self] in self?.actionsSubject.send(.logout) }
-        let settings = AlertInfoButton(title: L10n.commonSettings, role: .cancel) { [weak self] in
+        let settings = AlertInfoButton(title: L10n.commonSettings) { [weak self] in
             self?.handleAppRoute(.chatBackupSettings, animated: true)
         }
         
@@ -781,7 +781,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                                                                title: L10n.screenSignoutRecoveryDisabledTitle,
                                                                // WITLY SEAM (own-devices)
                                                                warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, other: settings, logOut: logOut)
+                                                               unsent: unsent, instead: settings, logOut: logOut)
             return
         }
         
@@ -789,7 +789,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(),
                                                                title: L10n.screenSignoutKeyBackupDisabledTitle,
                                                                warning: WitlyLogoutCheck.message(userSession.clientProxy, isOnlyDevice: isLastDevice),
-                                                               unsent: unsent, other: settings, logOut: logOut)
+                                                               unsent: unsent, instead: settings, logOut: logOut)
             return
         }
         

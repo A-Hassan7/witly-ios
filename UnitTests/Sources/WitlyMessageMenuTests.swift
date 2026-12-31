@@ -324,7 +324,7 @@ struct WitlyMessageMenuTests {
         try await waitUntil {
             switch label {
             case "Reply": hasReplied
-            case "Delete for everyone": viewModel.context.redactConfirmationInfo != nil
+            case "Delete for everyone": viewModel.context.redactConfirmationInfo != nil || viewModel.context.alertInfo != nil
             default: timelineController.toggleReactionToCalled
             }
         }
@@ -449,6 +449,24 @@ struct WitlyMessageMenuTests {
             }
         })
         #expect(!failedTimeline.redactReasonCalled)
+    }
+    
+    @Test("The question says what Slack does, has a Cancel, and asks for no reason",
+          arguments: [(.whatsapp, "This cannot be undone."), (.instagram, "This cannot be undone."), (.unknown, "This cannot be undone."),
+                      (.slack, "Workspace rules apply.")] as [(WitlyPlatformIdentity, String)])
+    func deleteQuestion(platform: WitlyPlatformIdentity, message: String) {
+        var isDeleted = false
+        let alert = AlertInfo.witlyDelete(id: "delete", on: platform) { isDeleted = true }
+        #expect(alert.title == "Delete for everyone?")
+        #expect(alert.message == message)
+        #expect(alert.textFields == nil)
+        #expect(alert.primaryButton.title == "Cancel")
+        #expect(alert.primaryButton.role == .cancel)
+        #expect(alert.primaryButton.action == nil)
+        #expect(alert.secondaryButton?.title == "Delete")
+        #expect(alert.secondaryButton?.role == .destructive)
+        alert.secondaryButton?.action?()
+        #expect(isDeleted)
     }
     
     @Test("Report opens Element's page")

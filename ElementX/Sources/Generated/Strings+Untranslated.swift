@@ -504,6 +504,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyJoinRequestsEmptyTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_join_requests_empty_title") }
     /// Delete for everyone
     internal static var screenWitlyMessageDelete: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete") }
+    /// This cannot be undone.
+    internal static var screenWitlyMessageDeleteMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_message") }
+    /// Workspace rules apply.
+    internal static var screenWitlyMessageDeleteMessageSlack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_message_slack") }
+    /// Delete for everyone?
+    internal static var screenWitlyMessageDeleteTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_delete_title") }
     /// %1$d edits left
     internal static func screenWitlyMessageEditCountMany(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_count_many", p1)

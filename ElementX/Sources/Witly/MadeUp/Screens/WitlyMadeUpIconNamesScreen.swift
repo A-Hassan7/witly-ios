@@ -15,7 +15,8 @@ final class WitlyMadeUpIconNamesScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         switch ProcessInfo.witlySetting("WITLY_ICON") {
         case "map": AnyView(ElementNavigationStack { LocationSharingScreen(context: map.context) })
-        case "photo": AnyView(WitlyMadeUpViewer())
+        case "photo": AnyView(WitlyMadeUpViewer(isOwn: false))
+        case "ownPhoto": AnyView(WitlyMadeUpViewer(isOwn: true))
         default:
             AnyView(VStack(spacing: 0) {
                 KnockRequestsBannerView(requests: KnockRequestsBannerView_Previews.multipleRequests, onDismiss: { }, onAccept: nil, onViewAll: { })
@@ -29,7 +30,12 @@ final class WitlyMadeUpIconNamesScreen: WitlyMadeUpScreen {
 
 /// The viewer for photos and files.
 private struct WitlyMadeUpViewer: View {
-    @State private var viewModel: TimelineMediaPreviewViewModel? = TimelineMediaPreviewModifier_Previews.makeViewModel()
+    @State private var viewModel: TimelineMediaPreviewViewModel?
+    
+    /// - Parameter isOwn: whether the user sent it, and so can delete it.
+    init(isOwn: Bool) {
+        _viewModel = State(initialValue: TimelineMediaPreviewModifier_Previews.makeViewModel(isOutgoing: isOwn))
+    }
     
     var body: some View {
         Color.clear.timelineMediaPreview(viewModel: $viewModel)

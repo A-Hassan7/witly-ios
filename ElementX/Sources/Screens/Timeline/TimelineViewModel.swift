@@ -562,7 +562,11 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):
-                    state.bindings.redactConfirmationInfo = .init(id: itemID)
+                    if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
+                        displayAlert(.witlyDelete(itemID))
+                    } else {
+                        state.bindings.redactConfirmationInfo = .init(id: itemID)
+                    }
                 case .witlyConfirmRemovingUnsent(let itemID): // WITLY SEAM (waiting-messages)
                     displayAlert(.witlyRemoveUnsent(itemID))
                 case .showDebugInfo(let debugInfo):
@@ -1201,6 +1205,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                  let currentID = timelineController.timelineItems.first { $0.id.uniqueID == itemID.uniqueID }?.id
                                                  timelineInteractionHandler.redact(currentID ?? itemID, reason: nil)
                                              })
+        case .witlyDelete(let itemID): // WITLY SEAM (message-menu)
+            state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
+                self?.timelineInteractionHandler.redact(itemID, reason: nil)
+            }
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,
