@@ -402,11 +402,9 @@ final class WitlyMadeUpMakeBusyScreen: WitlyMadeUpMakeScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        let making = ["one", "two"].map {
-            #"{"id": "\#($0)", "kind": "image", "status": "running", "prompt": "Jonah on stage", "created_at": "2026-12-30T09:00:00Z"}"#
-        }
-        let creations = #""creations": [\#(making.joined(separator: ", "))]"#
-        return super.answers.merging(["GET /create": .init(WitlyMadeUp.createAnswer.replacing(#""creations": []"#, with: creations))]) { $1 }
+        // Each by itself too, as the app looks after them one by one, and one that the server doesn't know is gone.
+        let making = ["one", "two"].map { WitlyCreation(id: $0, kind: .image, status: .running, prompt: "Jonah on stage", createdAt: .now) }
+        return super.answers.merging(WitlyMadeUp.answers(with: making)) { $1 }
     }
 }
 

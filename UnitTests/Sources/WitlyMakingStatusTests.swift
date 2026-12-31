@@ -56,6 +56,31 @@ struct WitlyMakingStatusTests {
         #expect(store.creations.map(\.id) == [id])
     }
     
+    /// The page Make closes when the store doesn't have its creation any more, so this is also what keeps the page open.
+    @Test("Only the server's 404 takes away what is being made, never a lost connection or an error", arguments: [nil, -1, 401, 429, 500, 502, 503, 504])
+    func onlyA404TakesItAway(status: Int?) async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let making = makeStatus(store)
+        let id = try await make(in: store).id
+        
+        await server.failLooking(with: status.map { AGChatAPIError(status: $0, detail: "") } ?? URLError(.networkConnectionLost))
+        for _ in 0..<500 where await server.failedLooks < 3 {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(await server.failedLooks >= 3)
+        await store.refresh()
+        #expect(store.loadState == .failed)
+        #expect(store.creation(id: id)?.isInProgress == true)
+        #expect(making.isMaking)
+        
+        // It is still looked after once the server answers again.
+        await server.failLooking(with: nil)
+        try await server.delete(id: id)
+        try await waitUntil { store.creation(id: id) == nil }
+        #expect(!making.isMaking)
+    }
+    
     @Test
     func afterARestartOnlyThePictureShows() async {
         let store = makeStore(PricedServer([creation("1")]))
@@ -440,9 +465,17 @@ struct WitlyMakingStatusTests {
 private actor PricedServer: WitlyCreationServiceProtocol {
     private var made: [WitlyCreation]
     private(set) var orders: [WitlyCreationOrder] = []
+    /// How often a look at one creation has failed with `lookError`.
+    private(set) var failedLooks = 0
+    private var lookError: (any Error)?
     
     init(_ made: [WitlyCreation] = []) {
         self.made = made
+    }
+    
+    /// Neither the list nor a single one can be loaded.
+    func failLooking(with error: (any Error)?) {
+        lookError = error
     }
     
     func finish(_ id: WitlyCreation.ID) {
@@ -461,6 +494,9 @@ private actor PricedServer: WitlyCreationServiceProtocol {
     }
     
     func creations() async throws -> WitlyCreationList {
+        if let lookError {
+            throw lookError
+        }
         let list = #"""
         {"creations": [], "kinds": ["image"], "kind_details": [
           {"kind": "image", "name": "Picture", "icon": "photo", "credits": 1000, "credits_per_second": null,
@@ -472,6 +508,10 @@ private actor PricedServer: WitlyCreationServiceProtocol {
     }
     
     func creation(id: String) async throws -> WitlyCreation {
+        if let lookError {
+            failedLooks += 1
+            throw lookError
+        }
         guard let creation = made.first(where: { $0.id == id }) else { throw AGChatAPIError(status: 404, detail: "") }
         return creation
     }
