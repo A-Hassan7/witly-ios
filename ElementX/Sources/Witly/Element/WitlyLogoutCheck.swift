@@ -36,7 +36,7 @@ final class WitlyLogoutCheck {
     static func message(_ clientProxy: ClientProxyProtocol?, isOnlyDevice: Bool) -> String {
         let isGuess = clientProxy.map { WitlyOwnDevices.isGuess(userID: $0.userID, deviceID: $0.deviceID ?? "") } ?? true
         return if clientProxy?.secureBackupController.recoveryState.value == .disabled {
-            L10n.screenSignoutRecoveryDisabledSubtitle // There is no recovery code yet.
+            UntranslatedL10n.screenWitlyLogOutNoCode
         } else if isOnlyDevice, !isGuess {
             L10n.screenSignoutKeyBackupDisabledSubtitle
         } else {

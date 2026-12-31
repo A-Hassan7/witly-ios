@@ -55,6 +55,25 @@ struct WitlyElementWordsTests {
         #expect(shown.filter { $1.localizedCaseInsensitiveContains("recovery key") }.keys.sorted() == [])
     }
     
+    /// The two that are left name a setting of Element's older app, on another phone.
+    @Test
+    func keyStorageIsCalledABackup() {
+        let shown = element.merging(ours) { $1 }
+        #expect(shown.filter { $1.localizedCaseInsensitiveContains("key storage") }.keys.sorted() == ["screen_missing_key_backup_step_4", "screen_missing_key_backup_title"])
+    }
+    
+    /// What people take and send is a photo, and what Witly makes is a picture.
+    @Test
+    func nothingIsCalledAnImage() throws {
+        let element = element.merging(ours) { $1 }
+        #expect(element.filter { $1.firstMatch(of: #/(?i)\bimages?\b/#) != nil }.keys.sorted() == [])
+        for table in ["UntranslatedChat", "UntranslatedInbox", "UntranslatedMake", "UntranslatedYou"] {
+            let texts = try Self.texts(table, "en", hasPlurals: false)
+            #expect(texts.filter { $1.firstMatch(of: #/(?i)\bimages?\b/#) != nil }.keys.sorted() == [], "\(table)")
+        }
+        #expect(L10n.commonImage != UntranslatedL10n.screenWitlyCreateKindImage)
+    }
+    
     @Test
     func theMessageListHasNoRooms() {
         let shown = element.merging(ours) { $1 }.filter { $0.key.hasPrefix("state_event_") || $0.key == "screen_room_timeline_state_changes" }
@@ -74,7 +93,6 @@ struct WitlyElementWordsTests {
     func aPhoneInEnglishShowsOurWords(language: String) {
         Bundle.overrideLocalizations = [language]
         defer { Bundle.overrideLocalizations = nil }
-        #expect(L10n.screenSignoutRecoveryDisabledSubtitle == "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.")
         #expect(L10n.commonNoRoomName == "Chat without a name")
         #expect(L10n.stateEventRoomNameChanged("Ines", "Hiking") == "Ines changed the chat name to: Hiking")
         #expect(L10n.commonFavourite == "Favourite")
@@ -101,13 +119,25 @@ struct WitlyElementWordsTests {
         #expect(L10n.stateEventRoomCreatedByYou == german["state_event_room_created_by_you"])
     }
     
+    /// Element's say that nothing is lost, and that who is blocked can't write any more.
+    @Test(arguments: ["en", "en-US", "de", "fr"])
+    func whatWouldBeUntrueIsOursInEveryLanguage(language: String) {
+        Bundle.overrideLocalizations = [language]
+        defer { Bundle.overrideLocalizations = nil }
+        #expect(UntranslatedL10n.screenWitlyLogOutNoCode == "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.")
+        #expect(WitlyBlockWords.message(platform: .whatsapp) == "You won’t see their messages in Witly. They can still message and call you on WhatsApp.")
+        #expect(WitlyBlockWords.message(platform: .unknown) == "You won’t see their messages in Witly.")
+        #expect(UntranslatedL10n.screenWitlyDeclineAndBlockMessage == "Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.")
+    }
+    
     // MARK: What iOS asks
     
     /// Approved by the owner, word for word, and in English in every language until they are translated.
     @Test(arguments: [("NSPhotoLibraryUsageDescription", "See your recent photos when you tap + in a chat. Only the ones you pick get sent."),
                       ("NSMicrophoneUsageDescription", "Lets you record voice messages, film videos with sound and join calls."),
                       ("NSCameraUsageDescription", "Lets you take photos and videos, join video calls and scan QR codes."),
-                      ("NSLocationWhenInUseUsageDescription", "Lets Ask Witly use your rough area for local answers, if you turn that on.")])
+                      ("NSLocationWhenInUseUsageDescription", "Lets Ask Witly use your rough area for local answers, if you turn that on."),
+                      ("NSFaceIDUsageDescription", "Lets you unlock Witly, open What Witly knows and show your recovery code.")])
     func thePermissionQuestionsAreOurs(key: String, text: String) {
         #expect(Bundle.app.infoDictionary?[key] as? String == text)
         for language in Bundle.app.localizations {

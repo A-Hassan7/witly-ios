@@ -149,7 +149,7 @@ private struct WitlyCreationTile: View {
             .clipShape(RoundedRectangle(cornerRadius: 10))
             .contentShape(RoundedRectangle(cornerRadius: 10))
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(creation.kind.medium == .image ? L10n.commonImage : L10n.commonVideo), \(creation.prompt ?? "")")
+            .accessibilityLabel("\(creation.kind.medium == .image ? UntranslatedL10n.screenWitlyCreateKindImage : L10n.commonVideo), \(creation.prompt ?? "")")
             .task(id: creation.status) {
                 if creation.status == .done {
                     image = await store.image(for: creation)
@@ -174,7 +174,7 @@ struct WitlyCreationDetailView: View {
     }
     
     private var title: String {
-        creation?.kind == .video ? L10n.commonVideo : L10n.commonImage
+        creation?.kind == .video ? L10n.commonVideo : UntranslatedL10n.screenWitlyCreateKindImage
     }
     
     var body: some View {

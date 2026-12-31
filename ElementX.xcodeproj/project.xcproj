@@ -3732,6 +3732,7 @@
                   "children": [
                     { "path": "WitlyAIDevice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyAppHooks.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyBlockWords.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBridgeIdentity.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyBridgeNotes.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyCanonicalAccount.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -3772,6 +3773,7 @@
                     { "path": "WitlySessionRestorer.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyShareMediaSender.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyUnfinishedRecovery.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyUserSessionHook.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyVerificationState.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
@@ -3944,6 +3946,7 @@
                   "kind": "group",
                   "path": "Messages",
                   "children": [
+                    { "path": "WitlyDeleteLimit.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyEditLimit.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyHeldMessage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMessageChat.swift", "target-membership": [ "ElementX/compile-sources" ] },

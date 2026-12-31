@@ -70,7 +70,7 @@
 "screen_witly_security_key_forwarded_known_profile" = "%1$@ (%2$@) shared this message since you were not in the chat when it was sent.";
 "screen_witly_security_key_forwarded_unknown_profile" = "%1$@ shared this message since you were not in the chat when it was sent.";
 "screen_witly_security_title" = "Security and recovery";
-"screen_witly_account_credits_footer" = "Used for reply ideas, Ask Witly, and making images and videos.";
+"screen_witly_account_credits_footer" = "Used for reply ideas, Ask Witly, and making pictures and videos.";
 "screen_witly_account_deletion_step_one" = "Step 1 of 2";
 "screen_witly_account_deletion_step_two" = "Step 2 of 2";
 "screen_witly_account_deletion_warning_accounts" = "Your WhatsApp, Instagram and Slack accounts stay as they are.";
@@ -344,3 +344,4 @@
 "screen_witly_account_log_out_foot" = "Your apps stay connected. We’ll check your recovery code before you go.";
 "screen_witly_devices_only_here" = "You’re only signed in here.";
 "screen_witly_devices_ai_foot" = "Witly’s AI can also read your chats to suggest replies and answer questions. Turn it off for a chat in What Witly knows.";
+"screen_witly_log_out_no_code" = "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.";

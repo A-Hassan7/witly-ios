@@ -107,7 +107,7 @@ extension WitlyIdea.Format {
     var name: String {
         switch self {
         case .meme: UntranslatedL10n.screenWitlyIdeasMeme
-        case .image: L10n.commonImage
+        case .image: UntranslatedL10n.screenWitlyCreateKindImage
         case .video: L10n.commonVideo
         }
     }

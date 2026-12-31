@@ -191,7 +191,7 @@ class UserSessionScreenTests: XCTestCase {
         
         // iOS 27 doesn't expose accessibility identifiers on menu items, so find them by their label.
         app.buttons[A11yIdentifiers.spaceScreen.moreMenu].tap()
-        app.collectionViews.buttons["Create room"].tap()
+        app.collectionViews.buttons["Create group"].tap()
         XCTAssertTrue(app.buttons[A11yIdentifiers.createRoomScreen.cancel].waitForExistence(timeout: 5.0))
         try await Task.sleep(for: .seconds(1))
         try await app.assertScreenshot(step: Step.createSpaceRoomScreen)

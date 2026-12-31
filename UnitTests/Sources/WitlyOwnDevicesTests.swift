@@ -291,7 +291,7 @@ struct WitlyOwnDevicesTests {
         try await tooEarly.fulfill()
         #expect(context.viewState.forcedLogoutIndicator == nil)
         #expect(context.alertInfo?.title == L10n.screenSignoutRecoveryDisabledTitle)
-        #expect(context.alertInfo?.message == L10n.screenSignoutRecoveryDisabledSubtitle)
+        #expect(context.alertInfo?.message == UntranslatedL10n.screenWitlyLogOutNoCode)
         #expect(context.alertInfo?.secondaryButton?.title == L10n.actionCancel)
         
         let loggedOut = deferFulfillment(viewModel.actions) { $0 == .forceLogout }
