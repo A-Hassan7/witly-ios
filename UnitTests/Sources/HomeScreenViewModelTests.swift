@@ -112,6 +112,30 @@ final class HomeScreenViewModelTests {
         #expect(context.alertInfo != nil)
     }
     
+    // WITLY SEAM (remove-from-chats)
+    @Test("What the app says while a chat goes, and that it only claims to have left one that was left",
+          arguments: [(nil, ["Leaving chat", "Left chat"]),
+                      (.init(appName: "WhatsApp", isGroup: true), ["Removing group"]),
+                      (.init(appName: "WhatsApp", isGroup: false), ["Removing chat"])] as [(WitlyChatRemoval?, [String])])
+    func wordsWhileAChatGoes(removal: WitlyChatRemoval?, titles: [String]) async throws {
+        let indicators = UserIndicatorControllerMock()
+        setupViewModel(userIndicatorController: indicators)
+        let room = JoinedRoomProxyMock(.init(id: "1", name: "Some room"))
+        room.leaveRoomClosure = { .success(()) }
+        clientProxy.roomForIdentifierClosure = { _ in .joined(room) }
+        
+        let deferred = deferFulfillment(viewModel.actions) { action in
+            if case .roomLeft = action {
+                true
+            } else {
+                false
+            }
+        }
+        context.send(viewAction: .confirmLeaveRoom(roomIdentifier: "1", witlyRemoval: removal))
+        try await deferred.fulfill()
+        #expect(indicators.submitIndicatorDelayReceivedInvocations.map(\.indicator.title) == titles)
+    }
+    
     @Test("Leaving a room reports it as left without showing an alert")
     func leaveRoomSuccess() async throws {
         setupViewModel()
@@ -296,6 +320,29 @@ final class HomeScreenViewModelTests {
         for invite in invites {
             #expect(!invite.badges.isDotShown)
         }
+    }
+    
+    @Test("The invites filter knows whether an invitation waits, and leaves out the ones that the list hides")
+    func waitingInvites() async throws {
+        let allRooms = CurrentValueSubject<[RoomSummary], Never>(.mockRooms)
+        let staticProvider = RoomSummaryProviderMock(.init(state: .loaded([])))
+        staticProvider.roomListPublisher = allRooms.asCurrentValuePublisher()
+        setupViewModel(staticRoomSummaryProvider: staticProvider)
+        
+        var deferred = deferFulfillment(context.$viewState) { $0.bindings.filtersState.hasInvites == false }
+        try await deferred.fulfill()
+        
+        deferred = deferFulfillment(context.$viewState) { $0.bindings.filtersState.hasInvites == true }
+        allRooms.send(.mockRooms + .mockInvites)
+        try await deferred.fulfill()
+        
+        deferred = deferFulfillment(context.$viewState) { $0.bindings.filtersState.hasInvites == false }
+        allRooms.send(.mockRooms + [RoomSummary].mockInvites.map { invite in
+            var invite = invite
+            invite.serviceRoom = .bridgeManagement
+            return invite
+        })
+        try await deferred.fulfill()
     }
     
     @Test("Accepting an invite presents the room and forgets that it was seen")
@@ -705,7 +752,8 @@ final class HomeScreenViewModelTests {
     }
     
     private func setupViewModel(otherAccountUserIDs: [String] = [], securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil, invites: InviteType? = nil, roomSummaryProvider: RoomSummaryProviderMock? = nil,
-                                bugReportService: BugReportServiceMock? = nil) {
+                                staticRoomSummaryProvider: RoomSummaryProviderMock? = nil,
+                                bugReportService: BugReportServiceMock? = nil, userIndicatorController: UserIndicatorControllerMock? = nil) {
         cancellables.removeAll()
         
         var rooms: [RoomSummary] = .mockRooms
@@ -723,6 +771,9 @@ final class HomeScreenViewModelTests {
         
         clientProxy = ClientProxyMock(.init(userID: "@mock:client.com",
                                             roomSummaryProvider: self.roomSummaryProvider))
+        if let staticRoomSummaryProvider {
+            clientProxy.staticRoomSummaryProvider = staticRoomSummaryProvider
+        }
         
         clientProxy.joinRoomViaReturnValue = .success(())
         clientProxy.joinRoomAliasReturnValue = .success(())
@@ -757,7 +808,7 @@ final class HomeScreenViewModelTests {
                                         selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                         analyticsService: AnalyticsServiceMock(.init()),
                                         bugReportService: bugReportService ?? BugReportServiceMock(.init()),
-                                        userIndicatorController: UserIndicatorControllerMock())
+                                        userIndicatorController: userIndicatorController ?? UserIndicatorControllerMock())
     }
 }
 

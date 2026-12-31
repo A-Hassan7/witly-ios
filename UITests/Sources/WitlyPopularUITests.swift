@@ -63,7 +63,10 @@ final class WitlyPopularUITests: XCTestCase {
         let field = app.textFields["witly-popular-field"]
         let top = field.frame.minY
         field.tap()
-        assertBecomesTrue { field.frame.minY < top }
+        // A short phone has the sheet at its full height from the start.
+        if app.frame.height >= 716 {
+            assertBecomesTrue { field.frame.minY < top }
+        }
         field.typeText("karaoke")
         assertBecomesTrue { app.buttons["Clear"].exists }
         XCTAssertTrue(onlyPopular.exists)

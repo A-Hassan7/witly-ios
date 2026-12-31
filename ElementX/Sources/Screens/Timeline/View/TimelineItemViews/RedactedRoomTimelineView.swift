@@ -10,12 +10,20 @@ import Foundation
 import SwiftUI
 
 struct RedactedRoomTimelineView: View {
+    @Environment(\.timelineContext) private var context
     let timelineItem: RedactedRoomTimelineItem
     
     var body: some View {
         TimelineStyler(timelineItem: timelineItem) {
-            Label(timelineItem.body, icon: \.delete, iconSize: .small, relativeTo: .compound.bodyLG)
-                .labelStyle(RoomTimelineViewPlaceholderLabelStyle())
+            // WITLY SEAM (bridge notices)
+            if let undelivered = timelineItem.properties.witlyUndelivered {
+                Label(undelivered.title, icon: \.delete, iconSize: .small, relativeTo: .compound.bodyLG)
+                    .labelStyle(RoomTimelineViewPlaceholderLabelStyle())
+                    .onTapGesture { context?.send(viewAction: .itemSendInfoTapped(itemID: timelineItem.id)) }
+            } else {
+                Label(timelineItem.body, icon: \.delete, iconSize: .small, relativeTo: .compound.bodyLG)
+                    .labelStyle(RoomTimelineViewPlaceholderLabelStyle())
+            }
         }
     }
 }

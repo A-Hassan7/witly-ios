@@ -179,9 +179,8 @@ private extension RoomMemberDetails {
     
     /// The entry of somebody who left or was banned may come without the name and picture that they had.
     func keepingName(of older: RoomMemberDetails?) -> RoomMemberDetails {
-        let name = WitlyBridgeIdentity.knownName(name, of: id) ?? ""
-        guard name.isBlank, let older else { return self }
-        return named(older.name, avatarURL: avatarURL ?? older.avatarURL)
+        guard !WitlyPersonName.isName(name, of: id), let older else { return self }
+        return named(WitlyPersonName.isName(older.name, of: id) ? older.name : name ?? older.name, avatarURL: avatarURL ?? older.avatarURL)
     }
     
     func named(_ name: String?, avatarURL: URL?) -> RoomMemberDetails {

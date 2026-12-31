@@ -249,6 +249,8 @@ final class WitlyIdeaCard {
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
+    /// An idea was put into the field, or taken back with Undo.
+    @ObservationIgnored var onUse: ((Bool) -> Void)?
     
     /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
     @ObservationIgnored var isChatAtBottom = true
@@ -265,7 +267,11 @@ final class WitlyIdeaCard {
     /// The round is for a message that came in while the user had the chat open.
     @ObservationIgnored private var isForNews = false
     @ObservationIgnored private var isAnswered = false
-    @ObservationIgnored private var hasUsedIdea = false
+    /// One of this round's ideas was put into the field, and not taken back.
+    @ObservationIgnored private var hasUsedIdea = false {
+        didSet { onUse?(hasUsedIdea) }
+    }
+    
     @ObservationIgnored private var field = Field()
     @ObservationIgnored private var isInserting = false
     /// When the card put the keyboard away. Nil once the user is in the field again.
@@ -388,6 +394,13 @@ final class WitlyIdeaCard {
         forgetWaiting()
         isAnswered = true
         isDone = hasUsedIdea
+    }
+    
+    /// The user sent an idea of this round that they had put into the field before they left the chat.
+    func endRound() {
+        close()
+        forgetWaiting()
+        isDone = true
     }
     
     /// The first idea of a round is there. The card comes up by itself only for somebody who asked, or for a message that came

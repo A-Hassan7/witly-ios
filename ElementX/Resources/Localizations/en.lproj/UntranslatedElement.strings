@@ -169,6 +169,11 @@
 "screen_notification_settings_mentions_only_disclaimer" = "Some encrypted chats can’t send alerts just for mentions and replies.";
 "screen_notification_settings_room_mention_label" = "Mentions of everyone";
 
+/* Photos, videos and files are sent in a chat. Nobody uploads them to a timeline. */
+"action_view_in_timeline" = "Show in chat";
+"screen_media_details_uploaded_by" = "Sent by";
+"screen_media_details_uploaded_on" = "Sent on";
+
 /* "photo" for "image": what people take and send. What Witly makes is a "picture". */
 "a11y_gallery_image" = "Gallery, photo %1$d";
 "common_an_image" = "a photo";
@@ -185,6 +190,12 @@
 
 /* "Wi-Fi" on every phone. */
 "screen_qr_code_login_connection_note_secure_state_list_item_2" = "If you encounter the same problem, try a different Wi-Fi network or use your mobile data instead of Wi-Fi";
+
+/* Signing in with a QR code. Nobody in Witly knows of an account provider. */
+"screen_link_new_device_error_not_supported_subtitle" = "You can’t sign in with a QR code. On the new device, sign in the usual way.";
+"screen_qr_code_login_error_sliding_sync_not_supported_subtitle" = "This account doesn’t work with %1$@.";
+"screen_qr_code_login_initial_state_subtitle" = "This doesn’t work with every account.";
+"screen_qr_code_login_verify_code_subtitle" = "You may be asked for this code to confirm it’s you.";
 
 /* British spelling also on phones set to American English: the text of Element's en.lproj. */
 "a11y_collapse_message_text_field" = "Minimise message text field";

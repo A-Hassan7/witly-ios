@@ -171,6 +171,8 @@
 "screen_witly_settings_rules_subtitle" = "When replying for you";
 "screen_witly_settings_rules_placeholder" = "What should Witly always do or never do?";
 "screen_witly_settings_rules_footer" = "Up to 2,000 characters. Applies in every chat.";
+"screen_witly_settings_rules_discard_title" = "Discard changes?";
+"screen_witly_settings_rules_discard_message" = "Unlock first if you want to save them.";
 "screen_witly_settings_saved" = "Saved";
 "screen_witly_settings_notifications" = "Notifications";
 "screen_witly_settings_privacy" = "Privacy and lock";
@@ -320,6 +322,10 @@
 /* After "Check again". */
 "screen_witly_platforms_checked" = "Checked just now";
 "screen_witly_platforms_remove" = "Remove from Witly";
+/* Asks before an app is removed. Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_question" = "Remove %1$@?";
+/* The button below that question. Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_confirm" = "Remove %1$@";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_remove_foot" = "Older chats may disappear from Witly. Your %1$@ account stays as it is.";
 "screen_witly_settings_lock_title" = "Witly is locked";

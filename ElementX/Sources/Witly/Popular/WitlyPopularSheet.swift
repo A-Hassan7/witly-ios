@@ -64,7 +64,7 @@ struct WitlyPopularSheet: View {
             }
         }
         .background(WitlyTokens.input)
-        .presentationDetents(isAlwaysFull ? [.large] : [WitlyPopularLayout.lowDetent, .large], selection: .init { isFull ? .large : detent } set: { detent = $0 })
+        .witlySheetHeight(nil, or: isAlwaysFull ? [.large] : [WitlyPopularLayout.lowDetent, .large], selection: .init { isFull ? .large : detent } set: { detent = $0 })
         // The results scroll in the low sheet too. The handle and what is around it pull the sheet.
         .presentationContentInteraction(.scrolls)
         // The page has its own, with a name for VoiceOver.

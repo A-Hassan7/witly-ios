@@ -32,14 +32,13 @@ struct RedactConfirmationView: View {
                 .witlySteadyButtons() // WITLY SEAM (slow scroll): or a slow pull at the sheet presses a button.
                 .readHeight($sheetHeight)
             }
-            .scrollBounceBehavior(.basedOnSize)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ToolbarButton(role: .close) { dismiss() }
                 }
             }
         }
-        .presentationDetents([.height(sheetHeight + topPadding)])
+        .witlySheetHeight(sheetHeight + topPadding, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.hidden)
         .presentationBackground(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()

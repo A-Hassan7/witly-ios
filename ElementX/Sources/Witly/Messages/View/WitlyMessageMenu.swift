@@ -68,13 +68,12 @@ struct WitlyMessageMenu: View {
             .background { WitlyFingerMoveWatch(finger: finger) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
-        .scrollBounceBehavior(.basedOnSize)
         // An iPad's sheet is lower than the menu with large text, and can end right between two buttons.
         .witlyFadesWhereCut(height: fadeHeight)
         .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)
@@ -322,7 +321,7 @@ extension WitlyMessageMenu {
     
     /// What VoiceOver says for the message: who wrote it and when as well, which the eye finds in the chat behind the menu.
     static func spokenQuote(of item: EventBasedTimelineItemProtocol) -> String {
-        let name = WitlyBlockedPeopleScreen.name(of: .init(userID: item.sender.id, displayName: item.sender.displayName))
+        let name = WitlyPersonName.known(item.sender.displayName, of: item.sender.id)
         return [name ?? (item.isOutgoing ? L10n.commonYou : UntranslatedL10n.screenWitlySettingsBlockedUnknown), item.witlyQuote, item.timestamp.formattedTime()]
             .joined(separator: ", ")
     }
@@ -361,7 +360,6 @@ extension WitlyMessageMenu {
     
     /// The key of the user's own reaction with this emoji. Apps differ in the sign after it that asks for its coloured form.
     static func ownReaction(_ emoji: String, in reactions: [AggregatedReaction]) -> String? {
-        let plain = { (key: String) in key.unicodeScalars.filter { $0 != "\u{FE0F}" }.map(\.value) }
-        return reactions.first { $0.isHighlighted && plain($0.key) == plain(emoji) }?.key
+        reactions.first { $0.isHighlighted && WitlyKeptReaction.isSame($0.key, emoji) }?.key
     }
 }

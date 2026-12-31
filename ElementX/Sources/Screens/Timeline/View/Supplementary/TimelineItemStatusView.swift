@@ -42,7 +42,7 @@ struct TimelineItemStatusView: View {
         case .sending:
             TimelineDeliveryStatusView(deliveryStatus: .sending)
         case .sent, .none:
-            if isLastOutgoingMessage {
+            if isLastOutgoingMessage, timelineItem.properties.witlyUndelivered == nil { // WITLY SEAM (bridge notices)
                 // We only display the sent icon for the latest outgoing message
                 TimelineDeliveryStatusView(deliveryStatus: .sent)
             }

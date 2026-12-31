@@ -366,7 +366,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 return false
             }
             
-            return item.sender.id == roomProxy.ownUserID && item.isEditable
+            return item.sender.id == roomProxy.ownUserID && item.witlyCanBeEdited
         }) else {
             return
         }
@@ -503,9 +503,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 case .fullyReadEventID(let eventID):
                     witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
                 case .witlyFailedRedacting: // WITLY SEAM (message-menu)
-                    if WitlyRedesign.showsMessageMenu {
-                        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
-                    }
+                    witlySayDeletingFailed()
+                case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
+                    question.map(displayAlert) ?? displayErrorToast(words)
                 }
             }
             .store(in: &cancellables)
@@ -562,7 +562,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):
-                    state.bindings.redactConfirmationInfo = .init(id: itemID)
+                    askBeforeRedacting(itemID) // WITLY SEAM (message-menu)
                 case .witlyConfirmRemovingUnsent(let itemID): // WITLY SEAM (waiting-messages)
                     displayAlert(.witlyRemoveUnsent(itemID))
                 case .showDebugInfo(let debugInfo):
@@ -816,6 +816,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayResolveSendFailure(failure: failure,
                                                            sendHandle: sendHandle))
             
+        } else if let undelivered = eventTimelineItem.properties.witlyUndelivered { // WITLY SEAM (bridge notices)
+            displayAlert(.witlyUndelivered(undelivered, itemID: itemID))
         } else if let forwarderMessage = eventTimelineItem.properties.encryptionForwarder?.message {
             displayAlert(.encryptionForwarder(forwarderMessage))
         } else if let authenticityMessage =
@@ -1161,6 +1163,15 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         userIndicatorController.retractIndicatorWithId(Constants.focusTimelineToastIndicatorID)
     }
     
+    /// WITLY SEAM (message-menu): the new menu asks for no reason.
+    private func askBeforeRedacting(_ itemID: TimelineItemIdentifier) {
+        if WitlyRedesign.showsMessageMenu {
+            displayAlert(.witlyDelete(itemID))
+        } else {
+            state.bindings.redactConfirmationInfo = .init(id: itemID)
+        }
+    }
+    
     private func displayAlert(_ type: TimelineAlertInfoType) {
         switch type {
         case .audioRecodingPermissionError:
@@ -1208,6 +1219,19 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                                  let currentID = timelineController.timelineItems.first { $0.id.uniqueID == itemID.uniqueID }?.id
                                                  timelineInteractionHandler.redact(currentID ?? itemID, reason: nil)
                                              })
+        case .witlyDelete(let itemID): // WITLY SEAM (message-menu)
+            state.bindings.alertInfo = .witlyDelete(id: type, on: state.witlyMessageChat?.platform() ?? .unknown) { [weak self] in
+                self?.timelineInteractionHandler.redact(itemID, reason: nil)
+            }
+        case .witlyUndelivered(var undelivered, let itemID): // WITLY SEAM (bridge notices)
+            if state.witlyMessageChat?.wasSentAgain(undelivered) == true { undelivered.mayRetry = false }
+            state.bindings.alertInfo = .init(id: type,
+                                             title: undelivered.title,
+                                             message: undelivered.explanation,
+                                             primaryButton: .init(title: undelivered.canTryAgain ? L10n.actionCancel : L10n.actionOk, role: .cancel, action: nil),
+                                             verticalButtons: undelivered.canTryAgain ? [.init(title: L10n.actionTryAgain) { [weak self] in
+                                                 self?.witlyResend(undelivered, itemID: itemID)
+                                             }] : nil)
         case .inviteAgain:
             state.bindings.alertInfo = .init(id: .inviteAgain,
                                              title: L10n.screenRoomInviteAgainAlertTitle,
@@ -1221,6 +1245,28 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .unknown:
             state.bindings.alertInfo = .init(id: .unknown, title: L10n.commonError)
         }
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    private func witlyResend(_ undelivered: WitlyUndelivered, itemID: TimelineItemIdentifier) {
+        // While the question was open, the bridge may have taken its notice back or a newer edit may have taken its place.
+        guard timelineController.timelineItems.contains(where: {
+            guard let properties = ($0 as? EventBasedTimelineItemProtocol)?.properties else { return false }
+            return properties.witlyUndelivered?.failedEventID == undelivered.failedEventID
+                || properties.witlyKeptReactions.values.contains { $0.failedEventID == undelivered.failedEventID }
+        }) else { return }
+        let event = timelineController.debugInfo(for: itemID)
+        Task { [weak self] in
+            guard let self, let resend = state.witlyMessageChat?.resend,
+                  await !resend(undelivered, event.originalJSON, event.latestEditJSON) else { return }
+            displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+        }
+    }
+    
+    /// WITLY SEAM (message-menu)
+    private func witlySayDeletingFailed() {
+        guard WitlyRedesign.showsMessageMenu else { return }
+        displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
     }
     
     private func displayErrorToast(_ title: String) {
