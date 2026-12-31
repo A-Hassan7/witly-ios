@@ -88,6 +88,24 @@ nonisolated struct WitlyOwnKeysTests {
         #expect(await !ownKeys(identity: answer, backup: mine).isIdentityMissing(for: session))
     }
     
+    @Test(arguments: [("mine", "FIRST", "signing", #""ed25519:FIRST":"x""#, true),
+                      ("mine", "FIRST", "signing", #""ed25519:FIRST":"x","ed25519:older":"x""#, true),
+                      ("mine", "FIRST", "signing", #""ed25519:FIRST":"x","ed25519:signing":"x""#, false),
+                      ("mine", "FIRST", "signing", "", false),
+                      ("mine", "FIRST", nil, #""ed25519:FIRST":"x""#, false),
+                      ("mine", "SECOND", "signing", #""ed25519:SECOND":"x""#, false),
+                      ("other", "FIRST", "signing", #""ed25519:FIRST":"x""#, false)])
+    func aDeviceThatItsIdentityHasNotSignedIsNoticed(master: String, device: String, signingKey: String?, signatures: String, isMissing: Bool) async {
+        let signing = signingKey.map { #","self_signing_keys":{"\#(user)":{"keys":{"ed25519:\#($0)":"\#($0)"}}}"# } ?? ""
+        let answer = (200, #"{"device_keys":{"\#(user)":{"\#(device)":{"signatures":{"\#(user)":{\#(signatures)}}}}},"master_keys":{"\#(user)":{"keys":{"ed25519:x":"\#(master)"}}}\#(signing)}"#)
+        #expect(await ownKeys(identity: answer, backup: mine).isSignatureMissing(for: session, masterKey: "mine") == isMissing)
+    }
+    
+    @Test(arguments: [(0, ""), (200, ""), (200, "{}"), (404, notFound.1), (502, notFound.1), identity("mine")])
+    func anUnclearAnswerIsNotAMissingSignature(answer: (Int, String)) async {
+        #expect(await !ownKeys(identity: answer, backup: mine).isSignatureMissing(for: session, masterKey: "mine"))
+    }
+    
     @Test
     func theOriginOfTheBackupIsTold() async {
         // Without a number it may hold some.

@@ -66,6 +66,11 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         }
     }
     
+    /// WITLY SEAM (log-out question): Element always hides it once the key is active, which leaves removing the device as the only way on.
+    var hidesBackButton: Bool {
+        isCompleted && presentationContext != .deviceRemoval
+    }
+    
     var icon: KeyPath<CompoundIcons, Image> {
         isCompleted ? \.checkCircleSolid : \.keySolid
     }
@@ -93,7 +98,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     private var completedTitle: String {
         switch mode {
-        case .checkRecovery:
+        case .checkRecovery, .fixRecovery: // WITLY SEAM (log-out question): a key that was confirmed isn't new.
             L10n.screenRecoveryKeyCheckSuccessTitle
         case .setupRecovery:
             L10n.screenCustomRecoveryKeySuccessTitle
