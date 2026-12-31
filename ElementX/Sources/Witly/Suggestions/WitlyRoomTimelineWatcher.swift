@@ -103,11 +103,11 @@ final class WitlyRoomTimelineWatcher {
     
     /// The most recent text-bearing messages in the room, oldest → newest. Media-only items collapse
     /// to their existing short placeholder body (e.g. a filename), matching how Element itself
-    /// summarises them elsewhere — never the raw attachment.
+    /// summarises them elsewhere — never the raw attachment. What Element writes about an event, such as who joined, is no message.
     func recentContext(limit: Int = WitlyRoomTimelineWatcher.contextLimit) -> [WitlyContextMessage] {
         var out: [WitlyContextMessage] = []
         for item in timelineController.timelineItems.reversed() {
-            guard let message = item as? EventBasedTimelineItemProtocol, !message.body.isEmpty
+            guard let message = item as? EventBasedTimelineItemProtocol, !(message is StateRoomTimelineItem), !message.body.isEmpty
             else { continue }
             out.append(WitlyContextMessage(senderID: message.sender.id,
                                            isOwn: message.isOutgoing,
