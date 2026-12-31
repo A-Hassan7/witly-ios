@@ -4,7 +4,6 @@
 //
 
 @testable import ElementX
-import Kingfisher
 import SwiftUI
 import Testing
 
@@ -26,8 +25,8 @@ struct WitlySentPhotoTests {
         #expect(!shown.isPicture)
         
         controller.rootView = image(sent)
+        try await waitUntil { asked == [local, sent] }
         try await waitUntil { shown.isPicture }
-        #expect(asked == [local, sent])
     }
     
     @Test("A picture that shows already stays, and isn't loaded again")
@@ -81,8 +80,8 @@ struct WitlySentPhotoTests {
             }
         }
         mediaProvider.loadImageDataFromSourceClosure = { source in
-            guard let data = picture(source)?.kf.data(format: .GIF) else { return .failure(.failedRetrievingImage) }
-            return .success(data)
+            guard let image = picture(source) else { return .failure(.failedRetrievingImage) }
+            return .success(WitlyMadeUp.gif([image, image]))
         }
     }
     
@@ -105,10 +104,11 @@ struct WitlySentPhotoTests {
         return (window, controller)
     }
     
-    private func waitUntil(_ condition: () -> Bool) async throws {
+    /// A failure is reported where it was called, so that it says which step didn't come.
+    private func waitUntil(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for _ in 0..<300 where !condition() {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(condition())
+        #expect(condition(), sourceLocation: sourceLocation)
     }
 }

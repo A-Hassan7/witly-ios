@@ -5,7 +5,6 @@
 
 #if DEBUG
 import Combine
-import Kingfisher
 import SwiftUI
 
 /// A made-up chat in Element's own screen for one, as `RoomScreenCoordinator` puts it together.
@@ -107,8 +106,8 @@ final class WitlyMadeUpOpenChat {
             }
         }
         mediaProvider?.loadImageDataFromSourceClosure = { source in
-            guard let data = picture(source.url)?.kf.data(format: .GIF) else { return .failure(.failedRetrievingImage) }
-            return .success(data)
+            guard let image = picture(source.url) else { return .failure(.failedRetrievingImage) }
+            return .success(WitlyMadeUp.gif([image, image]))
         }
     }
     
