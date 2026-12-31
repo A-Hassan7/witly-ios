@@ -160,6 +160,65 @@ struct WitlyInboxTopLayoutTests {
         }
     }
     
+    @Test("Beside the buttons of an iPad window the title and what waits start further right, on the same line, and what is below doesn't",
+          arguments: [0, 90] as [CGFloat])
+    func besideTheWindowButtons(offset: CGFloat) throws {
+        let row = try starts([.title, .beside], offset: offset)
+        #expect(row == [.title: .init(x: offset, y: 0), .beside: .init(x: offset + 60 + WitlyInboxTopLayout.besideTitle, y: 0)])
+        // "No signal" stays at the right.
+        let offline = try starts([.title, .noSignal], offset: offset)
+        #expect(offline == [.title: .init(x: offset, y: 0), .noSignal: .init(x: 240, y: 0)])
+        // No room beside the title any more.
+        let large = try starts([.title, .line], offset: offset, isStacked: true)
+        #expect(large == [.title: .init(x: offset, y: 0), .line: .init(x: 0, y: 44 + WitlyInboxTopLayout.betweenLines)])
+    }
+    
+    @Test
+    func theTitleOnlyMovesForButtonsThatReachIntoThePage() {
+        #expect(WitlyWindowButtons.titleOffset(buttons: 0, margin: 18) == 0)
+        #expect(WitlyWindowButtons.titleOffset(buttons: 90, margin: 18) == 72 + WitlyWindowButtons.beforeTitle)
+        #expect(WitlyWindowButtons.titleOffset(buttons: 5, margin: 18) == 0)
+        
+        #expect(WitlyWindowButtons.reach(overlap: .zero) == 0)
+        #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 40)) == 90)
+        // The round corner of a sheet.
+        #expect(WitlyWindowButtons.reach(overlap: .init(width: 20, height: 20)) == 0)
+        // A page that starts below them.
+        #expect(WitlyWindowButtons.reach(overlap: .init(width: 90, height: 0)) == 0)
+    }
+    
+    /// Where the parts are in a top 300 points wide. Each is 60 wide and 44 high.
+    private func starts(_ parts: [WitlyInboxTopPart], offset: CGFloat, isStacked: Bool = false) throws -> [WitlyInboxTopPart: CGPoint] {
+        let views = Dictionary(uniqueKeysWithValues: parts.map { ($0, UIView()) })
+        let top = WitlyInboxTopLayout(isStacked: isStacked, titleOffset: offset) {
+            ForEach(parts, id: \.self) { part in
+                PlainView(view: views[part] ?? UIView())
+                    .frame(width: 60, height: 44)
+                    .layoutValue(key: WitlyInboxTopPart.self, value: part)
+            }
+        }
+        .frame(width: 300, height: 200, alignment: .topLeading)
+        .ignoresSafeArea()
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = .init(x: 0, y: 0, width: 300, height: 200)
+        let controller = UIHostingController(rootView: top)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        return views.mapValues { $0.convert(CGPoint.zero, to: controller.view) }
+    }
+    
+    private struct PlainView: UIViewRepresentable {
+        let view: UIView
+        
+        func makeUIView(context: Context) -> UIView {
+            view
+        }
+        
+        func updateUIView(_ view: UIView, context: Context) { }
+    }
+    
     private func height(_ title: String, _ waiting: WitlyWaitingRequests?, _ noSignal: WitlyInboxTop.NoSignal = .none, width: CGFloat,
                         textSize: DynamicTypeSize) -> CGFloat {
         let top = WitlyInboxTop(title: title, waiting: waiting, noSignal: noSignal, mediaProvider: nil) { }

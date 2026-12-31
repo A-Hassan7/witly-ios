@@ -318,6 +318,51 @@ final class WitlyInboxUITests: XCTestCase {
         attach(app, "Requests-Behind-A-Chat-Top")
     }
     
+    /// The bar is gone while the chat is open, so the list can't be scrolled as far then.
+    func testAtTheEndOfTheListTheChatsStayAfterAChat() throws {
+        let app = launch("app", hasBar: true)
+        let filter = app.buttons["Unread"].firstMatch
+        XCTAssertTrue(filter.waitForExistence(timeout: 20))
+        app.swipeUp()
+        app.swipeUp()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(filter.isHittable, "The list has to be scrolled down")
+        let before = try chatsInView(of: app)
+        XCTAssertGreaterThanOrEqual(before.count, 2)
+        attach(app, "End-Before")
+        
+        let chat = try XCTUnwrap(before.min { abs($0.value.midY - app.frame.midY) < abs($1.value.midY - app.frame.midY) })
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: chat.value.midX, dy: chat.value.midY)).tap()
+        XCTAssertTrue(app.buttons["Chat options"].firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(filter.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "End-After")
+        try checkStayed(before, in: app)
+    }
+    
+    // MARK: - The buttons of an iPad window
+    
+    /// With a made-up width, as a test can't make the window smaller. That the system reports the real one has to be seen on an iPad.
+    func testTheTitlesStartToTheRightOfTheWindowButtons() {
+        for (screen, name) in [("inbox", "Chats"), ("board", "You"), ("askTab", "Ask Witly")] {
+            var frames: [CGRect] = []
+            for width in [0, 90] {
+                let app = launch(screen, hasBar: screen == "askTab", hasLargeText: false, settings: ["WITLY_WINDOW_BUTTONS": "\(width)", "WITLY_ASK": "1"])
+                let title = app.staticTexts[name].firstMatch
+                XCTAssertTrue(title.waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "WindowButtons-\(name)-\(width)")
+                frames.append(title.frame)
+            }
+            XCTAssertLessThan(frames[0].minX, 30, name)
+            XCTAssertEqual(frames[1].minX, 98, accuracy: 1, name)
+            XCTAssertEqual(frames[1].midY, frames[0].midY, accuracy: 1, "\(name) stays on its line")
+            XCTAssertEqual(frames[1].width, frames[0].width, accuracy: 1, name)
+        }
+    }
+    
     // MARK: - Swipe and hold
     
     func testASwipeToTheLeftOffersMuteWithUndo() {
@@ -548,7 +593,8 @@ final class WitlyInboxUITests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: element.coordinate(withNormalizedOffset: .init(dx: to, dy: 0.5)))
     }
     
-    private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true, later: TimeInterval? = nil) -> XCUIApplication {
+    private func launch(_ screen: String, hasBar: Bool, hasLargeText: Bool = true, later: TimeInterval? = nil,
+                        settings: [String: String] = [:]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
@@ -556,6 +602,7 @@ final class WitlyInboxUITests: XCTestCase {
         if let later {
             app.launchEnvironment["WITLY_LATER"] = "\(later)"
         }
+        app.launchEnvironment.merge(settings) { $1 }
         if hasLargeText {
             app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }

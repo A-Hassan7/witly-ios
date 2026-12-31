@@ -101,6 +101,25 @@ final class WitlyAskUITests: XCTestCase {
         XCTAssertFalse(app.navigationBars["Past questions"].exists)
     }
     
+    func testBackFromTheCreditsLeadsToAskWitly() {
+        let app = launch("askTabNoCredits")
+        app.buttons["See credits"].firstMatch.tapWhenThere()
+        let credits = app.navigationBars["AI credits"]
+        XCTAssertTrue(credits.waitForExistence(timeout: 5))
+        attach(app, "Credits-From-Ask")
+        
+        credits.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["See credits"].firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Credits-Back-In-Ask")
+        XCTAssertTrue(app.buttons["See credits"].firstMatch.isHittable)
+        XCTAssertTrue(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
+        
+        app.tabBars.buttons["You"].firstMatch.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(credits.exists, "You is at its first page")
+    }
+    
     // MARK: - Slow scrolls in the sheet of a chat
     
     // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.

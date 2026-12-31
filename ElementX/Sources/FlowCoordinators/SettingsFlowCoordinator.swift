@@ -188,11 +188,12 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // WITLY SEAM (board): "See credits". The Board has a page for them, the list has them under Account.
-    func presentWitlyCredits() {
+    /// - Parameter onClose: the page was closed, by the user or with everything else here.
+    func presentWitlyCredits(onClose: (() -> Void)? = nil) {
         if let witlyBoardCoordinator {
-            witlyBoardCoordinator.open(.credits)
+            witlyBoardCoordinator.openCredits(onClose: onClose)
         } else {
-            presentWitlyAccountManagement()
+            presentWitlyAccountManagement(onClose: onClose)
         }
     }
     
@@ -493,7 +494,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     
     // WITLY SEAM (account) — Account management, with the gated deletion entry (account-deletion).
     // Not private, as Ask Witly links to the AI credits shown there.
-    func presentWitlyAccountManagement() {
+    func presentWitlyAccountManagement(onClose: (() -> Void)? = nil) {
         let coordinator = WitlyAccountManagementScreenCoordinator(parameters: .init(accountService: WitlyAccountService(session: WitlySession()),
                                                                                     canDeleteAccount: WitlyConfig.isAccountDeletionEnabled,
                                                                                     isCheckingLogout: witlyIsCheckingLogout)) // WITLY SEAM (logout-run)
@@ -507,7 +508,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         coordinator.redesignedPage = witlyBoardCoordinator?.accountPage // WITLY SEAM (you pages): see PATCHES.md.
-        navigationStackCoordinator.push(coordinator)
+        navigationStackCoordinator.push(coordinator, dismissalCallback: onClose)
     }
     
     private func presentWitlyAccountDeletion() {
