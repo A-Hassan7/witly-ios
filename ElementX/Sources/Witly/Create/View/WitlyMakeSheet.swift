@@ -112,7 +112,7 @@ struct WitlyMakeSheet: View {
             WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
         }
         .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
-        .witlyPhotoPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { await form.addPhoto($0) }
+        .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
         // Prices and limits can have changed since the last time.
         .task { await assistant.refresh() }
         .onAppear { assistant.creations.counts.shown(starts.compactMap(\.witlyIdea)) }
@@ -440,7 +440,7 @@ private struct WitlyMakeNote: View {
     
     /// The first one opens the pictures of the phone. After that the page with all of them is a better place to change one.
     private var photoButton: some View {
-        WitlySteadyButton(action: form.usedPhotos.isEmpty ? onAddPhoto : onOptions) {
+        WitlySteadyButton(action: form.usedPhotos.isEmpty && !form.isReadingPhoto ? onAddPhoto : onOptions) {
             HStack(spacing: 6) {
                 if let first = form.usedPhotos.first {
                     Image(uiImage: first.image)
@@ -456,7 +456,11 @@ private struct WitlyMakeNote: View {
                         }
                         .padding(.trailing, form.usedPhotos.count > 1 ? 4 : 0)
                         .accessibilityHidden(true)
-                } else {
+                }
+                if form.isReadingPhoto {
+                    ProgressView()
+                        .accessibilityHidden(true)
+                } else if form.usedPhotos.isEmpty {
                     Image(systemName: "photo")
                         .font(.system(size: 17))
                         .accessibilityHidden(true)
@@ -468,6 +472,7 @@ private struct WitlyMakeNote: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .accessibilityValue(form.isReadingPhoto ? L10n.commonLoading : "")
         .accessibilityIdentifier("witly-make-photo")
     }
     

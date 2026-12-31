@@ -31,10 +31,8 @@ struct WitlyMakeFromMessageSheet: View {
             // The form takes no photo before it knows what can be made.
             .task(id: form.kind == nil) {
                 guard message.isPhoto, !hasPhoto, form.kind != nil else { return }
-                let photo = await message.load()
-                guard !Task.isCancelled else { return }
                 hasPhoto = true
-                await form.addPhoto(photo)
+                form.readPhotos([message.load])
             }
     }
     

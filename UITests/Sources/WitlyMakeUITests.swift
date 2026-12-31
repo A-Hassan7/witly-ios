@@ -151,6 +151,28 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Your creations"].firstMatch.waitForExistence(timeout: 10))
     }
     
+    /// The photo goes first, so nothing was ordered. It isn't the locked sheet of an order that may have gone through.
+    func testWithoutASignalEverythingCanBeChanged() {
+        let app = open("make-no-signal", textSize: usual)
+        let news = app.descendants(matching: .any)["witly-make-news"].firstMatch
+        XCTAssertTrue(news.waitForExistence(timeout: 10))
+        XCTAssertEqual(news.label, "No signal")
+        XCTAssertEqual(app.buttons["witly-make-order"].label, "Try again")
+        XCTAssertTrue(app.buttons["witly-make-order"].isEnabled)
+        XCTAssertTrue(app.textFields["witly-make-prompt"].isEnabled)
+        XCTAssertTrue(app.buttons["witly-make-kind"].isEnabled)
+        attach(app, "Make-No-Signal")
+    }
+    
+    func testMakeWaitsForAPhotoThatIsRead() {
+        let app = open("make-reading", textSize: usual)
+        let make = app.buttons["witly-make-order"].firstMatch
+        XCTAssertTrue(make.waitForExistence(timeout: 10))
+        XCTAssertFalse(make.isEnabled)
+        XCTAssertEqual(app.buttons["witly-make-photo"].value as? String, "Loading…")
+        attach(app, "Make-Reading")
+    }
+    
     // MARK: - Room
     
     /// With the largest text all of the sheet scrolls, also with a finger that starts on a field.

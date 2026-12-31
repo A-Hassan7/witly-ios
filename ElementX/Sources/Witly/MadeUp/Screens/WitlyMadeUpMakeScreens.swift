@@ -410,19 +410,43 @@ final class WitlyMadeUpMakeBusyScreen: WitlyMadeUpMakeScreen {
     }
 }
 
-/// There was no connection when Make was tapped, so nothing was sent.
+/// A photo was chosen, and it takes a while to read.
+final class WitlyMadeUpMakeReadingScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-reading"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), prompt: "Put him on a bigger stage")
+    }
+    
+    override func prepare(_ form: WitlyMakeForm) async {
+        form.readPhotos([{
+            try? await Task.sleep(for: .seconds(3600))
+            return nil
+        }])
+    }
+}
+
+/// There was no connection when Make was tapped. The photo goes first, so nothing was ordered and everything can be changed. Without a
+/// photo it isn't known whether the order arrived: that is `make-lost`.
 final class WitlyMadeUpMakeNoSignalScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-no-signal"
     }
     
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), prompt: "Put him on a bigger stage", photos: [.preview(.systemTeal)])
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         var gone = WitlyMadeUpAnswer("")
         gone.isOffline = true
-        return super.answers.merging(["POST /create": gone]) { $1 }
+        return super.answers.merging(["POST /create/photos": gone]) { $1 }
     }
     
     override func prepare(_ form: WitlyMakeForm) async {
+        form.content.isAgreed = true
         _ = await form.make()
     }
 }

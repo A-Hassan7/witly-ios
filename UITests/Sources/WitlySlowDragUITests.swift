@@ -130,6 +130,29 @@ final class WitlySlowDragUITests: XCTestCase {
         checkTap(sheet, on: "Send to Priya")
     }
     
+    // MARK: - Make
+    
+    /// Make stands below what scrolls, and the sheet follows the finger. The made-up server says no to every order, and the sheet stays and
+    /// says so. That is how an order shows here.
+    func testMake() {
+        let app = open(.init(screen: "make", title: "Make a meme"))
+        let make = app.buttons["witly-make-order"].firstMatch
+        let answer = app.descendants(matching: .any)["witly-make-problem"].firstMatch
+        for distance in [20, -20, 40, -40] as [CGFloat] {
+            XCTAssertTrue(make.isHittable)
+            let start = make.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
+                        thenHoldForDuration: 0)
+            let isOrdered = answer.waitForExistence(timeout: 2)
+            attach(app, "make-Make-\(Int(distance))")
+            // An answer from before would count for the next distance too.
+            guard !isOrdered else { return XCTFail("Moving by \(Int(distance)) points ordered something") }
+        }
+        make.tap()
+        XCTAssertTrue(answer.waitForExistence(timeout: 10), "A tap still orders, or this proves nothing.")
+        attach(app, "make-Make-Tap")
+    }
+    
     // MARK: - Other small sheets
     
     func testMenuOfAChat() {

@@ -82,7 +82,8 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
                 .witlySteadyButtons()
             }
             if !scrollsWhole {
-                paddedFoot.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+                // Make costs credits, and the sheet follows a finger that pulls at it.
+                paddedFoot.witlySteadyButtons().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
             }
         }
         // What is at the very bottom counts the room of the home indicator itself. Not that of the keyboard.

@@ -91,6 +91,8 @@ final class WitlyMakeForm {
     /// How long Make stays off at the day's limit. The server counts the last 24 hours, so there can be room again at any moment, and
     /// one that is refused again costs nothing.
     static let limitPause = Duration.seconds(300)
+    /// How long a chosen photo may take, such as from iCloud. Then it counts as one that can't be read, as Make waits for it.
+    static let readingLimit = Duration.seconds(60)
     /// How many the server makes at the same time.
     static let atOnce = 2
     /// A kind can take fewer photos. With 1 the sheet is for a single photo.
@@ -131,6 +133,8 @@ final class WitlyMakeForm {
     /// Make was tapped before everything was filled in, so the sheet says what is missing.
     private(set) var hasTried = false
     private(set) var isStarting = false
+    /// Chosen photos that aren't in `content` yet, as they are still being read.
+    private(set) var readingCount = 0
     /// The user gave up, and what was ordered is being stopped.
     private(set) var isCancelling = false
     /// What came of Cancel, when that has to be said. From then on the sheet can only be closed.
@@ -169,6 +173,8 @@ final class WitlyMakeForm {
     private var ideaSeconds: Int?
     /// It is being made, or can't be any more, and the sheet closes.
     private var isDone = false
+    /// Said once the others are read too, as each of those changes the form.
+    @ObservationIgnored private var readingProblem: WitlyCreationProblem?
     @ObservationIgnored private var isCancelled = false
     /// From here on it can only be deleted.
     @ObservationIgnored private var isOrdered = false
@@ -183,11 +189,12 @@ final class WitlyMakeForm {
     /// Until then a tap on Make may be the second of a double tap, by somebody who hasn't read the price yet.
     @ObservationIgnored private var priceIsReadAt: ContinuousClock.Instant?
     @ObservationIgnored private let limitPause: Duration
+    @ObservationIgnored private let readingLimit: Duration
     
     /// - Parameter retryDelay: before something is asked again. The second time it is twice as long.
     init(draft: WitlyCreationDraft, store: WitlyCreationStore, credits: WitlyCredits, retryDelay: Duration = .seconds(1),
          cancelLimit: Duration = WitlyMakeForm.cancelLimit, priceReadingTime: Duration = .seconds(1),
-         limitPause: Duration = WitlyMakeForm.limitPause) {
+         limitPause: Duration = WitlyMakeForm.limitPause, readingLimit: Duration = WitlyMakeForm.readingLimit) {
         scope = draft.scope
         requestID = draft.requestID
         needsPhoto = draft.needsPhoto
@@ -201,6 +208,7 @@ final class WitlyMakeForm {
         self.cancelLimit = cancelLimit
         self.priceReadingTime = priceReadingTime
         self.limitPause = limitPause
+        self.readingLimit = readingLimit
     }
     
     // MARK: - What can be made
@@ -221,7 +229,17 @@ final class WitlyMakeForm {
     }
     
     var remainingPhotos: Int {
-        max(photoLimit(of: kind) - content.photos.count, 0)
+        max(photoLimit(of: kind) - content.photos.count - readingCount, 0)
+    }
+    
+    /// Make waits for it, or it would be made and charged without the photo that was just chosen.
+    var isReadingPhoto: Bool {
+        readingCount > 0
+    }
+    
+    /// A single photo gives its place to the next one.
+    var canAddPhoto: Bool {
+        remainingPhotos > 0 || (usedPhotos.count == 1 && photoLimit(of: kind) == 1 && !isReadingPhoto)
     }
     
     /// The shapes to choose from. None if it has the shape of its photo.
@@ -280,7 +298,7 @@ final class WitlyMakeForm {
     
     /// Nothing is in the way but what isn't filled in. Then a tap on Make says what that is.
     var canTry: Bool {
-        guard kind != nil, price != nil, !isStarting, !isDone, lostOrder == nil, cancelNotice == nil, !credits.isUsedUp, !isBusy else { return false }
+        guard kind != nil, price != nil, !isStarting, !isReadingPhoto, !isDone, lostOrder == nil, cancelNotice == nil, !credits.isUsedUp, !isBusy else { return false }
         if case .short = balance {
             return false
         }
@@ -378,19 +396,28 @@ final class WitlyMakeForm {
     
     // MARK: - Photos
     
-    /// Nil is a photo that can't be read. For a kind that takes a single photo it takes the place of the one that is there.
-    func addPhoto(_ data: Data?) async {
-        do {
-            guard let data else { throw WitlyCreationProblem.photoUnreadable }
-            let photo = try await WitlyCreationPhoto.load(data)
-            if remainingPhotos > 0 {
-                content.photos.append(photo)
-            } else if photoLimit(of: kind) == 1, !content.photos.isEmpty {
-                content.photos[0] = photo
+    /// Reads the chosen photos one after the other and puts them in. Until the last one is there, or has failed and the card says so,
+    /// nothing can be made. For a kind that takes a single photo the new one takes the place of the one that is there.
+    /// - Parameter loads: nil is a photo that can't be read.
+    /// - Returns: what was put in. Cancelled, it puts nothing more in and says nothing.
+    @discardableResult
+    func readPhotos(_ loads: [() async -> Data?]) -> Task<[WitlyCreationPhoto], Never> {
+        readingCount += loads.count
+        // Of the kind they were chosen for. With another one now, those that it doesn't use are kept.
+        let limit = photoLimit(of: kind)
+        return Task {
+            var photos: [WitlyCreationPhoto] = []
+            for load in loads {
+                if let photo = await readPhoto(load, limit: limit) {
+                    photos.append(photo)
+                }
             }
-        } catch {
-            refusal = WitlyCreationProblem(error)
+            return photos
         }
+    }
+    
+    func addPhoto(_ data: Data?) async {
+        _ = await readPhotos([{ data }]).value
     }
     
     /// Without its photo what was opened from one is like any other.
@@ -455,6 +482,50 @@ final class WitlyMakeForm {
     }
     
     // MARK: - Private
+    
+    private func readPhoto(_ load: @escaping () async -> Data?, limit: Int) async -> WitlyCreationPhoto? {
+        defer {
+            readingCount -= 1
+            if readingCount == 0, let readingProblem {
+                refusal = readingProblem
+                self.readingProblem = nil
+            }
+        }
+        do {
+            guard let data = await data(from: load) else { throw WitlyCreationProblem.photoUnreadable }
+            let photo = try await WitlyCreationPhoto.load(data)
+            guard !Task.isCancelled else { return nil }
+            if content.photos.count < limit {
+                content.photos.append(photo)
+            } else if limit == 1 {
+                content.photos[0] = photo
+            }
+            return photo
+        } catch {
+            if !Task.isCancelled {
+                readingProblem = WitlyCreationProblem(error)
+            }
+            return nil
+        }
+    }
+    
+    /// Nil after `readingLimit`, or when it is cancelled.
+    private func data(from load: @escaping () async -> Data?) async -> Data? {
+        let (answers, answer) = AsyncStream.makeStream(of: Data?.self)
+        let loading = Task { await answer.yield(load()) }
+        let timer = Task {
+            try? await Task.sleep(for: readingLimit)
+            answer.yield(nil)
+        }
+        defer {
+            loading.cancel()
+            timer.cancel()
+        }
+        for await data in answers {
+            return data
+        }
+        return nil
+    }
     
     /// The shape to ask for, which is the one on the screen. Nil is like the photo.
     private var aspectRatio: String? {
@@ -674,7 +745,7 @@ final class WitlyMakeForm {
     
     private func offeredKinds(for content: Content) -> [WitlyMakeKind] {
         let kinds = store.makeKinds.flatMap { $0.isEmpty ? nil : $0 } ?? lastKinds
-        return needsPhoto || !content.photos.isEmpty ? kinds.filter(\.takesPhotos) : kinds
+        return needsPhoto || isReadingPhoto || !content.photos.isEmpty ? kinds.filter(\.takesPhotos) : kinds
     }
     
     private func kind(of content: Content) -> WitlyMakeKind? {

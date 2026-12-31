@@ -11,10 +11,9 @@ final class WitlyMakePhotos {
     static let count = 4
     
     private(set) var newest: [WitlyRecentPhoto] = []
-    /// The one that is being read, which can take a while from iCloud.
-    private(set) var readingID: WitlyRecentPhoto.ID?
+    /// Those that are being read, which can take a while from iCloud. It goes on when the page closes, and Make waits for it.
+    private var readings: [WitlyRecentPhoto.ID: Task<Void, Never>] = [:]
     @ObservationIgnored let library: WitlyPhotoLibraryProtocol
-    @ObservationIgnored private var reading: Task<Void, Never>?
     /// Which photo of the form came from which of these, so that none stands there twice.
     private var added: [WitlyRecentPhoto.ID: WitlyCreationPhoto.ID] = [:]
     
@@ -32,28 +31,28 @@ final class WitlyMakePhotos {
         return newest.filter { photo in added[photo.id].map { !used.contains($0) } ?? true }
     }
     
-    func add(_ photo: WitlyRecentPhoto, to form: WitlyMakeForm) {
-        guard readingID != photo.id else { return }
-        stop()
-        readingID = photo.id
-        reading = Task {
-            let file = try? await library.file(of: photo)
-            guard !Task.isCancelled else { return }
-            let known = Set(form.content.photos.map(\.id))
-            await form.addPhoto(file?.data)
-            if let new = form.content.photos.first(where: { !known.contains($0.id) }) {
-                added[photo.id] = new.id
-            }
-            guard !Task.isCancelled else { return }
-            readingID = nil
-        }
+    var readingCount: Int {
+        readings.count
     }
     
-    /// Also when the page closes: nothing is added behind the user's back.
-    func stop() {
-        reading?.cancel()
-        reading = nil
-        readingID = nil
+    func isReading(_ photo: WitlyRecentPhoto) -> Bool {
+        readings[photo.id] != nil
+    }
+    
+    /// A second tap on one that is still being read stops that.
+    func tap(_ photo: WitlyRecentPhoto, for form: WitlyMakeForm) {
+        if let reading = readings.removeValue(forKey: photo.id) {
+            reading.cancel()
+            return
+        }
+        guard form.canAddPhoto else { return }
+        let reading = form.readPhotos([{ [library] in try? await library.file(of: photo).data }])
+        readings[photo.id] = Task {
+            let new = await withTaskCancellationHandler { await reading.value } onCancel: { reading.cancel() }
+            guard !Task.isCancelled else { return }
+            readings[photo.id] = nil
+            added[photo.id] = new.first?.id
+        }
     }
 }
 
@@ -74,11 +73,6 @@ struct WitlyMakeOptionsView: View {
         return [form.seconds.map { UntranslatedL10n.screenWitlyCreateSheetSeconds($0) }, shape].compactMap(\.self).joined(separator: " · ")
     }
     
-    /// A single photo gives its place to the next one.
-    private var canAdd: Bool {
-        form.remainingPhotos > 0 || form.usedPhotos.count == 1
-    }
-    
     var body: some View {
         WitlyMakeFrame(onHeight: onHeight) {
             WitlyMakeHead(closeTitle: L10n.actionBack, onClose: onBack) {
@@ -88,7 +82,7 @@ struct WitlyMakeOptionsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 heading(UntranslatedL10n.screenWitlyCreateSheetFromPhoto)
                 photoGrid
-                if canAdd {
+                if form.canAddPhoto {
                     WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSheetChoosePhoto) { isPickerPresented = true }
                         .padding(.top, 4)
                 }
@@ -105,8 +99,7 @@ struct WitlyMakeOptionsView: View {
             WitlyMainButton(title: L10n.actionDone, action: onBack)
         }
         .task { await photos.load() }
-        .onDisappear { photos.stop() }
-        .witlyPhotoPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { await form.addPhoto($0) }
+        .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
     }
     
     // MARK: - Private
@@ -114,7 +107,9 @@ struct WitlyMakeOptionsView: View {
     @ViewBuilder
     private var photoGrid: some View {
         let offered = photos.offered(besides: form.usedPhotos)
-        if !form.usedPhotos.isEmpty || !offered.isEmpty {
+        // From the iPhone's own picker, or of the message that the sheet was opened from. The newest ones show it themselves.
+        let unseen = max(form.readingCount - photos.readingCount, 0)
+        if !form.usedPhotos.isEmpty || !offered.isEmpty || unseen > 0 {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 4), spacing: 7) {
                 ForEach(form.usedPhotos) { photo in
                     WitlySteadyButton { form.removePhoto(photo) } label: {
@@ -124,10 +119,17 @@ struct WitlyMakeOptionsView: View {
                     .accessibilityLabel(UntranslatedL10n.screenWitlyCreateRemovePhoto)
                     .accessibilityAddTraits(.isSelected)
                 }
+                ForEach(0..<unseen, id: \.self) { _ in
+                    WitlyMakePhotoTile(image: nil, isReading: true)
+                        .accessibilityElement()
+                        .accessibilityLabel(L10n.commonImage)
+                        .accessibilityValue(L10n.commonLoading)
+                }
                 ForEach(offered) { photo in
-                    WitlyMakeNewestPhoto(photo: photo, library: photos.library, isReading: photos.readingID == photo.id) { photos.add(photo, to: form) }
-                        .disabled(!canAdd)
-                        .opacity(canAdd ? 1 : 0.4)
+                    let isOn = form.canAddPhoto || photos.isReading(photo)
+                    WitlyMakeNewestPhoto(photo: photo, library: photos.library, isReading: photos.isReading(photo)) { photos.tap(photo, for: form) }
+                        .disabled(!isOn)
+                        .opacity(isOn ? 1 : 0.4)
                 }
             }
             .accessibilityElement(children: .contain)
