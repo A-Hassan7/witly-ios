@@ -104,6 +104,7 @@ enum TimelineViewAction {
     
     case displayPredecessorRoom
     case joinActiveCall(isVoiceCall: Bool)
+    case witlyCopied // WITLY SEAM (copied): a block of code, which its view copies itself.
 }
 
 enum TimelineComposerAction {

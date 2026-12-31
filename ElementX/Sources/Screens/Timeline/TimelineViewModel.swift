@@ -254,6 +254,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayRoom(roomID: predecessorID, via: Array(serverNames)))
         case .joinActiveCall(let isVoiceCall):
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
+        case .witlyCopied: // WITLY SEAM (copied)
+            userIndicatorController.submitIndicator(.witlyCopied)
         }
     }
     
