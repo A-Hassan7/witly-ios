@@ -36,7 +36,7 @@ private struct WitlyMadeUpChatLookView: View {
 }
 
 private extension WitlyMadeUp {
-    /// Short and long ones, a link on both sides, and one that wasn't sent.
+    /// Short and long ones, a link on both sides, one that wasn't sent, and one that waits behind it.
     static var messagesOfEveryKind: [RoomTimelineItemProtocol] {
         today + [
             message(1, priya, "so. karaoke friday", "18:31"),
@@ -46,7 +46,8 @@ private extension WitlyMadeUp {
             message(5, nil, "booked it: https://example.com/table", "18:44", isEdited: true),
             message(6, nil, "ok", "18:44"),
             message(7, priya, "😭", "18:45"),
-            message(8, nil, "i'm telling him you said yes", "18:46", isFailed: true)
+            message(8, nil, "i'm telling him you said yes", "18:46", status: .sendingFailed(.unknown(reason: nil))),
+            message(9, nil, "too late", "18:47", status: .sending)
         ]
     }
     
@@ -65,7 +66,7 @@ private extension WitlyMadeUp {
     }
     
     private static func message(_ number: Int, _ sender: Person?, _ html: String, _ time: String,
-                                isEdited: Bool = false, isFailed: Bool = false) -> RoomTimelineItemProtocol {
+                                isEdited: Bool = false, status: TimelineItemDeliveryStatus? = nil) -> RoomTimelineItemProtocol {
         let builder = AttributedStringBuilder(cacheKey: "WitlyMadeUp", mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let text = builder.fromHTML(html)
         return TextRoomTimelineItem(id: .event(uniqueID: .init("look-\(number)"), eventOrTransactionID: .eventID("$look-\(number)")),
@@ -75,7 +76,7 @@ private extension WitlyMadeUp {
                                     canBeRepliedTo: true,
                                     sender: .init(id: (sender ?? me).id, displayName: (sender ?? me).name),
                                     content: .init(body: text.map { String($0.characters) } ?? html, formattedBody: text),
-                                    properties: .init(isEdited: isEdited, deliveryStatus: isFailed ? .sendingFailed(.unknown(reason: nil)) : nil))
+                                    properties: .init(isEdited: isEdited, deliveryStatus: status))
     }
 }
 #endif

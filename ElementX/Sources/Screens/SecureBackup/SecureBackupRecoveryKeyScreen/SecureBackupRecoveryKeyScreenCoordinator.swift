@@ -16,6 +16,7 @@ struct SecureBackupRecoveryKeyScreenCoordinatorParameters {
     /// Whether the screen is for checking the existing recovery key, rather than following the recovery state.
     var isCheckingKey = false
     var presentationContext = SecureBackupRecoveryKeyScreenPresentationContext.standard
+    var witlyUnsentMessages: () async -> String? = { nil } // WITLY SEAM (unsent-messages)
 }
 
 enum SecureBackupRecoveryKeyScreenCoordinatorAction {
@@ -37,7 +38,8 @@ final class SecureBackupRecoveryKeyScreenCoordinator: SecureBackupRecoveryKeyCoo
                                                            userIndicatorController: parameters.userIndicatorController,
                                                            isModallyPresented: parameters.isModallyPresented,
                                                            isCheckingKey: parameters.isCheckingKey,
-                                                           presentationContext: parameters.presentationContext)
+                                                           presentationContext: parameters.presentationContext,
+                                                           witlyUnsentMessages: parameters.witlyUnsentMessages)
     }
     
     func start() {

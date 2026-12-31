@@ -115,6 +115,7 @@ struct SecureBackupLogoutConfirmationScreenBindings {
 
 enum SecureBackupLogoutConfirmationScreenAlertType {
     case backupUploadFailed
+    case witlyUnsentMessages // WITLY SEAM (unsent-messages)
 }
 
 enum SecureBackupLogoutConfirmationScreenViewAction {

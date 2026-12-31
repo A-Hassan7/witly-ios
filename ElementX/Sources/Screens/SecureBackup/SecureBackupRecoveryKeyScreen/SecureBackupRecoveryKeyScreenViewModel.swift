@@ -18,6 +18,10 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
     @CancellableTask
     private var keyCheckTask: Task<Void, Never>?
     
+    private let witlyUnsentMessages: () async -> String? // WITLY SEAM (unsent-messages)
+    @CancellableTask
+    private var witlyLogoutTask: Task<Void, Never>?
+    
     private var actionsSubject: PassthroughSubject<SecureBackupRecoveryKeyScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupRecoveryKeyScreenViewModelAction, Never> {
         actionsSubject.eraseToAnyPublisher()
@@ -27,9 +31,11 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
          userIndicatorController: UserIndicatorControllerProtocol,
          isModallyPresented: Bool,
          isCheckingKey: Bool = false,
-         presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard) {
+         presentationContext: SecureBackupRecoveryKeyScreenPresentationContext = .standard,
+         witlyUnsentMessages: @escaping () async -> String? = { nil }) {
         self.secureBackupController = secureBackupController
         self.userIndicatorController = userIndicatorController
+        self.witlyUnsentMessages = witlyUnsentMessages
         
         super.init(initialViewState: .init(isModallyPresented: isModallyPresented,
                                            mode: isCheckingKey ? .checkRecovery : secureBackupController.recoveryState.value.viewMode,
@@ -90,8 +96,12 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                 actionsSubject.send(.complete)
                 return
             }
-            state.bindings.alertInfo = .witlyLogOut(id: .init()) { [weak self] in
-                self?.actionsSubject.send(.complete)
+            witlyLogoutTask = Task { [weak self] in
+                let unsent = await self?.witlyUnsentMessages()
+                guard let self, !Task.isCancelled else { return }
+                state.bindings.alertInfo = .witlyLogOut(id: .init(), unsent: unsent) { [weak self] in
+                    self?.actionsSubject.send(.complete)
+                }
             }
         case .checkedKeyChanged:
             // Whatever was entered before is no longer what is being checked.
