@@ -10,8 +10,8 @@ import Testing
 /// How high a sheet is that takes its height from its content. `WitlySheetHeightUITests` tries it on a small iPhone.
 struct WitlySheetHeightTests {
     /// An iPhone SE, which keeps 20 free at the top.
-    private let small = WitlySheetRoom(windowHeight: 667, topInset: 20, hasLowStatusBar: true)
-    private let smallOnItsSide = WitlySheetRoom(windowHeight: 375, isOnItsSide: true, hasLowStatusBar: true)
+    private let small = WitlySheetRoom(windowHeight: 667, topInset: 20)
+    private let smallOnItsSide = WitlySheetRoom(windowHeight: 375, isOnItsSide: true)
     private let usual = WitlySheetRoom(windowHeight: 874, topInset: 62, bottomInset: 34)
     
     @Test
@@ -27,20 +27,13 @@ struct WitlySheetHeightTests {
     func itIsAWholeNumber() {
         #expect(small.detents(for: 400.2, or: [], standsLowOnItsSide: true) == [.height(401)])
         #expect(smallOnItsSide.detents(for: 200.2, or: [], standsLowOnItsSide: true) == [.height(201)])
-        #expect(small.detents(for: 606.5, or: [], standsLowOnItsSide: true) == [.height(607)])
+        #expect(small.detents(for: 607.5, or: [], standsLowOnItsSide: true) == [.large])
     }
     
-    @Test(arguments: [739, 800, 1400] as [CGFloat])
-    func aSheetThatNeedsNearlyAllOfTheScreenIsALargeOne(height: CGFloat) {
-        #expect(usual.detents(for: height, or: [], standsLowOnItsSide: true) == [.large])
-        #expect(usual.detents(for: height, or: [.medium], standsLowOnItsSide: false) == [.large])
-    }
-    
-    /// A pull would lift a large one over the status bar there.
-    @Test(arguments: [608, 700, 1400, .infinity, nil] as [CGFloat?])
-    func withoutANotchItStaysBelowTheStatusBar(height: CGFloat?) {
-        #expect(small.detents(for: height, or: [], standsLowOnItsSide: true) == [.height(607)])
-        #expect(small.detents(for: height, or: [], standsLowOnItsSide: false) == [.height(607)])
+    @Test(arguments: [608, 700, 1400] as [CGFloat])
+    func aSheetThatNeedsNearlyAllOfASmallScreenIsALargeOne(height: CGFloat) {
+        #expect(small.detents(for: height, or: [], standsLowOnItsSide: true) == [.large])
+        #expect(small.detents(for: height, or: [.medium], standsLowOnItsSide: false) == [.large])
     }
     
     /// What the bottom keeps free comes on top of the height of a sheet.
@@ -138,7 +131,7 @@ struct WitlySheetHeightTests {
     
     @Test
     func aLargeSheetOnItsSideIsAsHighAsItCanBe() {
-        #expect(usual.detents(for: .infinity, or: [], standsLowOnItsSide: true) == [.large])
+        #expect(small.detents(for: .infinity, or: [], standsLowOnItsSide: true) == [.large])
         #expect(smallOnItsSide.detents(for: .infinity, or: [], standsLowOnItsSide: true) == [.height(331)])
     }
 }
