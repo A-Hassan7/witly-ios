@@ -63,4 +63,45 @@ struct WitlySheetHeightTests {
     func onItsSideASheetWithACloseButtonStaysAPage() {
         #expect(smallOnItsSide.detents(for: 900, or: [], standsLowOnItsSide: false) == [.large])
     }
+    
+    // MARK: - Low and large in turn
+    
+    /// The low sheet is narrower, so the same words need a line more in it.
+    @Test
+    func aSheetAtTheLimitComesToRest() {
+        var limit = WitlySheetLimit()
+        var isLarge = false
+        var changes = 0
+        for _ in 0..<100 {
+            let wasLarge = isLarge
+            isLarge = limit.settled(isLarge ? 590 : 620, in: small) == .infinity
+            changes += isLarge == wasLarge ? 0 : 1
+        }
+        #expect(isLarge)
+        #expect(changes == 1)
+    }
+    
+    @Test
+    func aLargeSheetIsLowAgainWithMuchLessInIt() {
+        var limit = WitlySheetLimit()
+        #expect(limit.settled(607, in: small) == 607)
+        #expect(limit.settled(607.5, in: small) == .infinity)
+        #expect(limit.settled(500, in: small) == .infinity)
+        #expect(limit.settled(400, in: small) == 400)
+        #expect(limit.settled(600, in: small) == 600)
+    }
+    
+    @Test
+    func aTurnedIPhoneStartsAnew() {
+        var limit = WitlySheetLimit()
+        #expect(limit.settled(620, in: small) == .infinity)
+        #expect(limit.settled(300, in: smallOnItsSide) == 300)
+        #expect(limit.settled(590, in: small) == 590)
+    }
+    
+    @Test
+    func aLargeSheetOnItsSideIsAsHighAsItCanBe() {
+        #expect(small.detents(for: .infinity, or: [], standsLowOnItsSide: true) == [.large])
+        #expect(smallOnItsSide.detents(for: .infinity, or: [], standsLowOnItsSide: true) == [.height(331)])
+    }
 }

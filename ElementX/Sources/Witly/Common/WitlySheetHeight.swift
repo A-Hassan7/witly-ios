@@ -27,6 +27,24 @@ extension View {
     }
 }
 
+/// Whether a sheet is a large one, so that it can't be low and large in turn without end. A low sheet on iOS 26 or newer is a little narrower
+/// than a large one. So near the limit the same words can need one line more in the low one, which makes it large, where they fit again.
+nonisolated struct WitlySheetLimit: Equatable {
+    /// How much of the room the content of a large sheet may need for the sheet to be low again. Another width never changes a height that much, so
+    /// only other content does, such as a page with less in it.
+    static let share: CGFloat = 0.75
+    
+    /// The room in which the sheet is large. When the iPhone is turned it starts anew.
+    private var largeIn: WitlySheetRoom?
+    
+    /// - Returns: what the sheet asks for: the height, or no end of it for a large one.
+    mutating func settled(_ height: CGFloat, in room: WitlySheetRoom) -> CGFloat {
+        let highest = largeIn == room ? room.highest * Self.share : room.highest
+        largeIn = height.rounded(.up) > highest ? room : nil
+        return largeIn == nil ? height : .infinity
+    }
+}
+
 /// The room for a sheet. It comes from the window alone, so no sheet can change it.
 nonisolated struct WitlySheetRoom: Equatable {
     /// A sheet less than this below the status bar is a large one. More than iOS needs, as it doesn't say how high a sheet can be at most.
@@ -41,8 +59,13 @@ nonisolated struct WitlySheetRoom: Equatable {
     /// An iPhone. An iPad has room for a sheet either way.
     var isOnItsSide = false
     
+    /// How high a sheet can be without being a large one.
+    var highest: CGFloat {
+        windowHeight - topInset - bottomInset - Self.spare
+    }
+    
     func fits(_ height: CGFloat) -> Bool {
-        height <= windowHeight - topInset - bottomInset - Self.spare
+        height <= highest
     }
     
     /// - Parameter height: what the content needs, or nil if it doesn't matter.
@@ -92,12 +115,13 @@ private struct WitlySheetHeightModifier: ViewModifier {
     let standsLowOnItsSide: Bool
     let isPopover: Bool
     
+    @State private var keeper = Keeper()
     /// Nil until the sheet is in a window.
     @State private var room: WitlySheetRoom?
     
     func body(content: Content) -> some View {
         let room = room ?? .current
-        let detents = room.detents(for: height, or: others, standsLowOnItsSide: standsLowOnItsSide)
+        let detents = room.detents(for: height.map { keeper.limit.settled($0, in: room) }, or: others, standsLowOnItsSide: standsLowOnItsSide)
         sheet(content, detents: detents)
             // Said here too, as a sheet takes over what the page behind it has.
             .scrollBounceBehavior(.automatic)
@@ -134,6 +158,11 @@ private struct WitlySheetHeightModifier: ViewModifier {
         } else {
             content.presentationDetents(detents)
         }
+    }
+    
+    /// Not observed: what it remembers comes from laying out the sheet, and must not lay it out once more.
+    private final class Keeper {
+        var limit = WitlySheetLimit()
     }
 }
 
