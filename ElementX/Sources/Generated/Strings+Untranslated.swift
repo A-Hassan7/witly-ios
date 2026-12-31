@@ -336,26 +336,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatOpenAppNote(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_open_app_note", String(describing: p1))
     }
+    /// New ideas use AI credits. Switching moods is free.
+    internal static var screenWitlyChatPageCredits: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_credits") }
     /// Show reply ideas
     internal static var screenWitlyChatPageIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_ideas") }
     /// Locked
     internal static var screenWitlyChatPageLocked: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_locked") }
     /// Applies to new ideas.
     internal static var screenWitlyChatPageNewIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_new_ideas") }
-    /// Witly is off
-    internal static var screenWitlyChatPageOff: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off") }
-    /// Witly doesn’t read this chat.
-    internal static var screenWitlyChatPageOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_off_message") }
-    /// Witly is on
-    internal static var screenWitlyChatPageOn: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_on") }
-    /// Witly reads this chat and suggests replies when new messages arrive. New ideas use AI credits. Switching moods is free.
-    internal static var screenWitlyChatPageOnMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_on_message") }
-    /// Only in this chat
-    internal static var screenWitlyChatPageOnlyHere: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here") }
-    /// Only in this chat · %1$@
-    internal static func screenWitlyChatPageOnlyHereNamed(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_only_here_named", String(describing: p1))
-    }
     /// Allow photo access in iPhone Settings, then try again.
     internal static var screenWitlyChatPhotosOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_photos_off_message") }
     /// Photos are off
@@ -1597,6 +1585,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyOffMaybeOn: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_maybe_on") }
     /// Witly is off in this chat. Turn it on in chat info.
     internal static var screenWitlyOffNote: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_note") }
+    /// No signal
+    internal static var screenWitlyOffOffline: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_offline") }
     /// It doesn’t read this chat or remember anything from it.
     internal static var screenWitlyOffPageForgets: String { return UntranslatedL10n.tr("UntranslatedKnows", "screen_witly_off_page_forgets") }
     /// Witly doesn’t read this chat

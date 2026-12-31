@@ -1090,6 +1090,10 @@ extension AccessibilityTests {
     func testWitlySuggestionsBarView() async throws {
         try await performAccessibilityAudit(named: "WitlySuggestionsBarView_Previews")
     }
+
+    func testWitlyTurnOffSheet() async throws {
+        try await performAccessibilityAudit(named: "WitlyTurnOffSheet_Previews")
+    }
 }
 
 // swiftlint:enable all

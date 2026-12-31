@@ -11,6 +11,8 @@ struct WitlyInChatPage<Content: View>: View {
     let title: String
     /// Whether the page follows a field that grows while the user types.
     var isForm = false
+    /// Whether a line stands below the bar.
+    var hasLine = false
     @ViewBuilder let content: Content
     
     var body: some View {
@@ -19,6 +21,12 @@ struct WitlyInChatPage<Content: View>: View {
                 WitlyFormScrollView { groups }
             } else {
                 ScrollView { groups }
+            }
+        }
+        .overlay(alignment: .top) {
+            if hasLine {
+                WitlyTokens.edge
+                    .frame(height: 1)
             }
         }
         .witlyChatPage(title: title)
@@ -49,6 +57,7 @@ struct WitlyRowGroup<Content: View>: View {
     var heading: String?
     var footer: String?
     var lines = Lines.afterIcon
+    var cornerRadius = WitlyTokens.Radius.group
     @ViewBuilder let content: Content
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -91,7 +100,7 @@ struct WitlyRowGroup<Content: View>: View {
                     }
                 }
             }
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.group))
+            .background(WitlyTokens.soft, in: .rect(cornerRadius: cornerRadius))
             if let footer {
                 Text(footer)
                     .font(WitlyTokens.Fonts.note)
@@ -131,6 +140,8 @@ struct WitlyRow: View {
     let title: String
     var subtitle: String?
     var value: String?
+    /// Only for VoiceOver, in place of `value`.
+    var spokenValue: String?
     /// Shows the dot that says there is something new.
     var isNew = false
     /// It opens another page.
@@ -154,7 +165,7 @@ struct WitlyRow: View {
             } end: {
                 if isNew {
                     Circle()
-                        .fill(WitlyTokens.ink)
+                        .fill(accent.text)
                         .frame(width: 8, height: 8)
                 }
                 if leads {
@@ -165,7 +176,7 @@ struct WitlyRow: View {
         .buttonStyle(.plain)
         // VoiceOver says what is new before the value.
         .accessibilityLabel(isNew ? "\(title), \(UntranslatedL10n.screenWitlyKnowsNew)" : title)
-        .accessibilityValue(value ?? subtitle ?? "")
+        .accessibilityValue(spokenValue ?? value ?? subtitle ?? "")
     }
 }
 

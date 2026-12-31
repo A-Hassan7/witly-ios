@@ -15,7 +15,8 @@ extension View {
     }
 }
 
-/// What a Forget takes with it, to confirm. It scrolls, and its buttons stay in view.
+/// What a Forget takes with it, to confirm. It scrolls, and its buttons stay in view. Also what turning Witly off takes, in today's look:
+/// the new one has `WitlyTurnOffSheet`.
 struct WitlyKnowsForgetScreen: View {
     let model: WitlyKnowsForgetModel
     /// Set on the pages of What Witly knows. A check from the chat or its info shows nothing from behind it.
@@ -147,17 +148,13 @@ struct WitlyKnowsForgetScreen: View {
             let learned = check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)
             let rest = [UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay,
                         UntranslatedL10n.screenWitlyOffAgain]
-            if check.things > 0, look.isNew {
-                sentences([stops, learned] + rest, important: learned)
+            sentences([stops])
+            if check.things > 0 {
+                sentences([learned])
             } else {
-                sentences([stops])
-                if check.things > 0 {
-                    sentences([learned])
-                } else {
-                    list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true), isShortened: false)
-                }
-                sentences(rest)
+                list(UntranslatedL10n.screenWitlyKnowsForgetThisGoes, rows: check.goes(isWholeChat: true), isShortened: false)
             }
+            sentences(rest)
         case .ready(let check), .forgetting(let check):
             list(isWholeChat ? UntranslatedL10n.screenWitlyKnowsForgetThisGoes : UntranslatedL10n.screenWitlyKnowsForgetGoWithIt,
                  rows: check.goes(isWholeChat: isWholeChat), isShortened: !isWholeChat)
@@ -173,13 +170,12 @@ struct WitlyKnowsForgetScreen: View {
         }
     }
     
-    /// The important one says what is deleted.
-    private func sentences(_ sentences: [String], important: String? = nil) -> some View {
+    private func sentences(_ sentences: [String]) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             ForEach(sentences, id: \.self) { sentence in
                 Text(sentence)
                     .font(.compound.bodyMD)
-                    .foregroundStyle(sentence == important ? look.ink : look.muted)
+                    .foregroundStyle(look.muted)
             }
         }
     }
@@ -410,8 +406,6 @@ struct WitlyKnowsForgetScreen_Previews: PreviewProvider, TestablePreview {
             screen(line: line, service: .init(forgetError: URLError(.networkConnectionLost))) { await $0.forget() }
                 .previewDisplayName("New: forgetting unconfirmed")
             screen(line: line, service: .init(error: URLError(.notConnectedToInternet))).previewDisplayName("New: offline")
-            offScreen().previewDisplayName("New: off")
-            offScreen(service: .init(offCheckResult: .init(code: "1"))).previewDisplayName("New: off, nothing to delete")
         }
         .environment(\.witlyShowsNewKnows, true)
     }

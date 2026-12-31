@@ -78,6 +78,21 @@ final class WitlySlowDragUITests: XCTestCase {
         XCTAssertTrue(button.waitForNonExistence(timeout: 5))
     }
     
+    // MARK: - Turn Witly off
+    
+    /// On made-up data, where nothing is deleted.
+    func testTurnWitlyOff() {
+        let sheet = Sheet(screen: "in-chat-turn-off", title: "Turn Witly off in this chat?")
+        checkSlowDrag(sheet, from: "Turn off and delete")
+        checkSlowDrag(sheet, from: "Keep Witly on")
+    }
+    
+    func testTurnWitlyOffTap() {
+        let sheet = Sheet(screen: "in-chat-turn-off", title: "Turn Witly off in this chat?")
+        checkTap(sheet, on: "Keep Witly on")
+        checkTap(sheet, on: "Turn off and delete")
+    }
+    
     // MARK: - A message
     
     /// The same page of Element's in both looks.

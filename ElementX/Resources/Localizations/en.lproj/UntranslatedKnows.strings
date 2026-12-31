@@ -171,6 +171,7 @@
 "screen_witly_off_failed" = "Couldn’t turn Witly off";
 "screen_witly_off_still_on" = "It’s still on in this chat.";
 "screen_witly_off_maybe_off" = "Witly may or may not be off in this chat. Try again to make sure.";
+"screen_witly_off_offline" = "No signal";
 "screen_witly_off_note" = "Witly is off in this chat. Turn it on in chat info.";
 "screen_witly_off_list_heading" = "Witly is off";
 "screen_witly_off_list_row" = "Witly doesn’t read this chat";

@@ -12,24 +12,23 @@ final class WitlyFlirtingOptionUITests: XCTestCase {
     private let option = "witly-developer-flirting"
     
     func testWithoutTheOptionAChatHasNothingAboutItAndNoGap() {
-        // A server without any switch leaves nothing there, so this is where the rows belong.
+        // A server without any switch leaves nothing there, so this is where the row after them belongs.
         var app = launch("in-chat-no-switches")
-        let place = ideas(in: app).frame
+        let place = turnOff(in: app).frame
         attach(app, "No-Switches")
         
         app = launch("in-chat")
-        XCTAssertEqual(ideas(in: app).frame.minY, place.minY, accuracy: 1)
+        XCTAssertEqual(turnOff(in: app).frame.minY, place.minY, accuracy: 1)
         // The switches come with the server's answer.
         XCTAssertFalse(app.switches[control].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Applies to new ideas."].exists)
-        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Only in '")).firstMatch.exists)
-        XCTAssertEqual(ideas(in: app).frame.minY, place.minY, accuracy: 1)
+        XCTAssertEqual(turnOff(in: app).frame.minY, place.minY, accuracy: 1)
         attach(app, "Hidden")
         
         app = launch("in-chat-flirting-off")
         XCTAssertTrue(app.switches[control].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Applies to new ideas."].exists)
-        XCTAssertGreaterThan(ideas(in: app).frame.minY, place.maxY)
+        XCTAssertGreaterThan(turnOff(in: app).frame.minY, place.maxY)
         attach(app, "Shown")
     }
     
@@ -61,8 +60,8 @@ final class WitlyFlirtingOptionUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func ideas(in app: XCUIApplication) -> XCUIElement {
-        let row = app.buttons["witly-in_chat-ideas"].firstMatch
+    private func turnOff(in app: XCUIApplication) -> XCUIElement {
+        let row = app.buttons["witly-in_chat-turn_off"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 20))
         return row
     }
