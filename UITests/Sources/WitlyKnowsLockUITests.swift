@@ -70,6 +70,8 @@ final class WitlyKnowsLockUITests: XCTestCase {
     /// Every page behind the lock and every sheet opened from one, by itself. Of what it showed, nothing is left in the accessibility tree
     /// once the cover is there, whether or not it can be seen.
     func testNothingIsLeftBehindTheCover() throws {
+        // It starts the app many times. The plan allows two minutes.
+        executionTimeAllowance = 600
         for (screen, words) in Self.pages + [("rules", "Never agree to plans"), ("knowsTrace", "Priya")] {
             try checkNothingIsLeft(of: screen, showing: words, isToday: false)
         }
@@ -77,6 +79,8 @@ final class WitlyKnowsLockUITests: XCTestCase {
     
     /// The same in today's look, where most pages are a form.
     func testNothingIsLeftBehindTheCoverInTodaysLook() throws {
+        // It starts the app many times. The plan allows two minutes.
+        executionTimeAllowance = 600
         for (screen, words) in Self.pages {
             try checkNothingIsLeft(of: screen, showing: words, isToday: true)
         }
@@ -84,6 +88,7 @@ final class WitlyKnowsLockUITests: XCTestCase {
     
     /// A sheet that is open stays open, with its page behind it, and what was in both is there again after "Unlock".
     func testASheetOverAPageComesBack() throws {
+        executionTimeAllowance = 600
         for isToday in [false, true] {
             let app = launch("knowsRefused", isDark: false, isToday: isToday)
             let person = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Priya'")).firstMatch
