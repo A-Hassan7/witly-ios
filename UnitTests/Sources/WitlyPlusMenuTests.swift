@@ -289,15 +289,37 @@ struct WitlyPlusMenuTests {
     /// An iPhone of 402 points, which keeps 20 free at the bottom, and a small one with a button.
     @Test(arguments: [(CGSize(width: 750, height: 382), 20), (CGSize(width: 667, height: 375), 0)] as [(CGSize, CGFloat)])
     func onItsSideTheLargestWordsAreWhole(page: CGSize, bottomInset: CGFloat) {
-        func height(of view: some View) -> CGFloat {
-            let host = UIHostingController(rootView: view.environment(\.dynamicTypeSize, .accessibility5))
+        // All that the height can depend on is set here, and not taken from the simulator or from what another test left behind.
+        func height(of view: some View, in width: CGFloat = page.width) -> CGFloat {
+            let host = UIHostingController(rootView: view
+                .typesettingLanguage(.init(languageCode: .english))
+                .environment(\.locale, Locale(identifier: "en_US"))
+                .environment(\.layoutDirection, .leftToRight)
+                .environment(\.legibilityWeight, .regular)
+                .environment(\.horizontalSizeClass, .compact)
+                .environment(\.verticalSizeClass, .compact)
+                .environment(\.dynamicTypeSize, .accessibility5))
             host.safeAreaRegions = []
-            return host.sizeThatFits(in: .init(width: page.width, height: 2000)).height
+            return host.sizeThatFits(in: .init(width: width, height: 2000)).height
         }
         let header = height(of: WitlySheetHeader(title: UntranslatedL10n.screenWitlyChatPhotosTitle) { })
         let words = height(of: WitlyPhotosOffWords(isOnItsSide: true))
         let button = height(of: WitlyPhotosOffButton(isOnItsSide: true, bottomInset: bottomInset) { })
-        #expect(header + words + button <= page.height)
+        
+        // Once in Xcode Cloud, on iOS 27.3, they were 54 points higher together, and nobody knows which one or why. So a failure says it.
+        var parts: String {
+            let empty = height(of: Color.clear.frame(height: 10))
+            let message = Text(UntranslatedL10n.screenWitlyChatPhotosOffMessage).font(WitlyTokens.Fonts.preview)
+            let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene
+            return """
+            header \(header) (usually 87.3), words \(words) (185.7), button \(button) (81.3 and what is free below it); \
+            10 points \(empty), message \(height(of: message, in: page.width - 28)) (116.7), on one line \(height(of: message, in: 2000)) (58.7); \
+            iOS \(UIDevice.current.systemVersion), \(Locale.preferredLanguages), bold text \(UIAccessibility.isBoldTextEnabled), \
+            text size \(UIApplication.shared.preferredContentSizeCategory.rawValue), \
+            scene \(String(describing: scene?.coordinateSpace.bounds.size)), windows \(scene?.windows.map(\.frame.size) ?? [])
+            """
+        }
+        #expect(header + words + button <= page.height, "\(parts)")
     }
     
     // MARK: - Reading a photo

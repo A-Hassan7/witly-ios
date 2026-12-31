@@ -13,6 +13,7 @@ import SwiftUI
 nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
     case app
     case chat
+    case popular
     case ask
     case knows
     case inChat = "in-chat"
@@ -32,6 +33,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .app: ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD"]
         // With the idea card alone, ideas for pictures are asked for and shown nowhere.
         case .chat: ["WITLY_IDEA_CARD", "WITLY_MAKE"]
+        case .popular: ["WITLY_POPULAR"]
         case .ask: ["WITLY_ASK"]
         case .knows: ["WITLY_KNOWS"]
         case .inChat: ["WITLY_IN_CHAT"]
@@ -58,6 +60,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         switch self {
         case .app: "Bottom bar, inbox, You and colours"
         case .chat: "Idea card and Make sheet"
+        case .popular: "Popular memes and GIFs"
         case .ask: "Ask Witly"
         case .knows: "What Witly knows"
         case .inChat: "Witly in this chat"
@@ -70,7 +73,11 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
     
     /// What a tester has to know to see it at all.
     var note: String? {
-        self == .ask ? "Shows only with the bottom bar." : nil
+        switch self {
+        case .ask: "Shows only with the bottom bar."
+        case .popular: "Shows only with the idea card and Make sheet."
+        default: nil
+        }
     }
 }
 

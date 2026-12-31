@@ -106,9 +106,10 @@ struct WitlyIdeaSticker: View {
 extension WitlyIdea.Format {
     var name: String {
         switch self {
-        case .meme: UntranslatedL10n.screenWitlyIdeasMeme
+        case .meme, .popularMeme: UntranslatedL10n.screenWitlyIdeasMeme
         case .image: L10n.commonImage
         case .video: L10n.commonVideo
+        case .popularGIF: UntranslatedL10n.screenWitlyPopularGif
         }
     }
     
@@ -117,12 +118,14 @@ extension WitlyIdea.Format {
         case .meme: UntranslatedL10n.screenWitlyIdeasMemeLabel
         case .image: UntranslatedL10n.screenWitlyIdeasImageLabel
         case .video: UntranslatedL10n.screenWitlyIdeasVideoLabel
+        case .popularMeme: UntranslatedL10n.screenWitlyIdeasPopularMemeLabel
+        case .popularGIF: UntranslatedL10n.screenWitlyIdeasPopularGifLabel
         }
     }
     
     var icon: KeyPath<CompoundIcons, Image> {
         switch self {
-        case .meme: \.reaction
+        case .meme, .popularMeme, .popularGIF: \.reaction
         case .image: \.image
         case .video: \.videoCall
         }

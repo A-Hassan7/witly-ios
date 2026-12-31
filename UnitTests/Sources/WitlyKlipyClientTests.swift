@@ -76,6 +76,47 @@ struct WitlyKlipyClientTests {
         #expect(KlipyURLProtocol.klipyRequests.first?.url.contains("1%2B1") == true)
     }
     
+    // MARK: - Pictures
+    
+    @Test("A picture is loaded from its own address, unchanged, and once")
+    func pictureIsLoadedOnce() async throws {
+        let file = try #require(try await item("cat").file(.hd, .gif))
+        KlipyURLProtocol.pictures = [(200, "the picture"), (500, "")]
+        #expect(try await client.data(of: file) == Data("the picture".utf8))
+        #expect(try await client.data(of: file) == Data("the picture".utf8))
+        #expect(KlipyURLProtocol.pictureRequests == ["https://static.klipy.com/ii/a/cat.gif?tr=1&x=%20"])
+    }
+    
+    @Test("A picture that doesn't come is a failure, and can be asked for again", arguments: [(404, "gone", WitlyKlipyError.failed), (200, "", .failed),
+                                                                                              (KlipyURLProtocol.noConnection, "", .noConnection)])
+    func pictureFails(status: Int, body: String, error: WitlyKlipyError) async throws {
+        let file = try #require(try await item("cat").file(.hd, .gif))
+        KlipyURLProtocol.pictures = [(status, body), (200, "the picture")]
+        await #expect(throws: error) { try await client.data(of: file) }
+        #expect(try await client.data(of: file) == Data("the picture".utf8))
+    }
+    
+    // MARK: - Whether it is on
+    
+    @Test("Only our server is asked whether it is on, once", arguments: [(KlipyURLProtocol.access("key-1"), true),
+                                                                         (#"{"enabled":false,"api_key":null,"content_filter":null}"#, false),
+                                                                         (#"{"enabled":true,"api_key":"key-1","content_filter":null}"#, false)])
+    func isOn(answer: String, isOn: Bool) async throws {
+        KlipyURLProtocol.server = [(200, answer)]
+        #expect(try await client.isOn() == isOn)
+        #expect(try await client.isOn() == isOn)
+        #expect(KlipyURLProtocol.serverRequestCount == 1)
+        #expect(KlipyURLProtocol.klipyRequests.isEmpty)
+    }
+    
+    @Test("It is off once KLIPY has refused the key")
+    func isOffAfterRefusal() async throws {
+        KlipyURLProtocol.klipy = [(404, KlipyURLProtocol.refusal)]
+        #expect(try await client.isOn())
+        await #expect(throws: WitlyKlipyError.unavailable) { try await client.trending(.gif) }
+        #expect(try await !client.isOn())
+    }
+    
     // MARK: - Shared and reported
     
     @Test
@@ -120,6 +161,19 @@ struct WitlyKlipyClientTests {
     func otherAnswersAreAFailure(status: Int, body: String) async {
         KlipyURLProtocol.klipy = [(status, body)]
         await #expect(throws: WitlyKlipyError.failed) { try await client.trending(.gif) }
+    }
+    
+    @Test("Only a connection that failed counts as none, to KLIPY and to our server")
+    func noConnection() async {
+        KlipyURLProtocol.klipy = [(KlipyURLProtocol.noConnection, "")]
+        await #expect(throws: WitlyKlipyError.noConnection) { try await client.trending(.gif) }
+        KlipyURLProtocol.server = [(KlipyURLProtocol.noConnection, "")]
+        let another = Self.makeClient()
+        await #expect(throws: WitlyKlipyError.noConnection) { try await another.trending(.gif) }
+        
+        #expect(WitlyKlipyError(noAnswer: URLError(.timedOut)) == .noConnection)
+        #expect(WitlyKlipyError(noAnswer: URLError(.badServerResponse)) == .failed)
+        #expect(WitlyKlipyError(noAnswer: CocoaError(.coderReadCorrupt)) == .failed)
     }
     
     @Test
@@ -225,7 +279,10 @@ struct WitlyKlipyClientTests {
             KlipyURLProtocol.klipy = [answer]
             let client = Self.makeClient()
             let item = WitlyKlipyPage.item("cat")
-            for call in [{ _ = try await client.search(words, in: .gif) }, { try await client.shared(item, foundWith: words) }] as [() async throws -> Void] {
+            let file = try #require(item.file(.hd, .gif))
+            KlipyURLProtocol.pictures = [answer]
+            for call in [{ _ = try await client.search(words, in: .gif) }, { try await client.shared(item, foundWith: words) },
+                         { _ = try await client.data(of: file) }] as [() async throws -> Void] {
                 do {
                     try await call()
                 } catch {
@@ -233,14 +290,24 @@ struct WitlyKlipyClientTests {
                 }
             }
         }
+        // What the page does with it, and an idea whose words are too long to show.
+        KlipyURLProtocol.server = [(200, KlipyURLProtocol.access(key))]
+        KlipyURLProtocol.klipy = [(500, words)]
+        let search = WitlyPopularSearch(popular: .init(client: Self.makeClient()), kind: .gif, words: words)
+        search.start()
+        try await waitUntil { search.feed.phase == .failed(.failed) }
+        let longWords = Array(repeating: words, count: 5).joined(separator: " ")
+        #expect(WitlyIdea(.init(name: "suggestion", data: Data(#"{"id":"i1","format":"popular_gif","search":"\#(longWords)"}"#.utf8))) == nil)
+        
         MXLog.info("\(WitlyKlipyAccess(isEnabled: true, key: key, contentFilter: "high"))")
         
         let files = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
         let log = try files.map { try String(contentsOf: $0, encoding: .utf8) }.joined()
-        for expected in ["klipy: 200 for gifs/search", "klipy: 429 for gifs/share", "klipy: no answer to gifs/search", "the key was refused", "Failed: "] {
+        for expected in ["klipy: 200 for gifs/search", "klipy: 429 for gifs/share", "klipy: no answer to gifs/search", "klipy: 429 for a picture",
+                         "klipy: no answer to a picture", "skipped a popularGIF", "the key was refused", "Failed: "] {
             #expect(log.contains(expected), "The log has to be the one that is written to.")
         }
-        for secret in [key, newKey, words, "embarrassing", "api.klipy.com", "api/v1"] {
+        for secret in [key, newKey, words, "embarrassing", "klipy.com", "api/v1", "cat.gif"] {
             #expect(!log.contains(secret))
         }
     }
@@ -300,6 +367,8 @@ private final nonisolated class KlipyURLProtocol: URLProtocol {
         var klipy: [(Int, String)] = []
         var serverRequestCount = 0
         var klipyRequests: [Request] = []
+        var pictures: [(Int, String)] = []
+        var pictureRequests: [String] = []
     }
     
     static let noConnection = 0
@@ -316,6 +385,15 @@ private final nonisolated class KlipyURLProtocol: URLProtocol {
     static var klipy: [(Int, String)] {
         get { state.withLockUnchecked { $0.klipy } }
         set { state.withLockUnchecked { $0.klipy = newValue } }
+    }
+    
+    static var pictures: [(Int, String)] {
+        get { state.withLockUnchecked { $0.pictures } }
+        set { state.withLockUnchecked { $0.pictures = newValue } }
+    }
+    
+    static var pictureRequests: [String] {
+        state.withLockUnchecked { $0.pictureRequests }
     }
     
     static var serverRequestCount: Int {
@@ -349,6 +427,10 @@ private final nonisolated class KlipyURLProtocol: URLProtocol {
             if url.host() == "api.klipy.com" {
                 state.klipyRequests.append(recorded)
                 return state.klipy.count > 1 ? state.klipy.removeFirst() : state.klipy[0]
+            }
+            if url.host() == "static.klipy.com" {
+                state.pictureRequests.append(url.absoluteString)
+                return state.pictures.count > 1 ? state.pictures.removeFirst() : state.pictures[0]
             }
             state.serverRequestCount += 1
             return state.server.count > 1 ? state.server.removeFirst() : state.server[0]

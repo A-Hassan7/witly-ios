@@ -127,5 +127,5 @@ struct WitlyDevSwitchesTests {
     
     /// All but chat info, whose texts aren't approved.
     private static let redesign: Set = ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD", "WITLY_IDEA_CARD", "WITLY_MAKE", "WITLY_ASK",
-                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU"]
+                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU", "WITLY_POPULAR"]
 }

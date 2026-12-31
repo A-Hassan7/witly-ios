@@ -13,10 +13,11 @@ enum WitlyMascotMenuChoice: Equatable {
     case hint(String)
 }
 
-/// The rows of the menu, in this order. A new one, such as popular memes and GIFs after `idea`, needs its words here and what it
-/// does in `mascotMenuClosed()`.
+/// The rows of the menu, in this order. A new one needs its words here and what it does in `mascotMenuClosed()`.
 enum WitlyMascotMenuRow: CaseIterable, Identifiable {
     case idea
+    /// Popular memes and GIFs. Hidden while the server has them switched off.
+    case popular
     case chat
     case ask
     
@@ -27,6 +28,7 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
     fileprivate func title(hasIdea: Bool) -> String {
         switch self {
         case .idea: hasIdea ? UntranslatedL10n.screenWitlyIdeasRefresh : UntranslatedL10n.screenWitlyIdeasGet
+        case .popular: UntranslatedL10n.screenWitlyCreateSheetPopular
         case .chat: UntranslatedL10n.screenWitlyOffSwitchTitle
         case .ask: UntranslatedL10n.screenWitlyAskTitle
         }
@@ -39,6 +41,7 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
     fileprivate var icon: CompoundIcon {
         switch self {
         case .idea: CompoundIcon(\.restart)
+        case .popular: CompoundIcon(\.reaction)
         case .chat: CompoundIcon(customImage: Image(asset: Asset.witlyTune))
         case .ask: CompoundIcon(\.search)
         }
@@ -46,7 +49,7 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
     
     /// It opens another page.
     fileprivate var leads: Bool {
-        self == .chat
+        self == .chat || self == .popular
     }
 }
 
@@ -56,6 +59,8 @@ extension WitlyRoomSuggestionsViewModel {
         mascotMenuChoice = nil
         mascotMenuIdea = idea
         isMascotMenuPresented = true
+        // It may not be known yet, if the phone was offline when the app started.
+        Task { await assistant.popular.refresh() }
     }
     
     /// Only the first tap counts: the menu can still be tapped while it goes away, and an idea costs credits.
@@ -77,6 +82,7 @@ extension WitlyRoomSuggestionsViewModel {
             } else {
                 getIdea()
             }
+        case .row(.popular): isPopularPresented = true
         case .row(.chat): onMenuItem?(.witly)
         case .row(.ask): onMenuItem?(.ask)
         case .hint(let hint): generate(customIntent: hint)
@@ -91,6 +97,7 @@ struct WitlyMascotMenu: View {
     
     /// There is an idea already, for one more like it.
     let hasIdea: Bool
+    var hasPopular = false
     let onChoose: (WitlyMascotMenuChoice) -> Void
     
     @State private var hint = ""
@@ -111,7 +118,7 @@ struct WitlyMascotMenu: View {
                     .padding(.bottom, 12)
                 // With large text the icon stands above the words, so the lines start where the rows do.
                 WitlyRowGroup(lines: dynamicTypeSize.isAccessibilitySize ? .wholeRow : .afterIcon) {
-                    ForEach(WitlyMascotMenuRow.allCases) { row in
+                    ForEach(WitlyMascotMenuRow.allCases.filter { $0 != .popular || hasPopular }) { row in
                         WitlyMascotMenuButton(row: row, hasIdea: hasIdea) { onChoose(.row(row)) }
                     }
                 }
@@ -197,7 +204,7 @@ private struct WitlyMascotMenuButton: View {
 
 struct WitlyMascotMenu_Previews: PreviewProvider {
     static var previews: some View {
-        WitlyMascotMenu(hasIdea: true) { _ in }
+        WitlyMascotMenu(hasIdea: true, hasPopular: true) { _ in }
             .previewDisplayName("With an idea")
         WitlyMascotMenu(hasIdea: false) { _ in }
             .previewDisplayName("Without an idea")
