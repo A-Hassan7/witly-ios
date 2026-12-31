@@ -174,10 +174,12 @@ struct WitlyBackupStaysOffTests {
         let client = ClientSDKMock(.init())
         let session = try client.session()
         letGo.set(isDeleted ? .done : .begun("7"), for: session)
-        #expect(letGo.state(for: session) != nil)
+        let choice = WitlyBackupChoice(client: client, letGo: letGo)
+        #expect(choice.isRepairUnfinished())
         
-        WitlyBackupChoice(client: client, letGo: letGo).switchedOff()
+        choice.switchedOff()
         #expect(letGo.state(for: session) == nil)
+        #expect(!choice.isRepairUnfinished())
     }
     
     // MARK: Whether to offer a code
@@ -198,6 +200,18 @@ struct WitlyBackupStaysOffTests {
             try await reportNoRecovery(look: 2)
             #expect(app.witlyIsBackupSwitchedOff == true, "\(String(describing: atLastSync)), offline: \(isOffline)")
         }
+    }
+    
+    /// The repair of a missing identity writes "off" itself, and was cut off before it took that back. The user has chosen nothing.
+    @Test(arguments: [(nil, false), (true, false), (true, true)] as [(Bool?, Bool)])
+    func anUnfinishedRepairIsNotTheUsersChoice(atLastSync: Bool?, isOffline: Bool) async throws {
+        try await switchOff(openApp(ending: [.enabling, .enabled]))
+        phone.state.withLock { ($0.isSwitchedOffAtLastSync, $0.isOffline, $0.isRepairUnfinished) = (atLastSync, isOffline, true) }
+        
+        let app = try await openApp(ending: [.enabled, .unknown])
+        try await reportNoRecovery(look: 2)
+        #expect(app.witlyIsBackupSwitchedOff == false)
+        #expect(app.keyBackupState.value == .unknown, "There is no backup all the same.")
     }
     
     @Test
@@ -273,6 +287,7 @@ struct WitlyBackupStaysOffTests {
         let app = SecureBackupController(encryption: encryption,
                                          witlyBackupChoice: .init(isOffOnPhone: { phone.state.withLock { $0.isSwitchedOffAtLastSync } },
                                                                   isOffOnServer: { await phone.answer() },
+                                                                  isRepairUnfinished: { phone.state.withLock { $0.isRepairUnfinished } },
                                                                   switchedOff: onSwitchedOff))
         let isThere = deferFulfillment(app.keyBackupState, until: ending(states))
         phone.start(encryption)
@@ -331,6 +346,7 @@ private final nonisolated class Phone: Sendable {
         /// `m.key_backup` of the account, and what the phone knows of it.
         var isSwitchedOff = false
         var isSwitchedOffAtLastSync: Bool?
+        var isRepairUnfinished = false
         /// The newest one, by its number. Another device's older one shows once it is deleted.
         var backup: Int?
         var olderBackup: Int?

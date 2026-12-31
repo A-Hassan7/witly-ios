@@ -155,12 +155,12 @@ class SecureBackupController: SecureBackupControllerProtocol {
             let isOffOnPhone = await witlyBackupChoice.isOffOnPhone()
             guard !Task.isCancelled else { return }
             if let isOffOnPhone, self?.witlyKnowsChoice == false {
-                self?.witlySetChoice(isOffOnPhone)
+                self?.witlySetChoice(isOffOnPhone && !witlyBackupChoice.isRepairUnfinished())
             }
             let isOffOnServer = await witlyBackupChoice.isOffOnServer()
             guard !Task.isCancelled else { return }
             if isOffOnServer != nil || self?.witlyKnowsChoice == false {
-                self?.witlySetChoice(isOffOnServer)
+                self?.witlySetChoice(isOffOnServer.map { $0 && !witlyBackupChoice.isRepairUnfinished() })
             }
         }
     }
