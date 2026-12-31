@@ -225,10 +225,16 @@ struct WitlyAskPageTests {
         
         #expect(page(assistant).toolToOpen(isTyping: false)?.draft.prompt == "A boat")
         #expect(page(assistant).toolToOpen(isTyping: true) == nil)
-        // "Edit idea" is there in both cases.
+        // With the keyboard put away in the middle of the next question.
+        conversation.text = "Who else"
+        #expect(page(assistant).toolToOpen(isTyping: false) == nil)
+        #expect(conversation.text == "Who else")
+        // "Edit idea" is there in each case.
         #expect(conversation.tool(after: conversation.entries[1].id) != nil)
         
         // Nor over another page.
+        conversation.text = ""
+        #expect(page(assistant).toolToOpen(isTyping: false) != nil)
         assistant.shownScopes.remove(.inbox)
         #expect(page(assistant).toolToOpen(isTyping: false) == nil)
     }

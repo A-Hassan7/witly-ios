@@ -80,10 +80,10 @@ struct WitlyAskPage: View {
         }
     }
     
-    /// The Make sheet that opens by itself after an answer. Not while the user types or is elsewhere: "Edit idea" under the
-    /// answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
+    /// The Make sheet that opens by itself after an answer. Not while the user types, also with the keyboard put away in the middle of a
+    /// question, or is elsewhere: "Edit idea" under the answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
     func toolToOpen(isTyping: Bool) -> (id: WitlyAskConversation.Entry.ID, draft: WitlyCreationDraft)? {
-        guard !isTyping, assistant.shownScopes.contains(conversation.scope) else { return nil }
+        guard !isTyping, conversation.text.isEmpty, assistant.shownScopes.contains(conversation.scope) else { return nil }
         return conversation.latestTool
     }
     
