@@ -209,8 +209,10 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
             return
         }
         Task {
-            guard let field = UITextView.witlyFocused(with: text), !field.witlyScrollToCursor(gap: Self.gap), isFocused,
-                  let cursor = field.witlyCursor(), let form = field.witlyForm else { return }
+            guard let field = UITextView.witlyFocused(with: text), let form = field.witlyForm else { return }
+            // Also when only the cursor is scrolled to, as the note asks the form whether the keyboard cuts it.
+            note?.form = form
+            guard !field.witlyScrollToCursor(gap: Self.gap), isFocused, let cursor = field.witlyCursor() else { return }
             show(cursor, line: cursor, in: form)
         }
     }

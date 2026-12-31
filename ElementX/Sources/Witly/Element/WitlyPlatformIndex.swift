@@ -20,7 +20,8 @@ nonisolated struct WitlyPlatformRoomSource: Sendable {
     let loadEvidence: @Sendable () async -> WitlyPlatformEvidence?
 }
 
-/// Lists every room the client has locally (`Client.rooms()`), not just the visible room list pages.
+/// Lists the rooms the client has locally (`Client.rooms()`), without those that the user left or was removed
+/// from, and not just the visible room list pages.
 nonisolated protocol WitlyPlatformRoomListing: Sendable {
     func rooms() -> [WitlyPlatformRoomSource]
 }

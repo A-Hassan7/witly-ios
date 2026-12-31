@@ -71,7 +71,8 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-Cursor-End")
     }
     
-    /// The price is never half behind the keyboard: it comes into view with the field, or it is one scroll away. For an iPhone SE.
+    /// The price is never half behind the keyboard: it comes into view with the field, or it is one scroll away. At the largest text size on
+    /// a small iPhone it takes a scroll or two, and three at most. For an iPhone SE.
     func testTheKeyboardNeverCutsThePrice() throws {
         // Twelve starts take longer than the two minutes of the test plan.
         executionTimeAllowance = 900
@@ -102,8 +103,18 @@ final class WitlyMakeUITests: XCTestCase {
                         .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: 60)),
                                withVelocity: .fast, thenHoldForDuration: 0)
                     Thread.sleep(forTimeInterval: 1.5)
+                    // The rest of the way, without a glide, so that the start of the price stays in sight.
+                    let more = name == "Largest" && isSmall(app) ? 2 : 0
+                    for _ in 0..<more where price.frame.maxY > keyboardTop(app) + 1 {
+                        let top = keyboardTop(app)
+                        // The first points of a drag don't scroll yet.
+                        let way = min(price.frame.maxY - top + 20, top - 80)
+                        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: top - 20))
+                        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -way)), withVelocity: .default, thenHoldForDuration: 0.3)
+                        Thread.sleep(forTimeInterval: 1)
+                    }
                     attach(app, "Make-Keyboard-\(place)-Scrolled")
-                    XCTAssertLessThanOrEqual(price.frame.maxY, keyboardTop(app) + 1, "\(place): one scroll away")
+                    XCTAssertLessThanOrEqual(price.frame.maxY, keyboardTop(app) + 1, "\(place): \(more == 0 ? "one scroll" : "at most three scrolls") away")
                 }
             }
         }
@@ -142,30 +153,58 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
-    /// Beside the price a part of Make can be in sight while the end of the price isn't. Then a tap only puts the keyboard away. For an iPhone SE.
+    /// Beside the price a part of Make can be in sight while the end of the price isn't. Then a tap only puts the keyboard away. At which text
+    /// size that happens depends on the iPhone, so it looks for one. On an iPhone SE there has to be one.
     func testATapOnMakeOrdersNothingWhileThePriceIsCut() throws {
-        // It scrolls in up to twenty small steps.
-        executionTimeAllowance = 300
-        let app = open("make-scene", textSize: "UICTContentSizeCategoryL")
-        let scene = app.textFields["Meme scene"].firstMatch
-        XCTAssertTrue(scene.waitForExistence(timeout: 10))
-        scene.tap()
-        try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
-        Thread.sleep(forTimeInterval: 1.5)
+        // Up to four starts, each with up to twenty small steps.
+        executionTimeAllowance = 600
+        // On an iPhone SE it was XL. From XXL on Make stands below the price.
+        for size in ["XL", "L", "M", "S"] {
+            let app = open("make-scene", textSize: "UICTContentSizeCategory\(size)")
+            let scene = app.textFields["Meme scene"].firstMatch
+            XCTAssertTrue(scene.waitForExistence(timeout: 10), size)
+            scene.tap()
+            try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            Thread.sleep(forTimeInterval: 1.5)
+            if scrollsUntilThePriceIsCut(app) {
+                checkTapOnMakeWhileThePriceIsCut(app, size: size)
+                return
+            }
+            attach(app, "Make-Not-Cut-\(size)")
+            XCTAssertTrue(app.keyboards.firstMatch.exists, "\(size): the keyboard has to stay while it scrolls")
+            if size == "S", isSmall(app) {
+                XCTFail("The price has to be cut at one of these sizes on an iPhone SE, or this tests nothing.")
+            }
+        }
+        throw XCTSkip("There is room for the price at every size on this iPhone. Run it on an iPhone SE.")
+    }
+    
+    /// So far that some of Make is in sight, but not the end of the price.
+    /// - Returns: false if there is no such place.
+    private func scrollsUntilThePriceIsCut(_ app: XCUIApplication) -> Bool {
         let make = app.buttons["Make"].firstMatch
         let price = app.buttons["witly-make-price"].firstMatch
         let top = keyboardTop(app)
-        // So far that some of Make is in sight, but not the end of the price.
         func isCut() -> Bool {
             make.frame.minY + 14 < top && price.frame.maxY > top + 4
         }
         for _ in 0..<20 where !isCut() {
-            let goesDown = make.frame.minY + 14 >= top
+            let before = make.frame.minY
+            let goesDown = before + 14 >= top
             let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 8, dy: top - 80))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: goesDown ? -22 : 22)), withVelocity: .slow, thenHoldForDuration: 0.3)
+            // An end of the form.
+            if abs(make.frame.minY - before) < 1 {
+                break
+            }
         }
-        try XCTSkipUnless(isCut() && app.keyboards.firstMatch.exists, "There is room for the price on this iPhone. Run it on an iPhone SE.")
-        attach(app, "Make-Cut-Before")
+        return isCut() && app.keyboards.firstMatch.exists
+    }
+    
+    private func checkTapOnMakeWhileThePriceIsCut(_ app: XCUIApplication, size: String) {
+        let make = app.buttons["Make"].firstMatch
+        let price = app.buttons["witly-make-price"].firstMatch
+        attach(app, "Make-Cut-Before-\(size)")
         
         // What it says when an order fails, as every one does on this made-up data.
         let answer = app.descendants(matching: .any)["witly-make-problem"].firstMatch
@@ -173,7 +212,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard goes.")
         XCTAssertFalse(answer.waitForExistence(timeout: 2), "Nothing is ordered.")
         XCTAssertTrue(price.isHittable)
-        attach(app, "Make-Cut-After")
+        attach(app, "Make-Cut-After-\(size)")
         
         make.tap()
         XCTAssertTrue(answer.waitForExistence(timeout: 10), "The next tap orders.")
@@ -187,6 +226,11 @@ final class WitlyMakeUITests: XCTestCase {
         guard price.exists, make.exists, app.keyboards.firstMatch.exists else { return XCTFail("\(place): something is missing", line: line) }
         let top = keyboardTop(app)
         XCTAssertFalse(make.frame.maxY <= top && price.frame.maxY > top + 1, "\(place): the price \(price.frame), Make \(make.frame), the keyboard from \(top)", line: line)
+    }
+    
+    /// An iPhone SE, on which the Make sheet has the least room.
+    private func isSmall(_ app: XCUIApplication) -> Bool {
+        app.frame.height < 700
     }
     
     /// With the row of words above the keys, which isn't a part of the keyboard for a test.

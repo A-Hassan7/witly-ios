@@ -186,6 +186,59 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    // MARK: - Movements
+    
+    // Also for films: the idea comes three times, and each time a tap puts it into the field. Nothing here can say whether the messages
+    // move only once, so look at the film for that.
+    
+    func testAnIdeaComesAndIsChosen() {
+        checkAnIdeaIsChosen()
+    }
+    
+    /// The keyboard leaves less there than the card and the field have taken.
+    func testAnIdeaIsChosenWithTheLargestText() {
+        checkAnIdeaIsChosen(hasLargeText: true)
+    }
+    
+    /// On a small iPhone the same goes for usual text.
+    func testALongIdeaIsChosen() {
+        checkAnIdeaIsChosen(hasLongIdea: true)
+    }
+    
+    func testAnIdeaIsChosenOnItsSide() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        checkAnIdeaIsChosen()
+    }
+    
+    /// The card has room beside it, and the messages go down to the field.
+    func testAnIdeaIsChosenWithTheKeyboardOpen() {
+        checkAnIdeaIsChosen(hasKeyboard: true)
+    }
+    
+    private func checkAnIdeaIsChosen(hasLargeText: Bool = false, hasLongIdea: Bool = false, hasKeyboard: Bool = false) {
+        for _ in 0..<3 {
+            let app = launch(moods: 5, hasLargeText: hasLargeText, hasLongIdea: hasLongIdea)
+            XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+            if !hasLargeText {
+                XCTAssertTrue(app.buttons["witly-mood-dry"].firstMatch.exists, "the moods come with the card")
+            }
+            if hasKeyboard {
+                openKeyboard(in: app)
+                XCTAssertTrue(idea(1, of: 5, in: app).exists, "the card has room above the keyboard")
+            }
+            Thread.sleep(forTimeInterval: 2)
+            checkNothingIsCovered(in: app, "the idea is there")
+            
+            idea(1, of: 5, in: app).tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            XCTAssertFalse(idea(1, of: 5, in: app).exists, "the card has gone")
+            XCTAssertFalse((field(in: app).value as? String ?? "").isEmpty, "its words are in the field")
+            Thread.sleep(forTimeInterval: 2)
+            checkNothingIsCovered(in: app, "the idea is chosen")
+        }
+    }
+    
     // MARK: - Helpers
     
     /// A message is a text view as well.
