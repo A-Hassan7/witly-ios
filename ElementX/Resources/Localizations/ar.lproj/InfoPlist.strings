@@ -1,6 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "يُستخدم Face ID لحماية الوصول إلى حسابك.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "لمشاركة موقعك المباشر، يحتاج Element X إلى الوصول إلى الموقع عندما يكون التطبيق في الخلفية.";
 "NSLocationWhenInUseUsageDescription" = "امنح الوصول إلى الموقع حتى يتمكن Element X من مشاركة موقعك.";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

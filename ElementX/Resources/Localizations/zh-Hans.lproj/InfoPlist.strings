@@ -1,6 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "面容 ID 可用于访问你的账户时的防护。";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "在聊天中共享实时位置并且 app 处于后台运行期间需要访问位置信息。";
 "NSLocationWhenInUseUsageDescription" = "这样你就可以在聊天中发送当前位置或附近地点。";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

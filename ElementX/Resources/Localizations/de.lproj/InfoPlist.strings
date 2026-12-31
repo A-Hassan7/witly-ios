@@ -1,6 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "Face ID wird verwendet, um den Zugriff auf dein Konto zu schützen.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Dein Standort wird auch im Hintergrund verwendet, wenn du ihn in einem Chat live teilst.";
 "NSLocationWhenInUseUsageDescription" = "Dein Standort wird verwendet, wenn du ihn selbst in einem Chat teilst oder Orte in deiner Nähe anzeigen möchtest.";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

@@ -343,7 +343,7 @@ screens to come share one per signed-in user, not one each. What KLIPY gets, and
 
 The + beside the message field opens a sheet instead of Element's menu: the camera and the newest photos on top, then the choices as a grid. A voice message is recorded, listened to and sent in a bar where the message field is, never on a page. Off: start a debug build with `WITLY_PLUS=1` (seam #90). Threads have both too.
 
-- **Each choice does what it does in Element's menu** (`WitlyPlusPick.viewAction`), once the sheet is gone. Only the first tap counts. The pages behind them (poll, location, Apple's pickers, the look before sending, the bar for text formatting) are still Element's.
+- **Each choice does what it does in Element's menu** (`WitlyPlusPick.viewAction`), once the sheet is gone. Only the first tap counts. The pages behind them (poll, Apple's pickers, the look before sending, the bar for text formatting) are still Element's.
 - **What an app doesn't take isn't offered** (`WitlyPlusChoice.offered`). While it isn't known which app a chat is from, a bridge's bot gives it away, and then only what all of them take is there. That also covers an app that this version of Witly doesn't know: a name such as `telegrambot-1a2b3c4d` on the user's own homeserver, or a member that the bridge marks as its service, is enough.
 - **When Witly gets another app,** look up what its bridge takes, and add it to `offered(in:)`, the table below and `WitlyPlusMenuTests`. Until then its chats offer only "Photos and videos", the camera and "Text formatting".
 
@@ -352,7 +352,7 @@ The + beside the message field opens a sheet instead of Element's menu: the came
 | Photos and videos, camera, text formatting | yes | yes | yes | yes |
 | Sticker, if there are packs | yes | yes, as a picture | no | yes |
 | File | yes | no | yes | yes |
-| Location, if there is a map | yes | no | no | yes |
+| Location, not offered for now (`WitlyLocationSharing`, seam #109) | yes | no | no | yes |
 | Poll | yes | no | no | yes |
 
   This is read from the code of the bridges we run (WhatsApp and Slack 26.11, Instagram 26.12, with its web sign-in), and **was not tried with real accounts**. Look again when a bridge is updated. Chat info has the same rule for polls (`takesPolls`, §8.5).

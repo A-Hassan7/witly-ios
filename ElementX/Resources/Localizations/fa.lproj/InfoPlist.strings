@@ -1,6 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "از Face ID برای دسترسی به حسابتان استفاده می‌شود.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "برای اشتراک‌گذاری موقعیت مکانی خود به صورت زنده در چت‌ها، دسترسی به موقعیت مکانی در زمان فعال بودن برنامه در پس‌زمینه ضروری است.";
 "NSLocationWhenInUseUsageDescription" = "این به شما امکان می‌دهد مکان فعلی یا مکان‌های نزدیک خود را در چت‌ها ارسال کنید.";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

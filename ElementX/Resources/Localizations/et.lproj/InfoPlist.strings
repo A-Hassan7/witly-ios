@@ -1,6 +1,5 @@
 "NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
 "NSFaceIDUsageDescription" = "Ligipääsu sinu rakendusele kaitseb Face ID";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Reaalajas asukoha vestlustesse jagamiseks vajab rakendus taustal töötamise ajal õigust asukoha tuvastamiseks.";
 "NSLocationWhenInUseUsageDescription" = "See võimaldab sul vestlustesse edastada oma praegust asukohta või lähedalasuvaid kohti.";
 "NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
 "NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";
