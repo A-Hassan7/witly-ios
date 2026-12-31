@@ -839,7 +839,10 @@ final class WitlySheetHeightUITests: XCTestCase {
             let end = top(of: keyboard, in: app)
             // The text of the field has at least 11 points of its background above and below it.
             let whole = field.frame.insetBy(dx: 0, dy: -11)
-            XCTAssertGreaterThanOrEqual(whole.minY, edge - 0.5, "\(name): the text field is above what shows")
+            // The made-up app hides the clock, so without a bar the upper edge is the top of the screen on an iPhone SE. Only this page puts its field
+            // there. What it does below a clock is in pull request 301.
+            let isAtTheTop = sheet.environment["WITLY_CONNECT"] == "instagramLogin" && size == .largest
+            XCTAssertGreaterThanOrEqual(whole.minY, (isAtTheTop ? 0 : edge) - 0.5, "\(name): the text field is above what shows")
             XCTAssertLessThanOrEqual(whole.maxY, end + 0.5, "\(name): the keyboard covers the text field")
             XCTAssertGreaterThanOrEqual(button.frame.minY, whole.maxY - 0.5, "\(name): the button covers the text field")
             // The page puts up to 12 points above the field, and what is below the button can go behind the keyboard.
