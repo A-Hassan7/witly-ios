@@ -51,24 +51,26 @@ def stage0(options):
     for reason in reasons:
         print("  - " + reason)
     
-    findings = rules.with_levels(rules.check(change))
+    found, ignored = rules.look(change)
+    findings = rules.with_levels(found)
     if not options.rules_only:
         findings += style.check(change)
     show(findings)
+    rules.show_ignored(ignored, os.environ.get("GITHUB_ACTIONS") == "true")
     errors = sum(1 for level, _ in findings if level == "error")
     if not errors:
-        print("Next: " + kinds.NEXT[kind])
-        if options.ask and kind != kinds.DOCS_ONLY:
+        print("Next: " + kinds.next_step(kind, reasons))
+        if options.ask and kind not in kinds.WITHOUT_MAC:
             now = time.time()
             numbers_of_runs.leave_line(options.ask, numbers_of_runs.line(change.head, "asked", now, now, "-"))
-    print("PRECHECK {}: stage 0, {}{}, {}, {:.0f} s".format("FAILED" if errors else "PASSED", kind, ", {} to fix".format(errors) if errors else "", change.head, time.time() - started))
+    print("PRECHECK {}: stage 0, {}{}{}, {}, {:.0f} s".format("FAILED" if errors else "PASSED", kind, ", {} to fix".format(errors) if errors else "", rules.count_of(ignored), change.head, time.time() - started))
     return 1 if errors else 0
 
 
 def stage1(options):
     change = read_change(options)
     kind, reasons = kinds.classify(change)
-    return mac.run(change, kind, options)
+    return mac.run(change, kind, reasons, options)
 
 
 def main():

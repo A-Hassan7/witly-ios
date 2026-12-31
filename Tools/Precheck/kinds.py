@@ -2,34 +2,49 @@
 
 import re
 
-from change import strings
+from change import strings, without_comments
 
 DOCS_ONLY = "DOCS ONLY"
+CHECKS_ONLY = "CHECKS ONLY"
 SMALL = "SMALL"
 NORMAL = "NORMAL"
 SHARED_OR_RISKY = "SHARED OR RISKY"
+WITHOUT_MAC = (DOCS_ONLY, CHECKS_ONLY)
 
-NEXT = {
-    DOCS_ONLY: "no Mac needed, only the review",
-    SMALL: "review, then the one full run on the final head (no stage 1)",
-    NORMAL: "stage 1 on a Mac (Tools/Precheck/precheck mac), then review, then the one full run on the final head",
-    SHARED_OR_RISKY: "stage 1 on a Mac, which only builds and lints here, then review, then the one full run on the final head",
-}
+
+def is_shared(reasons):
+    """No few tests cover it, so stage 1 runs none. What is only risky has tests of its own."""
+    return any(reason.startswith("shared") for reason in reasons)
+
+
+def next_step(kind, reasons):
+    if kind == DOCS_ONLY:
+        return "no Mac needed, only the review"
+    if kind == CHECKS_ONLY:
+        return "no Mac needed, but a careful review of what the checks still catch"
+    if kind == SMALL:
+        return "review, then the one full run on the final head (no stage 1)"
+    if kind == NORMAL:
+        return "stage 1 on a Mac (Tools/Precheck/precheck mac), then review, then the one full run on the final head"
+    step = "stage 1 on a Mac{}, then review, then the one full run on the final head".format(", which only builds and lints here" if is_shared(reasons) else "")
+    if any(reason.startswith("risky") for reason in reasons):
+        step += ". As it is risky: also Xcode Cloud, started by hand, and QA before the merge (ElementX/Sources/Witly/AGENTS.md, section 11)"
+    return step
+
 
 # What a small change may have at most, with its tests and without its docs. The size of a fix that can be read in one go.
 SMALL_LINES = 60
 SMALL_FILES = 4
 
 # Neither the app nor its tests nor a build reads these.
-NO_MAC = re.compile(r"""
-    .*\.md$ | docs/ | \.github/ | \.claude/ | \.agents/ | \.githooks/ | Tools/Precheck/ | ci_scripts/lint_linux\.sh$
-    | \.gitignore$ | \.gitattributes$ | \.editorconfig$ | LICENSE | codecov\.yml$ | renovate\.json$ | localazy\.json$ | \.periphery\.yml$
-""", re.X)
+DOCS = re.compile(r".*\.md$|docs/|LICENSE|\.editorconfig$|renovate\.json$|localazy\.json$")
+# Nor these, but they decide what is checked, or what git sees.
+CHECKS = re.compile(r"\.github/|\.githooks/|\.claude/|\.agents/|Tools/Precheck/|ci_scripts/lint_linux\.sh$|\.gitignore$|\.gitattributes$|codecov\.yml$|\.periphery\.yml$")
 
 SHARED = [
     ("theme", r"compound-ios/|ElementX/Sources/Witly/Brand/|.*\.xcassets/"),
     ("navigation", r"ElementX/Sources/(FlowCoordinators|Application|AppHooks)/|ElementX/Sources/Witly/Redesign/|ElementX/.*FlowCoordinator\w*\.swift$"),
-    ("parts that many pages use", r"ElementX/Sources/Other/|ElementX/Sources/Witly/Common/"),
+    ("parts that many pages use", r"ElementX/Sources/Other/|ElementX/Sources/Witly/(Common|Config)/"),
     ("packages", r"(.*/)?Package\.(swift|resolved)$"),
     ("the project", r"(.*/)?(project|app|target|witly-dev)\.yml$|.*\.(plist|entitlements|xctestplan|xcconfig)$|Components/|ci_scripts/|\.swift(lint\.yml|format)$"
                     r"|Tools/|NSE/|ShareExtension/"),
@@ -37,17 +52,21 @@ SHARED = [
                      r"|ElementX/Sources/Witly/MadeUp/WitlyMadeUp(Screen|Server)?\.swift$|UnitTests/Sources/(?!.*Tests?\.swift$).*\.swift$"),
 ]
 
-# By the names of the app's files and by what the changed lines of its code call.
+# By the path of a file of the app, and by what its code says anywhere, not only in the changed lines: a condition that is turned round names nothing.
+# Too much here costs a run on Xcode Cloud and QA. Too little lets a change of the sign-in pass as a small one. So if in doubt, add it.
 RISKY = [
-    ("sign-in", r"Onboarding/Auth|Authentication|Login|SessionRestorer|SupabaseAuth|WitlySession\b", r"\brestoreUserSession\b"),
-    ("keys and recovery", r"SecureBackup|Encryption|Recovery|OwnKeys|OwnDevices|SessionVerification|IdentityReset|Crypto|Keychain|FirstDevice",
-     r"\b(recoveryKey|resetIdentity|secureBackupController|enableRecovery)\b"),
-    ("sending", r"ComposerToolbar|MediaUpload|Send(?!er\b)|WaitingMessages|TimelineProxy|SendQueue",
-     r"\b(sendMessage\w*|sendImage|sendVideo|sendAudio|sendFile|sendQueue\w*)\b"),
-    ("deleting", r"Delet|Redact|Forget", r"\b(redact|deleteAccount|deactivateAccount|forgetRoom|leaveRoom)\b"),
-    ("log-out", r"Log-?[Oo]ut|SignOut", r"\b(logout|logOut|signOut)\b"),
-    ("credits", r"Credit", r"\b(requestWasRefused|tokensAllocated|tokensUsed)\b"),
-    ("app lock", r"AppLock|Lock(?!up)", r"\b(appLockService|LAContext)\b"),
+    ("services that sign in, keep keys, send and delete", r"^Services/|^Witly/(Services|Element)/", None),
+    ("sign-in", r"Onboarding/|Authentication|Login|OAuth|Credential|Session|Supabase|Provisioning",
+     r"\b(restoreUserSession|userSessionStore|authenticationService|accessToken|refreshToken|signIn\w*)\b"),
+    ("keys and recovery", r"SecureBackup|Encryption|Recovery|OwnKeys|OwnDevices|Devices|Verif|Identity|Crypto|Keychain|FirstDevice",
+     r"\b(recovery(Key|Code)\w*|resetIdentity|secureBackup\w*|enableRecovery|keychain\w*|sessionVerification\w*)\b"),
+    ("sending", r"Composer|MediaUpload|Send(?!er\b)|WaitingMessages|Timeline(Proxy|Controller|Interaction)|RoomProxy|Forward|WitlyAssistant|Share|Voice|LocationSharing",
+     r"\b(send[A-Z]\w*|onSend\w*|WitlySendAtOnce|timelineController|toggleReaction|actions\.send)\b|\bsend\((to|file)\b"),
+    ("deleting", r"Delet|Redact|Forget|Deactivat|AccountManagement|Leave|WitlyCreation(Service|Store)",
+     r"\b(redact\w*|deactivate\w*|forget\w*|leaveRoom\w*|eraseAll\w*)\b|\bdelete(?!d)\w*\b|\b\w+Delete\w*\b|\b(isDestructive|isDanger)\b|\.destructive\b"),
+    ("log-out", r"Log-?[Oo]ut|SignOut", r"\b(log[Oo]ut\w*|signOut\w*)\b"),
+    ("credits", r"Credit|(Ask|Ideas|Suggestions)Service", r"\b(credits?|(re)?generate\w*|make(?=\()|requestWasRefused|tokensAllocated|tokensUsed)(?!\w)"),
+    ("app lock", r"AppLock|Lock(?!up)", r"\b(appLock\w*|LAContext)\b"),
 ]
 
 
@@ -68,9 +87,21 @@ def changes_words_in_use(change, file):
     return any(now.get(key) != value for key, value in strings(change.base_text(file.path)).items())
 
 
+def risks(change, file):
+    """The risky areas that a file of the app belongs to."""
+    path = file.path.split("Sources/", 1)[-1]
+    # Also what it said before, as a change can take the risky part away.
+    code = without_comments(change.text(file.path) + "\n" + change.base_text(file.path), keep_strings=False)
+    return [name for name, in_path, in_code in RISKY if re.search(in_path, path) or in_code and re.search(in_code, code)]
+
+
 def classify(change):
     """The kind, and the reasons for it."""
-    files = [file for file in change.files.values() if not NO_MAC.match(file.path)]
+    checks = sorted(file.name for file in change.files.values() if CHECKS.match(file.path) and not DOCS.match(file.path))
+    about_checks = ["checks: changes what is checked ({})".format(", ".join(checks))] if checks else []
+    files = [file for file in change.files.values() if not DOCS.match(file.path) and not CHECKS.match(file.path)]
+    if not files and checks:
+        return CHECKS_ONLY, about_checks
     if not files:
         return DOCS_ONLY, ["nothing that the app, its tests or a build reads"]
     
@@ -84,23 +115,18 @@ def classify(change):
             if file.path.endswith((".strings", ".stringsdict")) and changes_words_in_use(change, file):
                 reasons.append("shared: words that are in use ({})".format(file.name))
             continue
-        for name, pattern in SHARED:
-            if re.match(pattern, file.path):
-                reasons.append("shared: {} ({})".format(name, file.name))
-                break
-        if is_test(file.path) or not file.path.endswith(".swift"):
+        shared = [name for name, pattern in SHARED if re.match(pattern, file.path)]
+        reasons += ["shared: {} ({})".format(name, file.name) for name in shared[:1]]
+        if is_test(file.path):
             continue
-        code = "\n".join(line for line in [*file.added.values(), *file.removed] if not line.strip().startswith("//"))
-        for name, path_pattern, code_pattern in RISKY:
-            if re.search(path_pattern, file.path.split("Sources/", 1)[-1]) or re.search(code_pattern, code):
-                reasons.append("risky: {} ({})".format(name, file.name))
-                break
+        if file.path.endswith(".swift"):
+            reasons += ["risky: {} ({})".format(name, file.name) for name in risks(change, file)[:1]]
+        elif not shared:
+            reasons.append("shared: a kind of file that this check doesn't know ({})".format(file.name))
     if reasons:
-        return SHARED_OR_RISKY, sorted(set(reasons))
+        return SHARED_OR_RISKY, sorted(set(reasons)) + about_checks
     
     lines = sum(file.size for file in files)
     new = [file.name for file in files if file.status != "M" and file.path.endswith(".swift")]
-    size = "{} lines in {} files".format(lines, len(files))
-    if lines <= SMALL_LINES and len(files) <= SMALL_FILES and not new:
-        return SMALL, [size + ", nothing shared or risky"]
-    return NORMAL, [size + (", with new or removed files" if new else "") + ", nothing shared or risky"]
+    size = "{} lines in {} files{}, no shared file and no risky name found".format(lines, len(files), ", with new or removed files" if new else "")
+    return SMALL if lines <= SMALL_LINES and len(files) <= SMALL_FILES and not new else NORMAL, [size] + about_checks

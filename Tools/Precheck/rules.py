@@ -3,7 +3,8 @@
 A rule is a function with `@rule(name, evidence)` that gets a `Change` and yields `Finding`s. `evidence` names the pull requests it comes from.
 Add a test with the wrong and the right code to test_precheck.py. How to choose one: docs/testing.md, "Adding a rule".
 
-Where a rule is wrong for one place, say why there: `// precheck:ignore <rule>: <reason>`, on the line or the one above it.
+Where a rule is wrong for one place, say why there: `// precheck:ignore <rule>: <reason>`, behind the code for that line, or on a line of its own for the
+next one. Every run shows what is ignored, and why.
 """
 
 import re
@@ -13,6 +14,7 @@ import steady
 from change import body, git, strings, without_comments
 
 Finding = namedtuple("Finding", "path line rule message")
+Ignored = namedtuple("Ignored", "path line rule reason")
 RULES = []
 ONLY_WARN = set()  # Rules that are being tried out: they are shown, and nothing fails.
 
@@ -26,22 +28,53 @@ def rule(name, evidence, only_warns=False):
     return add
 
 
-def is_ignored(change, finding):
-    lines = change.text(finding.path).splitlines()
-    near = lines[max(0, finding.line - 2):finding.line]
-    return any(re.search(r"precheck:ignore {}: \S".format(re.escape(finding.rule)), line) for line in near)
+def reason_to_ignore(change, finding):
+    """What the author says about why this one is fine, or None."""
+    if finding.rule == "docs":
+        match = re.search(r"^Docs: none, (\S.*)", change.messages, re.M)
+        return match and match[1].strip()
+    comment = re.compile(r"//.*\bprecheck:ignore {}: (\S.*)".format(re.escape(finding.rule)))
+    lines = change.text(finding.path).split("\n")
+    here = lines[finding.line - 1] if finding.line <= len(lines) else ""
+    above = lines[finding.line - 2] if finding.line > 1 else ""
+    # Behind other code it is about that code only.
+    match = comment.search(here) or above.strip().startswith("//") and comment.search(above)
+    return match[1].strip() if match else None
 
 
-def check(change, only=None):
-    found = []
+def look(change, only=None):
+    """What the rules find, and what of it the author says is fine."""
+    found, ignored = set(), set()
     for name, _, function in RULES:
         if only and name not in only:
             continue
         for path, line, message in function(change):
             finding = Finding(path, line, name, message)
-            if not is_ignored(change, finding):
-                found.append(finding)
-    return sorted(set(found))
+            reason = reason_to_ignore(change, finding)
+            if reason:
+                ignored.add(Ignored(path, line, name, reason))
+            else:
+                found.add(finding)
+    return sorted(found), sorted(ignored)
+
+
+def check(change, only=None):
+    return look(change, only)[0]
+
+
+def count_of(ignored):
+    return ", {} ignored".format(len(ignored)) if ignored else ""
+
+
+def show_ignored(ignored, on_github=False):
+    """Every one, so that nobody has to look for them in the code."""
+    if ignored:
+        print("Ignored, with the author's reason ({}):".format(len(ignored)))
+    for one in ignored:
+        if on_github:
+            print("::notice file={},line={},title=ignored: {}::{}".format(one.path, one.line, one.rule, one.reason.replace("%", "%25")))
+        else:
+            print("  {}:{}: {} [{}]".format(one.path, one.line, one.reason, one.rule))
 
 
 def with_levels(findings):
@@ -566,7 +599,7 @@ DOCS_LINES = 40
 def docs(change):
     app = [file for file in change.files.values() if re.match(r"(ElementX|NSE|ShareExtension)/Sources/", file.path) and file.path.endswith(".swift") and "/Generated/" not in file.path]
     size = sum(file.size for file in app)
-    if size <= DOCS_LINES or any(path.endswith(".md") for path in change.files) or re.search(r"^Docs: none, \S+", change.messages, re.M):
+    if size <= DOCS_LINES or any(path.endswith(".md") for path in change.files):
         return
     largest = max(app, key=lambda file: file.size)
     yield largest.path, 1, (

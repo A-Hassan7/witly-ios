@@ -26,22 +26,25 @@ It looks at the files as they are, also before you commit. It needs Python 3 and
 
 **It doesn't compile.** Passing it doesn't mean that the app builds.
 
-### The four kinds
+### The five kinds
 
 `Tools/Precheck/kinds.py` has the exact rules. A change with files of several kinds counts as the strictest one.
 
 | Verdict | When | Stage 1 |
 |---|---|---|
-| **DOCS ONLY** | Nothing that the app, its tests or a build reads: Markdown, `docs/`, `.github/`, `.agents/`, `Tools/Precheck/` | No Mac at all |
+| **DOCS ONLY** | Nothing that the app, its tests or a build reads: Markdown and `docs/` | No Mac at all |
+| **CHECKS ONLY** | What decides how changes are checked: `.github/`, `.githooks/`, `.agents/`, `ci_scripts/lint_linux.sh`, `Tools/Precheck/` | No Mac either, but a careful review of what the checks still catch |
 | **SMALL** | At most 60 changed lines in at most 4 files, tests included and docs not counted. No new or removed Swift file, nothing shared, nothing risky | None: review, then the full run |
 | **NORMAL** | Everything else | Builds, and runs the tests that belong to it |
-| **SHARED OR RISKY** | It touches a risky area (above), or what many pages share: theme, navigation, words that are in use, packages, the project, test helpers, `Other/` and `Witly/Common/` | Builds and lints only, as no few tests cover it. The full run does, after the review |
+| **SHARED OR RISKY** | It touches a risky area (above), or what many pages share: theme, navigation, words that are in use, packages, the project, test helpers, `Other/`, `Witly/Common/` and `Witly/Config/` | Shared: builds and lints only, as no few tests cover it. The full run does, after the review. Only risky: also runs the tests that belong to it. Risky ones also get Xcode Cloud and QA |
+
+**Risky is judged by the whole file,** by its path and by what it says anywhere, so one changed line in a file that signs in, sends or deletes is enough. All of `Services/`, `Witly/Services/` and `Witly/Element/` is. "No risky name found" isn't a promise: if you know that a change is risky, treat it so. If a risky file comes out as small, add it to `RISKY` with a test.
 
 Two things that nearly every pull request does don't count as shared: a new key in a `.strings` file, and the line that a new file has in `project.xcproj`.
 
 ### SwiftLint on Linux leaves out our own rules
 
-SwiftLint for Linux skips `custom_rules` in `.swiftlint.yml`, such as `ElementNavigationStack` in place of `NavigationStack`, and only says so in a warning. On a Mac some of them stop the build. So `Tools/Precheck/style.py` reads them from that file and checks them itself. The "Code style" job on GitHub runs SwiftLint and SwiftFormat as before, and then our own rules (`--rules-only`).
+SwiftLint for Linux skips `custom_rules` in `.swiftlint.yml`, such as `ElementNavigationStack` in place of `NavigationStack`, and only says so in a warning. On a Mac some of them stop the build. So `Tools/Precheck/style.py` reads them from that file and checks them itself. The "Code style" job on GitHub runs SwiftLint and SwiftFormat as before, and then the rules in the table below (`--rules-only`). It doesn't check `custom_rules`: only `Tools/Precheck/precheck` without that option and a Mac do.
 
 ## Stage 1
 
@@ -49,7 +52,7 @@ SwiftLint for Linux skips `custom_rules` in `.swiftlint.yml`, such as `ElementNa
 Tools/Precheck/precheck mac --pr 243     # and leaves a line about the run in the pull request
 Tools/Precheck/precheck mac --dry-run    # which tests it would run. Works anywhere
 Tools/Precheck/precheck mac --ios 27.3   # with another iOS than 27.0
-Tools/Precheck/precheck mac --tests      # runs the chosen tests for a shared or risky change too
+Tools/Precheck/precheck mac --tests      # runs the chosen tests for a shared change too
 ```
 
 It does stage 0, builds the unit tests and the UI tests, and then runs only:
@@ -79,7 +82,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 5. Add the wrong and the right code to `Tools/Precheck/test_precheck.py` and run it: `python3 Tools/Precheck/test_precheck.py`.
 6. Run it on a few open pull requests. A rule that is often wrong is worse than none. If you aren't sure yet, `@rule(…, only_warns=True)` shows what it finds without failing.
 
-**Where a rule is wrong for one place,** say why, on the line or the one above it: `// precheck:ignore words-in-code: the name of a company`. For the rule `docs`, write `Docs: none, <reason>` as a line of a commit message.
+**Where a rule is wrong for one place,** say why: `// precheck:ignore words-in-code: the name of a company`. Behind code it counts for that line only, and on a line of its own for the next one. For the rule `docs`, write `Docs: none, <reason>` as a line of a commit message. Every run lists what is ignored with its reason, and its last line has the number, so that the review sees them.
 
 ### The rules
 

@@ -1,6 +1,8 @@
 """python3 Tools/Precheck/test_precheck.py"""
 
+import contextlib
 import datetime
+import io
 import subprocess
 import sys
 import tempfile
@@ -15,7 +17,7 @@ import mac  # noqa: E402
 import numbers_of_runs as numbers  # noqa: E402
 import rules  # noqa: E402
 import style  # noqa: E402
-from change import Change  # noqa: E402
+from change import Change, Fault  # noqa: E402
 
 PROJECT = "ElementX.xcodeproj/project.xcproj"
 UI = "UITests/Sources/WitlyThingUITests.swift"
@@ -132,6 +134,27 @@ class RuleTests(Case):
         levels = {rule: level for level, (_, _, rule, _) in rules.with_levels([rules.Finding(APP, 1, "steady-buttons", ""), rules.Finding(APP, 1, "seam", "")])}
         self.assertEqual(levels, {"steady-buttons": "warning", "seam": "error"})
     
+    def test_ignored_is_shown_and_covers_one_line(self):
+        rule, line = "ui-test-appearance", "XCUIDevice.shared.appearance = .dark"
+        comment = "// precheck:ignore ui-test-appearance: only on an iPad"
+        
+        def looked(text):
+            found, ignored = rules.look(self.change({}, {UI: text}), only=[rule])
+            return [finding.line for finding in found], [(one.line, one.reason) for one in ignored]
+        
+        self.assertEqual(looked("{} {}\n{}\n".format(line, comment, line)), ([2], [(1, "only on an iPad")]))
+        self.assertEqual(looked("{}\n{}\n{}\n".format(comment, line, line)), ([3], [(2, "only on an iPad")]))
+        self.assertEqual(looked("// precheck:ignore ui-test-appearance:\n{}\n".format(line)), ([2], []))
+        self.assertEqual(looked("{} {}\n".format(line, comment.replace("appearance", "time"))), ([1], []))
+        for on_github, start in ((False, "  {}:1: only on an iPad [{}]".format(UI, rule)), (True, "::notice file={},line=1,".format(UI))):
+            told = io.StringIO()
+            with contextlib.redirect_stdout(told):
+                rules.show_ignored([rules.Ignored(UI, 1, rule, "only on an iPad")], on_github)
+            self.assertTrue(told.getvalue().splitlines()[1].startswith(start), told.getvalue())
+        self.assertEqual(rules.count_of([1, 2]), ", 2 ignored")
+        change = self.change({}, {APP: "a()\n" * 50}, "Change\n\nDocs: none, nothing to see")
+        self.assertEqual([one.reason for one in rules.look(change, only=["docs"])[1]], ["nothing to see"])
+    
     def test_imports(self):
         self.assertEqual(self.found("test-imports", {}, {UNIT: "import Testing\nlet room = RoomSDKMock()\n"}), [(UNIT, 2)])
         self.assertEqual(self.found("test-imports", {}, {UNIT: "import MatrixRustSDKMocks\nlet room = RoomSDKMock()\n"}), [])
@@ -215,7 +238,7 @@ class KindTests(Case):
         return kinds.classify(self.change(before, after))[0]
     
     def test_kinds(self):
-        self.assertEqual(self.kind({}, {"docs/a.md": "x\n", ".github/workflows/a.yml": "x\n"}), kinds.DOCS_ONLY)
+        self.assertEqual(self.kind({}, {"docs/a.md": "x\n", "ElementX/Sources/Witly/AGENTS.md": "x\n"}), kinds.DOCS_ONLY)
         self.assertEqual(self.kind({APP: "a()\n"}, {APP: "b()\n"}), kinds.SMALL)
         self.assertEqual(self.kind({}, {APP: "b()\n"}), kinds.NORMAL)  # A new file.
         self.assertEqual(self.kind({APP: "a()\n"}, {APP: "b()\n" * 80}), kinds.NORMAL)
@@ -224,6 +247,58 @@ class KindTests(Case):
             self.assertEqual(self.kind({path: "a\n"}, {path: "b\n"}), kinds.SHARED_OR_RISKY, path)
         self.assertEqual(self.kind({APP: "a()\n"}, {APP: "session.logout()\n"}), kinds.SHARED_OR_RISKY)
         self.assertEqual(self.kind({UNIT: "a()\n"}, {UNIT: "session.logout()\n"}), kinds.SMALL)
+    
+    def test_changes_of_the_checks_are_no_docs(self):
+        for path in (".github/workflows/a.yml", "ci_scripts/lint_linux.sh", ".githooks/pre-push", "Tools/Precheck/rules.py", ".gitattributes"):
+            self.assertEqual(self.kind({}, {path: "x\n", "docs/a.md": "x\n"}), kinds.CHECKS_ONLY, path)
+        kind, reasons = kinds.classify(self.change({APP: "a()\n"}, {APP: "b()\n", "ci_scripts/lint_linux.sh": "exit 0\n"}))
+        self.assertEqual(kind, kinds.SMALL)
+        self.assertIn("lint_linux.sh", reasons[-1])
+        self.assertIn("careful review", kinds.next_step(kinds.CHECKS_ONLY, []))
+    
+    # One changed condition in each of these came out as small in the review of #245.
+    RISKY = ["Services/" + name for name in (
+        "UserSession/UserSessionStore", "UserSession/UserSessionManager", "UserSession/RestorationToken", "UserSession/SessionDirectories", "Client/ClientFactory",
+        "Client/ClientProxy", "Timeline/TimelineController/TimelineController", "Room/JoinedRoomProxy", "Keychain/KeychainController")] + [
+        "Screens/Timeline/TimelineInteractionHandler", "Screens/Onboarding/IdentityConfirmationScreen/IdentityConfirmationScreenViewModel"] + ["Witly/" + name for name in (
+        "Services/SupabaseOAuthPresenter", "Services/AGChatAPIClient", "Services/WitlyInstallationSessionProvisioning", "Element/WitlyMissingIdentityRepair",
+        "Element/WitlyInstallationCredentialStore", "Element/WitlyMatrix4SDefaultKeyRemoteProbe", "Ask/WitlyAssistant", "Settings/WitlyAccountManagementScreenViewModel",
+        "Create/WitlyCreationService", "Create/WitlyCreationStore")]
+    
+    def test_risky_by_path(self):
+        before = {"ElementX/Sources/{}.swift".format(name): "if a { b() }\n" for name in self.RISKY}
+        for path in before:
+            change = self.change({path: before[path]}, {path: "if !a { b() }\n"})
+            kind, reasons = kinds.classify(change)
+            self.assertEqual(kind, kinds.SHARED_OR_RISKY, path)
+            self.assertTrue(reasons[0].startswith("risky"), path)
+            self.assertIn("Xcode Cloud", kinds.next_step(kind, reasons))
+            self.assertFalse(kinds.is_shared(reasons))
+    
+    def test_risky_by_what_the_file_says(self):
+        for word in ("credits.isUsedUp", "delete(id)", "canDeleteAccount", "session.signOut()", "actions.send(file)", "recoveryCode", "appLockService", "accessToken", "draft.make(in: store)", "sendTitle", "Button(role: .destructive)"):
+            before = "func a() {{\n    {}\n}}\nfunc b() {{\n    if a { c() }\n}}\n".replace("{{", "{").replace("}}", "}").replace("{}", word)
+            self.assertEqual(self.kind({APP: before}, {APP: before.replace("if a", "if !a")}), kinds.SHARED_OR_RISKY, word)
+            # Also when the change takes it away.
+            self.assertEqual(self.kind({APP: before}, {APP: before.replace(word, "d()")}), kinds.SHARED_OR_RISKY, word)
+        self.assertEqual(self.kind({APP: "// About credits\na()\n"}, {APP: "// About credits\nb()\n"}), kinds.SMALL)
+        change = self.change({"ElementX/Sources/Witly/Brand/A.swift": "a()\n"}, {"ElementX/Sources/Witly/Brand/A.swift": "b()\n"})
+        self.assertNotIn("Xcode Cloud", kinds.next_step(*kinds.classify(change)))
+        self.assertTrue(kinds.is_shared(kinds.classify(change)[1]))
+        # What it doesn't know isn't small.
+        self.assertEqual(self.kind({}, {"ElementX/Sources/Witly/Ask/Look.metal": "x\n"}), kinds.SHARED_OR_RISKY)
+    
+    def test_git_settings_change_nothing(self):
+        files = {APP: "a()\nb()\n\n\nc()\n"}, {APP: "x()\nb()\n\n\ny()\n", "docs/a b/c.md": "x\n"}
+        usual = self.change(*files)
+        for setting, value in (("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("diff.srcPrefix", "x/"), ("diff.dstPrefix", "y/"), ("diff.interHunkContext", "9"),
+                               ("diff.context", "5"), ("diff.renames", "copies"), ("diff.relative", "true"), ("color.ui", "always"), ("diff.external", "true")):
+            root = self.change(*files).root
+            subprocess.run(["git", "config", setting, value], cwd=root, check=True)
+            change = Change(root, "base")
+            self.assertEqual({path: (file.added, file.removed) for path, file in change.files.items()}, {path: (file.added, file.removed) for path, file in usual.files.items()}, setting)
+        with self.assertRaises(Fault):
+            usual._parse("diff --git A.swift A.swift\n")
     
     def test_words_and_the_project(self):
         self.assertEqual(self.kind({WORDS: '"a" = "One";\n'}, {WORDS: '"a" = "One";\n"b" = "Two";\n'}), kinds.SMALL)

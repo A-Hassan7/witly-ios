@@ -33,7 +33,7 @@ MANY = 6  # A type that more test files than this name is a common part, so only
 
 
 def add_options(parser):
-    parser.add_argument("--tests", action="store_true", help="run the chosen tests also for a shared or risky change")
+    parser.add_argument("--tests", action="store_true", help="run the chosen tests also for a shared change")
     parser.add_argument("--no-tests", action="store_true", help="only build and lint")
     parser.add_argument("--app", choices=["normal", "dev"], default="normal",
                         help="`dev` builds WitlyDev.xcodeproj, whose unit tests can't run (its test plan names the other project), so only UI tests do")
@@ -244,7 +244,9 @@ def test_result(bundle, log, root):
 
 
 def build_and_test(change, kind, options, chosen):
-    findings = rules.with_levels(rules.check(change)) + style.check(change)
+    found, ignored = rules.look(change)
+    rules.show_ignored(ignored)
+    findings = rules.with_levels(found) + style.check(change)
     errors = [finding for level, finding in findings if level == "error"]
     if errors:
         raise Failed("stage 0: {0.path}:{0.line}: {0.message} [{0.rule}]{1}".format(errors[0], " (and {} more)".format(len(errors) - 1) if len(errors) > 1 else ""))
@@ -302,14 +304,14 @@ def build_and_test(change, kind, options, chosen):
         raise Failed(faults[0] + (" (and in the UI tests: {})".format(faults[1]) if len(faults) > 1 else ""))
 
 
-def run(change, kind, options):
+def run(change, kind, reasons, options):
     started = time.time()
-    if kind == kinds.DOCS_ONLY:
+    if kind in kinds.WITHOUT_MAC:
         say("{}: a run builds nothing and starts no test".format(kind))
         print("PRECHECK PASSED: stage 1, {}, no Mac needed, {}, {:.0f} s".format(kind, change.head, time.time() - started))
         return 0
     chosen, left = {}, []
-    if not options.no_tests and (kind != kinds.SHARED_OR_RISKY or options.tests):
+    if not options.no_tests and (not kinds.is_shared(reasons) or options.tests):
         chosen, left = choose(change)
         if options.app == "dev":
             chosen = {target: reason for target, reason in chosen.items() if target.startswith("UITests/")}
@@ -331,7 +333,9 @@ def run(change, kind, options):
     except (Failed, Fault, OSError, subprocess.SubprocessError) as error:
         fault = str(error)
     ended = time.time()
-    if options.pr:
+    if options.pr and change.is_dirty:
+        say("Not written down in #{}, as this wasn't the commit alone.".format(options.pr))
+    elif options.pr:
         numbers_of_runs.leave_line(options.pr, numbers_of_runs.line(change.head, "stage1", started, ended, "failed" if fault else "passed"))
     sys.stdout.flush()
     head = change.head + (" with uncommitted changes" if change.is_dirty else "")

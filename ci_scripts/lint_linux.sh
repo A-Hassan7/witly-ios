@@ -30,7 +30,9 @@ status=0
 # On a pull request HEAD is its merge into the base, so the first parent is the base as it is now. The checkout has only that one commit, and the rules
 # need to see what changed. The old files themselves are left out, as they are large.
 if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
-    git fetch --quiet --unshallow --filter=blob:none origin
+    if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+        git fetch --quiet --unshallow --filter=blob:none origin
+    fi
     python3 Tools/Precheck/test_precheck.py || status=1
     Tools/Precheck/precheck --rules-only --no-fetch --base HEAD^1 || status=1
 fi
