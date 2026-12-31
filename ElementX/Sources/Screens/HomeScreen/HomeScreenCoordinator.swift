@@ -16,6 +16,7 @@ struct HomeScreenCoordinatorParameters {
     let selectedRoomPublisher: CurrentValuePublisher<String?, Never>
     let analyticsService: AnalyticsServiceProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> // WITLY SEAM (no-signal)
 }
 
 enum HomeScreenCoordinatorAction {
@@ -34,15 +35,24 @@ enum HomeScreenCoordinatorAction {
     case presentEncryptionResetScreen
     case presentStartChatScreen
     // WITLY SEAM (assistant)
-    case presentAskWitly
+    case presentAskWitly(question: String? = nil)
     // WITLY SEAM (empty-inbox)
-    case presentWitlyConnectedApps
+    case presentWitlyConnectedApps(opening: WitlyConnectedAppsStep? = nil)
     case addAccount
+    // WITLY SEAM (requests)
+    case presentWitlyRequests(CoordinatorProtocol)
 }
 
 final class HomeScreenCoordinator: CoordinatorProtocol {
     private var viewModel: HomeScreenViewModelProtocol
     private let witlyEmptyInbox = WitlyEmptyInbox(service: AGChatAPIClient(session: WitlySession())) // WITLY SEAM (empty-inbox)
+    private let witlyPlatformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never> // WITLY SEAM (inbox-screen)
+    private let witlyListUpdates: AnyPublisher<Void, Never> // WITLY SEAM (inbox-screen)
+    private let witlyNewsUpdates: AnyPublisher<WitlyInboxNews, Never> // WITLY SEAM (inbox-screen)
+    private let witlyCanReport: Bool // WITLY SEAM (inbox-screen)
+    let witlyRequests: WitlyRequests // WITLY SEAM (requests)
+    private let witlyIsOffline: AnyPublisher<Bool, Never> // WITLY SEAM (no-signal)
+    private let witlyChatActions: WitlyChatActions // WITLY SEAM (inbox-screen)
     
     private let actionsSubject: PassthroughSubject<HomeScreenCoordinatorAction, Never> = .init()
     private var cancellables = Set<AnyCancellable>()
@@ -52,12 +62,20 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     }
     
     init(parameters: HomeScreenCoordinatorParameters) {
+        witlyPlatformIndex = parameters.userSession.clientProxy.platformIndex.snapshotPublisher // WITLY SEAM (inbox-screen)
+        witlyCanReport = parameters.userSession.userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled // WITLY SEAM (inbox-screen)
+        witlyRequests = WitlyRedesign.showsInbox ? WitlyRequests(clientProxy: parameters.userSession.clientProxy, openChat: parameters.selectedRoomPublisher) : .inert() // WITLY SEAM (requests)
+        witlyListUpdates = parameters.userSession.clientProxy.roomSummaryProvider.witlyListUpdates // WITLY SEAM (inbox-screen)
+        witlyNewsUpdates = parameters.userSession.clientProxy.staticRoomSummaryProvider.witlyNews(index: witlyPlatformIndex, requestIDs: witlyRequests.$requestIDs) // WITLY SEAM (inbox-screen)
+        witlyIsOffline = parameters.witlyNetwork.map { $0 == .unreachable }.removeDuplicates().receive(on: DispatchQueue.main).eraseToAnyPublisher() // WITLY SEAM (no-signal)
+        witlyChatActions = WitlyChatActions(clientProxy: parameters.userSession.clientProxy) // WITLY SEAM (inbox-screen)
         viewModel = HomeScreenViewModel(userSession: parameters.userSession,
                                         availableSessionsPublisher: parameters.availableSessionsPublisher,
                                         selectedRoomPublisher: parameters.selectedRoomPublisher,
                                         analyticsService: parameters.analyticsService,
                                         bugReportService: parameters.bugReportService,
                                         userIndicatorController: parameters.userIndicatorController)
+        witlyIsOffline.sink { WitlyNoSignal.inboxes.isOffline = $0 }.store(in: &cancellables) // WITLY SEAM (no-signal)
         
         viewModel.actions
             .sink { [weak self] action in
@@ -102,10 +120,34 @@ final class HomeScreenCoordinator: CoordinatorProtocol {
     // MARK: - Public
     
     func toPresentable() -> AnyView {
+        // WITLY SEAM (inbox-screen)
+        if WitlyRedesign.showsInbox {
+            return AnyView(WitlyInboxScreen(context: viewModel.context,
+                                            platformIndex: witlyPlatformIndex,
+                                            listUpdates: witlyListUpdates,
+                                            newsUpdates: witlyNewsUpdates,
+                                            requests: witlyRequests,
+                                            emptyInbox: witlyEmptyInbox,
+                                            chatActions: witlyChatActions,
+                                            isOfflineUpdates: witlyIsOffline,
+                                            onShowRequests: { [weak self] in self?.showWitlyRequests() },
+                                            onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps(opening: $0)) },
+                                            onReportProblem: witlyCanReport ? { [weak self] in self?.actionsSubject.send(.presentFeedbackScreen) } : nil,
+                                            onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly(question: $0)) }))
+        }
+        
         // WITLY SEAM (assistant, empty-inbox)
-        AnyView(HomeScreen(context: viewModel.context,
-                           onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly) },
-                           emptyInbox: witlyEmptyInbox,
-                           onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps) }))
+        return AnyView(HomeScreen(context: viewModel.context,
+                                  onAskWitly: { [weak self] in self?.actionsSubject.send(.presentAskWitly()) },
+                                  emptyInbox: witlyEmptyInbox,
+                                  onConnectApp: { [weak self] in self?.actionsSubject.send(.presentWitlyConnectedApps()) }))
+    }
+    
+    /// WITLY SEAM (requests)
+    private func showWitlyRequests() {
+        guard !witlyRequests.isPageOpen else { return }
+        actionsSubject.send(.presentWitlyRequests(WitlyRequestsCoordinator(requests: witlyRequests, context: viewModel.context) { [weak self] userID, roomID in
+            self?.actionsSubject.send(.presentDeclineAndBlock(userID: userID, roomID: roomID))
+        }))
     }
 }

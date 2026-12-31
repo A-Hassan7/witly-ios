@@ -248,6 +248,8 @@ enum TestablePreviewsDictionary {
             "WitlyCreationsScreen_Previews" : WitlyCreationsScreen_Previews.self,
             "WitlyDevicesScreen_Previews" : WitlyDevicesScreen_Previews.self,
             "WitlyEmptyInboxView_Previews" : WitlyEmptyInboxView_Previews.self,
+            "WitlyIdeaCardArea_Previews" : WitlyIdeaCardArea_Previews.self,
+            "WitlyIdeaPeek_Previews" : WitlyIdeaPeek_Previews.self,
             "WitlyIdeaStickersView_Previews" : WitlyIdeaStickersView_Previews.self,
             "WitlyKnowsForgetScreen_Previews" : WitlyKnowsForgetScreen_Previews.self,
             "WitlyKnowsPadlock_Previews" : WitlyKnowsPadlock_Previews.self,

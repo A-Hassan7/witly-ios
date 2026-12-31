@@ -12,6 +12,9 @@ nonisolated struct WitlyIdea: Identifiable, Equatable, Sendable {
         case meme
         case image
         case video
+        /// One that people know, to be found at KLIPY. It is never made.
+        case popularMeme = "popular_meme"
+        case popularGIF = "popular_gif"
     }
     
     /// All the words have to fit on the sticker. An idea with more isn't shown, as they are never cut.
@@ -21,9 +24,22 @@ nonisolated struct WitlyIdea: Identifiable, Equatable, Sendable {
     let id: String
     let format: Format
     var emoji: String?
-    /// The exact words in a meme, and what an image or video shows.
+    /// The exact words in a meme, what an image or video shows, and what to search for a popular one.
     let words: String
     var expiresAt: Date?
+    /// What is to be seen, in full, as Witly describes it to the model that makes it.
+    var scene: String?
+    /// Which one of its round it is, from 0. Its sticker beside the idea card has its colour by this, and keeps it when another one goes.
+    var place = 0
+    
+    /// What the Make sheet says for it. A meme has its words besides.
+    var prompt: String {
+        scene ?? (format == .meme ? "" : words)
+    }
+    
+    var lettering: String {
+        format == .meme ? words : ""
+    }
     
     func hasEnded(at date: Date) -> Bool {
         expiresAt.map { $0 <= date } ?? false
@@ -38,6 +54,7 @@ extension WitlyIdea {
         let scene: String?
         let short_description: String?
         let lettering: String?
+        let search: String?
         let expires_at: String?
     }
     
@@ -48,13 +65,17 @@ extension WitlyIdea {
             WitlyLog.info("ideas: skipped one with the format \(payload.format)")
             return nil
         }
-        let words = (format == .meme ? payload.lettering : payload.short_description ?? payload.scene) ?? ""
+        let words = switch format {
+        case .meme: payload.lettering ?? ""
+        case .image, .video: payload.short_description ?? payload.scene ?? ""
+        case .popularMeme, .popularGIF: payload.search ?? ""
+        }
         guard !words.isEmpty, words.count <= Self.maxLength else {
             WitlyLog.warning("ideas: skipped a \(format) with \(words.count) characters")
             return nil
         }
         self.init(id: payload.id, format: format, emoji: payload.emoji, words: words,
-                  expiresAt: payload.expires_at.flatMap { try? Date($0, strategy: .iso8601) })
+                  expiresAt: payload.expires_at.flatMap { try? Date($0, strategy: .iso8601) }, scene: payload.scene)
     }
 }
 

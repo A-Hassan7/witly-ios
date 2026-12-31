@@ -14,12 +14,16 @@ enum WitlyAssistantAction {
     /// Shows everything made, opened at one of them.
     case showCreation(WitlyCreation.ID)
     case openMessage(roomID: String, eventID: String)
+    /// Opens a chat for its reply ideas. Send it with `WitlyAssistant.showIdeas(in:)`.
+    case showIdeas(roomID: String)
     /// Opens the media preview of a chat, or asks which chat first. Nothing is sent until the user presses send there.
     case send(file: URL, roomID: String?)
+    /// Opens the chat, which sends it at once. Use `WitlySendAtOnce.send`.
+    case sendAtOnce(file: URL, roomID: String)
     case showCredits
     /// Shows a screen of What Witly knows, covered until the lock is open.
     case showKnows(WitlyKnowsDestination)
-    case showConnectedApps
+    case showConnectedApps(opening: WitlyConnectedAppsStep? = nil)
 }
 
 /// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.
@@ -27,7 +31,11 @@ enum WitlyAssistantAction {
 final class WitlyAssistant {
     let credits: WitlyCredits
     let creations: WitlyCreationStore
+    /// Popular memes and GIFs, one for all screens.
+    @ObservationIgnored let popular: WitlyPopular
     @ObservationIgnored let knows: WitlyKnows
+    /// How the replies sound, one for all chats, so that every page and an open chat agree.
+    @ObservationIgnored let styleControls: WitlyStyleControlsStore
     @ObservationIgnored let area: WitlyAskArea
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
     @ObservationIgnored let thumbnails: WitlyAskThumbnailLoaderProtocol
@@ -39,14 +47,20 @@ final class WitlyAssistant {
     struct OpenedSource: Equatable {
         let scope: WitlyAskScope
         let roomID: String
+        /// Whether the chat was open already and went to the message itself, so that no other screen of it follows.
+        var isInOpenChat = false
     }
     
     /// The source that was opened last, for the way back from the chat it is in.
     private(set) var openedSource: OpenedSource?
     /// The conversations on the screen now.
     @ObservationIgnored var shownScopes: Set<WitlyAskScope> = []
+    /// The chats to choose from for "Send to a chat". `WitlyAssistantNavigator` sets it.
+    @ObservationIgnored var makeChatPicker: (() -> RoomSelectionScreenViewModel)?
     /// A chat shows one of Witly's sheets, which has to go before another can be shown.
     @ObservationIgnored var isPanelPresented = false
+    /// The open chats that show themselves when something for them is ready.
+    @ObservationIgnored var chatsWithDelivery: Set<String> = []
     @ObservationIgnored private var conversations: [WitlyAskScope: WitlyAskConversation] = [:]
     @ObservationIgnored private let askService: WitlyAskServiceProtocol
     @ObservationIgnored private let reportChatOpened: (String) async throws -> Void
@@ -58,11 +72,15 @@ final class WitlyAssistant {
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          sources: WitlyAskSourceLoaderProtocol,
          knows: WitlyKnows = .inert(),
+         styleControls: WitlyStyleControlsStore = .init(),
          photoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager(),
          area: WitlyAskArea = .inert(),
          answeredMessages: WitlyAnsweredMessages = WitlyAnsweredMessages(),
          thumbnails: WitlyAskThumbnailLoaderProtocol = WitlyAskThumbnailLoader(),
          creationPollingInterval: @escaping (WitlyCreationKind) -> Duration = WitlyCreationStore.pollingInterval,
+         creationMemory: WitlyCreationMemory = .init(),
+         ideaCounts: WitlyIdeaCounts = .init(),
+         popular: WitlyPopular = .init(),
          reportChatOpened: @escaping (String) async throws -> Void = { _ in }) {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
@@ -72,9 +90,12 @@ final class WitlyAssistant {
         history = WitlyAskHistory(service: historyService)
         self.sources = sources
         self.knows = knows
+        self.styleControls = styleControls
         self.photoLibrary = photoLibrary
+        self.popular = popular
         credits = WitlyCredits(load: loadCredits)
-        creations = WitlyCreationStore(service: creationService, pollingInterval: creationPollingInterval)
+        creations = WitlyCreationStore(service: creationService, memory: creationMemory, counts: ideaCounts,
+                                       pollingInterval: creationPollingInterval)
         knows.openMessage = { [actions] source in
             actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
         }
@@ -100,8 +121,13 @@ final class WitlyAssistant {
                   loadCredits: { try await apiClient.getCredits() },
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
                   knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
+                  styleControls: WitlyStyleControlsStore(clientProxy: clientProxy,
+                                                         showsFlirting: userSession.userSettings.app.witlyFlirtingEnabledPublisher),
                   area: WitlyAskArea(userID: clientProxy.userID, locator: WitlyCoreLocator()),
                   answeredMessages: WitlyAnsweredMessages(userID: clientProxy.userID, defaults: .standard),
+                  creationMemory: WitlyRedesign.showsCreations ? .init(userID: clientProxy.userID, defaults: .standard) : .init(),
+                  ideaCounts: WitlyRedesign.showsCreations ? .init(apiClient: apiClient) : .init(),
+                  popular: WitlyRedesign.showsPopular ? .init(client: WitlyKlipyClient()) : .init(),
                   reportChatOpened: { try await WitlyContextService(apiClient: apiClient).chatOpened(roomID: $0) })
     }
     
@@ -109,7 +135,8 @@ final class WitlyAssistant {
     func refresh() async {
         async let credits: Void = credits.refresh()
         async let creations: Void = creations.refresh()
-        _ = await (credits, creations)
+        async let popular: Void = popular.refresh()
+        _ = await (credits, creations, popular)
     }
     
     /// Tells the server that the user opened a chat. Nothing waits for it and a failure is dropped.
@@ -125,6 +152,32 @@ final class WitlyAssistant {
         let conversation = WitlyAskConversation(scope: scope, service: askService, credits: credits, creations: creations, history: history, area: area)
         conversations[scope] = conversation
         return conversation
+    }
+    
+    /// Opens Ask Witly about all chats with this in its field, not sent. It takes the place of a draft.
+    func ask(_ question: String) {
+        conversation(for: .inbox).replaceText(with: question)
+        actions.send(.showConversation(.inbox))
+    }
+    
+    // MARK: - Reply ideas
+    
+    /// Long enough to open a chat. After that the user has given up on it, and wouldn't expect it to spend credits.
+    private static let ideasRequestLifetime: TimeInterval = 30
+    /// The chat that is being opened for its reply ideas.
+    @ObservationIgnored private var ideasRequest: (roomID: String, date: Date)?
+    
+    /// Opens the chat and asks for replies there, unless it has some.
+    func showIdeas(in roomID: String, now: Date = .now) {
+        ideasRequest = (roomID, now)
+        actions.send(.showIdeas(roomID: roomID))
+    }
+    
+    /// Whether this chat was opened for its reply ideas. Only once, and another chat ends it too: replies cost credits.
+    func takeIdeasRequest(for roomID: String, now: Date = .now) -> Bool {
+        defer { ideasRequest = nil }
+        guard let request = ideasRequest, request.roomID == roomID else { return false }
+        return now.timeIntervalSince(request.date) < Self.ideasRequestLifetime
     }
     
     // MARK: - History
@@ -184,6 +237,12 @@ final class WitlyAssistant {
         return destination(of: creation, shownIn: place).roomID == roomID
     }
     
+    /// Whether its chat is open and shows it above the message field, so that nothing else has to tell that it is ready.
+    func isShownInItsChat(_ creation: WitlyCreation) -> Bool {
+        guard let roomID = creations.roomID(of: creation), chatsWithDelivery.contains(roomID) else { return false }
+        return creations.delivery(in: roomID)?.id == creation.id
+    }
+    
     func open(_ source: WitlyAskSource, from scope: WitlyAskScope) {
         openedSource = .init(scope: scope, roomID: source.roomID)
         actions.send(.openMessage(roomID: source.roomID, eventID: source.eventID))
@@ -200,6 +259,12 @@ final class WitlyAssistant {
         }
     }
     
+    /// The chat was open already, and the same screen of it shows the message.
+    func openedSourceInOpenChat(_ roomID: String) {
+        guard openedSource?.roomID == roomID else { return }
+        openedSource?.isInOpenChat = true
+    }
+    
     /// The user went back to the answer, or left the chat the source is in.
     func forgetOpenedSource(in roomID: String) {
         guard openedSource?.roomID == roomID else { return }
@@ -209,9 +274,10 @@ final class WitlyAssistant {
 
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
-    static func inert(knows: WitlyKnows = .inert()) -> WitlyAssistant {
+    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init()) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
-                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader(), knows: knows)
+                       loadCredits: { throw CancellationError() }, sources: InertSourceLoader(), knows: knows,
+                       styleControls: styleControls)
     }
     
     private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {
@@ -258,6 +324,14 @@ extension WitlyAssistant {
         }
         
         func make(_ order: WitlyCreationOrder) async throws -> WitlyCreation {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func make(ideaID: WitlyIdea.ID, agreedCredits: Int?) async throws -> WitlyCreation {
+            throw WitlyCreationProblem.unavailable
+        }
+        
+        func cancel(id: String) async throws -> WitlyCreation {
             throw WitlyCreationProblem.unavailable
         }
         

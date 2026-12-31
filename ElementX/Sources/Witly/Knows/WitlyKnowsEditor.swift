@@ -104,13 +104,33 @@ final class WitlyKnowsEditor: Identifiable {
     
     // MARK: - Drafts
     
+    /// Whether Witly is off in the chat that the text is about.
+    var isOff: Bool {
+        note.roomID.map(loader.chatsOff.isOff) ?? false
+    }
+    
     /// Witly has no drafts for the user's rules.
     var canGenerate: Bool {
-        note.kind != .instructions && !(note.roomID.map(loader.chatsOff.isOff) ?? false)
+        note.kind != .instructions && !isOff
     }
     
     var hasDraft: Bool {
         draft != nil
+    }
+    
+    /// Whether the box says anything about drafts. Once Witly is off in the chat, only because the last try found that out.
+    var showsDrafts: Bool {
+        canGenerate || draftProblem == .off
+    }
+    
+    /// Whether to offer a draft, the first one or another.
+    var offersDraft: Bool {
+        canGenerate && draftProblem?.canRetry != false
+    }
+    
+    /// Also when there can't be another draft: what Witly wrote can always be taken out.
+    var offersStartBlank: Bool {
+        showsDrafts && hasDraft
     }
     
     /// Adds a draft below what is in the box. Another one takes the place of the last, as long as the user left that as it was.

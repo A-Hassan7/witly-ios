@@ -1,0 +1,223 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// The ways to the new Ask Witly from a chat and from You. Run it on an iPhone.
+@MainActor
+final class WitlyAskUITests: XCTestCase {
+    func testAChatsAnswerLeadsToItsMessageAndBack() {
+        checkAnswerLeadsToItsMessageAndBack(in: launch("chat"))
+    }
+    
+    func testAnAnswerInAChatFromTheListLeadsToItsMessageAndBack() {
+        let app = launch("app")
+        app.buttons.matching(NSPredicate(format: "label CONTAINS 'Priya'")).firstMatch.tapWhenThere()
+        checkAnswerLeadsToItsMessageAndBack(in: app)
+    }
+    
+    /// The chat with Priya is open.
+    private func checkAnswerLeadsToItsMessageAndBack(in app: XCUIApplication) {
+        app.buttons["Chat options"].firstMatch.tapWhenThere()
+        app.buttons["Ask about this chat"].firstMatch.tapWhenThere()
+        
+        let backToChat = app.buttons["Back to Priya"].firstMatch
+        XCTAssertTrue(backToChat.waitForExistence(timeout: 10))
+        attach(app, "Empty")
+        
+        let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+        field.firstMatch.tapWhenThere()
+        field.firstMatch.typeText("When is karaoke?")
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+        let sources = app.buttons["Sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 20))
+        attach(app, "Answer")
+        
+        sources.tap()
+        let isMessage = NSPredicate(format: "label CONTAINS 'karaoke friday'")
+        let message = app.buttons.matching(isMessage).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 10))
+        attach(app, "Sources")
+        message.tap()
+        
+        XCTAssertTrue(sources.waitForNonExistence(timeout: 10), "Both sheets have to be gone")
+        // Long enough for a chat that would open anew.
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Message")
+        let backToAnswer = app.buttons["Back to answer"].firstMatch
+        XCTAssertTrue(backToAnswer.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.descendants(matching: .any).matching(isMessage).firstMatch.exists, "The chat shows its messages")
+        XCTAssertTrue(app.buttons["Chat options"].firstMatch.isHittable)
+        
+        backToAnswer.tap()
+        XCTAssertTrue(sources.waitForExistence(timeout: 10), "The answer is still there")
+        attach(app, "Back-To-Answer")
+        
+        backToChat.tapWhenThere()
+        XCTAssertTrue(sources.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Chat options"].firstMatch.waitForExistence(timeout: 5))
+        attach(app, "Back-To-Chat")
+    }
+    
+    /// They are pushed inside the sheet, with only Back.
+    func testTheClockOfAChatOpensItsPastQuestions() {
+        let app = launch("chat")
+        app.buttons["Chat options"].firstMatch.tapWhenThere()
+        app.buttons["Ask about this chat"].firstMatch.tapWhenThere()
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.staticTexts["Only this chat"].firstMatch.waitForExistence(timeout: 10))
+        attach(app, "Past-Questions-Of-A-Chat")
+        
+        app.navigationBars["Past questions"].buttons.firstMatch.tapWhenThere()
+        XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    func testAPastQuestionUnderAICreditsOpensInAskWitly() {
+        let app = launch("settings")
+        let credits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'AI credits'")).firstMatch
+        for _ in 0..<5 where !credits.waitForExistence(timeout: 5) || !credits.isHittable {
+            app.swipeUp()
+        }
+        credits.tap()
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        
+        let question = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        attach(app, "Past-Questions")
+        app.navigationBars["Past questions"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5), "Back leads to the credits")
+        
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        question.tapWhenThere()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Bohemian Rhapsody'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Ask Witly"].firstMatch.isSelected)
+        attach(app, "Chosen")
+        
+        app.tabBars.buttons["You"].firstMatch.tap()
+        // The bar is only on the first page of a tab.
+        XCTAssertTrue(app.navigationBars["AI credits"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Past questions"].exists)
+    }
+    
+    // MARK: - Slow scrolls in the sheet of a chat
+    
+    // As in `WitlySlowScrollUITests`: a finger that scrolls slowly must not press the button it started on.
+    
+    func testASlowScrollDoesNotOpenTheSources() {
+        let app = launch("chat", textSize: Self.largestText)
+        openAsk(in: app)
+        let field = app.textViews["Message Witly"].exists ? app.textViews["Message Witly"] : app.textFields["Message Witly"]
+        field.firstMatch.tapWhenThere()
+        field.firstMatch.typeText("When is karaoke?")
+        app.buttons["Send question"].firstMatch.tapWhenThere()
+        
+        let sources = app.buttons["Sources"].firstMatch
+        XCTAssertTrue(sources.waitForExistence(timeout: 20))
+        checkSlowScroll(app, from: sources, isAtEnd: true)
+        sources.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch.waitForExistence(timeout: 10),
+                      "A tap still opens them")
+    }
+    
+    /// From the bin beside a question. The question itself can't show the fault: it has a menu for a held finger.
+    func testASlowScrollDoesNotDeleteAPastQuestion() {
+        let app = launch("chat", textSize: Self.largestText)
+        openAsk(in: app)
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        
+        let bin = app.buttons["Delete question"].firstMatch
+        XCTAssertTrue(bin.waitForExistence(timeout: 10))
+        checkSlowScroll(app, from: bin, isAtEnd: false)
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        bin.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "A tap still asks whether to delete it")
+    }
+    
+    func testHoldingAPastQuestionOpensItsMenu() {
+        let app = launch("chat")
+        openAsk(in: app)
+        app.buttons["Past questions"].firstMatch.tapWhenThere()
+        
+        let question = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'What did Priya say about karaoke?'")).firstMatch
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        XCTAssertFalse(menuItem(in: app).exists)
+        question.press(forDuration: 1)
+        XCTAssertTrue(menuItem(in: app).waitForExistence(timeout: 5))
+        attach(app, "Menu-Of-A-Past-Question")
+        XCTAssertFalse(app.buttons["Sources"].firstMatch.exists, "Holding doesn't open the question")
+    }
+    
+    // MARK: - Helpers
+    
+    private static let largestText = "UICTContentSizeCategoryAccessibilityXXXL"
+    
+    private func openAsk(in app: XCUIApplication) {
+        app.buttons["Chat options"].firstMatch.tapWhenThere()
+        let ask = app.buttons["Ask about this chat"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 20))
+        for _ in 0..<4 where !ask.isHittable {
+            app.swipeUp()
+        }
+        ask.tap()
+        XCTAssertTrue(app.buttons["Back to Priya"].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    /// In the menu of a past question. The button beside each question is called "Delete question".
+    private func menuItem(in app: XCUIApplication) -> XCUIElement {
+        app.buttons["Delete"].firstMatch
+    }
+    
+    /// Moves the finger slowly, in one and a half seconds. Either button shows something over the page when it is pressed.
+    private func checkSlowScroll(_ app: XCUIApplication, from button: XCUIElement, isAtEnd: Bool) {
+        for distance in [34, 60] as [CGFloat] {
+            // Quickly, which presses nothing. The other way it would close the sheet.
+            for _ in 0..<4 where isAtEnd {
+                app.swipeUp()
+            }
+            Thread.sleep(forTimeInterval: 1)
+            guard button.exists, button.isHittable else {
+                attach(app, "Slow-Scroll-Missing")
+                XCTFail("\(button) can't be reached")
+                return
+            }
+            let before = button.frame.minY
+            let start = button.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: isAtEnd ? distance : -distance)),
+                        withVelocity: .init(distance / 1.5), thenHoldForDuration: 0)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Slow-Scroll-\(Int(distance))")
+            guard button.exists, button.isHittable else {
+                XCTFail("Scrolling by \(Int(distance)) points pressed \(button)")
+                return
+            }
+            XCTAssertGreaterThan(abs(button.frame.minY - before), 5, "It has to scroll, or this proves nothing")
+        }
+    }
+    
+    private func launch(_ screen: String, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
+        for name in ["LOOK", "BAR", "ASK", "BOARD", "IN_CHAT", "IDEA_CARD", "MAKE"] {
+            app.launchEnvironment["WITLY_\(name)"] = "1"
+        }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
+        app.launch()
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
+private extension XCUIElement {
+    func tapWhenThere(file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(waitForExistence(timeout: 20), "\(self) isn't there", file: file, line: line)
+        tap()
+    }
+}

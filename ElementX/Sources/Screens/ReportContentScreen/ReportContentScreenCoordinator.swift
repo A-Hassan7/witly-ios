@@ -69,7 +69,8 @@ final class ReportContentScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        AnyView(ReportContentScreen(context: viewModel.context))
+        AnyView(ReportContentScreen(context: viewModel.context, // WITLY SEAM (report words)
+                                    witlyFoot: WitlyReportWords.foot(roomID: parameters.roomProxy.id, clientProxy: parameters.clientProxy)))
     }
     
     // MARK: - Private

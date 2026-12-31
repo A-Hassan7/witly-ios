@@ -21,6 +21,8 @@ extension AGChatAPIClient: WitlyPlatformsService { }
 protocol WitlyPlatformsViewModelProtocol {
     var actionsPublisher: AnyPublisher<WitlyPlatformsViewModelAction, Never> { get }
     var context: WitlyPlatformsViewModelType.Context { get }
+    
+    func refresh(isQuiet: Bool) async
 }
 
 /// Lists the supported platforms with their honest status, and owns permanent removal. Every action is
@@ -36,8 +38,12 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     private var lastEvent: [WitlyPlatform: Int] = [:]
     /// Platforms seen connected on this screen: lets a later LOGGED_OUT read as "Disconnected".
     private var previouslyConnected: Set<WitlyPlatform> = []
-    /// Bumped whenever an app's page opens or closes, so a late answer is never shown.
+    /// Bumped whenever an app's page opens, closes or asks for its accounts, so a late answer is never shown.
     private var detailGeneration = 0
+    /// The app of the open page had no account, so its page asks for them once it has one.
+    private var needsAccounts = false
+    /// The page of an app that was never connected stays, as that is where it can be.
+    private var closesDetailOnceGone = false
     
     private let actionsSubject: PassthroughSubject<WitlyPlatformsViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyPlatformsViewModelAction, Never> {
@@ -67,11 +73,10 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         case .retrySetup(let platform):
             retrySetup(platform)
         case .openDetail(let platform):
-            guard row(for: platform)?.status.isConnected == true else { return }
-            detailGeneration += 1
-            state.detailPlatform = platform
-            state.accounts = []
-            actionsSubject.send(.showDetail(platform))
+            guard row(for: platform)?.status.allowsRemoval == true else { return }
+            openDetail(of: platform)
+        case .openPage(let platform):
+            openDetail(of: platform)
         case .loadAccounts:
             Task { await loadAccounts() }
         case .detailClosed:
@@ -121,6 +126,11 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             let status = statuses?[platform].map { recentConnections.apply(to: $0, of: platform) }
             apply(status ?? .unknown, toRowAt: index)
         }
+        
+        if needsAccounts, let platform = state.detailPlatform, let status = row(for: platform)?.status,
+           status.hasExistingBridge, !status.hasNoAccount {
+            await loadAccounts()
+        }
     }
     
     /// Permanently removes one platform. `204` is completion; `202` is only "queued" and never reported
@@ -151,15 +161,28 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         
         // Whatever the outcome, the server's own status has the final word.
         await refresh()
+        // Its page is still open if it wasn't removed, but the account may be gone.
+        if state.detailPlatform == platform {
+            await loadAccounts()
+        }
     }
     
-    /// Asks the bridge who is logged in. Anything missing or failing just leaves the row out.
+    /// Asks the bridge who is logged in, unless the app is known to have no account. Without an answer the page keeps what it has,
+    /// which is nothing when it opens.
     func loadAccounts() async {
         guard let platform = state.detailPlatform else { return }
+        guard row(for: platform)?.status.hasNoAccount != true else {
+            forgetAccounts()
+            needsAccounts = true
+            return
+        }
+        needsAccounts = false
+        detailGeneration += 1
         let generation = detailGeneration
         let logins = try? await service.bridgeLogins(service: platform.service)
-        guard generation == detailGeneration else { return }
-        state.accounts = logins?.accounts(for: platform) ?? []
+        // Also bumped when the accounts were forgotten meanwhile.
+        guard generation == detailGeneration, let logins else { return }
+        state.accounts = logins.accounts(for: platform)
     }
     
     // MARK: - Private
@@ -173,11 +196,27 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         actionsSubject.send(.retrySetup(platform))
     }
     
+    private func openDetail(of platform: WitlyPlatform) {
+        detailGeneration += 1
+        state.detailPlatform = platform
+        state.accounts = []
+        needsAccounts = false
+        closesDetailOnceGone = row(for: platform)?.status.allowsRemoval == true
+        actionsSubject.send(.showDetail(platform))
+    }
+    
     private func clearDetail() {
         detailGeneration += 1
         state.detailPlatform = nil
         state.accounts = []
+        needsAccounts = false
         state.bindings.platformPendingRemoval = nil
+    }
+    
+    /// Whoever logs in next may be somebody else. An answer that is still on its way is about the old account.
+    private func forgetAccounts() {
+        detailGeneration += 1
+        state.accounts = []
     }
     
     /// The app is gone, so its page has nothing left to show.
@@ -189,7 +228,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     
     private func canRemove(_ platform: WitlyPlatform) -> Bool {
         guard let row = row(for: platform) else { return false }
-        return row.status.isConnected && !row.removal.isInFlight
+        return row.status.allowsRemoval && !row.removal.isInFlight
     }
     
     private func connect(_ platform: WitlyPlatform) {
@@ -197,6 +236,9 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
               let row = row(for: platform), row.status.allowsConnect, !row.removal.isInFlight else { return }
         recordEvent(for: platform)
         update(platform) { $0.removal = .idle }
+        if state.detailPlatform == platform {
+            forgetAccounts()
+        }
         actionsSubject.send(.connect(platform, reusingExistingBridge: row.status.hasExistingBridge))
     }
     
@@ -215,17 +257,29 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             status = .disconnected
         case .notConfigured:
             previouslyConnected.remove(platform)
-            closeDetail(of: platform)
+            if closesDetailOnceGone {
+                closeDetail(of: platform)
+            }
         default:
             break
         }
         
+        if state.detailPlatform == platform, status.allowsRemoval {
+            closesDetailOnceGone = true
+        }
         state.rows[index].status = status
+        if state.detailPlatform == platform, status.hasNoAccount {
+            forgetAccounts()
+            needsAccounts = true
+        }
         switch (status, state.rows[index].removal) {
         case (.notConfigured, .queued), (.notConfigured, .failed):
             state.rows[index].removal = .removed
         case (.removing, .failed):
             state.rows[index].removal = .queued
+        case (.readyToLink, .failed):
+            // Its account is gone after all, so there is nothing left to try again.
+            state.rows[index].removal = .idle
         case (.notConfigured, _), (.unknown, _), (.checking, _):
             break
         case (_, .removed):
@@ -234,7 +288,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             break
         }
         
-        if state.bindings.platformPendingRemoval == platform, !status.isConnected {
+        if state.bindings.platformPendingRemoval == platform, !status.allowsRemoval {
             state.bindings.platformPendingRemoval = nil
         }
     }

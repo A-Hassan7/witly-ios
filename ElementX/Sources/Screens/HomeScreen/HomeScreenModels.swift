@@ -55,6 +55,7 @@ enum HomeScreenViewAction {
     
     case acceptInvite(roomIdentifier: String)
     case declineInvite(roomIdentifier: String)
+    case witlyDeclineInviteAtOnce(roomIdentifier: String) // WITLY SEAM (requests)
 }
 
 enum HomeScreenRoomListMode: CustomStringConvertible {
@@ -166,6 +167,8 @@ struct HomeScreenViewStateBindings {
     var filtersState: RoomListFiltersState
     /// Witly: platforms selected in the inbox filter; any of them matches (OR), combined with the chips (AND).
     var selectedPlatforms: Set<WitlyPlatformIdentity> = []
+    /// Witly: whether a search leaves `selectedPlatforms` aside. Only Witly's own inbox sets it.
+    var witlySearchesAllPlatforms = false // WITLY SEAM (inbox-screen)
     var searchQuery = ""
     var isSearchFieldFocused = false
     

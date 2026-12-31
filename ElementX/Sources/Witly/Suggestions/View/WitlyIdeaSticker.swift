@@ -26,14 +26,14 @@ struct WitlyIdeaSticker: View {
     @ScaledMetric(relativeTo: .title2) private var textScale: CGFloat = 1
     
     /// The same in every theme, light and dark.
-    private var colors: (background: Color, words: Color) {
+    static func colors(at index: Int) -> (background: Color, words: Color) {
         index == 0 ? (Color(red: 1, green: 0xD8 / 255, blue: 0x4A / 255), Color(red: 0x2A / 255, green: 0x1C / 255, blue: 0))
             : (Color(red: 1, green: 0x8A / 255, blue: 0x66 / 255), Color(red: 0x33 / 255, green: 0x10 / 255, blue: 0x06 / 255))
     }
     
     var body: some View {
         content
-            .foregroundStyle(colors.words)
+            .foregroundStyle(Self.colors(at: index).words)
             .padding(.horizontal, 13)
             .padding(.vertical, 12)
             .padding(Self.border)
@@ -41,7 +41,7 @@ struct WitlyIdeaSticker: View {
             .frame(maxWidth: isFlexible ? .infinity : nil, minHeight: Self.size.height)
             .background {
                 RoundedRectangle(cornerRadius: Self.corner)
-                    .fill(colors.background)
+                    .fill(Self.colors(at: index).background)
                     .strokeBorder(.white, lineWidth: Self.border)
                     .compositingGroup() // Or the border throws its shadow on the colour.
                     .shadow(color: .black.opacity(0.28), radius: 9, y: 6)
@@ -103,12 +103,13 @@ struct WitlyIdeaSticker: View {
     }
 }
 
-private extension WitlyIdea.Format {
+extension WitlyIdea.Format {
     var name: String {
         switch self {
-        case .meme: UntranslatedL10n.screenWitlyIdeasMeme
-        case .image: L10n.commonImage
+        case .meme, .popularMeme: UntranslatedL10n.screenWitlyIdeasMeme
+        case .image: UntranslatedL10n.screenWitlyCreateKindImage
         case .video: L10n.commonVideo
+        case .popularGIF: UntranslatedL10n.screenWitlyPopularGif
         }
     }
     
@@ -117,12 +118,14 @@ private extension WitlyIdea.Format {
         case .meme: UntranslatedL10n.screenWitlyIdeasMemeLabel
         case .image: UntranslatedL10n.screenWitlyIdeasImageLabel
         case .video: UntranslatedL10n.screenWitlyIdeasVideoLabel
+        case .popularMeme: UntranslatedL10n.screenWitlyIdeasPopularMemeLabel
+        case .popularGIF: UntranslatedL10n.screenWitlyIdeasPopularGifLabel
         }
     }
     
     var icon: KeyPath<CompoundIcons, Image> {
         switch self {
-        case .meme: \.reaction
+        case .meme, .popularMeme, .popularGIF: \.reaction
         case .image: \.image
         case .video: \.videoCall
         }

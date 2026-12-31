@@ -29,6 +29,18 @@ struct RoomSelectionScreenViewModelTests {
         #expect(!context.viewState.rooms.contains { $0.id == "7" }, "Upgraded rooms shouldn't be shown")
     }
     
+    /// WITLY SEAM (send-at-once)
+    @Test("Each chat knows its app")
+    mutating func apps() {
+        var onWhatsApp = RoomSummary.mock(id: "1", name: "Priya")
+        onWhatsApp.platform = .whatsapp
+        var onInstagram = RoomSummary.mock(id: "2", name: "Priya")
+        onInstagram.platform = .instagram
+        setupViewModel(accounts: [TestAccount(userID: "@alice:matrix.org", roomsState: .loaded([onWhatsApp, onInstagram]))])
+        
+        #expect(context.viewState.rooms.map(\.platform) == [.whatsapp, .instagram])
+    }
+    
     @Test("Searching for something no room matches shows the no results state")
     mutating func noResults() async throws {
         setupViewModel()

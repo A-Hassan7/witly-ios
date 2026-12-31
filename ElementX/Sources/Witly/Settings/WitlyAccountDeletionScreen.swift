@@ -16,6 +16,8 @@ struct WitlyAccountDeletionScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.colorScheme) private var colorScheme
     @Bindable var context: WitlyAccountDeletionScreenViewModelType.Context
+    /// Without a page to go back to. The other steps have a button of their own.
+    var hasCloseButton = false
     
     /// Explain, verify and confirm share one page, as in the design; the other steps are status screens.
     private var isGuidedStep: Bool {
@@ -40,6 +42,13 @@ struct WitlyAccountDeletionScreen: View {
         .navigationTitle(L10n.actionDeleteAccount)
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .navigationBarBackButtonHidden(context.viewState.mustStay)
+        .toolbar {
+            if hasCloseButton, isGuidedStep || context.viewState.step == .checking {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close) { context.send(viewAction: .close) }
+                }
+            }
+        }
         .interactiveDismissDisabled(context.viewState.mustStay)
     }
     
@@ -348,7 +357,7 @@ private extension View {
 
 // MARK: - Text
 
-private extension WitlyReauthMethod {
+extension WitlyReauthMethod {
     var title: String {
         switch self {
         case .google: UntranslatedL10n.screenWitlyAccountDeletionMethodGoogle

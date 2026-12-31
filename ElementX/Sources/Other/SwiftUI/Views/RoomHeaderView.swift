@@ -22,6 +22,7 @@ struct RoomHeaderView: View {
     let roomAvatar: RoomAvatar
     var dmRecipientDetails = DMRecipientDetails()
     var roomHistorySharingState: RoomHistorySharingState?
+    var witlyChat: WitlyRoomSuggestionsViewModel? // WITLY SEAM (chat look)
     
     let mediaProvider: MediaProviderProtocol?
     
@@ -34,9 +35,9 @@ struct RoomHeaderView: View {
                 // Not using a Button here so that we get our custom padding around the avatar. This also
                 // helps fix a bug where the top pixel was being clipped during the push/pop animation as
                 // the Button styling results in a view that is slightly taller than a bar item should be.
-                .padding(6)
+                .padding(witlyChat == nil ? 6 : 2)
                 .padding(.trailing, 6)
-                .glassEffect(.regular.interactive())
+                .witlyTitleGlass(isBehind: witlyChat != nil) // WITLY SEAM (chat look)
                 .roomHeaderAction(action)
         } else {
             // On iOS 18 and lower, the editor role causes an animation glitch with the back button whenever
@@ -48,19 +49,24 @@ struct RoomHeaderView: View {
         }
     }
     
+    @ViewBuilder
     private var content: some View {
-        HStack(spacing: 8) {
-            avatarImage
-                .accessibilityHidden(true)
-            
-            VStack(alignment: .leading, spacing: 0) {
-                roomDetails
+        if let witlyChat {
+            WitlyChatTitle(viewModel: witlyChat, name: roomName, avatar: roomAvatar, details: dmRecipientDetails, mediaProvider: mediaProvider)
+        } else {
+            HStack(spacing: 8) {
+                avatarImage
+                    .accessibilityHidden(true)
                 
-                if let roomSubtitle {
-                    Text(roomSubtitle)
-                        .lineLimit(1)
-                        .font(.compound.bodyXS)
-                        .foregroundStyle(.compound.textSecondary)
+                VStack(alignment: .leading, spacing: 0) {
+                    roomDetails
+                    
+                    if let roomSubtitle {
+                        Text(roomSubtitle)
+                            .lineLimit(1)
+                            .font(.compound.bodyXS)
+                            .foregroundStyle(.compound.textSecondary)
+                    }
                 }
             }
         }
@@ -87,7 +93,7 @@ struct RoomHeaderView: View {
             
             if let historySharingIcon {
                 CompoundIcon(historySharingIcon, size: .xSmall, relativeTo: .compound.bodyMDSemibold)
-                    .foregroundStyle(.compound.iconInfoPrimary)
+                    .foregroundStyle(roomHistorySharingState == .shared ? .compound._iconSharedHistory : .compound.iconInfoPrimary) // WITLY SEAM (on-accent text)
             }
         }
     }

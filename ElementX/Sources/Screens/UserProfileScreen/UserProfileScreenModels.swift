@@ -24,6 +24,7 @@ struct UserProfileScreenViewState: BindableState {
     var permalink: URL?
     var dmRoomID: String?
     var isCallingEnabled = true
+    var witlyOtherApp: WitlyOtherAppLink? // WITLY SEAM (open-app)
     
     var bindings: UserProfileScreenViewStateBindings
     

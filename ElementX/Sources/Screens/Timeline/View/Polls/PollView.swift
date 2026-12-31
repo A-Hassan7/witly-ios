@@ -155,7 +155,7 @@ struct PollView: View {
                 Text(state.isEditable ? L10n.actionEditPoll : L10n.actionEndPoll)
                     .lineLimit(2, reservesSpace: false)
                     .font(.compound.bodyLGSemibold)
-                    .foregroundColor(.compound.textOnSolidPrimary)
+                    .foregroundColor(.compound._onAccentFill) // WITLY SEAM (on-accent text)
                     .padding(.horizontal, 24)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity)

@@ -1,0 +1,237 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+extension WitlyRedesign {
+    /// The bar floats from iOS 26, and only then it has a button for search. Before that, search is at the top of Chats.
+    static var barHasSearch: Bool {
+        if #available(iOS 26, *) {
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// The tabs of Witly's bottom bar beside Chats: Ask Witly, You and, where the bar floats, search.
+///
+/// `UserSessionFlowCoordinator` owns them while `WitlyRedesign.showsBar` is on. You holds what Settings has as a sheet
+/// while it is off.
+final class WitlyTabs {
+    typealias HomeTab = UserSessionFlowCoordinator.HomeTab
+    
+    let youStack = NavigationStackCoordinator()
+    /// Shows the first page of You as if it had just been opened.
+    var restartYou: () -> Void = { }
+    /// Whether anything is open over the bar, also a sheet that a page shows by itself.
+    var isPageCovered: () -> Bool = { false }
+    
+    /// Those that the inbox knows.
+    private var requests: () -> WitlyRequests? = { nil }
+    
+    private let navigationTabCoordinator: NavigationTabCoordinator<HomeTab>
+    private let ask: WitlyAskTabCoordinator
+    private let picture: WitlyTabPicture
+    private let searchStack: NavigationStackCoordinator?
+    private var search: WitlyChatSearch?
+    /// The chat that was opened from the search.
+    private(set) var foundChat: WitlyFoundChatFlowCoordinator?
+    
+    init(userSession: UserSessionProtocol, assistant: WitlyAssistant, navigationTabCoordinator: NavigationTabCoordinator<HomeTab>,
+         hasSearch: Bool = WitlyRedesign.barHasSearch) {
+        self.navigationTabCoordinator = navigationTabCoordinator
+        ask = WitlyAskTabCoordinator(assistant: assistant, mediaProvider: userSession.mediaProvider)
+        picture = WitlyTabPicture(profile: userSession.clientProxy.userProfilePublisher, mediaProvider: userSession.mediaProvider)
+        searchStack = hasSearch ? NavigationStackCoordinator() : nil
+        
+        guard let searchStack else { return }
+        let coordinator = WitlyChatSearchCoordinator(roomSummaryProvider: userSession.clientProxy.globalSearchSummaryProvider,
+                                                     invitations: userSession.clientProxy.staticRoomSummaryProvider.roomListPublisher,
+                                                     hidesInviteAvatars: { userSession.clientProxy.hideInviteAvatarsPublisher.value },
+                                                     requests: { [weak self] in self?.requests() },
+                                                     isChatOpen: { [weak self] in self?.isFoundChatOpen == true },
+                                                     isSelected: { [weak navigationTabCoordinator] in navigationTabCoordinator?.selectedTab == .search },
+                                                     mediaProvider: userSession.mediaProvider,
+                                                     onOpen: { [weak self] in self?.foundChat?.open(roomID: $0) },
+                                                     onAskWitly: { [assistant] in assistant.ask($0) },
+                                                     onCancel: { [weak self] in self?.leaveSearch() })
+        search = coordinator.search
+        searchStack.setRootCoordinator(coordinator)
+    }
+    
+    /// Lets the search open chats.
+    func startSearch(flowParameters: CommonFlowParameters, verifyUser: @escaping (_ userID: String) -> Void, openInChats: @escaping (AppRoute) -> Void,
+                     closeInChats: @escaping (_ roomID: String) -> Void) {
+        guard let searchStack else { return }
+        foundChat = .init(stack: searchStack, flowParameters: flowParameters, verifyUser: verifyUser, openInChats: openInChats,
+                          closeInChats: closeInChats) { [weak search = self.search] in
+            search?.chatClosed()
+        }
+    }
+    
+    var hasSearch: Bool {
+        searchStack != nil
+    }
+    
+    /// Chats, Ask Witly, You, and search at the end.
+    func tabs(chats: NavigationTabCoordinator<HomeTab>.Tab) -> [NavigationTabCoordinator<HomeTab>.Tab] {
+        let chatsSplitCoordinator = chats.details.navigationSplitCoordinator
+        chats.details.witly = WitlyTab(hasGapBelowBar: true) { [weak chatsSplitCoordinator] in
+            Self.hasPushedPages(chatsSplitCoordinator?.sidebarCoordinator as? NavigationStackCoordinator)
+        }
+        
+        requests = { [weak chatsSplitCoordinator] in
+            let stack = chatsSplitCoordinator?.sidebarCoordinator as? NavigationStackCoordinator
+            return (stack?.rootCoordinator as? HomeScreenCoordinator)?.witlyRequests
+        }
+        
+        let askDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyAsk, title: UntranslatedL10n.screenWitlyAskTitle,
+                                                                      icon: \.chat, selectedIcon: \.chatSolid,
+                                                                      accessibilityIdentifier: WitlyTabsA11yIdentifiers.ask)
+        // The message field is right above the bar.
+        askDetails.witly = WitlyTab(icon: .dub, shrinksBar: false) { [weak visit = ask.visit] in visit?.hasPushedPage == true }
+        
+        let youDetails = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .witlyYou, title: L10n.commonYou,
+                                                                      icon: \.userProfile, selectedIcon: \.userProfileSolid,
+                                                                      accessibilityIdentifier: WitlyTabsA11yIdentifiers.you)
+        youDetails.witly = WitlyTab(icon: .picture(picture)) { [weak youStack] in Self.hasPushedPages(youStack) }
+        
+        var tabs = [chats, .init(coordinator: ask, details: askDetails), .init(coordinator: WitlyTabCoordinator(youStack), details: youDetails)]
+        if let searchStack {
+            let details = NavigationTabCoordinator<HomeTab>.TabDetails(tag: .search, title: UntranslatedL10n.screenRoomlistSearchPrompt,
+                                                                       icon: \.search, selectedIcon: \.search, isSearch: true,
+                                                                       accessibilityIdentifier: WitlyTabsA11yIdentifiers.search)
+            details.witly = WitlyTab { [weak searchStack] in Self.hasPushedPages(searchStack) }
+            tabs.append(.init(coordinator: searchStack, details: details))
+        }
+        return tabs
+    }
+    
+    /// Selects You with its first page, wherever the user was in it.
+    func showYou() {
+        navigationTabCoordinator.setSheetCoordinator(nil)
+        closePresented()
+        if navigationTabCoordinator.selectedTab != .witlyYou {
+            closeSheetsOfYou()
+            restartYou()
+        }
+        navigationTabCoordinator.selectedTab = .witlyYou
+    }
+    
+    /// Makes room for something else that was asked for, such as a chat from a notification. What is open over the tab
+    /// goes with the page that opened it, as it did when that page was a sheet itself.
+    func closePresented() {
+        // Also behind another tab, as the same chat may be what was asked for.
+        closeFoundChat()
+        closePages()
+    }
+    
+    /// Shows the chat that is open over the search from another tab, for something that belongs to it. False if that is another chat.
+    func showFoundChat(_ roomID: String) -> Bool {
+        guard foundChat?.isShowing(roomID: roomID) == true else { return false }
+        navigationTabCoordinator.setSheetCoordinator(nil)
+        closePages()
+        navigationTabCoordinator.selectedTab = .search
+        return true
+    }
+    
+    /// Closes the chat that was opened from the search, and the search with it.
+    func closeFoundChat() {
+        // The search notices by itself when it is left, but not behind a chat.
+        let isUnnoticed = Self.hasPushedPages(searchStack) || navigationTabCoordinator.selectedTab != .search
+        foundChat?.close(animated: false)
+        if isUnnoticed {
+            search?.forget()
+        }
+    }
+    
+    /// Whether the search is shown with a chat over it, also while that is still loading.
+    var isFoundChatInFront: Bool {
+        navigationTabCoordinator.selectedTab == .search && isFoundChatOpen
+    }
+    
+    /// For something that is shown over the tabs, such as the chat picker of a share. Once its chat is gone, the search would start
+    /// anew behind that, with the keyboard over it. So it ends where the user came from, and that page stays as it was left.
+    func endSearch() {
+        search?.forget()
+        returnFromSearch()
+    }
+    
+    /// For the ways to Ask Witly from the rest of the app.
+    var askTab: WitlyAskTab {
+        .init { [weak self] in
+            self?.navigationTabCoordinator.selectedTab == .witlyAsk
+        } isFree: { [weak self] in
+            self?.canLeave ?? false
+        } show: { [weak self] in
+            guard let self else { return }
+            // The past questions would be in front of the conversation. On an iPad they can be left open, as the bar stays there.
+            if ask.visit.hasPushedPage {
+                ask.renew()
+            }
+            navigationTabCoordinator.selectedTab = .witlyAsk
+        } closeSheets: { [weak self] in
+            guard let self, navigationTabCoordinator.selectedTab == .witlyAsk, navigationTabCoordinator.sheetCoordinator == nil,
+                  isPageCovered() else { return false }
+            ask.renew()
+            return true
+        }
+    }
+    
+    // MARK: - Private
+    
+    private var isFoundChatOpen: Bool {
+        foundChat?.isOpen == true || Self.hasPushedPages(searchStack)
+    }
+    
+    /// Whatever You has over it is left alone, like Settings when that is a sheet.
+    private var canLeave: Bool {
+        guard navigationTabCoordinator.fullScreenCoverCoordinator == nil,
+              youStack.sheetCoordinator == nil, youStack.fullScreenCoverCoordinator == nil else { return false }
+        return navigationTabCoordinator.selectedTab != .witlyYou || navigationTabCoordinator.sheetCoordinator != nil || !isPageCovered()
+    }
+    
+    private static func hasPushedPages(_ stack: NavigationStackCoordinator?) -> Bool {
+        stack?.stackCoordinators.isEmpty == false
+    }
+    
+    /// What the tab in front has open over it or inside it.
+    private func closePages() {
+        switch navigationTabCoordinator.selectedTab {
+        case .witlyAsk:
+            ask.renew()
+        case .witlyYou:
+            closeSheetsOfYou()
+            restartYou()
+        case .chats, .spaces, .search, nil:
+            break
+        }
+    }
+    
+    private func closeSheetsOfYou() {
+        youStack.setSheetCoordinator(nil)
+        youStack.setFullScreenCoverCoordinator(nil)
+    }
+    
+    /// The field was closed.
+    private func leaveSearch() {
+        // The field also closes when the tab is left in another way, and maybe behind a chat.
+        guard navigationTabCoordinator.selectedTab == .search, search?.isBehindChat != true else { return }
+        returnFromSearch()
+    }
+    
+    /// Goes back to where the user came from.
+    private func returnFromSearch() {
+        let previous = navigationTabCoordinator.previousTab
+        navigationTabCoordinator.selectedTab = previous == .search ? .chats : previous ?? .chats
+    }
+}
+
+enum WitlyTabsA11yIdentifiers {
+    static let ask = "witly-tabs-ask"
+    static let you = "witly-tabs-you"
+    static let search = "witly-tabs-search"
+}

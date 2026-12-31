@@ -34,7 +34,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
          selectedRoomPublisher: CurrentValuePublisher<String?, Never>,
          analyticsService: AnalyticsServiceProtocol,
          bugReportService: BugReportServiceProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil) { // WITLY SEAM (first-device)
         self.userSession = userSession
         self.availableSessionsPublisher = availableSessionsPublisher
         self.analyticsService = analyticsService
@@ -62,14 +63,23 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             .weakAssign(to: \.state.availableSessions, on: self)
             .store(in: &cancellables)
         
+        let witlyRecoverySaveCheck = witlyRecoverySaveCheck ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (first-device)
         userSession.sessionSecurityStatePublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] securityState in
                 guard let self else { return }
                 
-                let client = userSession.clientProxy
-                if let deviceID = client.deviceID,
-                   WitlyRecoveryStoragePendingIndicatorStore().isStoragePending(for: client.userID, deviceID: deviceID) {
+                // WITLY SEAM (first-device)
+                switch witlyRecoverySaveCheck.state {
+                case .settled:
+                    break
+                case .settingUp:
+                    // Witly is doing it by itself, and another key would compete with it.
+                    if !state.securityBannerMode.isDismissed {
+                        state.securityBannerMode = .none
+                    }
+                    return
+                case .notConfirmed:
                     // An interrupted Witly attempt must not offer paths that could reset or
                     // rotate the remote key, regardless of the SDK's current snapshot.
                     state.securityBannerMode = .show(.witlyStoragePending)
@@ -141,11 +151,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
         
         setupInvitesSubscription()
         
-        userSettings.app.hasSeenNewSoundBannerPublisher
-            .sink { [weak self] hasSeenNewSoundBanner in
-                self?.state.shouldShowNewSoundBanner = !hasSeenNewSoundBanner
-            }
-            .store(in: &cancellables)
+        // WITLY SEAM (no-sound-banner): Element's notice about its new sounds never shows, so nothing sets `shouldShowNewSoundBanner`.
         
         availableSessionsPublisher
             .combineLatest(userSettings.app.hasSeenMultiAccountGestureBannerPublisher)
@@ -229,6 +235,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     
     // MARK: - Public
     
+    // swiftlint:disable:next function_body_length - WITLY SEAM (requests): its one case is two lines over
     override func process(viewAction: HomeScreenViewAction) {
         switch viewAction {
         case .selectRoom(let roomIdentifier):
@@ -335,6 +342,8 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             }
         case .declineInvite(let roomIdentifier):
             Task { await showDeclineInviteConfirmationAlert(roomID: roomIdentifier) }
+        case .witlyDeclineInviteAtOnce(let roomIdentifier): // WITLY SEAM (requests): its sheet has asked already
+            Task { await declineInvite(roomID: roomIdentifier) }
         }
     }
     
@@ -362,6 +371,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                                                                            chips: state.bindings.filtersState.activeFilters.set,
                                                                            spaceRoomIDs: spaceFilterSubject.value?.descendants,
                                                                            platforms: state.bindings.selectedPlatforms,
+                                                                           searchesAllPlatforms: state.bindings.witlySearchesAllPlatforms, // WITLY SEAM (inbox-screen)
                                                                            index: userSession.clientProxy.platformIndex.snapshotPublisher.value))
         }
     }

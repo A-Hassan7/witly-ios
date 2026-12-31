@@ -914,12 +914,12 @@ final class WitlyFirstDeviceRecoveryTests {
         var states = [SecureBackupRecoveryState]()
         let cancellable = controller.recoveryState.sink { states.append($0) }
         
-        let isDone = await controller.witlySetUpRecovery {
+        let isDone = await controller.witlySetUpRecovery(isFirstTry: true) {
             guard case .failure = await controller.generateRecoveryKey(withPassphrase: nil) else {
                 Issue.record("A second key was made")
                 return false
             }
-            return await !controller.witlySetUpRecovery { true }
+            return await !controller.witlySetUpRecovery(isFirstTry: true) { true }
         }
         #expect(isDone)
         #expect(server.enableCalls == 0)
@@ -929,6 +929,54 @@ final class WitlyFirstDeviceRecoveryTests {
             Issue.record("It has to work again afterwards")
             return
         }
+        cancellable.cancel()
+    }
+    
+    @Test
+    func theCodeIsOnlyInDoubtOnceTheFirstTryIsOver() async {
+        let controller = SecureBackupController(encryption: server.encryption())
+        let clientProxy = ClientProxyMock(.init(userID: session.userId, deviceID: session.deviceId))
+        clientProxy.secureBackupController = controller
+        let check = WitlyRecoverySaveCheck(clientProxy: clientProxy, storage: stores.pending)
+        #expect(check.state == .settled)
+        
+        // The first try, which leaves its mark.
+        _ = await controller.witlySetUpRecovery(isFirstTry: true) {
+            #expect(check.state == .settingUp)
+            try? stores.pending.markStoragePending(for: session.userId, deviceID: session.deviceId)
+            #expect(check.state == .settingUp)
+            return false
+        }
+        #expect(check.state == .notConfirmed)
+        
+        // Later ones don't hide it, until one works.
+        _ = await controller.witlySetUpRecovery(isFirstTry: false) {
+            #expect(check.state == .notConfirmed)
+            stores.pending.clearStoragePending(for: session.userId, deviceID: session.deviceId)
+            return true
+        }
+        #expect(check.state == .settled)
+    }
+    
+    /// Finishing a sign-up makes a code, so nobody may hear yet that it isn't saved. An identity alone makes none, and an earlier try
+    /// may have left a code in doubt.
+    @Test(arguments: [true, false], [true, false])
+    func onlyASignUpThatIsFinishedWithoutAnEarlierTryIsAFirstTry(isIdentityMissing: Bool, isPending: Bool) async throws {
+        await signUpWithoutASignature()
+        server.state.withLock { $0.hasIdentity = !isIdentityMissing }
+        if isPending {
+            try stores.pending.markStoragePending(for: session.userId, deviceID: session.deviceId)
+        }
+        let controller = SecureBackupController(encryption: server.encryption())
+        var isOnFirstTry = [Bool]()
+        let cancellable = controller.recoveryState.sink { _ in isOnFirstTry.append(controller.witlyIsOnFirstTry) }
+        isOnFirstTry = []
+        
+        _ = await WitlyMissingIdentity.replace(with: recovery(), controller: controller)
+        
+        #expect(isOnFirstTry.first == (!isIdentityMissing && !isPending))
+        #expect(isOnFirstTry.last == false)
+        #expect(server.resetCalls == (isIdentityMissing ? 1 : 0))
         cancellable.cancel()
     }
     

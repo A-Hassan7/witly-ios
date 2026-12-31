@@ -23,12 +23,18 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
     private var lastLocation: CLLocationCoordinate2D?
     
     private var isAnyAccountSharing: Bool {
-        services.values.contains { $0.isSharingPublisher.value }
+        // WITLY SEAM (no-location): a share left from an earlier version is only stopped.
+        witlyIsOffered && services.values.contains { $0.isSharingPublisher.value }
     }
     
+    /// WITLY SEAM (no-location)
+    private let witlyIsOffered: Bool
+    
     init(appSettings: AppSettings,
+         witlyIsOffered: Bool = WitlyLocationSharing.isOffered,
          locationManager: @autoclosure @MainActor () -> CLLocationManagerProtocol = CLLocationManager()) {
         self.appSettings = appSettings
+        self.witlyIsOffered = witlyIsOffered
         // Very important, the CLLocationManager needs to be initialised on the main thread
         // or the delegate functions won't be handled!
         // https://developer.apple.com/documentation/corelocation/cllocationmanagerdelegate
@@ -38,7 +44,7 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
         
         // Configure CLLocationManager for continuous background tracking.
         self.locationManager.delegate = self
-        self.locationManager.allowsBackgroundLocationUpdates = true
+        self.locationManager.allowsBackgroundLocationUpdates = witlyIsOffered // iOS stops the app if it doesn't declare them.
         self.locationManager.showsBackgroundLocationIndicator = true
         
         // Since unpausing location updates is not trivial, let's always keep the location updates running
@@ -69,7 +75,7 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
         ]
         
         // Shares restored without the authorization they need can't carry on.
-        if locationManager.authorizationStatus != .authorizedAlways {
+        if !witlyIsOffered || locationManager.authorizationStatus != .authorizedAlways {
             Task { await service.stopAllLiveLocations() }
         }
     }
@@ -105,7 +111,7 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
     }
     
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let coordinate = locations.last?.coordinate else { return }
+        guard witlyIsOffered, let coordinate = locations.last?.coordinate else { return }
         
         MXLog.verbose("Received location update via delegate, sending to rooms")
         lastLocation = coordinate
@@ -140,6 +146,7 @@ final class LiveLocationManager: NSObject, LiveLocationManagerProtocol, CLLocati
     private func process(_ action: LiveLocationServiceAction) {
         switch action {
         case .requestAlwaysAuthorization:
+            guard witlyIsOffered else { return }
             appSettings.hasRequestedLocationAlwaysLocationAuthorization = true
             locationManager.requestAlwaysAuthorization()
         }

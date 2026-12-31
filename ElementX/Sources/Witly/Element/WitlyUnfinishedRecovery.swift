@@ -9,7 +9,7 @@ import UIKit
 /// Confirming a device signs it first and stores the key of the message backup last. If the app is closed or goes offline
 /// in between, the device counts as confirmed, so "Confirm your digital identity" never opens again, but the older
 /// messages stay locked. This finishes the job with the code saved on this phone (`WitlySavedRecoveryCode`), for as long
-/// as the session lives. Without a code that works, Element's "Your key storage is out of sync" stays the way on.
+/// as the session lives. Without a code that works, Element's "Your backup needs your recovery code" stays the way on.
 @MainActor
 final class WitlyUnfinishedRecovery {
     private let savedCode: WitlySavedRecoveryCode

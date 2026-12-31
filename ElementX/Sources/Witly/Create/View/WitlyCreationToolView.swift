@@ -330,6 +330,8 @@ struct WitlyCreateScreen: View {
     let assistant: WitlyAssistant
     /// The name of the chat it was opened in.
     var recipientName: String?
+    /// See `WitlyMakeSheet`.
+    var isInChat = false
     let onMade: (WitlyCreation) -> Void
     
     @State var draft: WitlyCreationDraft
@@ -337,6 +339,14 @@ struct WitlyCreateScreen: View {
     @Environment(\.dismiss) private var dismiss
     
     var body: some View {
+        if WitlyRedesign.showsMakeSheet {
+            WitlyMakeSheet(assistant: assistant, draft: draft, isInChat: isInChat, onMade: onMade)
+        } else {
+            tool
+        }
+    }
+    
+    private var tool: some View {
         // swiftlint:disable:next prefer_element_navigation_stack
         NavigationStack(path: $path) {
             VStack(spacing: 0) {

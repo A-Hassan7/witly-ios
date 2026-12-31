@@ -76,12 +76,13 @@ public struct ListRowAccessory: View {
                 .padding(.vertical, verticalPaddingFix)
         case .multiSelected:
             CompoundIcon(\.checkCircleSolid)
-                .foregroundColor(isEnabled ? .compound.iconSuccessPrimary : .compound.iconDisabled)
+                .foregroundColor(isEnabled ? .compound._iconMultiSelected : .compound.iconDisabled)
                 .accessibilityAddTraits(.isSelected)
                 .padding(.vertical, verticalPaddingFix)
         case .multiUnselected:
             CompoundIcon(\.circle)
-                .foregroundColor(isEnabled ? .compound.borderInteractivePrimary : .compound.borderDisabled)
+                // Else `borderDisabled` is only for lines: too faint for something that is nothing but its outline.
+                .foregroundColor(isEnabled || Color.compound._hasOwnPageColors ? .compound.borderInteractivePrimary : .compound.borderDisabled)
                 .padding(.vertical, verticalPaddingFix)
         }
     }

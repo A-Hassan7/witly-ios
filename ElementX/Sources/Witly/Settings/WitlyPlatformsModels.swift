@@ -30,6 +30,15 @@ nonisolated enum WitlyPlatform: CaseIterable, Identifiable, Equatable, Hashable,
         }
     }
     
+    /// The same app as the chats name it.
+    var identity: WitlyPlatformIdentity {
+        switch self {
+        case .whatsapp: .whatsapp
+        case .instagram: .instagram
+        case .slack: .slack
+        }
+    }
+    
     var service: BridgeService {
         switch self {
         case .whatsapp: .whatsapp
@@ -128,7 +137,9 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         case (.notProvisioned, .loggedOut), (.notProvisioned, .loggingIn),
              (.loggedOut, .loggedOut), (.loggedOut, .loggingIn):
             self = .readyToLink
-        case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected):
+        // Only an account that was linked can have bad credentials. While the user signs in to it again, or after leaving that
+        // sign-in, it is still stopped. A first sign-in is one of those above.
+        case (.loggedOut, .disconnected), (.badCredentials, .loggedOut), (.badCredentials, .disconnected), (.badCredentials, .loggingIn):
             self = .disconnected
         case (.connected, .connected):
             self = row.backfilling ? .connectedImportingHistory : .connected
@@ -149,9 +160,19 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         }
     }
     
+    /// Known to have nobody logged in. A stopped app still has its account, and `unknown` says nothing either way.
+    var hasNoAccount: Bool {
+        self == .notConfigured || self == .readyToLink
+    }
+    
     /// The account is linked and syncing, whether or not older history is still being imported.
     var isConnected: Bool {
         self == .connected || self == .connectedImportingHistory
+    }
+    
+    /// A stopped app doesn't have to be connected again first.
+    var allowsRemoval: Bool {
+        isConnected || self == .disconnected
     }
     
     var allowsConnect: Bool {
@@ -229,7 +250,8 @@ struct WitlyPlatformsViewState: BindableState {
     var connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: false)
     /// The app whose own page is open.
     var detailPlatform: WitlyPlatform?
-    /// Who is logged in to `detailPlatform`. Held only while its page is open: never stored or logged.
+    /// Who is logged in to `detailPlatform`, and nobody once that app is known to have no account. Held only while its page is open:
+    /// never stored or logged.
     var accounts: [String] = []
     var bindings = WitlyPlatformsViewStateBindings()
     
@@ -253,6 +275,8 @@ enum WitlyPlatformsViewAction {
     case connect(WitlyPlatform)
     case retrySetup(WitlyPlatform)
     case openDetail(WitlyPlatform)
+    /// In the redesign an app that isn't connected has a page too, with the button to connect it.
+    case openPage(WitlyPlatform)
     case loadAccounts
     case detailClosed
     case requestRemoval(WitlyPlatform)
@@ -307,8 +331,15 @@ struct WitlyPlatformPresentation: Equatable {
             self.init(status: "Removing…", tone: .progress)
         case .queued:
             self.init(status: "Removing…", tone: .progress, note: "This can take a few minutes.")
+        case .failed where row.status == .checking:
+            self.init(status: UntranslatedL10n.screenWitlyPlatformsDescriptionChecking, tone: .progress)
+        case .failed where row.status == .unknown:
+            // Such as offline. What can be done depends on how the app is, so that comes first.
+            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: UntranslatedL10n.screenWitlyPlatformsDescriptionUnknown, action: .refresh)
         case .failed:
-            self.init(status: "Couldn't remove \(name)", tone: .critical, note: "Please try again.")
+            // A stopped app can still be connected again, which is also the way out if it can't be removed.
+            self.init(status: "Couldn’t remove \(name)", tone: .critical, note: "Please try again.",
+                      action: isConnectable && row.status == .disconnected ? .reconnect : nil)
         case .removed, .idle:
             if !isConnectable, row.status.allowsConnect {
                 self.init(status: row.status == .disconnected ? "Disconnected" : "Not connected",
@@ -325,10 +356,9 @@ struct WitlyPlatformPresentation: Equatable {
                 self.init(status: "Setting up…", tone: .progress, note: "You can leave this screen.")
             case .needsAttention:
                 if row.canRetrySetup, isConnectable {
-                    self.init(status: "Setup didn't finish", tone: .critical, action: .retrySetup)
+                    self.init(status: "Setup didn’t finish", tone: .critical, action: .retrySetup)
                 } else {
-                    self.init(status: "Setup didn't finish", tone: .critical,
-                              note: "\(name) couldn't be set up. You can report this in Settings.")
+                    self.init(status: "Setup didn’t finish", tone: .critical, note: UntranslatedL10n.screenWitlyPlatformsFailed(name))
                 }
             case .connected:
                 self.init(status: "Connected", tone: .positive)

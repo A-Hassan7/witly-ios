@@ -647,23 +647,55 @@ final class TimelineViewModelTests {
         #expect(!timelineController.redactReasonCalled)
     }
     
+    /// WITLY SEAM (waiting-messages)
     @Test
-    func redactionOfAnUnsentMessageSkipsTheConfirmation() async {
+    func removingAnUnsentMessageAsksFirst() async throws {
         // Given a message that was never sent, so has nobody to give a reason to.
-        let timelineController = TimelineControllerMock(.init(timelineItems: []))
+        let item = TextRoomTimelineItem(deliveryStatus: .sending)
+        let timelineController = TimelineControllerMock(.init(timelineItems: [item]))
         let viewModel = makeViewModel(timelineController: timelineController)
-        let itemID = TimelineItemIdentifier.event(uniqueID: .init(UUID().uuidString),
-                                                  eventOrTransactionID: .transactionID(UUID().uuidString))
         
         // When choosing to remove it.
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
+        viewModel.context.send(viewAction: .handleTimelineItemMenuAction(itemID: item.id, action: .redact(isMedia: false)))
+        try await deferred.fulfill()
+        
+        // Then it asks, without a field for a reason.
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.title == L10n.screenRoomConfirmRemovalTitle)
+        #expect(alert.message == nil)
+        #expect(alert.primaryButton.title == L10n.actionCancel)
+        #expect(alert.primaryButton.action == nil)
+        #expect(alert.secondaryButton?.title == L10n.actionRemove)
+        #expect(viewModel.context.redactConfirmationInfo == nil)
+        #expect(!timelineController.redactReasonCalled)
+        
+        // And only the answer removes it.
         await waitForConfirmation { confirmation in
             timelineController.redactReasonClosure = { _, _ in confirmation() }
-            viewModel.context.send(viewAction: .handleTimelineItemMenuAction(itemID: itemID, action: .redact(isMedia: false)))
+            alert.secondaryButton?.action?()
         }
-        
-        // Then it should be redacted immediately, with no reason and no confirmation.
-        #expect(viewModel.context.redactConfirmationInfo == nil)
+        #expect(timelineController.redactReasonReceivedArguments?.eventOrTransactionID == item.id.eventOrTransactionID)
         #expect(timelineController.redactReasonReceivedArguments?.reason == nil)
+    }
+    
+    /// WITLY SEAM (waiting-messages)
+    @Test
+    func aWaitingMessageSaysWhatItWaitsFor() async throws {
+        let failed = TextRoomTimelineItem(deliveryStatus: .sendingFailed(.unknown(reason: nil)))
+        let waiting = TextRoomTimelineItem(deliveryStatus: .sending)
+        let viewModel = makeViewModel(timelineController: TimelineControllerMock(.init(timelineItems: [failed, waiting])))
+        #expect(viewModel.context.viewState.timelineState.witlyWaitingItemIDs == [waiting.id])
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
+        viewModel.context.send(viewAction: .itemSendInfoTapped(itemID: waiting.id))
+        try await deferred.fulfill()
+        
+        let alert = try #require(viewModel.context.alertInfo)
+        #expect(alert.title == "This message will be sent once you send or remove the earlier one that wasn't sent.")
+        #expect(alert.message == nil)
+        #expect(alert.primaryButton.title == L10n.actionOk)
+        #expect(alert.secondaryButton == nil)
     }
     
     // MARK: - Selection
@@ -1123,6 +1155,21 @@ final class TimelineViewModelTests {
         #expect(unknownViewModel.context.viewState.linkPreviewsMode == .off)
     }
     
+    // MARK: - Deleting (Witly)
+    
+    /// Today's look says nothing, as Element.
+    @Test
+    func failedRedactionSaysSo() async throws {
+        let timelineController = TimelineControllerMock(.init())
+        let userIndicatorController = UserIndicatorControllerMock()
+        let viewModel = makeViewModel(timelineController: timelineController, userIndicatorController: userIndicatorController)
+        timelineController.callbacks.send(.witlyFailedRedacting)
+        try await Task.sleep(for: .milliseconds(100))
+        let shown = userIndicatorController.submitIndicatorDelayReceivedArguments?.indicator.title
+        #expect(shown == (WitlyRedesign.showsMessageMenu ? "That didn’t work. Try again." : nil))
+        withExtendedLifetime(viewModel) { }
+    }
+    
     // MARK: - Helpers
     
     private func makeViewModel(items: [RoomTimelineItemProtocol],
@@ -1234,6 +1281,20 @@ private extension TextRoomTimelineItem {
                   sender: .init(id: ""),
                   content: .init(body: "Hello, World!"),
                   properties: RoomTimelineItemProperties(deliveryStatus: .sendingFailed(sendFailure)))
+    }
+}
+
+private extension TextRoomTimelineItem {
+    /// One that isn't sent yet.
+    init(deliveryStatus: TimelineItemDeliveryStatus) {
+        self.init(id: .event(uniqueID: .init(UUID().uuidString), eventOrTransactionID: .transactionID(UUID().uuidString)),
+                  timestamp: .mock,
+                  isOutgoing: true,
+                  isEditable: false,
+                  canBeRepliedTo: false,
+                  sender: .init(id: ""),
+                  content: .init(body: "Hello, World!"),
+                  properties: RoomTimelineItemProperties(deliveryStatus: deliveryStatus))
     }
 }
 

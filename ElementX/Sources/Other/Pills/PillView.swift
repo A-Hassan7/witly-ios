@@ -14,12 +14,17 @@ struct PillView: View {
     /// Callback triggered by changes in the displayed content, so the attachment can be resized.
     let didChangeContent: () -> Void
     
+    /// WITLY SEAM (chat look): with the new look of a chat every mention is tinted, as a solid one would be the loudest thing in a chat.
+    private var isTinted: Bool {
+        context.viewState.isOwnMention || WitlyRedesign.chatAccent() != nil
+    }
+    
     var textColor: Color {
-        context.viewState.isOwnMention ? .compound.textBadgeAccent : .compound.textOnSolidPrimary
+        isTinted ? .compound.textBadgeAccent : .compound.textOnSolidPrimary
     }
     
     var backgroundColor: Color {
-        context.viewState.isOwnMention ? .compound.bgBadgeAccent : .compound.bgBadgePrimary
+        isTinted ? .compound.bgBadgeAccent : .compound.bgBadgePrimary
     }
     
     var body: some View {

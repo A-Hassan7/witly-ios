@@ -34,7 +34,7 @@ enum TimelineViewModelAction {
     case displayRoom(roomID: String, via: [String])
     case displayMediaDetails(item: EventBasedMessageTimelineItemProtocol)
     // WITLY SEAM (create)
-    case makeSomething(from: ImageRoomTimelineItem)
+    case makeSomething(from: any EventBasedTimelineItemProtocol)
     // WITLY SEAM (suggestions)
     case suggestReply(eventID: String)
 }
@@ -161,6 +161,9 @@ struct TimelineViewState: BindableState {
     /// A closure that returns the associated room name give its alias
     var roomNameForAliasResolver: (@MainActor (String) -> String?)?
     
+    // WITLY SEAM (message-menu)
+    var witlyMessageChat: WitlyMessageChat?
+    
     var emojiProvider: EmojiProviderProtocol
     
     var linkMetadataProvider: LinkMetadataProviderProtocol?
@@ -286,6 +289,9 @@ enum TimelineAlertInfoType: Hashable {
     case encryptionAuthenticity(String)
     case encryptionForwarder(String)
     case inviteAgain
+    // WITLY SEAM (waiting-messages)
+    case witlyWaiting
+    case witlyRemoveUnsent(TimelineItemIdentifier)
     case unableToInvite
     case unknown
 }
@@ -342,6 +348,9 @@ struct TimelineState {
     /// The unique ID of the read marker (NEW banner) in the timeline, if present.
     /// Recomputed by ``recomputeReadMarkerUniqueID()`` whenever ``itemsDictionary`` changes.
     private(set) var readMarkerUniqueID: TimelineItemIdentifier.UniqueID?
+    
+    /// WITLY SEAM (waiting-messages): messages that wait behind one that wasn't sent.
+    var witlyWaitingItemIDs = Set<TimelineItemIdentifier>()
     
     /// The active timeline's ``TimelineProxyProtocol/fullyReadEventID``. Used as a fallback signal
     /// when ``readMarkerUniqueID`` is nil because the marker event isn't paginated into the loaded

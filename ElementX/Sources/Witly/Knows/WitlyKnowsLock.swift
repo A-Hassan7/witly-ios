@@ -47,6 +47,8 @@ final class WitlyKnowsLock {
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored private var shownScreens = 0
     @ObservationIgnored private var isInBackground = false
+    /// A window with a screen behind the lock was put away, and it isn't known yet whether the whole app goes.
+    @ObservationIgnored private var hasWindowLeft = false
     @ObservationIgnored private var cancellables = Set<AnyCancellable>()
     
     init(appLockService: AppLockServiceProtocol, notificationCenter: NotificationCenter = .default) {
@@ -109,23 +111,50 @@ final class WitlyKnowsLock {
         shownScreens -= 1
     }
     
+    /// One window with a screen behind the lock was put away, as on an iPad. If the whole app goes, the user is asked on the way back.
+    func windowEnteredBackground() {
+        guard !isInBackground else { return }
+        if isInactive {
+            hasWindowLeft = true
+        } else {
+            closeWithScreens()
+        }
+    }
+    
     // MARK: - Private
+    
+    /// Those in other windows go too, as nobody is asked there and covered they would have no way out.
+    private func closeWithScreens() {
+        guard isOpen else { return }
+        isOpen = false
+        onClose?()
+        events.send(.closeScreens)
+    }
     
     private func didEnterBackground() {
         isInBackground = true
+        hasWindowLeft = false
         isOpen = false
         onClose?()
     }
     
     private func didBecomeActive() {
         isInactive = false
+        if hasWindowLeft {
+            hasWindowLeft = false
+            closeWithScreens()
+        }
         // Face ID also makes the app inactive for a moment. That isn't leaving it.
         guard isInBackground else { return }
         isInBackground = false
         
         // When the app's screen lock asks, that is the check.
-        guard !isOpen, shownScreens > 0,
-              !(appLockService.isEnabled && appLockService.computeNeedsUnlock(didBecomeActiveAt: .now)) else { return }
+        guard !isOpen, !(appLockService.isEnabled && appLockService.computeNeedsUnlock(didBecomeActiveAt: .now)) else { return }
+        guard shownScreens > 0 else {
+            // Those left open in another tab have no way out once they are covered.
+            events.send(.closeScreens)
+            return
+        }
         Task {
             guard await check() != .passed, !isInBackground else { return }
             events.send(.closeScreens)

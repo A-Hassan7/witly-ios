@@ -1,0 +1,127 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+extension WitlyRedesign {
+    /// The pages about the people of a chat, in the new look. They come with chat info, whose switch this is. A space keeps Element's.
+    static func showsGroups(in roomProxy: JoinedRoomProxyProtocol) -> Bool {
+        showsChatInfo && !roomProxy.infoPublisher.value.isSpace
+    }
+}
+
+enum WitlyGroupsA11yIdentifiers {
+    static let search = "witly-people-search"
+    static let invite = "witly-people-invite"
+    static let person = "witly-people-person"
+    static let witly = "witly-person-witly"
+    static let knows = "witly-person-knows"
+    static let message = "witly-person-message"
+    static let openApp = "witly-person-open_app"
+    static let remove = "witly-person-remove"
+    static let ban = "witly-person-ban"
+    static let unban = "witly-person-unban"
+}
+
+extension UserProfile {
+    /// The name, else the phone number, else "Unknown person". Never an ID.
+    var witlyName: String {
+        WitlyBlockedPeopleScreen.name(of: self) ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+    }
+}
+
+extension RoomMemberDetailsScreenViewState {
+    /// Element's rule, which leaves out the people from other apps, and not for a bridge's bot either.
+    var witlyShowsVerify: Bool {
+        showVerifyIdentitySection && !WitlyBridgeIdentity.isBridgeBot(userID: userID)
+    }
+}
+
+extension KnockRequestProxyProtocol {
+    var witlyName: String {
+        UserProfile(userID: userID, displayName: displayName).witlyName
+    }
+    
+    /// The name, else the phone number, else nil.
+    var witlyKnownName: String? {
+        WitlyBlockedPeopleScreen.name(of: UserProfile(userID: userID, displayName: displayName))
+    }
+}
+
+extension RoomMemberDetails {
+    var witlyName: String {
+        // Not `UserProfile(member:)`, which has no name for somebody who is banned.
+        UserProfile(userID: id, displayName: name).witlyName
+    }
+    
+    /// Whether a search finds them by what a page shows, and so not by their ID, as `matches` does.
+    func witlyMatches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A number also without its spaces.
+        return query.isEmpty || witlyName.localizedStandardContains(query) || witlyName.filter { !$0.isWhitespace }.localizedStandardContains(query)
+    }
+    
+    /// What a member is besides a member. The bridges give the admins of a group in another app the level of Element's moderators.
+    func witlyRole(isFromAnotherApp: Bool) -> String? {
+        switch role {
+        case .user: nil
+        case .moderator: isFromAnotherApp ? UntranslatedL10n.screenWitlyPeopleGroupAdmin : L10n.screenRoomMemberListRoleModerator
+        case .administrator: UntranslatedL10n.screenWitlyPeopleGroupAdmin
+        case .owner, .creator: L10n.screenRoomMemberListRoleOwner
+        }
+    }
+}
+
+extension [RoomMemberProxyProtocol] {
+    /// Without the bridge's bot, which is nobody.
+    var withoutWitlyBots: Self {
+        filter { !WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }
+    }
+    
+    /// The app that a group comes from, by its bridge's bot.
+    var witlyPlatform: WitlyPlatformIdentity {
+        let localparts = filter { WitlyBridgeIdentity.isBridgeBot(userID: $0.userID) }.map { String($0.userID.dropFirst().prefix { $0 != ":" }) }
+        return WitlyPlatformIdentity.selectable.first { localparts.contains(where: $0.isBotLocalpart) } ?? .unknown
+    }
+}
+
+/// Who the page "People" lists, from the state of Element's view model.
+struct WitlyPeopleList {
+    let joined: [RoomMemberDetails]
+    let invited: [RoomMemberDetails]
+    let banned: [RoomMemberDetails]
+    let isFromAnotherApp: Bool
+    
+    var isEmpty: Bool {
+        joined.isEmpty && invited.isEmpty && banned.isEmpty
+    }
+    
+    /// - Parameter query: is looked for in what the page shows, and so not in IDs, as Element does.
+    init(state: RoomMembersListScreenViewState, query: String = "") {
+        let shown = { (entries: [RoomMemberListScreenEntry]) in
+            entries.map(\.member).filter { !WitlyBridgeIdentity.isBridgeBot(userID: $0.id) && $0.witlyMatches(query) }
+        }
+        joined = shown(state.visibleJoinedMembers)
+        invited = shown(state.visibleInvitedMembers)
+        banned = state.canBanUsers ? shown(state.visibleBannedMembers) : []
+        isFromAnotherApp = state.visibleJoinedMembers.contains { WitlyBridgeIdentity.isBridgeIdentity(userID: $0.member.id) }
+    }
+}
+
+/// Lets only the first of several quick taps open a page. Element's flows would push it twice, or stop the app.
+final class WitlyOneTap {
+    private var isOpening = false
+    
+    func open(_ page: () -> Void) {
+        guard !isOpening else { return }
+        isOpening = true
+        page()
+    }
+    
+    /// The page with the rows is in front again.
+    func appeared() {
+        isOpening = false
+    }
+}

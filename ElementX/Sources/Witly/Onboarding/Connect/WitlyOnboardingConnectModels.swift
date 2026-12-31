@@ -132,6 +132,10 @@ enum WitlyOnboardingConnectViewAction {
     case finish
     case shareDiagnostics
     case dismissDiagnostics
+    /// The user went to another app, mostly to approve the login there.
+    case enteredBackground
+    /// The app is in front. After the background, a login that waits asks for its answer again.
+    case becameActive
     case submitSlackEmail
     case submitSlackEmailCode
     case submitSlackMFA

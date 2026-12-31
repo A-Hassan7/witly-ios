@@ -1,0 +1,1861 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Foundation
+import os
+import SwiftUI
+import Testing
+
+/// The ideas of a round by mood, without the server. Everything here is invented.
+struct WitlyIdeaDeckTests {
+    private static let names = ["Dry", "Kind", "Daft", "Punchline", "Gently encouraging", "Straight to the point", "Curious", "A little nervous"]
+    
+    @Test("A round of any length goes through all its moods and comes back to the first", arguments: [1, 3, 5, 8])
+    func anyNumberOfMoods(count: Int) {
+        var state = round(count)
+        #expect(state.moods.map(\.name) == Array(Self.names.prefix(count)))
+        #expect(state.topCard?.id == "0")
+        
+        var seen: [String?] = []
+        for _ in 0..<count {
+            seen.append(state.topCard?.id)
+            state.step(by: 1)
+        }
+        #expect(seen == (0..<count).map(String.init))
+        #expect(state.topCard?.id == "0")
+        
+        // There is nothing before the first.
+        state.step(by: -1)
+        #expect(state.topCard?.id == "0")
+        state.step(by: 1)
+        state.step(by: -1)
+        #expect(state.topCard?.id == "0")
+    }
+    
+    @Test("An older server sends no moods, and its ideas can still be swiped")
+    func noMoods() {
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        #expect(state.topCard == nil)
+        state.step(by: 1)
+        #expect(state.topCard == nil)
+        
+        state.suggestions = ["a", "b"].map { .init(id: $0, text: $0, tone: nil) }
+        #expect(state.moods.isEmpty)
+        state.step(by: 1)
+        #expect(state.topCard?.id == "b")
+    }
+    
+    @Test("The reply that refers back is a second one in the first mood, or shows without one")
+    func extraReply() {
+        var state = round(3)
+        state.suggestions.append(.init(id: "extra", text: "extra", tone: nil, mood: state.moods[0]))
+        state.suggestions.append(.init(id: "none", text: "none", tone: nil))
+        #expect(state.moods.count == 3)
+        #expect(state.cards.map(\.id) == ["0", "extra", "1", "2", "none"])
+        
+        for _ in 0..<4 {
+            state.step(by: 1)
+        }
+        #expect(state.topCard?.id == "none")
+        #expect(state.topCard?.mood == nil)
+    }
+    
+    @Test("A tap on a mood jumps to it, and comes back to the idea the user left there")
+    func jump() {
+        var state = round(3)
+        state.suggestions.append(.init(id: "extra", text: "extra", tone: nil, mood: state.moods[0]))
+        state.step(by: 1)
+        #expect(state.topCard?.id == "extra")
+        
+        state.show("m2")
+        #expect(state.topCard?.id == "2")
+        #expect(state.deck.movesForward)
+        state.show("m0")
+        #expect(state.topCard?.id == "extra")
+        #expect(!state.deck.movesForward)
+        
+        state.show("nobody has this")
+        #expect(state.topCard?.id == "extra")
+    }
+    
+    @Test("The server hears only of ideas in that mood that the user has seen, the oldest first")
+    func seenTexts() {
+        var state = round(2)
+        state.suggestions.append(.init(id: "extra", text: "extra", tone: nil, mood: state.moods[0]))
+        state.suggestions.append(.init(id: "none", text: "none", tone: nil))
+        #expect(state.seenTexts(in: "m0") == ["Idea 0"])
+        #expect(state.seenTexts(in: "m1").isEmpty)
+        
+        for _ in 0..<4 {
+            state.step(by: 1)
+        }
+        #expect(state.seenTexts(in: "m0") == ["Idea 0", "extra"])
+        #expect(state.seenTexts(in: "m1") == ["Idea 1"])
+    }
+    
+    @Test("One more joins its mood and replaces nothing")
+    func addOneMore() {
+        var state = round(3)
+        let more = WitlySuggestion(id: "more", text: "more", tone: nil, mood: state.moods[1])
+        let isNew = state.addOneMore(more, comesUp: true)
+        #expect(isNew)
+        #expect(state.cards.map(\.id) == ["0", "1", "more", "2"])
+        #expect(state.topCard?.id == "more")
+        let isNewAgain = state.addOneMore(more, comesUp: true)
+        #expect(!isNewAgain)
+        #expect(state.suggestions.count == 4)
+    }
+    
+    @Test("One more in a mood the user has left waits there")
+    func addOneMoreElsewhere() {
+        var state = round(3)
+        let more = WitlySuggestion(id: "more", text: "more", tone: nil, mood: state.moods[1])
+        let isNew = state.addOneMore(more, comesUp: false)
+        #expect(isNew)
+        #expect(state.topCard?.id == "0")
+        state.show("m1")
+        #expect(state.topCard?.id == "more")
+    }
+    
+    @Test("A mood that was switched off keeps its idea, and has no more")
+    func endedMoods() {
+        var state = round(3)
+        state.endMoods(except: [state.moods[0]])
+        #expect(state.canMakeMore(in: "m0"))
+        #expect(!state.canMakeMore(in: "m1"))
+        #expect(!state.canMakeMore(in: "m2"))
+        #expect(state.moods.count == 3)
+    }
+    
+    @Test("A swipe to the side goes through the ideas, the other way round from right to left",
+          arguments: [(CGSize(width: -60, height: 10), false, WitlyIdeaCard.Swipe.next),
+                      (CGSize(width: 60, height: 10), false, .previous),
+                      (CGSize(width: -60, height: 10), true, .previous),
+                      (CGSize(width: 60, height: 10), true, .next),
+                      (CGSize(width: 10, height: 60), false, .putAway),
+                      (CGSize(width: 20, height: 5), false, nil),
+                      (CGSize(width: 60, height: -80), false, nil)] as [(CGSize, Bool, WitlyIdeaCard.Swipe?)])
+    func swipe(translation: CGSize, isRightToLeft: Bool, expected: WitlyIdeaCard.Swipe?) {
+        #expect(WitlyIdeaCard.swipe(translation, predicted: translation, isRightToLeft: isRightToLeft) == expected)
+    }
+    
+    @Test("A quick flick is enough, but not one that turned back")
+    func flick() {
+        #expect(WitlyIdeaCard.swipe(.init(width: -20, height: 2), predicted: .init(width: -200, height: 4), isRightToLeft: false) == .next)
+        #expect(WitlyIdeaCard.swipe(.init(width: -20, height: 2), predicted: .init(width: 200, height: 4), isRightToLeft: false) == nil)
+    }
+    
+    @Test("The card goes along with the finger, and only gives a little where there is no idea",
+          arguments: [(CGSize(width: -100, height: 10), false, true, CGSize(width: -100, height: 0)),
+                      (CGSize(width: 100, height: 10), false, true, CGSize(width: 100, height: 0)),
+                      (CGSize(width: 90, height: 10), false, false, CGSize(width: 18, height: 0)),
+                      (CGSize(width: -90, height: 10), true, false, CGSize(width: -18, height: 0)),
+                      (CGSize(width: 90, height: 10), true, false, CGSize(width: 90, height: 0)),
+                      (CGSize(width: 10, height: 80), false, false, CGSize(width: 0, height: 80)),
+                      (CGSize(width: 10, height: -80), false, true, CGSize.zero)])
+    func dragCard(translation: CGSize, isRightToLeft: Bool, hasPrevious: Bool, offset: CGSize) {
+        #expect(WitlyIdeaCard.cardOffset(translation, hasNext: true, hasPrevious: hasPrevious, isRightToLeft: isRightToLeft) == offset)
+    }
+    
+    @Test("However far the finger goes, a card with nothing beside it stays close")
+    func dragOnlyIdea() {
+        for width in [-2000.0, 2000] {
+            let offset = WitlyIdeaCard.cardOffset(.init(width: width, height: 0), hasNext: false, hasPrevious: false, isRightToLeft: false)
+            #expect(abs(offset.width) > 20 && abs(offset.width) < 30)
+        }
+    }
+    
+    // MARK: - The row
+    
+    @Test("The row is as wide as its moods, until the stickers need the room", arguments: [(150, 150), (900, 330)] as [(CGFloat, CGFloat)])
+    func rowWidth(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        render(WitlyMoodRowLayout {
+            Stretchy(needed: needed, measured: measured) { Color.red }
+        }
+        .frame(width: 400))
+        #expect(measured.withLock { $0 }?.width == shown)
+    }
+    
+    @Test("A long name wraps where the row ends, and a short one stays as it is", arguments: [(80, 80), (500, 268)] as [(CGFloat, CGFloat)])
+    func longName(needed: CGFloat, shown: CGFloat) {
+        let measured = OSAllocatedUnfairLock<CGSize?>(initialState: nil)
+        render(WitlyAtMostWide(maxWidth: 268) {
+            Stretchy(needed: needed, measured: measured) { Color.red }
+        }
+        .fixedSize())
+        #expect(measured.withLock { $0 }?.width == shown)
+    }
+    
+    // MARK: - Helpers
+    
+    private func round(_ count: Int) -> WitlyRoomSuggestionsState {
+        var state = WitlyRoomSuggestionsState(phase: .ready)
+        state.suggestions = Self.names.prefix(count).enumerated().map { index, name in
+            .init(id: "\(index)", text: "Idea \(index)", tone: nil, mood: .init(id: "m\(index)", name: name, emoji: "🙂"))
+        }
+        return state
+    }
+    
+    /// Takes the width it is offered, as something that scrolls does.
+    private struct Stretchy: Layout {
+        let needed: CGFloat
+        let measured: OSAllocatedUnfairLock<CGSize?>
+        
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            .init(width: proposal.width ?? needed, height: 20)
+        }
+        
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            measured.withLock { $0 = bounds.size }
+            subviews.first?.place(at: bounds.origin, proposal: .init(bounds.size))
+        }
+    }
+    
+    private func render(_ view: some View) {
+        _ = ImageRenderer(content: view).uiImage
+    }
+}
+
+/// A swipe on the card or the moods against Back. That the system asks for all this can only be tried by hand.
+struct WitlySwipeBeforeBackTests {
+    private let recognizer = Pan()
+    private let content = UIViewController()
+    private let navigationController: UINavigationController
+    
+    init() {
+        navigationController = UINavigationController(rootViewController: UIViewController())
+        navigationController.loadViewIfNeeded()
+        // As the navigation controller has them once the page is open.
+        navigationController.addChild(content)
+        navigationController.view.addSubview(content.view)
+        content.view.addGestureRecognizer(recognizer)
+    }
+    
+    @available(iOS 26, *)
+    @Test("Back from anywhere waits for the swipe on the card or the moods, and the one from the edge doesn't", arguments: [true, false])
+    func back(isExclusive: Bool) throws {
+        let coordinator = WitlySwipeBeforeBack.Coordinator(isExclusive: isExclusive)
+        let fromAnywhere = try #require(navigationController.interactiveContentPopGestureRecognizer)
+        let fromEdge = try #require(navigationController.interactivePopGestureRecognizer)
+        #expect(coordinator.gestureRecognizer(recognizer, shouldBeRequiredToFailBy: fromAnywhere))
+        #expect(!coordinator.gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: fromAnywhere))
+        #expect(!coordinator.gestureRecognizer(recognizer, shouldBeRequiredToFailBy: fromEdge))
+    }
+    
+    @Test("The moods scroll during the swipe, and nothing else happens during one on the card")
+    func others() {
+        let scrollView = UIScrollView()
+        #expect(WitlySwipeBeforeBack.Coordinator(isExclusive: false)
+            .gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: scrollView.panGestureRecognizer))
+        #expect(!WitlySwipeBeforeBack.Coordinator(isExclusive: true)
+            .gestureRecognizer(recognizer, shouldRecognizeSimultaneouslyWith: scrollView.panGestureRecognizer))
+    }
+    
+    @Test("After a swipe over the moods the one under the finger isn't tapped, wherever the finger comes up")
+    func swipeIsNoTap() {
+        let touch = WitlyMoodTouch()
+        let start = Date.now
+        #expect(touch.isTap(at: start, isHoldToRead: false), "no finger was here yet")
+        touch.began(at: start)
+        #expect(touch.isTap(at: start, isHoldToRead: false), "the finger hasn't moved")
+        
+        touch.swiped(.began)
+        touch.swiped(.changed)
+        #expect(touch.isSwipe)
+        let end = start.addingTimeInterval(60)
+        #expect(!touch.isTap(at: end, isHoldToRead: false), "the finger rests, and is still down")
+        touch.swiped(.ended)
+        touch.ended(at: end)
+        #expect(!touch.isTap(at: end, isHoldToRead: false))
+        #expect(!touch.isTap(at: end.addingTimeInterval(0.2), isHoldToRead: false))
+        #expect(touch.isTap(at: end.addingTimeInterval(1), isHoldToRead: false), "that can't be the finger")
+        
+        touch.began(at: end)
+        #expect(!touch.isSwipe)
+        #expect(touch.isTap(at: end, isHoldToRead: false))
+    }
+    
+    @Test("A swipe that something else takes over is no tap while the finger is there, and blocks nothing after it")
+    func cancelledSwipeIsNoTap() {
+        let touch = WitlyMoodTouch()
+        let start = Date.now
+        touch.began(at: start)
+        touch.swiped(.began)
+        touch.swiped(.cancelled)
+        let end = start.addingTimeInterval(60)
+        #expect(!touch.isTap(at: end, isHoldToRead: false))
+        touch.ended(at: end)
+        #expect(touch.isTap(at: end.addingTimeInterval(1), isHoldToRead: false))
+    }
+    
+    @Test("Where holding a mood shows it large, a hold is no tap. Elsewhere a slow tap counts",
+          arguments: [(0.2, true, true), (0.6, true, false), (0.6, false, true)] as [(TimeInterval, Bool, Bool)])
+    func hold(seconds: TimeInterval, isHoldToRead: Bool, isTap: Bool) {
+        let touch = WitlyMoodTouch()
+        let start = Date.now
+        let end = start.addingTimeInterval(seconds)
+        touch.began(at: start)
+        #expect(touch.isTap(at: end, isHoldToRead: isHoldToRead) == isTap, "the button comes before the end of the touch")
+        touch.ended(at: end)
+        #expect(touch.isTap(at: end.addingTimeInterval(0.1), isHoldToRead: isHoldToRead) == isTap, "or after it")
+        #expect(touch.isTap(at: end.addingTimeInterval(1), isHoldToRead: isHoldToRead))
+    }
+    
+    @Test("The row hears when the last finger is gone")
+    func touchEnds() {
+        var count = 0
+        let recognizer = WitlyPanGestureRecognizer()
+        recognizer.onTouchEnd = { count += 1 }
+        recognizer.checkTouches([UITouch()])
+        #expect(count == 0, "this one has only begun")
+        recognizer.checkTouches([])
+        #expect(count == 1)
+    }
+    
+    @Test("A finger that comes down begins a new touch")
+    func touchBegins() {
+        var count = 0
+        let coordinator = WitlySwipeBeforeBack.Coordinator(isExclusive: false) { count += 1 }
+        #expect(coordinator.gestureRecognizer(recognizer, shouldReceive: UITouch()))
+        #expect(count == 1)
+    }
+    
+    @Test("A long idea scrolls up and down, and the card takes a swipe to the side or down from its start",
+          arguments: [(CGPoint(x: 200, y: 20), 50, true), (CGPoint(x: -200, y: 20), 0, true), (CGPoint(x: 0, y: 200), 0, true),
+                      (CGPoint(x: 0, y: 200), 50, false), (CGPoint(x: 0, y: -200), 0, false)] as [(CGPoint, CGFloat, Bool)])
+    func longIdea(velocity: CGPoint, scrolled: CGFloat, isSwipe: Bool) {
+        let coordinator = WitlySwipeBeforeBack.Coordinator(isExclusive: true)
+        let scrollView = UIScrollView(frame: .init(x: 0, y: 0, width: 100, height: 100))
+        scrollView.contentSize = .init(width: 100, height: 500)
+        scrollView.contentOffset.y = scrolled
+        recognizer.madeUpVelocity = velocity
+        #expect(coordinator.gestureRecognizerShouldBegin(recognizer), "nothing scrolls in a short idea")
+        
+        coordinator.scrollView = scrollView
+        #expect(coordinator.gestureRecognizerShouldBegin(recognizer) == isSwipe)
+        #expect(coordinator.gestureRecognizer(recognizer, shouldBeRequiredToFailBy: scrollView.panGestureRecognizer))
+    }
+    
+    private final class Pan: UIPanGestureRecognizer {
+        var madeUpVelocity = CGPoint.zero
+        
+        override func velocity(in view: UIView?) -> CGPoint {
+            madeUpVelocity
+        }
+    }
+}
+
+/// One more idea in a mood, which costs credits, and the menu of the mascot.
+@MainActor @Suite(.serialized)
+struct WitlyMoodTests {
+    private let composer = ComposerToolbarViewModel.mock()
+    private let clock = Clock()
+    
+    init() {
+        MoodURLProtocol.server = .init()
+    }
+    
+    // MARK: - The round
+    
+    @Test("The ideas of a round come with their moods, and one of a new kind is a line of text")
+    func readRound() async throws {
+        MoodURLProtocol.server.replies = [Self.card("r1:0", "First", mood: "dry"),
+                                          #"{"index":1,"id":"r1:1","format":"text","shape":"hologram","text":"Second","mood":{"id":"brand_new","name":"Brand new","emoji":"🪩"}}"#,
+                                          #"{"index":2,"id":"r1:2","format":"text","text":"Third"}"#]
+        let viewModel = try await finishedRound()
+        #expect(viewModel.state.moods.map(\.id) == ["dry", "brand_new"])
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(viewModel.state.cards.map(\.shape) == [.line, .line, .line])
+        #expect(viewModel.isIdeaShowing)
+        
+        viewModel.stepIdea(by: 1)
+        #expect(viewModel.idea?.text == "Second")
+    }
+    
+    @Test("Swiping and going to another mood are free")
+    func freeMoves() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.stepIdea(by: 1)
+        viewModel.stepIdea(by: 1)
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.idea?.mood?.id == "kind")
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        #expect(viewModel.moodInProgress == nil)
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+    }
+    
+    // MARK: - One more
+    
+    @Test("A tap on a mood right after the card came up costs nothing, as it was meant for what was there before")
+    func cardJustOpened() async throws {
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil)
+        
+        // Also when the mascot has brought it back.
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil)
+        
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == "dry")
+        viewModel.stop()
+    }
+    
+    @Test("Where the keyboard leaves no room for a line, the idea waits, and a tap on the mascot puts the keyboard away")
+    func noRoomBesideTheKeyboard() async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.composerFocused = true
+        // An iPhone on its side.
+        card.roomHeight = 115
+        card.fieldHeight = 60
+        viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 300
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.hasWaitingIdea)
+        
+        // The user goes back to the field with the card open.
+        composer.context.composerFocused = true
+        card.roomHeight = 115
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        composer.context.composerFocused = false
+        card.roomHeight = 300
+        #expect(viewModel.isIdeaShowing)
+        clock.now += 1
+        viewModel.cardIsThere()
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil, "the tap was meant for what was there before")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("An idea that had no room goes on waiting when the user types")
+    func typingWithoutRoom() async throws {
+        let viewModel = makeViewModel()
+        composer.context.composerFocused = true
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        composer.context.plainComposerText = .init(string: "My own words")
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        viewModel.ideaCard?.roomHeight = 300
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.plainComposerText.string == "My own words")
+    }
+    
+    @Test("Where a note leaves no room for the card, the mascot has the idea, and a tap brings it in the note's place")
+    func noRoomBesideTheNote() async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.roomHeight = 300
+        card.fieldHeight = 100
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 170
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        viewModel.fieldMascotTapped()
+        #expect(card.note == nil)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isMascotMenuPresented)
+    }
+    
+    /// A phone of this size, with the keyboard open or not. The room is what the real chat screen measures.
+    nonisolated struct Phone: CustomTestStringConvertible {
+        let testDescription: String
+        let size: CGSize
+        /// Its height, with the bar at the end of the screen.
+        let keyboard: CGFloat
+        let isOnSide: Bool
+        let textSize: UIContentSizeCategory
+        /// Whether a card fits by itself, and beside the text about the credits.
+        let hasRoom: Bool
+        let hasRoomBesideNote: Bool
+        
+        static let side = CGSize(width: 874, height: 402)
+        static let smallest = CGSize(width: 375, height: 667)
+        static let all = [Phone(testDescription: "side, keyboard", size: side, keyboard: 230, isOnSide: true, textSize: .large, hasRoom: false, hasRoomBesideNote: false),
+                          Phone(testDescription: "side, keyboard, largest text", size: side, keyboard: 230, isOnSide: true,
+                                textSize: .accessibilityExtraExtraExtraLarge, hasRoom: false, hasRoomBesideNote: false),
+                          Phone(testDescription: "side, largest text", size: side, keyboard: 20, isOnSide: true,
+                                textSize: .accessibilityExtraExtraExtraLarge, hasRoom: true, hasRoomBesideNote: false),
+                          Phone(testDescription: "smallest, keyboard, largest text", size: smallest, keyboard: 260, isOnSide: false,
+                                textSize: .accessibilityExtraExtraExtraLarge, hasRoom: true, hasRoomBesideNote: false),
+                          Phone(testDescription: "smallest, keyboard", size: smallest, keyboard: 260, isOnSide: false,
+                                textSize: .large, hasRoom: true, hasRoomBesideNote: true)]
+    }
+    
+    @Test("In the real chat the message field stays whole above the keyboard, and the card gives way to it and to a note", arguments: Phone.all)
+    func realRoom(phone: Phone) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], composer: composer, suggestions: viewModel)
+        let screen = try PhoneScreen(chat.screen, size: phone.size, isOnSide: phone.isOnSide, textSize: phone.textSize)
+        let window = screen.window
+        defer { window.isHidden = true }
+        // The clock of an iPhone 17 is 62 high.
+        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: phone.keyboard, right: 0))
+        
+        try await waitUntil { card.roomHeight != nil && card.fieldHeight > 0 && textView(in: window) != nil }
+        try await Task.sleep(for: .seconds(1))
+        let room = try #require(card.roomHeight)
+        #expect(room < phone.size.height - 62 - phone.keyboard)
+        try checkField(in: window, phone)
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(card.roomHeight == room, "the room is the same with the card")
+        #expect(viewModel.isIdeaShowing == phone.hasRoom, "room \(room), field \(card.fieldHeight), rows \(card.rowHeights), card \(card.leastHeight)")
+        #expect(viewModel.fieldMascot == .idea)
+        try checkField(in: window, phone)
+        
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(card.roomHeight == room, "the room is the same with a note")
+        #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote, "room \(room), field \(card.fieldHeight), rows \(card.rowHeights)")
+        #expect(viewModel.fieldMascot == .idea)
+        let rows = card.rowHeights.values.reduce(0, +)
+        #expect(rows == 0 || rows + card.fieldHeight <= room + 1, "nothing is higher than the room")
+        try checkField(in: window, phone)
+        
+        guard phone.isOnSide, phone.hasRoom else { return }
+        // The keyboard comes and goes, with the note as high as the view makes it.
+        let noteHeight = try #require(card.rowHeights[.note])
+        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: 230, right: 0))
+        try await waitUntil { card.rowHeights[.note] == 0 }
+        #expect(!viewModel.isIdeaShowing)
+        try await screen.setSafeArea(.init(top: 62, left: 0, bottom: phone.keyboard, right: 0))
+        try await waitUntil { card.rowHeights[.note] == noteHeight }
+        #expect(viewModel.isIdeaShowing == phone.hasRoomBesideNote)
+        #expect(viewModel.fieldMascot == .idea)
+        try checkField(in: window, phone)
+    }
+    
+    private func checkField(in window: UIWindow, _ phone: Phone) throws {
+        let text = try #require(textView(in: window))
+        let frame = text.convert(text.bounds, to: window)
+        #expect(frame.maxY <= phone.size.height - phone.keyboard, "above the keyboard")
+        let line = try #require(text.font).lineHeight
+        #expect(frame.height >= line - 1, "a whole line")
+    }
+    
+    private func textView(in view: UIView) -> UITextView? {
+        // A message is one as well.
+        if let text = view as? UITextView, text.isEditable {
+            return text
+        }
+        return view.subviews.lazy.compactMap { textView(in: $0) }.first
+    }
+    
+    @Test("The card comes back when the note beside it goes, and with a draft it waits")
+    func theNoteGoes() async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.plainComposerText = .init(string: "My draft")
+        card.roomHeight = 300
+        card.fieldHeight = 100
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        for isTyping in [false, true] {
+            card.expectIdea()
+            card.roundEnded(with: .failed)
+            card.rowHeights[.note] = 170
+            #expect(!viewModel.isIdeaShowing)
+            #expect(viewModel.fieldMascot == .idea)
+            if isTyping {
+                composer.context.plainComposerText = .init(string: "My draft and more")
+            } else {
+                card.clearNote()
+            }
+            #expect(card.note == nil)
+            #expect(viewModel.isIdeaShowing == !isTyping)
+            #expect(viewModel.fieldMascot == .idea)
+        }
+    }
+    
+    // MARK: - Asking on an iPhone on its side
+    
+    /// The keyboard is open, and leaves room for the field alone.
+    private func onSide(_ viewModel: WitlyRoomSuggestionsViewModel) throws -> WitlyIdeaCard {
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        openKeyboard(card)
+        return card
+    }
+    
+    private func openKeyboard(_ card: WitlyIdeaCard) {
+        composer.context.composerFocused = true
+        card.roomHeight = 110
+    }
+    
+    /// Every way to ask for an idea.
+    enum Ask: CaseIterable {
+        case get, refresh, oneMore, hint
+    }
+    
+    @Test("On an iPhone on its side asking for an idea puts the keyboard away, and what was typed stays", arguments: Ask.allCases)
+    func askingPutsTheKeyboardAway(ask: Ask) async throws {
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("$1", at: .now)])))
+        if ask != .get {
+            viewModel.generate()
+            try await waitUntil { viewModel.state.phase == .ready }
+        }
+        clock.now += 1
+        composer.context.plainComposerText = .init(string: "Give me teh")
+        let card = try onSide(viewModel)
+        switch ask {
+        case .get: viewModel.getIdea()
+        case .refresh: viewModel.refreshIdea()
+        case .oneMore: viewModel.moodTapped(Self.mood("dry"))
+        case .hint: viewModel.generate(customIntent: "that I can't come")
+        }
+        try await waitUntil { !composer.context.composerFocused }
+        card.roomHeight = 315
+        // The keyboard corrects the last word as it goes.
+        composer.context.plainComposerText = .init(string: "Give me the")
+        
+        let text = ask == .refresh || ask == .oneMore ? "One more" : "First"
+        try await waitUntil { viewModel.isIdeaShowing && viewModel.idea?.text == text }
+        #expect(composer.context.plainComposerText.string == "Give me the")
+    }
+    
+    @Test("Upright the keyboard stays when there is room for the idea beside it")
+    func askingUprightKeepsTheKeyboard() throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.composerFocused = true
+        card.roomHeight = 400
+        card.fieldHeight = 60
+        viewModel.generate()
+        #expect(composer.context.composerFocused)
+    }
+    
+    @Test("A round that starts by itself leaves the keyboard alone")
+    func automaticRoundKeepsTheKeyboard() throws {
+        let viewModel = makeViewModel()
+        _ = try onSide(viewModel)
+        viewModel.generate(isAutomatic: true)
+        #expect(composer.context.composerFocused)
+    }
+    
+    @Test("When the user opens the keyboard again before the answer, it stays, and the answer waits for a tap on the mascot", arguments: [false, true])
+    func keyboardOpenedAgain(isTyping: Bool) throws {
+        let viewModel = makeViewModel()
+        let card = try onSide(viewModel)
+        card.expectIdea()
+        #expect(!composer.context.composerFocused)
+        openKeyboard(card)
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My own words")
+        }
+        card.roundEnded(with: .outOfCredits)
+        #expect(composer.context.composerFocused)
+        #expect(card.hasWaitingNote)
+        #expect(card.noteToSay == .outOfCredits)
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My own words, and more")
+            #expect(card.hasWaitingNote, "typing doesn't end what the user hasn't seen")
+        }
+        let draft = composer.context.plainComposerText.string
+        viewModel.fieldMascotTapped()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 315
+        #expect(card.note == .outOfCredits)
+        #expect(card.hasRoomForNote)
+        #expect(!card.hasWaitingNote)
+        #expect(!viewModel.isMascotMenuPresented)
+        #expect(composer.context.plainComposerText.string == draft)
+    }
+    
+    @Test("A tap on the mascot that puts the keyboard away brings the note that was there, with the card where both fit and else before it",
+          arguments: [(88, false, true), (88, true, true), (170, false, false), (170, true, false)] as [(CGFloat, Bool, Bool)])
+    func noteBeforeCard(noteHeight: CGFloat, isTyping: Bool, fitsBoth: Bool) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        card.roomHeight = 280
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = noteHeight
+        #expect(viewModel.isIdeaShowing == fitsBoth)
+        
+        openKeyboard(card)
+        // The note isn't there, and so has no height.
+        card.rowHeights[.note] = 0
+        if isTyping {
+            composer.context.plainComposerText = .init(string: "My own words")
+        }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        
+        viewModel.fieldMascotTapped()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 280
+        #expect(card.note == .outOfCredits)
+        #expect(card.hasRoomForNote)
+        #expect(viewModel.isIdeaShowing == fitsBoth, "also before the note is measured again, so that the card doesn't flash up")
+        card.rowHeights[.note] = noteHeight
+        #expect(viewModel.isIdeaShowing == fitsBoth)
+        guard !fitsBoth else { return }
+        
+        #expect(viewModel.fieldMascot == .idea)
+        viewModel.fieldMascotTapped()
+        #expect(card.note == nil)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isMascotMenuPresented)
+    }
+    
+    @Test("Asking that brings no idea follows the same rule: the note, with the idea that waited where both fit",
+          arguments: [(88, true), (170, false)] as [(CGFloat, Bool)])
+    func noteBeforeCardAfterAsking(noteHeight: CGFloat, fitsBoth: Bool) async throws {
+        MoodURLProtocol.server.moreStatus = 402
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        card.roomHeight = 280
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        openKeyboard(card)
+        composer.context.plainComposerText = .init(string: "My own words")
+        
+        viewModel.refreshIdea()
+        #expect(!composer.context.composerFocused)
+        card.roomHeight = 280
+        card.rowHeights[.note] = noteHeight
+        try await waitUntil { card.note == .outOfCredits }
+        #expect(viewModel.isIdeaShowing == fitsBoth)
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(composer.context.plainComposerText.string == "My own words")
+    }
+    
+    @Test("An idea waits in the same way when the keyboard is open again")
+    func ideaWhileTheKeyboardIsOpenAgain() async throws {
+        let viewModel = makeViewModel()
+        let card = try onSide(viewModel)
+        viewModel.generate()
+        #expect(!composer.context.composerFocused)
+        openKeyboard(card)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(composer.context.composerFocused)
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        viewModel.fieldMascotTapped()
+        card.roomHeight = 315
+        #expect(viewModel.isIdeaShowing)
+    }
+    
+    @Test("A note that waits goes once the user has sent something, and one that comes later is not shown")
+    func answeredWhileTheNoteWaits() throws {
+        let card = try onSide(makeViewModel())
+        card.expectIdea()
+        openKeyboard(card)
+        card.roundEnded(with: .failed)
+        #expect(card.hasWaitingNote)
+        card.userAnswered()
+        #expect(card.note == nil)
+        #expect(card.noteToSay == nil)
+        
+        card.expectIdea()
+        card.userAnswered()
+        card.roundEnded(with: .failed)
+        #expect(card.note == nil)
+    }
+    
+    @Test("Where nothing can make room for the card, a tap on the mascot opens the menu")
+    func noRoomAtAll() async throws {
+        let viewModel = makeViewModel()
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isMascotMenuPresented)
+    }
+    
+    @Test("When the keyboard goes, the card comes back by itself only to an empty field. With text in it the mascot has the idea",
+          arguments: [("", false, true), ("", true, false), ("My draft", false, false), ("My draft", true, false)] as [(String, Bool, Bool)])
+    func keyboardGoes(draft: String, isTyping: Bool, comesBack: Bool) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        composer.context.plainComposerText = .init(string: draft)
+        card.roomHeight = 300
+        card.fieldHeight = 60
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing, "the user asked for it, and sees it")
+        
+        composer.context.composerFocused = true
+        card.roomHeight = 115
+        #expect(!viewModel.isIdeaShowing)
+        if isTyping {
+            composer.context.plainComposerText = .init(string: draft + " and more")
+        }
+        #expect(viewModel.fieldMascot == .idea)
+        
+        composer.context.composerFocused = false
+        card.roomHeight = 300
+        #expect(viewModel.isIdeaShowing == comesBack)
+        #expect(viewModel.fieldMascot == .idea)
+        guard !comesBack else { return }
+        
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.plainComposerText.string == (isTyping ? draft + " and more" : draft))
+        // Seen and put away, so it no longer waits.
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.fieldMascot == .rest)
+    }
+    
+    @Test("Turned upright with the keyboard open, the card doesn't come up by itself over a draft either")
+    func turnedUpright() async throws {
+        let viewModel = makeViewModel()
+        composer.context.plainComposerText = .init(string: "My draft")
+        composer.context.composerFocused = true
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.ideaCard?.roomHeight = 500
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.composerFocused, "there is room for both")
+    }
+    
+    @Test("What was typed stays when the mascot puts the keyboard away, and VoiceOver says that it shows the idea")
+    func draftBesideTheKeyboard() async throws {
+        let viewModel = makeViewModel()
+        composer.context.composerFocused = true
+        viewModel.ideaCard?.roomHeight = 115
+        viewModel.ideaCard?.fieldHeight = 60
+        viewModel.generate()
+        // Asking put the keyboard away, and the user opened it again.
+        composer.context.composerFocused = true
+        try await waitUntil { viewModel.state.phase == .ready }
+        let draft = NSAttributedString(string: "Give me teh", attributes: [.link: URL(filePath: "/a")])
+        composer.context.plainComposerText = draft
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        viewModel.fieldMascotTapped()
+        viewModel.ideaCard?.roomHeight = 300
+        viewModel.cardIsThere()
+        #expect(composer.context.plainComposerText == draft)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascotLabel == "Put away")
+        
+        // The keyboard corrects the last word as it goes.
+        composer.context.plainComposerText = .init(string: "Give me the")
+        #expect(viewModel.isIdeaShowing)
+        #expect(composer.context.plainComposerText.string == "Give me the")
+        
+        // The user types again, with the keyboard of an iPhone held upright.
+        viewModel.ideaCard?.roomHeight = 500
+        composer.context.composerFocused = true
+        composer.context.plainComposerText = .init(string: "Give me the cape")
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascotLabel == "Reply ideas")
+    }
+    
+    @Test("A tap that costs credits says so at once, for a moment")
+    func saysUsesCredits() async throws {
+        let viewModel = try await finishedRound(creditsStay: .milliseconds(200))
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.ideaCard?.saysUsesCredits == true)
+        try await waitUntil { viewModel.ideaCard?.saysUsesCredits == false }
+    }
+    
+    @Test("Nothing is asked for in a chat that is only for reading by now, or where Witly was switched off", arguments: [true, false])
+    func noOneMore(isOnlyForReading: Bool) async throws {
+        let viewModel = try await finishedRound()
+        if isOnlyForReading {
+            viewModel.ideaCard?.hasField = false
+        } else {
+            viewModel.assistant.knows.loader.chatsOff.changed(viewModel.roomID, isOff: true)
+        }
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.refreshIdea()
+        #expect(viewModel.moodInProgress == nil)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A tap on the chosen mood asks for one more, says what was seen, and adds it to the round")
+    func oneMore() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == "dry")
+        #expect(viewModel.fieldMascot == .think)
+        #expect(viewModel.isIdeaShowing, "the idea stays while the next one is made")
+        
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(viewModel.idea?.mood?.id == "dry")
+        #expect(viewModel.state.cards.map(\.text) == ["First", "One more", "Second", "Third"])
+        
+        let requests = try requests()
+        #expect(requests.count == 2)
+        #expect(requests[0]["mood"] == nil && requests[0]["shown"] == nil)
+        #expect(requests[1]["mood"] as? String == "dry")
+        #expect(requests[1]["shown"] as? [String] == ["First"])
+        #expect(requests[1]["feature"] as? String == requests[0]["feature"] as? String)
+    }
+    
+    @Test("Two quick taps cost one idea")
+    func doubleTap() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        // The second of them after a very quick answer.
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        clock.now += 1
+        MoodURLProtocol.server.more = Self.card("r3:0", "Yet another", mood: "dry")
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.idea?.text == "Yet another" }
+        #expect(MoodURLProtocol.server.asked.count == 3)
+    }
+    
+    @Test("A double tap on another mood only goes there")
+    func doubleTapOnAnotherMood() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("kind"))
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.moodInProgress == nil)
+        
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.moodInProgress == "kind")
+        viewModel.stop()
+    }
+    
+    @Test("One more doesn't take the place of the idea in another mood that the user looks at by now")
+    func lookElsewhereMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.moodTapped(Self.mood("daft"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "Third")
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.idea?.text == "One more")
+    }
+    
+    @Test("One more waits when the card was put away meanwhile")
+    func putAwayMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        viewModel.ideaCard?.putAway()
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.fieldMascot == .idea)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.idea?.text == "One more")
+    }
+    
+    @Test("A new round ends the one more that is being made")
+    func newRoundMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        viewModel.generate()
+        #expect(viewModel.moodInProgress == nil)
+        try await waitUntil { viewModel.state.phase == .ready }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+    }
+    
+    @Test("A new message ends the one more that is being made, with the round")
+    func newMessageMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let old = message("old", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        
+        update(timeline, [old, message("new", at: clock.now.addingTimeInterval(60))])
+        #expect(viewModel.moodInProgress == nil)
+        #expect(viewModel.state.phase == .idle)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(viewModel.state.cards.isEmpty)
+        viewModel.stop()
+    }
+    
+    @Test("Leaving the chat ends the one more that is being made")
+    func leftMeanwhile() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        viewModel.stop()
+        #expect(viewModel.moodInProgress == nil)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(viewModel.state.cards.count == 3)
+    }
+    
+    @Test("One more that was paid for is still offered when the round has ended meanwhile")
+    func roundEndedMeanwhile() async throws {
+        let end = Date(timeIntervalSince1970: 1_800_000_000)
+        clock.now = end.addingTimeInterval(-60)
+        MoodURLProtocol.server.replies = [Self.card("r1:0", "First", mood: "dry", expiresAt: end)]
+        MoodURLProtocol.server.moreDelay = 0.3
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        
+        clock.now = end
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        #expect(viewModel.state.cards.isEmpty)
+        #expect(!viewModel.isIdeaShowing)
+        
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.state.cards.map(\.text) == ["One more"])
+        #expect(viewModel.fieldMascot == .idea)
+    }
+    
+    // MARK: - Without one more
+    
+    @Test("When the mood is gone its idea stays, nothing more can be asked for in it, and the others that are gone are known too")
+    func moodGone() async throws {
+        MoodURLProtocol.server.moreStatus = 409
+        MoodURLProtocol.server.moodsLeft = ["kind"]
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.ideaCard?.saysUsesCredits == true)
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+        #expect(viewModel.ideaCard?.note == .moodGone)
+        #expect(viewModel.idea?.text == "First")
+        #expect(viewModel.isIdeaShowing)
+        try await waitUntil { !viewModel.state.canMakeMore(in: "daft") }
+        #expect(viewModel.state.canMakeMore(in: "kind"))
+        
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        viewModel.moodTapped(Self.mood("kind"))
+        #expect(viewModel.ideaCard?.note == nil)
+    }
+    
+    @Test("The mood can also turn out to be gone while the idea is made")
+    func moodGoneInStream() async throws {
+        MoodURLProtocol.server.moreEvents = "event: error\ndata: {\"code\":\"mood_gone\",\"message\":\"Gone\"}\n\n"
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .moodGone)
+        #expect(!viewModel.state.canMakeMore(in: "dry"))
+    }
+    
+    @Test("Without credits the ideas stay")
+    func outOfCredits() async throws {
+        MoodURLProtocol.server.moreStatus = 402
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.ideaCard?.saysUsesCredits == true)
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.assistant.credits.isUsedUp)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.state.cards.count == 3)
+    }
+    
+    @Test("\"Try again\" after one more has failed asks for one more, and not for a round")
+    func tryAgain() async throws {
+        MoodURLProtocol.server.moreStatus = 500
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(viewModel.state.cards.count == 3)
+        
+        MoodURLProtocol.server.moreStatus = 202
+        viewModel.tryAgain()
+        #expect(viewModel.ideaCard?.note == nil)
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(viewModel.state.cards.count == 4)
+        #expect(MoodURLProtocol.server.asked.count == 3)
+    }
+    
+    // MARK: - A lost connection
+    
+    @Test("One more that was paid for is read again after a lost connection, and paid again only when the server no longer has it",
+          arguments: [(1, 2), (300, 3)] as [(TimeInterval, Int)])
+    func lostOneMore(later: TimeInterval, asked: Int) async throws {
+        MoodURLProtocol.server.moreLosses = 1
+        let viewModel = try await finishedRound(creditsStay: .milliseconds(1))
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil && viewModel.ideaCard?.saysUsesCredits == false }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        clock.now += later
+        viewModel.tryAgain()
+        #expect(viewModel.moodInProgress == "dry")
+        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 3), "only when it costs some")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(MoodURLProtocol.server.asked.count == asked)
+        #expect(MoodURLProtocol.server.read.count { $0 == "more" } == 2)
+        
+        // The next one is another.
+        clock.now += 1
+        MoodURLProtocol.server.more = Self.card("r3:0", "Yet another", mood: "dry")
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.idea?.text == "Yet another" }
+        #expect(MoodURLProtocol.server.asked.count == asked + 1)
+    }
+    
+    @Test("A round that was paid for is read again after a lost connection, and paid again only when the server no longer has it",
+          arguments: [(1, 1), (300, 2)] as [(TimeInterval, Int)])
+    func lostRound(later: TimeInterval, asked: Int) async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed }
+        #expect(viewModel.ideaCard?.note == .failed)
+        
+        clock.now += later
+        viewModel.tryAgain()
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(MoodURLProtocol.server.asked.count == asked)
+        #expect(MoodURLProtocol.server.read == ["replies", "replies"])
+    }
+    
+    @Test("When one more fails and then the round it was for, \"Try again\" brings back the whole round")
+    func lostRoundAfterOneMore() async throws {
+        // The first idea comes, then nothing until the connection breaks.
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        MoodURLProtocol.server.moreLosses = 1
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.idea?.text == "First" }
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        #expect(viewModel.moodInProgress == "dry")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(viewModel.state.phase == .generating || viewModel.state.phase == .streaming)
+        MoodURLProtocol.server.isLossHeld = false
+        try await waitUntil { viewModel.state.phase == .failed }
+        
+        viewModel.tryAgain()
+        #expect(viewModel.state.phase == .generating)
+        #expect(viewModel.moodInProgress == nil)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.cards.map(\.text) == ["First", "Second", "Third"])
+        #expect(MoodURLProtocol.server.asked.count == 2)
+    }
+    
+    @Test("After the user has written themselves a lost round isn't read again, as it is from before that")
+    func lostRoundThenOwnMessage() async throws {
+        MoodURLProtocol.server.repliesLosses = 1
+        let theirs = message("theirs", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [theirs]))
+        let viewModel = makeViewModel(timelineController: timeline)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed }
+        
+        update(timeline, [theirs, message("mine", at: clock.now.addingTimeInterval(1), isOutgoing: true)])
+        viewModel.getIdea()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        viewModel.stop()
+    }
+    
+    @Test("When the server stays silent on the second read too, the next try asks anew. A broken connection never leads to that",
+          arguments: [(.timedOut, 2), (.networkConnectionLost, 1)] as [(URLError.Code, Int)])
+    func silentRound(loss: URLError.Code, asked: Int) async throws {
+        MoodURLProtocol.server.loss = loss
+        MoodURLProtocol.server.repliesLosses = 2
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .failed }
+        viewModel.tryAgain()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .failed }
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        #expect(viewModel.ideaCard?.saysUsesCredits == false)
+        
+        viewModel.tryAgain()
+        #expect(viewModel.ideaCard?.saysUsesCredits == (asked == 2), "only when it costs some")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
+    @Test("The same for one more", arguments: [(.timedOut, 3), (.networkConnectionLost, 2)] as [(URLError.Code, Int)])
+    func silentOneMore(loss: URLError.Code, asked: Int) async throws {
+        MoodURLProtocol.server.loss = loss
+        MoodURLProtocol.server.moreLosses = 2
+        let viewModel = try await finishedRound()
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        viewModel.tryAgain()
+        #expect(viewModel.moodInProgress == "dry")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.ideaCard?.note == .failed)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        viewModel.tryAgain()
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
+    @Test("A round whose connection closes without a last word has failed, or is done with the ideas that came", arguments: [false, true])
+    func closedWithoutAWord(hasIdea: Bool) async throws {
+        MoodURLProtocol.server.repliesEvents = hasIdea ? "event: suggestion\ndata: \(Self.card("r1:0", "First", mood: "dry"))\n\n" : ""
+        let viewModel = makeViewModel()
+        viewModel.generate()
+        try await waitUntil { ![.generating, .streaming].contains(viewModel.state.phase) }
+        #expect(viewModel.state.phase == (hasIdea ? .ready : .failed))
+        #expect(viewModel.isIdeaShowing == hasIdea)
+        #expect(viewModel.ideaCard?.note == (hasIdea ? nil : .failed))
+    }
+    
+    // MARK: - The menu
+    
+    @Test("The menu refreshes the idea in its mood, and only once")
+    func menuRefresh() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.fieldMascotHeld()
+        #expect(viewModel.isMascotMenuPresented)
+        viewModel.choose(.row(.idea))
+        viewModel.choose(.hint("Second tap"))
+        #expect(!viewModel.isMascotMenuPresented)
+        #expect(viewModel.moodInProgress == nil, "nothing happens before the menu is gone")
+        
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.moodInProgress == "dry")
+        viewModel.mascotMenuClosed()
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        #expect(viewModel.idea?.text == "One more")
+    }
+    
+    @Test("An idea that came while the menu was up is the one to show, and costs nothing more", arguments: [false, true])
+    func menuNewIdeaMeanwhile(hadIdea: Bool) async throws {
+        let viewModel = hadIdea ? try await finishedRound() : makeViewModel()
+        MoodURLProtocol.server.replies = [Self.card("r2:0", "Newer", mood: "dry")]
+        viewModel.openMascotMenu()
+        viewModel.choose(.row(.idea))
+        viewModel.generate(isAutomatic: true)
+        try await waitUntil { viewModel.state.phase == .ready }
+        let asked = MoodURLProtocol.server.asked.count
+        
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.moodInProgress == nil)
+        #expect(viewModel.state.phase == .ready)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.text == "Newer")
+        #expect(MoodURLProtocol.server.asked.count == asked)
+    }
+    
+    @Test("A choice is dropped when the chat is left, or something else is opened, before the menu is gone", arguments: [true, false])
+    func menuLeft(isStopped: Bool) {
+        let viewModel = makeViewModel()
+        viewModel.openMascotMenu()
+        viewModel.choose(.row(.idea))
+        if isStopped {
+            viewModel.stop()
+        } else {
+            viewModel.assistant.actions.send(.showCredits)
+        }
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("\"Get an idea\" says that there is nothing to go by in a chat without messages, and doesn't wait for one")
+    func menuNoMessages() {
+        let viewModel = makeViewModel(timelineController: TimelineControllerMock(.init(timelineItems: [])))
+        viewModel.openMascotMenu()
+        viewModel.choose(.row(.idea))
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.ideaCard?.note == .nothing)
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Refreshing an idea without a mood, or in one that is gone, gets one in another mood and keeps the ideas", arguments: [false, true])
+    func menuRefreshElsewhere(isGone: Bool) async throws {
+        if isGone {
+            MoodURLProtocol.server.moreStatus = 409
+            MoodURLProtocol.server.moodsLeft = ["kind"]
+        } else {
+            MoodURLProtocol.server.replies = [#"{"index":0,"id":"r1:0","format":"text","text":"First"}"#, Self.card("r1:1", "Second", mood: "kind")]
+        }
+        let viewModel = try await finishedRound()
+        if isGone {
+            viewModel.moodTapped(Self.mood("dry"))
+            try await waitUntil { !viewModel.state.canMakeMore(in: "daft") }
+            MoodURLProtocol.server.moreStatus = 202
+        } else {
+            viewModel.stepIdea(by: 1)
+        }
+        #expect(viewModel.idea?.text == "First")
+        let count = viewModel.state.cards.count
+        
+        viewModel.openMascotMenu()
+        viewModel.choose(.row(.idea))
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.moodInProgress == "kind")
+        #expect(viewModel.idea?.text == "Second", "in sight while the new one is made")
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea?.text == "One more")
+        #expect(viewModel.idea?.mood?.id == "kind")
+        #expect(viewModel.state.cards.count == count + 1)
+        #expect(try requests().last?["mood"] as? String == "kind")
+    }
+    
+    @Test("Closing the menu without a choice asks for nothing")
+    func menuClosed() {
+        let viewModel = makeViewModel()
+        viewModel.fieldMascotTapped()
+        viewModel.isMascotMenuPresented = false
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    @Test("Without an idea the menu gets a round, and so does an idea in a round without moods")
+    func menuGet() async throws {
+        MoodURLProtocol.server.replies = [#"{"index":0,"id":"r1:0","format":"text","text":"Only one"}"#]
+        let viewModel = makeViewModel()
+        for round in 1...2 {
+            viewModel.openMascotMenu()
+            viewModel.choose(.row(.idea))
+            viewModel.mascotMenuClosed()
+            #expect(viewModel.state.phase == .generating)
+            #expect(viewModel.moodInProgress == nil)
+            try await waitUntil { viewModel.state.phase == .ready }
+            #expect(MoodURLProtocol.server.asked.count == round)
+        }
+    }
+    
+    @Test("A hint makes a new round that says it, and so does one more after that")
+    func menuHint() async throws {
+        let viewModel = try await finishedRound()
+        viewModel.openMascotMenu()
+        viewModel.choose(.hint("Tell him yes"))
+        viewModel.mascotMenuClosed()
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        
+        let request = try #require(requests().last)
+        #expect((request["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+        #expect(request["mood"] == nil)
+        
+        clock.now += 1
+        viewModel.moodTapped(Self.mood("dry"))
+        try await waitUntil { viewModel.moodInProgress == nil }
+        let oneMore = try #require(requests().last)
+        #expect((oneMore["variables"] as? [String: Any])?["draft_text"] as? String == "Tell him yes")
+        #expect(oneMore["mood"] as? String == "dry")
+    }
+    
+    @Test("The other rows of the menu open their pages and cost nothing")
+    func menuPages() {
+        let viewModel = makeViewModel()
+        var opened: [WitlyChatMenuItem] = []
+        viewModel.onMenuItem = { opened.append($0) }
+        for row in [WitlyMascotMenuRow.chat, .ask] {
+            viewModel.openMascotMenu()
+            viewModel.choose(.row(row))
+            viewModel.mascotMenuClosed()
+        }
+        #expect(opened == [.witly, .ask])
+        #expect(viewModel.state.phase == .idle)
+    }
+    
+    // MARK: - Helpers
+    
+    private final class Clock {
+        var now = Date.now
+    }
+    
+    private static func mood(_ id: String) -> WitlyMood {
+        .init(id: id, name: id.capitalized, emoji: "🙂")
+    }
+    
+    private static func card(_ id: String, _ text: String, mood: String, expiresAt: Date? = nil) -> String {
+        let end = expiresAt.map { #""expires_at":"\#($0.formatted(.iso8601))","# } ?? ""
+        return #"{"index":0,"id":"\#(id)","format":"text","shape":"line",\#(end)"text":"\#(text)","#
+            + #""mood":{"id":"\#(mood)","name":"\#(mood.capitalized)","emoji":"🙂"}}"#
+    }
+    
+    private func message(_ id: String, at date: Date, isOutgoing: Bool = false) -> TextRoomTimelineItem {
+        .init(id: .event(uniqueID: .init(id), eventOrTransactionID: .eventID(id)), timestamp: date, isOutgoing: isOutgoing,
+              isEditable: false, canBeRepliedTo: true, sender: .init(id: isOutgoing ? "@me:b" : "@sam:b"), content: .init(body: id))
+    }
+    
+    private func update(_ timeline: TimelineControllerMock, _ items: [RoomTimelineItemProtocol]) {
+        timeline.timelineItems = items
+        timeline.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: false))
+    }
+    
+    /// What `POST /suggestions` was sent.
+    private func requests() throws -> [[String: Any]] {
+        try MoodURLProtocol.server.asked.compactMap { try JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+    }
+    
+    /// The card has been there for a second, so a tap on a mood counts.
+    private func finishedRound(timelineController: TimelineControllerMock = .init(.init()),
+                               creditsStay: Duration = WitlyTokens.Stay.shortMessage) async throws -> WitlyRoomSuggestionsViewModel {
+        let viewModel = makeViewModel(timelineController: timelineController, creditsStay: creditsStay)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        clock.now += 1
+        return viewModel
+    }
+    
+    private func makeViewModel(timelineController: TimelineControllerMock = .init(.init()),
+                               creditsStay: Duration = WitlyTokens.Stay.shortMessage) -> WitlyRoomSuggestionsViewModel {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [MoodURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let session = WitlySession(authService: SupabaseAuthService(), persistence: ForgetSignedIn())
+        return WitlyRoomSuggestionsViewModel(roomID: "!a:b",
+                                             timelineController: timelineController,
+                                             apiClient: AGChatAPIClient(session: session, urlSession: urlSession),
+                                             streamClient: .init(urlSession: urlSession),
+                                             styleControlsStore: WitlyStyleControlsStore(),
+                                             ideaCard: .init(composer: composer.context, creditsStay: creditsStay),
+                                             now: { [clock] in clock.now })
+    }
+}
+
+// MARK: - The row beside the stickers
+
+extension WitlyMoodTests {
+    @Test("A full row of moods starts 82 from the safe area, also without stickers, and ends 12 before the other side",
+          arguments: [(402, 0, 8), (375, 0, 8), (874, 62, 24)] as [(CGFloat, CGFloat, Int)])
+    func fullRow(width: CGFloat, safeArea: CGFloat, count: Int) async throws {
+        let row = try await moodRow((0..<count).map { "Mood \($0)" }, width: width, safeArea: safeArea, textSize: .large)
+        #expect(abs(row.minX - safeArea - 82) < 0.5)
+        #expect(abs(row.maxX - (width - safeArea - 12)) < 0.5)
+        #expect(row.minX - safeArea >= 16 + WitlyIdeaPeekButton.size.width + 8, "the stickers are 16 from the edge")
+        #expect(abs(row.height - WitlyMoodRow.height) < 0.5)
+    }
+    
+    @Test("A mood of one very long word takes two lines and no more, and the row starts where it always does")
+    func veryLongWord() async throws {
+        let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge
+        let others = (1..<8).map { "Mood \($0)" }
+        let twoLines = try await moodRow(["Straight to the point"] + others, width: 375, textSize: largest)
+        #expect(twoLines.height > WitlyMoodRow.height + 5)
+        
+        // The longest that the server takes.
+        let row = try await moodRow([String(repeating: "wonder", count: 7).prefix(40).capitalized] + others, width: 375, textSize: largest)
+        #expect(abs(row.height - twoLines.height) < 0.5)
+        #expect(abs(row.minX - 82) < 0.5)
+        #expect(abs(row.maxX - 363) < 0.5)
+    }
+    
+    /// Where the row is under the card of a round with these moods, the first of them chosen.
+    private func moodRow(_ names: [String], width: CGFloat, safeArea: CGFloat = 0, textSize: UIContentSizeCategory) async throws -> CGRect {
+        MoodURLProtocol.server.replies = names.enumerated().map { index, name in
+            #"{"index":\#(index),"id":"r1:\#(index)","format":"text","text":"Idea \#(index)","mood":{"id":"m\#(index)","name":"\#(name)","emoji":"🙂"}}"#
+        }
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.moods.count == names.count)
+        
+        let window = try await window(of: viewModel, card, size: .init(width: width, height: 402), safeArea: safeArea, textSize: textSize)
+        defer { window.isHidden = true }
+        
+        try await waitUntil { sideScroller(in: window) != nil }
+        // The width of the row is measured first, and then a long name wraps.
+        try await Task.sleep(for: .seconds(0.5))
+        let row = try #require(sideScroller(in: window))
+        return row.convert(row.bounds, to: window)
+    }
+    
+    /// The card with the moods and the line, without a chat.
+    private func window(of viewModel: WitlyRoomSuggestionsViewModel, _ card: WitlyIdeaCard, size: CGSize, safeArea: CGFloat = 0,
+                        textSize: UIContentSizeCategory) async throws -> UIWindow {
+        let screen = try PhoneScreen(WitlyIdeaCardArea(viewModel: viewModel, card: card), size: size, textSize: textSize)
+        try await screen.setSafeArea(.init(top: 62, left: safeArea, bottom: 0, right: safeArea))
+        return screen.window
+    }
+    
+    /// Of what scrolls to the side here there is only the row.
+    private func sideScroller(in view: UIView) -> UIScrollView? {
+        if let scroller = view as? UIScrollView, scroller.contentSize.width > scroller.bounds.width + 1, scroller.bounds.width > 0 {
+            return scroller
+        }
+        return view.subviews.lazy.compactMap { sideScroller(in: $0) }.first
+    }
+}
+
+// MARK: - The card beside a quiet line
+
+extension WitlyMoodTests {
+    @Test("Beside a quiet line the card needs room for two lines of the idea, and by itself for one", arguments: WitlyIdeaCard.Note.allCases)
+    func twoLinesBesideNote(note: WitlyIdeaCard.Note) async throws {
+        let (viewModel, card) = try await cardWithRoom(for: 100)
+        #expect(viewModel.isIdeaShowing, "one line fits")
+        #expect(card.maxHeight(isOnSide: true) == 100)
+        
+        card.expectIdea()
+        card.roundEnded(with: note)
+        card.rowHeights[.note] = 120
+        card.roomHeight = 60 + 21 + 120 + 145
+        #expect(!viewModel.isIdeaShowing, "one line of the two would fit")
+        #expect(viewModel.fieldMascot == .idea)
+        #expect(viewModel.fieldMascotLabel == "Show reply ideas")
+        
+        card.roomHeight = 60 + 21 + 120 + 146
+        #expect(viewModel.isIdeaShowing)
+        #expect(card.maxHeight(isOnSide: true) == 146)
+        #expect(card.maxHeight(isOnSide: false) == 146, "also where that is more than its share of the room")
+        #expect(!card.hasRoomForMoods(isOnSide: true), "the two lines come before the moods")
+    }
+    
+    @Test("An idea of one line shows beside a quiet line where that line fits")
+    func oneLineBesideNote() async throws {
+        let (viewModel, card) = try await cardWithRoom(for: 100)
+        card.leastHeightBesideNote = 83
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 120
+        card.roomHeight = 60 + 21 + 120 + 83
+        #expect(viewModel.isIdeaShowing)
+        #expect(card.maxHeight(isOnSide: true) == 83)
+    }
+    
+    @Test("The card comes when the quiet line goes, by itself or for a tap on the mascot", arguments: [true, false])
+    func cardAfterNote(isTap: Bool) async throws {
+        let (viewModel, card) = try await cardWithRoom(for: 100)
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        card.rowHeights[.note] = 1
+        #expect(!viewModel.isIdeaShowing, "99 are left for the card")
+        
+        if isTap {
+            viewModel.fieldMascotTapped()
+        } else {
+            card.clearNote()
+        }
+        #expect(card.note == nil)
+        #expect(viewModel.isIdeaShowing)
+        #expect(!viewModel.isMascotMenuPresented)
+        #expect(card.maxHeight(isOnSide: true) == 100, "one line is enough again")
+    }
+    
+    @Test("On the smallest iPhone with the largest text a short idea is whole beside the line about credits, and a longer one shows two lines or nothing",
+          arguments: [("deal", 1), ("six minutes. someone warn the neighbours", 2)] as [(String, Int)])
+    func realCardBesideNote(idea: String, lines: Int) async throws {
+        MoodURLProtocol.server.replies = [#"{"index":0,"id":"r1:0","format":"text","text":"\#(idea)","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#]
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        // Higher than the phone, so that all of it is there whatever the room is said to be.
+        let window = try await window(of: viewModel, card, size: .init(width: 375, height: 1200), textSize: .accessibilityExtraExtraExtraLarge)
+        defer { window.isHidden = true }
+        try await waitUntil { card.leastHeightBesideNote != nil && card.leastHeight > 48 }
+        #expect(card.note == nil, "it is measured before a line comes")
+        
+        let least = try #require(card.leastHeightBesideNote)
+        let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)
+        let line = UIFont.preferredFont(forTextStyle: .body, compatibleWith: traits).witlyTextLine
+        // 10 above the text and 10 below it.
+        let expected = CGFloat(lines) * line + 20
+        #expect(abs(least - expected) < 4)
+        
+        card.fieldHeight = 60
+        card.expectIdea()
+        card.roundEnded(with: .outOfCredits)
+        try await waitUntil { card.rowHeights[.note, default: 0] > 0 }
+        try await Task.sleep(for: .seconds(0.5))
+        let noteHeight = try #require(card.rowHeights[.note])
+        let room = 60 + noteHeight + WitlyIdeaCard.spaceAbove + WitlyIdeaCard.spaceBelow + least
+        card.roomHeight = room - 1
+        #expect(!viewModel.isIdeaShowing)
+        
+        card.roomHeight = room + 0.1
+        #expect(viewModel.isIdeaShowing)
+        try await Task.sleep(for: .seconds(0.5))
+        #expect(viewModel.isIdeaShowing)
+        let scroller = scroller(in: window)
+        // Only what scrolls has the fade.
+        #expect((scroller != nil) == (lines > 1))
+        if let scroller {
+            let height = 2 * line
+            #expect(abs(scroller.bounds.height - height) < 4)
+        }
+    }
+    
+    /// On an iPhone on its side, where the card gets all the room there is. One line of the idea makes a card of 83, and two one of 146.
+    private func cardWithRoom(for height: CGFloat) async throws -> (WitlyRoomSuggestionsViewModel, WitlyIdeaCard) {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.fieldHeight = 60
+        card.leastHeight = 83
+        card.leastHeightBesideNote = 146
+        card.leastNoteHeights = [:]
+        card.roomHeight = 60 + 21 + height
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready }
+        return (viewModel, card)
+    }
+    
+    /// The line about credits fits here, so only the card can scroll.
+    private func scroller(in view: UIView) -> UIScrollView? {
+        if let scroller = view as? UIScrollView, scroller.bounds.height > 0 {
+            return scroller
+        }
+        return view.subviews.lazy.compactMap { scroller(in: $0) }.first
+    }
+}
+
+/// The screen of a phone of any size, with a safe area of its own, so that neither depends on the phone that runs the test. A window of that
+/// size isn't enough: on an iPhone 17 with iOS 27.3 one of 874 x 402 is as high as the phone held upright.
+@MainActor
+private final class PhoneScreen {
+    /// Larger than any iPhone, upright and on its side. The screen is at its top left, so places in the two are the same.
+    let window: UIWindow
+    private let size: CGSize
+    private let screen = UIViewController()
+    
+    init(_ content: some View, size: CGSize, isOnSide: Bool = false, textSize: UIContentSizeCategory) throws {
+        window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = CGRect(x: 0, y: 0, width: 1000, height: 1400)
+        self.size = size
+        let root = UIViewController()
+        window.rootViewController = root
+        root.addChild(screen)
+        screen.view.autoresizingMask = []
+        screen.view.frame = CGRect(origin: .zero, size: size)
+        root.view.addSubview(screen.view)
+        screen.didMove(toParent: root)
+        screen.traitOverrides.verticalSizeClass = isOnSide ? .compact : .regular
+        screen.traitOverrides.horizontalSizeClass = .compact
+        screen.traitOverrides.preferredContentSizeCategory = textSize
+        
+        let controller = UIHostingController(rootView: content)
+        // Not the keyboard of the phone that runs the test, which another test may have opened.
+        controller.safeAreaRegions = .container
+        screen.addChild(controller)
+        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        controller.view.frame = screen.view.bounds
+        screen.view.addSubview(controller.view)
+        controller.didMove(toParent: screen)
+        window.isHidden = false
+    }
+    
+    /// What the window has there already, such as the clock, is part of it.
+    func setSafeArea(_ safeArea: UIEdgeInsets) async throws {
+        for _ in 0..<5 where screen.view.safeAreaInsets != safeArea {
+            let current = screen.view.safeAreaInsets
+            screen.additionalSafeAreaInsets.top += safeArea.top - current.top
+            screen.additionalSafeAreaInsets.left += safeArea.left - current.left
+            screen.additionalSafeAreaInsets.bottom += safeArea.bottom - current.bottom
+            screen.additionalSafeAreaInsets.right += safeArea.right - current.right
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        try #require(screen.view.safeAreaInsets == safeArea)
+        try #require(screen.view.frame == CGRect(origin: .zero, size: size))
+    }
+}
+
+/// Answers a round, and a request for one more, as `server` says.
+private final nonisolated class MoodURLProtocol: URLProtocol {
+    struct Server {
+        var replies = [#"{"index":0,"id":"r1:0","format":"text","text":"First","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#,
+                       #"{"index":1,"id":"r1:1","format":"text","text":"Second","mood":{"id":"kind","name":"Kind","emoji":"🙂"}}"#,
+                       #"{"index":2,"id":"r1:2","format":"text","text":"Third","mood":{"id":"daft","name":"Daft","emoji":"🙂"}}"#]
+        /// In place of `replies`.
+        var repliesEvents: String?
+        /// How often the connection is lost while they are read.
+        var repliesLosses = 0
+        /// The first of them comes, and the connection is lost once this is false again.
+        var isLossHeld = false
+        /// What a lost connection looks like.
+        var loss = URLError.Code.networkConnectionLost
+        var moreStatus = 202
+        var more = #"{"index":0,"id":"r2:0","format":"text","text":"One more","mood":{"id":"dry","name":"Dry","emoji":"🙂"}}"#
+        /// In place of `more`.
+        var moreEvents: String?
+        var moreDelay: TimeInterval = 0
+        var moreLosses = 0
+        /// In the catalog.
+        var moodsLeft = ["dry", "kind", "daft"]
+        /// The bodies of `POST /suggestions`.
+        var asked: [Data] = []
+        /// The keys of the streams that were read.
+        var read: [String] = []
+    }
+    
+    private static let state = OSAllocatedUnfairLock(initialState: Server())
+    
+    static var server: Server {
+        get { state.withLock { $0 } }
+        set { state.withLock { $0 = newValue } }
+    }
+    
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        let server = Self.server
+        switch request.url?.path() ?? "" {
+        case let path where path.hasSuffix("/suggestions"):
+            let body = Self.body(of: request)
+            Self.state.withLock { $0.asked.append(body) }
+            let isOneMore = (try? JSONSerialization.jsonObject(with: body) as? [String: Any])?["mood"] != nil
+            switch isOneMore ? server.moreStatus : 202 {
+            case 202: answer(202, #"{"task_id":"t1","stream_key":"\#(isOneMore ? "more" : "replies")","request_id":"r1"}"#)
+            case 409: answer(409, #"{"detail":{"code":"mood_gone","message":"This mood isn't available any more"}}"#)
+            case 402: answer(402, #"{"detail":{"code":"credit_exceeded","message":"Token budget exceeded"}}"#)
+            case let status: answer(status, "{}")
+            }
+        case let path where path.hasSuffix("/ai/stream/replies"):
+            Self.state.withLock { $0.read.append("replies") }
+            guard server.repliesLosses == 0 else {
+                Self.state.withLock { $0.repliesLosses -= 1 }
+                if server.isLossHeld {
+                    send(200, server.replies.prefix(1).map(Self.event).joined())
+                }
+                return loseConnectionOnceReleased()
+            }
+            answer(200, server.repliesEvents ?? Self.stream(server.replies))
+        case let path where path.hasSuffix("/ai/stream/more"):
+            Self.state.withLock { $0.read.append("more") }
+            guard server.moreLosses == 0 else {
+                Self.state.withLock { $0.moreLosses -= 1 }
+                return loseConnection()
+            }
+            Thread.sleep(forTimeInterval: server.moreDelay)
+            answer(200, server.moreEvents ?? Self.stream([server.more]))
+        case let path where path.hasSuffix("/ai/catalog"):
+            let moods = server.moodsLeft.map { #"{"id":"\#($0)","name":"\#($0)","emoji":"🙂"}"# }.joined(separator: ",")
+            answer(200, #"{"prompts":[{"feature":"suggestions/me_wittier","is_default":true,"moods":[\#(moods)]}]}"#)
+        default:
+            answer(404, "")
+        }
+    }
+    
+    override func stopLoading() {
+        NSObject.cancelPreviousPerformRequests(withTarget: self)
+    }
+    
+    private func answer(_ status: Int, _ body: String) {
+        send(status, body)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    /// With a type, or the system holds the first bytes back to guess one.
+    private func send(_ status: Int, _ body: String) {
+        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil,
+                                                                    headerFields: ["Content-Type": "text/event-stream"]) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(body.utf8))
+    }
+    
+    /// All requests share a thread, so it can't wait there.
+    @objc private func loseConnectionOnceReleased() {
+        guard !Self.server.isLossHeld else { return perform(#selector(loseConnectionOnceReleased), with: nil, afterDelay: 0.02) }
+        loseConnection()
+    }
+    
+    private func loseConnection() {
+        client?.urlProtocol(self, didFailWithError: URLError(Self.server.loss))
+    }
+    
+    private static func stream(_ cards: [String]) -> String {
+        cards.map(event).joined() + "event: done\ndata: {\"total\":\(cards.count),\"tokens_used\":0}\n\n"
+    }
+    
+    private static func event(_ card: String) -> String {
+        "event: suggestion\ndata: \(card)\n\n"
+    }
+    
+    /// A request's body reaches a `URLProtocol` as a stream.
+    private static func body(of request: URLRequest) -> Data {
+        guard let stream = request.httpBodyStream else { return request.httpBody ?? Data() }
+        stream.open()
+        defer { stream.close() }
+        var body = Data()
+        var buffer = [UInt8](repeating: 0, count: 4096)
+        while case let count = stream.read(&buffer, maxLength: buffer.count), count > 0 {
+            body.append(contentsOf: buffer.prefix(count))
+        }
+        return body
+    }
+}

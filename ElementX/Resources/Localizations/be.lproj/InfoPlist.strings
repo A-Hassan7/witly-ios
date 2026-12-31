@@ -1,6 +1,5 @@
-"NSCameraUsageDescription" = "Каб зрабіць фота ці відэа і адправіць іх у выглядзе паведамлення, Element X патрабуе доступу да камеры.";
-"NSFaceIDUsageDescription" = "Face ID выкарыстоўваецца для абароны доступу да вашага ўліковага запісу.";
-"NSLocationAlwaysAndWhenInUseUsageDescription" = "Каб трансляваць месцазнаходжанне ў чатах, патрэбны доступ да месцазнаходжання, калі праграма працуе ў фоне.";
-"NSLocationWhenInUseUsageDescription" = "Гэта дазваляе адпраўляць у чаты ваша бягучае месцазнаходжанне або месцы паблізу.";
-"NSMicrophoneUsageDescription" = "Каб запісваць і адпраўляць паведамленні з гукам, Element X патрабуе доступу да мікрафона.";
-"NSPhotoLibraryUsageDescription" = "Дазваляе захоўваць фатаграфіі і відэа ў вашу бібліятэку.";
+"NSCameraUsageDescription" = "Lets you take photos and videos, join video calls and scan QR codes.";
+"NSFaceIDUsageDescription" = "Lets you unlock Witly, open What Witly knows and show your recovery code.";
+"NSLocationWhenInUseUsageDescription" = "Lets Ask Witly use your rough area for local answers, if you turn that on.";
+"NSMicrophoneUsageDescription" = "Lets you record voice messages, film videos with sound and join calls.";
+"NSPhotoLibraryUsageDescription" = "See your recent photos when you tap + in a chat. Only the ones you pick get sent.";

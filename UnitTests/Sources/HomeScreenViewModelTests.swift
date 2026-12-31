@@ -380,18 +380,13 @@ final class HomeScreenViewModelTests {
         try await deferredAction.fulfill()
     }
     
-    @Test("The new sound banner shows until it's dismissed")
+    @Test("The new sound banner never shows in Witly")
     func newSoundBanner() {
         userSettings.app.hasSeenNewSoundBanner = false
         
         setupViewModel()
-        #expect(context.viewState.shouldShowBanner)
-        #expect(context.viewState.shouldShowNewSoundBanner)
-        
-        context.send(viewAction: .dismissNewSoundBanner)
         #expect(!context.viewState.shouldShowBanner)
         #expect(!context.viewState.shouldShowNewSoundBanner)
-        #expect(userSettings.app.hasSeenNewSoundBanner)
     }
     
     @Test("The multi-account gesture banner shows with several accounts until it's dismissed")
@@ -530,6 +525,36 @@ final class HomeScreenViewModelTests {
         context.send(viewAction: .avatarAction(.switchAccount(userID: "@other:client.com")))
         try await deferred.fulfill()
         #expect(userSettings.app.hasSeenMultiAccountGestureBanner)
+    }
+    
+    // MARK: - After a crash
+    
+    @Test
+    func aCrashAsksToSendAReport() async throws {
+        userSettings.account.bugReportRageshakeConfiguration.applyRemoteValue(.url("https://example.com/submit"))
+        let bugReportService = BugReportServiceMock(.init())
+        setupViewModel(bugReportService: bugReportService)
+        
+        let deferred = deferFulfillment(context.$viewState) { $0.bindings.alertInfo != nil }
+        bugReportService.lastCrashEventIDSubject.send("crash")
+        try await deferred.fulfill()
+        
+        let deferredAction = deferFulfillment(viewModel.actions) { $0 == .presentFeedbackScreen }
+        context.alertInfo?.secondaryButton?.action?()
+        try await deferredAction.fulfill()
+    }
+    
+    /// The report could be written, but sending it would crash the app again.
+    @Test
+    func aCrashAsksNothingWhereReportsCanNotBeSent() async throws {
+        userSettings.account.bugReportRageshakeConfiguration.applyRemoteValue(.disabled)
+        let bugReportService = BugReportServiceMock(.init())
+        setupViewModel(bugReportService: bugReportService)
+        
+        // The question comes half a second after the crash is known.
+        let failure = deferFailure(context.$viewState, timeout: .seconds(1)) { $0.bindings.alertInfo != nil }
+        bugReportService.lastCrashEventIDSubject.send("crash")
+        try await failure.fulfill()
     }
     
     // MARK: - Helpers
@@ -679,7 +704,8 @@ final class HomeScreenViewModelTests {
         return (roomListSubject, stateSubject)
     }
     
-    private func setupViewModel(otherAccountUserIDs: [String] = [], securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil, invites: InviteType? = nil, roomSummaryProvider: RoomSummaryProviderMock? = nil) {
+    private func setupViewModel(otherAccountUserIDs: [String] = [], securityStatePublisher: CurrentValuePublisher<SessionSecurityState, Never>? = nil, invites: InviteType? = nil, roomSummaryProvider: RoomSummaryProviderMock? = nil,
+                                bugReportService: BugReportServiceMock? = nil) {
         cancellables.removeAll()
         
         var rooms: [RoomSummary] = .mockRooms
@@ -730,7 +756,7 @@ final class HomeScreenViewModelTests {
                                         availableSessionsPublisher: .init(availableSessions),
                                         selectedRoomPublisher: CurrentValueSubject<String?, Never>(nil).asCurrentValuePublisher(),
                                         analyticsService: AnalyticsServiceMock(.init()),
-                                        bugReportService: BugReportServiceMock(.init()),
+                                        bugReportService: bugReportService ?? BugReportServiceMock(.init()),
                                         userIndicatorController: UserIndicatorControllerMock())
     }
 }

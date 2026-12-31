@@ -96,7 +96,18 @@ actor WitlySession {
     
     init(authService: SupabaseAuthService = SupabaseAuthService(),
          keychainService: String = "\(InfoPlistReader.main.baseBundleIdentifier).witly.session") {
-        self.init(authService: authService, persistence: KeychainWitlySessionPersistence(service: keychainService))
+        self.init(authService: authService, persistence: Self.persistence(service: keychainService))
+    }
+    
+    /// Where a session is kept. In the UI test mode that is never the keychain: pictures of the made-up app are public, and
+    /// the simulator may be signed in for real.
+    static func persistence(service: String, isRunningUITests: Bool = ProcessInfo.isRunningUITests) -> any WitlySessionPersisting {
+        #if DEBUG
+        if isRunningUITests {
+            return WitlyMemorySessionPersistence(identifier: service, initial: WitlyMadeUp.isShown ? WitlyMadeUp.account : nil)
+        }
+        #endif
+        return KeychainWitlySessionPersistence(service: service)
     }
     
     init(authService: SupabaseAuthService, persistence: any WitlySessionPersisting) {

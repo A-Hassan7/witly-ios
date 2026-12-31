@@ -19,6 +19,7 @@ enum RootFlowCoordinatorAction {
 
 /// Switches the app's root between the authentication flow and the user session flow, and presents
 /// the screens that stay in place as the root changes, such as calls and session verification.
+// swiftlint:disable:next type_body_length
 class RootFlowCoordinator: FlowCoordinatorProtocol {
     private let navigationRootCoordinator: NavigationRootCoordinator
     private let userSessionManager: UserSessionManagerProtocol
@@ -794,7 +795,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    private func handleUserSessionRoute(_ appRoute: AppRoute, userID: String?, awaitsRoom: Bool, animated: Bool) {
+    private func handleUserSessionRoute(_ appRoute: AppRoute, userID: String?, awaitsRoom: Bool, animated: Bool, witlyRounds: Int = 0) {
         guard let userSession = userSessionManager.activeSession else {
             fatalError("User session not setup")
         }
@@ -836,6 +837,15 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         }
         
         if case .share(let payload) = appRoute, payload.roomID == nil {
+            if witly != nil { // WITLY SEAM (assistant)
+                // Such as what was made, which is open over You. Three rounds, as an alert of the system may stay.
+                if witlyRounds < 3, userSessionFlowCoordinator?.witlyMakeRoom(animated: animated) == true {
+                    pendingAppRouteService.store(appRoute, userID: userID, awaitsRoom: awaitsRoom)
+                    openRouteHeldByWitly(rounds: witlyRounds + 1)
+                    return
+                }
+                _ = pendingAppRouteService.takeRoute() // An older one that still waits for room.
+            }
             stateMachine.tryEvent(.startShareSheetFlow, userInfo: EventUserInfo(animated: animated, sharePayload: payload))
             return
         }
@@ -1270,9 +1280,10 @@ private extension RootFlowCoordinator {
         navigationRootCoordinator.setSheetCoordinator(nil)
     }
     
-    /// WITLY SEAM (onboarding): opens the route that waited for the first pages, if there is one. It goes on waiting
+    /// WITLY SEAM (onboarding): opens the route that waited for the first pages or for room, if there is one. It goes on waiting
     /// if they are back by then, or if a verification is on screen, which would drop it.
-    func openRouteHeldByWitly() {
+    /// - Parameter rounds: how often what was open has been closed for it.
+    func openRouteHeldByWitly(rounds: Int = 0) {
         guard witly != nil else { return }
         
         Task { [weak self] in
@@ -1281,7 +1292,7 @@ private extension RootFlowCoordinator {
                   case .userSessionFlow = stateMachine.state,
                   !stateMachine.state.isPresenting(.sessionVerification),
                   let route = pendingAppRouteService.takeRoute() else { return }
-            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true)
+            handleUserSessionRoute(route.appRoute, userID: route.userID, awaitsRoom: route.awaitsRoom, animated: true, witlyRounds: rounds)
         }
     }
 }

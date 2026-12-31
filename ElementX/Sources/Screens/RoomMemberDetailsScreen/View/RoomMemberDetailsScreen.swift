@@ -55,6 +55,7 @@ struct RoomMemberDetailsScreen: View {
                     }
                     
                     otherUserFooter
+                        .witlyOpenApp(context.viewState.witlyOtherApp) // WITLY SEAM (open-app)
                         .padding(.top, 8)
                 }
             }
@@ -101,7 +102,7 @@ struct RoomMemberDetailsScreen: View {
                 .accessibilityIdentifier(A11yIdentifiers.roomMemberDetailsScreen.directChat)
             }
             
-            if let roomID = context.viewState.dmRoomID, context.viewState.isCallingEnabled {
+            if let roomID = context.viewState.dmRoomID, context.viewState.isCallingEnabled, context.viewState.witlyOtherApp == nil { // WITLY SEAM (open-app)
                 Button {
                     context.send(viewAction: .startCall(roomID: roomID, isVoiceCall: true))
                 } label: {
