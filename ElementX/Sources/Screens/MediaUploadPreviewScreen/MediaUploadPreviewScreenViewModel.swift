@@ -23,6 +23,8 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     private var processingTask: Task<Result<[MediaInfo], MediaUploadingPreprocessorError>, Never>
     private let clientProxy: ClientProxyProtocol
     private let galleryEnabled: Bool
+    /// WITLY SEAM (unsent-messages): what was sent while its media is still being prepared.
+    private var witlyPreparing: WitlySendsInProgress.Announcement?
     
     private var actionsSubject: PassthroughSubject<MediaUploadPreviewScreenViewModelAction, Never> = .init()
     
@@ -68,14 +70,23 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
             
             startLoading()
             
+            // WITLY SEAM (unsent-messages): a log-out can come before the media is ready. A gallery is one message.
+            let messageCount = galleryEnabled ? min(mediaURLs.count, 1) : mediaURLs.count
+            let witlySends = clientProxy.witlySends.announce(messageCount * mediaSenders.count)
+            witlyPreparing = witlySends
+            
             Task { [processingTask] in
-                defer { stopLoading() }
+                defer {
+                    witlySends.end()
+                    stopLoading()
+                }
                 
                 let result = await processingTask.value
+                witlyPreparing = nil
                 guard !processingTask.isCancelled else { return }
                 switch result {
                 case .success(let mediaInfos):
-                    let sentRoomCount = await sendMedia(mediaInfos, caption: caption)
+                    let sentRoomCount = await witlySends.send { await sendMedia(mediaInfos, caption: caption) }
                     actionsSubject.send(.dismiss(sentRoomCount: sentRoomCount))
                 case .failure(.maxUploadSizeUnknown):
                     showAlert(.maxUploadSizeUnknown)
@@ -111,6 +122,7 @@ class MediaUploadPreviewScreenViewModel: MediaUploadPreviewScreenViewModelType, 
     
     func stopProcessing() {
         processingTask.cancel()
+        witlyPreparing?.end() // WITLY SEAM (unsent-messages): nothing is sent any more, even if the preparation hangs.
     }
     
     // MARK: - Private

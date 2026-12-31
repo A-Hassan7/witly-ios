@@ -65,7 +65,9 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         case .cancel:
             actionsSubject.send(.dismiss)
         case .send:
-            Task { await forward() }
+            // WITLY SEAM (unsent-messages): they go out one after the other, and any of them can hang.
+            let witlySends = clientProxy.witlySends.announce(state.selectedRoomIDs.count * forwardingPayload.contents.count)
+            Task { await witlySends.send { await forward(witlySends) } }
         case .selectRoom(let roomID):
             if state.selectedRoomIDs.contains(roomID) == false, state.selectedRoomIDs.count < state.maxRoomSelectionCount {
                 state.selectedRoomIDs.insert(roomID)
@@ -122,7 +124,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
         }
     }
     
-    private func forward() async {
+    private func forward(_ witlySends: WitlySendsInProgress.Announcement) async {
         guard !state.selectedRoomIDs.isEmpty else {
             fatalError()
         }
@@ -134,6 +136,7 @@ class MessageForwardingScreenViewModel: MessageForwardingScreenViewModelType, Me
             guard case let .joined(targetRoomProxy) = await clientProxy.roomForIdentifier(roomID) else {
                 MXLog.error("Failed retrieving room to forward to with id: \(roomID)")
                 hasFailures = true
+                witlySends.skip(forwardingPayload.contents.count)
                 continue
             }
             

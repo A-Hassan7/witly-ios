@@ -80,13 +80,61 @@ final class WitlyLogoutCheck {
 ///
 /// Usually that takes no time. But the SDK holds a chat's queue while it deletes a message that was removed during its sending.
 /// When the connection hangs then, the next message waits outside of the queue, and nothing in the queue tells of it.
+///
+/// `TimelineProxy` counts what it hands to the SDK. What takes longer to get there is announced at the tap on send.
 @MainActor
 final class WitlySendsInProgress {
     private(set) var count = 0
     /// Tells whether one has reached its queue since the last look.
     private(set) var finishedCount = 0
     
+    @TaskLocal private static var announcement: Announcement?
+    
+    nonisolated init() { }
+    
+    /// Media that is still being prepared, or several things that go out one after the other.
+    @MainActor
+    final class Announcement {
+        private let sends: WitlySendsInProgress
+        private var remaining: Int
+        
+        fileprivate init(sends: WitlySendsInProgress, count: Int) {
+            self.sends = sends
+            remaining = count
+        }
+        
+        /// What `TimelineProxy` gets during this is one of those announced, and not one more.
+        func send<T>(_ operation: () async -> T) async -> T {
+            defer { end() }
+            return await WitlySendsInProgress.$announcement.withValue(self) { await operation() }
+        }
+        
+        /// These won't be sent. The user knows, or gets an error.
+        func skip(_ count: Int) {
+            let skipped = min(count, remaining)
+            remaining -= skipped
+            sends.count -= skipped
+        }
+        
+        func end() {
+            skip(remaining)
+        }
+        
+        fileprivate func handOver(to sends: WitlySendsInProgress) -> Bool {
+            guard sends === self.sends, remaining > 0 else { return false }
+            remaining -= 1
+            return true
+        }
+    }
+    
+    /// Counts them from now on, until each is in its queue or the announcement ends.
+    func announce(_ count: Int) -> Announcement {
+        self.count += count
+        return Announcement(sends: self, count: count)
+    }
+    
     func start() {
+        guard Self.announcement?.handOver(to: self) != true else { return }
         count += 1
     }
     

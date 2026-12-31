@@ -419,11 +419,15 @@ class TimelineInteractionHandler {
                                        startsThread: nil)
         
         actionsSubject.send(.composer(action: .setMode(mode: .previewVoiceMessage(state: audioPlayerState, waveform: .url(recordingURL), isUploading: true))))
-        await voiceMessageRecorder.stopPlayback()
         
-        switch await voiceMessageRecorder.sendVoiceMessage(timelineController: timelineController,
-                                                           audioConverter: AudioConverter(),
-                                                           inReplyToEventID: inReplyToEventID) {
+        // WITLY SEAM (unsent-messages): the recording is converted first.
+        let result = await userSession.clientProxy.witlySends.announce(1).send {
+            await voiceMessageRecorder.stopPlayback()
+            return await voiceMessageRecorder.sendVoiceMessage(timelineController: timelineController,
+                                                               audioConverter: AudioConverter(),
+                                                               inReplyToEventID: inReplyToEventID)
+        }
+        switch result {
         case .success:
             await deleteCurrentVoiceMessage()
         case .failure(let error):
