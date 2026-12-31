@@ -80,6 +80,176 @@ struct WitlyFormScrollViewTests {
     }
 }
 
+/// How far a form is scrolled for a field and the note below it.
+struct WitlyFormReachTests {
+    private let field = CGRect(x: 0, y: 100, width: 300, height: 60)
+    
+    @Test
+    func bothComeIntoViewWhenThereIsRoom() {
+        #expect(start(now: 0, room: 300, note: 250...330) == 42, "to 12 below the note")
+        #expect(start(now: 200, room: 300, note: 250...330) == 100, "back to the field")
+        #expect(start(now: 60, room: 300, note: 250...330) == 60, "both are in sight already")
+        #expect(start(now: 0, room: 242, note: 250...330) == 100, "it just fits")
+    }
+    
+    @Test
+    func theFieldStaysAndTheNoteIsNeverCut() {
+        #expect(start(now: 80, room: 241, note: 250...330) == 9, "the note starts where the keyboard does")
+        #expect(start(now: 0, room: 200, note: 250...330) == 0, "it is behind the keyboard anyway")
+        #expect(start(now: 0, room: 150, note: 250...330) == 22, "only the field")
+        for room in stride(from: 80.0, through: 500, by: 7) {
+            for now in stride(from: 0.0, through: 400, by: 13) {
+                let start = start(now: now, room: room, note: 500...580)
+                #expect(!WitlyFormReach.isCut(.init(x: 0, y: 500, width: 300, height: 80), at: start + room))
+                #expect(start <= field.minY && start + room >= field.maxY)
+            }
+        }
+    }
+    
+    /// The form can't go down any further then.
+    @Test
+    func aNoteThatCannotBeLeftOutShowsAsMuchAsFits() {
+        let field = CGRect(x: 0, y: 20, width: 300, height: 60)
+        let start = WitlyFormReach.start(now: 0, room: 200, length: 800, field: field, note: .init(x: 0, y: 150, width: 300, height: 90), gap: 12)
+        #expect(start == 20)
+    }
+    
+    @Test
+    func theFormStaysWithinItsEnds() {
+        #expect(start(now: -30, room: 300, length: 335, note: 250...330) == 35)
+        #expect(start(now: 0, room: 400, length: 335, note: 250...330) == 0)
+    }
+    
+    private func start(now: CGFloat, room: CGFloat, length: CGFloat = 800, note: ClosedRange<CGFloat>) -> CGFloat {
+        WitlyFormReach.start(now: now, room: room, length: length, field: field,
+                             note: .init(x: 0, y: note.lowerBound, width: 300, height: note.upperBound - note.lowerBound), gap: 12)
+    }
+}
+
+/// A form with a note below its field, in a window.
+@MainActor
+struct WitlyFormNoteTests {
+    @Test
+    func typingBringsTheNoteToo() async throws {
+        let shown = try await ShownNote(between: 100)
+        defer { shown.close() }
+        #expect(shown.isNoteCut, "it is before anything is typed")
+        shown.field.insertText("a")
+        try await shown.wait { !shown.isNoteCut && shown.note.maxY <= shown.visible.maxY && shown.isFieldInSight }
+    }
+    
+    @Test
+    func withoutRoomForBothTheNoteIsLeftOut() async throws {
+        let shown = try await ShownNote(between: 240)
+        defer { shown.close() }
+        // By hand, until the start of the note is in sight and the field still is.
+        shown.form.setContentOffset(.init(x: 0, y: 95 - shown.form.adjustedContentInset.top), animated: false)
+        try await shown.wait { shown.isNoteCut && shown.isFieldInSight }
+        shown.field.insertText("a")
+        try await shown.wait { !shown.isNoteCut && shown.note.minY >= shown.visible.maxY - 1 && shown.isFieldInSight }
+    }
+}
+
+@MainActor
+private final class ShownNote {
+    let field: UITextView
+    let form: UIScrollView
+    private let between: CGFloat
+    private let window: UIWindow
+    
+    init(between: CGFloat) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: NoteForm(between: between))
+        window.makeKeyAndVisible()
+        self.window = window
+        self.between = between
+        var found: UITextView?
+        try await waitUntil {
+            window.layoutIfNeeded()
+            found = Self.textViews(in: window).first
+            return found != nil
+        }
+        let field = try #require(found)
+        var around = field.superview
+        while let view = around, !(view is UIScrollView) {
+            around = view.superview
+        }
+        self.field = field
+        form = try #require(around as? UIScrollView)
+        try #require(field.becomeFirstResponder())
+        // A keyboard that comes up scrolls it already.
+        try await Task.sleep(for: .seconds(1))
+        form.setContentOffset(.init(x: 0, y: -form.adjustedContentInset.top), animated: false)
+        try await Task.sleep(for: .milliseconds(300))
+    }
+    
+    var visible: CGRect {
+        form.bounds.inset(by: form.adjustedContentInset)
+    }
+    
+    /// As `NoteForm` places it.
+    var note: CGRect {
+        .init(x: 0, y: fieldFrame.maxY + between, width: 100, height: NoteForm.noteHeight)
+    }
+    
+    var isNoteCut: Bool {
+        WitlyFormReach.isCut(note, at: visible.maxY)
+    }
+    
+    var isFieldInSight: Bool {
+        fieldFrame.minY >= visible.minY - 1 && fieldFrame.maxY <= visible.maxY + 1
+    }
+    
+    func wait(sourceLocation: SourceLocation = #_sourceLocation, until condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition(), "field \(fieldFrame), note \(note), visible \(visible), content \(form.contentSize)", sourceLocation: sourceLocation)
+    }
+    
+    func close() {
+        field.resignFirstResponder()
+        window.isHidden = true
+    }
+    
+    private var fieldFrame: CGRect {
+        field.convert(field.bounds, to: form)
+    }
+    
+    private static func textViews(in view: UIView) -> [UITextView] {
+        [view as? UITextView].compactMap(\.self) + view.subviews.flatMap(textViews)
+    }
+}
+
+private struct NoteForm: View {
+    static let noteHeight: CGFloat = 80
+    
+    let between: CGFloat
+    
+    @State private var text = "Words"
+    @FocusState private var isFocused: Bool
+    
+    var body: some View {
+        WitlyFormScrollView {
+            VStack(spacing: 0) {
+                Color.clear.frame(height: 100)
+                TextField("", text: $text, axis: .vertical)
+                    .focused($isFocused)
+                    .witlyKeepsAboveKeyboard(text: text, isFocused: isFocused)
+                Color.clear.frame(height: between)
+                Color.red.frame(height: Self.noteHeight)
+                    .witlyFormNote(news: 0)
+                Color.clear.frame(height: 400)
+            }
+        }
+        // High enough for the field with one of the notes, and well above any keyboard.
+        .frame(height: 280)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .dynamicTypeSize(.large)
+    }
+}
+
 /// The form in a window, with the cursor in its field.
 @MainActor
 private final class Shown {

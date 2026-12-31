@@ -71,7 +71,50 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-Cursor-End")
     }
     
+    /// The price is never half behind the keyboard: it comes into view with the field, or it is one scroll away. For an iPhone SE.
+    func testTheKeyboardNeverCutsThePrice() throws {
+        // At the largest text size there is no room for both on any iPhone.
+        for (size, name) in [("UICTContentSizeCategoryL", "Usual"), ("UICTContentSizeCategoryXXXL", "Large"),
+                             ("UICTContentSizeCategoryAccessibilityM", "AX1"), ("UICTContentSizeCategoryAccessibilityXXXL", "Largest")] {
+            for (screen, label) in [("make-large", "Description"), ("make", "Meme scene"), ("make", "Words on the meme")] {
+                let place = "\(name), \(label)"
+                let app = open(screen, textSize: size)
+                let field = app.textFields[label].firstMatch
+                XCTAssertTrue(field.waitForExistence(timeout: 10), place)
+                for _ in 0..<3 where field.frame.midY > app.frame.maxY - 20 {
+                    app.swipeUp(velocity: .slow)
+                }
+                field.tap()
+                try XCTSkipUnless(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+                // The form scrolls once the keyboard is up.
+                Thread.sleep(forTimeInterval: 1.5)
+                attach(app, "Make-Keyboard-\(place)")
+                let price = app.buttons["witly-make-price"].firstMatch
+                XCTAssertTrue(price.exists, place)
+                XCTAssertTrue(price.frame.maxY <= keyboardTop(app) + 1 || price.frame.minY >= keyboardTop(app) - 1,
+                              "\(place): the price \(price.frame), the keyboard from \(keyboardTop(app))")
+                XCTAssertLessThan(field.frame.minY, keyboardTop(app), place)
+                
+                if price.frame.maxY > keyboardTop(app) {
+                    app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: keyboardTop(app) - 20))
+                        .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: 12, dy: 60)),
+                               withVelocity: .fast, thenHoldForDuration: 0)
+                    Thread.sleep(forTimeInterval: 1.5)
+                    attach(app, "Make-Keyboard-\(place)-Scrolled")
+                    XCTAssertLessThanOrEqual(price.frame.maxY, keyboardTop(app) + 1, "\(place): one scroll away")
+                }
+            }
+        }
+    }
+    
     // MARK: - Helpers
+    
+    /// With the row of words above the keys, which isn't a part of the keyboard for a test.
+    private func keyboardTop(_ app: XCUIApplication) -> CGFloat {
+        let words = app.otherElements["SystemInputAssistantView"].firstMatch
+        let keys = app.keyboards.firstMatch.frame.minY
+        return words.exists && words.frame.height > 0 ? min(words.frame.minY, keys) : keys
+    }
     
     private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryAccessibilityXXXL") -> XCUIApplication {
         continueAfterFailure = false

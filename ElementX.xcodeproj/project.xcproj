@@ -5134,6 +5134,7 @@
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWaitingMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyWallpaperTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWholeLinesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouSafetyPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5285,6 +5286,7 @@
             { "path": "WitlyPopularUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySendAtOnceUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlySlowScrollUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyWallpaperUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
           ],
         }, {
           "kind": "group",

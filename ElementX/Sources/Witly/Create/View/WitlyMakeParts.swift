@@ -97,6 +97,14 @@ struct WitlyMakeCounter: View {
 
 /// The price, and what it means for the credits left. A tap shows the sum.
 struct WitlyMakePrice: View {
+    /// What it says. The kind also moves it.
+    private struct News: Equatable {
+        let kind: WitlyCreationKind
+        let price: WitlyCreationPrice
+        let balance: WitlyMakeForm.Balance
+        let showsSum: Bool
+    }
+    
     let form: WitlyMakeForm
     let kind: WitlyMakeKind
     var alignment = HorizontalAlignment.leading
@@ -133,6 +141,8 @@ struct WitlyMakePrice: View {
                 }
             }
             .multilineTextAlignment(alignment == .center ? .center : .leading)
+            // It has to be read before Make is tapped.
+            .witlyFormNote(news: News(kind: kind.id, price: price, balance: form.balance, showsSum: form.showsSum))
         }
     }
     
