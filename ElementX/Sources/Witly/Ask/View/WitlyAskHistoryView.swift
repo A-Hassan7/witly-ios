@@ -58,6 +58,7 @@ struct WitlyAskHistoryView: View {
                             Task { await list.deleteAll() }
                         }
                         Button(L10n.actionCancel, role: .cancel) { }
+                            .keyboardShortcut(.defaultAction)
                     }
                 }
             }

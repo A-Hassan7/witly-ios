@@ -2219,7 +2219,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySlackMfaTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_mfa_title") }
     /// Start over
     internal static var screenWitlySlackStartOver: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_start_over") }
-    /// We'll email a new code.
+    /// We’ll email a new code.
     internal static var screenWitlySlackStartOverConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_start_over_confirm_message") }
     /// Start over?
     internal static var screenWitlySlackStartOverConfirmTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_start_over_confirm_title") }

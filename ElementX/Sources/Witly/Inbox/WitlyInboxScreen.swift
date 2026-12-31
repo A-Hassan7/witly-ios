@@ -554,6 +554,7 @@ private struct WitlyInboxRemoveQuestion: ViewModifier {
         content
             .alert(item: question) { question in
                 Button(L10n.actionCancel, role: .cancel) { }
+                    .keyboardShortcut(.defaultAction)
                 Button(question.confirmTitle, role: .destructive) {
                     context.send(viewAction: .confirmLeaveRoom(roomIdentifier: question.roomID, witlyRemoval: question.removal))
                 }
