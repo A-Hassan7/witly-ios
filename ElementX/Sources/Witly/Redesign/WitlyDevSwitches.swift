@@ -163,8 +163,9 @@ struct WitlyDevSwitchesScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var isOn: [WitlyDevPart: Bool]
     
-    private var isEverythingOn: Bool {
-        WitlyDevPart.allCases.allSatisfy { $0.isHeldBack || isOn[$0] == true }
+    /// Whether each part is on that "Everything" switches.
+    private var parts: [Bool] {
+        WitlyDevPart.allCases.filter { !$0.isHeldBack }.map { isOn[$0] == true }
     }
     
     init(switches: WitlyDevSwitches) {
@@ -176,11 +177,13 @@ struct WitlyDevSwitchesScreen: View {
         ElementNavigationStack {
             Form {
                 Section {
-                    Button(isEverythingOn ? "Everything off" : "Everything on") {
-                        switches.setEverything(isOn: !isEverythingOn)
-                        isOn = Self.read(switches)
+                    // Both while only some are on.
+                    if parts.contains(false) {
+                        everythingButton("Everything on", isOn: true)
                     }
-                    .accessibilityIdentifier("witly-dev-everything")
+                    if parts.contains(true) {
+                        everythingButton("Everything off", isOn: false)
+                    }
                 } footer: {
                     Text("All but chat info, whose texts aren't approved.")
                 }
@@ -213,6 +216,14 @@ struct WitlyDevSwitchesScreen: View {
                 }
             }
         }
+    }
+    
+    private func everythingButton(_ title: String, isOn newValue: Bool) -> some View {
+        Button(title) {
+            switches.setEverything(isOn: newValue)
+            isOn = Self.read(switches)
+        }
+        .accessibilityIdentifier("witly-dev-everything-\(newValue ? "on" : "off")")
     }
     
     private func binding(_ part: WitlyDevPart) -> Binding<Bool> {

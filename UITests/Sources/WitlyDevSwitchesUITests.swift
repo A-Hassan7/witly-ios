@@ -19,17 +19,17 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         var app = launch()
         openDeveloperOptionsFromYou(in: app)
         attach(app, "Developer-Options-New-Look")
-        switchEverything("Everything off", in: app)
+        switchEverything(on: false, in: app)
         
         app = launch()
         assertIsTodaysLook(app)
         openDeveloperOptionsFromTodaysSettings(in: app)
         attach(app, "Developer-Options-Todays-Look")
-        switchEverything("Everything on", in: app)
+        switchEverything(on: true, in: app)
         
         app = launch()
         openDeveloperOptionsFromYou(in: app)
-        switchEverything("Everything off", in: app, thenResets: true)
+        switchEverything(on: false, in: app, thenResets: true)
         
         // With nothing saved, as at the first start.
         app = launch()
@@ -94,22 +94,40 @@ final class WitlyDevSwitchesUITests: XCTestCase {
         XCTAssertFalse(app.buttons[you].exists, line: line)
     }
     
-    private func switchEverything(_ title: String, in app: XCUIApplication, thenResets: Bool = false) {
+    private func switchEverything(on: Bool, in app: XCUIApplication, thenResets: Bool = false) {
         tap(scroll(to: app.buttons[row].firstMatch, in: app))
-        let button = app.buttons["witly-dev-everything"].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 10))
-        XCTAssertEqual(button.label, title)
-        button.tap()
+        let onButton = app.buttons["witly-dev-everything-on"].firstMatch
+        let offButton = app.buttons["witly-dev-everything-off"].firstMatch
+        XCTAssertTrue((on ? onButton : offButton).waitForExistence(timeout: 10))
+        XCTAssertFalse((on ? offButton : onButton).exists)
         
-        XCTAssertNotEqual(button.label, title)
-        XCTAssertEqual(app.switches["witly-dev-app"].firstMatch.value as? String, title == "Everything on" ? "1" : "0")
+        // With only some on there are both ways.
+        toggle("witly-dev-plus", in: app)
+        XCTAssertTrue(onButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(offButton.exists)
+        attach(app, "Some-On")
+        
+        (on ? onButton : offButton).tap()
+        XCTAssertTrue((on ? onButton : offButton).waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.switches["witly-dev-app"].firstMatch.value as? String, on ? "1" : "0")
+        XCTAssertEqual(app.switches["witly-dev-plus"].firstMatch.value as? String, on ? "1" : "0")
         XCTAssertEqual(app.switches["witly-dev-chat-info"].firstMatch.value as? String, "0")
-        attach(app, title)
+        attach(app, on ? "Everything-On" : "Everything-Off")
+        
         if thenResets {
             tap(scroll(to: app.buttons["witly-dev-reset"].firstMatch, in: app))
-            XCTAssertEqual(button.label, title, "Everything is on again.")
+            XCTAssertTrue(onButton.waitForNonExistence(timeout: 5), "Everything is on again.")
         }
         app.buttons["Done"].firstMatch.tap()
+    }
+    
+    /// On the switch itself, as the row doesn't take a tap.
+    private func toggle(_ identifier: String, in app: XCUIApplication) {
+        let toggle = app.switches[identifier].firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let before = toggle.value as? String
+        toggle.coordinate(withNormalizedOffset: .init(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertNotEqual(toggle.value as? String, before)
     }
     
     private func tap(_ element: XCUIElement, line: UInt = #line) {
