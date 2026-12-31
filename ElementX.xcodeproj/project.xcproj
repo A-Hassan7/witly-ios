@@ -4190,6 +4190,7 @@
                     { "path": "WitlyLivelyDirector.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyIdeaDeck.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyIdeasService.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyKeptRounds.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLeftRounds.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMood.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyRoomSuggestionsViewModel.swift", "target-membership": [ "ElementX/compile-sources" ] },

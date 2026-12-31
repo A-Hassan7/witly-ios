@@ -33,7 +33,19 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         return state
     }
     
-    @Published private var latestRound: WitlyRoomSuggestionsState = .idle
+    @Published private var latestRound: WitlyRoomSuggestionsState = .idle {
+        didSet {
+            keepRound()
+        }
+    }
+    
+    /// `WitlyKeptRounds.Kept.ideaUsedAfter`, for the round that is there now.
+    private var ideaUsedAfter: Date?
+    /// The user has sent one of its ideas. Today's bar goes on showing the others until the chat is left.
+    private var isRoundOver = false
+    /// It was brought back from `WitlyKeptRounds`. One that was still being made when the user left takes its place, as it is newer or has more ideas.
+    private var isRoundFromBefore = false
+    
     /// The message the composer replies to.
     @Published private var replyTarget: WitlyReplyTarget?
     /// The message the user replies to, also one that has no `replyTarget`, such as their own.
@@ -230,6 +242,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         watcher.onNewInboundMessage = { [weak self] in
             guard let self else { return }
             hasNews = self.now().timeIntervalSince(openedAt) >= Self.catchingUp
+            assistant.keptRounds.forget(roomID)
             // Invalidate immediately — don't wait for the debounce to also clear stale cards.
             invalidateForNewMessage()
             if hasNews {
@@ -247,11 +260,16 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             self.assistant.leftRounds.forget(in: self.roomID, where: isOver)
             // An automatic round that waits for the credits would be too late.
             creditsTask?.cancel()
-            self.ideaCard?.userAnswered()
+            userAnswered()
             // The chat's last message is also new to the phone when it was just opened.
             if self.now().timeIntervalSince(openedAt) >= Self.catchingUp || self.ideaCard?.hasJustSent == true {
                 self.ideaCard?.lively.messageSent()
             }
+        }
+        watcher.onMissedMessage = { [weak self] in
+            guard let self else { return }
+            assistant.keptRounds.forget(roomID)
+            invalidateForNewMessage()
         }
         watcher.onShouldGenerate = { [weak self] in
             // The user is busy with one message, and these would be about the whole chat.
@@ -268,12 +286,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             }
             .store(in: &cancellables)
         
-        // The server drops the ideas that rest on what was forgotten, without saying which.
+        // Any of them can rest on what was forgotten.
         assistant.knows.loader.forgottenRooms
             .filter { $0 == roomID }
             .sink { [weak self] _ in
-                self?.ideasTask?.cancel()
-                self?.latestRound.ideas = []
+                self?.turnedOff()
             }
             .store(in: &cancellables)
         
@@ -298,7 +315,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .store(in: &cancellables)
         
         watchCard()
-        watcher.whenLoaded { [weak self] in self?.lookAgain() }
+        watcher.whenLoaded { [weak self] in
+            self?.bringBackKept()
+            self?.lookAgain()
+        }
         if assistant.takeIdeasRequest(for: roomID) {
             showIdeas()
         }
@@ -347,7 +367,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             }
             replyTarget = target
         }
-        if latestRound.phase == .idle, watcher.hasMessages {
+        if latestRound.phase == .idle || isRoundFromBefore, watcher.hasMessages {
             _ = readLeftRound(isAsked: false)
         }
     }
@@ -373,6 +393,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func showIdeas() {
         watcher.whenLoaded { [weak self] in
             guard let self, ideaCard?.canTakeIdea != false else { return }
+            // Else new ones would be made, for credits.
+            bringBackKept()
             lookAgain()
             // A message may have just come in, and its own round be about to start.
             watcher.answeredNewestMessage()
@@ -417,8 +439,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         roundReplyID = replyID
         if replyTo == nil {
+            // First, as it counts as answered then. If this round fails, those from before it must not come back.
+            forgetKeptIfOutdated()
             watcher.answeredNewestMessage()
         }
+        ideaUsedAfter = nil
+        isRoundOver = false
+        isRoundFromBefore = false
         hasSkippedCards = false
         failedMood = nil
         if !latestRound.moods.isEmpty {
@@ -463,13 +490,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The server makes what it was asked for all the same, so this keeps it for when the user is back.
     private func leaveRound() {
         guard ideaCard != nil, !isOff else { return cancelRound() }
-        let round = askedRound
+        var round = askedRound
+        round?.ideaUsedAfter = ideaUsedAfter
         var ideas = Array(paidIdeas.values)
         if round == nil {
             // They need the round that they are for.
             ideas = latestRound.phase == .ready ? ideas : []
             for index in ideas.indices {
                 ideas[index].round = latestRound
+                ideas[index].ideaUsedAfter = ideaUsedAfter
             }
         }
         askedRound = nil
@@ -503,7 +532,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         hasSkippedCards = false
         failedMood = nil
         roundReplyID = replyID
+        isRoundOver = false
+        isRoundFromBefore = false
+        // Before the card starts anew, which says of the round that is there that none of its ideas was used.
+        latestRound = .init(replyTo: replyTarget)
         ideaCard.roundStarted(isAsked: isAsked && asked.mood == nil, isForNews: false)
+        ideaUsedAfter = asked.ideaUsedAfter
         if let mood = asked.mood, let round = asked.round {
             return bringBack(round, for: mood, isAsked: isAsked, card: ideaCard)
         }
@@ -570,8 +604,56 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         failed(isOutOfCredits: (error as? AGChatAPIError)?.status == 402)
     }
     
-    /// Witly was switched off in this chat. Nothing made before is offered when it is on again.
+    /// The ideas from before the chat was left. They wait for a tap on the mascot, as nothing comes up just because a chat is
+    /// opened; today's bar shows them.
+    private func bringBackKept() {
+        forgetKeptIfOutdated()
+        // An older part of the chat can't tell whether there is a newer message.
+        guard latestRound.phase == .idle, !isOff, canStartRound, watcher.isLive,
+              let kept = assistant.keptRounds.kept(in: roomID) else { return }
+        WitlyLog.info("suggestions: \(kept.round.suggestions.count) from before for room \(roomID)")
+        ideaUsedAfter = kept.ideaUsedAfter
+        isRoundOver = false
+        latestRound = kept.round
+        hideEndedCards()
+        isRoundFromBefore = latestRound.phase == .ready
+    }
+    
+    /// Someone wrote since, whoever has the last word now, or the user sent one of the ideas after they had left with it as a draft.
+    private func forgetKeptIfOutdated() {
+        guard let kept = assistant.keptRounds.kept(in: roomID) else { return }
+        if watcher.hasUnansweredMessage || kept.ideaUsedAfter.map({ watcher.newestOwnDate > $0 }) == true {
+            assistant.keptRounds.forget(roomID)
+        }
+    }
+    
+    private func keepRound() {
+        // Not once the user has answered with one of them.
+        guard !isRoundOver, ideaCard?.isDone != true, !isOff else { return }
+        assistant.keptRounds.keep(latestRound, ideaUsedAfter: ideaUsedAfter, in: roomID)
+    }
+    
+    private func ideaWasUsed(_ isUsed: Bool) {
+        guard latestRound.replyTo == nil else { return }
+        ideaUsedAfter = isUsed ? watcher.newestOwnDate : nil
+        keepRound()
+    }
+    
+    private func userAnswered() {
+        ideaCard?.userAnswered()
+        // By date, as this also runs for a message that was there before.
+        if let ideaUsedAfter, watcher.newestOwnDate > ideaUsedAfter {
+            isRoundOver = true
+            ideaCard?.endRound()
+        }
+        if isRoundOver || ideaCard?.isDone == true {
+            assistant.keptRounds.forget(roomID)
+        }
+    }
+    
+    /// Witly was switched off in this chat, or forgot something of it. Nothing made before is offered when it is on again.
     func turnedOff() {
+        assistant.keptRounds.forget(roomID)
         cancelRound()
         latestRound = .idle
         ideaCard?.close()
@@ -590,6 +672,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         let ownDraft = draft == insertedText ? replacedDraft : draft
         insertedText = suggestion.text
         onInsertSuggestion?(suggestion.text)
+        ideaWasUsed(true)
         offerUndo(ownDraft.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 })
     }
     
@@ -598,6 +681,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         offerUndo(nil)
         insertedText = nil
         onInsertSuggestion?(replacedDraft)
+        ideaWasUsed(false)
     }
     
     /// The composer's text changed. After an edit, or once it was sent, there is nothing left to undo.
@@ -836,6 +920,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             guard let self else { return }
             topCardSince = now()
         }
+        ideaCard?.onUse = { [weak self] in self?.ideaWasUsed($0) }
     }
     
     /// Also when it comes back once the keyboard is gone.
@@ -1223,6 +1308,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             ideaCard?.close()
         }
         guard !latestRound.suggestions.isEmpty else {
+            if latestRound.replyTo == nil {
+                assistant.keptRounds.forget(roomID)
+            }
             latestRound = .init(replyTo: latestRound.replyTo)
             return
         }

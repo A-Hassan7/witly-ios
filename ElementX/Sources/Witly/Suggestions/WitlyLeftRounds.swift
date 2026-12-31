@@ -18,6 +18,8 @@ struct WitlyAskedRound {
     var mood: WitlyMood?
     /// What one more idea goes into, if that was done when the chat was left.
     var round: WitlyRoomSuggestionsState?
+    /// `WitlyKeptRounds.Kept.ideaUsedAfter`, when the chat was left.
+    var ideaUsedAfter: Date?
     /// All that the server had to say, once it was read while nobody waited for it.
     var events: [WitlyAIStreamEvent]?
     

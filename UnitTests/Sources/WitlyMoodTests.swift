@@ -2277,6 +2277,74 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
+    // MARK: Coming back to a round that was kept
+    
+    @Test("A round that was done stays when the chat looks for one that was left, and isn't ordered again")
+    func keptRoundStays() async throws {
+        let assistant = WitlyAssistant.inert()
+        let left = try await finishedRound(assistant: assistant)
+        left.stop()
+        
+        let viewModel = makeViewModel(assistant: assistant)
+        #expect(viewModel.state.cards.count == 3)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(viewModel.state.cards.count == 3)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        viewModel.showIdeas()
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+    }
+    
+    @Test("A round for a quoted message is found beside it when the quote is back last, and the one about the chat is there again afterwards")
+    func leftRoundBesideKept() async throws {
+        let assistant = WitlyAssistant.inert()
+        let items = [message("quoted", at: clock.now.addingTimeInterval(-60)), message("newest", at: clock.now)]
+        let left = try await finishedRound(timelineController: .init(.init(timelineItems: items)), assistant: assistant)
+        MoodURLProtocol.server.repliesLosses = 1
+        MoodURLProtocol.server.isLossHeld = true
+        left.suggestReply(toEventID: "quoted")
+        try await waitUntil { left.state.replyTo?.eventID == "quoted" && left.idea?.text == "First" }
+        left.stop()
+        MoodURLProtocol.server.isLossHeld = false
+        
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)), assistant: assistant)
+        #expect(viewModel.state.cards.count == 3)
+        viewModel.composerReplyChanged(eventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.state.replyTo?.eventID == "quoted")
+        #expect(viewModel.state.cards.count == 3)
+        
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo == nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        viewModel.stop()
+    }
+    
+    @Test("An idea that waited as a draft ends its round once it is sent, also with one more on its way")
+    func usedIdeaOfALeftRound() async throws {
+        MoodURLProtocol.server.moreDelay = 0.3
+        let assistant = WitlyAssistant.inert()
+        let old = message("old", at: clock.now)
+        let left = try await finishedRound(timelineController: .init(.init(timelineItems: [old])), assistant: assistant)
+        try left.insertSuggestion(#require(left.idea))
+        left.moodTapped(Self.mood("dry"))
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 }
+        left.stop()
+        
+        let timeline = TimelineControllerMock(.init(timelineItems: [old]))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        #expect(viewModel.moodInProgress == "dry")
+        update(timeline, [old, message("mine", at: clock.now.addingTimeInterval(60), isOutgoing: true)])
+        #expect(viewModel.idea == nil)
+        try await waitUntil { viewModel.moodInProgress == nil }
+        #expect(viewModel.idea == nil)
+        #expect(assistant.keptRounds.round(in: "!a:b") == nil)
+        viewModel.stop()
+    }
+    
     @Test("\"Suggest a reply\" again for the same message makes one round, also when the quote was taken away in between", arguments: [true, false])
     func suggestReplyTwice(isTakenAway: Bool) async throws {
         MoodURLProtocol.server.askDelay = 0.3
