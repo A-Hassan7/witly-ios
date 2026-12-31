@@ -403,6 +403,8 @@ final class WitlyMakeForm {
     @discardableResult
     func readPhotos(_ loads: [() async -> Data?]) -> Task<[WitlyCreationPhoto], Never> {
         readingCount += loads.count
+        // It would stand in front of what comes of these, and "Try again" would then order without one that couldn't be read.
+        hasNoSignal = false
         // Of the kind they were chosen for. With another one now, those that it doesn't use are kept.
         let limit = photoLimit(of: kind)
         return Task {

@@ -1168,6 +1168,25 @@ extension WitlyMakeFormTests {
         #expect(await service.orders.isEmpty)
     }
     
+    /// "Try again" would order and charge without the second photo, and nothing would have said so.
+    @Test
+    func aPhotoThatFailsAfterNoSignalIsSaid() async {
+        let service = FakeMakeService()
+        await service.refuseUploads(with: AGChatAPIError(status: -1, detail: ""))
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]), service: service)
+        form.content.isAgreed = true
+        #expect(await form.make() == nil)
+        #expect(form.notice == .noSignal)
+        
+        let reading = form.readPhotos([{ nil }])
+        #expect(form.notice == nil)
+        #expect(!form.canMake)
+        #expect(await reading.value.isEmpty)
+        #expect(form.notice == .problem(.photoUnreadable))
+        #expect(form.usedPhotos.count == 1)
+        #expect(await service.orders.isEmpty)
+    }
+    
     @Test
     func oneThatFailsIsSaidThoughTheOthersAreThere() async {
         let form = await form(.init(scope: .inbox, prompt: "Moon"))
