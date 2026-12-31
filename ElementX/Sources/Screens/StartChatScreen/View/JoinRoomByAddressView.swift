@@ -68,7 +68,7 @@ struct JoinRoomByAddressView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .padding(.top, topPadding) // For the drag indicator
-        .presentationDetents([.height(sheetHeight + topPadding)])
+        .witlySheetHeight(sheetHeight + topPadding, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.visible)
         .presentationBackground(.compound.bgCanvasDefault)
         .onAppear {

@@ -138,7 +138,7 @@ struct WitlyFinishedSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

@@ -74,7 +74,7 @@ struct WitlyMessageMenu: View {
         .witlyScrollsBelowGrabber()
         .background(WitlyTokens.paper)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

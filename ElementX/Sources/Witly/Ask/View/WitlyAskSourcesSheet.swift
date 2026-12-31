@@ -55,7 +55,7 @@ struct WitlyAskSourcesSheet: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background(WitlyTokens.paper.ignoresSafeArea())
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
     }

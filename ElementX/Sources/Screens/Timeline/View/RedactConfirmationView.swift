@@ -39,7 +39,7 @@ struct RedactConfirmationView: View {
                 }
             }
         }
-        .presentationDetents([.height(sheetHeight + topPadding)])
+        .witlySheetHeight(sheetHeight + topPadding, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
         .presentationDragIndicator(.hidden)
         .presentationBackground(.compound.bgCanvasDefault)
         .interactiveDismissDisabled()

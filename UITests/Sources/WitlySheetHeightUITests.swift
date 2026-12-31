@@ -1,0 +1,258 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import XCTest
+
+/// Sheets that are as high as their content. Run it on a small iPhone with a button, such as an iPhone SE: there the app stopped answering
+/// for good when a finger moved up and down in one with large text. It then fails because the app says nothing any more.
+/// The tests for an iPhone on its side are for any iPhone.
+@MainActor
+final class WitlySheetHeightUITests: XCTestCase {
+    private enum Size: String {
+        case usual = "UICTContentSizeCategoryL"
+        case extraExtraLarge = "UICTContentSizeCategoryXXL"
+        /// The largest there is.
+        case largest = "UICTContentSizeCategoryAccessibilityXXXL"
+    }
+    
+    private struct Sheet {
+        let screen: String
+        /// Closes the sheet, or opens another one over it.
+        let button: String
+        var environment = [String: String]()
+        /// Pressed first, to open it.
+        var opener: String?
+    }
+    
+    private let messageMenu = Sheet(screen: "message", button: "Reply", environment: ["WITLY_MESSAGE": "own", "WITLY_MESSAGE_MENU": "1", "WITLY_MAKE": "1"])
+    private let creation = Sheet(screen: "creation-sheet", button: "Send to Priya", environment: ["WITLY_MAKE": "1"])
+    
+    override func setUp() async throws {
+        continueAfterFailure = false
+        // An app that has stopped can hold up each step for a minute.
+        executionTimeAllowance = 300
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
+    // MARK: - Up and down
+    
+    func testMessageMenuWithTheLargestText() {
+        checkSwipes(messageMenu, size: .largest)
+    }
+    
+    func testMessageMenuWithLargeText() {
+        checkSwipes(messageMenu, size: .extraExtraLarge)
+    }
+    
+    func testCreationWithTheLargestText() {
+        checkSwipes(creation, size: .largest)
+    }
+    
+    func testCreationWithLargeText() {
+        checkSwipes(creation, size: .extraExtraLarge)
+    }
+    
+    func testSlowDragsInTheMessageMenu() {
+        checkSlowDrags(messageMenu, size: .largest)
+    }
+    
+    func testSlowDragsInACreation() {
+        checkSlowDrags(creation, size: .largest)
+        checkSlowDrags(creation, size: .extraExtraLarge)
+    }
+    
+    func testMakeSheet() {
+        checkSwipes(.init(screen: "make-picture", button: "Photos and shape", environment: ["WITLY_MAKE": "1"]), size: .largest)
+    }
+    
+    func testPlusMenu() {
+        checkSwipes(.init(screen: "plus-own", button: "File"), size: .largest)
+    }
+    
+    func testMascotMenu() {
+        checkSwipes(.init(screen: "chat-moods", button: "Refresh this idea", environment: ["WITLY_MOOD": "menu", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"]),
+                    size: .largest)
+    }
+    
+    func testMenuOfAChat() {
+        checkSwipes(.init(screen: "chat-menu", button: "Chat info"), size: .largest)
+    }
+    
+    func testAppsOfTheInbox() {
+        checkSwipes(.init(screen: "inbox_apps", button: "WhatsApp"), size: .largest)
+    }
+    
+    func testRequest() {
+        checkSwipes(.init(screen: "requests_join", button: "Accept"), size: .largest)
+    }
+    
+    func testWhatNeedsTheUser() {
+        checkSwipes(.init(screen: "boardNeedsSheet", button: "Save recovery code"), size: .largest)
+    }
+    
+    func testNoteAboutTesting() {
+        checkSwipes(.init(screen: "testingNote", button: "Done"), size: .largest)
+    }
+    
+    func testSignOutOfADevice() {
+        checkSwipes(.init(screen: "devicesSignOut", button: "Cancel"), size: .largest)
+    }
+    
+    /// Pages of Element's.
+    func testRemoveMessage() {
+        var sheet = messageMenu
+        sheet.opener = "Delete for everyone"
+        checkSwipes(.init(screen: sheet.screen, button: "Cancel", environment: sheet.environment, opener: sheet.opener), size: .largest)
+    }
+    
+    func testQuestionsOfElements() {
+        checkSwipes(.init(screen: "question-invite", button: "Cancel"), size: .largest)
+        checkSwipes(.init(screen: "question-remove-file", button: "Cancel"), size: .largest)
+        checkSwipes(.init(screen: "question-not-sent", button: "Cancel for now"), size: .largest)
+    }
+    
+    // MARK: - On its side
+    
+    func testMessageMenuOnItsSide() {
+        for isDark in [false, true] {
+            checkOnItsSide(isDark: isDark, size: .usual)
+        }
+    }
+    
+    func testMessageMenuOnItsSideWithTheLargestText() {
+        checkOnItsSide(isDark: false, size: .largest)
+    }
+    
+    /// Turned while the menu is open, and back.
+    func testTurningWithTheMessageMenuOpen() {
+        let app = open(messageMenu, size: .usual)
+        let upright = menu(in: app).frame.minY
+        XCUIDevice.shared.orientation = .landscapeLeft
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertGreaterThan(menu(in: app).frame.minY, 40, "Something of the chat has to show above it")
+        attachScreen("Turned")
+        XCUIDevice.shared.orientation = .portrait
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertEqual(menu(in: app).frame.minY, upright, accuracy: 2)
+        attachScreen("Turned-Back")
+    }
+    
+    // MARK: - Helpers
+    
+    /// As fast as a finger flicks, which presses nothing.
+    private func checkSwipes(_ sheet: Sheet, size: Size) {
+        let app = open(sheet, size: size)
+        for _ in 0..<3 {
+            app.swipeUp()
+            app.swipeUp()
+            // Where little scrolls this can close it, which is an answer too.
+            guard button(sheet.button, in: app).exists else { return }
+            app.swipeDown()
+        }
+        checkAnswer(of: app, to: sheet, size: size)
+    }
+    
+    private func checkSlowDrags(_ sheet: Sheet, size: Size) {
+        let app = open(sheet, size: size)
+        let middle = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        for distance in [-200, 200, -60, 60, -200, 120] as [CGFloat] {
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(100), thenHoldForDuration: 0.3)
+        }
+        checkAnswer(of: app, to: sheet, size: size)
+    }
+    
+    /// An app that hangs doesn't say what is on its screen, so this fails after a while.
+    private func checkAnswer(of app: XCUIApplication, to sheet: Sheet, size: Size) {
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "\(sheet.screen)-\(size)-Swiped")
+        let button = button(sheet.button, in: app)
+        guard button.waitForExistence(timeout: 10) else {
+            // Closed by the last finger that went down. The page behind is there, or the app has stopped.
+            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(sheet.screen) doesn't answer")
+            return
+        }
+        for swipe in 0..<8 where !button.isHittable {
+            if swipe < 4 {
+                app.swipeUp()
+            } else {
+                app.swipeDown()
+            }
+            Thread.sleep(forTimeInterval: 1)
+        }
+        XCTAssertTrue(button.isHittable, "\(sheet.button) can't be reached in \(sheet.screen)")
+        button.tap()
+        let isGone = XCTNSPredicateExpectation(predicate: .init(format: "exists == false OR isHittable == false"), object: button)
+        XCTAssertEqual(XCTWaiter.wait(for: [isGone], timeout: 10), .completed, "\(sheet.button) did nothing in \(sheet.screen)")
+    }
+    
+    private func checkOnItsSide(isDark: Bool, size: Size) {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        var sheet = messageMenu
+        sheet.environment["WITLY_DARK"] = isDark ? "1" : "0"
+        let app = open(sheet, size: size)
+        let menu = menu(in: app)
+        XCTAssertGreaterThan(menu.frame.minY, 40, "Something of the chat has to show above it")
+        attachScreen("Side-\(size)-\(isDark ? "Dark" : "Light")")
+        // By the grabber.
+        let start = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: menu.frame.midX, dy: menu.frame.minY - 6))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 280)))
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 5), "Pulling the grabber down has to close it")
+        attachScreen("Side-\(size)-\(isDark ? "Dark" : "Light")-Closed")
+    }
+    
+    /// What scrolls in the menu, 16 below the top of the sheet.
+    private func menu(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)[A11yIdentifiers.roomScreen.timelineItemActionMenu].firstMatch
+    }
+    
+    /// A second line of a button is read out after its title, and an icon can be before it.
+    private func button(_ title: String, in app: XCUIApplication) -> XCUIElement {
+        let exact = app.buttons.matching(NSPredicate(format: "label == %@", title)).firstMatch
+        guard !exact.exists else { return exact }
+        return app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label ENDSWITH %@", title + ", ", ", " + title)).firstMatch
+    }
+    
+    private func open(_ sheet: Sheet, size: Size) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": sheet.screen,
+                                 "WITLY_INBOX": "1"].merging(sheet.environment) { $1 }
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", size.rawValue]
+        app.launch()
+        if let opener = sheet.opener {
+            let button = button(opener, in: app)
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            // Until the menu stands.
+            Thread.sleep(forTimeInterval: 1)
+            for _ in 0..<4 where !button.isHittable {
+                app.swipeUp()
+                Thread.sleep(forTimeInterval: 1)
+            }
+            button.tap()
+        }
+        XCTAssertTrue(button(sheet.button, in: app).waitForExistence(timeout: 20), "\(sheet.screen) didn't open")
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        keep(.init(screenshot: app.screenshot()), name)
+    }
+    
+    /// A picture of the app is cut while the iPhone is on its side.
+    private func attachScreen(_ name: String) {
+        keep(.init(screenshot: XCUIScreen.main.screenshot()), name)
+    }
+    
+    private func keep(_ attachment: XCTAttachment, _ name: String) {
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

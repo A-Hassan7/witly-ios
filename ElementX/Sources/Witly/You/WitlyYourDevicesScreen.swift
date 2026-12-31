@@ -129,7 +129,8 @@ struct WitlySignOutQuestion: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .presentationDetents([.height(height)])
+        .witlySheetHeight(height)
+        .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(context.viewState.isSigningOut)
     }
     

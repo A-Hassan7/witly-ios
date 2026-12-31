@@ -140,7 +140,7 @@ struct WitlyInboxAppsSheet: View {
         }
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
         // With many apps the sheet goes up to the top of the screen, and only the apps scroll.
-        .presentationDetents([.height(titleHeight + choicesHeight + cancelHeight)])
+        .witlySheetHeight(titleHeight + choicesHeight + cancelHeight)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

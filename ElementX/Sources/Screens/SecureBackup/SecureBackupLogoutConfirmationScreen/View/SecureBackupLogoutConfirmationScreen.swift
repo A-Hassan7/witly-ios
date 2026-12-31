@@ -40,7 +40,7 @@ struct SecureBackupLogoutConfirmationScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .toolbarVisibility(.visible, for: .navigationBar)
         .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { navigationBarHeight = $0 }
-        .presentationDetents(mode.isInitial ? [.height(fittedSheetHeight)] : [.large])
+        .witlySheetHeight(mode.isInitial ? fittedSheetHeight : nil, standsLowOnItsSide: false) // WITLY SEAM (sheet height)
         .alert(item: $context.alertInfo)
     }
     

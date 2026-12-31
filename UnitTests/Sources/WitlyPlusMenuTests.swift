@@ -262,14 +262,17 @@ struct WitlyPlusMenuTests {
         height.page = 400
         height.header = 60
         height.content = 340
-        #expect(height.detents == [.medium, .large])
+        #expect(height.needed == nil)
+        #expect(height.others == [.medium, .large])
         
         // Larger text.
         height.content = 500.4
-        #expect(height.detents == [.height(561 + WitlyPhotosOffHeight.spare), .large])
+        #expect(height.needed == 561 + WitlyPhotosOffHeight.spare)
+        #expect(height.others == [.large])
         // The sheet has grown, and stays.
         height.page = 569
-        #expect(height.detents == [.height(561 + WitlyPhotosOffHeight.spare), .large])
+        #expect(height.needed == 561 + WitlyPhotosOffHeight.spare)
+        #expect(height.others == [.large])
     }
     
     /// Upright, and on its side, with what iOS keeps for itself already taken off.

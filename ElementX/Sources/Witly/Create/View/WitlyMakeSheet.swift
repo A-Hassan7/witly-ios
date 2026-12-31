@@ -67,7 +67,7 @@ struct WitlyMakeSheet: View {
             }
         }
         .background(WitlyTokens.paper)
-        .presentationDetents([showsOptions ? .large : .height(height)])
+        .witlySheetHeight(showsOptions ? nil : height)
         .presentationDragIndicator(.visible)
         .presentationCornerRadius(WitlyTokens.Radius.sheet)
         .presentationBackground(WitlyTokens.paper)

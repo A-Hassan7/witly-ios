@@ -373,7 +373,8 @@ class TimelineMediaPreviewController: QLPreviewController {
     private func presentMediaDetails(for mediaItem: TimelineMediaPreviewItem.Media) {
         let safeArea = view.safeAreaInsets.bottom
         let sheetHeightBinding = Binding { safeArea } set: { [weak self] newValue, _ in
-            self?.detailsHostingController?.sheetPresentationController?.detents = [.height(newValue)]
+            // WITLY SEAM (sheet height): as `witlySheetHeight` does.
+            self?.detailsHostingController?.sheetPresentationController?.detents = [WitlySheetRoom.current.fits(newValue) ? .height(newValue) : .large()]
         }
         
         let hostingController = UIHostingController(rootView: TimelineMediaPreviewDetailsView(item: mediaItem,
