@@ -72,4 +72,5 @@ struct RoomSelectionRoom: Identifiable, Equatable {
     let title: String
     let description: String
     let avatar: RoomAvatar
+    var platform: WitlyPlatformIdentity = .unknown // WITLY SEAM (send-at-once)
 }

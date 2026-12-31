@@ -6,7 +6,7 @@
 import SwiftUI
 
 extension View {
-    /// "Send to a chat": Element's chat picker over a page that stays. A tap on a chat chooses it, and sends nothing.
+    /// "Send to": Element's chat picker over a page that stays. A tap on a chat chooses it, and sends nothing.
     func witlyChoosesChat(isPresented: Binding<Bool>, assistant: WitlyAssistant, onChoose: @escaping (WitlyAssistant.Destination) -> Void) -> some View {
         sheet(isPresented: isPresented) {
             WitlyChatPicker(assistant: assistant, onChoose: onChoose)
@@ -58,6 +58,22 @@ extension RoomSelectionScreenViewModel {
                        userIndicatorController: UserIndicatorControllerProtocol) -> RoomSelectionScreenViewModel {
         .init(payload: .mediaFiles(roomID: nil, mediaFiles: []), userSession: userSession, sessionsPublisher: .init([userSession]),
               appMediator: appMediator, userIndicatorController: userIndicatorController)
+    }
+}
+
+extension RoomSelectionRoom {
+    /// The line below the name. Without one the name stands in the middle of the picture.
+    /// - Parameter hasPicture: with very large text there is none. Then the app's name takes the place of the logo on it.
+    func witlyDescription(hasPicture: Bool) -> String? {
+        if !hasPicture, let app = platform.displayName {
+            return app
+        }
+        return description.isEmpty ? nil : description
+    }
+    
+    /// Names the app too, as the same person can be there once for each.
+    var witlyLabel: String {
+        [title, platform.displayName, description].compactMap { $0?.isEmpty == false ? $0 : nil }.joined(separator: ", ")
     }
 }
 

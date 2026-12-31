@@ -42,3 +42,20 @@ struct WitlyAppLogo: View {
         }
     }
 }
+
+extension View {
+    /// The logo of a chat's app, on the corner of the chat's picture. An unknown app has none.
+    /// - Parameters:
+    ///   - size: of the logo.
+    ///   - background: what the picture stands on.
+    func witlyAppLogo(of platform: WitlyPlatformIdentity, size: CGFloat = 20, on background: Color) -> some View {
+        overlay(alignment: .bottomTrailing) {
+            if platform != .unknown {
+                WitlyAppLogo(platform: platform, size: size)
+                    .padding(2)
+                    .background(background, in: .circle)
+                    .offset(x: 3, y: 2)
+            }
+        }
+    }
+}

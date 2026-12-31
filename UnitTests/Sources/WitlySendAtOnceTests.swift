@@ -200,6 +200,22 @@ struct WitlySendAtOnceTests {
         }
     }
     
+    @Test("Two chats with the same person differ by their app, also without a picture")
+    func appsInTheList() {
+        func room(_ platform: WitlyPlatformIdentity, description: String = "") -> RoomSelectionRoom {
+            .init(id: "!a:b", title: "Priya", description: description, avatar: .room(id: "!a:b", name: "Priya", avatarURL: nil), platform: platform)
+        }
+        #expect(room(.whatsapp).witlyLabel == "Priya, WhatsApp")
+        #expect(room(.instagram).witlyLabel == "Priya, Instagram")
+        #expect(room(.slack, description: "Tess, Kofi").witlyLabel == "Priya, Slack, Tess, Kofi")
+        #expect(room(.unknown).witlyLabel == "Priya")
+        
+        #expect(room(.whatsapp).witlyDescription(hasPicture: true) == nil, "An empty line would push the name up")
+        #expect(room(.whatsapp).witlyDescription(hasPicture: false) == "WhatsApp")
+        #expect(room(.slack, description: "Tess, Kofi").witlyDescription(hasPicture: true) == "Tess, Kofi")
+        #expect(room(.unknown).witlyDescription(hasPicture: false) == nil)
+    }
+    
     // MARK: - Helpers
     
     private static func picture() throws -> URL {
