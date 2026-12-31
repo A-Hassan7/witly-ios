@@ -28,10 +28,10 @@ nonisolated enum WitlyIdeaEvent: String, Codable, CaseIterable, Sendable {
 final class WitlyIdeaCounts {
     /// The events that ideas had. An idea is gone with its round, so this needs no longer memory.
     private var counted: Set<String> = []
-    private let send: (WitlyCreationKind, WitlyIdeaEvent) async throws -> Void
+    private let send: (WitlyIdea.Format, WitlyIdeaEvent) async throws -> Void
     
     /// - Parameter send: does nothing while counting is off.
-    init(send: @escaping (WitlyCreationKind, WitlyIdeaEvent) async throws -> Void = { _, _ in }) {
+    init(send: @escaping (WitlyIdea.Format, WitlyIdeaEvent) async throws -> Void = { _, _ in }) {
         self.send = send
     }
     
@@ -44,7 +44,7 @@ final class WitlyIdeaCounts {
     /// Adds one. Nothing waits for it, and it is never sent again: the server can't tell a repeat from another one, and a
     /// missing number does less harm than one too many.
     @discardableResult
-    func count(_ event: WitlyIdeaEvent, of kind: WitlyCreationKind) -> Task<Void, Never> {
+    func count(_ event: WitlyIdeaEvent, of kind: WitlyIdea.Format) -> Task<Void, Never> {
         Task { [send] in try? await send(kind, event) }
     }
     
@@ -57,14 +57,41 @@ final class WitlyIdeaCounts {
         countOnce(.tapped, of: idea)
     }
     
+    /// For a popular meme or GIF, which has no creation that would count it.
+    func sent(_ idea: WitlyIdea) {
+        countOnce(.sent, of: idea)
+    }
+    
     private func countOnce(_ event: WitlyIdeaEvent, of idea: WitlyIdea) {
         guard counted.insert("\(event.rawValue) \(idea.id)").inserted else { return }
-        count(event, of: idea.format.kind)
+        count(event, of: idea.format)
     }
 }
 
 extension WitlyIdea.Format {
-    var kind: WitlyCreationKind {
+    /// What Make is asked for. Nil for one that people know, which is found and not made.
+    var kind: WitlyCreationKind? {
+        switch self {
+        case .meme: .meme
+        case .image: .image
+        case .video: .video
+        case .popularMeme, .popularGIF: nil
+        }
+    }
+    
+    /// What to search for its words. Nil for one that is made.
+    var popularKind: WitlyKlipyKind? {
+        switch self {
+        case .popularMeme: .meme
+        case .popularGIF: .gif
+        case .meme, .image, .video: nil
+        }
+    }
+}
+
+extension WitlyCreationKind {
+    /// What it counts as.
+    var format: WitlyIdea.Format {
         switch self {
         case .meme: .meme
         case .image: .image

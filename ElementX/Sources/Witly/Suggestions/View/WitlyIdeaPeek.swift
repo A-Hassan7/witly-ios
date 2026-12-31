@@ -11,9 +11,11 @@ extension WitlyRoomSuggestionsViewModel {
     /// never stand there without it. So once a reply was used and sent, they are over with its card.
     var peekingIdeas: [WitlyIdea] {
         guard let ideaCard, isIdeaShowing, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
-        // Not one of a kind that the server is known not to make now.
-        guard let kinds = assistant.creations.makeKinds else { return state.ideas }
-        return state.ideas.filter { idea in kinds.contains { $0.id == idea.format.kind } }
+        return state.ideas.filter { idea in
+            guard let kind = idea.format.kind else { return assistant.popular.isAvailable }
+            // Not one of a kind that the server is known not to make now.
+            return assistant.creations.makeKinds?.contains { $0.id == kind } ?? true
+        }
     }
     
     /// The one that a tap is for.
@@ -22,7 +24,8 @@ extension WitlyRoomSuggestionsViewModel {
         return ideas.first { $0.id == ideaInFront } ?? ideas.first
     }
     
-    /// Opens the Make sheet, filled in. A second tap doesn't open it again, and nothing is made or charged before Make.
+    /// Opens the Make sheet, filled in. Nothing is made or charged before Make. For a popular one it opens the page for popular memes
+    /// and GIFs, and only then KLIPY is asked for its words. A second tap doesn't open it again.
     func openIdea(_ idea: WitlyIdea) {
         guard ideaToMake == nil, peekingIdeas.contains(idea) else { return }
         assistant.creations.counts.tapped(idea)
@@ -48,9 +51,17 @@ struct WitlyIdeaPeek: ViewModifier {
                 viewModel.assistant.creations.counts.shown(front.map { [$0] } ?? [])
             }
             .sheet(item: $viewModel.ideaToMake, onDismiss: viewModel.ideaSheetClosed) { idea in
-                WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)), isInChat: true,
-                               onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
-                               onMade: { _ in viewModel.removeIdea(idea.id) })
+                if let kind = idea.format.popularKind {
+                    WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, kind: kind, words: idea.words,
+                                      onSent: { [weak viewModel, counts = viewModel.assistant.creations.counts] in
+                                          counts.sent(idea)
+                                          viewModel?.removeIdea(idea.id)
+                                      })
+                } else {
+                    WitlyMakeSheet(assistant: viewModel.assistant, draft: .init(idea: idea, scope: .room(id: viewModel.roomID)), isInChat: true,
+                                   onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
+                                   onMade: { _ in viewModel.removeIdea(idea.id) })
+                }
             }
     }
     

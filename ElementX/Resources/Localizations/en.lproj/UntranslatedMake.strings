@@ -217,3 +217,24 @@
 "screen_witly_creations_cancel_title" = "Cancel creation?";
 "screen_witly_creations_cancel_message" = "This attempt still counts towards the daily limit.";
 "screen_witly_creations_edit" = "Edit description";
+"screen_witly_popular_title" = "Popular";
+"screen_witly_popular_memes" = "Memes";
+"screen_witly_popular_gifs" = "GIFs";
+/* On a GIF, and for one without a title */
+"screen_witly_popular_gif" = "GIF";
+"screen_witly_popular_search" = "Search KLIPY";
+"screen_witly_popular_mark" = "Powered by KLIPY";
+"screen_witly_popular_searching" = "Searching…";
+"screen_witly_popular_none_title" = "Nothing found";
+"screen_witly_popular_none_message" = "Try different words or clear the search.";
+"screen_witly_popular_loading_more" = "Loading more…";
+"screen_witly_popular_failed" = "That didn’t work";
+"screen_witly_popular_limit_title" = "Limit reached";
+"screen_witly_popular_limit_message" = "Try KLIPY again later.";
+/* For VoiceOver: the title of a meme or GIF. Localazy: change %x$@ -> %x$s */
+"screen_witly_popular_preview" = "Preview %1$@";
+"screen_witly_popular_back" = "Back to results";
+"screen_witly_popular_report_meme" = "Report this meme?";
+"screen_witly_popular_report_gif" = "Report this GIF?";
+"screen_witly_popular_report" = "Report to KLIPY";
+"screen_witly_popular_reported" = "Reported to KLIPY";

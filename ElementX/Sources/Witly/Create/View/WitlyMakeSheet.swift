@@ -20,8 +20,6 @@ struct WitlyMakeSheet: View {
     let isInChat: Bool
     /// The message it is made from. It is only shown, and never sent anywhere.
     let quote: String?
-    /// Opens the popular memes and GIFs. Nil while the server has them switched off.
-    let onPopular: (() -> Void)?
     /// The idea it was filled in from has gone, and the sheet closes by itself. Whoever opened it says why.
     let onIdeaGone: () -> Void
     let onMade: (WitlyCreation) -> Void
@@ -29,22 +27,22 @@ struct WitlyMakeSheet: View {
     @State private var form: WitlyMakeForm
     @State private var showsOptions: Bool
     @State private var showsCreations = false
+    @State private var showsPopular = false
     @State private var height: CGFloat = 420
     @Environment(\.dismiss) private var dismiss
     
     /// - Parameter draft: what is filled in already.
     init(assistant: WitlyAssistant, draft: WitlyCreationDraft, isInChat: Bool, quote: String? = nil,
-         onPopular: (() -> Void)? = nil, onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
+         onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
         self.init(assistant: assistant, form: .init(draft: draft, store: assistant.creations, credits: assistant.credits), isInChat: isInChat,
-                  quote: quote, onPopular: onPopular, onIdeaGone: onIdeaGone, onMade: onMade)
+                  quote: quote, onIdeaGone: onIdeaGone, onMade: onMade)
     }
     
     init(assistant: WitlyAssistant, form: WitlyMakeForm, isInChat: Bool, quote: String? = nil, showsOptions: Bool = false,
-         onPopular: (() -> Void)? = nil, onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
+         onIdeaGone: @escaping () -> Void = { }, onMade: @escaping (WitlyCreation) -> Void) {
         self.assistant = assistant
         self.isInChat = isInChat
         self.quote = quote
-        self.onPopular = onPopular
         self.onIdeaGone = onIdeaGone
         self.onMade = onMade
         _showsOptions = State(initialValue: showsOptions)
@@ -79,6 +77,9 @@ struct WitlyMakeSheet: View {
         .sheet(isPresented: $showsCreations) {
             WitlyCreationsScreen(assistant: assistant, roomID: form.scope.roomID) { showsCreations = false }
         }
+        .sheet(isPresented: $showsPopular) {
+            WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
+        }
         // Prices and limits can have changed since the last time.
         .task { await assistant.refresh() }
         .onChange(of: form.isIdeaGone) { _, isGone in
@@ -108,8 +109,8 @@ struct WitlyMakeSheet: View {
                 outOfCredits
             } else if let kind = form.kind {
                 WitlyMakeCompactView(form: form, kind: kind, isInChat: isInChat, quote: quote, onOptions: { showsOptions = true },
-                                     onPopular: onPopular, onMake: make, onFindOut: findOut, onCredits: showCredits,
-                                     onCreations: { showsCreations = true })
+                                     onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, onMake: make,
+                                     onFindOut: findOut, onCredits: showCredits, onCreations: { showsCreations = true })
             } else if assistant.creations.makeKinds == nil, assistant.creations.loadState == .loading {
                 ProgressView()
                     .accessibilityLabel(L10n.commonLoading)
@@ -151,6 +152,11 @@ struct WitlyMakeSheet: View {
                 .padding(.top, 6)
             WitlyMainButton(title: UntranslatedL10n.screenWitlyCreditsAction, isCompact: true, action: showCredits)
                 .padding(.top, 18)
+            // Sending one costs no credits.
+            if assistant.popular.isAvailable {
+                WitlyMakePopularLink { showsPopular = true }
+                    .padding(.top, 8)
+            }
         }
         .multilineTextAlignment(.center)
         .frame(maxWidth: .infinity)
@@ -189,6 +195,7 @@ private struct WitlyMakeCompactView: View {
     let isInChat: Bool
     let quote: String?
     let onOptions: () -> Void
+    /// Opens the popular memes and GIFs. Nil while the server has them switched off.
     let onPopular: (() -> Void)?
     let onMake: () -> Void
     let onFindOut: () -> Void
@@ -235,7 +242,9 @@ private struct WitlyMakeCompactView: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 9)
             if kind.id == .meme, let onPopular {
-                popularLink(onPopular)
+                WitlyMakePopularLink(onOpen: onPopular)
+                    // Sending one closes this sheet, and with it what is known about an open order.
+                    .disabled(form.isLocked)
                     .padding(.top, 8)
             }
         }
@@ -441,12 +450,19 @@ private struct WitlyMakeCompactView: View {
             Text(sentences.joined(separator: "\n"))
         }
     }
+}
+
+private struct WitlyMakePopularLink: View {
+    let onOpen: () -> Void
     
-    private func popularLink(_ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        Button(action: onOpen) {
             HStack(spacing: 10) {
                 WitlyMakeSymbol(image: Image(systemName: "face.smiling"))
                 Text(UntranslatedL10n.screenWitlyCreateSheetPopular)
+                    .multilineTextAlignment(.leading)
                 Image(systemName: "chevron.right").imageScale(.small)
             }
             .font(WitlyTokens.Fonts.preview)

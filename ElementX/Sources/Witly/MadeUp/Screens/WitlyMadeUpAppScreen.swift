@@ -158,7 +158,9 @@ extension WitlyMadeUp {
                               knows: knows,
                               styleControls: .init(showsFlirting: showsFlirting),
                               thumbnails: WitlyPreviewThumbnailLoader(),
-                              creationMemory: creationMemory)
+                              creationMemory: creationMemory,
+                              // Off unless the screen has an answer for `GET /klipy`.
+                              popular: .init(client: WitlyKlipyClient()))
     }
     
     /// Enough for the list of past questions to scroll with the largest text.
