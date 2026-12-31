@@ -136,6 +136,11 @@ private struct WitlyMascotCardHint: View {
     @Bindable var card: WitlyIdeaCard
     let onSend: () -> Void
     
+    /// Quiet without words, as it then only opens the field. With words it is full, whether the field is in use or not.
+    private var arrow: WitlyHintArrow {
+        .init(isReady: !card.menuHint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, isInUse: true)
+    }
+    
     var body: some View {
         HStack(spacing: 5) {
             TextField(text: $card.menuHint, prompt: Text(UntranslatedL10n.screenWitlyShortcutsHint).foregroundStyle(WitlyTokens.muted)) {
@@ -154,9 +159,9 @@ private struct WitlyMascotCardHint: View {
             Button(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(accent.onFill)
+                    .foregroundStyle(arrow.color(in: accent))
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                    .background(accent.fill, in: .circle)
+                    .background(arrow.fill(in: accent), in: .circle)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(UntranslatedL10n.screenWitlyShortcutsSendHint)

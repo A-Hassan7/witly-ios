@@ -130,19 +130,24 @@ final class WitlyKnowsLockUITests: XCTestCase {
         leaveAndReturn(app)
         XCTAssertTrue(app.buttons["Unlock"].waitForExistence(timeout: 10))
         app.navigationBars.buttons["Back"].firstMatch.tap()
-        XCTAssertTrue(app.alerts.buttons["Discard"].waitForExistence(timeout: 5))
+        // A card of our own, not an alert.
+        let question = app.descendants(matching: .any)["witly-question"].firstMatch
+        XCTAssertTrue(question.buttons["Discard"].waitForExistence(timeout: 5))
         attach(app, "Rules-Covered-Leaving")
-        XCTAssertTrue(app.alerts["Discard changes?"].exists)
-        XCTAssertTrue(app.alerts.staticTexts["Unlock first if you want to save them."].exists)
-        XCTAssertFalse(app.alerts.buttons["Save"].exists)
-        app.alerts.buttons["Cancel"].tap()
+        XCTAssertTrue(question.staticTexts["Discard changes?"].exists)
+        XCTAssertTrue(question.staticTexts["Unlock first if you want to save them."].exists)
+        XCTAssertFalse(question.buttons["Save"].exists)
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
         
         // Once open, what was typed is there and can be saved.
         app.buttons["Unlock"].tap()
         XCTAssertTrue(app.buttons["Unlock"].waitForNonExistence(timeout: 5))
         app.navigationBars.buttons["Back"].firstMatch.tap()
-        XCTAssertTrue(app.alerts.buttons["Save"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.alerts["Save changes?"].exists)
+        XCTAssertTrue(question.buttons["Save"].waitForExistence(timeout: 5))
+        XCTAssertTrue(question.staticTexts["Save changes?"].exists)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Rules-Save-Changes")
     }
     
     // MARK: - Helpers

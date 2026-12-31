@@ -43,6 +43,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private var ideaUsedAfter: Date?
     /// The user has sent one of its ideas. Today's bar goes on showing the others until the chat is left.
     private var isRoundOver = false
+    /// The credits were counted as low after a reply, without room to say so. Published, as the card then has to watch for that room.
+    @Published private var waitsToSayLowCredits = false
     /// It was brought back from `WitlyKeptRounds`. One that was still being made when the user left takes its place, as it is newer or has more ideas.
     private var isRoundFromBefore = false
     
@@ -52,6 +54,17 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     private var replyID: String?
     /// What `replyID` was when the round was asked for.
     private var roundReplyID: String?
+    
+    /// Ideas about a message whose card was put away, when the field then went back to an earlier reply. They have been paid for.
+    private struct PutAway {
+        let eventID: String
+        /// What the field replies to since then.
+        let returnedTo: String
+        /// Nil if it was still being made. `WitlyLeftRounds` has it then.
+        let round: WitlyRoomSuggestionsState?
+    }
+    
+    private var putAway: PutAway?
     /// Drives the Witly bottom sheet's presentation — see `WitlySuggestionsBarContainer`.
     @Published var isPanelPresented = false {
         didSet { sheetsChanged() }
@@ -380,6 +393,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The composer started, changed or ended a reply.
     func composerReplyChanged(eventID: String?) {
         if eventID != replyID {
+            if let replyID, let eventID, ideaCard?.isPuttingAway == true {
+                let isDone = latestRound.phase == .ready && latestRound.replyTo?.eventID == replyID
+                putAway = .init(eventID: replyID, returnedTo: eventID, round: isDone ? latestRound : nil)
+            }
             replyID = eventID
             ideaCard?.close()
         }
@@ -395,6 +412,32 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         if latestRound.phase == .idle || isRoundFromBefore, watcher.hasMessages {
             _ = readLeftRound(isAsked: false)
         }
+        restorePutAway()
+    }
+    
+    /// The field replies to their message again. They wait behind the mascot.
+    private func restorePutAway() {
+        guard let ideaCard, !isOff, latestRound.phase == .idle, let putAway, putAway.eventID == replyID, let round = putAway.round else { return }
+        if replyTarget == nil {
+            replyTarget = round.replyTo
+        }
+        roundReplyID = replyID
+        isRoundOver = false
+        isRoundFromBefore = false
+        latestRound = round
+        latestRound.replyTo = replyTarget
+        ideaCard.roundStarted(isAsked: false, isForNews: false)
+        hideEndedCards()
+    }
+    
+    /// The field replies to their message again too, or an idea would answer another one. It doesn't once its text has changed. They are
+    /// then kept for "Suggest a reply".
+    private func bringBackPutAway() {
+        guard let ideaCard, let putAway, putAway.returnedTo == replyID, idea == nil, state.phase != .generating else { return }
+        ideaCard.onBringBack?()
+        if replyID == putAway.eventID {
+            self.putAway = nil
+        }
     }
     
     /// The message field can have its quote back before the chat has its messages.
@@ -407,8 +450,12 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func suggestReply(toEventID eventID: String) {
         composerReplyChanged(eventID: eventID)
         guard replyTarget != nil else { return }
-        // Chosen again while they are being made, the same ones are enough.
-        if !showRunning(), ideaCard == nil || !readRoundAgain(), !readLeftRound(isAsked: true) {
+        let wasPutAway = putAway?.eventID == eventID
+        putAway = nil
+        if wasPutAway, idea != nil, let ideaCard {
+            show(on: ideaCard)
+            // Chosen again while they are being made, the same ones are enough.
+        } else if !showRunning(), ideaCard == nil || !readRoundAgain(), !readLeftRound(isAsked: true) {
             generate()
         }
         ideaCard?.show(.moods)
@@ -418,6 +465,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func showIdeas() {
         watcher.whenLoaded { [weak self] in
             guard let self, ideaCard?.canTakeIdea != false else { return }
+            bringBackPutAway()
             // Else new ones would be made, for credits.
             bringBackKept()
             lookAgain()
@@ -456,6 +504,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func generate(customIntent: String? = nil, isAutomatic: Bool = false) {
         guard !isOff, canStartRound else { return }
         guard !assistant.credits.isUsedUp else { return creditsAreUsedUp(isAutomatic: isAutomatic) }
+        if !isAutomatic {
+            putAway = nil
+        }
         let replyTo = replyTarget
         if latestRound.replyTo?.eventID == replyTo?.eventID {
             cancelRound()
@@ -472,6 +523,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isRoundOver = false
         isRoundFromBefore = false
         hasSkippedCards = false
+        waitsToSayLowCredits = false
         failedMood = nil
         if !latestRound.moods.isEmpty {
             knownMoods = latestRound.moods
@@ -679,6 +731,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// Witly was switched off in this chat, or forgot something of it. Nothing made before is offered when it is on again.
     func turnedOff() {
         assistant.keptRounds.forget(roomID)
+        putAway = nil
         cancelRound()
         latestRound = .idle
         ideaCard?.close()
@@ -966,6 +1019,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             topCardSince = now()
         }
         ideaCard?.onUse = { [weak self] in self?.ideaWasUsed($0) }
+        // Every view of the card follows this one too.
+        ideaCard?.onChange = { [weak self] in self?.objectWillChange.send() }
     }
     
     /// Also when it comes back once the keyboard is gone.
@@ -1237,14 +1292,31 @@ extension WitlyRoomSuggestionsViewModel {
     private func loadCredits() {
         Task { [weak self, credits = assistant.credits] in
             await credits.refresh()
-            self?.sayIfCreditsAreLow()
+            self?.replyCreditsWereCounted()
         }
     }
     
-    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet.
-    private func sayIfCreditsAreLow() {
-        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented,
+    private func replyCreditsWereCounted() {
+        guard let ideaCard else { return }
+        let hadPlace = isIdeaShowing && ideaCard.hasRoomForLowCredits
+        sayIfCreditsAreLow()
+        waitsToSayLowCredits = assistant.credits.isNearlyUsedUp && !hadPlace
+        guard assistant.credits.isNearlyUsedUp || assistant.credits.remaining == nil else { return }
+        WitlyLog.info("suggestions: credits are \(assistant.credits.remaining == nil ? "unknown" : "low"), said: \(ideaCard.saysCreditsAreLow), "
+            + "reply shows: \(isIdeaShowing), covered: \(assistant.isPanelPresented || ideaCard.isChatCovered), \(ideaCard.lowCreditsMeasures)")
+    }
+    
+    /// Whether there is room by now for what couldn't be said when the credits of a reply were counted, as when a keyboard goes. Never for a
+    /// balance that fell for another reason: the chat can be covered then.
+    var hasPlaceForLowCredits: Bool {
+        waitsToSayLowCredits && isIdeaShowing && ideaCard?.hasRoomForLowCredits == true
+    }
+    
+    /// It stands above the card, and is said once a day at most. So not while nobody would see it, as under a sheet or another page.
+    func sayIfCreditsAreLow() {
+        guard let ideaCard, isIdeaShowing, ideaCard.hasRoomForLowCredits, !assistant.isPanelPresented, !ideaCard.isChatCovered,
               assistant.credits.takeLowNotice(now: now()) else { return }
+        waitsToSayLowCredits = false
         ideaCard.sayCreditsAreLow()
     }
     
@@ -1374,6 +1446,7 @@ extension WitlyRoomSuggestionsViewModel {
     /// The backend refused because Witly is off here, which this device didn't know yet. Not a failure.
     private func turnedOutToBeOff() {
         endOneMore()
+        putAway = nil
         latestRound = .idle
         ideaCard?.close()
         assistant.knows.loader.chatsOff.changed(roomID, isOff: true)

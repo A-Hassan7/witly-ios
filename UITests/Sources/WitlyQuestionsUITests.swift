@@ -5,8 +5,9 @@
 
 import XCTest
 
-/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. "Stop making" is a card of our
-/// own, in `WitlyMakingUITests`. On made-up data. Run it on iOS 26 or newer, where a `confirmationDialog` leaves its Cancel out.
+/// Every question that deletes, removes or logs out is an alert with a safe way out that can be seen. A few questions are a card of our
+/// own: those about a message that didn't go out are here, "Save changes?" is in `WitlyKnowsLockUITests` and "Stop making" in
+/// `WitlyMakingUITests`. On made-up data. Run it on iOS 26 or newer, where a `confirmationDialog` leaves its Cancel out.
 @MainActor
 final class WitlyQuestionsUITests: XCTestCase {
     func testDeletingACreation() {
@@ -266,7 +267,45 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertTrue(alert.buttons["Try again"].exists)
     }
     
+    // MARK: - Our own card
+    
+    func testWhatDidNotGoOutIsOurCard() {
+        // Six starts of the app take longer than the two minutes of the test plan.
+        executionTimeAllowance = 300
+        for (screen, title) in [("message", "Might not have sent"), ("edit", "Edit not sent"), ("deletion", "Not deleted in WhatsApp")] {
+            for (isDark, appearance) in [("0", "Light"), ("1", "Dark")] {
+                let app = launch("chat-notices-tap-\(screen)", settings: ["WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_DARK": isDark])
+                let card = ownCard(in: app)
+                XCTAssertTrue(card.waitForExistence(timeout: 20), title)
+                XCTAssertTrue(card.staticTexts[title].exists, title)
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "Own-Card-\(screen)-\(appearance)")
+                // The same quiet fill for each of them.
+                let fills = card.buttons.allElementsBoundByIndex.map { fill(of: $0) }
+                XCTAssertFalse(fills.isEmpty, title)
+                for fill in fills {
+                    XCTAssertEqual(fill.count, 3, title)
+                    XCTAssertLessThan((fill.max() ?? 255) - (fill.min() ?? 0), 40, "\(title) \(fill)")
+                    XCTAssertEqual(fill, fills[0], title)
+                }
+            }
+        }
+    }
+    
+    func testOurCardClosesWithATapBesideIt() {
+        let app = launch("chat-notices-tap-message", settings: ["WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
+        let card = ownCard(in: app)
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.midX, dy: card.frame.minY - 60)).tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5))
+    }
+    
     // MARK: - Helpers
+    
+    private func ownCard(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["witly-question"].firstMatch
+    }
     
     /// Without a recovery code, so that Settings is there too.
     private func openLogOutQuestion(settings: [String: String] = [:], line: UInt = #line) -> XCUIApplication {

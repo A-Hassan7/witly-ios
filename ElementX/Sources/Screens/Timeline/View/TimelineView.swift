@@ -22,7 +22,7 @@ struct TimelineView: View {
             .environment(\.timelineContext, timelineContext)
             .environment(\.focussedEventID, timelineContext.viewState.timelineState.focussedEvent?.eventID)
             .environment(\.witlyMarkedEventID, timelineContext.viewState.timelineState.witlyMarkedEventID) // WITLY SEAM (chat look)
-            .alert(item: $timelineContext.alertInfo)
+            .witlyAlert(item: $timelineContext.alertInfo) // WITLY SEAM (question-card)
             .sheet(item: $timelineContext.manageMemberViewModel) {
                 ManageRoomMemberSheetView(context: $0.context)
             }

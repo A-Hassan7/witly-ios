@@ -42,6 +42,8 @@ nonisolated enum WitlyMadeUp {
         var unread = 0
         var isFavourite = false
         var isMuted = false
+        /// Typed and not sent.
+        var draft: String?
         
         var isGroup: Bool {
             people.count > 1

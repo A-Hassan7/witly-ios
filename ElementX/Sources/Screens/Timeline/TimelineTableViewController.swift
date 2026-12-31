@@ -164,6 +164,15 @@ class TimelineTableViewController: UIViewController {
     private static let paginationIndicatorIDs: Set<TimelineItemIdentifier.UniqueID> = [PaginationIndicatorRoomTimelineItem(position: .start).id.uniqueID,
                                                                                        PaginationIndicatorRoomTimelineItem(position: .end).id.uniqueID]
     private var cancellables = Set<AnyCancellable>()
+    /// WITLY SEAM (background tap): the line for who is typing is empty most of the time, and nothing happens in the others.
+    private lazy var witlyBackgroundTap = WitlyChatBackgroundTap(on: tableView) { [weak self] indexPath in
+        guard let self, let id = dataSource?.itemIdentifier(for: indexPath) else { return false }
+        if id == TimelineItemIdentifier.UniqueID(TimelineTypingIndicatorCell.reuseIdentifier) { return true }
+        switch timelineItemsDictionary[id]?.type {
+        case .separator, .state, .readMarker, .paginationIndicator: return true
+        default: return false
+        }
+    }
     
     /// A publisher used to throttle back pagination requests.
     ///
@@ -263,6 +272,7 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         configureDataSource()
+        _ = witlyBackgroundTap // WITLY SEAM (background tap)
     }
     
     @available(*, unavailable)

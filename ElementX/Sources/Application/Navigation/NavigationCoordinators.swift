@@ -567,6 +567,8 @@ struct NavigationSidebarDivider: View {
     ///   - animated: whether to animate the transition or not. Default is true
     ///   - dismissalCallback: called when the coordinator has been popped, programatically or otherwise
     func push(_ coordinator: any CoordinatorProtocol, animated: Bool = true, dismissalCallback: (() -> Void)? = nil) {
+        ((stackModules.last ?? rootModule)?.coordinator as? WitlyCoveredPage)?.witlyPutKeyboardAway() // WITLY SEAM (covered page)
+        
         var transaction = Transaction()
         transaction.disablesAnimations = !animated
         

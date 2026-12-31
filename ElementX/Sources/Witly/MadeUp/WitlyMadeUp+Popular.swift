@@ -75,16 +75,21 @@ extension WitlyMadeUp {
     
     /// The emoji sways.
     private static func movingPicture(of emoji: String) -> Data {
-        let data = NSMutableData()
         let turns: [CGFloat] = [-0.25, 0, 0.25, 0]
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, turns.count, nil) else { return Data() }
+        return gif(turns.map { turn in popularRenderer.image { draw(emoji, turnedBy: turn, in: $0) } })
+    }
+    
+    /// A GIF of these pictures. Kingfisher's `data(format: .GIF)` can't make one: it only gives back what a picture was loaded from,
+    /// and nil for one that was drawn.
+    static func gif(_ frames: [UIImage]) -> Data {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, UTType.gif.identifier as CFString, frames.count, nil) else { fatalError("No GIF can be made") }
         CGImageDestinationSetProperties(destination, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFLoopCount: 0]] as CFDictionary)
-        for turn in turns {
-            let frame = popularRenderer.image { draw(emoji, turnedBy: turn, in: $0) }
-            guard let picture = frame.cgImage else { continue }
+        for frame in frames {
+            guard let picture = frame.cgImage else { fatalError("A frame has no picture") }
             CGImageDestinationAddImage(destination, picture, [kCGImagePropertyGIFDictionary: [kCGImagePropertyGIFDelayTime: 0.25]] as CFDictionary)
         }
-        CGImageDestinationFinalize(destination)
+        guard CGImageDestinationFinalize(destination) else { fatalError("The GIF wasn't made") }
         return data as Data
     }
     

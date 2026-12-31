@@ -40,7 +40,7 @@ struct SelectedItemsCarousel: View {
             Item(id: user.id,
                  title: user.witlyNameFromAnotherApp ?? user.displayName ?? user.id, // WITLY SEAM (groups)
                  witlyID: user.displayName == nil || user.witlyNameFromAnotherApp != nil ? nil : user.id, // WITLY SEAM (groups)
-                 avatar: .user(url: user.avatarURL, name: user.displayName, contentID: user.id),
+                 avatar: .user(url: user.avatarURL, name: user.witlyPictureName(), contentID: user.id), // WITLY SEAM (groups)
                  removeAction: isRemovable(user) ? { removeAction(user) } : nil)
         }
         self.init(items: items, mediaProvider: mediaProvider)
@@ -53,7 +53,7 @@ struct SelectedItemsCarousel: View {
         let items = members.map { member in
             Item(id: member.id,
                  title: WitlyRedesign.showsChatInfo ? member.witlyName : member.name ?? member.id, // WITLY SEAM (groups)
-                 avatar: .user(url: member.avatarURL, name: member.name, contentID: member.id),
+                 avatar: .user(url: member.avatarURL, name: WitlyRedesign.showsChatInfo ? member.witlyName : member.name, contentID: member.id), // WITLY SEAM (groups)
                  removeAction: isRemovable(member) ? { removeAction(member) } : nil)
         }
         self.init(items: items, mediaProvider: mediaProvider)
@@ -129,7 +129,8 @@ private struct SelectedItemsCarouselCell: View {
                 .lineLimit(1)
             
             if let witlyID = item.witlyID { // WITLY SEAM (groups)
-                Text(witlyID)
+                Text(SelectedItemsCarousel.Item.witlyLines(of: witlyID))
+                    .accessibilityLabel(witlyID)
                     .font(.compound.bodyXS)
                     .foregroundStyle(.compound.textSecondary)
                     .multilineTextAlignment(.center)

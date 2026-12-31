@@ -25,6 +25,21 @@ final class WitlyMadeUpAskLostScreen: WitlyMadeUpAskTabScreen {
     }
 }
 
+/// The tab Ask Witly, which keeps what is typed when the app is closed. With `WITLY_FRESH=1` it starts with nothing.
+final class WitlyMadeUpAskDraftTabScreen: WitlyMadeUpAskTabScreen {
+    override class var name: String {
+        "askDraft"
+    }
+    
+    override var askDrafts: WitlyAskDrafts {
+        let directory = URL.cachesDirectory.appending(component: "WitlyMadeUpAskDrafts", directoryHint: .isDirectory)
+        if ProcessInfo.witlySetting("WITLY_FRESH") == "1" {
+            WitlyAskDrafts.remove(userID: WitlyMadeUp.me.id, from: directory)
+        }
+        return .init(userID: WitlyMadeUp.me.id, directory: directory)
+    }
+}
+
 /// As after the app was closed right after asking and opened again half a minute later. The connection is still bad, so the answer
 /// takes 15 seconds from when the past question is opened.
 class WitlyMadeUpAskClosedScreen: WitlyMadeUpAskTabScreen {
