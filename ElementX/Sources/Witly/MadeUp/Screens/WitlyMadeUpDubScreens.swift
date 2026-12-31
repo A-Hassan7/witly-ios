@@ -188,6 +188,11 @@ final class WitlyMadeUpDubMakeLateScreen: WitlyMadeUpDubMakeIdeasScreen {
         "dubMakeLate"
     }
     
+    /// The menu of the mascot has "Make something" only once the app knows what can be made.
+    override var shown: Case {
+        .makeLoaded
+    }
+    
     override var answers: [String: WitlyMadeUpAnswer] {
         var answers = super.answers
         answers["GET /ai/stream/made-up-stickers"]?.delay = 15
