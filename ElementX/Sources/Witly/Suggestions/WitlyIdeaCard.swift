@@ -366,6 +366,8 @@ final class WitlyIdeaCard {
     @ObservationIgnored var onOpen: (() -> Void)?
     /// An idea was put into the field, or taken back with Undo.
     @ObservationIgnored var onUse: ((Bool) -> Void)?
+    /// The user closed the card without choosing an idea.
+    @ObservationIgnored var onPutAway: (() -> Void)?
     
     /// The card moves the chat up, which must not happen while the user reads further up. Set by `WitlyIdeaStickersContainer`.
     @ObservationIgnored var isChatAtBottom = true {
@@ -726,6 +728,7 @@ final class WitlyIdeaCard {
     
     func putAway() {
         WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.putAway) { close() }
+        onPutAway?()
     }
     
     /// Takes the place of the card. The idea on it is still there, and the next tap on the mascot shows it. The keyboard goes only where

@@ -64,6 +64,17 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     private var replyLoadingTask: Task<Void, Never>?
     
+    /// WITLY SEAM (reply stays): what was being written when Witly was asked for ideas about another message.
+    private struct WitlyReplaced {
+        let mode: ComposerMode
+        let content: ComposerContent
+        let originalEditContent: ComposerContent?
+        /// The message that the ideas are about.
+        var ideasEventID: String?
+    }
+    
+    private var witlyReplaced: WitlyReplaced?
+    
     init(initialText: String? = nil,
          roomProxy: JoinedRoomProxyProtocol,
          wysiwygViewModel: WysiwygComposerViewModel,
@@ -289,6 +300,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     func process(timelineAction: TimelineComposerAction) {
         switch timelineAction {
         case .setMode(let mode):
+            witlyReplaced = nil // WITLY SEAM (reply stays)
             if state.composerMode.isComposingNewMessage, mode.isEdit {
                 handleSaveDraft(isVolatile: true)
             }
@@ -315,6 +327,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 set(mode: .default)
                 set(text: "")
             }
+        // WITLY SEAM (reply stays)
+        case .witlyReplyForIdeas(let mode):
+            witlyReplyForIdeas(mode)
+        case .witlyIdeasPutAway:
+            witlyGoBackToReplaced()
         }
     }
     
@@ -356,26 +373,58 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             set(mode: .edit(originalEventOrTransactionID: .eventID(eventID), type: .default))
         case .reply(let eventID):
             set(mode: .reply(eventID: eventID, replyDetails: .loading(eventID: eventID), isThread: false))
-            replyLoadingTask = Task {
-                let reply = switch await draftService.getReply(eventID: eventID) {
-                case .success(let reply):
-                    reply
-                case .failure:
-                    TimelineItemReply(details: .error(eventID: eventID, message: L10n.commonSomethingWentWrong), isThreaded: false)
-                }
-                
-                guard !Task.isCancelled else {
-                    return
-                }
-                
-                let replyMode = ComposerMode.reply(eventID: eventID, replyDetails: reply.details, isThread: reply.isThreaded)
-                // A voice message may have been started while the reply was loading.
-                if state.voiceMessageReply?.eventID == eventID {
-                    state.voiceMessageReply = replyMode.reply
-                } else if state.composerMode.replyEventID == eventID {
-                    set(mode: replyMode)
-                }
+            loadReply(eventID: eventID)
+        }
+    }
+    
+    private func loadReply(eventID: String) {
+        replyLoadingTask = Task {
+            let reply = switch await draftService.getReply(eventID: eventID) {
+            case .success(let reply):
+                reply
+            case .failure:
+                TimelineItemReply(details: .error(eventID: eventID, message: L10n.commonSomethingWentWrong), isThreaded: false)
             }
+            
+            guard !Task.isCancelled else {
+                return
+            }
+            
+            let replyMode = ComposerMode.reply(eventID: eventID, replyDetails: reply.details, isThread: reply.isThreaded)
+            // A voice message may have been started while the reply was loading.
+            if state.voiceMessageReply?.eventID == eventID {
+                state.voiceMessageReply = replyMode.reply
+            } else if state.composerMode.replyEventID == eventID {
+                set(mode: replyMode)
+            }
+        }
+    }
+    
+    // WITLY SEAM (reply stays)
+    private func witlyReplyForIdeas(_ mode: ComposerMode) {
+        let current = state.composerMode
+        if var replaced = witlyReplaced, current.replyEventID == replaced.ideasEventID, currentContent == replaced.content {
+            // Ideas about one message after another: the first reply is still the user's own.
+            replaced.ideasEventID = mode.replyEventID
+            witlyReplaced = replaced
+        } else if current.isEdit || (current.replyEventID != nil && current.replyEventID != mode.replyEventID) {
+            witlyReplaced = .init(mode: current, content: currentContent, originalEditContent: originalEditContent, ideasEventID: mode.replyEventID)
+        } else {
+            witlyReplaced = nil
+        }
+        set(mode: mode)
+    }
+    
+    /// Not once the text has changed: an idea was chosen, or the user wrote below the new quote.
+    private func witlyGoBackToReplaced() {
+        guard let replaced = witlyReplaced else { return }
+        witlyReplaced = nil
+        guard state.composerMode.replyEventID == replaced.ideasEventID, currentContent == replaced.content else { return }
+        // Not with `set(mode:)`, which brings the keyboard up.
+        state.composerMode = replaced.mode
+        originalEditContent = replaced.originalEditContent
+        if replaced.mode.isLoadingReply, let eventID = replaced.mode.replyEventID {
+            loadReply(eventID: eventID)
         }
     }
     

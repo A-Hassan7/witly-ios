@@ -960,6 +960,19 @@ struct WitlyIdeaCardMovementTests {
         #expect(!card.isUp)
     }
     
+    @Test("Only a card that the user closes says that it was put away, not one whose idea was chosen")
+    func saysPutAway() {
+        let card = makeCard()
+        var count = 0
+        card.onPutAway = { count += 1 }
+        card.open()
+        card.use("An idea")
+        #expect(count == 0)
+        card.open()
+        card.putAway()
+        #expect(count == 1)
+    }
+    
     @Test("Put away it shrinks, and keeps no room")
     func putAway() async throws {
         let card = try await cardThatIsUp()
