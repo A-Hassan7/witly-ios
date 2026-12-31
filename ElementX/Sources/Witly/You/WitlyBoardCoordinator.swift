@@ -193,7 +193,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
                                                          findField: WitlyIdeaCard.findField(clientProxy: parameters.userSession.clientProxy))
         inChatFlowCoordinator = flowCoordinator
         let directory = WitlyKnowsDirectory(clientProxy: parameters.userSession.clientProxy)
-        flowCoordinator.openFlirting { directory.chats }
+        flowCoordinator.openFlirting(appsWithChats: parameters.userSession.clientProxy.witlyAppsWithChats) { directory.chats }
     }
     
     private func push(_ page: WitlyBoardPageCoordinator.Page, _ view: some View) {

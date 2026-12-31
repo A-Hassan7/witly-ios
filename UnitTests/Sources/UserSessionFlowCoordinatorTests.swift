@@ -260,6 +260,15 @@ struct UserSessionFlowCoordinatorTests {
         #expect(!userSessionFlowCoordinator.witlyIsDeletingAccountSubject.value)
     }
     
+    /// WITLY SEAM (empty page)
+    @Test("The side beside the chats is empty while none is open")
+    func startingShowsNothingBesideTheChats() throws {
+        let split = try #require(chatsSplitCoordinator)
+        #expect(split.detailCoordinator == nil)
+        let module = try #require(Mirror(reflecting: split).descendant("placeholderModule") as? NavigationModule)
+        #expect(module.coordinator is SplashScreenCoordinator)
+    }
+    
     @Test("The syncing indicator follows the session's loading state while it's reachable")
     func syncingIndicator() async throws {
         // Given a flow in its initial state.

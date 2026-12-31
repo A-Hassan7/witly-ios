@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 import Observation
 
@@ -29,8 +30,8 @@ final class WitlyFlirtingModel {
     /// Nil until it is known, so that nobody with an app is asked to connect their first one.
     var empty: Empty? {
         guard chats.isEmpty, let state = apps.state else { return nil }
-        // As on Chats without chats, an app that stopped comes first, whatever the others do.
-        if let stopped = WitlyStoppedApps(WitlyPlatform.allCases.filter { state.kinds[$0] == .disconnected }) {
+        // As on Chats without chats, an app that stopped comes first, whatever the others do. Which did is decided in the same place.
+        if let stopped = apps.stoppedApps(appsWithChats: appsWithChats) {
             return .stopped(stopped)
         }
         let kinds = Set(state.kinds.values)
@@ -44,13 +45,18 @@ final class WitlyFlirtingModel {
     @ObservationIgnored private let interval: Duration
     @ObservationIgnored private let appsInterval: Duration
     private let apps: WitlyEmptyInbox
+    private var appsWithChats: Set<WitlyPlatformIdentity> = []
+    @ObservationIgnored private var cancellable: AnyCancellable?
     
-    init(chats: @escaping () -> [WitlyKnowsChat], apps: WitlyEmptyInbox, interval: Duration = .seconds(2), appsInterval: Duration = .seconds(10)) {
+    /// - Parameter appsWithChats: `witlyAppsWithChats` of the client. An app can have chats that aren't in the list here, such as requests.
+    init(chats: @escaping () -> [WitlyKnowsChat], apps: WitlyEmptyInbox, appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>,
+         interval: Duration = .seconds(2), appsInterval: Duration = .seconds(10)) {
         self.chats = chats()
         currentChats = chats
         self.apps = apps
         self.interval = interval
         self.appsInterval = appsInterval
+        cancellable = appsWithChats.sink { [weak self] in self?.appsWithChats = $0 }
     }
     
     /// Shows the first chats as they arrive, until the task is cancelled. They are on the phone, so this asks no server.

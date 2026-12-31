@@ -134,8 +134,8 @@ struct WitlyEmptyInboxView_Previews: PreviewProvider, TestablePreview {
 
 extension WitlyEmptyInbox {
     /// Asks nobody. As every load fails, it keeps the state it is given.
-    static func inert(_ state: WitlyEmptyInboxState? = nil) -> WitlyEmptyInbox {
-        .init(service: WitlyInertPlatformsService(), state: state)
+    static func inert(_ state: WitlyEmptyInboxState? = nil, report: WitlyAppsReport? = nil) -> WitlyEmptyInbox {
+        .init(service: WitlyInertPlatformsService(), state: state, report: report)
     }
 }
 
