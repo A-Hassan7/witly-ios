@@ -486,8 +486,8 @@ private struct WitlyChatActionRow: View {
     }
 }
 
-/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only for a group from
-/// another app, leaving has words of its own.
+/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only a group that goes
+/// from Chats has words of its own (`WitlyChatRemoval`).
 private struct WitlyChatInfoQuestions: ViewModifier {
     @Bindable var context: RoomDetailsScreenViewModel.Context
     let appKeepingGroup: String?

@@ -188,27 +188,33 @@ struct WitlyChatInfoTests {
         #expect(state.canEditBaseInfo && state.canEditRolesOrPermissions && state.canSeeKnockingRequests)
     }
     
-    @Test("A group from another app is only removed from Witly", arguments: [(.whatsapp, "WhatsApp"), (.instagram, "Instagram"), (.slack, "Slack")] as [(WitlyPlatformIdentity, String)])
-    func leavingAGroupFromAnotherApp(platform: WitlyPlatformIdentity, name: String) {
+    @Test("A group from WhatsApp is only removed from Chats")
+    func removingAGroupFromChats() {
         let state = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
-        let app = state.witlyAppKeepingGroup(platform)
-        #expect(app == name)
+        let app = state.witlyAppKeepingGroup(.whatsapp)
+        #expect(app == "WhatsApp")
         
         let question = WitlyLeaveQuestion(.init(roomID: flat.id, isDM: false, state: .private), appName: app)
-        #expect(question.title == "Remove this group from Witly?")
-        #expect(question.message == "You’ll still be in the group on \(name).")
+        #expect(question.title == "Remove this group from Chats?")
+        #expect(question.message == "You’ll still be in the group on WhatsApp. It comes back here when something new happens in it.")
         #expect(question.confirmTitle == "Remove")
-        #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Witly")
-        #expect(state.witlyLeavingText(platform, isNewChatInfo: true) == "Removing group")
-        #expect(state.witlyLeavingText(platform, isNewChatInfo: false) == "Leaving chat")
+        #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Chats")
+        #expect(state.witlyLeavingText(.whatsapp, isNewChatInfo: true) == "Removing group")
+        #expect(state.witlyLeavingText(.whatsapp, isNewChatInfo: false) == "Leaving chat")
     }
     
-    @Test("A group from no other app and a chat between two keep their words")
+    @Test("All other groups and every chat between two keep their words")
     func leavingOtherChats() {
-        #expect(WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState.witlyAppKeepingGroup(.unknown) == nil)
-        #expect(WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState.witlyAppKeepingGroup(.whatsapp) == nil)
-        #expect(WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState.witlyLeavingText(.unknown, isNewChatInfo: true) == "Leaving chat")
-        #expect(WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState.witlyLeavingText(.whatsapp, isNewChatInfo: true) == "Leaving chat")
+        let group = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
+        for platform in WitlyPlatformIdentity.allCases where platform != .whatsapp {
+            #expect(group.witlyAppKeepingGroup(platform) == nil)
+            #expect(group.witlyLeavingText(platform, isNewChatInfo: true) == "Leaving chat")
+        }
+        let chat = WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState
+        for platform in WitlyPlatformIdentity.allCases {
+            #expect(chat.witlyAppKeepingGroup(platform) == nil)
+            #expect(chat.witlyLeavingText(platform, isNewChatInfo: true) == "Leaving chat")
+        }
         for isDM in [true, false] {
             let item = LeaveRoomAlertItem(roomID: flat.id, isDM: isDM, state: .private)
             let question = WitlyLeaveQuestion(item, appName: nil)
@@ -216,11 +222,8 @@ struct WitlyChatInfoTests {
         }
     }
     
-    @Test("The report page removes a chat from another app, and leaves one that is only in Witly",
-          arguments: [(.whatsapp, "Remove from Witly"), (.instagram, "Remove from Witly"), (.slack, "Remove from Witly"), (.unknown, "Leave chat")] as [(WitlyPlatformIdentity, String)])
-    func reportPageSwitch(platform: WitlyPlatformIdentity, words: String) {
-        #expect(WitlyReportWords.leave(platform: platform) == words)
-        // Also for a chat between two.
+    @Test("The report page removes a group from WhatsApp from Chats, and leaves all other chats", arguments: WitlyPlatformIdentity.allCases)
+    func reportPageSwitch(platform: WitlyPlatformIdentity) {
         for chat in [priya, flat] {
             let clientProxy = ClientProxyMock(.init())
             clientProxy.roomSummaryForIdentifierClosure = { _ in
@@ -228,8 +231,20 @@ struct WitlyChatInfoTests {
                 summary.platform = platform
                 return summary
             }
-            #expect(WitlyReportWords.leave(roomID: chat.id, clientProxy: clientProxy) == words)
+            #expect(WitlyReportWords.isRemoval(roomID: chat.id, clientProxy: clientProxy) == (platform == .whatsapp && chat.isGroup))
         }
+    }
+    
+    @Test
+    func wordsOfTheReportPageSwitch() {
+        #expect(WitlyReportWords.leave(isRemoval: true) == "Remove from Chats")
+        #expect(UntranslatedL10n.screenWitlyChatReportRemoveNote == "It comes back when something new happens in it.")
+        #expect(WitlyReportWords.leave(isRemoval: false) == "Leave chat")
+        
+        // A chat that the app doesn't know is not said to come back.
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.roomSummaryForIdentifierClosure = { _ in nil }
+        #expect(!WitlyReportWords.isRemoval(roomID: flat.id, clientProxy: clientProxy))
     }
     
     @Test

@@ -14,7 +14,7 @@ typealias ReportRoomScreenViewModelType = StateStoreViewModelV2<ReportRoomScreen
 class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreenViewModelProtocol {
     let roomProxy: JoinedRoomProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
-    private let witlyPlatform: WitlyPlatformIdentity // WITLY SEAM (report words)
+    private let witlyIsRemoval: Bool // WITLY SEAM (report words)
     
     private let actionsSubject: PassthroughSubject<ReportRoomScreenViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<ReportRoomScreenViewModelAction, Never> {
@@ -22,9 +22,9 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
     }
     
     init(roomProxy: JoinedRoomProxyProtocol, userIndicatorController: UserIndicatorControllerProtocol,
-         witlyPlatform: WitlyPlatformIdentity = .unknown) { // WITLY SEAM (report words)
+         witlyIsRemoval: Bool = false) { // WITLY SEAM (report words)
         self.roomProxy = roomProxy
-        self.witlyPlatform = witlyPlatform
+        self.witlyIsRemoval = witlyIsRemoval
         self.userIndicatorController = userIndicatorController
         super.init(initialViewState: ReportRoomScreenViewState())
     }
@@ -73,10 +73,10 @@ class ReportRoomScreenViewModel: ReportRoomScreenViewModelType, ReportRoomScreen
         
         switch result {
         case .success:
-            userIndicatorController.submitIndicator(.init(title: WitlyReportWords.reportedAndLeft(platform: witlyPlatform), icon: \.check))
+            userIndicatorController.submitIndicator(.init(title: WitlyReportWords.reportedAndLeft(isRemoval: witlyIsRemoval), icon: \.check))
             actionsSubject.send(.dismiss(shouldLeaveRoom: true))
         case .failure:
-            let words = WitlyReportWords.leaveFailed(platform: witlyPlatform) // WITLY SEAM (report words): the report was sent before.
+            let words = WitlyReportWords.leaveFailed(isRemoval: witlyIsRemoval) // WITLY SEAM (report words): the report was sent before.
             state.bindings.alert = .init(id: .leaveRoomFailed,
                                          title: words.title,
                                          message: words.message,

@@ -85,23 +85,23 @@ final class WitlyQuestionsUITests: XCTestCase {
     }
     
     /// The user stays in it on WhatsApp.
-    func testRemovingAGroupFromWitly() {
+    func testRemovingAGroupFromChats() {
         let app = launch("chatInfoGroupEnd", settings: ["WITLY_CHAT_INFO": "1"])
-        let question = checkCancel(in: app, after: "Remove from Witly", question: "Remove this group from Witly?", confirm: "Remove", closes: false)
-        XCTAssertTrue(question.staticTexts["You’ll still be in the group on WhatsApp."].exists)
+        let question = checkCancel(in: app, after: "Remove from Chats", question: "Remove this group from Chats?", confirm: "Remove", closes: false)
+        XCTAssertTrue(question.staticTexts["You’ll still be in the group on WhatsApp. It comes back here when something new happens in it."].exists)
         XCTAssertFalse(app.buttons["Leave chat"].exists)
     }
     
     /// It never ends here.
     func testWhatTheAppSaysWhileAGroupIsRemoved() {
         let app = launch("chatInfoGroupLeaving", settings: ["WITLY_CHAT_INFO": "1"])
-        let remove = app.buttons["Remove from Witly"].firstMatch
+        let remove = app.buttons["Remove from Chats"].firstMatch
         XCTAssertTrue(app.staticTexts["Chat info"].firstMatch.waitForExistence(timeout: 20))
         for _ in 0..<6 where !(remove.exists && remove.isHittable) {
             app.swipeUp()
         }
         remove.tap()
-        let confirm = app.alerts["Remove this group from Witly?"].buttons["Remove"].firstMatch
+        let confirm = app.alerts["Remove this group from Chats?"].buttons["Remove"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
         let words = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Removing group'")).firstMatch
@@ -112,21 +112,23 @@ final class WitlyQuestionsUITests: XCTestCase {
     
     func testTheSwitchOfTheReportPage() {
         let app = launch("reportChat")
-        XCTAssertTrue(app.switches["Remove from Witly"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.switches["Remove from Chats"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["It comes back when something new happens in it."].exists)
         attach(app, "Report-Chat")
         XCTAssertFalse(app.switches["Leave chat"].exists)
     }
     
     func testWhatTheReportPageSaysAfterwards() {
         var app = report()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reported and removed from Witly'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Reported and removed from Chats'")).firstMatch.waitForExistence(timeout: 5))
         attach(app, "Reported-And-Removed")
         
         app = report(settings: ["WITLY_REPORT": "notRemoved"])
         let alert = app.alerts["Reported, but the chat couldn’t be removed."].firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 5))
         attach(app, "Reported-Not-Removed")
-        XCTAssertTrue(alert.staticTexts["Try again from the chat’s info."].exists)
+        XCTAssertTrue(alert.buttons["Dismiss"].exists)
+        XCTAssertTrue(alert.buttons["Try again"].exists)
     }
     
     // MARK: - Helpers
@@ -134,7 +136,7 @@ final class WitlyQuestionsUITests: XCTestCase {
     /// Reports the made-up group and removes it.
     private func report(settings: [String: String] = [:]) -> XCUIApplication {
         let app = launch("reportChat", settings: settings)
-        let remove = app.switches["Remove from Witly"].firstMatch
+        let remove = app.switches["Remove from Chats"].firstMatch
         XCTAssertTrue(remove.waitForExistence(timeout: 20))
         // Its thumb: a tap in the middle of the row may do nothing.
         remove.coordinate(withNormalizedOffset: .init(dx: 0.92, dy: 0.5)).tap()

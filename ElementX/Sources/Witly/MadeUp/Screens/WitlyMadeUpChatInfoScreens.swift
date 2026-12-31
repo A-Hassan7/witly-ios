@@ -312,7 +312,7 @@ final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(viewModel.map { WitlyMadeUpReportChatView(viewModel: $0, platform: chat.platform) })
+        AnyView(viewModel.map { WitlyMadeUpReportChatView(viewModel: $0, chat: chat) })
     }
     
     /// With Element's messages over the app, which say how it went.
@@ -320,18 +320,25 @@ final class WitlyMadeUpReportChatScreen: WitlyMadeUpScreen {
         let roomProxy = chat.infoRoomProxy()
         roomProxy.reportRoomReasonReturnValue = .success(())
         roomProxy.leaveRoomReturnValue = ProcessInfo.witlySetting("WITLY_REPORT") == "notRemoved" ? .failure(.eventNotFound) : .success(())
-        viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController, witlyPlatform: chat.platform)
+        viewModel = ReportRoomScreenViewModel(roomProxy: roomProxy, userIndicatorController: context.userIndicatorController,
+                                              witlyIsRemoval: chat.isRemovalFromChats)
         return super.start(in: context)
+    }
+}
+
+private extension WitlyMadeUp.Chat {
+    var isRemovalFromChats: Bool {
+        WitlyChatRemoval.isOnlyFromChats(platform, isGroup: isGroup)
     }
 }
 
 private struct WitlyMadeUpReportChatView: View {
     let viewModel: ReportRoomScreenViewModel
-    let platform: WitlyPlatformIdentity
+    let chat: WitlyMadeUp.Chat
     
     var body: some View {
         ElementNavigationStack {
-            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: platform), witlyLeave: WitlyReportWords.leave(platform: platform))
+            ReportRoomScreen(context: viewModel.context, witlyFoot: WitlyReportWords.foot(platform: chat.platform), witlyIsRemoval: chat.isRemovalFromChats)
         }
     }
 }

@@ -16,26 +16,27 @@ enum WitlyReportWords {
         platform.displayName.map(UntranslatedL10n.screenWitlyChatReportFoot) ?? UntranslatedL10n.screenWitlyChatReportFootNoApp
     }
     
-    /// The switch that also leaves the chat. One from another app only goes from Witly, also a chat between two.
-    static func leave(roomID: String, clientProxy: ClientProxyProtocol) -> String {
-        leave(platform: clientProxy.roomSummaryForIdentifier(roomID)?.platform ?? .unknown)
+    /// Whether the switch that also leaves the chat only removes it from Chats (`WitlyChatRemoval`).
+    static func isRemoval(roomID: String, clientProxy: ClientProxyProtocol) -> Bool {
+        guard let summary = clientProxy.roomSummaryForIdentifier(roomID) else { return false }
+        return WitlyChatRemoval.isOnlyFromChats(summary.platform, isGroup: !summary.isDirect)
     }
     
-    static func leave(platform: WitlyPlatformIdentity) -> String {
-        platform.displayName == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction
+    static func leave(isRemoval: Bool) -> String {
+        isRemoval ? UntranslatedL10n.screenWitlyChatInfoRemoveAction : UntranslatedL10n.screenWitlyChatInfoLeaveAction
     }
     
     /// After both the report and leaving worked.
-    static func reportedAndLeft(platform: WitlyPlatformIdentity) -> String {
-        platform.displayName == nil ? UntranslatedL10n.screenWitlyChatReportedAndLeft : UntranslatedL10n.screenWitlyChatReportedAndRemoved
+    static func reportedAndLeft(isRemoval: Bool) -> String {
+        isRemoval ? UntranslatedL10n.screenWitlyChatReportedAndRemoved : UntranslatedL10n.screenWitlyChatReportedAndLeft
     }
     
     /// When leaving failed. Only for after the server has taken the report, as the words say so.
-    static func leaveFailed(platform: WitlyPlatformIdentity) -> (title: String, message: String) {
-        if platform.displayName == nil {
-            (UntranslatedL10n.screenWitlyChatReportLeaveFailedTitle, UntranslatedL10n.screenWitlyChatReportLeaveFailedMessage)
+    static func leaveFailed(isRemoval: Bool) -> (title: String, message: String?) {
+        if isRemoval {
+            (UntranslatedL10n.screenWitlyChatReportRemoveFailedTitle, nil)
         } else {
-            (UntranslatedL10n.screenWitlyChatReportRemoveFailedTitle, UntranslatedL10n.screenWitlyChatReportRemoveFailedMessage)
+            (UntranslatedL10n.screenWitlyChatReportLeaveFailedTitle, UntranslatedL10n.screenWitlyChatReportLeaveFailedMessage)
         }
     }
 }
