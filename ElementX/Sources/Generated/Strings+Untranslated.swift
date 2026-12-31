@@ -2480,6 +2480,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularSearch: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_search") }
     /// Searching…
     internal static var screenWitlyPopularSearching: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_searching") }
+    /// Witly couldn’t finish the login. Check your internet connection and try again in a moment.
+    internal static var screenWitlyConnectErrorUnfinished: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_error_unfinished") }
+    /// That didn’t work
+    internal static var screenWitlyConnectFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_failed_title") }
+    /// Open WhatsApp → Linked devices → Link a device, then enter this code.
+    internal static var screenWitlyConnectWhatsappCodeMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_whatsapp_code_message") }
     /// Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.
     internal static var screenWitlyDiagnosticsNotSentMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_not_sent_message") }
     /// Diagnostics not sent
@@ -2494,6 +2500,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// Instagram didn’t let this login through. Please log in again.
+    internal static var screenWitlyInstagramErrorNotApproved: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_error_not_approved") }
     /// Log in
     internal static var screenWitlyInstagramLogIn: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_log_in") }
     /// Skip for now

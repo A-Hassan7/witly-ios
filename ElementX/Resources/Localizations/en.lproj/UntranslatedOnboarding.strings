@@ -1,3 +1,7 @@
+/* When no answer arrived while an app was being connected, because the internet or our server is away. */
+"screen_witly_connect_error_unfinished" = "Witly couldn’t finish the login. Check your internet connection and try again in a moment.";
+"screen_witly_connect_failed_title" = "That didn’t work";
+"screen_witly_connect_whatsapp_code_message" = "Open WhatsApp → Linked devices → Link a device, then enter this code.";
 "screen_witly_diagnostics_not_sent_message" = "Your diagnostics weren't sent. Check your connection and try again, or skip it. Nothing else was shared.";
 "screen_witly_diagnostics_not_sent_title" = "Diagnostics not sent";
 "screen_witly_diagnostics_offer_message" = "We can send one report to help us fix this. It contains only the step that failed, an error category, the app build, how long the attempt took and the time. It never includes your email, phone number, password, codes, messages or account details. Nothing is sent unless you choose to share.";
@@ -5,6 +9,7 @@
 "screen_witly_diagnostics_sent_message" = "Thanks, the report was sent.";
 "screen_witly_diagnostics_sent_title" = "Diagnostics sent";
 "screen_witly_diagnostics_share" = "Share diagnostics";
+"screen_witly_instagram_error_not_approved" = "Instagram didn’t let this login through. Please log in again.";
 "screen_witly_instagram_log_in" = "Log in";
 "screen_witly_instagram_skip" = "Skip for now";
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */

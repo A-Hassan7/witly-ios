@@ -48,6 +48,14 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private var loginWaiter: WitlyLoginWaiter?
     private var isInBackground = false
     
+    private var isAwaitingInstagramApproval: Bool {
+        if case .instagramWaiting = state.phase {
+            true
+        } else {
+            false
+        }
+    }
+    
     private let actionsSubject: PassthroughSubject<WitlyOnboardingConnectViewModelAction, Never> =
         .init()
     var actionsPublisher: AnyPublisher<WitlyOnboardingConnectViewModelAction, Never> {
@@ -392,7 +400,9 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
                 }
             } catch {
                 WitlyLog.error("Lost the WhatsApp pairing long-poll")
-                state.errorMessage = "We didn't hear back from WhatsApp in time. Please try again."
+                state.errorMessage = WitlyLoginWaiter.isInterruption(error)
+                    ? UntranslatedL10n.screenWitlyConnectErrorUnfinished
+                    : "We didn't hear back from WhatsApp in time. Please try again."
                 reportFailure(error, stage: .bridgePairing, startedAt: startedAt)
             }
         }
@@ -838,12 +848,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     }
     
     private func handleInstagram(_ progress: WitlyLoginProgress, generation: Int) {
+        let wasAwaitingApproval = isAwaitingInstagramApproval
         state.errorMessage = nil
         switch progress {
         case .input(let prompt) where prompt.isCredentials:
-            // The bridge asking for credentials again means it didn't accept them.
+            // The bridge asking for credentials again means it didn't accept them. After an approval they were right.
             state.phase = .instagramLogin
-            state.errorMessage = Self.instagramMessage(for: .rejected, verifying: false)
+            state.errorMessage = Self.instagramMessage(for: wasAwaitingApproval ? .notApproved : .rejected, verifying: false)
         case .input(let prompt):
             state.bindings.instagramPassword = ""
             state.bindings.verificationValues = [:]
@@ -865,7 +876,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     private func handleInstagramFailure(_ error: Error) {
         // Never log the error itself: it can describe a user's credentials or account.
         WitlyLog.error("Instagram login step failed")
-        let failure = WitlyInstagramLoginError.classify(error)
+        let failure = WitlyInstagramLoginError.classify(error, isAwaitingApproval: isAwaitingInstagramApproval)
         let verifying: Bool
         if case .instagramVerification = state.phase {
             verifying = true
@@ -903,6 +914,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             "Instagram says this account is suspended. Open Instagram to review it."
         case .expired:
             "That login expired. Please log in again."
+        case .notApproved:
+            UntranslatedL10n.screenWitlyInstagramErrorNotApproved
         case .rejected:
             verifying
                 ? "That code didn't work. Check it and try again."
@@ -912,7 +925,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case .stepFailed:
             "Instagram couldn't complete that sign-in step. Please try again."
         case .failed:
-            "Couldn't reach Instagram. Please try again."
+            UntranslatedL10n.screenWitlyConnectErrorUnfinished
         }
     }
 }

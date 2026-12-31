@@ -170,7 +170,8 @@ struct WitlyInstagramLoginTests {
         ("FI.MAU.META_GOOGLE_RECAPTCHA", .verificationRequiredInInstagram),
         ("FI.MAU.META_RATE_LIMITED", .rateLimited),
         ("FI.MAU.META_ACCOUNT_SUSPENDED", .accountSuspended),
-        ("FI.MAU.META_AFAD_STOPPED", .expired),
+        ("FI.MAU.META_AFAD_STOPPED", .notApproved),
+        ("FI.MAU.META_UNSUPPORTED_WEB_CHECKPOINT", .verificationRequiredInInstagram),
         ("M_NOT_FOUND", .expired),
         ("M_BAD_STATE", .expired),
         ("FI.MAU.BRIDGE.LOGIN_TIMED_OUT", .expired),
@@ -186,6 +187,7 @@ struct WitlyInstagramLoginTests {
         #expect(WitlyInstagramLoginError.classify(apiError(400, code: "M_UNKNOWN")) == .rejected)
         #expect(WitlyInstagramLoginError.classify(apiError(400, code: nil)) == .rejected)
         #expect(WitlyInstagramLoginError.classify(apiError(502, code: nil)) == .failed)
+        #expect(WitlyInstagramLoginError.classify(apiError(503, code: "encryption_check_failed")) == .failed)
         #expect(WitlyInstagramLoginError.classify(URLError(.notConnectedToInternet)) == .failed)
     }
 }
@@ -275,6 +277,18 @@ struct WitlyInstagramConnectViewModelTests {
         #expect(viewModel.state.phase == .instagramLogin)
         #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .verificationRequiredInInstagram, verifying: false))
         #expect(viewModel.state.errorMessage?.contains("FI.MAU") == false)
+    }
+    
+    @Test("The bridge answers the first step with an error of its own: the page doesn't blame the internet", arguments: ["M_UNKNOWN", "M_FORBIDDEN", "FI.MAU.TEST"])
+    func bridgeFailsAtTheFirstStep(code: String) async {
+        let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep],
+                               submits: [.failure(apiError(502, code: code))])
+        let viewModel = makeViewModel(api)
+        await logIn(viewModel)
+        await waitFor(viewModel) { viewModel.state.errorMessage != nil }
+        
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .stepFailed, verifying: false))
     }
     
     @Test
