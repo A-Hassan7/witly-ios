@@ -100,7 +100,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     
     private var incompleteVerificationActionButtons: some View {
         VStack(spacing: 16) {
-            Button {
+            WitlySteadyButton { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .confirmKey)
             } label: {
                 Text(L10n.actionConfirm)
@@ -112,7 +112,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     }
     
     private var checkActionButtons: some View {
-        Button(L10n.actionContinue) {
+        WitlySteadyButton(L10n.actionContinue) { // WITLY SEAM (slow scroll)
             context.send(viewAction: .submitCheckedKey)
         }
         .buttonStyle(.compound(.primary))
@@ -121,7 +121,7 @@ struct SecureBackupRecoveryKeyScreen: View {
     }
     
     private var completedActionButtons: some View {
-        Button(context.viewState.completionButtonTitle) {
+        WitlySteadyButton(context.viewState.completionButtonTitle) { // WITLY SEAM (slow scroll)
             context.send(viewAction: .complete)
         }
         .buttonStyle(.compound(.primary))
@@ -140,7 +140,7 @@ struct SecureBackupRecoveryKeyScreen: View {
                 })
             }
             
-            Button {
+            WitlySteadyButton { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .confirmKeySaved)
             } label: {
                 Text(L10n.actionContinue)

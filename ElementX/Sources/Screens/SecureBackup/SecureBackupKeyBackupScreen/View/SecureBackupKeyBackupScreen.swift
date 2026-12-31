@@ -17,7 +17,7 @@ struct SecureBackupKeyBackupScreen: View {
         FullscreenDialog {
             mainContent
         } bottomContent: {
-            Button(role: .destructive) {
+            WitlySteadyButton(role: .destructive) { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .toggleBackup)
             } label: {
                 Text(L10n.screenChatBackupKeyBackupActionDisable)

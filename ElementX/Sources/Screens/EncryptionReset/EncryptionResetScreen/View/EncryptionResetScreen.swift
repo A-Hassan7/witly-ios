@@ -96,14 +96,14 @@ struct EncryptionResetScreen: View {
     
     private var actionButtons: some View {
         VStack(spacing: 16) {
-            Button(L10n.screenEncryptionResetActionContinueReset, role: mode.isResetTheOnlyOption ? nil : .destructive) {
+            WitlySteadyButton(L10n.screenEncryptionResetActionContinueReset, role: mode.isResetTheOnlyOption ? nil : .destructive) { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .reset)
             }
             .buttonStyle(.compound(.primary))
             .accessibilityIdentifier(A11yIdentifiers.encryptionResetScreen.continueReset)
             
             if mode.isResetTheOnlyOption {
-                Button(L10n.screenIdentityConfirmationSignOut) {
+                WitlySteadyButton(L10n.screenIdentityConfirmationSignOut) { // WITLY SEAM (slow scroll)
                     context.send(viewAction: .signOut)
                 }
                 .buttonStyle(.compound(.tertiary))

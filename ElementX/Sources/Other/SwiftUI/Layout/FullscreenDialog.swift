@@ -48,6 +48,11 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
         }
     }
     
+    /// WITLY SEAM (dialog buttons): not with a background, which shows only while nothing is behind the buttons.
+    private var witlyButtonsScroll: Bool {
+        background == nil && WitlyDialogButtons.scroll(at: dynamicTypeSize, isSmallPhone: WitlyDialogButtons.isOnSmallPhone)
+    }
+    
     var body: some View {
         ZStack {
             if let background, showsBackground {
@@ -58,15 +63,8 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                     .ignoresSafeArea()
             }
             
-            if dynamicTypeSize < .accessibility1 {
-                // WITLY SEAM (sheet height): only a background needs to know the scroll view. Two more view controllers stand around it for that,
-                // which are laid out with every step of a pull at a sheet.
-                if background == nil {
-                    standardLayout
-                } else {
-                    standardLayout
-                        .introspect(.scrollView, on: .supportedVersions, customize: updateBackgroundVisibility)
-                }
+            if dynamicTypeSize < .accessibility1, !witlyButtonsScroll { // WITLY SEAM (dialog buttons)
+                standardLayout
             } else {
                 accessibilityLayout
             }
@@ -102,9 +100,10 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                 .background(bottomContentBackgroundStyle ?? AnyShapeStyle(Color.clear))
             }
         }
+        .introspect(.scrollView, on: .supportedVersions, customize: updateBackgroundVisibility)
     }
     
-    /// A continuously scrolling layout used for accessibility font sizes.
+    /// A continuously scrolling layout used for accessibility font sizes, and where `witlyButtonsScroll`.
     private var accessibilityLayout: some View {
         GeometryReader { geometry in
             ScrollView {
@@ -116,6 +115,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                         .readableFrame()
                         .padding(.horizontal, horizontalPadding)
                         .padding(.top, topPadding)
+                        .fixedSize(horizontal: false, vertical: true) // WITLY SEAM (dialog buttons): a `Spacer` in it stays small.
                     
                     Spacer(minLength: spacing)
                     

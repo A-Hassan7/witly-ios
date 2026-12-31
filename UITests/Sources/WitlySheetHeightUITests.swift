@@ -110,8 +110,8 @@ final class WitlySheetHeightUITests: XCTestCase {
                                       .init(screen: "question-not-sent", button: "Cancel for now")])
     }
     
-    // One page of Element's in three modes, with a navigation bar and buttons that stay in place. It stopped the app from the size on at which not all
-    // of it fits, so each mode has all sizes.
+    // One page of Element's in three modes, with a navigation bar and buttons at the lower edge. It stopped the app at large text sizes while its
+    // buttons stayed in place, the sooner the more is in it. Now they scroll with the rest (`WitlyDialogButtons`), so each mode has all sizes.
     
     func testSlowDragsInTheLogOutFromTheOnlyDevice() {
         checkItAnswersAfterSlowDrags([onlyDevice], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
@@ -125,9 +125,17 @@ final class WitlySheetHeightUITests: XCTestCase {
         checkItAnswersAfterSlowDrags([removeDevice], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
-    /// The same layout in a large sheet without `witlySheetHeight`.
+    /// The same layout in large sheets without `witlySheetHeight`. Nobody saw one of these stop, and only the first was tried before.
     func testSlowDragsInALargeSheetOfElements() {
         checkItAnswersAfterSlowDrags([.init(screen: "logOutCodeChecked", button: "Log out")], sizes: [.usual, .extraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsInANewRecoveryCode() {
+        checkItAnswersAfterSlowDrags([.init(screen: "newRecoveryCode", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
+    }
+    
+    func testSlowDragsInTheResetOfTheEncryption() {
+        checkItAnswersAfterSlowDrags([.init(screen: "encryptionReset", button: "Continue")], sizes: [.usual, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .largest])
     }
     
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
