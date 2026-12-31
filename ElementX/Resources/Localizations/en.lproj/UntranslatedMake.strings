@@ -180,6 +180,10 @@
 "screen_witly_creations_card_dismiss" = "Dismiss preview";
 /* A kind in small letters, such as "Making your meme…". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_card_making" = "Making your %1$@…";
+/* Several in one chat: how many are ready, and how many are still being made. */
+"screen_witly_creations_card_several_making" = "Making %1$d";
+"screen_witly_creations_card_several_ready" = "%1$d ready";
+"screen_witly_creations_card_several_both" = "%1$d ready · %2$d making";
 "screen_witly_creations_card_keep_chatting" = "You can keep chatting.";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
@@ -213,9 +217,11 @@
 "screen_witly_creations_making_title" = "Making your %1$@";
 "screen_witly_creations_making_picture_hint" = "Usually under a minute. You can come back later.";
 "screen_witly_creations_making_video_hint" = "Usually about 3 minutes. You can come back later.";
-"screen_witly_creations_cancel" = "Cancel creation";
-"screen_witly_creations_cancel_title" = "Cancel creation?";
-"screen_witly_creations_cancel_message" = "This attempt still counts towards the daily limit.";
+"screen_witly_creations_stop" = "Stop making";
+/* A kind in small letters, such as "Stop making this picture?". Its buttons are "Stop" and "Keep going". Localazy: change %x$@ -> %x$s */
+"screen_witly_creations_stop_title" = "Stop making this %1$@?";
+"screen_witly_creations_stop_keep" = "Keep going";
+"screen_witly_creations_stop_message" = "This attempt still counts towards the daily limit.";
 "screen_witly_creations_edit" = "Edit description";
 "screen_witly_popular_title" = "Popular";
 "screen_witly_popular_memes" = "Memes";

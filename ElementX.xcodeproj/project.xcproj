@@ -5298,6 +5298,7 @@
             { "path": "WitlyKnowsWordsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyLogOutUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyMakeUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyMakingUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyMessageMenuUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyMoodUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyNewUserUITests.swift", "target-membership": [ "UITests/compile-sources" ] },

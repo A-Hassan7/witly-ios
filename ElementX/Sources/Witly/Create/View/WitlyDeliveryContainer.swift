@@ -6,15 +6,21 @@
 import SwiftUI
 
 /// Shows in a chat what was made for it, above the message field: being made, ready or not made, until the user sends it or
-/// puts it away. It owns the sheets that open from there.
+/// puts it away. Several share one line. It owns the sheets that open from there.
 struct WitlyDeliveryContainer: View {
     private enum Sheet: Identifiable {
         case creation(WitlyCreation.ID)
+        /// The page of one that is being made, which becomes the finished one by itself.
+        case making(WitlyCreation.ID)
+        /// Everything that was made for this chat.
+        case all
         case make(WitlyCreationDraft, from: WitlyCreation.ID)
         
         var id: String {
             switch self {
             case .creation(let id): id
+            case .making(let id): "making-\(id)"
+            case .all: "all"
             case .make(let draft, _): draft.id.uuidString
             }
         }
@@ -45,18 +51,12 @@ struct WitlyDeliveryContainer: View {
     var body: some View {
         // Always there, so that a sheet stays when its card goes.
         VStack(spacing: 4) {
-            if let creation = store.delivery(in: viewModel.roomID) {
-                VStack(spacing: 4) {
-                    WitlyCreationCard(creation: creation, store: store, isBusy: handler.isBusy(with: creation), isAnimated: sheet == nil,
-                                      onOpen: { sheet = .creation(creation.id) },
-                                      onSend: { handler.send(creation, to: viewModel.roomID) },
-                                      onCancel: { handler.cancel(creation) },
-                                      onPutAway: { store.memory.putAway(creation.id) })
-                    WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(creation.id)) }
-                }
-                .padding(.vertical, 8)
-                .padding(.horizontal, 10)
-                .witlyIdeasEdge()
+            let creations = store.deliveries(in: viewModel.roomID)
+            if !creations.isEmpty {
+                card(for: creations)
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .witlyIdeasEdge()
             }
         }
         .sheet(item: $sheet) { sheet in
@@ -68,6 +68,10 @@ struct WitlyDeliveryContainer: View {
                         self.sheet = .make(draft, from: id)
                     }
                 }
+            case .making(let id):
+                makingPage(id)
+            case .all:
+                WitlyYourCreationsScreen(assistant: assistant, roomID: viewModel.roomID, openedID: nil) { self.sheet = nil }
             case .make(let draft, let id):
                 WitlyCreateScreen(assistant: assistant, recipientName: place.name, isInChat: true, onMade: { _ in
                     // The new one takes the place of one that wasn't made.
@@ -80,12 +84,15 @@ struct WitlyDeliveryContainer: View {
         .onChange(of: sheet == nil) { _, isGone in viewModel.isCreationPresented = !isGone }
         .onReceive(assistant.actions) { _ in sheet = nil }
         .onReceive(store.readyPublisher) { creation in
-            guard store.delivery(in: viewModel.roomID)?.id == creation.id else { return }
+            guard store.deliveries(in: viewModel.roomID).contains(where: { $0.id == creation.id }) else { return }
             AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyCreationsCardReady(store.name(of: creation.kind))).post()
         }
-        .onChange(of: store.delivery(in: viewModel.roomID)) { old, new in
-            guard let new, let problem = new.problem, old?.id == new.id, old?.isInProgress == true else { return }
-            AccessibilityNotification.Announcement(problem.newTexts.title).post()
+        .onChange(of: store.deliveries(in: viewModel.roomID)) { old, _ in
+            // One of several that failed isn't among them any more.
+            for creation in old where creation.isInProgress {
+                guard let problem = store.creation(id: creation.id)?.problem else { continue }
+                AccessibilityNotification.Announcement(problem.newTexts.title).post()
+            }
         }
         .onAppear {
             assistant.chatsWithDelivery.insert(viewModel.roomID)
@@ -100,6 +107,42 @@ struct WitlyDeliveryContainer: View {
                 await store.refresh()
             }
         }
+    }
+    
+    // MARK: - Private
+    
+    @ViewBuilder
+    private func card(for creations: [WitlyCreation]) -> some View {
+        if creations.count > 1 {
+            WitlySeveralCreationsCard(creations: creations, store: store, isAnimated: sheet == nil,
+                                      onOpen: { sheet = .all },
+                                      onPutAway: { store.putAway(creations) })
+        } else if let creation = creations.first {
+            VStack(spacing: 4) {
+                WitlyCreationCard(creation: creation, store: store, isBusy: handler.isBusy(with: creation), isAnimated: sheet == nil,
+                                  onOpen: { sheet = creation.isInProgress ? .making(creation.id) : .creation(creation.id) },
+                                  onSend: { handler.send(creation, to: viewModel.roomID) },
+                                  onPutAway: { store.putAway([creation]) })
+                WitlyCreationNote(creation: creation, handler: handler) { assistant.actions.send(.showCreation(creation.id)) }
+            }
+        }
+    }
+    
+    private func makingPage(_ id: WitlyCreation.ID) -> some View {
+        ElementNavigationStack {
+            WitlyCreationPage(id: id, assistant: assistant, place: place, onClose: { sheet = nil }, onCreations: { sheet = .all }, onOpenTool: { draft in
+                // Not if it was closed while the photos were loading.
+                if case .making(id) = sheet {
+                    sheet = .make(draft, from: id)
+                }
+            })
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    ToolbarButton(role: .close) { sheet = nil }
+                }
+            }
+        }
+        .presentationDragIndicator(.visible)
     }
 }
 
