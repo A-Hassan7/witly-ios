@@ -88,6 +88,8 @@ struct WitlyPopularSheet: View {
     }
     
     private func open(_ item: WitlyKlipyItem, isReport: Bool = false) {
+        // When the finger that held one lifts, its button takes that for a tap.
+        guard opened == nil else { return }
         opened = .init(item: item, words: search.searchedWords, isFromFirstSearch: search.isFirstSearch, isReport: isReport)
         AccessibilityNotification.ScreenChanged().post()
     }
@@ -131,6 +133,7 @@ private struct WitlyPopularResults: View {
     let onCancel: () -> Void
     
     @State private var position = ScrollPosition(edge: .top)
+    @State private var finger = WitlyFinger()
     @FocusState private var isSearching: Bool
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -163,6 +166,7 @@ private struct WitlyPopularResults: View {
                 }
             }
         }
+        .background { WitlyFingerMoveWatch(finger: finger) }
         .scrollDismissesKeyboard(.immediately)
         .onChange(of: search.words) { search.wordsChanged() }
         .onChange(of: "\(search.kind) \(search.searchedWords)") { position.scrollTo(edge: .top) }
@@ -283,7 +287,7 @@ private struct WitlyPopularResults: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 2), spacing: 9) {
                 // By their place: KLIPY can send the same one twice, and none is taken out.
                 ForEach(Array(feed.items.enumerated()), id: \.offset) { index, item in
-                    WitlyPopularTile(popular: popular, item: item, isMoving: !isCovered, onOpen: { open(item) }, onReport: { onReport(item) })
+                    WitlyPopularTile(popular: popular, item: item, isMoving: !isCovered, finger: finger, onOpen: { open(item) }, onReport: { report(item) })
                         .onAppear {
                             if index == feed.items.count - 1 {
                                 search.showMore()
@@ -340,17 +344,27 @@ private struct WitlyPopularResults: View {
         isSearching = false
         onOpen(item)
     }
+    
+    private func report(_ item: WitlyKlipyItem) {
+        isSearching = false
+        onReport(item)
+    }
 }
 
 private struct WitlyPopularTile: View {
     let popular: WitlyPopular
     let item: WitlyKlipyItem
     let isMoving: Bool
+    let finger: WitlyFinger
     let onOpen: () -> Void
     let onReport: () -> Void
     
+    @State private var hold: Task<Void, Never>?
+    /// Goes up with every one that is held, for the phone to answer.
+    @State private var holds = 0
+    
     var body: some View {
-        Button(action: onOpen) {
+        Button(action: finger.pressing(onOpen)) {
             WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && isMoving, isFilling: true)
                 .id(item.id)
                 .aspectRatio(4 / 3, contentMode: .fit)
@@ -362,10 +376,26 @@ private struct WitlyPopularTile: View {
                 .clipShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
                 .contentShape(.rect(cornerRadius: WitlyTokens.Radius.notice))
         }
-        .buttonStyle(WitlyBoardPressedStyle())
+        .buttonStyle(WitlyPopularTileStyle(onPress: pressed))
+        .sensoryFeedback(.impact(weight: .heavy), trigger: holds)
+        .onDisappear { hold?.cancel() }
         .accessibilityLabel(UntranslatedL10n.screenWitlyPopularPreview(item.shownTitle))
         .accessibilityIdentifier("witly-popular-item")
-        .accessibleLongPress(named: UntranslatedL10n.screenWitlyPopularReport, action: onReport)
+        // Without a finger there is none that could scroll or hold.
+        .accessibilityAction(.default, onOpen)
+        .accessibilityAction(named: UntranslatedL10n.screenWitlyPopularReport, onReport)
+    }
+    
+    /// Not a gesture: the button would keep a long press on it from ever being noticed. In a sheet it can stay pressed during a slow scroll.
+    private func pressed(_ isPressed: Bool) {
+        hold?.cancel()
+        guard isPressed else { return }
+        hold = Task {
+            try? await Task.sleep(for: WitlyChatSwipe.holdTime)
+            guard !Task.isCancelled, !finger.isScrolling() else { return }
+            holds += 1
+            onReport()
+        }
     }
     
     private var badge: some View {
@@ -378,6 +408,16 @@ private struct WitlyPopularTile: View {
             .padding(8)
             // It lies on a picture, which doesn't grow with the text.
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+}
+
+private struct WitlyPopularTileStyle: ButtonStyle {
+    let onPress: (Bool) -> Void
+    
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .onChange(of: configuration.isPressed) { _, isPressed in onPress(isPressed) }
     }
 }
 

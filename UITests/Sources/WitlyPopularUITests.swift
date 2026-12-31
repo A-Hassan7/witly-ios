@@ -106,9 +106,12 @@ final class WitlyPopularUITests: XCTestCase {
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         attach(app, "Popular-Largest-Text")
-        app.swipeUp()
+        // On a small phone it is below the edge.
+        if !item.isHittable {
+            app.swipeUp()
+            attach(app, "Popular-Largest-Text-Results")
+        }
         assertBecomesTrue { item.isHittable }
-        attach(app, "Popular-Largest-Text-Results")
         item.tap()
         XCTAssertTrue(app.staticTexts["Powered by KLIPY"].waitForExistence(timeout: 5))
         attach(app, "Popular-Largest-Text-Preview")
