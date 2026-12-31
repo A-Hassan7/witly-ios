@@ -54,7 +54,7 @@ final class WitlyMadeUpSearchNoHitsScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         search.query = "karoke"
         return AnyView(ElementNavigationStack {
-            WitlyChatSearchScreen(search: search, mediaProvider: nil) { _ in } onAskWitly: { _ in } onCancel: { }
+            WitlyChatSearchScreen(search: search, mediaProvider: nil) { _, _ in } onAskWitly: { _ in } onCancel: { }
         })
     }
 }
