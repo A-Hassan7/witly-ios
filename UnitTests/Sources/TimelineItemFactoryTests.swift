@@ -37,4 +37,26 @@ struct TimelineItemFactoryTests {
         #expect(item.properties.reactions == [])
         #expect(item.properties.deliveryStatus == nil)
     }
+    
+    @Test("Events that only Matrix has make no row, and somebody who leaves does")
+    func hiddenEvents() {
+        let factory = RoomTimelineItemFactory(userID: "@sam:example.com",
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                               permalinkBuilder: .mock),
+                                              stateEventStringBuilder: RoomStateEventStringBuilder(userID: "@sam:example.com"))
+        func item(_ content: TimelineItemContent, isDM: Bool = false) -> RoomTimelineItemProtocol? {
+            let event = EventTimelineItem(configuration: .init(sender: "@whatsapp_1:example.com", content: content))
+            return factory.buildTimelineItem(for: EventTimelineItemProxy(item: event, uniqueID: .init("0")), isDM: isDM)
+        }
+        let joined = TimelineItemContent.roomMembership(userId: "@whatsapp_1:example.com", userDisplayName: "Tess", change: .joined, reason: nil)
+        let left = TimelineItemContent.roomMembership(userId: "@whatsapp_1:example.com", userDisplayName: "Tess", change: .left, reason: nil)
+        
+        #expect(item(.profileChange(displayName: "Tess", prevDisplayName: "T", avatarUrl: nil, prevAvatarUrl: nil)) == nil)
+        #expect(item(.failedToParseState(eventType: "m.bridge", stateKey: "", error: "")) == nil)
+        #expect(item(.failedToParseMessageLike(eventType: "m.room.message", error: "")) is UnsupportedRoomTimelineItem)
+        #expect(item(joined) is StateRoomTimelineItem)
+        #expect(item(joined, isDM: true) == nil)
+        #expect(item(left) is StateRoomTimelineItem)
+        #expect(item(left, isDM: true) is StateRoomTimelineItem)
+    }
 }

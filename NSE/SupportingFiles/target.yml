@@ -139,3 +139,4 @@ targets:
     - path: ../../ElementX/Sources/Services/UserSession/RestorationToken.swift
     - path: ../../ElementX/Sources/Services/UserSession/SessionDirectories.swift
     - path: ../../ElementX/Sources/UITests/UITestsScreenIdentifier.swift
+    - path: ../../ElementX/Sources/Witly/Element/WitlyLastMessage.swift # WITLY SEAM (notices)

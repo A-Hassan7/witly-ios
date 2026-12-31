@@ -219,6 +219,23 @@ struct WitlyChatInfoTests {
         try await deferred.fulfill()
     }
     
+    @Test("Security and privacy has a row only for what isn't on chat info itself")
+    func securityWithoutReaders() async throws {
+        #expect(!WitlyRedesign.showsChatReaders)
+        let person = WitlyMadeUpChatInfo(chat: priya)
+        try await wait(for: person) { $0.dmRecipientInfo != nil }
+        #expect(!person.model.showsReaders)
+        #expect(person.model.chatSwitch != nil)
+        #expect(!person.model.hasSecurity(person.viewModel.context.viewState), "Witly in this chat is a tile already")
+        
+        let group = WitlyMadeUpChatInfo(chat: flat)
+        try await wait(for: group) { $0.witlySharedLink != nil }
+        #expect(group.model.hasSecurity(group.viewModel.context.viewState), "Share private link")
+        
+        // Once its texts are approved.
+        #expect(makeModel(roomProxy: priya.roomProxy, showsReaders: true).hasSecurity(person.viewModel.context.viewState))
+    }
+    
     @Test("Who can read a chat names its app, and Witly's AI while Witly may be on")
     func readers() async {
         let ai = "Witly’s AI reads this chat to write your ideas and answers. Turn Witly off here and it stops."
@@ -358,7 +375,7 @@ struct WitlyChatInfoTests {
     
     private func makeModel(roomProxy: JoinedRoomProxyMock, visibility: TimelineMediaVisibility = .always,
                            platform: WitlyPlatformIdentity = .unknown, chatSwitch: WitlyChatSwitch? = nil,
-                           openInChat: (() -> Void)? = nil) -> WitlyChatInfoModel {
+                           openInChat: (() -> Void)? = nil, showsReaders: Bool = false) -> WitlyChatInfoModel {
         let clientProxy = ClientProxyMock(.init(timelineMediaVisibility: visibility))
         clientProxy.roomSummaryForIdentifierClosure = { [flat] _ in
             var summary = flat.summary
@@ -372,7 +389,8 @@ struct WitlyChatInfoTests {
                                        notificationSettings: NotificationSettingsProxyMock(with: .init()),
                                        attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(), permalinkBuilder: .mock),
                                        witlyOpenInChat: openInChat,
-                                       witlyChatSwitch: chatSwitch))
+                                       witlyChatSwitch: chatSwitch),
+                     showsReaders: showsReaders)
     }
 }
 #endif

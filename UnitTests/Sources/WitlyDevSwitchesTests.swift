@@ -17,7 +17,7 @@ struct WitlyDevSwitchesTests {
     }
     
     @Test
-    func theRedesignIsOnFromTheStartButNotChatInfo() {
+    func theRedesignIsOnFromTheStartButNotWhoCanReadAChat() {
         #expect(switches.variables == Self.redesign)
     }
     
@@ -44,18 +44,29 @@ struct WitlyDevSwitchesTests {
     }
     
     @Test
-    func chatInfoIsSwitchedOnlyByItself() {
-        switches.set(.chatInfo, isOn: true)
-        #expect(switches.variables == Self.redesign.union(["WITLY_CHAT_INFO"]))
+    func whoCanReadAChatIsSwitchedOnlyByItself() {
+        switches.set(.chatReaders, isOn: true)
+        #expect(switches.variables == Self.redesign.union(["WITLY_CHAT_READERS"]))
         
         switches.setEverything(isOn: false)
-        #expect(switches.variables == ["WITLY_CHAT_INFO"])
+        #expect(switches.variables == ["WITLY_CHAT_READERS"])
+    }
+    
+    /// Today's look keeps today's chat info.
+    @Test
+    func chatInfoIsAPartLikeTheOthers() {
+        #expect(switches.isOn(.chatInfo))
+        switches.setEverything(isOn: false)
+        #expect(!switches.isOn(.chatInfo))
+        switches.setEverything(isOn: true)
+        #expect(switches.isOn(.chatInfo))
+        #expect(!switches.isOn(.chatReaders))
     }
     
     @Test
     func theyGoBackToHowTheyCame() {
         switches.setEverything(isOn: false)
-        switches.set(.chatInfo, isOn: true)
+        switches.set(.chatReaders, isOn: true)
         
         switches.reset()
         
@@ -78,9 +89,9 @@ struct WitlyDevSwitchesTests {
         #expect(WitlyRedesign.setting(for: "WITLY_BAR") { bar[$0] } == true)
         #expect(WitlyRedesign.setting(for: "WITLY_LOOK") { bar[$0] } == false)
         
-        let noBar = ["WITLY_REDESIGN": "1", "WITLY_BAR": "0", "WITLY_CHAT_INFO": "1"]
+        let noBar = ["WITLY_REDESIGN": "1", "WITLY_BAR": "0", "WITLY_CHAT_READERS": "1"]
         #expect(WitlyRedesign.setting(for: "WITLY_BAR") { noBar[$0] } == false)
-        #expect(WitlyRedesign.setting(for: "WITLY_CHAT_INFO") { noBar[$0] } == true)
+        #expect(WitlyRedesign.setting(for: "WITLY_CHAT_READERS") { noBar[$0] } == true)
         #expect(WitlyRedesign.setting(for: "WITLY_END") { noBar[$0] } == nil, "It isn't a part of the redesign.")
     }
     
@@ -126,7 +137,7 @@ struct WitlyDevSwitchesTests {
     
     // MARK: - Helpers
     
-    /// All but chat info, whose texts aren't approved.
+    /// All but who can read a chat, whose texts aren't approved.
     private static let redesign: Set = ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD", "WITLY_IDEA_CARD", "WITLY_MAKE", "WITLY_ASK",
-                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU", "WITLY_POPULAR"]
+                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU", "WITLY_POPULAR", "WITLY_CHAT_INFO"]
 }
