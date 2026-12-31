@@ -157,6 +157,7 @@ private struct MultipleKnockRequestsBannerContent: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.compound(.primary, size: .medium))
+            .witlyTapArea(around: onViewAll) // WITLY SEAM (tap area)
         }
     }
 }
@@ -170,6 +171,7 @@ private struct KnockRequestsBannerDismissButton: View {
         } label: {
             CompoundIcon(\.close, size: .medium, relativeTo: .compound.bodySMSemibold)
                 .foregroundColor(.compound.iconTertiary)
+                .witlyTapArea() // WITLY SEAM (tap area)
         }
         .accessibilityLabel(L10n.actionClose) // WITLY SEAM (icon names)
         .alignmentGuide(.top) { _ in

@@ -17,14 +17,26 @@ final class WitlyMadeUpIconNamesScreen: WitlyMadeUpScreen {
         case "map": AnyView(ElementNavigationStack { LocationSharingScreen(context: map.context) })
         case "photo": AnyView(WitlyMadeUpViewer())
         default:
-            AnyView(VStack(spacing: 0) {
-                KnockRequestsBannerView(requests: KnockRequestsBannerView_Previews.multipleRequests, onDismiss: { }, onAccept: nil, onViewAll: { })
-                Spacer()
-            })
+            AnyView(WitlyMadeUpBanner())
         }
     }
     
     private lazy var map = LocationSharingScreenViewModel.mock(type: .staticPinLocation)
+}
+
+/// It goes with either button, so that a test can see a tap.
+private struct WitlyMadeUpBanner: View {
+    @State private var isShown = true
+    
+    var body: some View {
+        VStack(spacing: 0) {
+            if isShown {
+                KnockRequestsBannerView(requests: KnockRequestsBannerView_Previews.multipleRequests, onDismiss: { isShown = false }, onAccept: nil,
+                                        onViewAll: { isShown = false })
+            }
+            Spacer()
+        }
+    }
 }
 
 /// The viewer for photos and files.

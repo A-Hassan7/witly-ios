@@ -16,6 +16,12 @@ class TimelineMediaPreviewController: QLPreviewController {
     
     private let headerHostingController: UIHostingController<HeaderView>
     private let detailsButtonHostingController: UIHostingController<DetailsButton>
+    private lazy var witlyDetailsArea = WitlyBarTapArea(around: detailsButtonHostingController.view) { [context] in // WITLY SEAM (tap area)
+        if let mediaItem = context.viewState.currentItem.mediaItem {
+            context.send(viewAction: .showItemDetails(mediaItem))
+        }
+    }
+    
     private let captionHostingController: UIHostingController<CaptionView>
     private let downloadIndicatorHostingController: UIHostingController<DownloadIndicatorView>
     private var detailsHostingController: UIHostingController<TimelineMediaPreviewDetailsView>?
@@ -236,6 +242,7 @@ class TimelineMediaPreviewController: QLPreviewController {
     
     private func updateBarButtons() {
         guard let topItem = navigationBar?.topItem else { return }
+        witlyDetailsArea.add(to: navigationBar) // WITLY SEAM (tap area)
         
         if #available(iOS 27, *) {
             if topItem.rightBarButtonItem?.customView == nil {
@@ -453,6 +460,7 @@ private struct DetailsButton: View {
         if let mediaItem = currentItem.mediaItem {
             Button { context.send(viewAction: .showItemDetails(mediaItem)) } label: {
                 CompoundIcon(\.info)
+                    .witlyTapArea() // WITLY SEAM (tap area)
             }
             .accessibilityLabel(L10n.a11yInfo) // WITLY SEAM (icon names)
         }

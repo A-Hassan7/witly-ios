@@ -75,6 +75,15 @@ struct WitlyElementWordsTests {
         #expect(L10n.commonImage != UntranslatedL10n.screenWitlyCreateKindImage)
     }
     
+    /// Nobody in Witly knows of an account provider. The other sentences with one show nowhere, or only on Element's own sign-in.
+    @Test
+    func linkingADeviceNamesWitly() {
+        let shown = element.merging(ours) { $1 }
+        #expect(shown["screen_link_new_device_error_not_supported_subtitle"] == "Witly doesn’t support signing into a new device with a QR code.")
+        let left = shown.filter { $0.key.hasPrefix("screen_link_new_device") && $0.value.localizedCaseInsensitiveContains("account provider") }
+        #expect(left.keys.sorted() == ["screen_link_new_device_error_app_not_supported_subtitle", "screen_link_new_device_wrong_number_subtitle"])
+    }
+    
     @Test
     func theMessageListHasNoRooms() {
         let shown = element.merging(ours) { $1 }.filter { $0.key.hasPrefix("state_event_") || $0.key == "screen_room_timeline_state_changes" }

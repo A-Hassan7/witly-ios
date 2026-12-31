@@ -49,6 +49,7 @@ struct CallScreen: View {
                 Image(systemSymbol: .chevronBackward)
                     .fontWeight(.semibold)
             }
+            .accessibilityLabel(L10n.actionBack) // WITLY SEAM (icon names)
         }
     }
 }
@@ -125,6 +126,7 @@ struct CallView: UIViewRepresentable {
                 let userScript = WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
                 configuration.userContentController.addUserScript(userScript)
             }
+            configuration.userContentController.addUserScript(WitlyCallWords.userScript) // WITLY SEAM (call words)
             
             webView = WKWebView(frame: .zero, configuration: configuration)
             webView.uiDelegate = self

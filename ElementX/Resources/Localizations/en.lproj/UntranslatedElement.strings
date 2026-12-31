@@ -186,6 +186,9 @@
 /* "Wi-Fi" on every phone. */
 "screen_qr_code_login_connection_note_secure_state_list_item_2" = "If you encounter the same problem, try a different Wi-Fi network or use your mobile data instead of Wi-Fi";
 
+/* "Witly" for the account provider, where a device is linked. */
+"screen_link_new_device_error_not_supported_subtitle" = "Witly doesn’t support signing into a new device with a QR code.";
+
 /* British spelling also on phones set to American English: the text of Element's en.lproj. */
 "a11y_collapse_message_text_field" = "Minimise message text field";
 "action_minimize" = "Minimise";

@@ -386,6 +386,7 @@ struct RoomScreen: View {
                 } label: {
                     CompoundIcon(\.threads)
                 }
+                .accessibilityLabel(L10n.commonThreads) // WITLY SEAM (icon names)
             }
         }
         
