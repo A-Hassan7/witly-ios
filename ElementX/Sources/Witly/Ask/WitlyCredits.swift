@@ -178,8 +178,8 @@ nonisolated struct WitlyHelpLimit: Equatable, Sendable, Decodable {
         if !isToday, calendar.startOfDay(for: resetsAt) == resetsAt {
             return UntranslatedL10n.screenWitlyAskHelpLimitTomorrow(number)
         }
-        var time = resetsAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
-        // The sentence has its own, and in Canada it is "7:00 p.m.".
+        var time = resetsAt.formatted(Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).hour().minute())
+        // The sentence has its own, and in some languages the time is "7:00 p.m.".
         if time.hasSuffix(".") {
             time.removeLast()
         }
