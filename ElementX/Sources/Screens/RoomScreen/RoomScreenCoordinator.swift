@@ -320,6 +320,13 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     }
 }
 
+// WITLY SEAM (covered page)
+extension RoomScreenCoordinator: WitlyCoveredPage {
+    var witlyComposer: ComposerToolbarViewModelProtocol {
+        composerViewModel
+    }
+}
+
 enum ComposerConstant {
     static let minHeight: CGFloat = 22
     static let maxHeight: CGFloat = 250

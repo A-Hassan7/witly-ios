@@ -3661,6 +3661,7 @@
                     { "path": "WitlyChatSignal.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyChatTitle.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyConnectionNotice.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyCoveredPage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
@@ -5157,6 +5158,7 @@
             { "path": "WitlyChatTitleTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyConnectionMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyConnectionNoticeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyCoveredPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationChatTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationDeliveryTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyCreationHandlerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5396,6 +5398,7 @@
             { "path": "WitlyChatSignalUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyChatTitleUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyConnectedAppsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyCoveredPageUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDeleteAccountUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDevSwitchesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDubUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
