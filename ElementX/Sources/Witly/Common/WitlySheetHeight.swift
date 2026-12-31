@@ -20,10 +20,11 @@ extension View {
     ///   - others: more heights, or those of a sheet that isn't as high as its content.
     ///   - standsLowOnItsSide: false for one that needs all of the height there and has a way out that shows without scrolling.
     ///   - isPopover: for what is in a `popover`, which has to stay a sheet on an iPhone.
+    ///   - isChecked: gives the sheet its height through UIKit where SwiftUI didn't (`WitlySheetHeightCheck`). For a sheet with no `others`.
     func witlySheetHeight(_ height: CGFloat?, or others: Set<PresentationDetent> = [], selection: Binding<PresentationDetent>? = nil,
-                          standsLowOnItsSide: Bool = true, isPopover: Bool = false) -> some View {
+                          standsLowOnItsSide: Bool = true, isPopover: Bool = false, isChecked: Bool = false) -> some View {
         modifier(WitlySheetHeightModifier(height: height, others: others, selection: selection, standsLowOnItsSide: standsLowOnItsSide,
-                                          isPopover: isPopover))
+                                          isPopover: isPopover, isChecked: isChecked))
     }
 }
 
@@ -169,6 +170,7 @@ private struct WitlySheetHeightModifier: ViewModifier {
     let selection: Binding<PresentationDetent>?
     let standsLowOnItsSide: Bool
     let isPopover: Bool
+    let isChecked: Bool
     
     @State private var keeper = Keeper()
     /// Nil until the sheet is in a window.
@@ -176,7 +178,8 @@ private struct WitlySheetHeightModifier: ViewModifier {
     
     func body(content: Content) -> some View {
         let room = room ?? .current
-        let detents = room.detents(for: height.map { keeper.limit.settled($0, in: room) }, or: others, standsLowOnItsSide: standsLowOnItsSide)
+        let height = height.map { keeper.limit.settled($0, in: room) }
+        let detents = room.detents(for: height, or: others, standsLowOnItsSide: standsLowOnItsSide)
         sheet(content, detents: detents)
             // Said here too, as a sheet takes over what the page behind it has.
             .scrollBounceBehavior(.automatic)
@@ -185,6 +188,13 @@ private struct WitlySheetHeightModifier: ViewModifier {
                 WitlySheetRoomReader(used: room) { self.room = $0 }
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+            }
+            .background {
+                if isChecked, let height {
+                    WitlySheetHeightCheck(height: height)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
             }
     }
     
@@ -269,6 +279,74 @@ private struct WitlySheetRoomReader: UIViewRepresentable {
                 if room != used {
                     onChange?(room)
                 }
+            }
+        }
+    }
+}
+
+/// Compares how high the sheet is with what it asked for, once iOS has brought it up and after each change, and sets it if SwiftUI didn't. From
+/// Ask Witly SwiftUI kept the height that the sheet started with, whatever was asked for later.
+private struct WitlySheetHeightCheck: UIViewControllerRepresentable {
+    /// No end of it for a large sheet.
+    let height: CGFloat
+    
+    func makeUIViewController(context: Context) -> Controller {
+        Controller()
+    }
+    
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        guard controller.height != height else { return }
+        controller.height = height
+        controller.checkSoon()
+    }
+    
+    final class Controller: UIViewController {
+        var height: CGFloat?
+        private var checking: Task<Void, Never>?
+        
+        override func viewDidLoad() {
+            super.viewDidLoad()
+            view.backgroundColor = .clear
+            view.isUserInteractionEnabled = false
+        }
+        
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            checkSoon()
+        }
+        
+        /// SwiftUI may be laying out just now, and passes the height on only after that.
+        func checkSoon() {
+            checking?.cancel()
+            checking = Task { [weak self] in
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                self?.check()
+            }
+        }
+        
+        private func check() {
+            guard let height, let window = view.window,
+                  let sheet = sequence(first: self as UIViewController, next: \.parent).lazy.compactMap(\.sheetPresentationController).first else { return }
+            let page = sheet.presentedViewController
+            // What changes on the way up is lost.
+            if let coordinator = page.transitionCoordinator {
+                coordinator.animate(alongsideTransition: nil) { [weak self] _ in self?.checkSoon() }
+                return
+            }
+            // Then `viewDidAppear` is still to come.
+            guard !page.isBeingPresented, !page.isBeingDismissed else { return }
+            let room = WitlySheetRoom(window)
+            // There a sheet that is checked is a large one, which it is from the start.
+            guard !room.isOnItsSide else { return }
+            // iOS adds the room of the home indicator, but not with the keyboard.
+            let (full, inner) = (page.view.bounds.height, page.view.bounds.height - page.view.safeAreaInsets.bottom)
+            let wanted = height.rounded(.up)
+            let isRight = room.fits(wanted) ? abs(inner - wanted) <= 1 || abs(full - wanted) <= 1 : inner > room.highest
+            guard !isRight else { return }
+            WitlyLog.info("sheet: \(inner) high in place of \(wanted)")
+            sheet.animateChanges {
+                sheet.detents = [room.detent(for: height)]
             }
         }
     }

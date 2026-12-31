@@ -54,8 +54,6 @@ struct WitlyMakeSheet: View {
     @State private var openedMaking: WitlyMakePage.Start?
     @State private var showsPopular = false
     @State private var height = WitlyMakeSheet.startHeight(in: .current)
-    /// The sheet is there, and asks for its height once more.
-    @State private var hasComeUp = false
     @State private var room = WitlyMakeRoom.current
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @AccessibilityFocusState private var isTickFocused: Bool
@@ -109,13 +107,9 @@ struct WitlyMakeSheet: View {
         497 - room.bottomInset
     }
     
-    /// iOS can lose a height that changes while it brings the sheet up, as from Ask Witly, and SwiftUI doesn't pass the same one on again. So one
-    /// point more once it is up. All of the height is known before anything is measured, so that is asked for from the start.
+    /// That it needs all of the height is known before anything is measured, so it asks for that from the start.
     private var askedHeight: CGFloat {
-        if room.isShort || WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass) {
-            return .infinity
-        }
-        return hasComeUp ? height + 1 : height
+        room.isShort || WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass) ? .infinity : height
     }
     
     var body: some View {
@@ -123,12 +117,7 @@ struct WitlyMakeSheet: View {
             .environment(\.witlyMakeRoom, room)
             .background(WitlyTokens.input.ignoresSafeArea())
             // On its side the iPhone has no room for a low one, and the × shows at once.
-            .witlySheetHeight(askedHeight, standsLowOnItsSide: false)
-            .background {
-                WitlySheetIsUp { hasComeUp = true }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
+            .witlySheetHeight(askedHeight, standsLowOnItsSide: false, isChecked: true)
             // It has a × instead.
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(WitlyTokens.Make.corner)

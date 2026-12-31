@@ -25,37 +25,6 @@ final class WitlyPageMotion {
     }
 }
 
-/// Goes behind what is in a sheet, and says when iOS has brought the sheet up, however long that takes. `onAppear` comes as the sheet starts to
-/// move, and `WitlyPageMotion` finds no motion yet then.
-struct WitlySheetIsUp: UIViewControllerRepresentable {
-    let action: () -> Void
-    
-    func makeUIViewController(context: Context) -> Controller {
-        Controller()
-    }
-    
-    func updateUIViewController(_ controller: Controller, context: Context) {
-        controller.action = action
-    }
-    
-    final class Controller: UIViewController {
-        var action: () -> Void = { }
-        
-        override func viewDidLoad() {
-            super.viewDidLoad()
-            view.backgroundColor = .clear
-            view.isUserInteractionEnabled = false
-        }
-        
-        /// It has that from the page that iOS presents.
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            // The motion isn't quite over while it says so.
-            Task { action() }
-        }
-    }
-}
-
 /// Goes behind the page.
 struct WitlyPageMotionView: UIViewRepresentable {
     let motion: WitlyPageMotion
