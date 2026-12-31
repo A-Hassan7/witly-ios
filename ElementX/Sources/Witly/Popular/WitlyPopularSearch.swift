@@ -30,12 +30,20 @@ final class WitlyPopularSearch {
     private(set) var kind: WitlyKlipyKind
     /// What the results are for. Empty for what is popular now.
     private(set) var searchedWords = ""
+    /// What the page opened with, such as the words of an idea.
+    private let firstWords: String
+    private let firstKind: WitlyKlipyKind
     private var feeds: [WitlyKlipyKind: Feed] = [:]
     
     @ObservationIgnored private let popular: WitlyPopular
-    /// Goes up with every search, so that the answer to an older one is dropped however late it comes.
+    /// Goes up whenever what was asked for isn't wanted any more, so that the answer to an older one is dropped however late it comes.
     @ObservationIgnored private var round = 0
     @ObservationIgnored private var tasks: [WitlyKlipyKind: Task<Void, Never>] = [:]
+    
+    /// Whether these are still the results that the page opened with, and not those of a search of the user's own or of the other kind.
+    var isFirstSearch: Bool {
+        searchedWords == firstWords && kind == firstKind
+    }
     
     var feed: Feed {
         feeds[kind] ?? .init()
@@ -46,7 +54,9 @@ final class WitlyPopularSearch {
         self.popular = popular
         self.kind = kind
         self.words = words
-        searchedWords = Self.trimmed(words)
+        firstWords = Self.trimmed(words)
+        firstKind = kind
+        searchedWords = firstWords
     }
     
     /// The page came up.
@@ -62,7 +72,6 @@ final class WitlyPopularSearch {
             guard case .failed = feed.phase else { return }
         }
         searchedWords = new
-        round += 1
         stop()
         feeds = [:]
         load()
@@ -92,9 +101,18 @@ final class WitlyPopularSearch {
         load()
     }
     
+    /// What was still loading is asked for again when the page comes back. It didn't fail.
     func stop() {
+        round += 1
         tasks.values.forEach { $0.cancel() }
         tasks = [:]
+        for (kind, feed) in feeds {
+            switch feed.phase {
+            case .searching: feeds[kind] = nil
+            case .loadingMore: feeds[kind]?.phase = .ready
+            case .ready, .failed: break
+            }
+        }
     }
     
     // MARK: - Private

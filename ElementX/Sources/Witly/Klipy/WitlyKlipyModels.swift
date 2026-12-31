@@ -94,7 +94,24 @@ nonisolated enum WitlyKlipyError: Error, Equatable {
     case unavailable
     /// Too many requests for now.
     case limitReached
+    /// The phone reached nobody.
+    case noConnection
     case failed
+    
+    /// For a request that got no answer.
+    init(noAnswer error: Error) {
+        let codes: [URLError.Code] = [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+                                      .dataNotAllowed, .internationalRoamingOff, .callIsActive]
+        self = (error as? URLError).map { codes.contains($0.code) } ?? false ? .noConnection : .failed
+    }
+    
+    /// Whether another try can help at once.
+    var canTryAgain: Bool {
+        switch self {
+        case .noConnection, .failed: true
+        case .unavailable, .limitReached: false
+        }
+    }
 }
 
 /// What `GET /klipy` hands out. The key stays in memory, and is left out when this is printed.

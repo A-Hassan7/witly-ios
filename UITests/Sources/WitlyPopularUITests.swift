@@ -90,11 +90,12 @@ final class WitlyPopularUITests: XCTestCase {
     }
     
     func testWhatItSaysWithoutResults() {
-        for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"), ("popular-failed", "No signal")] {
+        for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"),
+                                ("popular-failed", "That didn’t work. Try again."), ("popular-offline", "No signal")] {
             let app = open(screen)
             XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
             XCTAssertTrue(app.staticTexts["Powered by KLIPY"].exists)
-            XCTAssertEqual(app.buttons["Try again"].exists, screen == "popular-failed")
+            XCTAssertEqual(app.buttons["Try again"].exists, ["popular-failed", "popular-offline"].contains(screen))
             attach(app, "State-\(screen)")
         }
     }
@@ -156,6 +157,34 @@ final class WitlyPopularUITests: XCTestCase {
         send.tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10), "The sheet goes, for the preview of the chat.")
         attach(app, "Popular-Sent-To-Preview")
+    }
+    
+    /// The page is over the Make sheet then, and both have to go for the preview of the chat.
+    func testSendingFromTheMakeSheet() {
+        let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
+        let sticker = app.buttons["witly-idea-peek"]
+        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
+        sticker.tap()
+        XCTAssertTrue(app.textFields["witly-popular-field"].waitForExistence(timeout: 10))
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.textFields["witly-popular-field"].waitForNonExistence(timeout: 5))
+        // The other idea comes to the front: a meme to make.
+        assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
+        sticker.tap()
+        let title = app.staticTexts["Make something"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        
+        app.buttons["Popular memes and GIFs"].tap()
+        let item = app.buttons["Preview Just one song"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        assertBecomesTrue { send.isEnabled }
+        send.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+        XCTAssertTrue(title.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
+        attach(app, "Popular-Sent-From-Make")
     }
     
     // MARK: - Helpers

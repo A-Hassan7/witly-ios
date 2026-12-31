@@ -89,7 +89,7 @@ actor WitlyKlipyClient: WitlyKlipyProtocol {
                 throw CancellationError()
             }
             WitlyLog.warning("klipy: no answer to a picture (\((error as? URLError)?.code.rawValue ?? 0))")
-            throw WitlyKlipyError.failed
+            throw WitlyKlipyError(noAnswer: error)
         }
         guard (200..<300).contains(status), !data.isEmpty else {
             WitlyLog.warning("klipy: \(status) for a picture")
@@ -149,7 +149,7 @@ actor WitlyKlipyClient: WitlyKlipyProtocol {
                 throw CancellationError()
             }
             WitlyLog.warning("klipy: no answer to \(call.name) (\((error as? URLError)?.code.rawValue ?? 0))")
-            throw WitlyKlipyError.failed
+            throw WitlyKlipyError(noAnswer: error)
         }
         WitlyLog.info("klipy: \(status) for \(call.name)")
         
@@ -224,7 +224,8 @@ actor WitlyKlipyClient: WitlyKlipyProtocol {
             if access == task {
                 access = nil
             }
-            throw WitlyKlipyError.failed
+            // The client of our server says a timeout this way.
+            throw (error as? AGChatAPIError)?.status == -1 ? WitlyKlipyError.noConnection : WitlyKlipyError(noAnswer: error)
         }
     }
 }

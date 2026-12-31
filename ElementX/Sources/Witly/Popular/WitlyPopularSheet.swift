@@ -13,13 +13,14 @@ struct WitlyPopularSheet: View {
         let item: WitlyKlipyItem
         /// The search that found it.
         let words: String
+        let isFromFirstSearch: Bool
         var isReport = false
     }
     
     let assistant: WitlyAssistant
     /// The chat it goes to. Without one the user picks it.
     let roomID: String?
-    /// Is called once one was really sent, which is after the sheet has closed.
+    /// Is called once one was really sent, which is after the sheet has closed. Only for one of the results that it opened with.
     let onSent: () -> Void
     
     @State private var search: WitlyPopularSearch
@@ -87,7 +88,7 @@ struct WitlyPopularSheet: View {
     }
     
     private func open(_ item: WitlyKlipyItem, isReport: Bool = false) {
-        opened = .init(item: item, words: search.searchedWords, isReport: isReport)
+        opened = .init(item: item, words: search.searchedWords, isFromFirstSearch: search.isFirstSearch, isReport: isReport)
         AccessibilityNotification.ScreenChanged().post()
     }
     
@@ -111,7 +112,8 @@ struct WitlyPopularSheet: View {
             notice = words
         } else {
             // This also closes the sheet, as every way out of one of Witly's sheets does.
-            try await assistant.popular.send(opened.item, foundWith: opened.words, to: destination.namedRoomID, through: assistant.actions, onSent: onSent)
+            try await assistant.popular.send(opened.item, foundWith: opened.words, to: destination.namedRoomID, through: assistant.actions,
+                                             onSent: opened.isFromFirstSearch ? onSent : { })
         }
     }
 }
@@ -455,7 +457,7 @@ private struct WitlyPopularItemPage: View {
     @ViewBuilder
     private var button: some View {
         if let sendTitle {
-            if problem == .failed, !isLoaded, item.fileToSend != nil {
+            if problem?.canTryAgain == true, !isLoaded, item.fileToSend != nil {
                 WitlyMainButton(title: L10n.actionTryAgain) {
                     problem = nil
                     attempts += 1
@@ -514,13 +516,14 @@ private struct WitlyPopularNote: View {
     /// - Parameter onTryAgain: is offered only where it can help at once.
     init(error: WitlyKlipyError, onTryAgain: (() -> Void)? = nil) {
         (title, message) = Self.texts(of: error)
-        self.onTryAgain = error == .failed ? onTryAgain : nil
+        self.onTryAgain = error.canTryAgain ? onTryAgain : nil
     }
     
     static func texts(of error: WitlyKlipyError) -> (title: String, message: String?) {
         switch error {
         case .limitReached: (UntranslatedL10n.screenWitlyPopularLimitTitle, UntranslatedL10n.screenWitlyPopularLimitMessage)
-        case .failed: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
+        case .noConnection: (UntranslatedL10n.screenWitlyCreateSheetNoSignal, nil)
+        case .failed: (UntranslatedL10n.screenWitlyInboxActionFailed, nil)
         case .unavailable: (L10n.commonSomethingWentWrong, nil)
         }
     }

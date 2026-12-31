@@ -111,6 +111,52 @@ struct WitlyPopularTests {
         #expect(await klipy.asked.count == 2)
     }
     
+    @Test("A search that was stopped didn't fail, and starts again when the page comes back")
+    func stoppedSearch() async throws {
+        await klipy.answer("karaoke", in: .meme, with: ["c"], ["d"])
+        await klipy.hold(true)
+        await klipy.fail(with: .failed)
+        let search = WitlyPopularSearch(popular: popular, words: "karaoke")
+        search.start()
+        await klipy.waitUntilAsked(times: 1)
+        search.stop()
+        await klipy.release("karaoke")
+        // Asked for later, so that the answer to the one that was stopped has come by then.
+        _ = try? await popular.page(1, of: "karaoke", in: .gif)
+        #expect(search.feed.phase == .searching)
+        
+        await klipy.fail(with: nil)
+        search.start()
+        try await waitUntil { search.feed.items.map(\.id) == ["c"] }
+        
+        search.showMore()
+        search.stop()
+        #expect(search.feed.phase == .ready, "What was there stays, and scrolling asks again")
+        search.showMore()
+        try await waitUntil { search.feed.items.map(\.id) == ["c", "d"] }
+    }
+    
+    @Test("Only the results for an idea's own words and kind are those of the idea")
+    func firstSearch() async throws {
+        let search = WitlyPopularSearch(popular: popular, kind: .gif, words: " karaoke ")
+        search.start()
+        #expect(search.isFirstSearch)
+        search.words = "cats"
+        #expect(search.isFirstSearch, "Not before Search is tapped")
+        search.search()
+        #expect(!search.isFirstSearch)
+        search.words = "karaoke"
+        search.search()
+        #expect(search.isFirstSearch)
+        search.show(.meme)
+        #expect(!search.isFirstSearch)
+        search.show(.gif)
+        search.words = ""
+        search.wordsChanged()
+        #expect(!search.isFirstSearch)
+        try await waitUntil { search.feed.phase == .ready }
+    }
+    
     // MARK: - More
     
     @Test("Scrolling to the end adds the next page in KLIPY's order, also one that came before")
@@ -131,7 +177,7 @@ struct WitlyPopularTests {
         #expect(await klipy.asked == ["static-memes  1", "static-memes  2"])
     }
     
-    @Test("When the next page doesn't come, the results stay, and only that page is asked for again", arguments: [WitlyKlipyError.limitReached, .failed])
+    @Test("When the next page doesn't come, the results stay, and only that page is asked for again", arguments: [WitlyKlipyError.limitReached, .noConnection, .failed])
     func nextPageFails(error: WitlyKlipyError) async throws {
         await klipy.answer("", in: .meme, with: ["a"], ["b"])
         let search = WitlyPopularSearch(popular: popular)

@@ -100,6 +100,18 @@ final class WitlyMadeUpPopularFailedScreen: WitlyMadeUpPopularScreen {
     }
 }
 
+final class WitlyMadeUpPopularOfflineScreen: WitlyMadeUpPopularScreen {
+    override class var name: String {
+        "popular-offline"
+    }
+    
+    override var firstPage: WitlyMadeUpAnswer? {
+        var answer: WitlyMadeUpAnswer = ""
+        answer.isOffline = true
+        return answer
+    }
+}
+
 /// The second page never comes.
 final class WitlyMadeUpPopularMoreScreen: WitlyMadeUpPopularScreen {
     override class var name: String {

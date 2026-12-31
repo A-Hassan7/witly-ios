@@ -87,11 +87,12 @@ struct WitlyKlipyClientTests {
         #expect(KlipyURLProtocol.pictureRequests == ["https://static.klipy.com/ii/a/cat.gif?tr=1&x=%20"])
     }
     
-    @Test("A picture that doesn't come is a failure, and can be asked for again", arguments: [(404, "gone"), (200, ""), (KlipyURLProtocol.noConnection, "")])
-    func pictureFails(status: Int, body: String) async throws {
+    @Test("A picture that doesn't come is a failure, and can be asked for again", arguments: [(404, "gone", WitlyKlipyError.failed), (200, "", .failed),
+                                                                                              (KlipyURLProtocol.noConnection, "", .noConnection)])
+    func pictureFails(status: Int, body: String, error: WitlyKlipyError) async throws {
         let file = try #require(try await item("cat").file(.hd, .gif))
         KlipyURLProtocol.pictures = [(status, body), (200, "the picture")]
-        await #expect(throws: WitlyKlipyError.failed) { try await client.data(of: file) }
+        await #expect(throws: error) { try await client.data(of: file) }
         #expect(try await client.data(of: file) == Data("the picture".utf8))
     }
     
@@ -160,6 +161,19 @@ struct WitlyKlipyClientTests {
     func otherAnswersAreAFailure(status: Int, body: String) async {
         KlipyURLProtocol.klipy = [(status, body)]
         await #expect(throws: WitlyKlipyError.failed) { try await client.trending(.gif) }
+    }
+    
+    @Test("Only a connection that failed counts as none, to KLIPY and to our server")
+    func noConnection() async throws {
+        KlipyURLProtocol.klipy = [(KlipyURLProtocol.noConnection, "")]
+        await #expect(throws: WitlyKlipyError.noConnection) { try await client.trending(.gif) }
+        KlipyURLProtocol.server = [(KlipyURLProtocol.noConnection, "")]
+        let another = Self.makeClient()
+        await #expect(throws: WitlyKlipyError.noConnection) { try await another.trending(.gif) }
+        
+        #expect(WitlyKlipyError(noAnswer: URLError(.timedOut)) == .noConnection)
+        #expect(WitlyKlipyError(noAnswer: URLError(.badServerResponse)) == .failed)
+        #expect(WitlyKlipyError(noAnswer: CocoaError(.coderReadCorrupt)) == .failed)
     }
     
     @Test
