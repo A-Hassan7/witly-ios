@@ -60,8 +60,9 @@ extension WitlyRoomSuggestionsViewModel {
         mascotMenuChoice = nil
         mascotMenuIdea = idea
         isMascotMenuPresented = true
-        // It may not be known yet, if the phone was offline when the app started.
+        // They may not be known yet, if the phone was offline when the app started.
         Task { await assistant.popular.refresh() }
+        Task { await assistant.credits.loadIfNeeded() }
     }
     
     /// Only the first tap counts: the menu can still be tapped while it goes away, and an idea costs credits.

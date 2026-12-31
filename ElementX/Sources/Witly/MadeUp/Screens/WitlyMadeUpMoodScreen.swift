@@ -121,6 +121,21 @@ final class WitlyMadeUpLowCreditsScreen: WitlyMadeUpMoodScreen {
     }
 }
 
+/// The menu of the mascot without an idea and without credits.
+final class WitlyMadeUpNoCreditsMenuScreen: WitlyMadeUpMoodScreen {
+    override class var name: String {
+        "chat-menu-no-credits"
+    }
+    
+    override fileprivate var shown: Case {
+        .menuEmpty
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /ai/credits": .init(#"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#)]) { $1 }
+    }
+}
+
 private struct WitlyMadeUpMoodView: View {
     let shown: WitlyMadeUpMoodScreen.Case
     let roundAnswers: [String: WitlyMadeUpAnswer]
