@@ -238,7 +238,18 @@ struct WitlyFieldMascotButton: View {
         viewModel.fieldMascot
     }
     
+    private var size: CGFloat {
+        isInRow ? Self.sizeInRow : WitlyTokens.tapSize
+    }
+    
     var body: some View {
+        // Always this large in the field and in the row, whatever else is on the mascot.
+        Color.clear
+            .frame(width: size, height: size)
+            .overlay { button }
+    }
+    
+    private var button: some View {
         picture
             .background { WitlyFingerMoveWatch(finger: finger) }
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { card.mascotX = $0 }
@@ -263,13 +274,13 @@ struct WitlyFieldMascotButton: View {
     }
     
     private var picture: some View {
-        let size = isInRow ? Self.sizeInRow : WitlyTokens.tapSize
         // Not a `Button`, which would also take the end of a hold for a tap.
-        return WitlyLivelyMascotView(director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: isInRow ? 34 : 28)
+        WitlyLivelyMascotView(director: card.lively, situation: viewModel.livelySituation, isShown: card.isFieldShown, size: isInRow ? 34 : 28)
             .frame(width: size, height: size)
             .contentShape(.rect)
-            .gesture(LongPressGesture(minimumDuration: WitlyLivelyDirector.holdTime, maximumDistance: WitlyLivelyDirector.holdDistance).onEnded { _ in held() }
-                .exclusively(before: TapGesture().onEnded(tapped)))
+            .gesture(TapGesture().onEnded(finger.pressing(tapped)))
+            // The finger that goes on to a row also times the hold, as for ⋯, and not a gesture beside it.
+            .background { WitlyHoldArea(finger: finger, hasFeedback: false, onHold: held) }
             // Only tells the mascot about the finger. What a touch does is up to the two above.
             .simultaneousGesture(DragGesture(minimumDistance: 0)
                 .updating($isPressed) { _, isPressed, _ in isPressed = true }
@@ -300,7 +311,7 @@ struct WitlyFieldMascotButton: View {
         holds += 1
         card.lively.held()
         viewModel.fieldMascotHeld()
-        if card.isMenuShown, finger.holds() {
+        if card.isMenuShown {
             finger.follow(card.menuSlide)
         }
     }

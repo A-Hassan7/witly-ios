@@ -223,6 +223,8 @@ struct WitlyFingerMoveWatch: UIViewRepresentable {
 /// there is `WitlyHoldButton`.
 struct WitlyHoldArea: UIViewRepresentable {
     let finger: WitlyFinger
+    /// False where the view has a feedback of its own.
+    var hasFeedback = true
     let onHold: () -> Void
     
     func makeUIView(context: Context) -> AreaView {
@@ -231,11 +233,13 @@ struct WitlyHoldArea: UIViewRepresentable {
     
     func updateUIView(_ view: AreaView, context: Context) {
         view.onHold = onHold
+        view.hasFeedback = hasFeedback
         view.watch(finger)
     }
     
     final class AreaView: UIView {
         var onHold: () -> Void = { }
+        var hasFeedback = true
         private(set) var hold: Task<Void, Never>?
         
         override init(frame: CGRect) {
@@ -273,7 +277,9 @@ struct WitlyHoldArea: UIViewRepresentable {
             hold = Task { [weak self] in
                 try? await Task.sleep(for: WitlyChatSwipe.holdTime)
                 guard !Task.isCancelled, let self, window != nil, finger.holds() else { return }
-                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                if hasFeedback {
+                    UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                }
                 onHold()
             }
         }
