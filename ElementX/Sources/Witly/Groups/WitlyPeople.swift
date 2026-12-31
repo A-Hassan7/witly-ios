@@ -32,6 +32,12 @@ extension UserProfile {
     }
 }
 
+extension TimelineItemSender {
+    var witlyName: String {
+        UserProfile(sender: self).witlyName
+    }
+}
+
 extension RoomMemberDetailsScreenViewState {
     /// Element's rule, which leaves out the people from other apps, and not for a bridge's bot either.
     var witlyShowsVerify: Bool {

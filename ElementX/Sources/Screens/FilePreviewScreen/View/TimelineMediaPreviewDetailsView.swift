@@ -56,17 +56,10 @@ struct TimelineMediaPreviewDetailsView: View {
                                         mediaProvider: context.mediaProvider)
                         .accessibilityHidden(true)
                     
-                    VStack(alignment: .leading, spacing: 2) {
-                        if let displayName = item.sender.displayName {
-                            Text(displayName)
-                                .font(.compound.bodyLGSemibold)
-                                .foregroundStyle(.compound.decorativeColor(for: item.sender.id).text)
-                        }
-                        
-                        Text(item.sender.id)
-                            .font(.compound.bodyMD)
-                            .foregroundStyle(.compound.textSecondary)
-                    }
+                    // WITLY SEAM (file-info): the name, else the phone number, else "Unknown person". Never the ID.
+                    Text(item.sender.witlyName)
+                        .font(.compound.bodyLGSemibold)
+                        .foregroundStyle(.compound.decorativeColor(for: item.sender.id).text)
                 }
             }
             

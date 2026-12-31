@@ -145,6 +145,18 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenSignoutOtherVerifiedDeviceDialogTitle == "Remove this device from your account?")
     }
     
+    @Test(arguments: ["en", "en-US"])
+    func aPhotoOrFileIsSentInAChat(language: String) {
+        Bundle.overrideLocalizations = [language]
+        defer { Bundle.overrideLocalizations = nil }
+        #expect(L10n.screenMediaDetailsTitle == "File info")
+        #expect(L10n.screenMediaDetailsUploadedBy == "Sent by")
+        #expect(L10n.screenMediaDetailsUploadedOn == "Sent on")
+        #expect(L10n.actionViewInTimeline == "Show in chat")
+        // Element's own words for who asks to join a chat: kept out of this one chat, and not blocked.
+        #expect(L10n.screenKnockRequestsListDeclineAndBanActionTitle == "Decline and ban")
+    }
+    
     // MARK: What iOS asks
     
     /// Approved by the owner, word for word, and in English in every language until they are translated.
