@@ -19,7 +19,7 @@ nonisolated protocol EventBasedTimelineItemProtocol: RoomTimelineItemProtocol, C
     
     var body: String { get }
     
-    var properties: RoomTimelineItemProperties { get }
+    var properties: RoomTimelineItemProperties { get set } // WITLY SEAM (bridge notices)
 }
 
 nonisolated extension EventBasedTimelineItemProtocol {
@@ -35,6 +35,7 @@ nonisolated extension EventBasedTimelineItemProtocol {
             && !(self is UnsupportedRoomTimelineItem)
             && !(self is PollRoomTimelineItem)
             && !(self is LiveLocationRoomTimelineItem)
+            && witlyNotice == nil // WITLY SEAM (bridge notices): its type only means something from a bridge.
             && !(self is StickerRoomTimelineItem) // The SDK can only forward m.room.message content and stickers are m.sticker events.
     }
     
@@ -52,6 +53,7 @@ nonisolated extension EventBasedTimelineItemProtocol {
     
     var hasStatusIcon: Bool {
         hasFailedToSend || witlyVisibleEncryptionAuthenticity != nil || properties.encryptionForwarder != nil
+            || properties.witlyUndelivered.map { $0.what != .deletion } == true // WITLY SEAM (bridge notices)
     }
     
     var hasFailedToSend: Bool {
@@ -66,6 +68,8 @@ nonisolated extension EventBasedTimelineItemProtocol {
         switch self {
         case is VoiceMessageRoomTimelineItem:
             return L10n.commonVoiceMessage
+        case let notice as NoticeRoomTimelineItem where notice.content.witlyNotice != nil: // WITLY SEAM (bridge notices)
+            return notice.content.witlyNotice?.shortText(by: sender.disambiguatedDisplayName ?? sender.id) ?? ""
         default:
             return body.trimmingCharacters(in: .whitespacesAndNewlines)
         }
@@ -103,6 +107,7 @@ nonisolated extension EventBasedTimelineItemProtocol {
     /// WITLY SEAM (chat look): Element shows a new failure a little late, and the words must not come before the sign.
     func localizedSendInfo(for deliveryStatus: TimelineItemDeliveryStatus?) -> String {
         if let notSent = deliveryStatus.witlyNotSent() { return notSent }
+        if let undelivered = properties.witlyUndelivered, undelivered.what != .deletion { return undelivered.title } // WITLY SEAM (bridge notices)
         var start = ""
         if properties.isEdited {
             start = "\(L10n.commonEditedSuffix) "
@@ -118,6 +123,8 @@ nonisolated extension EventBasedTimelineItemProtocol {
         switch messageBasedItem.contentType {
         case .audio, .file, .image, .video, .location, .voice, .gallery:
             return false
+        case .notice(let content) where content.witlyNotice != nil: // WITLY SEAM (bridge notices)
+            return !content.body.isEmpty
         case .text, .emote, .notice:
             return true
         }
@@ -131,5 +138,15 @@ nonisolated extension EventBasedTimelineItemProtocol {
     var hasMediaCaption: Bool {
         guard let messageBasedItem = self as? EventBasedMessageTimelineItemProtocol else { return false }
         return messageBasedItem.hasMediaCaption
+    }
+    
+    /// WITLY SEAM (bridge notices)
+    var witlyNotice: WitlyNotice? {
+        (self as? NoticeRoomTimelineItem)?.content.witlyNotice
+    }
+    
+    /// WITLY SEAM (bridge notices): what the other app never got can't be edited there.
+    var witlyCanBeEdited: Bool {
+        isEditable && properties.witlyUndelivered?.what != .message
     }
 }

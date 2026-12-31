@@ -61,11 +61,7 @@ struct WitlyCreationPage: View {
             handler.isShown = false
             assistant.making.pageClosed(id)
         }
-        .task {
-            if assistant.credits.remaining == nil {
-                await assistant.credits.refresh()
-            }
-        }
+        .task { await assistant.credits.loadIfNeeded() }
     }
     
     // MARK: - Private

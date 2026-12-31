@@ -255,6 +255,7 @@ enum TestablePreviewsDictionary {
             "WitlyKnowsPadlock_Previews" : WitlyKnowsPadlock_Previews.self,
             "WitlyKnowsPreviews_Previews" : WitlyKnowsPreviews_Previews.self,
             "WitlyKnowsTraceScreen_Previews" : WitlyKnowsTraceScreen_Previews.self,
+            "WitlyKnowsWhyPage_Previews" : WitlyKnowsWhyPage_Previews.self,
             "WitlyMakeSomethingScreen_Previews" : WitlyMakeSomethingScreen_Previews.self,
             "WitlyOnboardingAccountSetupScreen_Previews" : WitlyOnboardingAccountSetupScreen_Previews.self,
             "WitlyOnboardingAuthScreen_Previews" : WitlyOnboardingAuthScreen_Previews.self,
@@ -266,6 +267,7 @@ enum TestablePreviewsDictionary {
             "WitlyPlatformsScreen_Previews" : WitlyPlatformsScreen_Previews.self,
             "WitlyReadyToast_Previews" : WitlyReadyToast_Previews.self,
             "WitlySuggestionsBarView_Previews" : WitlySuggestionsBarView_Previews.self,
+            "WitlyTurnOffSheet_Previews" : WitlyTurnOffSheet_Previews.self,
         ]
         // Previews carrying an @available attribute (e.g. those observing state through the iOS 26
         // Observations-based observe(_:)) can't be referenced unconditionally in this iOS 18 target.

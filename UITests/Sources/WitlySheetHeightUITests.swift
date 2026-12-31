@@ -156,7 +156,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     /// What is in a low sheet bounces, and pulling at it still closes the sheet.
     func testPullingDownWhatIsInALowSheetClosesIt() {
-        let sheet = Sheet(screen: "chat-menu", button: "Chat info")
+        let sheet = Sheet(screen: "plus-own", button: "File")
         let app = open(sheet, size: .usual)
         checkPullingDownCloses(button(sheet.button, in: app), in: app)
     }

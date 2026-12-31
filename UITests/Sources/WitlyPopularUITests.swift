@@ -170,7 +170,7 @@ final class WitlyPopularUITests: XCTestCase {
         
         // Two that were meant count as two, so one that was sent twice would as well.
         // Below a message of the user's own no idea shows by itself, so the mascot is asked.
-        app.buttons["Reply ideas"].tap()
+        app.buttons["Dub, show reply ideas"].tap()
         XCTAssertTrue(sticker.waitForExistence(timeout: 10))
         sendFromTheMakeSheet(app)
         WitlySendAtOnceUITests.assertAreSent(2, in: app)

@@ -85,6 +85,10 @@
 "screen_witly_ideas_popular_meme_label" = "Popular meme idea";
 "screen_witly_ideas_popular_gif_label" = "Popular GIF idea";
 "screen_witly_ideas_mascot" = "Reply ideas";
+/* The menu of the mascot in the message field. VoiceOver opens it with "show". */
+"screen_witly_shortcuts_show" = "Show shortcuts";
+"screen_witly_shortcuts_hint" = "Give Witly a hint";
+"screen_witly_shortcuts_send_hint" = "Get ideas with this hint";
 "screen_witly_ideas_ready" = "idea ready";
 "screen_witly_ideas_put_away" = "Put away";
 "screen_witly_ideas_nothing" = "Got nothing. This one’s all you.";
@@ -93,16 +97,38 @@
 "screen_witly_ideas_get" = "Get an idea";
 "screen_witly_ideas_refresh" = "Refresh this idea";
 "screen_witly_ideas_uses_credits" = "Uses AI credits";
-/* For a moment after a tap that asks for one more idea. */
-"screen_witly_ideas_new" = "New idea · Uses AI credits";
+/* For a moment above the reply idea, beside the button "See credits". */
+"screen_witly_ideas_credits_low" = "AI credits are running low";
 "screen_witly_ideas_hint_note" = "Only Witly sees your hint. Asking for a new idea uses AI credits.";
 "screen_witly_ideas_moods" = "Mood";
 /* For VoiceOver: the chosen mood. Localazy: change %x$@ -> %x$s */
-"screen_witly_ideas_mood_more" = "%1$@, refresh idea using AI credits";
+"screen_witly_ideas_mood_more" = "%1$@, one more in this mood";
 /* The user asked for one more idea in a mood that is switched off by now. */
 "screen_witly_ideas_mood_gone" = "This mood isn’t available any more.";
-/* For VoiceOver. Localazy: change %x$@ -> %x$s */
-"screen_witly_ideas_position" = "Idea %1$d of %2$d: %3$@";
+/* The mascot in the message field and the row under its reply idea. */
+/* For VoiceOver: the name of the mascot. Localazy: change %x$@ -> %x$s */
+"screen_witly_dub_show" = "%1$@, show reply ideas";
+/* The same */
+"screen_witly_dub_put_away" = "Put %1$@ away";
+/* For VoiceOver: the reply idea. Localazy: change %x$@ -> %x$s */
+"screen_witly_dub_use" = "Use reply, %1$@";
+"screen_witly_dub_next" = "Next reply";
+"screen_witly_dub_previous" = "Previous reply";
+/* Beside the reply, under an arrow to the side */
+"screen_witly_dub_swipe" = "Swipe";
+/* For VoiceOver, on a reply with others behind it */
+"screen_witly_dub_swipe_hint" = "Swipe left or right for another reply";
+"screen_witly_dub_back" = "Back to Make and Suggestions";
+"screen_witly_dub_back_to_moods" = "Back to moods";
+"screen_witly_dub_all" = "All";
+/* In place of "All" when the ideas have no moods */
+"screen_witly_dub_more" = "More";
+/* The same for VoiceOver */
+"screen_witly_dub_more_suggestions" = "More suggestions";
+"screen_witly_dub_all_moods" = "New ideas in all moods";
+"screen_witly_dub_hint" = "Hint";
+"screen_witly_dub_hint_field" = "Give Witly a hint";
+"screen_witly_dub_hint_send" = "Get ideas with this hint";
 "screen_witly_chat_info_unfavourite" = "Unfavourite";
 "screen_witly_chat_info_only_witly" = "Mute and favourite only change Witly.";
 "screen_witly_chat_info_media_all" = "See everything";
@@ -135,16 +161,10 @@
 "screen_witly_chat_media_photos_empty" = "No photos or videos yet";
 "screen_witly_chat_media_files_empty" = "No files yet";
 "screen_witly_chat_media_foot" = "Hold a photo for details.";
-"screen_witly_chat_page_on" = "Witly is on";
-"screen_witly_chat_page_on_message" = "Witly reads this chat and suggests replies when new messages arrive. New ideas use AI credits. Switching moods is free.";
-"screen_witly_chat_page_off" = "Witly is off";
-"screen_witly_chat_page_off_message" = "Witly doesn’t read this chat.";
-"screen_witly_chat_page_only_here" = "Only in this chat";
-/* Localazy: change %x$@ -> %x$s */
-"screen_witly_chat_page_only_here_named" = "Only in this chat · %1$@";
 "screen_witly_chat_page_new_ideas" = "Applies to new ideas.";
 "screen_witly_chat_page_ideas" = "Show reply ideas";
 "screen_witly_chat_page_locked" = "Locked";
+"screen_witly_chat_page_credits" = "New ideas use AI credits. Switching moods is free.";
 "screen_witly_chat_ask_about" = "Ask about this chat";
 "screen_witly_chat_flirting" = "Flirting";
 "screen_witly_chat_flirting_choose" = "Choose a chat";
@@ -156,6 +176,8 @@
 "screen_witly_chat_menu_title" = "Chat options";
 "screen_witly_chat_menu_media" = "Photos and files";
 "screen_witly_chat_not_sent" = "Not sent";
+/* Only spoken by VoiceOver, after "No signal" or "Server unreachable". */
+"screen_witly_chat_back_online" = "Back online";
 
 /* The people of a group. */
 "screen_witly_people_search" = "Search people";
@@ -222,3 +244,96 @@
 "screen_witly_chat_voice_play" = "Listen before sending";
 "screen_witly_chat_voice_pause" = "Pause playback";
 "screen_witly_chat_voice_send" = "Send voice message";
+
+/* What the bridges only say by a kind: a message that the app can't show, or something that happened in the other app. */
+"screen_witly_notice_failed_photo" = "Photo didn’t load";
+"screen_witly_notice_failed_video" = "Video didn’t load";
+"screen_witly_notice_failed_voice" = "Voice message didn’t load";
+"screen_witly_notice_failed_audio" = "Audio didn’t load";
+"screen_witly_notice_failed_file" = "File didn’t load";
+"screen_witly_notice_failed_attachment" = "Attachment didn’t load";
+"screen_witly_notice_failed_sticker" = "Sticker didn’t load";
+"screen_witly_notice_attachment" = "Attachment";
+"screen_witly_notice_reason_phone" = "It may load once WhatsApp is open on your phone.";
+"screen_witly_notice_reason_gone" = "It’s no longer on your phone.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_reason_large" = "It’s too big to show here. See it in %1$@.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_see_it" = "See it in %1$@.";
+"screen_witly_notice_view_once" = "View once message";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_view_once_note" = "Open it in %1$@ on your phone.";
+"screen_witly_notice_passcode" = "One-time code";
+"screen_witly_notice_passcode_note" = "To keep it safe, it only shows in WhatsApp on your phone.";
+"screen_witly_notice_waiting" = "Waiting for this message";
+"screen_witly_notice_waiting_note" = "This can take a while.";
+"screen_witly_notice_waiting_short" = "Waiting for a message";
+"screen_witly_notice_unsupported" = "Can’t show this message here";
+"screen_witly_notice_restricted" = "This one only shows on your phone";
+"screen_witly_notice_live_location" = "Live location";
+"screen_witly_notice_call" = "WhatsApp call";
+"screen_witly_notice_huddle" = "Huddle started";
+"screen_witly_notice_huddle_note" = "Join it in Slack.";
+"screen_witly_notice_huddle_ended" = "Huddle ended";
+"screen_witly_notice_error" = "A message didn’t come through";
+"screen_witly_notice_new_message" = "New message";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_other" = "Something new in %1$@";
+
+/* One small line in the middle of the chat. The name is "You" for the user. */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_pinned" = "%1$@ pinned a message in WhatsApp";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_unpinned" = "%1$@ unpinned a message in WhatsApp";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_kept" = "%1$@ kept a message";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_unkept" = "%1$@ stopped keeping a message";
+"screen_witly_notice_history_shared" = "A new member can see earlier messages";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_status_mention" = "%1$@ mentioned this chat in a status";
+/* The second is a time, such as "24 hours" or "7 days". */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_timer_set_by" = "%1$@ set disappearing messages to %2$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_timer_set" = "Disappearing messages set to %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_timer_off_by" = "%1$@ turned off disappearing messages";
+"screen_witly_notice_timer_off" = "Disappearing messages are off";
+"screen_witly_notice_timer_on" = "Disappearing messages are on";
+"screen_witly_notice_timer_changed" = "Disappearing messages changed";
+
+/* On the user's own message, in the place of the time, when the other app didn't get it. "Not sent" is `screen_witly_chat_not_sent`. */
+"screen_witly_undelivered_maybe" = "Might not have sent";
+"screen_witly_undelivered_edit" = "Edit not sent";
+"screen_witly_undelivered_edit_maybe" = "Edit might not have sent";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_edit_note" = "%1$@ still shows the old text.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_edit_maybe_note" = "%1$@ may still show the old text.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_edit_not_allowed" = "%1$@ didn’t allow this edit.";
+"screen_witly_undelivered_reaction" = "Reaction not sent";
+"screen_witly_undelivered_reaction_removal" = "Reaction not removed";
+"screen_witly_undelivered_reaction_removal_maybe" = "Reaction might not be removed";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_deletion" = "Not deleted in %1$@";
+"screen_witly_undelivered_deletion_note" = "Others may still see it.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_large" = "It’s too big for %1$@.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_unsupported" = "%1$@ can’t take this kind of message.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_not_allowed" = "%1$@ didn’t allow it.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_connect" = "Connect %1$@ again, then try again.";
+"screen_witly_undelivered_wrong" = "Something went wrong.";
+/* When the connection broke off during "Try again". The mark is "Might not have sent" or "Edit might not have sent". */
+"screen_witly_undelivered_dropped" = "The connection dropped, so we can’t tell if it was sent.";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_dropped_check" = "Check %1$@ before you send it again.";
+/* Above `screen_witly_undelivered_edit_maybe_note`. */
+"screen_witly_undelivered_edit_dropped" = "The connection dropped, so we can’t tell if it was changed.";
+/* Above "Try again". */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_undelivered_check" = "Check %1$@ first, or it may send twice.";

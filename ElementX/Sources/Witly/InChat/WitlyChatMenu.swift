@@ -9,8 +9,8 @@ import SwiftUI
 /// What ⋯ in a chat offers, in this order.
 enum WitlyChatMenuItem: CaseIterable, Identifiable {
     case info
-    case witly
     case media
+    case witly
     case ask
     
     var id: Self {
@@ -31,72 +31,115 @@ enum WitlyChatMenuItem: CaseIterable, Identifiable {
         }
     }
     
-    fileprivate var icon: CompoundIcon {
+    /// - Parameter avatar: Nil while the top bar of the chat isn't the new one, which has it.
+    fileprivate func icon(avatar: RoomAvatar?, mediaProvider: MediaProviderProtocol?) -> WitlyMenuItem<Self>.Icon {
         switch self {
-        case .info: CompoundIcon(\.info)
-        case .witly: CompoundIcon(customImage: Image(asset: Asset.witlyTune))
-        case .media: CompoundIcon(\.image)
-        case .ask: CompoundIcon(\.search)
+        case .info: if let avatar { .avatar(avatar, mediaProvider) } else { .compound(\.info) }
+        case .witly: .mascot
+        case .media: .compound(\.image)
+        case .ask: .compound(\.search)
         }
     }
 }
 
-/// ⋯ in the top bar of a chat.
+extension WitlyRoomSuggestionsViewModel {
+    func openChatMenu() {
+        guard !isChatMenuShown else { return }
+        ideaCard?.closeMenu()
+        WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.menu) { isChatMenuShown = true }
+    }
+    
+    func closeChatMenu() {
+        if isChatMenuShown {
+            isChatMenuShown = false
+        }
+    }
+    
+    /// Only the first counts, as the menu is closed with it.
+    func choose(_ item: WitlyChatMenuItem) {
+        guard isChatMenuShown else { return }
+        closeChatMenu()
+        onMenuItem?(item)
+    }
+}
+
+/// ⋯ in the top bar of a chat. Tapping and holding it open the same menu, which `WitlyChatMenu` shows over the chat.
 struct WitlyChatMenuButton: View {
+    @Environment(\.witlyAccent) private var accent
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
-    @State private var isShown = false
-    @State private var chosen: WitlyChatMenuItem?
+    @State private var finger = WitlyFinger()
+    @AccessibilityFocusState private var isFocused: Bool
     
     var body: some View {
-        Button { isShown = true } label: {
+        Button(action: finger.pressing(toggle)) {
             CompoundIcon(\.overflowHorizontal)
+                .background {
+                    if viewModel.isChatMenuShown {
+                        Circle()
+                            .fill(accent.tint)
+                            .padding(-8)
+                    }
+                }
         }
+        .tint(viewModel.isChatMenuShown ? accent.text : nil)
+        .background {
+            WitlyHoldArea(finger: finger) {
+                viewModel.openChatMenu()
+                finger.follow(viewModel.chatMenuSlide)
+            }
+        }
+        .background { WitlyFingerMoveWatch(finger: finger) }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { viewModel.chatMenuX = $0 }
         .accessibilityLabel(UntranslatedL10n.screenWitlyChatMenuTitle)
         .accessibilityIdentifier(WitlyInChatA11yIdentifiers.menu)
-        // What was chosen opens once the menu is gone, as it can be a sheet too.
-        .sheet(isPresented: $isShown, onDismiss: open) {
-            WitlyChatMenu(items: WitlyChatMenuItem.items(isOff: viewModel.isOff)) { item in
-                chosen = item
-                isShown = false
+        // VoiceOver needs no finger.
+        .accessibilityAction(.default, toggle)
+        .accessibilityFocused($isFocused)
+        .onChange(of: viewModel.isChatMenuShown) {
+            if !viewModel.isChatMenuShown {
+                isFocused = true
             }
         }
     }
     
-    private func open() {
-        if let chosen {
-            viewModel.onMenuItem?(chosen)
+    private func toggle() {
+        if viewModel.isChatMenuShown {
+            viewModel.closeChatMenu()
+        } else {
+            viewModel.openChatMenu()
         }
-        chosen = nil
     }
 }
 
+/// The menu of ⋯, over the whole chat. A tap beside it closes it.
 struct WitlyChatMenu: View {
-    let items: [WitlyChatMenuItem]
-    /// Nil for Cancel.
-    let onChoose: (WitlyChatMenuItem?) -> Void
-    
-    @State private var height: CGFloat = 300
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     
     var body: some View {
-        ScrollView {
-            VStack(spacing: 8) {
-                WitlyRowGroup {
-                    ForEach(items) { item in
-                        WitlyRow(icon: item.icon, title: item.title, leads: item != .ask) { onChoose(item) }
-                    }
+        ZStack {
+            if viewModel.isChatMenuShown {
+                Color.clear
+                    .contentShape(.rect)
+                    .onTapGesture(perform: viewModel.closeChatMenu)
+                    .accessibilityHidden(true)
+                
+                GeometryReader { geometry in
+                    WitlyMenuCard(items: WitlyChatMenuItem.items(isOff: viewModel.isOff).map { item in
+                        .init(id: item, icon: item.icon(avatar: viewModel.avatar, mediaProvider: viewModel.mediaProvider), title: item.title)
+                    },
+                    slide: viewModel.chatMenuSlide,
+                    tip: .up(x: viewModel.chatMenuX),
+                    maxHeight: max(0, geometry.size.height - 2 * WitlyMenuMetrics.edge),
+                    identifier: WitlyInChatA11yIdentifiers.menuCard,
+                    onChoose: viewModel.choose,
+                    onClose: viewModel.closeChatMenu)
+                        .padding(WitlyMenuMetrics.edge)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
                 }
-                WitlyTextButton(title: L10n.actionCancel) { onChoose(nil) }
+                .transition(.witlyMenu(from: .init(x: 0.94, y: 0), reduceMotion: reduceMotion))
             }
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .padding(.top, 24)
-            .padding(.bottom, 8)
-            .witlySteadyButtons()
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
-        .witlySheetHeight(height)
-        .presentationDragIndicator(.visible)
-        .presentationCornerRadius(WitlyTokens.Radius.sheet)
-        .presentationBackground(WitlyTokens.Chat.paper)
     }
 }

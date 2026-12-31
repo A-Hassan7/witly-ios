@@ -131,7 +131,7 @@ struct HomeScreenContent: View {
             VStack(spacing: 0) {
                 if context.viewState.shouldShowFilters {
                     RoomListFiltersView(state: $context.filtersState,
-                                        isFilterVisible: WitlyInbox.isFilterVisible,
+                                        isFilterVisible: { WitlyInbox.isFilterVisible($0, hasInvites: context.filtersState.hasInvites) },
                                         leadingChip: AnyView(WitlyPlatformFilterChip(selection: $context.selectedPlatforms,
                                                                                      status: context.viewState.platformIndexStatus)),
                                         hasLeadingSelection: !context.selectedPlatforms.isEmpty,

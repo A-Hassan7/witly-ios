@@ -50,6 +50,8 @@ final class WitlyKnowsFlowCoordinator {
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let knows: WitlyKnows
     private let mediaProvider: MediaProviderProtocol?
+    /// Shows a message on top of the page. Nil where these screens have to go for it, as in a sheet.
+    private let onOpenMessage: ((WitlyContextSource) -> Void)?
     
     var onRulesSaved: () -> Void = { }
     
@@ -61,21 +63,27 @@ final class WitlyKnowsFlowCoordinator {
     }
     
     private var isOpening = false
+    /// The page that a message was opened from, while the message may be on top of it.
+    private weak var pageUnderMessage: CoordinatorProtocol?
     private var cancellables = Set<AnyCancellable>()
     
     private var lock: WitlyKnowsLock {
         knows.lock
     }
     
-    init(navigationStackCoordinator: NavigationStackCoordinator, knows: WitlyKnows, mediaProvider: MediaProviderProtocol?) {
+    init(navigationStackCoordinator: NavigationStackCoordinator, knows: WitlyKnows, mediaProvider: MediaProviderProtocol?,
+         onOpenMessage: ((WitlyContextSource) -> Void)? = nil) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.knows = knows
         self.mediaProvider = mediaProvider
+        self.onOpenMessage = onOpenMessage
         
         knows.lock.events
             .sink { [weak self] event in
-                guard case .closeScreens = event else { return }
-                self?.close?()
+                guard case .closeScreens = event, let self else { return }
+                // The message isn't behind the lock, so it stays. The page under it asks on the way back.
+                guard !isMessageOnTop else { return }
+                close?()
             }
             .store(in: &cancellables)
     }
@@ -155,8 +163,17 @@ final class WitlyKnowsFlowCoordinator {
                                                                           onOpenRules: onOpenRules, onClose: onClose))
         case .trace(let subject):
             let model = WitlyKnowsTraceModel(subject: subject, loader: knows.loader)
-            return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider,
-                                                                           onOpen: onOpen, onDescribe: { onDescribe(.chat(roomID: subject.roomID)) }, onClose: onClose))
+            // The page loads again by itself once they are saved.
+            let onOpenRules = { [weak self] in
+                guard let self else { return }
+                navigationStackCoordinator.push(rulesCoordinator { _ in })
+            }
+            return WitlyKnowsScreenCoordinator(view: WitlyKnowsTraceScreen(model: model, lock: lock, mediaProvider: mediaProvider, sources: knows.sources,
+                                                                           onOpen: onOpen, onDescribe: { onDescribe(.chat(roomID: subject.roomID)) },
+                                                                           onOpenRules: onOpenRules,
+                                                                           onOpenMessage: { [weak self] in self?.openMessage($0) },
+                                                                           onShown: { [weak self] in await self?.returnedFromMessage(roomID: subject.roomID) },
+                                                                           onClose: onClose))
         case .rules:
             return rulesCoordinator { [onRulesSaved] _ in onRulesSaved() }
         }
@@ -165,6 +182,53 @@ final class WitlyKnowsFlowCoordinator {
     private func rulesCoordinator(onSaved: @escaping (String) -> Void) -> CoordinatorProtocol {
         WitlyKnowsScreenCoordinator(view: WitlyRulesScreen(model: .init(loader: knows.loader), lock: lock, onSaved: onSaved))
     }
+    
+    // MARK: A message on top of a page
+    
+    private var topCoordinator: CoordinatorProtocol? {
+        navigationStackCoordinator.stackCoordinators.last ?? navigationStackCoordinator.rootCoordinator
+    }
+    
+    private var isMessageOnTop: Bool {
+        // One of these screens on top means that no message came, or that the user went on from it.
+        guard let pageUnderMessage, !(topCoordinator is WitlyKnowsScreenCoordinator) else { return false }
+        return topCoordinator !== pageUnderMessage && navigationStackCoordinator.stackCoordinators.contains { $0 === pageUnderMessage }
+    }
+    
+    func openMessage(_ source: WitlyContextSource) { // Not private, for the tests.
+        guard let onOpenMessage else { return knows.openMessage(source) }
+        pageUnderMessage = topCoordinator
+        onOpenMessage(source)
+    }
+    
+    /// Back from the message. If the lock has closed meanwhile, the user is asked again before the page shows anything.
+    func returnedFromMessage(roomID: String) async { // Not private, for the tests.
+        guard pageUnderMessage != nil else { return }
+        // A page appears as soon as a finger starts to swipe back, and the message can still win. Then this is cancelled.
+        while isMessageOnTop {
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+        }
+        guard pageUnderMessage != nil else { return }
+        pageUnderMessage = nil
+        // Witly was switched off in the chat, so there are no replies to explain.
+        guard !knows.loader.chatsOff.isOff(roomID) else {
+            close?()
+            return
+        }
+        guard !lock.isOpen, !isOpening else { return }
+        lock.startOver()
+        isOpening = true
+        // Not a part of this task, as the check can take the page off the screen for a moment.
+        Task {
+            defer { isOpening = false }
+            if await !canStay() {
+                close?()
+            }
+        }
+    }
+    
+    // MARK: The lock
     
     /// Asks the user to prove it's them. Whether the screen can stay: open, or covered with "Unlock".
     private func canStay() async -> Bool {

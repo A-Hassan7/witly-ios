@@ -4,6 +4,7 @@
 //
 
 import Compound
+import PhotosUI
 import SwiftUI
 
 extension WitlyRedesign {
@@ -34,16 +35,22 @@ struct WitlyAskPage: View {
     private static let noticesID = "notices"
     /// Scrolled to the end, the buttons under an answer stand clear of the field.
     private static let roomAtEnd: CGFloat = 24
+    private static let roomAtStart: CGFloat = 15
+    /// Until a sheet of the system has gone. Another one can't open before that.
+    private static let sheetTime: Duration = .milliseconds(600)
     
     @Bindable var conversation: WitlyAskConversation
     let assistant: WitlyAssistant
     /// The chat it is about.
     var room: WitlyAskRoom?
-    let mediaProvider: MediaProviderProtocol?
-    /// Goes back to that chat.
+    /// Goes back to that chat. Nil in the tab.
     var onBack: (() -> Void)?
+    /// Goes back to the search that it was opened from.
+    var onBackToSearch: (() -> Void)?
     /// Told when the past questions open and close. The tab hides the bar for them, as it has the last word on that.
     var onPushedPage: (Bool) -> Void = { _ in }
+    /// The menu of the +.
+    @State var isAddMenuShown = false
     
     @State private var sheet: Sheet?
     /// The message that was tapped in Sources. It opens once that sheet is gone: this page may be a sheet too, and two that
@@ -57,17 +64,49 @@ struct WitlyAskPage: View {
     @State private var isEndHidden = false
     @State private var scrollPhase = ScrollPhase.idle
     @FocusState private var isFocused: Bool
+    @AccessibilityFocusState private var isAddFocused: Bool
+    @State private var footTop: CGFloat = 0
+    @State private var footHeight: CGFloat = 0
+    @State private var isPickingPhoto = false
+    @State private var pickedPhoto: PhotosPickerItem?
+    /// Closing the photos leads back to the menu, unless one was chosen or the page has something else to show.
+    @State private var returnsToAddMenu = false
+    @State private var isLoadingPhoto = false
+    @State private var photoProblem: WitlyCreationProblem?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.witlyAccent) private var accent
     
     /// Not without credits: questions about Witly itself are free, and only the server can tell them apart.
     var fieldDisabledReason: String? {
         conversation.isUnavailable ? UntranslatedL10n.screenWitlyAskFieldUnavailable : nil
     }
     
-    /// Questions to start with. They all need credits.
+    /// Questions to start with. They all need credits. Not over something the user typed, as a tap on one takes its place.
     var chips: [String] {
-        guard conversation.isEmpty, !conversation.isOffline, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
+        guard conversation.isEmpty, !conversation.hasText, !conversation.isOffline, !conversation.isEnded, fieldDisabledReason == nil, !assistant.credits.isUsedUp else { return [] }
         return WitlyAskIntroduction.examples(for: room)
+    }
+    
+    /// What the + offers. Without any of it there is no +.
+    var addItems: [WitlyAskAddItem] {
+        WitlyAskAddItem.items(canMake: assistant.creations.isAvailable, hasCreations: !assistant.creations.creations.isEmpty)
+    }
+    
+    /// What the Make sheet starts with from the +: an empty meme, or a picture with this photo. Nobody has agreed to the photo yet.
+    func draft(with photo: WitlyCreationPhoto? = nil, hasMemes: Bool = WitlyRedesign.showsMakeSheet) -> WitlyCreationDraft {
+        if let photo {
+            .init(scope: conversation.creationScope, kind: .image, photos: [photo])
+        } else {
+            // Today's tool can't make one.
+            .init(scope: conversation.creationScope, kind: hasMemes ? .meme : .image)
+        }
+    }
+    
+    /// Not on the start page of the tab, unless a search is behind it.
+    var showsBack: Bool {
+        onBack != nil || onBackToSearch != nil || !conversation.isEmpty
     }
     
     /// Only one mascot moves at a time: the one that is working, or says what went wrong, stands above the notice.
@@ -79,14 +118,15 @@ struct WitlyAskPage: View {
         }
     }
     
-    /// The Make sheet that opens by itself after an answer. Not while the user types or is elsewhere: "Edit idea" under the
-    /// answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
+    /// The Make sheet that opens by itself after an answer. Not while the user types, also with the keyboard put away in the middle of a
+    /// question, or is elsewhere: "Edit idea" under the answer opens it too. Text in a chat can lead to it, but nothing is made, sent or charged without a tap on Make.
     func toolToOpen(isTyping: Bool) -> (id: WitlyAskConversation.Entry.ID, draft: WitlyCreationDraft)? {
-        guard !isTyping, assistant.shownScopes.contains(conversation.scope) else { return nil }
+        guard !isTyping, !conversation.hasText, assistant.shownScopes.contains(conversation.scope) else { return nil }
         return conversation.latestTool
     }
     
-    var body: some View {
+    /// Without what opens over it.
+    private var page: some View {
         VStack(spacing: 0) {
             header
             // Not over a chat, which has it itself.
@@ -95,78 +135,152 @@ struct WitlyAskPage: View {
             }
             messages
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { foot }
+        // A tap anywhere above the field puts the keyboard away, which covers the bottom bar. Together with what else is tapped there, so
+        // buttons, links and holding the text of an answer work as before.
+        .contentShape(Rectangle())
+        .simultaneousGesture(TapGesture().onEnded { isFocused = false })
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            foot
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { footTop = $0 }
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footHeight = $0 }
+        }
+        .witlyKeyboardGoesFirst(isFocused: $isFocused, fieldTop: footTop)
         .background(WitlyTokens.paper.ignoresSafeArea())
-        .toolbar(.hidden, for: .navigationBar)
-        .witlyFindsWindowButtons()
-        .navigationDestination(isPresented: $isPastShown) {
-            WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
-        }
-        .onChange(of: isPastShown) { _, isPastShown in onPushedPage(isPastShown) }
-        .sheet(item: $sheet, onDismiss: openTappedSource) { sheetView($0) }
-        .task {
-            conversation.screenOpened()
-            conversation.takeBackUnsentQuestion()
-            assistant.shownScopes.insert(conversation.scope)
-            await assistant.refresh()
-        }
-        .onDisappear { assistant.shownScopes.remove(conversation.scope) }
-        .onChange(of: conversation.isAnswering) { _, isAnswering in
-            guard !isAnswering else { return }
-            conversation.takeBackUnsentQuestion()
-            if sheet == nil, let tool = toolToOpen(isTyping: isFocused) {
-                sheet = .make(tool.draft, entryID: tool.id)
+    }
+    
+    private var pageWithAddMenu: some View {
+        page
+            .accessibilityHidden(isAddMenuShown)
+            .overlay {
+                WitlyAskAddMenu(isShown: isAddMenuShown, items: addItems, footHeight: footHeight, onChoose: choose) {
+                    showAddMenu(false)
+                    isAddFocused = true
+                }
             }
-        }
-        .onChange(of: conversation.isOffline) { _, isOffline in
-            // The question left the conversation, which nothing else tells VoiceOver.
-            guard isOffline else { return }
-            AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyAskOffline).post()
-        }
-        .onChange(of: sheet?.id) { assistant.isPanelPresented = sheet != nil }
-        // What it asks for shows outside of this page, so the sheets make room.
-        .onReceive(assistant.actions) { _ in sheet = nil }
-        // The user may be coming back from the iPhone's settings.
-        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
-            assistant.area.reload()
-        }
+            .photosPicker(isPresented: $isPickingPhoto, selection: $pickedPhoto, matching: .images)
+            .onChange(of: pickedPhoto) { _, photo in
+                guard let photo else { return }
+                pickedPhoto = nil
+                returnsToAddMenu = false
+                showAddMenu(false)
+                Task { await make(from: photo) }
+            }
+            .onChange(of: isPickingPhoto) { _, isPicking in
+                if !isPicking {
+                    Task { await photosClosed() }
+                }
+            }
+    }
+    
+    var body: some View {
+        pageWithAddMenu
+            .toolbar(.hidden, for: .navigationBar)
+            .witlyFindsWindowButtons()
+            .navigationDestination(isPresented: $isPastShown) {
+                WitlyPastQuestionsPage(list: .init(conversation: conversation, assistant: assistant))
+            }
+            .onChange(of: isPastShown) { _, isPastShown in onPushedPage(isPastShown) }
+            .sheet(item: $sheet, onDismiss: openTappedSource) { sheetView($0) }
+            .task {
+                conversation.screenOpened()
+                conversation.takeBackUnsentQuestion()
+                assistant.shownScopes.insert(conversation.scope)
+                await assistant.refresh()
+            }
+            .onDisappear {
+                assistant.shownScopes.remove(conversation.scope)
+                isAddMenuShown = false
+            }
+            .onChange(of: conversation.isAnswering) { _, isAnswering in
+                guard !isAnswering else { return }
+                conversation.takeBackUnsentQuestion()
+                if sheet == nil, !isAddMenuShown, !isPickingPhoto, !isLoadingPhoto, let tool = toolToOpen(isTyping: isFocused) {
+                    sheet = .make(tool.draft, entryID: tool.id)
+                }
+            }
+            .onChange(of: conversation.isOffline) { _, isOffline in
+                // The question left the conversation, which nothing else tells VoiceOver.
+                guard isOffline else { return }
+                AccessibilityNotification.Announcement(UntranslatedL10n.screenWitlyAskOffline).post()
+            }
+            .witlySaysItEnded(conversation)
+            .onChange(of: conversation.isEnded) { _, isEnded in
+                // The + is gone with the field.
+                if isEnded {
+                    isAddMenuShown = false
+                }
+            }
+            .onChange(of: sheet != nil || isPickingPhoto) { _, isCovered in assistant.isPanelPresented = isCovered }
+            .onChange(of: conversation.text) { photoProblem = nil }
+            // What it asks for shows outside of this page, so the sheets make room.
+            .onReceive(assistant.actions) { _ in
+                sheet = nil
+                returnsToAddMenu = false
+                isPickingPhoto = false
+                isAddMenuShown = false
+            }
+            // The user may be coming back from the iPhone's settings.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                assistant.area.reload()
+            }
     }
     
     // MARK: - Header
     
     private var header: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 1) {
+            if showsBack {
+                headerButton(\.chevronLeft, room.map { UntranslatedL10n.screenWitlyAskBackToChat($0.name) } ?? L10n.actionBack, color: accent.text, action: goBack)
+            }
             Text(UntranslatedL10n.screenWitlyAskTitle)
                 .font(WitlyTokens.Fonts.askTitle)
                 .foregroundStyle(WitlyTokens.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
+                .padding(.leading, showsBack ? 0 : 7)
             Spacer(minLength: 10)
-            if assistant.creations.isAvailable || !assistant.creations.creations.isEmpty {
-                headerButton(\.image, UntranslatedL10n.screenWitlyCreationsTitle) { sheet = .creations }
-            }
             headerButton(\.history, UntranslatedL10n.screenWitlyAskPastTitle) { isPastShown = true }
                 // The answer that is on its way shows here.
                 .disabled(conversation.isAnswering)
                 .opacity(conversation.isAnswering ? 0.4 : 1)
-            headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.startOver)
+            headerButton(\.edit, UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.newQuestion)
         }
-        .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
-        .padding(.leading, WitlyTokens.Space.screenEdge + 2)
-        .padding(.trailing, WitlyTokens.Space.screenEdge - 6)
-        .padding(.vertical, 6)
+        .witlyClearsWindowButtons(margin: 9)
+        .padding(.horizontal, 9)
+        .frame(minHeight: WitlyTokens.rowHeight)
+        // A slow pull at the sheet of a chat can start on one of them.
+        .witlySteadyButtons()
+        .overlay(alignment: .bottom) {
+            WitlyTokens.edge.frame(height: 1)
+        }
+        .witlyIsTopBar()
     }
     
-    private func headerButton(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, action: @escaping () -> Void) -> some View {
-        Button {
+    /// To the chat or the search it was opened from. Else in the tab to the start page, where the conversation is among the recent questions.
+    func goBack() {
+        if let onBack {
+            onBack()
+        } else if let onBackToSearch {
+            onBackToSearch()
+        } else if conversation.isEnded {
+            // Also what was refused waits in the field then.
+            conversation.newQuestion()
+        } else {
+            conversation.leave()
+        }
+    }
+    
+    private func headerButton(_ icon: KeyPath<CompoundIcons, Image>, _ title: String, color: Color = WitlyTokens.muted,
+                              action: @escaping () -> Void) -> some View {
+        WitlySteadyButton {
             isFocused = false
             action()
         } label: {
             CompoundIcon(icon)
                 // About one and a half times as large. More leaves no room for the title.
                 .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-                .foregroundStyle(WitlyTokens.muted)
+                .foregroundStyle(color)
                 .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                 .contentShape(Rectangle())
         }
@@ -179,31 +293,35 @@ struct WitlyAskPage: View {
     private var messages: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    if let room, let onBack {
-                        WitlyTextButton(title: UntranslatedL10n.screenWitlyAskBackToChat(room.name), action: onBack)
-                    }
+                VStack(alignment: .leading, spacing: 17) {
                     if conversation.isEmpty {
                         beginning
-                            .frame(minHeight: visibleHeight * 0.76)
+                            // All that is in view.
+                            .frame(minHeight: max(0, visibleHeight - Self.roomAtStart - Self.roomAtEnd))
                             .id(Self.noticesID)
                     } else {
                         ForEach(conversation.entries) { entry in
                             entryView(entry)
+                                // A little more between two questions than between a question and its answer.
+                                .padding(.top, entry.isQuestion && entry.id != conversation.entries.first?.id ? 4 : 0)
                                 .id(entry.id)
                         }
                         notices
                             .id(Self.noticesID)
                     }
+                    if conversation.isEnded, dynamicTypeSize.isAccessibilitySize {
+                        ending
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.top, 12)
+                .padding(.top, Self.roomAtStart)
                 .padding(.bottom, Self.roomAtEnd)
                 .witlySteadyButtons()
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
-            .scrollDismissesKeyboard(.interactively)
+            // With `.interactively` the finger has to come down as far as the keyboard first.
+            .scrollDismissesKeyboard(.immediately)
             // A conversation that is opened again shows its latest answer.
             .onAppear { showLatest(proxy) }
             .onChange(of: conversation.entries.last?.id) {
@@ -277,14 +395,11 @@ struct WitlyAskPage: View {
         if conversation.isOffline || assistant.credits.isUsedUp {
             notices
         } else {
-            VStack(spacing: 8) {
-                WitlyMascotView(.idea, size: 68, isAnimated: true)
-                Text(UntranslatedL10n.screenWitlyAskHello)
-                    .font(WitlyTokens.Fonts.message)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .accessibilityAddTraits(.isHeader)
+            WitlyAskStart(conversation: conversation, assistant: assistant, chips: chips) { question in
+                conversation.text = question
+                // After the tap on the page, which puts the keyboard away.
+                Task { isFocused = true }
             }
-            .frame(maxWidth: .infinity)
         }
     }
     
@@ -318,9 +433,9 @@ struct WitlyAskPage: View {
         case .problem(let error):
             problem(error, in: entry.id)
         case .tool(let draft):
-            // Otherwise it is one of the small buttons under the answer.
+            // Otherwise it is in the bubble of the answer.
             if conversation.isToolOnItsOwn(entry.id) {
-                WitlyAskQuietButton(title: UntranslatedL10n.screenWitlyAskEditIdea, icon: \.edit) { sheet = .make(draft, entryID: entry.id) }
+                WitlyAskEditIdeaButton(isInBubble: false) { sheet = .make(draft, entryID: entry.id) }
             }
         case .creation(let id, let kind, _):
             WitlyCreationStatusView(id: id, kind: kind, assistant: assistant, roomID: room?.id ?? conversation.scope.roomID,
@@ -355,11 +470,11 @@ struct WitlyAskPage: View {
     private func problem(_ error: WitlyAskError, in id: WitlyAskConversation.Entry.ID) -> some View {
         let isAnimated = conversation.entries.last?.id == id && !conversation.isAnswering
         switch error {
-        case .failed:
+        case .failed, .undecided:
             WitlyQuietState(.none, title: UntranslatedL10n.screenWitlyAskFailedTitle, message: UntranslatedL10n.screenWitlyAskFailedMessage,
                             isAnimated: isAnimated, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
         case .busy:
-            WitlyQuietState(.think, title: UntranslatedL10n.screenWitlyAskBusyTitle, message: UntranslatedL10n.screenWitlyAskBusyMessage,
+            WitlyQuietState(.think, title: UntranslatedL10n.screenWitlyCreateSheetBusyTitle, message: UntranslatedL10n.screenWitlyCreateSheetBusyMessage,
                             isAnimated: isAnimated, actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
         case .unavailable:
             // The server doesn't say why, and it may work a moment later.
@@ -370,7 +485,7 @@ struct WitlyAskPage: View {
         case .offline:
             WitlyQuietState(.off, title: UntranslatedL10n.screenWitlyAskOffline, isAnimated: isAnimated,
                             actionTitle: L10n.actionTryAgain) { conversation.tryAgain(id) }
-        case .outOfCredits:
+        case .outOfCredits, .ended:
             // Shown below, for as long as it is so.
             EmptyView()
         }
@@ -378,20 +493,46 @@ struct WitlyAskPage: View {
     
     // MARK: - Field
     
+    @ViewBuilder
     private var foot: some View {
+        if !conversation.isEnded {
+            fieldAndNotices
+        } else if !dynamicTypeSize.isAccessibilitySize {
+            ending
+                .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                .padding(.vertical, 8)
+                // As the buttons beside the field.
+                .witlySteadyButtons()
+                .background(WitlyTokens.paper.ignoresSafeArea())
+        }
+    }
+    
+    /// In place of the field. Large text would leave no room for the conversation, so it stands at its end then.
+    private var ending: some View {
+        VStack(spacing: 12) {
+            Text(UntranslatedL10n.screenWitlyAskEnded)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyAskNewQuestion, action: conversation.newQuestion)
+                .accessibilityIdentifier(WitlyAskEnding.buttonID)
+        }
+        .frame(maxWidth: .infinity)
+    }
+    
+    private var fieldAndNotices: some View {
         VStack(spacing: 4) {
             WitlyAskDraftNotice(conversation: conversation)
-            // The keyboard leaves no room for them.
-            if !isFocused, !chips.isEmpty {
-                WitlyAskChips(questions: chips) { question in
-                    conversation.text = question
-                    isFocused = true
-                }
+            if let photoProblem {
+                WitlyAskNote(title: photoProblem.title, message: photoProblem.message)
+                    .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                    .padding(.bottom, 4)
             }
             WitlyAskField(text: $conversation.text,
                           placeholder: conversation.isEmpty ? UntranslatedL10n.screenWitlyAskMessageWitly : UntranslatedL10n.screenWitlyAskPlaceholderFollowUp,
                           disabledReason: fieldDisabledReason, isBusy: conversation.isAnswering, isFocused: $isFocused,
-                          onAdd: assistant.creations.isAvailable ? { add() } : nil) {
+                          isAddBusy: isLoadingPhoto, isAddFocused: $isAddFocused, onAdd: addItems.isEmpty ? nil : { openAddMenu() }) {
                 isFocused = false
                 conversation.send()
             }
@@ -399,12 +540,67 @@ struct WitlyAskPage: View {
         .padding(.top, 4)
         .padding(.bottom, 8)
         // Also behind the keyboard, where the conversation would show through.
-        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .background {
+            WitlyTokens.paper.ignoresSafeArea()
+                // Beside the field too. Not around all of it: a tap on the field has to open the keyboard.
+                .onTapGesture { isFocused = false }
+                .accessibilityHidden(true)
+        }
     }
     
-    private func add() {
+    // MARK: - The +
+    
+    private func openAddMenu() {
         isFocused = false
-        sheet = .make(.init(scope: conversation.creationScope), entryID: nil)
+        photoProblem = nil
+        showAddMenu(true)
+    }
+    
+    private func showAddMenu(_ isShown: Bool) {
+        WitlyTokens.Motion.play(reduceMotion ? nil : .easeOut(duration: 0.2)) { isAddMenuShown = isShown }
+    }
+    
+    private func choose(_ item: WitlyAskAddItem) {
+        showAddMenu(false)
+        switch item {
+        case .make:
+            sheet = .make(draft(), entryID: nil)
+        case .photo:
+            returnsToAddMenu = true
+            isPickingPhoto = true
+        case .creations:
+            sheet = .creations
+        }
+    }
+    
+    /// The photos say that they are closing before or after they say which one was chosen.
+    private func photosClosed() async {
+        try? await Task.sleep(for: .milliseconds(300))
+        guard returnsToAddMenu, !isPickingPhoto, sheet == nil, !conversation.isEnded else { return }
+        returnsToAddMenu = false
+        showAddMenu(true)
+    }
+    
+    /// It stays on the iPhone until the user presses Make.
+    private func make(from item: PhotosPickerItem) async {
+        let conversationID = conversation.id
+        let pickedAt = ContinuousClock.now
+        isLoadingPhoto = true
+        defer { isLoadingPhoto = false }
+        do {
+            guard let data = try? await item.loadTransferable(type: Data.self) else { throw WitlyCreationProblem.photoUnreadable }
+            let photo = try await WitlyCreationPhoto.load(data)
+            try? await Task.sleep(until: pickedAt + Self.sheetTime, clock: .continuous)
+            // It can take a while from iCloud, and the user may be elsewhere by now.
+            guard sheet == nil, !isPickingPhoto, conversation.id == conversationID, assistant.shownScopes.contains(conversation.scope) else { return }
+            showAddMenu(false)
+            isFocused = false
+            sheet = .make(draft(with: photo), entryID: nil)
+        } catch {
+            let problem = WitlyCreationProblem(error)
+            photoProblem = problem
+            AccessibilityNotification.Announcement("\(problem.title). \(problem.message)").post()
+        }
     }
     
     // MARK: - Sheets
@@ -428,7 +624,7 @@ struct WitlyAskPage: View {
                 }
             }, draft: draft)
         case .sources(let answer, let references):
-            WitlyAskSourcesSheet(answer: answer, references: references, loader: assistant.sources, mediaProvider: mediaProvider) { source in
+            WitlyAskSourcesSheet(answer: answer, references: references, loader: assistant.sources) { source in
                 tappedSource = source
             }
         case .creations:
@@ -437,34 +633,7 @@ struct WitlyAskPage: View {
     }
 }
 
-/// Quiet questions to start with. A tap only fills the field in, so it costs nothing.
-private struct WitlyAskChips: View {
-    let questions: [String]
-    let onChoose: (String) -> Void
-    
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 7) {
-                ForEach(questions, id: \.self) { question in
-                    Button { onChoose(question) } label: {
-                        Text(question)
-                            .font(WitlyTokens.Fonts.note)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(WitlyTokens.soft, in: .capsule)
-                            .frame(minHeight: WitlyTokens.tapSize)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, WitlyTokens.Space.screenEdge)
-        }
-    }
-}
-
-/// The + for the Make sheet, the text and the button that sends it.
+/// The + with its menu, the text and the button that sends it.
 private struct WitlyAskField: View {
     @Environment(\.witlyAccent) private var accent
     
@@ -474,7 +643,10 @@ private struct WitlyAskField: View {
     let disabledReason: String?
     let isBusy: Bool
     let isFocused: FocusState<Bool>.Binding
-    /// Nil while nothing can be made.
+    /// The chosen photo is on its way.
+    let isAddBusy: Bool
+    let isAddFocused: AccessibilityFocusState<Bool>.Binding
+    /// Nil while it would have nothing to offer.
     let onAdd: (() -> Void)?
     let onSend: () -> Void
     
@@ -483,17 +655,27 @@ private struct WitlyAskField: View {
     }
     
     var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
+        HStack(alignment: .bottom, spacing: 4) {
             if let onAdd {
-                Button(action: onAdd) {
+                WitlySteadyButton(action: onAdd) {
                     CompoundIcon(\.plus)
                         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(accent.text)
+                        .foregroundStyle(WitlyTokens.ink)
+                        .opacity(isAddBusy ? 0 : 1)
+                        .overlay {
+                            if isAddBusy {
+                                ProgressView()
+                            }
+                        }
                         .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(UntranslatedL10n.screenWitlyAskAddOrMake)
+                // As in the header. Not around the text, which has touches of its own.
+                .witlySteadyButtons()
+                .disabled(isAddBusy)
+                .accessibilityLabel(UntranslatedL10n.screenWitlyAskMakeAndPhotos)
+                .accessibilityFocused(isAddFocused)
             }
             Group {
                 if let disabledReason {
@@ -514,6 +696,11 @@ private struct WitlyAskField: View {
                             .tint(accent.text)
                             .lineLimit(1...5)
                             .focused(isFocused)
+                            // On a keyboard with that key.
+                            .onKeyPress(.escape) {
+                                isFocused.wrappedValue = false
+                                return .handled
+                            }
                             .accessibilityLabel(placeholder)
                     }
                     .contentShape(Rectangle())
@@ -536,7 +723,7 @@ private struct WitlyAskField: View {
             // Its placeholder comes back while the field goes down with the keyboard. By itself it would be at the end of that way already,
             // below the field.
             .geometryGroup()
-            Button(action: onSend) {
+            WitlySteadyButton(action: onSend) {
                 Image(systemName: "arrow.up")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(canSend ? accent.onFill : WitlyTokens.muted)
@@ -544,11 +731,11 @@ private struct WitlyAskField: View {
                     .background(canSend ? accent.fill : WitlyTokens.soft, in: .circle)
             }
             .buttonStyle(.plain)
+            .witlySteadyButtons()
             .disabled(!canSend)
             .accessibilityLabel(UntranslatedL10n.screenWitlyAskSendQuestion)
-            .padding(.leading, 2)
         }
-        .padding(.horizontal, onAdd == nil ? WitlyTokens.Space.screenEdge : WitlyTokens.Space.chatEdge)
+        .padding(.horizontal, onAdd == nil ? WitlyTokens.Space.screenEdge : 9)
     }
     
     /// A pill while it has one line.

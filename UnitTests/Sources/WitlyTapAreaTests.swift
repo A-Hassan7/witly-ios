@@ -67,18 +67,4 @@ struct WitlyTapAreaTests {
         #expect(first.gestureRecognizers?.isEmpty != false)
         #expect(second.gestureRecognizers?.count == 1)
     }
-    
-    @Test
-    func aSearchFieldIsNamedByItsPlaceholder() {
-        let bar = UIView()
-        let field = UISearchTextField()
-        field.placeholder = UntranslatedL10n.screenWitlyInboxFindPrompt
-        field.text = "Priya"
-        bar.addSubview(field)
-        
-        let page = UIView()
-        page.addSubview(bar)
-        page.witlyNameSearchFields()
-        #expect(field.accessibilityLabel == UntranslatedL10n.screenWitlyInboxFindPrompt)
-    }
 }

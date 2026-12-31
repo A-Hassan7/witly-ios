@@ -187,12 +187,20 @@ private struct WitlyAskHistoryRow: View {
 /// What the list of past conversations shows and does.
 @Observable
 final class WitlyAskHistoryList {
-    private(set) var conversations: [WitlyAskPastConversation] = []
+    /// Without those that were deleted since, also from another list.
+    var conversations: [WitlyAskPastConversation] {
+        guard deletionsOfAll == assistant.history.deletionsOfAll else { return [] }
+        return loaded.filter { !assistant.history.deletedIDs.contains($0.id) }
+    }
+    
     private(set) var isLoading = false
     /// The last thing the user did here didn't work.
     private(set) var hasFailed = false
     private(set) var openingID: String?
     
+    private var loaded: [WitlyAskPastConversation] = []
+    /// Those that came before `loaded` was asked for.
+    private var deletionsOfAll = 0
     @ObservationIgnored private var next: String?
     @ObservationIgnored private let conversation: WitlyAskConversation
     @ObservationIgnored private let assistant: WitlyAssistant
@@ -210,12 +218,18 @@ final class WitlyAskHistoryList {
         await load(before: nil)
     }
     
+    /// Also the conversation that was just left, which may still be on its way to the server.
+    func loadLatest() async {
+        await assistant.history.waitForSaves()
+        await load()
+    }
+    
     func loadMore() async {
         guard let next else { return }
         await load(before: next)
     }
     
-    /// Returns whether it is on the screen now.
+    /// Returns whether it is on the screen now. That it isn't wanted any more is no failure.
     func open(_ past: WitlyAskPastConversation) async -> Bool {
         guard openingID == nil else { return false }
         openingID = past.id
@@ -224,14 +238,12 @@ final class WitlyAskHistoryList {
     }
     
     func delete(_ past: WitlyAskPastConversation) async {
-        if await attempt({ try await assistant.deleteConversation(id: past.id) }) {
-            conversations.removeAll { $0.id == past.id }
-        }
+        await attempt { try await assistant.deleteConversation(id: past.id) }
     }
     
     func deleteAll() async {
         if await attempt({ try await assistant.deleteAllConversations() }) {
-            conversations = []
+            loaded = []
             next = nil
         }
     }
@@ -247,10 +259,14 @@ final class WitlyAskHistoryList {
         guard !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
+        let deletionsOfAll = assistant.history.deletionsOfAll
         await attempt {
             let page = try await assistant.history.service.conversations(roomID: roomID, before: before)
-            let known = Set(before == nil ? [] : conversations.map(\.id))
-            conversations = (before == nil ? [] : conversations) + page.conversations.filter { !known.contains($0.id) }
+            let known = Set(before == nil ? [] : loaded.map(\.id))
+            loaded = (before == nil ? [] : loaded) + page.conversations.filter { !known.contains($0.id) }
+            if before == nil {
+                self.deletionsOfAll = deletionsOfAll
+            }
             next = page.next
         }
     }
@@ -263,7 +279,7 @@ final class WitlyAskHistoryList {
             return true
         } catch {
             WitlyLog.warning("ask: history failed: \(type(of: error))")
-            hasFailed = !Task.isCancelled
+            hasFailed = !Task.isCancelled && !(error is CancellationError)
             return false
         }
     }

@@ -236,13 +236,20 @@ struct WitlyRowPicture: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The least height of the rows of a page.
+    @Entry var witlyRowHeight = WitlyTokens.rowHeight
+}
+
 /// The space in a row, all of which can be tapped.
 struct WitlyRowFrame: ViewModifier {
+    @Environment(\.witlyRowHeight) private var height
+    
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
             .padding(.vertical, WitlyTokens.Space.insideRowVertical)
-            .frame(maxWidth: .infinity, minHeight: WitlyTokens.rowHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: height, alignment: .leading)
             .contentShape(.rect)
     }
 }
@@ -412,7 +419,7 @@ private struct WitlyToggleRowStyle: ToggleStyle {
     let note: String?
     
     func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
+        WitlySteadyButton { configuration.isOn.toggle() } label: {
             WitlyBoardRowLayout {
                 WitlyBoardRowText(title: title, note: note)
             } icon: {

@@ -31,6 +31,8 @@ internal enum Asset {
   internal static let witlyInstagramMark = ImageAsset(name: "WitlyInstagramMark")
   internal static let witlyPrintCat = ImageAsset(name: "WitlyPrintCat")
   internal static let witlyPrintCup = ImageAsset(name: "WitlyPrintCup")
+  internal static let witlyPrintEncore = ImageAsset(name: "WitlyPrintEncore")
+  internal static let witlyPrintLemons = ImageAsset(name: "WitlyPrintLemons")
   internal static let witlyPrintSnail = ImageAsset(name: "WitlyPrintSnail")
   internal static let witlySlackLogo = ImageAsset(name: "WitlySlackLogo")
   internal static let witlySlackMark = ImageAsset(name: "WitlySlackMark")

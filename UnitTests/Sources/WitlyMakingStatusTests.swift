@@ -43,6 +43,7 @@ struct WitlyMakingStatusTests {
         let id = try await make(in: store).id
         #expect(words(status) == "Making your picture")
         #expect(status.isMaking)
+        #expect(status.inProgress.count == 1, "the mascot has a movement for each")
         
         await server.finish(id)
         try await waitUntil { words(status) == "Picture ready" }

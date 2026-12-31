@@ -79,6 +79,21 @@ final class WitlySlowDragUITests: XCTestCase {
         XCTAssertTrue(button.waitForNonExistence(timeout: 5))
     }
     
+    // MARK: - Turn Witly off
+    
+    /// On made-up data, where nothing is deleted.
+    func testTurnWitlyOff() {
+        let sheet = Sheet(screen: "in-chat-turn-off", title: "Turn Witly off in this chat?")
+        checkSlowDrag(sheet, from: "Turn off and delete")
+        checkSlowDrag(sheet, from: "Keep Witly on")
+    }
+    
+    func testTurnWitlyOffTap() {
+        let sheet = Sheet(screen: "in-chat-turn-off", title: "Turn Witly off in this chat?")
+        checkTap(sheet, on: "Keep Witly on")
+        checkTap(sheet, on: "Turn off and delete")
+    }
+    
     // MARK: - A message
     
     /// The new menu asks in an alert, whose buttons are beside each other.
@@ -180,10 +195,18 @@ final class WitlySlowDragUITests: XCTestCase {
     // MARK: - Other small sheets
     
     func testMenuOfAChat() {
-        let sheet = Sheet(screen: "chat-menu", title: "Chat info")
-        checkSlowDrag(sheet, from: "Chat info")
-        checkSlowDrag(sheet, from: "Cancel")
-        checkTap(sheet, on: "Chat info")
+        let menu = Sheet(screen: "chat-menu", title: "Photos and files", environment: ["WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
+        checkSlowDrag(menu, from: "Chat info")
+        checkSlowDrag(menu, from: "Photos and files")
+        checkTap(menu, on: "Chat info")
+    }
+    
+    /// It is no sheet, and stands above the message field.
+    func testMenuOfAHeldMascot() {
+        let menu = Sheet(screen: "chat-moods", title: "Witly in this chat", environment: ["WITLY_MOOD": "held", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
+        checkSlowDrag(menu, from: "Witly in this chat")
+        checkSlowDrag(menu, from: "Ask Witly")
+        checkTap(menu, on: "Ask Witly")
     }
     
     /// These ask for ideas, which cost credits.
@@ -215,16 +238,16 @@ final class WitlySlowDragUITests: XCTestCase {
     
     /// A line is so high that the finger is still over it, and nothing scrolls yet.
     func testHeldChatWithTheLargestTextThatDoesNotScroll() {
-        let menu = Sheet(screen: "inbox_held", title: "Mute and favourite only change Witly.", size: .largest, distances: [34, -34, 60, -60])
+        let menu = Sheet(screen: "inbox_held", title: "Chat info", size: .largest, distances: [34, -34, 60, -60])
         checkSlowDrag(menu, from: "Mute")
         checkTap(menu, on: "Mute")
     }
     
     func testHeldChatAtTheUsualSize() {
-        let menu = Sheet(screen: "inbox_held", title: "Mute and favourite only change Witly.", distances: [20, -20])
+        let menu = Sheet(screen: "inbox_held", title: "Chat info", distances: [20, -20])
         checkSlowDrag(menu, from: "Mute")
-        checkSlowDrag(menu, from: "Cancel")
-        checkTap(menu, on: "Cancel")
+        checkSlowDrag(menu, from: "Mark as read")
+        checkTap(menu, on: "Mark as read")
     }
     
     // MARK: - The pill about what is being made

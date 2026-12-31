@@ -24,17 +24,20 @@ enum WitlyInboxA11yIdentifiers {
     static let showAll = "witly-inbox-show_all"
     static let requests = "witly-inbox-requests"
     static let requestsWaiting = "witly-inbox-requests_waiting"
+    static let requestsSign = "witly-inbox-requests_sign"
     static let requestsOnly = "witly-inbox-requests_only"
     static let noSignal = "witly-inbox-no_signal"
     static let stopped = "witly-inbox-stopped"
     static let notWorking = "witly-inbox-not_working"
     static let appsAction = "witly-inbox-apps_action"
+    static let cancelSearch = "witly-inbox-cancel_search"
     static let askInstead = "witly-inbox-ask_instead"
     static let clearSearch = "witly-inbox-clear_search"
     static let connectApp = "witly-inbox-connect_app"
     static let swipeFavourite = "witly-inbox-swipe_favourite"
     static let swipeMute = "witly-inbox-swipe_mute"
     static let heldChat = "witly-inbox-held_chat"
+    static let heldRow = "witly-inbox-held_row"
 }
 
 /// For pictures: what a finger would have opened, and on which chat.
@@ -50,6 +53,8 @@ struct WitlyInboxOpened {
 /// Chats: Witly's own list, on the chats, filters and actions of Element's `HomeScreenViewModel`.
 struct WitlyInboxScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     @ObservedObject var context: HomeScreenViewModel.Context
     let platformIndex: CurrentValuePublisher<WitlyPlatformIndexSnapshot, Never>
@@ -90,13 +95,22 @@ struct WitlyInboxScreen: View {
     @State private var isAddingApp = false
     @State private var isOffline = false
     @State private var topPace = WitlyInboxTopPace()
+    /// Of the pill about what is being made, as it was measured.
+    @State private var pillHeight: CGFloat = 0
+    /// Of the search field at the top, with the space below it.
+    @State private var searchFieldHeight: CGFloat = 60
     @State private var isOnScreen = false
     /// Tells this inbox from the one that takes its place when the phone turns.
     @State private var inboxID = UUID()
     @State private var place = WitlyInboxPlace()
     @State private var searchAnswer = WitlyChatSearchAnswer()
+    @FocusState private var isSearchFocused: Bool
     @State private var swipe = WitlyChatSwipe()
-    @State private var heldChat: HomeScreenRoom?
+    /// The chats are looked up here, and the rows of the menu in `menuSlide`.
+    @State private var places = WitlyMenuPlaces()
+    @State private var finger = WitlyFinger()
+    @State private var menuSlide = WitlyMenuSlide()
+    @State private var heldChat: WitlyHeldChat?
     @State private var hasShownOpened = false
     /// Chosen in the menu of a held chat. It waits until the menu is gone, as some of it opens a page.
     @State private var chosen: (action: WitlyChatAction, roomID: String)?
@@ -120,6 +134,26 @@ struct WitlyInboxScreen: View {
         context.isSearchFieldFocused
     }
     
+    /// Whether the search field at the top is in use. It has "Cancel" then, and "Ask Witly instead" below.
+    private var isSearchOpen: Bool {
+        hasSearchField && (isSearchFocused || isSearching)
+    }
+    
+    /// During a search the field stays in view while the results scroll. Not with the largest text or on an iPhone on its side: the top
+    /// would leave no room for what was found.
+    private var isSearchFieldPinned: Bool {
+        isSearchOpen && !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+    }
+    
+    private var showsSearchField: Bool {
+        hasSearchField && context.viewState.roomListMode == .rooms
+    }
+    
+    /// Beside the title, which has "Cancel" during a search.
+    private var waiting: WitlyWaitingRequests? {
+        isSearchOpen ? nil : topPace.content.waiting
+    }
+    
     private var request: WitlyInboxRequest {
         .init(selection: context.witlySelection, search: isSearching ? context.witlySearch : nil, index: platformIndex.value)
     }
@@ -140,23 +174,24 @@ struct WitlyInboxScreen: View {
     var body: some View {
         list
             .scrollDismissesKeyboard(.immediately)
-            .scrollDisabled(isLoading)
+            // The finger that holds a chat goes on to the menu.
+            .scrollDisabled(isLoading || heldChat != nil)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if isSearchOpen {
+                    WitlyAskInsteadBar(query: context.witlySearch, onAskWitly: onAskWitly)
+                }
+            }
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
             .animation(.none, value: rooms)
             .animation(.none, value: requests.requestIDs)
-            // The title is part of the list, so nothing else would keep the chats from showing behind the clock.
+            .overlay(alignment: .top) { bar }
+            // Nothing else would keep the chats, and the search field, from showing behind the clock.
             .overlay(alignment: .top) {
-                Group {
-                    if isOffline {
-                        // Over the one in the list, so that it stays when the list scrolls.
-                        topWithoutSignal
-                    } else {
-                        Color.clear.frame(height: 0)
-                    }
-                }
-                .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
+                Color.clear.frame(height: 0)
+                    .background(WitlyTokens.paper, ignoresSafeAreaEdges: .top)
             }
             .background { WitlyInboxPlaceView(place: place) }
+            .background { WitlyFingerMoveWatch(finger: finger) }
             .modifier(WitlyInboxTopPacing(pace: topPace, wanted: topContent))
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .all)
             .toolbar(.hidden, for: .navigationBar)
@@ -169,9 +204,12 @@ struct WitlyInboxScreen: View {
                     isAppsMenuShown = false
                 }
             }
-            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { room in
-                WitlyHeldChatMenu(room: room, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled) { action in
-                    chosen = (action, room.id)
+            .fullScreenCover(item: $heldChat, onDismiss: actOnChosen) { held in
+                WitlyHeldChatMenu(held: held, mediaProvider: context.mediaProvider, canReport: context.viewState.reportRoomEnabled,
+                                  slide: menuSlide) { action in
+                    // Only the first: the menu can still be tapped while it goes.
+                    guard chosen == nil, heldChat != nil else { return }
+                    chosen = (action, held.id)
                     hold(nil)
                 } onClose: {
                     hold(nil)
@@ -215,8 +253,22 @@ struct WitlyInboxScreen: View {
             updateNewestPlatforms()
             showOpened()
         }
-        .onChange(of: context.witlySelection) { closeButtons() }
-        .onChange(of: context.witlySearch, initial: true) { searchAnswer.ask(for: context.witlySearch) }
+        .onChange(of: context.witlySelection) {
+            closeButtons()
+            topPace.goToTop(isAnimated: false)
+        }
+        .onChange(of: context.witlySearch, initial: true) { old, new in
+            searchAnswer.ask(for: new)
+            // Other chats are found, and the best one is the first.
+            if old != new {
+                topPace.goToTop(isAnimated: false)
+            }
+        }
+        .onChange(of: isSearchOpen) {
+            if isSearchOpen {
+                topPace.goToTop(isAnimated: false)
+            }
+        }
         .onReceive(listUpdates) {
             listAnswered()
             searchAnswer.listUpdated()
@@ -242,18 +294,15 @@ struct WitlyInboxScreen: View {
     
     private var header: some View {
         VStack(alignment: .leading, spacing: 0) {
-            top
+            // The place of what `bar` shows over it.
+            top.hidden()
             
             if context.viewState.roomListMode == .rooms {
-                if hasSearchField {
-                    WitlyInboxSearchField(text: $context.witlySearch)
-                        .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                        .padding(.bottom, 16)
+                if showsSearchField {
+                    Color.clear.frame(height: searchFieldHeight)
                 }
                 if !isSearching {
-                    WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
-                                        startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
-                        .padding(.bottom, 10)
+                    Color.clear.frame(height: WitlyInboxBarLayout.rowHeight)
                     notices
                 }
             }
@@ -263,23 +312,98 @@ struct WitlyInboxScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
     
+    /// In the list. It keeps the place of the one in `bar`.
     private var top: some View {
         VStack(spacing: 0) {
-            WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: topPace.content.isOffline ? .place : .none,
-                          mediaProvider: context.mediaProvider, onTitleHeight: { topPace.titleHeight = $0 }, onShowRequests: onShowRequests)
-                .opacity(isOffline ? 0 : 1)
-                .accessibilityHidden(isOffline)
-            if let assistant, WitlyRedesign.showsCreations {
-                WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
-            }
+            WitlyInboxTop(title: title,
+                          waiting: waiting,
+                          noSignal: noSignalPlace,
+                          mediaProvider: context.mediaProvider,
+                          onTitleHeight: { topPace.titleHeight = $0 },
+                          onCancelSearch: searchCancellation,
+                          onShowRequests: onShowRequests)
+            Color.clear.frame(height: makingHeight)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
     
-    /// Over the one in the list, which keeps the same place for it.
-    private var topWithoutSignal: some View {
-        WitlyInboxTop(title: title, waiting: topPace.content.waiting, noSignal: .shown, mediaProvider: context.mediaProvider,
+    /// The title, what waits, "No signal", the pill, the search field and the filters, over the list, which keeps the same place for them.
+    private var bar: some View {
+        WitlyInboxBar(topPace: topPace,
+                      waiting: waiting,
+                      hasFilters: hasFilters,
+                      making: makingHeight,
+                      gap: showsSearchField ? searchFieldHeight : 0,
+                      isFieldPinned: isSearchFieldPinned,
+                      hasNoSignal: isOffline,
+                      hasCancel: isSearchOpen,
+                      onShowRequests: onShowRequests) { shrunk, onTitleFrame in
+            shownTop(shrunk: shrunk, onTitleFrame: onTitleFrame)
+        } pill: {
+            pill
+        } field: {
+            searchField
+        } filters: {
+            filterBar
+        }
+    }
+    
+    private func shownTop(shrunk: CGFloat, onTitleFrame: @escaping (CGRect) -> Void) -> some View {
+        WitlyInboxTop(title: title,
+                      waiting: waiting,
+                      noSignal: isOffline ? WitlyInboxTop.NoSignal.shown : noSignalPlace,
+                      mediaProvider: context.mediaProvider,
+                      shrunk: shrunk,
+                      onTitleFrame: onTitleFrame,
+                      onTapTitle: { topPace.goToTop(isAnimated: true) },
+                      onCancelSearch: searchCancellation,
                       onShowRequests: onShowRequests)
+    }
+    
+    /// The room that the pill has under the title. It comes and goes with `topPace.content`, so that the list slides with it.
+    private var makingHeight: CGFloat {
+        guard assistant != nil, WitlyRedesign.showsCreations, topPace.content.hasMaking else { return 0 }
+        return max(WitlyMakingPillContainer.height, pillHeight)
+    }
+    
+    @ViewBuilder
+    private var pill: some View {
+        if let assistant, WitlyRedesign.showsCreations {
+            WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pillHeight = $0 }
+        }
+    }
+    
+    private var searchField: some View {
+        WitlyChatSearchField(text: $context.witlySearch, prompt: UntranslatedL10n.screenRoomlistSearchPrompt, isFocused: $isSearchFocused)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.bottom, WitlyInboxBarLayout.belowField)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { searchFieldHeight = $0 }
+    }
+    
+    private var filterBar: some View {
+        WitlyInboxFilterBar(selection: $context.witlySelection, apps: apps, newestPlatforms: newestPlatforms,
+                            startsAtEnd: showsEndOfFilters, onShowApps: { isAppsMenuShown = true }, onShowRequests: onShowRequests)
+    }
+    
+    private var hasFilters: Bool {
+        context.viewState.roomListMode == .rooms && !isSearching
+    }
+    
+    private var noSignalPlace: WitlyInboxTop.NoSignal {
+        topPace.content.isOffline ? .place : .none
+    }
+    
+    /// With a type of its own. As `isSearchOpen ? cancelSearch : nil` in the views the build failed without a reason.
+    private var searchCancellation: (() -> Void)? {
+        guard isSearchOpen else { return nil }
+        return { cancelSearch() }
+    }
+    
+    private func cancelSearch() {
+        context.witlySearch = ""
+        isSearchFocused = false
+        topPace.goToTop(isAnimated: false)
     }
     
     /// What the top is to show, once it may change.
@@ -349,7 +473,7 @@ struct WitlyInboxScreen: View {
                 Group {
                     // As drawn, a chat that was found can only be opened.
                     if room.type == .room, !isSearching {
-                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe) { act($0, on: room.id) } onHold: { hold(room) }
+                        WitlySwipeableChatRow(room: room, context: context, swipe: swipe, places: places) { act($0, on: room.id) } onHold: { hold(room) }
                     } else {
                         WitlyInboxListRow(room: room, context: context)
                     }
@@ -360,7 +484,8 @@ struct WitlyInboxScreen: View {
             if isSearching {
                 // Also while chats are still coming in, which can take minutes. One that fits shows once it is there.
                 if searchAnswer.isNothing(rows, for: context.witlySearch) {
-                    WitlyInboxNoHitsView(query: context.witlySearch, onAskWitly: onAskWitly) { context.witlySearch = "" }
+                    WitlyInboxNoHitsView(query: context.witlySearch) { context.witlySearch = "" }
+                        .frame(minHeight: height)
                 }
             } else if !rows.isEmpty || (context.witlySelection.isAll && !rooms.isEmpty && requests.count == 0) {
                 listEnd
@@ -435,7 +560,12 @@ struct WitlyInboxScreen: View {
     private func hold(_ room: HomeScreenRoom?) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { heldChat = room }
+        withTransaction(transaction) {
+            heldChat = room.map { .init(room: $0, frame: places.frame(of: $0.id), background: places.picture(around: $0.id)) }
+        }
+        if room != nil, finger.holds() {
+            finger.follow(menuSlide)
+        }
     }
     
     private func actOnChosen() {
@@ -450,7 +580,12 @@ struct WitlyInboxScreen: View {
         switch opened.part {
         case .buttons: swipe.open(room.id)
         case .read: swipe.showRead(room.id)
-        case .menu: hold(room)
+        case .menu:
+            Task {
+                // Until the chat has its place.
+                try? await Task.sleep(for: .milliseconds(500))
+                hold(room)
+            }
         }
     }
     
@@ -497,50 +632,6 @@ struct WitlyInboxScreen: View {
             isAddingApp = false
             onConnectApp(nil)
         }
-    }
-}
-
-private struct WitlyInboxSearchField: View {
-    @Environment(\.witlyAccent) private var accent
-    @FocusState private var isFocused: Bool
-    
-    @Binding var text: String
-    
-    var body: some View {
-        HStack(spacing: 8) {
-            CompoundIcon(\.search, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.muted)
-                .accessibilityHidden(true)
-            TextField(text: $text, prompt: Text(UntranslatedL10n.screenRoomlistSearchPrompt).foregroundStyle(WitlyTokens.muted)) {
-                Text(UntranslatedL10n.screenRoomlistSearchPrompt)
-            }
-            .font(WitlyTokens.Fonts.body)
-            .foregroundStyle(WitlyTokens.ink)
-            .focused($isFocused)
-            .autocorrectionDisabled()
-            .submitLabel(.search)
-            .frame(minHeight: WitlyTokens.tapSize)
-            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.search)
-            
-            if !text.isEmpty {
-                Button { text = "" } label: {
-                    CompoundIcon(\.close, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                        .foregroundStyle(WitlyTokens.muted)
-                        .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(L10n.actionClear)
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, text.isEmpty ? 14 : 0)
-        .background(WitlyTokens.field, in: .capsule)
-        .overlay {
-            Capsule().strokeBorder(accent.text, lineWidth: isFocused ? 2 : 0)
-        }
-        .contentShape(.capsule)
-        .onTapGesture { isFocused = true }
     }
 }
 

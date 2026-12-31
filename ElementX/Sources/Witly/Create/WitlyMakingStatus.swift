@@ -104,7 +104,11 @@ final class WitlyMakingStatus {
     
     /// Whether anything is being made, also something that was put away. The mascot in the message field thinks meanwhile.
     var isMaking: Bool {
-        isOn && store.creations.contains { $0.isInProgress && store.memory.isOwn($0.id) }
+        !inProgress.isEmpty
+    }
+    
+    var inProgress: [WitlyCreation] {
+        isOn ? store.creations.filter { $0.isInProgress && store.memory.isOwn($0.id) } : []
     }
     
     /// "Making your picture", "Picture ready" or "Nothing was made".

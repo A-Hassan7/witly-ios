@@ -294,6 +294,7 @@ enum TimelineAlertInfoType: Hashable {
     case witlyRemoveUnsent(TimelineItemIdentifier)
     // WITLY SEAM (message-menu)
     case witlyDelete(TimelineItemIdentifier)
+    case witlyUndelivered(WitlyUndelivered, itemID: TimelineItemIdentifier) // WITLY SEAM (bridge notices)
     case unableToInvite
     case unknown
 }
@@ -327,10 +328,17 @@ struct TimelineState {
         let eventID: String
         /// How the event should be shown, or whether it has already appeared.
         var appearance: Appearance
+        /// WITLY SEAM (chat look): false a moment after it has appeared.
+        var witlyIsMarked = true
     }
     
     /// A focussed event that was navigated to via a permalink.
     var focussedEvent: FocussedEvent?
+    
+    /// WITLY SEAM (chat look): the event with a line around it.
+    var witlyMarkedEventID: String? {
+        focussedEvent.flatMap { $0.witlyIsMarked ? $0.eventID : nil }
+    }
     
     /// These can be removed when we have full swiftUI and moved as @State values in the view
     var scrollToBottomPublisher = PassthroughSubject<Void, Never>()

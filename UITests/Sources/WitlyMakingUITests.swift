@@ -514,7 +514,7 @@ final class WitlyMakingUITests: XCTestCase {
     
     /// The one in the message field.
     private func mascot(_ app: XCUIApplication) -> XCUIElement {
-        app.buttons["Reply ideas"].firstMatch
+        app.buttons["Dub, show reply ideas"].firstMatch
     }
     
     private func swipe(_ element: XCUIElement, by distance: CGFloat) {
