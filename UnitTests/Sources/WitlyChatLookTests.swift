@@ -100,6 +100,14 @@ struct WitlyChatLookTests {
     
     // MARK: - The time
     
+    @Test("The time, a removed message and the second line of a notice can be read in every bubble", arguments: WitlyAccent.allCases)
+    func quietText(accent: WitlyAccent) {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            #expect(contrast(UIColor(WitlyBubble(accent: accent, isOutgoing: true).time), on: UIColor(accent.bubble), style: style) >= 4.5)
+            #expect(contrast(UIColor(WitlyBubble(accent: accent, isOutgoing: false).time), on: UIColor(WitlyTokens.input), style: style) >= 4.5)
+        }
+    }
+    
     @Test("With the largest text the time stays on one line, so it never lies on the text")
     func timeOnOneLine() {
         #expect(size(of: time, in: 200).height <= size(of: time, in: 2000).height)

@@ -49,7 +49,7 @@ struct WitlyWaitingRequestsTests {
     @Test
     func neitherAnIDNorANumberIsShownOrSaid() throws {
         let unknown = try waiting(WitlyMadeUp.waitingWithoutNames)
-        #expect(unknown.faces.map(\.name) == [nil, nil])
+        #expect(unknown.faces.map(\.name) == [nil])
         #expect(unknown.accessibilityLabel == "2 requests")
         
         // Naming only one of the two would sound as if both were from Ines.
@@ -59,6 +59,21 @@ struct WitlyWaitingRequestsTests {
             #expect(try waiting([WitlyMadeUp.request(from: name, saying: "Hi", at: "18:50")]).faces.map(\.name) == [nil], "\(name)")
         }
         #expect(try waiting([WitlyMadeUp.request(from: "3 Musketeers", saying: "Hi", at: "18:50")]).faces.map(\.name) == ["3 Musketeers"])
+    }
+    
+    @Test("The sign for a person shows once if both would be it, and beside a letter or a photo it stays")
+    func theSignShowsOnce() throws {
+        let nameless = WitlyMadeUp.waitingWithoutNames
+        let both = try waiting(nameless)
+        #expect(both.faces.map(\.id) == [nameless[0].id], "The newest")
+        #expect(both.title == "2 requests")
+        #expect(try waiting(nameless + [WitlyMadeUp.waiting[0]]).faces.count == 1, "The third has no picture there anyway")
+        
+        #expect(try waiting([nameless[0], WitlyMadeUp.waiting[0]]).faces.map(\.name) == [nil, "Ines"])
+        #expect(try waiting([WitlyMadeUp.waiting[0], nameless[0]]).faces.map(\.name) == ["Ines", nil])
+        
+        let photo = try #require(URL(string: "mxc://example.com/photo"))
+        #expect(!WitlyWaitingRequests.Face(id: "1", colorID: "1", name: nil, avatarURL: photo).isSign)
     }
     
     @Test
