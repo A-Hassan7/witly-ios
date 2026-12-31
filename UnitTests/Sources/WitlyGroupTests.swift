@@ -369,6 +369,17 @@ struct WitlyGroupTests {
         #expect(question(user).witlyPerson == shownName)
     }
     
+    @Test("The made-up page for inviting people shows no ID, as a user has only people from other apps there")
+    func madeUpInvitePeople() {
+        let users = WitlyMadeUpGroup.suggested
+        #expect(users.map { UserProfileListRow(user: $0, membership: nil, mediaProvider: nil, kind: .label).title }
+            == ["Priya", "+44 7700 900142", "Unknown person", "Robin Vale", "Ines"])
+        for user in users {
+            #expect(UserProfileListRow(user: user, membership: nil, mediaProvider: nil, kind: .label).subtitle == nil)
+            #expect(chosen(user)?.witlyID == nil)
+        }
+    }
+    
     @Test("Where people are invited, those on Matrix keep their ID")
     func invitedOnMatrix() {
         let user = UserProfile(userID: "@ines:example.com", displayName: "Ines")
