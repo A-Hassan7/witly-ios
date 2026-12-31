@@ -68,16 +68,18 @@ struct WitlyMessageMenu: View {
             .background { WitlyFingerMoveWatch(finger: finger) }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .trial("bounce") { $0.scrollBounceBehavior(.basedOnSize) }
+        .trialLog()
         // An iPad's sheet is lower than the menu with large text, and can end right between two buttons.
-        .witlyFadesWhereCut(height: fadeHeight)
-        .witlyScrollsBelowGrabber()
+        .trial("fade") { $0.witlyFadesWhereCut(height: fadeHeight) }
+        .trial("strip") { $0.witlyScrollsBelowGrabber() }
         .background(WitlyTokens.paper)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
-        .witlySheetHeight(height)
+        .trial("height") { $0.witlySheetHeight(height) }
+        .trialOnly("scrolls") { $0.presentationContentInteraction(.scrolls) }
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(WitlyTokens.Radius.sheet)
-        .presentationBackground(WitlyTokens.paper)
+        .trial("corner") { $0.presentationCornerRadius(WitlyTokens.Radius.sheet) }
+        .trial("background") { $0.presentationBackground(WitlyTokens.paper) }
         .task {
             guard Self.needsEditCount(for: item, actions: actions, on: platform, at: .now), let eventID = item.id.eventID else { return }
             editCount = await context.viewState.witlyMessageChat?.editCount(eventID)

@@ -132,16 +132,18 @@ struct WitlyFinishedSheet: View {
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.top, 26 - WitlyGrabberStrip.height)
                 .padding(.bottom, 6)
-                .witlySteadyButtons()
+                .trial("buttons") { $0.witlySteadyButtons() }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 + WitlyGrabberStrip.height }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .witlyScrollsBelowGrabber()
+        .trial("bounce") { $0.scrollBounceBehavior(.basedOnSize) }
+        .trialLog()
+        .trial("strip") { $0.witlyScrollsBelowGrabber() }
         .background(WitlyTokens.paper)
-        .witlySheetHeight(height)
+        .trial("height") { $0.witlySheetHeight(height) }
+        .trialOnly("scrolls") { $0.presentationContentInteraction(.scrolls) }
         .presentationDragIndicator(.visible)
-        .presentationCornerRadius(WitlyTokens.Radius.sheet)
-        .presentationBackground(WitlyTokens.paper)
+        .trial("corner") { $0.presentationCornerRadius(WitlyTokens.Radius.sheet) }
+        .trial("background") { $0.presentationBackground(WitlyTokens.paper) }
         .onAppear { handler.isShown = true }
         .onDisappear { handler.isShown = false }
     }

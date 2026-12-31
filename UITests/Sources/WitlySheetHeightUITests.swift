@@ -288,6 +288,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": sheet.screen,
                                  "WITLY_INBOX": "1"].merging(sheet.environment) { $1 }
+        app.launchEnvironment["WITLY_TRIAL"] = ProcessInfo.processInfo.environment["WITLY_TRIAL"] ?? ""
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size.rawValue]
         app.launch()
         if let opener = sheet.opener {

@@ -133,6 +133,7 @@ private struct WitlySheetHeightModifier: ViewModifier {
     func body(content: Content) -> some View {
         let room = room ?? .current
         let detents = room.detents(for: keeper.settled(height), or: others, standsLowOnItsSide: standsLowOnItsSide)
+        let _ = WitlyTrial.log("wanted \(height ?? -1) room \(room) detents \(detents)")
         sheet(content, detents: detents)
             .presentationCompactAdaptation(adaptation)
             .background {
@@ -214,6 +215,41 @@ private struct WitlySheetRoomReader: UIViewRepresentable {
             last = room
             // SwiftUI may be laying out just now.
             Task { onChange?(room) }
+        }
+    }
+}
+
+// TRIAL ONLY, never to be merged.
+enum WitlyTrial {
+    static let names = Set((ProcessInfo.processInfo.environment["WITLY_TRIAL"] ?? "").split(separator: ",").map(String.init))
+    static var lines = 0
+    
+    static func log(_ text: @autoclosure () -> String) {
+        guard names.contains("log"), lines < 400 else { return }
+        lines += 1
+        NSLog("%@", "TRIAL \(lines) \(text())")
+    }
+}
+
+extension View {
+    /// Leaves the change out if WITLY_TRIAL names it.
+    @ViewBuilder
+    func trial(_ name: String, _ change: (Self) -> some View) -> some View {
+        if WitlyTrial.names.contains(name) { self } else { change(self) }
+    }
+    
+    /// Makes the change only if WITLY_TRIAL names it.
+    @ViewBuilder
+    func trialOnly(_ name: String, _ change: (Self) -> some View) -> some View {
+        if WitlyTrial.names.contains(name) { change(self) } else { self }
+    }
+    
+    func trialLog() -> some View {
+        trialOnly("log") {
+            $0.onScrollGeometryChange(for: String.self) {
+                "offset \($0.contentOffset.y) content \($0.contentSize.height) container \($0.containerSize.height) insets \($0.contentInsets.top)/\($0.contentInsets.bottom)"
+            } action: { WitlyTrial.log("scroll \($1)") }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { WitlyTrial.log("frame \($0)") }
         }
     }
 }
