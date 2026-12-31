@@ -31,7 +31,7 @@ nonisolated enum WitlyConfig {
     
     //
     // Absent by default. Add the Info.plist key as a Boolean for a configured build.
-    // Apple and Microsoft use web OAuth; passkey has no implementation yet (its row is always dimmed).
+    // Apple and Microsoft use web OAuth. The sign-in page has no row for Microsoft; the flag is for deleting an account that has it.
     
     /// Whether Apple's web OAuth provider is configured in Supabase.
     static var isAppleSignInEnabled: Bool {
