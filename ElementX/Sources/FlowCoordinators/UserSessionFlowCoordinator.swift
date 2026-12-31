@@ -786,7 +786,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         // WITLY SEAM (unsent-messages): every question names them. The page of the only device looks by itself.
         let unsent = await WitlyLogoutCheck.unsentMessages(userSession.clientProxy)
         let logOut: () -> Void = { [weak self] in self?.actionsSubject.send(.logout) }
-        let settings = AlertInfoButton(title: L10n.commonSettings) { [weak self] in
+        // WITLY SEAM (logout-confirm): without a code, the page behind this button offers one.
+        // It stays "Settings" when there is a code that this device doesn't have, or when that isn't known.
+        let hasNoCode = secureBackupController.recoveryState.value == .disabled
+        let settings = AlertInfoButton(title: hasNoCode ? L10n.bannerSetUpRecoverySubmit : L10n.commonSettings) { [weak self] in
             self?.handleAppRoute(.chatBackupSettings, animated: true)
         }
         
