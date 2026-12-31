@@ -187,12 +187,38 @@ final class WitlyChatInfoModel {
     }
 }
 
+/// What is asked before the user leaves a chat. A group from another app only goes from Witly, as leaving isn't passed on.
+/// It doesn't say that the group stays away: the bridge may bring it back.
+struct WitlyLeaveQuestion: AlertProtocol {
+    let title: String
+    let message: String
+    let confirmTitle: String
+    
+    /// - Parameter appName: The app in which the user stays in the group. Nil for all other chats, which keep Element's words.
+    init(_ item: LeaveRoomAlertItem, appName: String?) {
+        if let appName {
+            title = UntranslatedL10n.screenWitlyChatInfoRemoveTitle
+            message = UntranslatedL10n.screenWitlyChatInfoRemoveMessage(appName)
+            confirmTitle = L10n.actionRemove
+        } else {
+            title = item.title
+            message = item.subtitle
+            confirmTitle = item.confirmationTitle
+        }
+    }
+}
+
 // MARK: - What Element's state says
 
 extension RoomDetailsScreenViewState {
     /// A chat between two is one from the start. Only once its members are known can it turn out to have more people.
     var witlyIsGroup: Bool {
         dmRecipientInfo == nil && (!isDirect || accountOwner != nil)
+    }
+    
+    /// The app in which the user stays in the group after leaving it here. Nil for a chat between two and for a group from no other app.
+    func witlyAppKeepingGroup(_ platform: WitlyPlatformIdentity) -> String? {
+        witlyIsGroup ? platform.displayName : nil
     }
     
     /// What the tile "Notifications" says.

@@ -9,6 +9,10 @@
 "screen_witly_chat_info_member_remove_description" = "They will be able to join this chat again if invited.";
 "screen_witly_chat_info_mute_error" = "Failed muting this chat, please try again.";
 "screen_witly_chat_info_report_action" = "Report chat";
+/* A group from another app, such as WhatsApp, which is %1$@. The user stays in it there. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_info_remove_action" = "Remove from Witly";
+"screen_witly_chat_info_remove_title" = "Remove this group from Witly?";
+"screen_witly_chat_info_remove_message" = "You’ll still be in the group on %1$@.";
 "screen_witly_chat_info_title" = "Chat info";
 "screen_witly_chat_info_topic_placeholder" = "What is this chat about?";
 "screen_witly_chat_info_unmute_error" = "Failed unmuting this chat, please try again.";

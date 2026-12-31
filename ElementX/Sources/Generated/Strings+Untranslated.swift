@@ -290,6 +290,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyChatInfoPinsCount(_ p1: Int) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_pins_count", p1)
     }
+    /// Remove from Witly
+    internal static var screenWitlyChatInfoRemoveAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_action") }
+    /// You’ll still be in the group on %1$@.
+    internal static func screenWitlyChatInfoRemoveMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_message", String(describing: p1))
+    }
+    /// Remove this group from Witly?
+    internal static var screenWitlyChatInfoRemoveTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_remove_title") }
     /// Report chat
     internal static var screenWitlyChatInfoReportAction: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_info_report_action") }
     /// Goes to your private server. It might not get read.

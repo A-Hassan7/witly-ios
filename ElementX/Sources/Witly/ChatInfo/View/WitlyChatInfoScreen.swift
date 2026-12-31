@@ -62,7 +62,7 @@ struct WitlyChatInfoScreen: View {
         .witlyChatPage(title: UntranslatedL10n.screenWitlyChatInfoTitle)
         .witlyMutedNotice(model.alerts, hasProblem: context.alertInfo != nil)
         .onChange(of: state.areNotificationsMuted) { _, isMuted in model.alerts.changed(isMuted: isMuted) }
-        .modifier(WitlyChatInfoQuestions(context: context))
+        .modifier(WitlyChatInfoQuestions(context: context, appKeepingGroup: state.witlyAppKeepingGroup(model.platform)))
         .track(screen: .RoomDetails)
         .interactiveQuickLook(item: $context.mediaPreviewItem, allowEditing: false)
         .onAppear { model.pageAppeared() }
@@ -428,7 +428,7 @@ struct WitlyChatInfoScreen: View {
         }
     }
     
-    /// Report, block and leave, with today's questions. Steps 25 and 26 of the redesign change them.
+    /// Report, block and leave. Steps 25 and 26 of the redesign change them.
     private var lastRows: some View {
         WitlyBoardGroup {
             if state.reportRoomEnabled {
@@ -440,7 +440,8 @@ struct WitlyChatInfoScreen: View {
                           person.isIgnored ? .processTapUnignore : .processTapIgnore)
                     .disabled(state.isProcessingIgnoreRequest)
             }
-            actionRow(\.leave, UntranslatedL10n.screenWitlyChatInfoLeaveAction, .processTapLeave)
+            actionRow(\.leave, state.witlyAppKeepingGroup(model.platform) == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction,
+                      .processTapLeave)
         }
     }
     
@@ -485,18 +486,29 @@ private struct WitlyChatActionRow: View {
     }
 }
 
-/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`.
+/// What Element asks before it leaves or blocks, and its other alerts, word for word as in `RoomDetailsScreen`. Only for a group from
+/// another app, leaving has words of its own.
 private struct WitlyChatInfoQuestions: ViewModifier {
     @Bindable var context: RoomDetailsScreenViewModel.Context
+    let appKeepingGroup: String?
+    
+    private var leaveQuestion: Binding<WitlyLeaveQuestion?> {
+        Binding(get: { context.leaveRoomAlertItem.map { WitlyLeaveQuestion($0, appName: appKeepingGroup) } },
+                set: { question in
+                    if question == nil {
+                        context.leaveRoomAlertItem = nil
+                    }
+                })
+    }
     
     func body(content: Content) -> some View {
         content
             .alert(item: $context.alertInfo)
-            .alert(item: $context.leaveRoomAlertItem) { item in
-                Button(item.cancelTitle, role: .cancel) { }
-                Button(item.confirmationTitle, role: .destructive) { context.send(viewAction: .confirmLeave) }
-            } message: { item in
-                Text(item.subtitle)
+            .alert(item: leaveQuestion) { question in
+                Button(L10n.actionCancel, role: .cancel) { }
+                Button(question.confirmTitle, role: .destructive) { context.send(viewAction: .confirmLeave) }
+            } message: { question in
+                Text(question.message)
             }
             .alert(item: $context.ignoreUserRoomAlertItem) { item in
                 Button(item.cancelTitle, role: .cancel) { }

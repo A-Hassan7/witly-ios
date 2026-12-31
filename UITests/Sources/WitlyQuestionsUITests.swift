@@ -75,6 +75,14 @@ final class WitlyQuestionsUITests: XCTestCase {
         XCTAssertFalse(app.alerts.firstMatch.exists)
     }
     
+    /// The user stays in it on WhatsApp.
+    func testRemovingAGroupFromWitly() {
+        let app = launch("chatInfoGroupEnd", settings: ["WITLY_CHAT_INFO": "1"])
+        let question = checkCancel(in: app, after: "Remove from Witly", question: "Remove this group from Witly?", confirm: "Remove", closes: false)
+        XCTAssertTrue(question.staticTexts["You’ll still be in the group on WhatsApp."].exists)
+        XCTAssertFalse(app.buttons["Leave chat"].exists)
+    }
+    
     // MARK: - Helpers
     
     /// - Parameter closes: whether to tap Cancel, which has to leave the button there.

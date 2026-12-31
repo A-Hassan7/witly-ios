@@ -188,6 +188,30 @@ struct WitlyChatInfoTests {
         #expect(state.canEditBaseInfo && state.canEditRolesOrPermissions && state.canSeeKnockingRequests)
     }
     
+    @Test("A group from another app is only removed from Witly", arguments: [(.whatsapp, "WhatsApp"), (.instagram, "Instagram"), (.slack, "Slack")] as [(WitlyPlatformIdentity, String)])
+    func leavingAGroupFromAnotherApp(platform: WitlyPlatformIdentity, name: String) {
+        let state = WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState
+        let app = state.witlyAppKeepingGroup(platform)
+        #expect(app == name)
+        
+        let question = WitlyLeaveQuestion(.init(roomID: flat.id, isDM: false, state: .private), appName: app)
+        #expect(question.title == "Remove this group from Witly?")
+        #expect(question.message == "You’ll still be in the group on \(name).")
+        #expect(question.confirmTitle == "Remove")
+        #expect(UntranslatedL10n.screenWitlyChatInfoRemoveAction == "Remove from Witly")
+    }
+    
+    @Test("A group from no other app and a chat between two keep their words")
+    func leavingOtherChats() {
+        #expect(WitlyMadeUpChatInfo(chat: flat).viewModel.context.viewState.witlyAppKeepingGroup(.unknown) == nil)
+        #expect(WitlyMadeUpChatInfo(chat: priya).viewModel.context.viewState.witlyAppKeepingGroup(.whatsapp) == nil)
+        for isDM in [true, false] {
+            let item = LeaveRoomAlertItem(roomID: flat.id, isDM: isDM, state: .private)
+            let question = WitlyLeaveQuestion(item, appName: nil)
+            #expect([question.title, question.message, question.confirmTitle] == [item.title, item.subtitle, L10n.actionLeave])
+        }
+    }
+    
     @Test
     func onlyAGroupHasATopic() {
         let bridges = AttributedString("WhatsApp private chat")
